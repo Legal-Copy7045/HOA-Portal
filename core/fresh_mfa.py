@@ -293,6 +293,13 @@ REGISTRY: dict[str, str] = {
     "core.recovery_kit:take": "Download a recovery kit",
     "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
     "core.host_tasks:check_restore": "Restore the live portal from a backup",
+    # D178 (owner 2026-12-08): the production switch, and opening mail with
+    # the held messages reviewed.
+    "core.browser_ops_views:make_production_page": "Make this the production site",
+    "comms.mailhold:fresh_needed": "Open mail to the community and decide which held "
+    "messages are sent",
+    "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "
+    "messages)",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",
@@ -317,6 +324,7 @@ REGISTRY: dict[str, str] = {
         "Transfer to new owner: keep a seller's forwarding address (asked at Confirm)"
     ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
+    "core.sole_board:may_act_alone": "Complete a board step alone as the sole board member (D177)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
@@ -355,8 +363,16 @@ REGISTRY: dict[str, str] = {
     "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
     "chosen",
     # Someone else's sign-in methods.
+    # D54 addendum (owner 2026-12-07): the register import's "Use the file's"
+    # for an email, phone or mailing address (the contact-change rule).
+    "community.register_views:register_import_run": 'Import the register with "Use the '
+    "file's\" chosen for someone's email, phone or mailing address",
+    # 0.83.0 review R-1: filling in missing emails from the register.
+    "community.register_import:_require_fresh_for_emails": "Import the register when it "
+    "fills in a missing email for someone not yet signed up",
     "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
-    "email or phone (the person is told)",
+    "email or phone (the person is told), or set the email on record of someone not yet "
+    "signed up",
     "accounts.mfa_reset:_require_fresh": "Start or approve a reset of someone's sign-in methods",
     "accounts.board_views:reset_start": "Start a reset of someone's sign-in methods",
     "accounts.board_views:reset_decide": "Approve a reset of someone's sign-in methods",
@@ -381,4 +397,5 @@ DISPLAY_ONLY: dict[str, str] = {
     "core.security_views:setup_mode_page": "Setup mode page (the link)",
     "core.board_matrix_views:board_permissions_page": "Board permissions page (the link)",
     "core.setup_mode:banner": "The setup-mode banner",
+    "core.sole_board:banner": "The sole board member banner",
 }

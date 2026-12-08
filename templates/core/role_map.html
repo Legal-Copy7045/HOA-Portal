@@ -52,7 +52,7 @@
       <div class="small">{% if o.duties %}{{ o.duties }}{% if o.citation %} <span class="muted">({{ o.citation }})</span>{% endif %}{% else %}<span class="muted">The board hasn't recorded this office's duties from the Bylaws yet.</span>{% endif %}</div>
       {% if o.jobs %}<div class="small muted">In the portal: {{ o.jobs|join:" " }}</div>{% endif %}
     </div></li>{% endfor %}</ul>
-    {% if user|can:"community.manage_rules" %}<p class="small"><a href="{% url 'setup_step' 'governance' %}">Record the offices' duties</a> (Community setup, Meetings, voting, records and resale).</p>{% endif %}
+    {% if user|can:"community.manage_rules" %}<p class="small"><a href="{% url 'setup_step' 'governance_records' %}">Record the offices' duties</a> (Setup guide, Records, resale and board offices).</p>{% endif %}
   </section>
 
   {% if rules %}<details class="panel" id="extra-rules" data-testid="rm-extra-rules"><summary id="rules-h">Rules that apply on top of the map</summary><div class="panel-body">

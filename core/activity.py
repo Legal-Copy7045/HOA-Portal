@@ -324,7 +324,7 @@ def _governance(user, since, until) -> list[Row]:
         from governance.services import visible_resolutions
 
         qs = visible_resolutions(user)
-        if not policy.can(user, "document.view_board"):
+        if not policy.can(user, "meeting.view_executive"):
             # An executive session's resolutions, as its meeting (Meeting.for_user).
             qs = qs.exclude(meeting__kind=MeetingKind.EXECUTIVE)
         for r in _window(qs, "recorded_at", since, until).order_by("-recorded_at")[:SOURCE_LIMIT]:

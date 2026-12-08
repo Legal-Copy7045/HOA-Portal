@@ -1,5 +1,5 @@
 # Menu changes approved by the owner on 2026-12-02 (D-MENUS). `match` runs over "<stage>:<check>".
-- feature: "One name for the voting pages: Votes and surveys (every role's read view: menu, hub tile, heading, title, breadcrumbs, help; phone tab Votes) and Manage votes and surveys (the board's); binding votes, elections and informal surveys stay separate kinds (type filter, own create forms and results, binding / not binding on each row); the board's list filtered to surveys is headed Surveys"
+- feature: "One name for the voting pages: Votes and surveys (every role's read view: menu, hub tile, heading, title, breadcrumbs, help; phone tab Votes) and the board's Votes and surveys under Publish and decide (was Manage votes and surveys until 0.84.0); binding votes, elections and informal surveys stay separate kinds (type filter, own create forms and results, binding / not binding on each row); the board's list filtered to surveys is headed Surveys"
   since: "0.61"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_menus_d_menus.py::test_(every_role_reads_votes_and_surveys|the_board_manages_votes_and_surveys|breadcrumbs_and_help_use_the_one_name|phone_tab_is_votes|binding_votes_and_surveys_stay_separate_kinds)", "^manual:menus d-menus on a phone"]

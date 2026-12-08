@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Site use · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Site use</nav>
+  <div class="page-head"><div><h1>Site use</h1><p class="subtitle">Which pages people open and where they go next, counted by page, role and phone or computer. Daily totals only: never who or an address, kept {{ keep_months }} months; search words are kept {{ search.word_keep_days }} days, without who searched. Any number under 3 reads "{{ fewer }}".</p></div></div>
+
+  <section class="card" data-testid="site-use-filters">
+    <form method="get" class="inline-form">
+      <div><label for="su-from">From</label><input id="su-from" type="date" name="from" value="{{ filters.start|date:'Y-m-d' }}"></div>
+      <div><label for="su-to">To</label><input id="su-to" type="date" name="to" value="{{ filters.end|date:'Y-m-d' }}"></div>
+      <div><label for="su-role">Role</label><select id="su-role" name="role"><option value="">Everyone</option>{% for key, label in role_choices %}<option value="{{ key }}"{% if key == filters.role %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="su-device">Device</label><select id="su-device" name="device"><option value="">Phones and computers</option>{% for key, label in device_choices %}<option value="{{ key }}"{% if key == filters.device %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      {% if from_page %}<input type="hidden" name="page" value="{{ from_page }}">{% endif %}
+      <button type="submit" class="secondary">Show</button>
+    </form>
+    <p class="small"><a class="btn secondary small" href="{% url 'site_use_export' %}?{{ query }}" data-testid="site-use-export">{% icon "download" %} Download CSV</a> <span class="muted">Pages opened: {{ total_views }}.</span></p>
+  </section>
+
+  <div class="grid grid-2">
+    <section class="card" data-testid="site-use-devices"><h2>{% icon "chart" %} Phone and computer</h2>
+      <ul class="list">{% for d in devices %}<li><div class="grow">{{ d.label }}</div><strong>{{ d.n }}</strong></li>{% endfor %}</ul>
+    </section>
+    <section class="card" data-testid="site-use-entries"><h2>{% icon "arrow-right" %} First pages of a visit</h2>
+      <p class="small muted">Signed-in visits that started on a page (from a bookmark, an email link or a typed address), and how many left without opening another page.</p>
+      {% if entries %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Visits started</th><th scope="col">Left at once</th></tr></thead>
+      <tbody>{% for e in entries %}<tr><th scope="row"><code>{{ e.name }}</code></th><td>{{ e.n }}</td><td>{{ e.quick }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
+    </section>
+  </div>
+
+  <section class="card" data-testid="site-use-top"><h2>{% icon "list" %} Top pages</h2>
+    {% if top_pages %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th>{% for r in roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for p in top_pages %}<tr><th scope="row"><a href="?{{ query }}&amp;page={{ p.name|urlencode }}#next"><code>{{ p.name }}</code></a></th><td>{{ p.n }}</td>{% for c in p.roles %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
+  </section>
+
+  <section class="card" id="next" data-testid="site-use-next"><h2>{% icon "arrow-right" %} Where people go next</h2>
+    <form method="get" class="inline-form">
+      <input type="hidden" name="from" value="{{ filters.start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ filters.end|date:'Y-m-d' }}"><input type="hidden" name="role" value="{{ filters.role }}"><input type="hidden" name="device" value="{{ filters.device }}">
+      <div><label for="su-page">From the page</label><select id="su-page" name="page"><option value="">Choose a page</option>{% for p in pages %}<option value="{{ p }}"{% if p == from_page %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary">Show</button>
+    </form>
+    {% if from_page %}{% if next_steps %}<ul class="list">{% for s in next_steps %}<li><div class="grow"><code>{{ from_page }}</code> → <code>{{ s.to }}</code></div><strong>{{ s.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No next pages counted from <code>{{ from_page }}</code> in these dates.</p>{% endif %}{% endif %}
+  </section>
+
+  <section class="card" data-testid="site-use-dead-ends"><h2>{% icon "alert" %} Dead ends</h2>
+    <p class="small muted">Pages opened at least 3 times from which the fewest people went on to another page of the portal.</p>
+    {% if dead_ends %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Share</th></tr></thead>
+    <tbody>{% for d in dead_ends %}<tr><th scope="row"><code>{{ d.name }}</code></th><td>{{ d.n }}</td><td>{{ d.onward }}</td><td>{{ d.share }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
+  </section>
+
+  <section class="card" id="search" data-testid="site-use-search"><h2>{% icon "search" %} Search</h2>
+    <p class="small muted">How the search box is used: searches {{ search.total }}. Never who searched. Words are kept lower-cased, with numbers, email addresses and phone numbers dropped before they are kept, and a word is listed only when 3 or more searches on at least 2 different days used it.</p>
+    {% if search.any %}
+      <ul class="list" data-testid="site-use-search-shares">
+        <li><div class="grow">Searches that found nothing</div><strong>{{ search.empty }}</strong> <span class="muted">{{ search.empty_share }}</span></li>
+        <li><div class="grow">Searches where a result was opened</div><strong>{{ search.opened }}</strong> <span class="muted">{{ search.opened_share }}</span></li>
+      </ul>
+      <h3>Searches per day</h3>
+      {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide data-testid="site-use-search-days"><thead><tr><th scope="col">Day</th><th scope="col">Searches</th>{% for r in search.roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}{% for d in search.device_labels %}<th scope="col">{{ d }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for d in search.days %}<tr><th scope="row">{{ d.day|date:"M j" }}</th><td>{{ d.n }}</td>{% for c in d.roles %}<td>{{ c }}</td>{% endfor %}{% for c in d.devices %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      <h3>Results opened, by type</h3>
+      {% if search.types %}<ul class="list" data-testid="site-use-search-types">{% for t in search.types %}<li><div class="grow">{{ t.label }}</div><strong>{{ t.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No results opened in these dates.</p>{% endif %}
+      <div class="grid grid-2">
+        <div data-testid="site-use-search-words"><h3>Words searched</h3>
+          {% if search.words %}<ul class="list">{% for w in search.words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
+        <div data-testid="site-use-search-empty-words"><h3>Words in searches that found nothing</h3>
+          {% if search.empty_words %}<ul class="list">{% for w in search.empty_words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
+      </div>
+      <p class="small muted">Words are not kept by role or device, so the Role and Device choices above do not narrow them{% if search.words_cut %}, and only the last {{ search.word_keep_days }} days of these dates still have words{% endif %}.</p>
+    {% else %}<p class="muted">No searches counted in these dates.</p>{% endif %}
+  </section>
+
+  <div class="grid grid-2">
+    <section class="card" data-testid="site-use-not-found"><h2>Pages not found</h2>
+      {% if problems.not_found %}<ul class="list">{% for p in problems.not_found %}<li><div class="grow"><code>{{ p.name }}</code></div><strong>{{ p.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+    </section>
+    <section class="card" data-testid="site-use-refused"><h2>Pages refused</h2>
+      {% if problems.refused %}<ul class="list">{% for p in problems.refused %}<li><div class="grow"><code>{{ p.name }}</code></div><strong>{{ p.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+    </section>
+  </div>
+  <section class="card" data-testid="site-use-form-errors"><h2>Forms sent back with an error</h2>
+    {% if problems.form_error %}<ul class="list">{% for p in problems.form_error %}<li><div class="grow"><code>{{ p.name }}</code></div><strong>{{ p.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+  </section>
+{% endblock %}

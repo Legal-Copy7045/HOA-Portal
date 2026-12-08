@@ -11,6 +11,8 @@ A password alone never signs anyone in, and an emailed code never counts as a se
 
 **Invitations.** Accounts are invite-only, tied to a person the board recorded. Invitations go only to the email on the person's record and are created only by the board (sysadmins may re-send or revoke). A new login may add an authenticator only in the browser session that accepted its invitation, within an hour; otherwise the board sends a new setup link (Homes and owners → Sign-ups → the person → Send a new setup link, D59).
 
+**Encourage stronger sign-in** (owner 2026-12-07; feature `stronger_signin`, off by default, People and access step of the setup wizard; switched by one board member like any feature, `features.manage`, audited `feature.switched`, no fresh check because it never weakens anything). While it is on, a homeowner whose only second factor is a phone code (D164) sees a dismissible note on the dashboard after signing in, and a My items entry "Add a passkey or authenticator app"; both lead to Sign-in and security. **Not now** hides the note for 30 days (`accounts.reminders`, key `stronger_signin`, audited `mfa.reminder_dismissed`), then it returns. My items keeps the entry while it applies. Nothing is blocked, and phone codes may stay as a backup. Both disappear as soon as a passkey or app is added. Board members and staff never see it, because they never use phone codes. No reminder email is sent.
+
 ### Sign-in and security page
 
 **Where:** the account block at the bottom of the menu → **My profile** → **Sign-in and security**.
@@ -72,17 +74,17 @@ A matter is your own when you are its requester, applicant or subject; an owner,
 
 Every sign-in, second-factor change, role change, document view and download, ARC action, export, key change and sysadmin action is recorded as an append-only audit event: who, what, which object, when and from where. IP addresses are kept in a separate table and purged after `AUDIT_IP_RETENTION_DAYS` (365); failed sign-ins for unknown addresses store a keyed hash, never the address. Logs and the audit log carry no personal data beyond ids.
 
-- **Sysadmin activity** (Board Mode → Admin → **Sysadmin activity**; board and auditor): every action by a sysadmin, and the server task history.
+- **Sysadmin activity log** (Board Mode → Association → **Sysadmin activity log**; board and auditor): every action by a sysadmin, and the server task history.
 - **Access history** (a document's page; board and auditor): who viewed or downloaded it.
 - **History** links on a home, account, ARC request, notice, owner request, vendor, invoice and election page: the unified timeline of that subject (D110); owners see their own without audit or internal notes.
 
 ## Sysadmins
 
-Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass maintenance done at the server's console must name who did it and why, and is audited like everything else.
+Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Incidents, Error reports, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass maintenance done at the server's console must name who did it and why, and is audited like everything else.
 
 ## Access review
 
-**Where:** Board Mode → Association → People → **Access review** (board only). Once a quarter (My items reminds after 90 days) a board member reviews who holds which role, seat, office and login and records the review (append-only). Contact details of people who have left are cleared after `retention.former_owner_contact_days` (Settings → Contact retention).
+**Where:** Board Mode → Association → People → **Access review** (board only). People also shows each login's **sign-in methods** (passkey, authenticator app, text message or none yet), and the Access review card offers **Download sign-in methods (CSV)** with the date of each last sign-in; method types and counts only, never a phone number or key, each download audited (owner 2026-12-07; see [board.md](board.md#people-seats-and-roles)). Once a quarter (My items reminds after 90 days) a board member reviews who holds which role, seat, office and login and records the review (append-only). Contact details of people who have left are cleared after `retention.former_owner_contact_days` (Settings → Contact retention).
 
 ## Uploads and data
 

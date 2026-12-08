@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ committee.name }}: setup · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# 0.78.0 (owner 2026-12-05): a committee's setup, board only (committee.manage): settings, the proposed sender name, members, retire. The workspace keeps the committee's own work. #}
+  <div class="crumbs">{% hub_crumb "association_hub" %}<a href="{% url 'committees_manage' %}">Committees</a> / {{ committee.name }}</div>
+  <div class="page-head"><div><h1>{{ committee.name }}: setup</h1>
+    <div class="meta">{% if committee.citation %}<span>{% icon "book" %}{{ committee.citation }}</span>{% endif %}{% if not committee.active %}<span class="badge">Retired</span>{% endif %}</div>
+    {% if committee.purpose %}<p class="subtitle">{{ committee.purpose }}</p>{% endif %}</div>
+    <div class="actions"><a class="btn secondary small" href="{% url 'committee_detail' committee.pk %}" data-testid="open-workspace">Open the workspace</a>
+      <form method="post" action="{% url 'committee_action' committee.pk committee.active|yesno:'retire,reactivate' %}"{% if committee.active %} data-confirm="Retire this committee? Its members lose its workspace until the board reactivates it."{% endif %}>{% csrf_token %}<button type="submit" class="secondary small" data-testid="committee-retire">{% if committee.active %}Retire committee{% else %}Reactivate{% endif %}</button></form></div></div>
+  <div class="split">
+    <div>
+      <section class="card" id="committee-settings" data-testid="committee-settings"><h2>Settings</h2>
+        {% if sender_proposal %}<div class="alert info" role="status" data-testid="sender-proposal">{% icon "info" %}<span>Proposed sender name: <strong>{{ sender_proposal.name }}</strong>{% if can_decide_proposal %}. Use it or decline it.{% else %}, proposed by you: another board member decides.{% endif %}</span></div>
+          {% if can_decide_proposal %}<div class="actions"><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'accept' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Use this name</button></form><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'decline' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Decline</button></form></div>{% endif %}{% endif %}
+        <form method="post" action="{% url 'committee_settings_save' committee.pk %}" >{% csrf_token %}{{ settings_form }}
+          <div class="form-actions"><button type="submit" class="secondary">Save settings</button></div></form>
+        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}">{% icon "mail" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}">Spending</a>{% endif %}</p>
+      </section>
+    </div>
+    <aside>
+      <section class="card" id="committee-members"><h2>Members</h2>
+        <ul class="list">{% for m in members %}<li><span class="grow">{{ m.person.display_name }}{% if m.role == "chair" %} <span class="badge tone-info">Chair</span>{% endif %}</span>
+          <form method="post" action="{% url 'committee_member_end' m.pk %}" data-confirm="End this membership?">{% csrf_token %}<button type="submit" class="danger small">End</button></form></li>{% empty %}<li class="muted small">No members yet.</li>{% endfor %}</ul>
+        {% if committee.active %}<details class="panel"{% if not members %} open{% endif %}><summary>Appoint a member</summary><div class="panel-body"><form method="post" action="{% url 'committee_action' committee.pk 'appoint' %}">{% csrf_token %}
+          <div class="field"><label for="cm-person">Person</label><select id="cm-person" name="person">{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="cm-role">Role</label><select id="cm-role" name="role">{% for v, l in roles %}<option value="{{ v }}"{% if v == "member" %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="form-actions"><button type="submit" class="secondary">Appoint</button></div></form></div></details>{% else %}<p class="small muted">Reactivate the committee to appoint members.</p>{% endif %}
+      </section>
+    </aside>
+  </div>
+{% endblock %}

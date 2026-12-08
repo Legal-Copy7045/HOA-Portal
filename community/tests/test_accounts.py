@@ -6,6 +6,7 @@ from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
+from comms.tests.notice_helpers import send_meeting_notice
 from community import services
 from community.models import Account, AccountContact, ContactMethod, Ownership, Person
 from community.tests.factories import LotFactory, UserFactory, days_ago, enroll_totp, make_member
@@ -309,7 +310,7 @@ def test_meeting_notice_goes_to_consented_extra_emails(w):
         starts_at=timezone.now() + datetime.timedelta(days=30),
         actor=w["board"],
     )
-    gov.send_notice(meeting, actor=w["board"])
+    send_meeting_notice(meeting, actor=w["board"])
     sent_to = {a for m in mail.outbox for a in m.to}
     assert "extra@example.test" in sent_to
     assert "quiet@example.test" not in sent_to

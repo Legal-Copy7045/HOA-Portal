@@ -10,6 +10,7 @@ from core import browser_ops_views as ops_views
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
 from core.decisions_views import decisions_page
+from core.error_report_views import error_reports, error_reports_export
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
 from core.keys_views import keys_bank_connections, keys_change, keys_connections, keys_service
@@ -22,12 +23,14 @@ from core.security_views import (
     security_level_page,
     setup_mode_page,
     setup_mode_reenter,
+    sole_board_page,
 )
 from core.server_task_views import (
     backup_restore,
     backup_schedule,
     demo_data,
     server_tasks,
+    server_update_log,
     system_restart,
 )
 from core.testcopy_views import paused_job_run, test_copy
@@ -75,6 +78,8 @@ urlpatterns = [
     path("confirm/resume/<str:rid>/", resume_views.resume, name="fresh_resume"),
     path("mode/dismiss/", dismiss_notice, name="ui_mode_dismiss"),
     path("ops/tasks/schedule/", backup_schedule, name="backup_schedule"),
+    # Show the last update log (0.80.0): the board reads, sysadmins ask the server.
+    path("ops/tasks/update-log/", server_update_log, name="server_update_log"),
     # Server set-up from the browser (D136).
     path("ops/tasks/secret/<slug:kind>/", ops_views.server_secret, name="server_secret"),
     path("ops/tasks/request/<int:pk>/", ops_views.host_task_detail, name="host_task_detail"),
@@ -96,10 +101,15 @@ urlpatterns = [
     path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
     # 0.52.0: Back up now (the scheduled backup, started by a sysadmin).
     path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
+    # D178: Make this the production site (POC installs only).
+    path("ops/tasks/make-production/", ops_views.make_production_page, name="make_production"),
     # The test box (D132): the masked copy, and paused jobs run by hand.
     path("ops/tasks/test-box/", test_copy, name="test_copy"),
     path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
+    # Error reports (0.82.0): the last week of problems and the support file.
+    path("ops/error-reports/", error_reports, name="error_reports"),
+    path("ops/error-reports/export/", error_reports_export, name="error_reports_export"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),
     path(
@@ -108,6 +118,7 @@ urlpatterns = [
         name="delayed_action",
     ),
     path("settings/setup-mode/", setup_mode_page, name="setup_mode"),
+    path("settings/sole-board/", sole_board_page, name="sole_board"),
     # Board permissions (D170): which offices may take each board action.
     path("settings/board-permissions/", board_permissions_page, name="board_permissions"),
     path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),
@@ -154,6 +165,8 @@ urlpatterns = [
     path("demo/switch/", demo_mode.switch, name="demo_switch"),
     path("demo/switch-back/", demo_mode.switch_back, name="demo_switch_back"),
     path("community-info/", hub_views.community_info, name="community_info"),
+    # Our community (0.81.0, owner 2026-12-06): what is going on, one page.
+    path("community/our-community/", hub_views.our_community, name="our_community"),
     # D145: the work sections' overviews.
     path(
         "board/association/",
@@ -211,6 +224,7 @@ urlpatterns = [
     path("", include("governance.urls")),
     path("", include("arc.urls")),
     path("", include("compliance.urls")),
+    path("", include("analytics.urls")),
     path("", include("ledger.urls")),
     path("", include("payments.urls")),
     path("", include("reports.urls")),

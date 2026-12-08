@@ -135,6 +135,11 @@ DROPPED: frozenset[str] = frozenset(
         "core.ChainWatermark",
         "core.ChainAnchor",
         "core.ChainVerification",
+        # 0.78.0: search words (a searched name may be a person's): never
+        # copied to the test box.
+        "analytics.SearchWord",
+        # D178: held messages' sealed content (production's keys): never copied.
+        "comms.HeldPayload",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -168,6 +173,8 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainWatermark",
     "core.ChainAnchor",
     "core.ChainVerification",
+    "analytics.SearchWord",
+    "comms.HeldPayload",
 )
 
 K = KEEP
@@ -194,6 +201,21 @@ FIELDS: dict[str, dict[str, str]] = {
         "route": K,
         "method": K,
         "where": K,
+        "release": K,
+        "frames": K,
+    },
+    # Error reports (0.82.0): event names, codes and code locations, cleaned
+    # (core/log_clean.py) when stored; no personal data to mask.
+    "core.IssueRecord": {
+        "fingerprint": K,
+        "kind": K,
+        "level": K,
+        "source": K,
+        "event": K,
+        "exc_type": K,
+        "where": K,
+        "frames": K,
+        "details": K,
         "release": K,
     },
     "core.AlertState": {"name": K},
@@ -301,7 +323,11 @@ FIELDS: dict[str, dict[str, str]] = {
         "resale_reserve_designations": TEXT,
         "resale_judgments": TEXT,
         "resale_insurance_company": K,
+        "clarity_project_id": K,
+        "clarity_masking": K,
     },
+    # Site use counts: URL and form names from the code, never personal data.
+    "analytics.DailyCount": {"kind": K, "name": K, "to_name": K, "role": K, "device": K},
     "community.GoverningRule": {"key": K, "value": K, "citation": K, "notes": TEXT},
     "community.CommonArea": {"name": K, "kind": K, "notes": TEXT},
     "community.ContactProfile": {
@@ -346,7 +372,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.HelpText": {"topic": K, "body": K},
     # The board's welcome letter wording (D157): free text that may carry a board
     # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
-    "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
+    "community.WelcomeLetterVersion": {"kind": K, "subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
     "accounts.ReminderDismissal": {"key": K},
     # --- comms ---------------------------------------------------------------------------
@@ -364,10 +390,12 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.DigestItem": {"subject": TEXT, "link": K},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
+    # A household's counts of people not in the portal (0.77.0): numbers only.
+    "comms.EventRsvpHousehold": {},
     "comms.VolunteerSlot": {"title": K},
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
-    "comms.BringItem": {"item": TEXT, "note": TEXT},
+    "comms.BringItem": {"item": TEXT, "note": TEXT, "assignment": KEEP},
     # Items the committee wants brought (0.73.0): its own words.
     "comms.BringWant": {"item": TEXT},
     "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
@@ -383,6 +411,22 @@ FIELDS: dict[str, dict[str, str]] = {
         "consent_version": K,
     },
     "comms.MailingEvent": {"kind": K},
+    # Owner communications (0.83.0): the notice's wording and facts are the
+    # board's and manager's words; lot ids, kinds, channels and reasons are codes.
+    "comms.OwnerCommunication": {
+        "kind": K,
+        "source_key": K,
+        "subject": TEXT,
+        "body": TEXT,
+        "facts": JSON_TEXT,
+        "options": JSON_TEXT,
+        "matter_lot_ids": K,
+    },
+    "comms.CommunicationDecision": {"kind": K, "note": TEXT},
+    # The citation of the one-owner rule at release (a Declaration section).
+    "comms.CommunicationRelease": {"one_owner_citation": K},
+    "comms.CommunicationDelivery": {"channel": K, "reason": K},
+    "comms.CommunicationReminder": {},
     "comms.ImbSerial": {"mailer_id": K},
     # The routing code is the delivery point's ZIP+4: an address.
     "comms.MailPiece": {"mailer_id": K, "tracking": K, "routing": CLEAR},
@@ -459,6 +503,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # expense categories; a typed description is masked.
     "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
     "comms.InboxActionTag": {},
+    # 0.77.0: the phishing check's reasons name domains: placeholder text on the test box.
+    "comms.InboxPhishingCheck": {"codes": K, "reasons": TEXT},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
     # Inbox speed (0.74.0): the board's own words.
     "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},
@@ -493,6 +539,11 @@ FIELDS: dict[str, dict[str, str]] = {
         "last_send_failure": K,
         "last_pull_failure": K,
     },
+    # D173: what the pre-launch mail hold held, by channel, kind and area only.
+    "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
+    # D178: the board's decision and each held message's outcome (codes only).
+    "comms.HeldRelease": {"choice": K, "chosen_ids": K},
+    "comms.HeldOutcome": {"outcome": K, "reason": K},
     # --- operations ----------------------------------------------------------------------
     "operations.BoardTask": {"title": TEXT, "description": TEXT, "status": K},
     "operations.ExpenseCategory": {"code": K, "name": K},
@@ -750,6 +801,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "permit_citation": K,
     },
     "arc.LotNeighbor": {"side": K},
+    "arc.NeighborImport": {
+        "file": FILE,
+        "kind": K,
+        "original_filename": FILENAME,
+        "sha256": FILE_SHA,
+        "scan_result": K,
+        "counts": K,
+    },
+    "arc.NeighborImportScan": {"result": K, "scanner": K},
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,
@@ -1045,7 +1105,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
-    "core.SoloApproval": {"action": K, "target_id": K, "target_type": K},
+    "core.SoloApproval": {
+        "action": K,
+        "area": K,
+        "basis": K,
+        "lot_number": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "documents.DisposalCertificate": {
         "by_category": K,
         "manifest": JSON_TEXT,

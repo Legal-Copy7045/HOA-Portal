@@ -57,6 +57,42 @@ def _is_app_frame(filename: str, root: str) -> bool:
     )
 
 
+def _frame_file(filename: str, root: str) -> str:
+    """A frame's file: relative to the project for ours, from the package for
+    a library's, the bare name otherwise (never a home or server path)."""
+    if _is_app_frame(filename, root):
+        return filename[len(root) :]
+    for marker in ("site-packages/", "dist-packages/"):
+        if marker in filename:
+            return filename.rsplit(marker, 1)[1]
+    return Path(filename).name
+
+
+def call_site(filename, lineno, func) -> str:
+    """One place in the code as "file:line in function" (file as
+    ``_frame_file`` gives it): for a log call with no exception."""
+    return f"{_frame_file(str(filename), _project_root())}:{lineno} in {func}"[:300]
+
+
+# Error reports (0.82.0): how many of the innermost frames are kept.
+MAX_FRAMES = 8
+
+
+def frames_from_traceback(tb) -> str:
+    """A short traceback for Error reports: the innermost ``MAX_FRAMES``
+    frames, one "file:line in function" per line, innermost last. File, line
+    and function only (cleaned by core.log_clean): never source lines,
+    variables or the exception message."""
+    from core.log_clean import clean_line
+
+    root = _project_root()
+    lines = [
+        clean_line(f"{_frame_file(str(f.filename), root)}:{f.lineno} in {f.name}")
+        for f in traceback.extract_tb(tb)[-MAX_FRAMES:]
+    ]
+    return "\n".join(lines)
+
+
 def where_from_traceback(tb) -> str:
     """The innermost frame in the project's own code, as "app/file.py:123 in
     func"; the innermost frame of all (library path only) when none is ours.
@@ -86,10 +122,11 @@ def capture_exception(request, exception) -> None:
     traceback and its frames are not held on to."""
     if request is None or getattr(request, CAPTURE_ATTR, None):
         return
+    tb = exception.__traceback__
     setattr(
         request,
         CAPTURE_ATTR,
-        (type(exception).__name__[:120], where_from_traceback(exception.__traceback__)),
+        (type(exception).__name__[:120], where_from_traceback(tb), frames_from_traceback(tb)),
     )
 
 
@@ -122,7 +159,7 @@ def describe_request(request, status: int) -> dict:
     if label:
         exc_type, where = label, ""
     elif captured:
-        exc_type, where = captured
+        exc_type, where = captured[0], captured[1]
     else:
         exc_type, where = f"HTTP {int(status)} response", ""
     return {
@@ -153,13 +190,23 @@ def record(request, status: int, *, now=None) -> None:
     hour = now.replace(minute=0, second=0, microsecond=0)
     fields = describe_request(request, status)
     fp = fingerprint(fields)
+    captured = getattr(request, CAPTURE_ATTR, None)
+    frames = captured[2] if captured and len(captured) > 2 else ""
+    if getattr(request, LABEL_ATTR, None):
+        frames = ""
     rows = ErrorSignature.objects.filter(hour=hour, fingerprint=fp)
     if rows.update(count=F("count") + 1, last_seen=now):
         return
     try:
         with transaction.atomic():
             ErrorSignature.objects.create(
-                hour=hour, fingerprint=fp, count=1, first_seen=now, last_seen=now, **fields
+                hour=hour,
+                fingerprint=fp,
+                count=1,
+                first_seen=now,
+                last_seen=now,
+                frames=frames,
+                **fields,
             )
     except IntegrityError:  # another worker created it first
         rows.update(count=F("count") + 1, last_seen=now)

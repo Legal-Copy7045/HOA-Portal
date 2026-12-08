@@ -733,7 +733,6 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
         return []
     from core.my_items import _pay_panel_url, _payable_online
     from core.scoping import own_records
-    from ledger.services import upcoming_charges
     from operations.models import OPEN_REQUEST_STATES, OwnerRequest, RequestState
 
     today = today or timezone.localdate()
@@ -754,8 +753,10 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
     homes = []
     for a in accounts:
         lot, balance = a["lot"], a["balance"]
-        # The next month's charge only: My account lists the installments too.
-        dues = next(iter(upcoming_charges(balance, lot_id=lot.pk, months=1, on=today)), None)
+        # The next payment (B082): the next month's charge or a special
+        # assessment installment due before it, whichever comes first, with
+        # the credit drawn down in date order; My account lists the rest.
+        dues = next_payment(balance, lot.pk, today)
         mine = open_requests.get(lot.pk, [])
         homes.append(
             {
@@ -777,6 +778,48 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
             }
         )
     return homes
+
+
+@dataclass
+class NextPayment:
+    """The dashboard's next payment: what is due on the first date ahead
+    (the dues and any special assessment installment due that day)."""
+
+    due_on: datetime.date
+    amount_cents: int
+    covered_by_credit: bool
+    special: str = ""  # the installment's description, when one is in it
+    # Autopay on: True when it pays all of it, False when not all (the
+    # special assessment part); None when autopay is not on.
+    autopay: bool | None = None
+    autopay_cents: int = 0  # what autopay pays of it (the dues part)
+
+
+def next_payment(balance: int, lot_id: int, today: datetime.date) -> NextPayment | None:
+    """``ledger.services.upcoming_charges`` with installments: the rows of
+    the first date that add to the balance (payment plan installments pay
+    charges already in it), summed; covered only when the credit covers
+    every one (B082)."""
+    from ledger.services import upcoming_charges
+    from payments.autopay import mark_upcoming
+
+    rows = upcoming_charges(
+        balance, lot_id=lot_id, months=1, on=today, installments=True, plans=False
+    )
+    if not rows:
+        return None
+    first = [r for r in rows if r.due_on == rows[0].due_on]
+    mark_upcoming(lot_id, first)
+    special = next((r.description for r in first if r.kind == "special"), "")
+    on = first[0].autopay is not None
+    return NextPayment(
+        first[0].due_on,
+        sum(r.amount_cents for r in first),
+        all(r.covered_by_credit for r in first),
+        special,
+        all(r.autopay for r in first) if on else None,
+        sum(r.amount_cents for r in first if r.autopay),
+    )
 
 
 def home_coming(user, *, today: datetime.date | None = None) -> list[dict]:
@@ -1090,7 +1133,9 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
     "$40.00 credit" or "You owe $X. It was due <date>.", then "Your next
     payment is $185.00 on January 1.". Pay now only for someone who may pay
-    online (never a view-only contact) and only while online payments are on.
+    online (never a view-only contact) and only while online payments are on;
+    with nothing owed, Pay now only while the next payment is not covered by
+    the account's credit, else "My account" (owner, 2026-12-05).
     ``homes`` are ``your_homes`` (scoped)."""
     from core.money import format_cents
     from core.my_items import payer_lot_ids
@@ -1141,15 +1186,31 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 if balance < 0
                 else f"{format_cents(0)}: nothing due."
             )
-            tone, url = "success", h.get("pay_ahead")
+            # Owner, 2026-12-05: "Pay now" only when something is upcoming that
+            # the account's credit does not cover; otherwise "My account".
+            covered = nxt is None or getattr(nxt, "covered_by_credit", False)
+            tone, url = "success", "" if covered else h.get("pay_ahead")
             step = False
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"
-                f" on {_long_date(nxt.due_on, today)}."
+                f" on {_long_date(nxt.due_on, today)}"
+                + (f" ({nxt.special})" if getattr(nxt, "special", "") else "")
+                + "."
             )
             if getattr(nxt, "covered_by_credit", False):
                 line += " Your credit covers it."
+            elif getattr(nxt, "autopay", None) is True:
+                line += " Autopay pays it."
+            elif getattr(nxt, "autopay", None) is False and getattr(nxt, "special", ""):
+                # B082: autopay pays only the monthly charge.
+                paid = getattr(nxt, "autopay_cents", 0)
+                line += (
+                    f" Autopay pays {format_cents(paid)} of it (the monthly charge), not the "
+                    "special assessment, so pay that part yourself."
+                    if paid
+                    else " Autopay doesn't pay special assessments, so pay it yourself."
+                )
         # The Your home card under More is gone (owner 2026-12-03); its open
         # requests line moved here, linked to My requests.
         n = h.get("requests") or 0
@@ -1169,7 +1230,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "pay_label": "Pay now",
                 # No second route to My account beside the step's button.
                 "account_url": "" if step else reverse("my_account"),
-                "account_label": "See the account" if lot.pk in looks else "See my account",
+                "account_label": "See the account" if lot.pk in looks else "My account",
                 "requests": requests,
                 "requests_url": reverse("requests") + "?mine=1" if requests else "",
             }
@@ -1215,6 +1276,15 @@ AUDITOR_PAGES = (
         "General ledger",
         "book",
         "Every entry in the books, by account.",
+    ),
+    # 0.78.0: the log left the sidebar for the Association overview; the
+    # auditor keeps a one-click way to it here.
+    (
+        "sysadmin_activity",
+        "audit.view_sysadmin_activity",
+        "Sysadmin activity log",
+        "terminal",
+        "What anyone holding the sysadmin role did.",
     ),
 )
 
@@ -1337,6 +1407,18 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             "icon": "user",
         }
     )
+    # Our community (0.81.0, owner 2026-12-06): right after phone and email.
+    if policy.can(user, "community.overview"):
+        tasks.append(
+            {
+                "key": "community",
+                "title": "Our community",
+                "sub": "Neighbors, committees and what's going on",
+                "sub_short": "What's going on",
+                "url": reverse("our_community"),
+                "icon": "heart",
+            }
+        )
     if on("help"):
         help_url, help_sub = reverse("help"), "Short answers, or ask the board"
     else:
@@ -1354,6 +1436,17 @@ def owner_tasks(user, *, request=None) -> list[dict]:
                 "wide": True,
             }
         )
+    return tasks
+
+
+def even_grid(tasks: list[dict]) -> list[dict]:
+    """The task buttons sit two to a row (owner 2026-12-06): when the count
+    of buttons that are not already full width is odd, the last of them
+    spans the row, so no row is left half empty (a tenant without ARC or a
+    balance, say). Returns the same list, marked."""
+    narrow = [t for t in tasks if not t.get("wide")]
+    if len(narrow) % 2:
+        narrow[-1]["wide"] = True
     return tasks
 
 

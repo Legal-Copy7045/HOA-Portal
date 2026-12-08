@@ -893,7 +893,7 @@ MAX_OPEN_REQUESTS = 20
 
 def _raise_lot_ids(actor) -> frozenset[int]:
     """Lots this person may raise requests (and add photos) for: owned lots,
-    authorized-contact lots and tenancies. Never a view-only contact's lot,
+    household-member lots and tenancies. Never a view-only contact's lot,
     even when they own another home (review R2-009)."""
     from core.policy import roles_for
 
@@ -906,7 +906,7 @@ def _may_raise_for(actor, lot_id: int) -> bool:
 
 
 def request_lots(actor):
-    """Lots this person may raise a request for (owned, authorized contact or
+    """Lots this person may raise a request for (owned, household member or
     tenancy)."""
     from community.services import lots_by_ids
 
@@ -968,6 +968,7 @@ def _refuse_own_household(actor, person, error) -> None:
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
+    conflicts.record_own_step(actor, person, area="Inbox", action="new_item", household=True)
 
 
 def submit_request_for_person(
@@ -1796,6 +1797,18 @@ def add_starter_items(*, actor) -> int:
             metadata={"count": added},
         )
     return added
+
+
+def vendor_email_addresses(limit: int = 2000) -> list[str]:
+    """Vendors' email addresses, lower case (read only; the inbox's phishing
+    check compares a sender's domain with known contacts' domains, 0.77.0)."""
+    from operations.models import Vendor
+
+    return [
+        v.strip().lower()
+        for v in Vendor.objects.exclude(email="").values_list("email", flat=True)[:limit]
+        if v
+    ]
 
 
 def vendor_uses_email(value: str, *, domain: bool = False) -> bool:

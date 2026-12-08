@@ -41,7 +41,7 @@ ROLE_COLUMNS: tuple[RoleColumn, ...] = (
     RoleColumn(policy.OWNER, "Owner", "On the deed of a home.", True),
     RoleColumn(
         policy.AUTHORIZED,
-        "Authorized contact",
+        "Household member",
         "Added to an account by the board; may act for it.",
         True,
     ),
@@ -104,6 +104,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.request_topic": "Ask the board to put a topic on a meeting's agenda",
             "resolution.view": "Read resolutions and policies",
             "board_committees.view": "See who is on the board and the committees",
+            "community.overview": "Open Our community (what is going on)",
             "directory.view": "Use the owner directory",
             "reservation.view": "See common-area bookings",
             "help.view": "Read the help pages",
@@ -204,9 +205,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "thread.discard": "Discard an outside or added person's message as spam or phishing",
             "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
             '"Another Homeowner")',
-            "letter.manage": "Prepare the President's letter (facts, draft, signer)",
-            "letter.approve": "Approve another board member's President's letter",
-            "letter.sign": "Sign and publish the President's letter (the signer)",
+            "letter.manage": "Prepare the Annual Board Letter (facts, draft, signer)",
+            "letter.approve": "Approve another board member's Annual Board Letter",
+            "letter.sign": "Sign and publish the Annual Board Letter (the signer)",
             "faq.manage": "Edit the frequently asked questions",
             "calendar.manage": "Add and cancel calendar events",
             "event.rsvp_manage": "Set up event RSVPs and volunteer slots",
@@ -220,10 +221,14 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "esign.verify": "Check a signed document",
             "document.access_history": "See who opened a document",
             "meeting.manage": "Plan meetings, notices and minutes",
+            "meeting.view_executive": "See executive sessions, their minutes and packets",
             "meeting.packet_build": "Build a meeting packet",
             "minutes.adopt": "Record that the board approved minutes",
             "resolution.record": "Record a resolution or written consent",
             "mail.print": "Print and mark paper mail",
+            "owner_comms.view": "See owner notices and how each home gets them",
+            "owner_comms.draft": "Draft an owner notice for the board to approve",
+            "owner_comms.approve": "Approve an owner notice (email and paper go out together)",
             "sms.send_urgent": "Send an urgent text alert",
         },
     ),
@@ -233,6 +238,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "committee.view": "Open a committee's space",
             "committee.view_all": "Open every committee's space",
             "committee.manage": "Create committees and appoint members",
+            "committee.mine": "Open the committees you sit on",
             "committee.sender_propose": "Propose a sender name for your committee's emails",
             "committee.spending_view": "See a committee's budget line and spending",
             "committee.reply": "Answer replies to your committee's emails",
@@ -285,6 +291,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "security.change_level": "Raise or propose lowering the security level",
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
+            "sole_board.view": "See the steps a sole board member completed alone",
+            "sole_board.acknowledge": "Acknowledge the steps a sole board member completed alone",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",
             "testers.manage": "Keep the Testers list (test site only)",
             "testers.add_person": "Add someone from People as a tester (test site only)",
@@ -451,9 +459,14 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
     (
         "Settings and features",
         {
-            "community.manage_rules": "Change governing rules and community setup",
+            "community.manage_rules": "Change governing rules and run the Setup guide",
             "features.manage": "Switch optional features on and off",
             "branding.manage": "Change the sign-in page picture",
+            "clarity.manage": "Switch Microsoft Clarity on or off",
+            "mail_hold.view": "See the pre-launch mail hold and how many messages it held",
+            "mail_hold.open": "Open mail to the community (switch the pre-launch mail hold off)",
+            "mail_hold.close": "Switch the pre-launch mail hold back on",
+            "analytics.view": "See Site use (page counts, never who)",
             "help.edit": "Add the board's own words to help pages",
             "demo.switch": "View the demo as a test persona (demo mode only)",
             "rolemap.view": "See the full role map",
@@ -530,6 +543,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "disbursement.void",
         "capital_contribution.decide",
         "special_assessment.levy",
+        "owner_comms.approve",
         "vendor_review.moderate",
         "person.merge",
         "login.suspend",
@@ -568,6 +582,8 @@ PREVIOUS_STEP = {
     "person.merge": "not the board member who proposed the merge or its undo",
     "login.suspend_confirm": "not the person who suspended it, nor for your own login",
     "login.remove_approve": "not the board member who proposed it, nor for your own login",
+    "owner_comms.approve": "not the person who drafted it (two board members at the High "
+    "security level)",
     "login.lift": "at the High security level, a board or staff login's suspension is lifted "
     "by a board member who did not suspend or confirm it",
 }
@@ -640,8 +656,11 @@ FRESH_MFA_ACTIONS = {
     "system.approve_keys": "approving or refusing a key change, and deciding a server task "
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
-    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, and keeping "
-    "fewer backups than the defaults (routine tasks never ask)",
+    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
+    "fewer backups than the defaults, and making this the production site (routine tasks "
+    "never ask)",
+    # D178: opening mail may send what waited to the whole community.
+    "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",
@@ -922,7 +941,7 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
 # matter, never a permission.
 OFFICE_JOBS = {
     "president": (
-        "Signs the President's letter (the board may choose another signer).",
+        "Signs the Annual Board Letter (the board may choose another signer).",
         "Shown with the office on the bank signers register and the duties view.",
     ),
     "vice_president": ("Shown with the office on the bank signers register and the duties view.",),

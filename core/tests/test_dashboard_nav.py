@@ -59,7 +59,7 @@ def test_board_dashboard_lists_invoice_waiting_for_me(client):
     [
         (
             [Role.SYSADMIN],
-            ["System status", "Branding"],
+            ["System status", "Site settings"],  # Branding and Clarity (0.77.0)
             ["Owner accounts", "People", "My home", "Settings", "Invitations"],
         ),
         ([Role.AUDITOR], ["Owner accounts", "Reports"], ["Approvals", "People"]),

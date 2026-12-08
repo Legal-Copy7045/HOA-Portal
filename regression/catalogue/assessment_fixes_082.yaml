@@ -1,0 +1,18 @@
+# B082 (owner bug reports 2026-12-07): the special assessment notice's paper
+# copy, and the assessment in the owner's upcoming schedule with autopay
+# state and the credit projection. `match` runs over "<stage>:<check>".
+- feature: "A special assessment's owner notice queues its paper copy on Paper mail with the emails (one mailing for every owner who gets notices on paper, the same words, linked from the assessment's page), once per assessment, when it is approved (0.83.0); nobody on paper means no mailing; audit carries counts only (B082)"
+  since: "0.82.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:ledger/tests/test_assessment_fixes_082.py::test_notice_queues_the_paper_mailing_once", "^unit:ledger/tests/test_assessment_fixes_082.py::test_nobody_on_paper_means_no_mailing", "^unit:ledger/tests/test_assessment_fixes_082.py::test_the_assessment_page_links_the_notice", "^unit:ledger/tests/test_assessment_fixes_082.py::test_audit_unchanged", "^unit:ledger/tests/test_assessment_fixes_082.py::test_only_the_board_approves"]
+- feature: "My account's upcoming charges list every special assessment installment not posted yet, however far ahead, with due date and amount; the credit is drawn down in date order over the dues (also unlisted months) and installments; the dashboard's next payment counts an installment due on or before the next monthly charge; owner B never sees owner A's schedule; showing it posts and audits nothing (B082)"
+  since: "0.82.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_assessment_fixes_082.py::test_installments_beyond_three_months", "^unit:ledger/tests/test_assessment_fixes_082.py::test_credit_is_drawn_down", "^unit:ledger/tests/test_assessment_fixes_082.py::test_dashboard_next_payment_adds", "^unit:ledger/tests/test_assessment_fixes_082.py::test_owner_b_never_sees", "^unit:ledger/tests/test_assessment_fixes_082.py::test_showing_the_schedule_posts_nothing", "^unit:ledger/tests/test_dues_schedule.py::test_upcoming_charges_include_special_and_plan_installments"]
+- feature: "With autopay on, each upcoming charge says whether autopay pays it: the monthly dues 'paid by autopay', a special assessment or payment plan installment 'not paid by autopay' (pay it yourself); the dashboard's next payment says how much autopay pays; what autopay charges is unchanged (B082)"
+  since: "0.82.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_assessment_autopay_082.py::"]
+- feature: "The special assessment's paper letter prints correctly and Upcoming charges read correctly on portal-dev (a person checks)"
+  since: "0.82.0"
+  match: ["^manual:special assessment paper mailing and upcoming charges$"]

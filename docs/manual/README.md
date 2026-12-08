@@ -21,23 +21,23 @@ This manual matches release 0.53.0. All names, addresses and emails in it are fi
 
 Each feature section says what it is for, who can use it, where it is, how to set it up, how to use it, and the rules it enforces. Decision numbers in brackets (for example D65) refer to `docs/decisions.md`, where the reasoning is recorded.
 
-Menu paths are written **Section → Page → Part**, for example **Admin → System status → Keys and connections → Off-site backups: read-only key**.
+Menu paths are written **Section → Page → Part**, for example **Server → System status → Keys and connections → Off-site backups: read-only key**.
 
 ## Who is who
 
 | Role | How someone gets it | What they can do |
 |---|---|---|
 | **Owner** | An active ownership of a home, recorded by the board (or the register import). | See their home and account, pay, ask for changes to their account, submit architectural requests, respond to violations, make requests, vote, read community pages, write vendor reviews. Only for their own home. |
-| **Authorized contact** | Added to an owner's account by the board or manager (an owner may ask). | See the account and pay; raise requests and board meeting topics; read community pages. Cannot vote or change the deed. |
+| **Household member** | Added to an owner's account by the board or manager (an owner may ask). | See the account and pay; raise requests and board meeting topics; read community pages. Cannot vote or change the deed. |
 | **View-only contact** | As above. | See the account and notices; read; cannot act. |
 | **Tenant** | As above. | Community pages, bookings and their own requests; no balance or votes. |
 | **Former owner** | Automatic when an ownership ends. | A read-only **My history** of their own records from their ownership period; nothing after the sale and no current community pages. |
 | **Board member** | An active board seat (declarant appointed or owner elected, with dates). | Every board action: people and roles, rules and settings, approvals, decisions, the books, meetings and votes. Board members are homeowners first: their own home is recorded like anyone's, and they never act on their own matters with board powers (D65). |
-| **Officers** (president, vice president, treasurer, secretary) | An office held with an active seat. | Nothing extra yet: every board member can do every board action. The president signs the President's letter by default. |
+| **Officers** (president, vice president, treasurer, secretary) | An office held with an active seat. | Nothing extra yet: every board member can do every board action. The president signs the Annual Board Letter by default. |
 | **Committee member** | Membership of an active committee, while they own a home or sit on the board. | Their committee's space, its surveys, and expense claims. No board powers. |
 | **Manager** | A dated role the board grants (management-company staff). | Data entry and workflow steps: requests, intake, notices, invoices, payments, bank lines, mailings, drafts and proposals. **Never approves or decides** ([manager.md](manager.md)). |
 | **ARC reviewer** | A dated role the board grants (records who appointed them). | Read all architectural requests, check them, record positions and **decide** them; recused from their own and neighboring homes' requests. |
-| **Auditor** | A dated role the board grants. | Read the books, statements, reports, the year-end package and audit export, sysadmin activity and incidents. Changes nothing. |
+| **Auditor** | A dated role the board grants. | Read the books, statements, reports, the year-end package and audit export, sysadmin activity and incidents. Changes nothing. Never sees an executive session (its meeting page, minutes or packets), nor the executive-session minutes and private items' documents of an open board meeting (their board packet comes without them): the board shares a specific document if an audit needs it. |
 | **Sysadmin** | Nominated by one board member, approved by a different one (D4). | Operations only: System status, Keys and connections, Server tasks, invitations (re-send, revoke), branding, demo data. No owner data by virtue of the role (D9). Every action audited and visible to the board. |
 
 One person can hold several roles: for example the first officer is an owner, a board member, the president and the first sysadmin. Roles come from dated records and are checked at every request, so ending a seat or a role takes effect at once.
@@ -49,7 +49,7 @@ The full permission table is always on **Help → Who can do what** and the **Ro
 Board members and staff who also own a home see a switch at the top of the menu: **Homeowner** and **Board** (or **Staff**), each with its own count of waiting items (D116).
 
 - **Homeowner Mode** shows what an owner sees, grouped by task (D144): **My home** (My home, My account, My requests with one's ARC requests and violations, My history), **Vote and meetings** (Votes and surveys, Calendar, Meetings, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **Community**, collapsed (About the community, Community projects, Common area bookings, Vendor reviews), with Dashboard, My items and Help on top. Tenants keep the plain My home and Community sections; former owners see My history.
-- **Board Mode** shows the work sections (Association, Board tools, Maintenance, Finance, Admin) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Board tools** holds the create-and-manage side of community pages: Board agenda, Manage voting, Manage announcements, Manage calendar, Manage documents, Review moderation.
+- **Board Mode** shows the work sections (Association, Board tools, Maintenance, Finance, Admin) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Board tools** holds the create-and-manage side of community pages: Board agenda, Votes and surveys, Announcements, Calendar, Documents, Review moderation.
 - The portal remembers your mode. Opening a page that belongs to one side switches to it; your own matter opens in Homeowner Mode, someone else's in Board Mode.
 - The two counts add up to My items.
 - Staff with no home (for example a manager or sysadmin who does not live there) have no switch: they are always in Board (Staff) Mode.

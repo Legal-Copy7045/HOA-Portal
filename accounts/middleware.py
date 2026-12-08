@@ -24,12 +24,23 @@ ALLOWED_URL_NAMES = {
     "enroll_with_code",  # assisted reset (step 7)
 }
 
+# The logo, app icons and sign-in background: public pictures with no personal
+# data (D87, D126), which every sign-in step shows. Without these a person
+# half-way through setup saw a broken logo and no background, and each blocked
+# picture queued a stray "Set up a passkey" message.
+BRANDING_URL_NAMES = {"branding_logo", "branding_icon", "login_background_image"}
+ALLOWED_URL_NAMES |= BRANDING_URL_NAMES
+
 
 # Reachable even when the enrollment window has expired.
-EXPIRED_ALLOWED_URL_NAMES = {"account_logout", "healthz", "account_setup_expired"}
+EXPIRED_ALLOWED_URL_NAMES = {
+    "account_logout",
+    "healthz",
+    "account_setup_expired",
+} | BRANDING_URL_NAMES
 
 # While an approved assisted reset waits for its code, only these work.
-RESET_ALLOWED_URL_NAMES = {"enroll_with_code", "account_logout", "healthz"}
+RESET_ALLOWED_URL_NAMES = {"enroll_with_code", "account_logout", "healthz"} | BRANDING_URL_NAMES
 
 
 def _url_name(request) -> str | None:

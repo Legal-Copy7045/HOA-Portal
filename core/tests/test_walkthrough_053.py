@@ -128,7 +128,8 @@ def test_board_settings_has_community_settings_as_a_tile(client, board):
     client.force_login(board)
     html = client.get(reverse("settings_hub")).content.decode()
     assert _h1(html) == "Settings"
-    tiles = html.split('id="change-one-h"', 1)[1].split("</section>", 1)[0]
+    # 0.78.0: under the Setup heading, beside the Setup guide's card.
+    tiles = html.split('id="sg-setup"', 1)[1].split('id="sg-home"', 1)[0]
     assert f'href="{reverse("community_settings")}"' in tiles
     assert "<strong>Community settings" in tiles
     assert 'id="all-rules"' not in html  # no footnote any more
@@ -161,16 +162,17 @@ def test_sysadmin_settings_is_site_settings(client, settings):
     assert f'<a href="{reverse("settings_hub")}">Site settings</a> /' in branding
 
 
-def test_sysadmin_without_demo_data_goes_straight_to_branding(client, settings):
+def test_sysadmin_without_demo_data_still_has_site_settings(client, settings):
+    """Branding and Microsoft Clarity (0.77.0): the hub stays."""
     settings.SEED_DEMO_ALLOWED = False
     sysadmin = make_member(roles=[Role.SYSADMIN])
     labels = _labels(client, sysadmin)
-    assert "Branding" in labels and "Site settings" not in labels
+    assert "Site settings" in labels
 
 
 def test_setup_means_only_the_wizard():
     hub = {row[1]: row for row in navigation.HUBS["settings_hub"]}
-    assert hub["setup_home"][0] == "Community setup"
+    assert hub["setup_home"][0] == "Setup guide"
     assert hub["branding_settings"][4] == "Logo and sign-in page picture."
     assert "citation" in hub["community_settings"][4]
 

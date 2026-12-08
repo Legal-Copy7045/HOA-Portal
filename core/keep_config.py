@@ -82,6 +82,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.BoardPermissionMatrix", "security_and_setup_mode"),
     ("core.SetupModeEvent", "security_and_setup_mode"),
     ("core.SoloApproval", "security_and_setup_mode"),
+    ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
     ("core.UpdateStatus", "server_settings"),
@@ -176,7 +177,7 @@ _RESET = {
     "account": "EmailConfirmation",
     "axes": "AccessFailureLog AccessAttempt AccessAttemptExpiration AccessLog",
     "core": """
-        WorkflowEvent ErrorTally ErrorSignature AlertState DemoSeed DemoPersona OpsEvent
+        WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
         DashboardVisit HostTaskDecision DrTest BackgroundRun
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
@@ -199,7 +200,8 @@ _RESET = {
     """,
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
-        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp VolunteerSlot
+        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
+        VolunteerSlot
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
@@ -208,7 +210,10 @@ _RESET = {
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
-        ThreadMessageDiscard InboxDigestChoice
+        ThreadMessageDiscard InboxDigestChoice InboxPhishingCheck MailHold HeldMessage
+        HeldPayload HeldRelease HeldOutcome
+        OwnerCommunication CommunicationDecision CommunicationRelease CommunicationDelivery
+        CommunicationReminder
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -244,11 +249,14 @@ _RESET = {
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
-        LotNeighbor SignoffRequest SignoffResponse ScanReading SignoffProposal SignoffReminder
+        LotNeighbor NeighborImport NeighborImportScan SignoffRequest SignoffResponse ScanReading
+        SignoffProposal SignoffReminder
         SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck DecisionNotice
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
     """,
     "compliance": "Violation OwnerResponse",
+    # Site use counts (owner 2026-12-05): usage, not configuration.
+    "analytics": "DailyCount SearchWord",
     "ledger": """
         LedgerEntry EntryMoveNotice Budget BudgetLine CollectionCase ResaleRequest
         DepositBatch DepositItem BankReconciliation ReconciledItem

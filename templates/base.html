@@ -12,8 +12,8 @@
   <meta name="theme-color" content="#1f5a43">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
-<body{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
-  <a class="skip-link" href="#main">Skip to content</a>
+{% clarity_project as clarity_id %}<body{% if clarity_id %} data-clarity-mask="True"{% endif %}{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
+  <a class="skip-link" href="#main"{% clarity_unmask %}>Skip to content</a>
   {% if test_environment_banner %}<div class="test-env-banner" role="status" data-testid="test-env-banner"><strong>{{ test_environment_banner }}</strong> <span>Masked copy of production: every person here is fictional, email goes to the test inbox and nothing is charged.</span></div>{% endif %}
 {% if user.is_authenticated and nav %}
   <div class="shell">
@@ -31,18 +31,19 @@
         {% if nav.work_sections %}
         {# The work sections under one heading in the accent colour (D64). #}
         <div class="nav-work{% if nav.mode == 'board' %} nav-work-only{% endif %}" role="group" aria-labelledby="nav-work-h">
-          <div class="nav-work-heading" id="nav-work-h">{{ nav.work_label }}</div>
+          <div class="nav-work-heading" id="nav-work-h"{% clarity_unmask %}>{{ nav.work_label }}</div>
           {% for section in nav.work_sections %}{% include "partials/nav_section.html" %}{% endfor %}
         </div>
         {% endif %}
         {% if nav.work_first and nav.own_sections %}<div class="nav-own" data-testid="nav-own">{% for section in nav.own_sections %}{% include "partials/nav_section.html" %}{% endfor %}</div>{% endif %}
+        {% if nav.tail_sections %}<div class="nav-work nav-work-tail{% if nav.mode == 'board' %} nav-work-only{% endif %}" role="group" aria-label="Settings and Server" data-testid="nav-tail">{% for section in nav.tail_sections %}{% include "partials/nav_section.html" %}{% endfor %}</div>{% endif %}
       </nav>
       <div class="sidebar-foot">
         <div class="who">{{ nav.display_name }}</div>
         <div class="who-sub">{{ nav.roles|join:" · "|default:user.email }}</div>
         <div class="foot-links" data-testid="account-links">
-          <a href="{% url 'my_profile' %}">My profile</a>
-          <form method="post" action="{% url 'account_logout' %}" class="inline">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
+          <a href="{% url 'my_profile' %}"{% clarity_unmask %}>My profile</a>
+          <form method="post" action="{% url 'account_logout' %}" class="inline">{% csrf_token %}<button type="submit" class="link"{% clarity_unmask %}>Sign out</button></form>
         </div>
       </div>
     </aside>
@@ -58,7 +59,7 @@
       <main id="main" class="content{% if nav.board_page and not own_matter %} board-page{% endif %} {% block content_class %}{% endblock %}">
         {% if nav.board_page and not own_matter %}{# D64: a work-section page; derived from the menu (core.navigation.build), never per template. static/js/app.js moves the badge beside the page's heading. D65: a page about the viewer's own matter (views pass own_matter) is the homeowner's context, so no badge. WP-004: the notice of items needing you on the other side joins this line, so a board page has one banner above its title. #}
           {# 0.69.0 (owner 2026-12-03): the banner on every board page is one line, the mode's name and the switch; the other side's count is on the switch and in the menu. The sentence stays for screen readers. #}
-          <div class="board-strip board-chip" data-board-cue data-testid="mode-chip-strip"><span class="board-badge" data-board-badge>{{ nav.work_label }}</span> <span class="board-strip-text"><span class="sr-only">{% if nav.work_label == "Board" %}You're acting for the association on this page.{% elif nav.work_label == "ARC" %}You're acting for the Architectural Review Committee on this page.{% else %}A staff page of the association.{% endif %} </span>{% if nav.mode_info %}{{ nav.mode_info.board_label }} Mode{% else %}{{ nav.work_label }} pages{% endif %}</span>{% if nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="inline" data-testid="chip-switch">{% csrf_token %}<input type="hidden" name="next" value="{{ nav.mode_info.next }}"><input type="hidden" name="page_side" value="{{ nav.mode_info.page_side }}"><button type="submit" name="mode" value="home" class="link">Switch to Homeowner Mode{% if nav.mode_info.home_count %} ({{ nav.mode_info.home_count }} waiting){% endif %}</button></form>{% endif %}</div>
+          <div class="board-strip board-chip" data-board-cue data-testid="mode-chip-strip"><span class="board-badge" data-board-badge{% clarity_unmask %}>{{ nav.work_label }}</span> <span class="board-strip-text"><span class="sr-only">{% if nav.work_label == "Board" %}You're acting for the association on this page.{% elif nav.work_label == "ARC" %}You're acting for the Architectural Review Committee on this page.{% else %}A staff page of the association.{% endif %} </span>{% if nav.mode_info %}{{ nav.mode_info.board_label }} Mode{% else %}{{ nav.work_label }} pages{% endif %}</span>{% if nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="inline" data-testid="chip-switch">{% csrf_token %}<input type="hidden" name="next" value="{{ nav.mode_info.next }}"><input type="hidden" name="page_side" value="{{ nav.mode_info.page_side }}"><button type="submit" name="mode" value="home" class="link">Switch to Homeowner Mode{% if nav.mode_info.home_count %} ({{ nav.mode_info.home_count }} waiting){% endif %}</button></form>{% endif %}</div>
         {% elif nav.mode_info.notice %}{% include "partials/cross_notice.html" %}{% endif %}
         {% if nav.recovery_locked_until %}
           <div class="alert warning recovery-lock" role="status">{% icon "lock" %}<span><strong>Your sign-in was recently recovered.</strong> For your security, voting, proxies, contact details, notice and text choices, automatic payments and account change requests are available again on {{ nav.recovery_locked_until }}. <a href="{% url 'account_recovery_status' %}">Why?</a></span></div>
@@ -69,6 +70,8 @@
         {% endif %}
         {% if demo_banner %}{% include "partials/demo_banner.html" %}{% endif %}
         {% if setup_mode_banner %}{% include "partials/setup_mode_banner.html" %}{% endif %}
+        {% if sole_board_banner %}{% include "partials/sole_board_banner.html" %}{% endif %}
+        {% if mail_hold_banner %}{% include "partials/mail_hold_banner.html" %}{% endif %}
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
     {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}
@@ -82,7 +85,7 @@
 {% if user.is_authenticated and nav %}
       </main>
     </div>
-    <nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{% if t.name == "inbox" %}{% inbox_claims_words as cw %}{{ t.count|cap99 }}<span class="sr-only"> email{{ t.count|pluralize }} waiting</span>{% if cw %}<span class="sr-only">{{ cw }}</span>{% endif %}{% else %}{{ t.count }}<span class="sr-only"> waiting on you</span>{% endif %}</span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button></nav>
+    <nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span{% clarity_unmask %}>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{% if t.name == "inbox" %}{% inbox_claims_words as cw %}{{ t.count|cap99 }}<span class="sr-only"> email{{ t.count|pluralize }} waiting</span>{% if cw %}<span class="sr-only">{{ cw }}</span>{% endif %}{% else %}{{ t.count }}<span class="sr-only"> waiting on you</span>{% endif %}</span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span{% clarity_unmask %}>Menu</span></button></nav>
   </div>
 {% else %}
     </div>
@@ -90,7 +93,8 @@
   </main>
 {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
-  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}
+  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/item-find.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}
+  {% if clarity_id %}<script src="{% static 'js/clarity.js' %}" data-clarity-id="{{ clarity_id }}"></script>{% endif %}
   {# allauth puts page scripts here (passkey sign-in form and script, recovery codes). #}
   {% block extra_body %}{% endblock %}
 </body>

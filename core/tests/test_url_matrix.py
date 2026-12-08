@@ -258,7 +258,9 @@ OWN_READ_MARKS = {
 # Board and committees (streamlining, owner decision 2026-11-26): every
 # resident sees board members' names and offices and each committee's name
 # and members by design; topics, tasks, files and contact details never.
-NAMES_AND_OFFICES = {"board_and_committees"}
+# Our community (0.81.0, owner 2026-12-06) shows the same committee names and
+# members' names, a directory count (no names) and community-wide rows only.
+NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
@@ -297,6 +299,15 @@ PROTECTED = {
     "arc_paper_file": ("GET", "arc_b"),
     "arc_paper_application": ("GET", None),
     "arc_neighbors": ("GET", None),
+    # D176: Import home neighbors (board only, arc.configure).
+    "arc_neighbor_import": ("GET", None),
+    "arc_neighbor_template": ("GET", None),
+    "arc_neighbor_export": ("GET", None),
+    "arc_neighbor_import_detail": ("GET", None),
+    "arc_neighbor_import_run": ("POST", None),
+    "arc_neighbor_import_rescan": ("POST", None),
+    "arc_neighbor_import_remove": ("POST", None),
+    "arc_neighbor_import_file": ("GET", None),
     "signoff_detail": ("GET", "signoff_b"),
     "signoff_file": ("GET", "signoff_b"),
     "seat_nomination_decide": ("POST", "seat_proposal"),
@@ -311,6 +322,10 @@ PROTECTED = {
     "arc_project_types": ("GET", None),
     "arc_approval_wording": ("GET", None),
     "committees": ("GET", None),
+    # 0.78.0: My committees (current members only) and the board's setup pages.
+    "my_committees": ("GET", None),
+    "committees_manage": ("GET", None),
+    "committee_manage": ("GET", "committee_b"),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
     "committee_survey_create": ("POST", "committee_b"),
@@ -374,6 +389,10 @@ PROTECTED = {
     "owner_preview_start": ("POST", None),
     "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
+    # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
+    "clarity_settings": ("GET", None),
+    "site_use": ("GET", None),
+    "site_use_export": ("GET", None),
     "feature_settings": ("GET", None),
     "approvals": ("GET", None),
     "people": ("GET", None),
@@ -444,6 +463,8 @@ PROTECTED = {
     "backup_restore": ("POST", None),
     # D118: Backup schedule and retention (the board reads, sysadmins change it).
     "backup_schedule": ("GET", None),
+    # 0.80.0: Show the last update log (the board reads, sysadmins fetch it).
+    "server_update_log": ("POST", None),
     # D132: the test box page (board and sysadmins; steps need a fresh second
     # factor) and paused jobs run by hand (sysadmins, test box only).
     "test_copy": ("POST", None),
@@ -468,9 +489,15 @@ PROTECTED = {
     "dr_test": ("POST", None),
     # 0.52.0: Back up now (sysadmins; then a fresh second factor).
     "backup_now": ("POST", None),
+    # D178: Make this the production site (sysadmins; a POC install only,
+    # 404 elsewhere; then a fresh second factor; core/tests/test_make_production.py).
+    "make_production": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # Error reports (0.82.0, owner 2026-12-07): sysadmins only; owners 403.
+    "error_reports": ("GET", None),
+    "error_reports_export": ("POST", None),
     # D107: provider test history (sysadmins).
     "provider_checks": ("GET", None),
     # D108: incidents (board and sysadmins; auditor reads).
@@ -501,6 +528,9 @@ PROTECTED = {
     "person_email_bounce_clear": ("POST", "person"),
     # Owner 2026-12-02: the board records a person's mailing address for post.
     "person_mailing_address": ("POST", "person"),
+    # D54 addendum (owner 2026-12-07): the board sets the email on record
+    # of someone who has not signed up.
+    "person_email": ("POST", "person"),
     # Add as tester (D163 addendum): board, test systems only (404 elsewhere).
     "person_add_tester": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
@@ -536,6 +566,8 @@ PROTECTED = {
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
+    # D54 addendum (owner 2026-12-07): the current register, board only.
+    "register_export": ("GET", None),
     "register_import_detail": ("GET", None),
     "register_import_run": ("POST", None),
     "register_import_rescan": ("POST", None),
@@ -546,6 +578,8 @@ PROTECTED = {
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
+    # A mailed announcement's letter as a PDF (0.83.0): whoever may read it; else 404.
+    "announcement_pdf": ("GET", "board_announcement"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),
@@ -695,6 +729,8 @@ PROTECTED = {
     "reservation_area_save": ("POST", "area"),
     "access_review": ("GET", None),
     "access_review_record": ("POST", None),
+    # Sign-in methods CSV (owner 2026-12-07): the board only; owners 403.
+    "people_signin_methods": ("GET", None),
     "retention": ("GET", None),
     "retention_run": ("POST", None),
     # Meeting packets (M5): the build page is for builders; the board packet's
@@ -711,11 +747,18 @@ PROTECTED = {
     "event_slot_add": ("POST", "event"),
     "event_slot_action": ("POST", "event_slot"),
     "event_rsvp_export": ("GET", "event"),
+    # The head count per household and "Who's bringing what" (0.77.0): a
+    # board-only event is 404 for owner A; neither is an owner's to print.
+    "event_headcount_pdf": ("GET", "event"),
+    "event_bring_pdf": ("GET", "event"),
     # Add to calendar (D49): the .ics file is scoped like its page.
     "event_ics": ("GET", "event"),
     # Bring lists (0.72.0): a board-only event is 404; owner B's line on a
     # Social event owner A can see is not A's to change (404).
     "event_bring_add": ("POST", "event"),
+    # Asking a home to bring something (owner 2026-12-07): the committee
+    # running the event only; a board-only event is 404 for owner A.
+    "event_bring_assign": ("POST", "event"),
     "event_bring_action": ("POST", "bring_line_b"),
     "meeting_ics": ("GET", "executive_meeting"),
     # Reserve plan (reserves)
@@ -821,6 +864,12 @@ PROTECTED = {
     "paper_mail_envelopes": ("GET", "mailing"),
     "paper_mail_labels": ("GET", "mailing"),
     "paper_mail_mark": ("POST", "mailing"),
+    "owner_communications": ("GET", None),
+    "owner_communication": ("GET", "communication"),
+    "owner_communication_letter": ("GET", "communication"),
+    "owner_communication_approve": ("POST", "communication"),
+    "owner_communication_withdraw": ("POST", "communication"),
+    "owner_communication_cancel": ("POST", "communication"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
     "paper_mail_send_status": ("GET", "mailing"),
@@ -900,12 +949,21 @@ PROTECTED = {
     "security_level": ("POST", None),
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
+    # The sole board member (D177): board only; the next member acknowledges.
+    "sole_board": ("GET", None),
     "setup_mode_reenter": ("POST", None),
     # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
     "board_permissions": ("POST", None),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with
     # a fresh second factor (comms/tests/test_testmail.py).
     "testers": ("POST", None),
+    # The pre-launch mail hold (D173): board and staff see it; a board member
+    # opens mail, a board member or a sysadmin holds it again (comms/tests/
+    # test_mailhold.py). Owners are refused.
+    "mail_hold": ("GET", None),
+    "mail_hold_open": ("GET", None),
+    # D178: the held messages' sending (counts only; board and staff).
+    "mail_hold_release_status": ("GET", None),
     # Electronic signatures (D121): board pages and the signer's own slot;
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
@@ -944,7 +1002,7 @@ PROTECTED = {
     # records and approves. Owners get 403 (ledger/tests/test_investments.py).
     "investments": ("POST", None),
     "investment_detail": ("POST", None),
-    # The President's letter (D128): board pages only; owners read the
+    # The Annual Board Letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
     "presidents_letter": ("GET", None),
@@ -989,6 +1047,10 @@ PROTECTED = {
     # (inbox.file_many); owners, the auditor and ARC reviewers get 403
     # (comms/tests/test_inbox_filing_073.py).
     "inbox_bulk": ("POST", None),
+    # 0.77.0: the File under type-ahead: board and manager (inbox.file_many) on the
+    # list; inbox.act and the email through scoping on the email page; owners never
+    # (comms/tests/test_inbox_077.py).
+    "inbox_find_items": ("GET", None),
     # Inbox tags (0.73.0): board only (inbox.configure) to create or archive;
     # changing an email's tags is inbox.act (comms/tests/test_inbox_tags_073.py).
     "inbox_tag_create": ("POST", None),
@@ -1537,6 +1599,8 @@ def build_world():
         resolution_ref="Resolution 2026-20",
         actor=board,
     )
+    # Its owner notice, drafted for the board's approval (owner 2026-12-07).
+    communication = sa_service.draft_notice(special, actor=board)
     ledger.post_charge(
         lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fee", actor=SYSTEM
     )
@@ -1636,6 +1700,7 @@ def build_world():
         "vendor_check": vendor_check.pk,
         "disbursement": disbursement.pk,
         "mailing": mailing.pk,
+        "communication": communication.pk,
         "checkout_b": checkout_b.pk,
         "payment_b": payment_b.pk,
         "alert_b": alert_b.pk,
@@ -1978,7 +2043,13 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name in ("register_template", "historic_template"):
+    elif name in (
+        "register_template",
+        "historic_template",
+        "register_export",
+        "arc_neighbor_template",
+        "arc_neighbor_export",
+    ):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}
@@ -1989,6 +2060,7 @@ def _url(name, key, targets):
     elif (
         name in ("host_task_detail", "recovery_kit_download")
         or name.startswith("register_import_")
+        or name.startswith("arc_neighbor_import_")
         or name in PK_ONE
     ):
         kwargs["pk"] = 1
@@ -2141,11 +2213,13 @@ def test_owner_sees_own_lot_detail(client, world):
                 "keys_connections",
                 "system_repair",
                 "suspended_logins",
+                "error_reports",
             ],
             [
                 "lot_list",
                 "board_home",
                 "people",
+                "people_signin_methods",
                 "sysadmin_activity",
                 "my_lot",
                 "board_permissions",
@@ -2169,6 +2243,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "error_reports",
+                "people_signin_methods",
                 "my_lot",
                 "board_permissions",
                 "suspended_logins",
@@ -2187,6 +2263,24 @@ def test_role_page_access(client, world, who, allowed, denied):
         assert client.get(reverse(name)).status_code == 200, name
     for name in denied:
         assert client.get(reverse(name)).status_code == 403, name
+
+
+EXECUTIVE_PAGES = sorted(
+    name
+    for name, (method, key) in PROTECTED.items()
+    if key == "executive_meeting" and method == "GET"
+)
+
+
+@pytest.mark.parametrize("name", EXECUTIVE_PAGES)
+def test_the_auditor_never_reaches_an_executive_session(client, world, name):
+    """Owner 2026-12-08: executive sessions are the board's and the manager's
+    (meeting.view_executive); the auditor gets 404 (or the page's own 403 where
+    the step is not theirs on any meeting) and never the session's content."""
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    response = client.get(_url(name, "executive_meeting", world["targets"]))
+    assert response.status_code in (403, 404), f"{name} -> {response.status_code}"
+    assert b"Board executive session" not in response.content
 
 
 def test_board_pages_load(client, world):

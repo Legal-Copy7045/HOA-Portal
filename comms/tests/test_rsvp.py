@@ -255,8 +255,10 @@ def test_owner_sees_counts_only_board_sees_names(client, world):
     client.force_login(world["owner_a"])
     page = client.get(reverse("event_detail", args=[e.pk])).content.decode()
     assert "Bravo Neighbor" not in page
-    assert "Going 1" in page and "Maybe 1" in page and "1 of 3 filled" in page
-    assert "Your answer" in page and reverse("event_rsvp_export", args=[e.pk]) not in page
+    # People, not answers (0.77.0): Bravo and the two guests they bring.
+    assert "Going: 3 people" in page and "Maybe 1" in page and "1 of 3 filled" in page
+    assert "Your household" in page and reverse("event_rsvp_export", args=[e.pk]) not in page
+    assert 'data-testid="headcount"' not in page
     assert client.get(reverse("event_rsvp_export", args=[e.pk])).status_code == 403
     # Owner A's scoped queries never return owner B's rows.
     assert list(EventRsvp.objects.for_user(world["owner_a"])) == [
@@ -272,17 +274,19 @@ def test_tenant_answers_through_the_page(client, world):
     tenant = _contact(world, "tenant")
     client.force_login(tenant)
     url = reverse("event_rsvp", args=[world["event"].pk])
-    response = client.post(url, {"answer": "going", "guests": "1"})
+    response = client.post(url, {"answer": "going", "adults": "1", "kids": "2"})
     assert response.status_code == 302
-    assert rsvp.own_answer(world["event"], tenant).guests == 1
+    assert rsvp.own_answer(world["event"], tenant).answer == "going"
+    counts = rsvp.counts(world["event"])
+    assert (counts["going"], counts["adults"], counts["kids"]) == (4, 2, 2)
 
 
 def test_refusal_rerenders_the_form_with_the_message(client, world):
     client.force_login(world["owner_a"])
     url = reverse("event_rsvp", args=[world["event"].pk])
-    response = client.post(url, {"answer": "going", "guests": "5"})
+    response = client.post(url, {"answer": "going", "kids": "25"})
     assert response.status_code == 200
-    assert b"up to 2 guests" in response.content
+    assert b"Kids 5\xe2\x80\x9312: enter a number from 0 to 20" in response.content
     assert not EventRsvp.objects.unscoped("t").exists()
 
 
@@ -295,7 +299,9 @@ def test_board_page_forms(client, world):
     )
     assert response.status_code == 302
     e.refresh_from_db()
-    assert (e.rsvp_cap, e.rsvp_max_guests, e.rsvp_remind) == (25, 3, True)
+    # Guests per person are no longer asked (0.77.0: the household's counts
+    # replace them); the event keeps what it had.
+    assert (e.rsvp_cap, e.rsvp_max_guests, e.rsvp_remind) == (25, 2, True)
     response = client.post(
         reverse("event_slot_add", args=[e.pk]), {"title": "Set up tables 9-10am", "capacity": "4"}
     )

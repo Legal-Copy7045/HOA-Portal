@@ -31,6 +31,20 @@ NOTICES = {
     "(or undoing a merge). A different board member approves or declines it from My items.",
     "person_merged": "Two records of the same person were merged (or a merge was undone) in "
     "the portal. Open People to see it; a merge can be undone from the merged record.",
+    "clarity_changed": "The Microsoft Clarity setting was changed in the portal (switched on "
+    "or off, or a new project ID). Open Microsoft Clarity under Settings to see it.",
+    "clarity_masking_changed": "The Microsoft Clarity masking setting was changed in the "
+    "portal (Strict, or Show the portal's own wording). Open Microsoft Clarity under "
+    "Settings to see it.",
+    "mail_hold_off": "Mail to the community was opened in the portal: the pre-launch mail "
+    "hold is off. From now on owners get email, texts and paper mail. The board member "
+    "who opened it chose which of the held messages to send (none, all or some); a "
+    "summary by count follows. Open Pre-launch mail hold under Settings to see it.",
+    "mail_hold_on": "The pre-launch mail hold was switched back on in the portal: only the "
+    "board and the sysadmins get email, texts and push until a board member opens mail "
+    "again. Open Pre-launch mail hold under Settings to see it.",
+    "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed in the '
+    "portal. Open Community settings to see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -45,7 +59,7 @@ def notify_board(kind: str) -> int:
     body = (
         f"{NOTICES[kind]}\n\nWhat to do: {todo}\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse(page)}\n\n"
-        "If you did not expect this, check the sysadmin activity page and talk to the other "
+        "If you did not expect this, check the Sysadmin activity log and talk to the other "
         f"board members.\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
@@ -95,6 +109,14 @@ NEXT = {
         "if you did not propose it, approve or decline it from My items.",
     ),
     "person_merged": ("people", "nothing, if you expected it."),
+    "clarity_changed": ("clarity_settings", "nothing, if you expected it."),
+    "clarity_masking_changed": ("clarity_settings", "nothing, if you expected it."),
+    "mail_hold_off": (
+        "mail_hold",
+        "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
+    ),
+    "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "prorate_changed": ("community_settings", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -112,11 +134,15 @@ URGENT_KINDS = frozenset(
         "mfa_reset_approved",
         "role_granted",
         "mfa_reset_code_locked",
+        # D173: never held in a digest; the change is about mail itself.
+        "mail_hold_off",
+        "mail_hold_on",
     }
 )
 
 # The subject of each notice, after "[Board] " (D64). As vague as the text.
 SUBJECTS = {
+    "prorate_changed": "Monthly charge setting changed",
     "sysadmin_nominated": "Sysadmin nomination waiting for approval",
     "sysadmin_granted": "Sysadmin nomination approved",
     "sysadmin_revoked": "Sysadmin role ended",
@@ -130,6 +156,10 @@ SUBJECTS = {
     "owner_name_changed": "An owner's name was changed",
     "person_merge_proposed": "Merge of two people records waiting for approval",
     "person_merged": "Two people records merged",
+    "clarity_changed": "Microsoft Clarity setting changed",
+    "clarity_masking_changed": "Microsoft Clarity masking setting changed",
+    "mail_hold_off": "Mail to the community opened (pre-launch mail hold off)",
+    "mail_hold_on": "Pre-launch mail hold switched back on",
 }
 
 
@@ -148,10 +178,12 @@ def contact_retention(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="register_import_files")
 def register_import_files(timestamp: int) -> int:
     """Delete uploaded register files older than REGISTER_IMPORT_FILE_DAYS
-    (D54): they hold owners' names and emails. The import records stay."""
+    (D54): they hold owners' names and emails. The import records stay.
+    Home neighbors files (D176) are removed on the same schedule."""
+    from arc import neighbor_import
     from community import register_import
 
-    return register_import.purge_old_files()
+    return register_import.purge_old_files() + neighbor_import.purge_old_files()
 
 
 @app.task(queue="default")

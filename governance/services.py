@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.urls import reverse
@@ -11,9 +10,8 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community import services as community_services
-from community.models import ContactProfile, Lot, Ownership, Person
+from community.models import Lot, Ownership, Person
 from community.rules import rule, rule_with_citation
-from core.email import NOTICE, mail_about, mail_kind
 from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
@@ -202,7 +200,7 @@ def meeting_notice_values(meeting: Meeting) -> dict:
     }
     subject = "Notice of {meeting_kind}: {meeting_title}"
     body = (
-        "The {association} gives notice of a {meeting_kind}.\n\n"
+        "The {association} gives notice of the {meeting_kind}.\n\n"
         "{meeting_title}\nWhen: {meeting_when}\nWhere: {meeting_where}\n\n"
         "The agenda and details are on the owners' portal (sign-in required): "
         "{agenda_link}\n\n"
@@ -219,95 +217,158 @@ def _check_noticeable(meeting: Meeting, actor) -> None:
         raise GovernanceError("Only scheduled meetings can be noticed.")
 
 
-NOTICE_RUN = "governance.meeting_notice"
+NOTICE_KIND = "meeting"  # comms CommunicationKind
 
 
-def queue_notice(meeting: Meeting, *, actor, deadline_id=None, page: str = ""):
-    """Ask the worker to send the notice (owner 2026-12-04: one email per
-    owner never runs inside the page). Same checks as ``send_notice``; one
-    run per meeting, so a double press or reload finds the same run.
-    Returns ``(run, created)``."""
-    from core import background
+def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
+    """The notice's subject, body and facts, written once for email and
+    paper alike (owner 2026-12-07): the meeting's title, kind, time, place,
+    join link and the portal link for the agenda (D49 amended, D55)."""
+    from community.models import CommunityProfile
 
-    _check_noticeable(meeting, actor)
-    if meeting.notice_sent_at:
-        raise GovernanceError("The notice for this meeting has already been sent.")
-    return background.start(
-        NOTICE_RUN,
-        actor=actor,
-        key=str(meeting.pk),
-        params={"meeting_id": meeting.pk, "deadline_id": deadline_id},
-        page=page,
-    )
+    found = meeting_notice_values(meeting)
+    profile = CommunityProfile.get()
+    values = {
+        **found["values"],
+        "association": profile.legal_name or settings.SITE_NAME,
+        "contact": profile.letter_contact or "the association's management office",
+    }
+
+    def fill(text: str) -> str:
+        for key, value in values.items():
+            text = text.replace("{" + key + "}", str(value))
+        return text
+
+    facts = {
+        "meeting": values["meeting_title"],
+        "when": values["meeting_when"],
+        "where": values["meeting_where"],
+        "notice days required": rule("meeting.owner_notice_days"),
+    }
+    return fill(found["subject"]), fill(found["body"]), facts
 
 
-def notice_run(meeting: Meeting):
-    """The latest notice run of this meeting, if any (for its page)."""
-    from core import background
+def notice_mail_by(meeting: Meeting) -> datetime.date | None:
+    """The last day the paper notice can be mailed and still give the
+    owners the notice ``meeting.owner_notice_days`` requires."""
+    required = rule("meeting.owner_notice_days")
+    if required is None or meeting.kind == MeetingKind.EXECUTIVE:
+        return None
+    return timezone.localdate(meeting.starts_at) - datetime.timedelta(days=int(required))
 
-    return background.latest(NOTICE_RUN, f"{meeting.pk}")
+
+def _notice_meeting(comm) -> Meeting:
+    with system_access("meeting notice"):
+        return Meeting.objects.get(pk=comm.source_id)
 
 
-def send_notice(meeting: Meeting, *, actor, request=None, progress=None, skip: int = 0) -> dict:
-    """Email owners who consented to electronic notice; list those who need paper.
-
-    On the worker (``queue_notice``) ``progress`` reports each owner and
-    ``skip`` passes over the owners a run stopped part way already did."""
-    _check_noticeable(meeting, actor)
-    link = settings.PORTAL_BASE_URL + reverse("meeting_detail", args=[meeting.pk])
-    when = timezone.localtime(meeting.starts_at).strftime("%A %B %-d, %Y at %-I:%M %p")
-    body = (
-        f"Notice of {meeting.get_kind_display().lower()}: {meeting.title}\n\n"
-        f"When: {when}\nWhere: {_notice_where(meeting)}\n\n"
-        f"Agenda and details (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
-    )
-    emailed, paper = 0, []
-    with system_access("meeting notice recipients"):
-        owners = list(
-            Person.objects.filter(pk__in=Ownership.objects.active().values("person_id"))
-            .select_related("user")
-            .order_by("pk")
-        )
-        consent = set(
-            ContactProfile.objects.filter(electronic_notice_consent=True).values_list(
-                "person_id", flat=True
-            )
-        )
-        total = len(owners)
-        if progress:
-            progress(total=total, step=f"Sending the notice to {total} owner(s)…")
-        for index, person in enumerate(owners):
-            if progress:
-                progress(index, total, f"Sending to owner {index + 1} of {total}")
-            if person.pk in consent and (person.email or person.user_id):
-                if index < skip:  # done before a restart
-                    emailed += 1
-                    continue
-                to = [person.user.email if person.user_id else person.email]
-                to += [e for e in community_services.notice_emails(person) if e not in to]
-                # A bounce asks for a paper copy (D74); delivery shows on the meeting.
-                with mail_kind(NOTICE), mail_about("meeting_notice", meeting.pk):
-                    send_mail(
-                        f"[{short_name()}] Meeting notice: {single_line(meeting.title)}",
-                        body,
-                        None,
-                        to,
-                    )
-                emailed += 1
-            else:
-                paper.append(person)
-        if progress:
-            progress(total, total)
-    shortfall = notice_shortfall_days(meeting)
-    Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=timezone.now())
+def _notice_on_release(comm, release, actor, request) -> None:
+    """The board approved the notice: the meeting records it went out (as
+    before), with the notice-rule check, and the chosen recurring deadline
+    is marked done."""
+    meeting = _notice_meeting(comm)
+    shortfall = notice_shortfall_days(meeting, sent_at=release.released_at)
+    Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=release.released_at)
     record_event(
         "meeting.noticed",
         actor=actor,
         request=request,
         target=meeting,
-        metadata={"emailed": emailed, "paper": len(paper), "short_days": shortfall or 0},
+        metadata={
+            "emailed": release.email_people,
+            "paper": release.paper_people,
+            "short_days": shortfall or 0,
+        },
     )
-    return {"emailed": emailed, "paper": paper, "short_days": shortfall}
+    deadline_id = (comm.options or {}).get("deadline_id")
+    if deadline_id:
+        import contextlib
+
+        # The deadline may have been closed meanwhile: the notice still goes.
+        with contextlib.suppress(GovernanceError):
+            complete_notice_deadline(meeting, deadline_id, actor=actor, request=request)
+
+
+def _notice_mailing_defaults(comm) -> dict:
+    from comms import papermail
+
+    return papermail.source_defaults(meeting=_notice_meeting(comm))
+
+
+def register_notice() -> None:
+    """The meeting notice is an owner communication (owner 2026-12-07)."""
+    from comms import services as comms
+
+    def mail_by(comm):
+        return notice_mail_by(_notice_meeting(comm))
+
+    comms.register_communication_source(
+        NOTICE_KIND,
+        comms.communication_source(
+            label="meeting notice",
+            title=lambda comm: f"the notice of {single_line(_notice_meeting(comm).title)}",
+            url=lambda comm: reverse("meeting_detail", args=[comm.source_id]),
+            on_release=_notice_on_release,
+            mailing_defaults=_notice_mailing_defaults,
+            mail_by=mail_by,
+            deadline_words="later than that gives owners less notice than the governing rule "
+            "(meeting.owner_notice_days) requires",
+        ),
+    )
+
+
+def notice_status(meeting: Meeting) -> dict | None:
+    from comms import services as comms
+
+    return comms.owner_communication_status(NOTICE_KIND, meeting.pk)
+
+
+def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
+    """Draft the meeting notice for the board's approval (owner 2026-12-07:
+    the manager or a board member drafts; only a board member, never the
+    drafter, approves; then email and paper go out together). ``deadline_id``:
+    a recurring deadline to mark done when it goes out."""
+    from comms import services as comms
+
+    _check_noticeable(meeting, actor)
+    if meeting.notice_sent_at:
+        raise GovernanceError("The notice for this meeting has already been sent.")
+    subject, body, facts = meeting_notice_wording(meeting)
+    try:
+        return comms.draft_owner_communication(
+            kind=NOTICE_KIND,
+            source_id=meeting.pk,
+            subject=subject,
+            body=body,
+            facts=facts,
+            options={"deadline_id": deadline_id} if deadline_id else {},
+            actor=actor,
+            request=request,
+        )
+    except comms.owner_communication_error() as exc:
+        raise GovernanceError(str(exc)) from exc
+
+
+def send_notice(meeting: Meeting, *, actor, approver, request=None) -> dict:
+    """Draft, approve and email the notice at once: demo data and the
+    simulation only (no page calls it). ``approver`` is a board member other
+    than ``actor`` (or a list of them: two at the High security level), with
+    every approval rule applied."""
+    from comms import owner_comms
+
+    comm = draft_notice(meeting, actor=actor, request=request)
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise GovernanceError(str(exc)) from exc
+    owner_comms.deliver_now(comm)
+    meeting.refresh_from_db()
+    return {
+        "emailed": st.release.email_people,
+        "paper": st.release.paper_people,
+        "short_days": notice_shortfall_days(meeting, sent_at=st.release.released_at),
+        "communication": comm,
+    }
 
 
 def notice_deadlines(meeting: Meeting) -> tuple[list, int | None]:
@@ -771,6 +832,9 @@ def submit_records_request_for_owner(
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="new_item", request=request, household=True
+    )
     days = rule("records.response_days")
     due = timezone.localdate() + datetime.timedelta(days=days) if days else None
     obj = RecordsRequest.objects.create(
@@ -881,12 +945,16 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
                 "Set the quorum and pass rules (with citations) in "
                 "Community settings before opening a formal vote."
             )
-        with system_access("eligible lots"):
-            eligible = Lot.objects.count()
+        # D175 (owner 2026-12-07): homes with no owner are not counted,
+        # fixed when the vote opens (never recounted).
+        from community import owned_homes
+
+        eligible = owned_homes.counted_homes()
         fields.update(
             quorum_percent=quorum,
             pass_percent=passing,
             eligible_lots=eligible,
+            homes_not_counted=owned_homes.uncounted_homes(),
             rules_citation=f"Quorum: {q_cite or 'no citation'}; pass: {p_cite or 'no citation'}",
         )
     Vote.objects.filter(pk=vote.pk).update(**fields)

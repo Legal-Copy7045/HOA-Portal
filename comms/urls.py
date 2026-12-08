@@ -5,6 +5,8 @@ from comms import (
     bring_views,
     document_send_views,
     inbox_views,
+    mailhold_views,
+    owner_comms_views,
     papermail_views,
     pwa_views,
     rsvp_views,
@@ -14,6 +16,16 @@ from comms import (
 )
 
 urlpatterns = [
+    # The pre-launch mail hold (D173): board and staff see it; a board member
+    # opens mail to the community, a board member or a sysadmin holds it again.
+    path("board/mail-hold/", mailhold_views.mail_hold, name="mail_hold"),
+    path("board/mail-hold/open/", mailhold_views.mail_hold_open, name="mail_hold_open"),
+    # D178: the held messages' sending, followed by the mail hold page.
+    path(
+        "board/mail-hold/sending/",
+        mailhold_views.mail_hold_release_status,
+        name="mail_hold_release_status",
+    ),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with a
     # fresh second factor. Under /ops/, so refused while demo-switched.
     path("ops/tasks/testers/", testmail_views.testers_page, name="testers"),
@@ -70,6 +82,30 @@ urlpatterns = [
         name="paper_mail_labels",
     ),
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
+    # Owner notices: one record, one board approval, email and paper
+    # (owner 2026-12-07, comms/owner_comms.py). Board and manager.
+    path("notices/", owner_comms_views.owner_communications, name="owner_communications"),
+    path("notices/<int:pk>/", owner_comms_views.owner_communication, name="owner_communication"),
+    path(
+        "notices/<int:pk>/letter.pdf",
+        owner_comms_views.owner_communication_letter,
+        name="owner_communication_letter",
+    ),
+    path(
+        "notices/<int:pk>/approve/",
+        owner_comms_views.owner_communication_approve,
+        name="owner_communication_approve",
+    ),
+    path(
+        "notices/<int:pk>/withdraw/",
+        owner_comms_views.owner_communication_withdraw,
+        name="owner_communication_withdraw",
+    ),
+    path(
+        "notices/<int:pk>/cancel/",
+        owner_comms_views.owner_communication_cancel,
+        name="owner_communication_cancel",
+    ),
     # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
     path(
@@ -91,6 +127,8 @@ urlpatterns = [
     # ARC reviewers (the ARC tab). Feature "inbox".
     path("board/inbox/", inbox_views.inbox, name="inbox"),
     path("board/inbox/file-under/", inbox_views.inbox_bulk, name="inbox_bulk"),
+    # 0.77.0: the File under type-ahead (a piece of the page; the plain Find still works).
+    path("board/inbox/find-items/", inbox_views.inbox_find_items, name="inbox_find_items"),
     path("board/inbox/tags/", inbox_views.inbox_tag_create, name="inbox_tag_create"),
     path("board/inbox/tags/<int:pk>/", inbox_views.inbox_tag_toggle, name="inbox_tag_toggle"),
     path("board/inbox/<int:pk>/retag/", inbox_views.inbox_retag, name="inbox_retag"),
@@ -147,6 +185,7 @@ urlpatterns = [
     ),
     path("announcements/", views.announcements, name="announcements"),
     path("announcements/<int:pk>/", views.announcement_detail, name="announcement_detail"),
+    path("announcements/<int:pk>/pdf/", views.announcement_pdf, name="announcement_pdf"),
     path(
         "announcements/<int:pk>/dashboard/",
         views.announcement_dashboard,
@@ -180,8 +219,15 @@ urlpatterns = [
         name="event_slot_action",
     ),
     path("calendar/<int:pk>/rsvps.csv", rsvp_views.event_rsvp_export, name="event_rsvp_export"),
+    path(
+        "calendar/<int:pk>/head-count.pdf",
+        rsvp_views.event_headcount_pdf,
+        name="event_headcount_pdf",
+    ),
+    path("calendar/<int:pk>/bring-list.pdf", bring_views.event_bring_pdf, name="event_bring_pdf"),
     # Bring lists on Social events (0.72.0)
     path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
+    path("calendar/<int:pk>/bring/ask/", bring_views.event_bring_assign, name="event_bring_assign"),
     path("calendar/<int:pk>/wants/", bring_views.event_want_add, name="event_want_add"),
     path(
         "calendar/wants/<int:pk>/signup/",

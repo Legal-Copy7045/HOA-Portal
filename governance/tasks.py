@@ -15,7 +15,7 @@ def flush_secret_choices(kind: str, target_id: int) -> int:
 
 @app.task(queue="email", queueing_lock="presidents_letter_email", retry=3)
 def email_presidents_letter(published_id: int) -> dict:
-    """After the President's letter is published (D128): email it once to
+    """After the Annual Board Letter is published (D128): email it once to
     owners who take notices by email (the paper mailing covers the rest)."""
     from governance import presidents_letter
 

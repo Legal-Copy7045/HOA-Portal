@@ -1,4 +1,4 @@
-"""Governing documents read into the Community setup wizard (D103).
+"""Governing documents read into the Setup guide (the setup wizard, D103).
 
 The board lists the association's Declaration, Bylaws, Rules and Regulations
 and amendments (uploaded through the document library's own upload path, or
@@ -245,7 +245,7 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
                 documents.add_version(
                     current,
                     file=file,
-                    note="Uploaded in Community setup",
+                    note="Uploaded in the Setup guide",
                     actor=actor,
                     request=request,
                 )
@@ -469,6 +469,8 @@ def _allowed(spec) -> str:
         rules.TEXT: "one or two plain words, e.g. Assessment",
         rules.DATE: "a date as YYYY-MM-DD, e.g. 2027-01-31",
     }[spec.kind]
+    if spec.kind == rules.TEXT and spec.key not in rules.TERM_RULES:
+        words = f"plain text on one line, at most {rules.TEXT_MAX} characters"
     if spec.choices:
         # A choice rule (0.48.0, e.g. board.action_without_meeting): only
         # these keys, so the reader cannot invent a value the rule refuses.

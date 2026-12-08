@@ -1,6 +1,6 @@
 # Runtime dependencies. Each entry is justified in docs/decisions.md.
 # Compile with: pip-compile --generate-hashes --allow-unsafe --strip-extras -o requirements/base.txt requirements/base.in
-Django>=5.2,<5.3
+Django>=5.2.20,<5.3
 psycopg[binary]>=3.2
 django-environ
 gunicorn
@@ -30,3 +30,7 @@ defusedxml
 # seals, offline (no timestamp or revocation fetch).
 pypdf
 pyHanko
+# Registrable domains from the Public Suffix List (owner 2026-12-05, 0.77.0): the inbox's
+# sender check (which mail-server names are trusted) and its phishing check (look-alike
+# domains). The list ships inside the package; nothing is fetched at run time.
+publicsuffixlist

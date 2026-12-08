@@ -1,0 +1,22 @@
+# 0.77.0: Microsoft Clarity on the site and the built-in Site use counts (owner 2026-12-05, Monday list items 15-16).
+- feature: "Microsoft Clarity is a Community setting (on/off and the project ID, 8 to 12 letters and numbers), off by default; one board member or the sysadmin changes it on the Microsoft Clarity page (no second person, no fresh check, no notice); every change is audited by setting name (never the ID) and the board is emailed; owners, the manager, the auditor and ARC reviewers are refused"
+  since: "0.77.0"
+  match: ["^unit:community/tests/test_clarity.py::test_(clarity_is_off_by_default|board_member_switches|the_sysadmin_may|others_are_refused|a_malformed_project_id|switching_on_without|switching_off_is_audited|saving_nothing_new)", "^manual:clarity switched on records in the Clarity dashboard"]
+- feature: "Clarity loads only when on, only for signed-in visitors and never on an excluded page (sign-in and account pages, payments and Stripe, My account, ballots, votes, elections and surveys, documents, files and uploads, the Association inbox and paper mail, Keys and connections, system and server pages); strict masking (data-clarity-mask on body); the script is a self-hosted file, no inline script; the Content-Security-Policy gains Clarity's hosts only on a page that loaded it and is unchanged when off or excluded"
+  since: "0.77.0"
+  match: ["^unit:community/tests/test_clarity.py::test_(csp_unchanged|an_id_saved_but|on_an_allowed_page|the_widened_policy|an_htmx_partial|never_loaded_on|never_loaded_for|every_sensitive_address|an_unresolved_page|a_fault_leaves)", "^manual:clarity masking and excluded pages in the Clarity dashboard"]
+- feature: "The Help page says how the portal counts its use, and while Clarity is on, that Clarity is used, masked and kept off sensitive pages; the Community setup wizard has the optional Site use and Microsoft Clarity step"
+  since: "0.77.0"
+  match: ["^unit:community/tests/test_clarity.py::test_(help_page_says|the_setup_wizard_has)"]
+- feature: "Site use counts: page opened (URL name, never ids or query strings), entry pages, went on from the first page, page-to-page steps from the same-site Referer, 404s, refused pages and forms sent back with an error, by role group, phone or computer and day, as upserted daily totals with no user ids, IPs or per-person trails; never counted while previewing or for page fragments"
+  since: "0.77.0"
+  match: ["^unit:analytics/tests/test_site_use.py::test_(a_page_view_is_counted|counts_are_upserted|page_to_page_steps|an_outside_referer|not_found_and_refused|a_form_sent_back|an_error_message_after|roles_are_grouped|device_class_is_coarse|no_ids_query_strings|htmx_partials|previewing_as_an_owner)"]
+- feature: "Recording never slows or breaks a page: the counts are written after the response is sent, in their own savepoint; any fault is dropped with a log line naming only the error type"
+  since: "0.77.0"
+  match: ["^unit:analytics/tests/test_site_use.py::test_(a_database_fault|a_fault_working_out|the_counts_are_written_after|a_failed_write_leaves)"]
+- feature: "The board-only Site use page: top pages by role, where people go next from a chosen page, dead ends, first pages and quick exits, phone and computer, pages not found and refused, forms sent back, a date range and role and device filters, and a CSV export (audited); any count under 3 reads 'fewer than 3' on the page and in the export; everyone else is refused and signed-out visitors are sent to sign in"
+  since: "0.77.0"
+  match: ["^unit:analytics/tests/test_site_use.py::test_(board_sees_site_use|only_the_board_opens|signed_out_visitors|csv_export_hides|filters_by_role|dead_ends_list|quick_exits_are|report_refused)", "^manual:site use page on desktop and phone"]
+- feature: "Site use counts older than 13 months are deleted daily (prune_site_use, also a management command), audited with the row count"
+  since: "0.77.0"
+  match: ["^unit:analytics/tests/test_site_use.py::test_(rows_older_than_13|the_daily_job_prunes)"]

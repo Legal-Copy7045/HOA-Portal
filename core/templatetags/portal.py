@@ -6,6 +6,15 @@ from core import conflicts, policy
 register = template.Library()
 
 
+@register.simple_tag
+def alone_words(obj=None) -> str:
+    """ "approved alone in setup mode" or "approved alone (sole board
+    member)" (D177), by the record behind ``obj``."""
+    from core import setup_mode
+
+    return setup_mode.alone_words(obj)
+
+
 @register.filter
 def can(user, action: str) -> bool:
     """{% if user|can:"lot.view_all" %} - the same policy the views enforce."""
@@ -164,9 +173,10 @@ _TONES = {
         "recorded",  # board agenda item (D124)
         "noted",  # board agenda item discussed, no decision
         "answered",  # owner's topic request answered
-        "published",  # President's letter (D128)
+        "published",  # Annual Board Letter (D128)
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
+        "released",  # a held message sent when mail opened (D178)
     },
     "info": {
         "nominations",
@@ -214,7 +224,7 @@ _TONES = {
         "approved_pending_permit",  # ARC: waiting for the township permit (D119)
         "changes_requested",  # ARC: sent back to the owner (owner 2026-12-01)
         "permit_review",  # ARC: the permit is being checked (D119)
-        "facts",  # President's letter (D128)
+        "facts",  # Annual Board Letter (D128)
         "drafting",
         "board_review",
         "returned",  # vendor onboarding: back with the vendor
@@ -249,6 +259,7 @@ _TONES = {
         "junk_deleted",  # junk deleted from the Inbox (0.70.0)
         "void",
         "discarded",  # statement import (D123)
+        "skipped",  # a held message whose recipient failed the re-check (D178)
         "withdrawn",
         "cancelled",
         "revoked",
@@ -327,6 +338,15 @@ _DANGER_ACTIONS = {
 def is_danger(action: str) -> bool:
     """Workflow steps that close or refuse something get a confirm and red styling."""
     return action in _DANGER_ACTIONS
+
+
+@register.simple_tag(takes_context=True)
+def page_label(context, name):
+    """A shared page's heading, "Manage …" on the board's side (0.78.0,
+    core.nav_labels.page_label)."""
+    from core import nav_labels
+
+    return nav_labels.page_label(name, context.get("request"))
 
 
 @register.simple_tag(takes_context=True)
@@ -859,3 +879,79 @@ def inbox_claims_words(context):
     from core.my_items import inbox_claims_words as words
 
     return words(context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
+def clarity_project(context) -> str:
+    """Microsoft Clarity's project ID for this page, or "" (community.clarity:
+    off, signed out or an excluded page). Marks the request so the
+    Content-Security-Policy is widened to Clarity's hosts on this page only."""
+    from community import clarity
+
+    request = context.get("request")
+    project = clarity.project_for(request)
+    if project:
+        setattr(request, clarity.LOADED_FLAG, True)
+        try:
+            if clarity.masking() == clarity.WORDING:
+                clarity.mark_unmask(request)
+        except Exception:  # fails closed: Strict
+            setattr(request, clarity.UNMASK_FLAG, False)
+    return project
+
+
+@register.simple_tag(takes_context=True)
+def clarity_unmask(context) -> str:
+    """' data-clarity-unmask="True"' on an element that holds only the
+    portal's fixed wording, when this page shows it (community.clarity,
+    "Show the portal's own wording"); "" otherwise (Strict, Clarity off, an
+    excluded page or an HTMX partial). Never put it on an element that holds
+    an input, a page title, a breadcrumb or anything from a record."""
+    from community import clarity
+
+    if clarity.unmask_on(context.get("request")):
+        return _unmask_attr()
+    return ""
+
+
+def _unmask_attr():
+    from django.utils.html import format_html
+
+    return format_html(' {}="{}"', "data-clarity-unmask", "True")
+
+
+def _declared(bound_field, attr: str) -> bool:
+    """True when the field's label or help text is the one its form class
+    declares (fixed wording); False when the form set it at run time (a lot,
+    an amount, a survey question) or the field was added at run time."""
+    form = getattr(bound_field, "form", None)
+    name = getattr(bound_field, "name", None)
+    base = getattr(type(form), "base_fields", {}) if form is not None else {}
+    if name not in base:
+        return False
+    declared = getattr(base[name], attr, None)
+    if getattr(bound_field.field, attr, None) != declared:
+        return False
+    # What the template shows is the bound field's own copy: a view may set
+    # it directly (0.79.0 review R-1), so it must match too.
+    if attr == "label":
+        from django.forms.utils import pretty_name
+
+        expected = declared if declared is not None else pretty_name(name)
+        return bound_field.label == expected
+    return getattr(bound_field, attr, None) == declared
+
+
+@register.simple_tag(takes_context=True)
+def clarity_field(context, bound_field, part: str = "label") -> str:
+    # Forms render without the request (TemplatesSetting renderer); the
+    # request's own cache says whether this page shows the wording.
+    """The unmask attribute for a form field's label ("label") or help text
+    ("help_text"), only when that wording is the form class's own."""
+    from community import clarity
+
+    if not clarity.unmask_on(context.get("request")):
+        return ""
+    if part not in ("label", "help_text") or not _declared(bound_field, part):
+        return ""
+    return _unmask_attr()

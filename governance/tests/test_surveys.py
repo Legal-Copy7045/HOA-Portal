@@ -295,7 +295,7 @@ def test_view_only_contact_reads_but_cannot_answer(w, client):
     assert client.post(url, data).status_code == 403
     assert surveys.has_responded(survey, viewer) is None
 
-    # The authorized contact on the same account still answers.
+    # The household member on the same account still answers.
     assert surveys.can_respond(survey, authorized)
     _answer(survey, authorized)
 

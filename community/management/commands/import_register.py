@@ -68,6 +68,12 @@ class Command(BaseCommand):
         )
         for number in result.skip:
             self.stdout.write(f"  lot {number}: already has current owners; left as is")
+        if result.emails:
+            self.stdout.write(f"Missing emails to fill in: {len(result.emails)}.")
+        for conflict in result.conflicts:
+            # Lot, field and fixed wording only; the portal's value is kept
+            # (the choice to use the file's is in the portal's import page).
+            self.stdout.write(f"  lot {conflict.lot}: {conflict.label.lower()}: {conflict.message}")
         if not commit:
             self.stdout.write(self.style.WARNING("Check only. Run again with --commit to write."))
             return

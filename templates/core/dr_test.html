@@ -7,7 +7,7 @@
     <p class="subtitle">Proves a full restore works: the newest off-site backup, fetched with the bucket's read-only key, restored into a throwaway database and file area on this server, checked and timed against the {{ ov.target_hours }}-hour target, then removed. The live portal is never touched.</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
   <section class="card" id="dr-schedule"><h2>Schedule</h2>
-    <p data-testid="dr-schedule">{% if ov.enabled %}{{ ov.schedule }}. Next: {{ ov.next|date:"l, M j, Y g:i A" }}.{% else %}The quarterly test is off (Community setup, Server warnings). You can still run one here.{% endif %}</p>
+    <p data-testid="dr-schedule">{% if ov.enabled %}{{ ov.schedule }}. Next: {{ ov.next|date:"l, M j, Y g:i A" }}.{% else %}The quarterly test is off (Setup guide, Server warnings). You can still run one here.{% endif %}</p>
     <p class="small muted">Never while a backup, a restore or another server task is running, and only with enough free disk for the copy: the server checks both first and says so if not. The sysadmins and the board are emailed every result; a failure is marked urgent and sent at once.</p>
     {% if current %}<p class="small">Now: <strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %}. Refresh for the result.</p>{% endif %}
   </section>

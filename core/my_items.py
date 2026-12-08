@@ -129,7 +129,7 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
-    "President's letter": "presidents_letters",
+    "Annual Board Letter": "presidents_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -155,7 +155,7 @@ AREA_NAV = {
     "Paper mail": "paper_mail",
     "Signatures": "signatures",
     "Review moderation": "vendor_review_moderation",
-    "Committees": "committees",
+    "Committees": "committees_manage",
     "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
@@ -167,7 +167,7 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
-    "President's letter": "feather",
+    "Annual Board Letter": "feather",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -209,7 +209,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
-    "President's letter",
+    "Annual Board Letter",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -1211,7 +1211,7 @@ def items_for(user) -> list[Item]:
         if setup.needs_finishing():
             # One count, the same words as Settings and the wizard (0.69.0).
             prog = setup.progress(setup.current_run())
-            left = prog[setup.BEFORE]["left"] + prog[setup.LATER]["left"]
+            left = prog["all"]["left"]
             parts = [prog["text"].rstrip(".") if left else "review and finish"]
             if rules_text:
                 parts.append(rules_text)
@@ -1220,8 +1220,8 @@ def items_for(user) -> list[Item]:
                     "Setup",
                     # A short title, the counts under it, one plain verb
                     # (b068, WP-BOARD-007).
-                    "Finish community setup",
-                    "; ".join(parts).capitalize() + ".",
+                    "Finish the Setup guide",
+                    (lambda t: t[:1].upper() + t[1:])("; ".join(parts)) + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
                     nav="settings_hub",
@@ -1238,6 +1238,24 @@ def items_for(user) -> list[Item]:
                     "Community settings",
                     reverse("community_settings"),
                     "warning",
+                )
+            )
+        # D177: what a sole board member completed alone, once, for the
+        # next board member to read and acknowledge.
+        from core import sole_board
+
+        done_alone = sole_board.unacknowledged(user)
+        if done_alone:
+            out.append(
+                Item(
+                    "Security",
+                    "Done alone by the sole board member",
+                    f"{len(done_alone)} step{'s' if len(done_alone) != 1 else ''} completed "
+                    "alone before a second board member was seated: read and acknowledge.",
+                    reverse("sole_board"),
+                    "warning",
+                    action_label="Read the list",
+                    action_url=reverse("sole_board"),
                 )
             )
         # WD-BOARD-009 (0.68.0): "fewer than two people can act" is a
@@ -1541,6 +1559,11 @@ def items_for(user) -> list[Item]:
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
         out.extend(_paper_mail_items())
+        # Owner notices waiting for approval, and sent ones whose paper
+        # letters are not marked mailed (owner 2026-12-07).
+        from comms import owner_comms
+
+        out.extend(owner_comms.my_items(user))
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())
@@ -1582,6 +1605,10 @@ def items_for(user) -> list[Item]:
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
     out.extend(_committee_sender_items(user))
+    # What a committee asked this person's home to bring (owner 2026-12-07).
+    from comms.social import assignment_items
+
+    out.extend(assignment_items(user))
     # Emailed replies that arrived after their item closed (association inbox,
     # 0.70.0): the item shows again here; it does not reopen by itself.
     if _feat.enabled("inbox"):
@@ -1594,7 +1621,7 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
-    # The President's letter (D128): write it after the year-end close,
+    # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):
         from governance import presidents_letter
@@ -1648,7 +1675,7 @@ def _committee_sender_items(user) -> list[Item]:
             "Committees",
             f"Sender name proposed for {p.committee.name}: {p.name}",
             "Accept or decline",
-            f"{reverse('committee_detail', args=[p.committee_id])}#committee-settings",
+            f"{reverse('committee_manage', args=[p.committee_id])}#committee-settings",
             "warning",
         )
         for p in rows
@@ -1731,9 +1758,12 @@ def _finance_option_items(user) -> list[Item]:
 
 
 def _paper_mail_items() -> list[Item]:
-    from comms import papermail
+    from comms import owner_comms, papermail
 
-    mailings = papermail.open_mailings()
+    mailings = list(papermail.open_mailings())
+    if mailings:
+        held = owner_comms.held_mailing_ids()
+        mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:
@@ -1960,6 +1990,22 @@ def _signin_items(user) -> list[Item]:
     totp = any(a.type == Authenticator.Type.TOTP for a in rows)
     strong = passkeys + (1 if totp else 0)
     if strong == 0:
+        # Encourage stronger sign-in (owner 2026-12-07): a homeowner signing in
+        # with phone codes only, while the board has the feature on. Gone as
+        # soon as a passkey or app is added; never dismissed here.
+        from accounts import stronger_signin
+
+        if stronger_signin.applies(user):
+            out.append(
+                Item(
+                    "Sign-in and security",
+                    "Add a passkey or authenticator app",
+                    "Safer than a code by text: it stays on your own phone or computer. "
+                    "You can keep your text codes as a backup",
+                    reverse("mfa_index"),
+                    "info",
+                )
+            )
         return out
     from accounts import reminders
 
@@ -2113,7 +2159,7 @@ def _balance_items(user, roles) -> list[Item]:
     The date is My account's (open items: the oldest charge still open on
     the account, BUG-006) and the button's amount is what the payment page
     quotes for it (BUG-008). Only for someone who pays the account (an owner
-    or authorized contact): a view-only contact is not asked to pay
+    or household member): a view-only contact is not asked to pay
     (WD-HOME-012); the dashboard shows them the balance for information.
     Where online payment is not available the step says how to pay by check
     instead (WD-HOME-001)."""

@@ -183,6 +183,15 @@ def test_the_security_level_and_setup_mode_are_on_a_step(client, board):
     assert setup.step_states(setup.current_run()).get("security") == "completed"
 
 
+def test_the_sole_board_member_rule_is_on_the_security_step(client, board):
+    """D177: the Security step explains the sole board member rule and links
+    to the list of steps done alone."""
+    page = _page(client, "security")
+    assert 'data-testid="setup-sole-board"' in page
+    assert "only one person holds a board seat" in page
+    assert reverse("sole_board") in page
+
+
 def test_the_time_zone_logo_and_retention_choice_are_in_the_wizard(client, board):
     """D125-D127: the community's time zone (a searchable list), the logo and
     the keep-everything-forever choice each have a place in the wizard."""
@@ -267,3 +276,30 @@ def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
         "Community settings (Association inbox)",
     ):
         assert words in page, words
+
+
+def test_the_mail_hold_is_on_the_notices_step(client, board):
+    """D173: the pre-launch mail hold is a setting, so the Setup guide links
+    to it on the notices step (its state also shows on the Review step on
+    the production stage, comms/tests/test_mailhold.py)."""
+    links = {name for _label, name, _perm in setup.BY_KEY["notices"].links}
+    assert "mail_hold" in links
+    assert reverse("mail_hold") in _page(client, "notices")
+
+
+def test_the_production_switch_is_on_the_server_step(client, settings):
+    """D178: a POC install is made the production site from Server tasks;
+    the server step shows the stage and, for a sysadmin, links there (no
+    script or command named, D117)."""
+    from community.models import Role
+
+    settings.DEPLOYMENT_STAGE = "poc"
+    settings.ENVIRONMENT = "production"
+    client.force_login(make_member(board=True, roles=[Role.SYSADMIN]))
+    page = _page(client, "server")
+    assert 'data-testid="setup-production"' in page and "Development site" in page
+    assert reverse("make_production") in page
+    assert "make-production" not in page.replace(reverse("make_production"), "")
+    settings.DEPLOYMENT_STAGE = "production"
+    page = _page(client, "server")
+    assert "This is the production site" in page

@@ -239,7 +239,10 @@ def test_owner_sets_up_in_the_setup_window_and_signs_in_with_a_text(client, fake
     assert response["Location"] == reverse("mfa_phone_confirm")
     assert fake.sent == [(NUMBER, "sms")]
     response = client.post(reverse("mfa_phone_confirm"), {"code": CODE})
-    assert response["Location"] == reverse("account_setup_done")
+    # Phone codes have no recovery codes, so setup ends here (owner 2026-12-08:
+    # this used to land on the POST-only "I've saved them" URL, a 405).
+    assert response["Location"] != reverse("account_setup_done")
+    assert client.get(response["Location"]).status_code == 200
     row = PhoneSignIn.objects.unscoped("t").get(user=owner)
     assert row.number == NUMBER and row.usable_from <= timezone.now()  # first, in the window
     client.logout()
@@ -802,6 +805,11 @@ def test_off_the_live_portal_codes_go_to_the_test_phone_only(settings):
 def test_the_client_posts_to_verify_with_a_timeout_and_no_redirects(monkeypatch, settings):
     settings.DEPLOYMENT_STAGE = "production"
     settings.ENVIRONMENT = "production"
+    # The live portal after a board member opened mail (D173's hold would
+    # hold a code for a login that is not on the board).
+    from comms.models import MailHold
+
+    MailHold.objects.filter(pk=1).update(on=False)
     seen = {}
 
     class Response:

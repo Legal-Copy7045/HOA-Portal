@@ -15,7 +15,7 @@ from community.home_picker import HomeField
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
-from core import background, conflicts, features, policy
+from core import conflicts, features, policy
 from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
@@ -192,6 +192,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments import hub
     from payments.autopay import autopay_enabled
     from payments.autopay import for_payer as autopay_for_payer
+    from payments.autopay import mark_upcoming as autopay_mark_upcoming
+    from payments.autopay import paying as autopay_paying
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import processing as bank_processing
 
@@ -255,6 +257,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["grace"] = go_live.owner_line(lot.pk)
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        # Which upcoming charges autopay pays (B082): the dues, never a
+        # special assessment or payment plan installment.
+        autopay_mark_upcoming(lot.pk, a["upcoming"], on=online and autopay_paying(lot.pk))
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)
@@ -383,7 +388,7 @@ def my_statement_pdf(request, lot_id):
 
 
 def _account_opened(lot_id: int):
-    """When today's account of the home opened (an authorized contact has
+    """When today's account of the home opened (a household member has
     no ownership start of their own)."""
     from community.models import Account
     from core.scoping import system_access
@@ -453,12 +458,16 @@ def ledger_home(request):
         if not year:
             messages.error(request, "Choose the month to charge.")
             return redirect("ledger_home")
+        from community import owned_homes
+
+        without = owned_homes.uncounted_homes(datetime.date(year, month, 1))
         _flash(
             request,
             lambda: services.post_monthly_assessments(
                 year=year, month=month, actor=request.user, request=request
             ),
-            term_text("Monthly {term} posted (homes already charged for that month were skipped)."),
+            term_text("Monthly {term} posted (homes already charged for that month were skipped).")
+            + (f" {owned_homes.no_charge_words(without)}." if without else ""),
         )
         return redirect("ledger_home")
     bal = services.balances()
@@ -1425,25 +1434,23 @@ def budget_detail(request, pk):
     if request.method == "POST":
         policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
-            # The emails go out on the worker (owner 2026-12-04); this page
-            # shows the progress. The form's token makes a double press or a
-            # reload find the same run.
-            policy.require(request.user, "budget.manage")
-            page = reverse("budget_detail", args=[budget.pk])
+            # Drafted for the board's approval (owner 2026-12-07): the manager
+            # or a board member drafts; a board member other than the drafter
+            # approves; then email and paper go out together.
+            policy.require(request.user, "owner_comms.draft")
             try:
-                _, created = services.queue_budget_notice(
-                    budget,
-                    stage=request.POST["notice"],
-                    actor=request.user,
-                    press=background.token_from(request),
-                    page=page,
+                comm = services.draft_budget_notice(
+                    budget, stage=request.POST["notice"], actor=request.user, request=request
                 )
             except services.LedgerError as exc:
                 messages.error(request, str(exc))
-            else:
-                if created:
-                    messages.success(request, "The notice is being sent: progress is shown below.")
-            return redirect(f"{page}#notice-run")
+                return redirect("budget_detail", pk=budget.pk)
+            messages.success(
+                request,
+                "The notice is drafted. A board member other than you approves it; then the "
+                "emails go out and the paper letters are queued.",
+            )
+            return redirect("owner_communication", pk=comm.pk)
         if request.POST.get("adopt"):
             # 0.48.0: the board adopts a budget through the board agenda (a
             # written consent, or the next meeting where the rule
@@ -1513,15 +1520,18 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
-        "run_key": background.form_token(),
-        "notice_run": background.shown(services.budget_notice_run(budget))
-        if policy.can(request.user, "budget.manage")
-        else None,
+        # Owner notices (owner 2026-12-07): drafted here, approved on their page.
+        "can_draft_notice": policy.can(request.user, "owner_comms.draft"),
+        "notices": {
+            stage: services.budget_notice_status(budget, stage) for stage in ("proposed", "adopted")
+        },
         **extra,
         "reserve": _reserve_suggestion(request),
-        # Paper copies of a notice already emailed (D55).
+        # Paper copies of a notice emailed before 0.83.0 (D55); since then the
+        # notice's own letters go out with it.
         "paper_homes": _paper_homes(request.user)
-        if budget.proposed_notice_sent_at or budget.adopted_notice_sent_at
+        if (budget.proposed_notice_sent_at or budget.adopted_notice_sent_at)
+        and not any(services.budget_notice_status(budget, s) for s in ("proposed", "adopted"))
         else None,
     }
 
@@ -1936,7 +1946,7 @@ def letters_settings(request):
     if request.method == "POST":
         section = request.POST.get("section")
         try:
-            if section == "welcome":
+            if section in ("welcome", "welcome_household"):
                 from community import welcome_letter
 
                 try:
@@ -1945,6 +1955,11 @@ def letters_settings(request):
                         body=request.POST.get("body", ""),
                         actor=request.user,
                         request=request,
+                        kind=(
+                            welcome_letter.HOUSEHOLD
+                            if section == "welcome_household"
+                            else welcome_letter.OWNER
+                        ),
                     )
                 except welcome_letter.WelcomeLetterError as exc:
                     raise services.LedgerError(str(exc)) from exc
@@ -1996,11 +2011,16 @@ def _welcome_context() -> dict:
     from community.terms import term_text
 
     subject, body, version = welcome_letter.current()
+    h_subject, h_body, h_version = welcome_letter.current(welcome_letter.HOUSEHOLD)
     return {
         "welcome_subject": subject,
         "welcome_body": body,
         "welcome_version": version,
         "welcome_history": welcome_letter.history(),
+        "household_subject": h_subject,
+        "household_body": h_body,
+        "household_version": h_version,
+        "household_history": welcome_letter.history(kind=welcome_letter.HOUSEHOLD),
         "welcome_placeholders": {k: term_text(v) for k, v in welcome_letter.PLACEHOLDERS.items()},
         "welcome_after_sale": welcome_letter.after_sale_enabled(),
     }
@@ -2012,7 +2032,14 @@ def welcome_letter_preview(request):
     from community import welcome_letter
 
     policy.require(request.user, "letters.manage")
-    response = pdf_response(welcome_letter.preview_pdf(request.user), "welcome-letter-sample.pdf")
+    kind = (
+        welcome_letter.HOUSEHOLD
+        if request.GET.get("kind") == welcome_letter.HOUSEHOLD
+        else welcome_letter.OWNER
+    )
+    response = pdf_response(
+        welcome_letter.preview_pdf(request.user, kind), "welcome-letter-sample.pdf"
+    )
     response["Content-Disposition"] = 'inline; filename="welcome-letter-sample.pdf"'
     return response
 

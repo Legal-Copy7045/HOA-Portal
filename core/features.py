@@ -104,6 +104,10 @@ FEATURES: list[Feature] = [
             "social_event_edit",
             "social_event_cancel",
             "social_event_announce",
+            # 0.78.0: the board's committee setup pages and My committees.
+            "committees_manage",
+            "committee_manage",
+            "my_committees",
         },
     ),
     _f(
@@ -178,6 +182,11 @@ FEATURES: list[Feature] = [
             "work_orders",
             "work_order_detail",
             "work_order_action",
+            # The send, its PDF preview and the work order's files (persona suite, B084:
+            # they still answered with the feature off).
+            "work_order_send",
+            "work_order_pdf",
+            "work_order_file",
             "vendors",
             "vendor_detail",
             "request_work_order",
@@ -539,6 +548,7 @@ FEATURES: list[Feature] = [
             "inbox_purge",
             "inbox_purge_decide",
             "inbox_bulk",
+            "inbox_find_items",
             "inbox_tag_create",
             "inbox_tag_toggle",
             "inbox_retag",
@@ -587,6 +597,24 @@ FEATURES: list[Feature] = [
         "company first, waits 24 hours before a new number works and emails the owner when "
         "their phone, email or payment details change. Switching it off stops these "
         "sign-ins: owners who use only codes by phone then need account recovery.",
+        set(),
+        default=False,
+    ),
+    # Encourage stronger sign-in (owner 2026-12-07): homeowners whose only
+    # second factor is a phone code see a dismissible notice and a My items
+    # entry suggesting a passkey or authenticator app (accounts/stronger_signin.py).
+    # It only asks; it never blocks or weakens anything, so it is an ordinary
+    # feature (no fresh check). Off by default, like phone codes themselves.
+    _f(
+        "stronger_signin",
+        "Encourage stronger sign-in",
+        "Homeowners who sign in with a code by text message or phone call, and have no "
+        "passkey or authenticator app, see a short note after they sign in explaining why "
+        "a passkey or an app is safer, with a button to add one, and an entry in My items. "
+        "They can hide the note for 30 days; it never stops anyone from signing in, and "
+        "they may keep their phone codes as a backup. People shows how many sign in with "
+        "phone codes only and how many have added a passkey or app since this was "
+        "switched on.",
         set(),
         default=False,
     ),

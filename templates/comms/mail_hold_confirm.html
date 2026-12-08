@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Confirm: open mail to the community · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> / <a href="{% url 'mail_hold_open' %}">Open mail</a> / Confirm</nav>
+  <div class="page-head"><div><h1>Confirm: open mail to the community</h1></div></div>
+  <section class="card" data-testid="mail-hold-confirm">
+    <ul class="list">
+      <li data-testid="confirm-send"><strong>{{ send }} held message{{ send|pluralize }} will be sent</strong>{% if send %}, each after its recipient is checked again (a message that fails the check is skipped and counted){% endif %}.</li>
+      <li data-testid="confirm-discard"><strong>{{ discard }} will not be sent</strong>, now or later{% if review.signin %} ({{ review.signin }} of them sign-in messages){% endif %}.</li>
+      <li>The mail hold goes off: from now on owners get email, texts, phone notifications and paper mail. The board is emailed, and again with what was sent.</li>
+    </ul>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="step" value="confirm"><input type="hidden" name="choice" value="{{ choice }}"><input type="hidden" name="shown" value="{{ review.shown }}">
+      {% for id in picked %}<input type="hidden" name="held" value="{{ id }}">{% endfor %}
+      <div class="form-actions"><button type="submit" data-testid="mail-hold-open-confirm">Open mail to the community</button><a class="btn secondary" href="{% url 'mail_hold_open' %}">Back</a></div>
+    </form>
+  </section>
+{% endblock %}

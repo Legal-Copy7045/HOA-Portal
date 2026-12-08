@@ -237,7 +237,7 @@ def test_the_auditor_sees_figures_but_not_the_board_only_cards(client):
     assert "Online payments" not in labels
 
 
-# --- 2. The President's letter under Board tools ------------------------------------------
+# --- 2. The Annual Board Letter under Board tools ------------------------------------------
 
 
 def test_presidents_letter_left_finance_for_board_tools(client, board):
@@ -257,8 +257,8 @@ def test_presidents_letter_left_finance_for_board_tools(client, board):
     ]
     assert current == [("Publish and decide", "Publish and decide overview")]
     hub = client.get(reverse("publish_hub"))
-    assert "President's letter" in [link["label"] for link in hub.context["links"]]
-    assert "<h1>President's letter</h1>" in html
+    assert "Annual Board Letter" in [link["label"] for link in hub.context["links"]]
+    assert "<h1>Annual Board Letter</h1>" in html
     crumbs = html.split('class="crumbs">', 1)[1].split("</div>", 1)[0]
     assert reverse("finance_overview") not in crumbs
     assert f'href="{reverse("publish_hub")}"' in crumbs
@@ -273,7 +273,9 @@ def test_presidents_letter_items_are_their_own_area():
     assert '"Finance overview",' not in text
     from core.my_items import AREA_NAV, AREAS
 
-    assert "President's letter" in AREAS and AREA_NAV["President's letter"] == "presidents_letters"
+    assert (
+        "Annual Board Letter" in AREAS and AREA_NAV["Annual Board Letter"] == "presidents_letters"
+    )
 
 
 # --- 3a. No links to pages a role cannot open; a 403 that says who ------------------------
@@ -536,17 +538,29 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     assert summary["if"] == "always()"
     assert "short test summary info" in summary["run"] and "GITHUB_STEP_SUMMARY" in summary["run"]
     assert job["steps"][-1] is summary
-    quiet = next(s for s in job["steps"] if "log_min_messages" in s.get("run", ""))
-    assert "log_min_messages = fatal" in quiet["run"]
-    assert "log_min_error_statement = fatal" in quiet["run"]
-    # 0.57.0: room for 14 workers' locks and connections; both need a restart,
-    # so the service container is restarted and waited for in the same step.
-    assert "ALTER SYSTEM SET max_locks_per_transaction = 512" in quiet["run"]
-    assert "ALTER SYSTEM SET max_connections = 300" in quiet["run"]
-    assert quiet["env"]["PG_CONTAINER"] == "${{ job.services.postgres.id }}"
-    restart = quiet["run"].index('docker restart "$PG_CONTAINER"')
-    assert quiet["run"].index("max_connections = 300") < restart
-    assert quiet["run"].index('pg_isready -h "$PGHOST" -p "$PGPORT"', restart) > restart
+    # 0.85.0: the database in memory, set up by the shared script (settings given
+    # at start, since a restart would empty its tmpfs), then waited for.
+    quiet = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
+    assert quiet["run"] == "bash .github/scripts/test_database.sh"
+    # 0.85.0 review (finding 7): the run's id in the name, so a second runner on
+    # the PC never removes a running job's database.
+    assert quiet["env"]["PG_NAME"] == "hoa-ci-postgres-${{ github.run_id }}"
+    script = (ROOT / ".github/scripts/test_database.sh").read_text()
+    for setting in (
+        "log_min_messages=fatal",
+        "log_min_error_statement=fatal",
+        "max_locks_per_transaction=512",  # 0.57.0: room for 14 workers
+        "max_connections=300",
+        "fsync=off",
+    ):
+        assert f"-c {setting}" in script, setting
+    assert "--tmpfs /var/lib/postgresql/data" in script
+    start = script.index('docker run -d --name "$PG_NAME"')
+    assert script.index('pg_isready -h "$PGHOST" -p "$PGPORT"', start) > start
+    assert script.index("init-roles.sh") > start
+    cleanup = next(s for s in job["steps"] if s.get("name") == "Remove the throwaway database")
+    assert cleanup["if"] == "always()"
+    assert f"docker rm -f {quiet['env']['PG_NAME']} " in cleanup["run"]
     names = [s.get("name") for s in job["steps"]]
     assert names.index(quiet["name"]) < names.index("pytest")
     # Owner 2026-12-04: no limit under 3 hours (60 had been raised from 45).

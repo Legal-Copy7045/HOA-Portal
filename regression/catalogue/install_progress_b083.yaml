@@ -1,0 +1,5 @@
+# The install, start and update scripts say what they are doing during long waits (b083, next release after 0.79.0).
+# `match` runs over "<stage>:<check>".
+- feature: "A long wait in the server scripts is never silent: one shared helper (lib.sh phase_run) prints a plain line before the phase with its usual time, a 'Still working' line every 30 seconds naming the containers still pending in words (database set-up, virus scanner, web site), and a line with the time taken; the command's exit status and the existing lines and reasons are unchanged, nothing is timed out, no secrets or addresses are printed"
+  since: "0.83.0"
+  match: ["^unit:core/tests/test_install_progress.py::"]

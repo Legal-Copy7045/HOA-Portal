@@ -404,15 +404,17 @@ def run_production(fake, *extra):
     return cf_apply.main([*args, *extra], transport=fake)
 
 
-def test_production_turns_bot_fight_mode_on_and_widens_the_sign_in_rate_limit(capsys):
+def test_production_leaves_bot_fight_mode_alone_and_widens_the_sign_in_rate_limit(capsys):
+    # Owner 2026-12-07: Bot Fight Mode stays off (it needs JS detections, whose
+    # inline script the portal's CSP blocks); the plan notes it and never writes it.
     fake = FakeCloudflare()
     assert run_production(fake) == 0
     assert fake.writes() == []
     out = capsys.readouterr().out
-    assert "Bot Fight Mode (production zone)" in out and "off -> on" in out
+    assert "Bot Fight Mode (production zone)" in out and "left as it is" in out
     assert run_production(fake, "--apply") == 0
-    assert ("PUT", f"/zones/{ZONE}/bot_management") in fake.writes()
-    assert fake.fight_mode is True
+    assert not any("bot_management" in p for m, p in fake.writes())
+    assert fake.fight_mode is False
     # The managed ruleset is on, and the one rate-limit rule covers every code page.
     managed = fake.rules["http_request_firewall_managed"]
     assert managed[0]["action"] == "execute" and managed[0]["enabled"] is True
@@ -481,3 +483,101 @@ def test_no_bypass_beside_an_unknown_app_or_on_the_production_zone(capsys):
         )
     with pytest.raises(SystemExit):
         cf_apply.parse(["--zone", "z", "--portal-host", "p", "--healthz-bypass", "other"])
+
+
+# --- 0.79.0: a dev host's /static/ past Access for Microsoft Clarity's replays ----------------
+
+
+def test_a_dev_hosts_static_files_get_a_bypass_beside_its_whole_site_app(capsys):
+    fake = FakeCloudflare(apps=[dict(DEV_APP, session_duration="24h")])
+    assert run(fake, "--static-bypass", "dev.example.org") == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "[CHANGE    ] Access: dev.example.org/static bypassed (styling files)" in out
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply") == 0
+    made = [a for a in fake.apps if a.get("domain") == "dev.example.org/static"]
+    assert len(made) == 1
+    assert made[0]["policies"] == [
+        {"name": "Styling files", "decision": "bypass", "include": [{"everyone": {}}]}
+    ]
+    # The whole site keeps its own application, untouched.
+    site = next(a for a in fake.apps if a["domain"] == "dev.example.org")
+    assert "policies" not in site
+    # Idempotent: a second run shows OK and writes nothing for it.
+    fake.calls.clear()
+    capsys.readouterr()
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply") == 0
+    assert not [w for w in fake.writes() if "static" in str(w)]
+    assert "[OK        ] Access: dev.example.org/static bypassed (styling files)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_the_static_bypass_works_for_any_protected_dev_host_not_only_the_test_site():
+    """Unlike /healthz it is not tied to the test site's known app id."""
+    fake = FakeCloudflare(apps=[{"id": "other-id", "domain": "dev.example.org"}])
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply") == 0
+    assert [a for a in fake.apps if a.get("domain") == "dev.example.org/static"]
+
+
+def test_a_static_app_that_is_not_one_bypass_is_put_back(capsys):
+    fake = FakeCloudflare(
+        apps=[
+            dict(DEV_APP),
+            {
+                "id": "s1",
+                "domain": "dev.example.org/static",
+                "policies": [{"name": "x", "decision": "allow", "include": [{"everyone": {}}]}],
+            },
+        ]
+    )
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply") == 0
+    static = next(a for a in fake.apps if a["id"] == "s1")
+    assert [p["decision"] for p in static["policies"]] == ["bypass"]
+
+
+def test_no_static_bypass_on_a_host_without_a_whole_site_app(capsys):
+    fake = FakeCloudflare(apps=[])
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply") == 1
+    out = capsys.readouterr().out
+    assert "[REFUSED   ] Access: dev.example.org/static" in out
+    assert not [w for w in fake.writes() if "static" in str(w)]
+
+
+def test_the_static_bypass_is_never_for_production_or_a_host_not_given_as_dev():
+    with pytest.raises(SystemExit):
+        cf_apply.parse(
+            ["--zone", "z", "--portal-host", "p", "--production", "--static-bypass", "p"]
+        )
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", "--static-bypass", "p"])
+    with pytest.raises(SystemExit):
+        cf_apply.parse(
+            ["--zone", "z", "--portal-host", "p", "--dev-host", "d", "--static-bypass", "other"]
+        )
+
+
+def test_the_static_bypass_is_not_drift_for_the_email_list_check(emails_file):
+    fake = FakeCloudflare()
+    assert run(fake, "--apply", emails_file=emails_file) == 0
+    assert run(fake, "--static-bypass", "dev.example.org", "--apply", emails_file=emails_file) == 0
+    assert [a for a in fake.apps if a.get("domain") == "dev.example.org/static"]
+    # The drift check reads the whole-site and /ops/ apps only: the bypass is not drift.
+    assert run(fake, "--check", emails_file=emails_file) == 0
+    assert run(fake, "--static-bypass", "dev.example.org", "--check", emails_file=emails_file) == 0
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--dev-host", "p", "--static-bypass", "p"],
+        ["--alias-host", "a", "--dev-host", "a", "--static-bypass", "a"],
+        ["--dev-host", "p", "--healthz-bypass", "p"],
+        ["--dev-host", "p"],
+    ],
+    ids=["static-on-portal", "static-on-alias", "healthz-on-portal", "portal-as-dev"],
+)
+def test_the_portal_host_and_its_aliases_are_never_a_dev_host_or_a_bypass(extra):
+    """0.79.0 review R-4: refused by host name, not only by --production."""
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", *extra])

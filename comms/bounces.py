@@ -507,6 +507,17 @@ def record(parsed: list[Parsed], *, known=None, now=None) -> tuple[int, int]:
             continue
         recorded += 1
         hard += p.kind == "hard"
+        if p.kind in BLOCKING_BOUNCES and p.mail_kind == "notice" and person_id and p.ref:
+            # An owner notice's email bounced: the same notice on paper
+            # (owner 2026-12-07, comms.owner_comms).
+            from comms import owner_comms
+            from comms.models import OutgoingEmail
+
+            with system_access("bounced notice"):
+                about = (
+                    OutgoingEmail.objects.filter(ref=p.ref).values_list("about", flat=True).first()
+                )
+            owner_comms.on_bounce(person_id, about or "")
     return recorded, hard
 
 

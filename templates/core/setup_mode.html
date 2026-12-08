@@ -4,7 +4,7 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Initial setup mode</nav>
   <div class="page-head"><div><h1>Initial setup mode: {% if status.on %}on{% else %}off{% endif %}</h1>
-    <p class="subtitle">On from a fresh install until every step of the community setup is complete; then it ends by itself, for good, and the board is told.</p></div></div>
+    <p class="subtitle">On from a fresh install until every step of the Setup guide is complete; then it ends by itself, for good, and the board is told.</p></div></div>
 
   {% if status.on %}
     <div class="alert warning" role="status" data-testid="setup-mode-on">{% icon "alert" %}<div>

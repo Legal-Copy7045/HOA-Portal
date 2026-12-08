@@ -80,7 +80,7 @@ class AreaRulesForm(forms.Form):
         label="Deposit in dollars (shown only, not charged here)", required=False
     )
     allow_authorized = forms.BooleanField(
-        label="Authorized contacts on an account may book", required=False
+        label="Household members on an account may book", required=False
     )
     allow_tenants = forms.BooleanField(label="Tenants may book", required=False)
     terms = forms.CharField(

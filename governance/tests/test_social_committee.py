@@ -148,7 +148,7 @@ def test_event_pages_for_members_and_others(client, w):
     e = w["event"]
     client.force_login(w["ben"])
     page = client.get(reverse("event_detail", args=[e.pk])).content.decode()
-    assert 'data-testid="social-actions"' in page and "Spending goes to the board" in page
+    assert 'data-testid="social-actions"' in page and "Spending goes to the board" not in page
     assert client.get(reverse("social_event_edit", args=[e.pk])).status_code == 200
     response = client.post(
         reverse("event_rsvp_settings", args=[e.pk]), {"enabled": "on", "cap": "30"}
@@ -240,7 +240,7 @@ def test_a_member_adds_a_line_for_someone_and_it_shows_added_by(client, w):
     assert row.who == "Bob Fictional" and row.added_by == "Ben Fictional"
     client.force_login(w["carl"])
     page = html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
-    assert "Bob Fictional: Beer" in page and "Added by Ben Fictional" in page
+    assert "Beer</span> · Bob Fictional" in page and "Added by Ben Fictional" in page
     event = AuditEvent.objects.get(action="event.bring_added")
     assert event.metadata == {"line_id": line.pk, "for_someone_else": True}
     assert "Beer" not in str(event.metadata) and "Bob" not in str(event.metadata)
@@ -509,17 +509,22 @@ def test_a_committee_member_holds_no_money_power(w):
         assert not policy.can(w["ben"], action), action
 
 
-def test_the_spending_rule_is_stated_where_the_committee_works(client, w):
+def test_the_spending_banner_is_gone_and_the_rule_stays(client, w):
+    """Owner 2026-12-05 (0.77.0): "Just remove it." The banner is gone from
+    the four pages; the rule itself is unchanged (the tests above and below:
+    no committee permission approves or moves money)."""
     client.force_login(w["ben"])
     for url in (
         reverse("committee_detail", args=[w["social"].pk]),
         reverse("social_event_new", args=[w["social"].pk]),
         reverse("committee_spending", args=[w["social"].pk]),
         reverse("event_detail", args=[w["event"].pk]),
+        reverse("social_event_edit", args=[w["event"].pk]),
     ):
         page = client.get(url).content.decode()
-        assert "Spending goes to the board" in page, url
-        assert "cannot approve spending" in page, url
+        assert "Spending goes to the board" not in page, url
+        assert 'data-testid="committee-spending-note"' not in page, url
+    assert not policy.can(w["ben"], "invoice.approve")
 
 
 def test_spending_view_shows_the_budget_line_totals_only(client, w):
@@ -775,7 +780,7 @@ def test_the_setup_wizard_shows_each_committees_settings(client, w):
     from community import setup
 
     step = setup.BY_KEY["committees"]
-    assert step.skip and step.part == setup.LATER
+    assert step.skip and step.section == "running" and not step.needed
     cs.update_settings(w["social"], sender_name="Heron Socials", actor=w["board"])
     client.force_login(w["board"])
     page = html.unescape(client.get(reverse("setup_step", args=["committees"])).content.decode())

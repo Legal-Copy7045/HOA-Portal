@@ -216,12 +216,13 @@ def test_happy_path_two_buyers_one_with_email_one_without(
     assert contribution.amount_cents == 50000
     assert profile.mail_street == "40 Elsewhere Road" and profile.phone == "+12155550142"
 
-    # Avery gets the invitation email: impersonal (no name, no home).
+    # Avery gets the invitation email: the welcome letter for their new home
+    # (D157 amended, owner 2026-12-08), never the seller's name.
     invite = [m for m in mail.outbox if m.to == ["avery.buyer@example.org"]]
     assert len(invite) == 1
     body = invite[0].body
-    assert "Avery" not in body and "Juniper" not in body and "Sam Seller" not in body
-    assert "the Welcome page has the association's welcome letter" in body
+    assert "Avery" in body and "Juniper" in body and "Sam Seller" not in body
+    assert "Create your Account" in invite[0].portal_buttons.values()
     assert _inv(avery).status == "pending"
     # Blake has no email: no invitation yet; a letter to print, or My items.
     assert _inv(blake) is None

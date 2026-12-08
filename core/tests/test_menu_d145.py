@@ -28,11 +28,11 @@ OLD_WORK_ENTRIES = [
     ("Signatures", "signatures", "esign.view"),
     ("Board agenda", "board_agenda", "agenda.view"),
     ("Manage voting", "voting_manage", ("vote.manage", "survey.manage")),
-    ("Manage announcements", "announcements?manage=1", "announcement.publish"),
-    ("Manage calendar", "calendar?manage=1", "meeting.manage"),
-    ("Manage documents", "documents?manage=1", "document.manage"),
+    ("Announcements", "announcements?manage=1", "announcement.publish"),
+    ("Calendar", "calendar?manage=1", "meeting.manage"),
+    ("Documents", "documents?manage=1", "document.manage"),
     ("Review moderation", "vendor_review_moderation", "vendor_review.queue"),
-    ("President's letter", "presidents_letters", "letter.manage"),
+    ("Annual Board Letter", "presidents_letters", "letter.manage"),
     ("Work orders", "work_orders", "finance.view"),
     ("Vendors", "vendors", "finance.view"),
     ("Contracts", "contracts", "finance.view"),
@@ -64,15 +64,18 @@ def test_the_board_sidebar_groups(client, board):
     for key in OPTIONAL:
         features.set_feature(key, True, actor=board)
     nav = _board_mode(client, board)
-    got = {s["title"]: [i["label"] for i in s["items"]] for s in nav["work_sections"]}
+    # 0.84.0: a board member's Settings is drawn after Community (tail_sections).
+    drawn = nav["work_sections"] + nav["tail_sections"]
+    got = {s["title"]: [i["label"] for i in s["items"]] for s in drawn}
     # D-MENUS: each overview is its section heading's link, not a row.
-    heads = {s["title"]: (s["hub"] or {}).get("name") for s in nav["work_sections"]}
+    heads = {s["title"]: (s["hub"] or {}).get("name") for s in drawn}
     assert heads == {
         "Association": "association_hub",
         "Publish and decide": "publish_hub",
         "Property and vendors": "property_hub",
         "Finance": "finance_overview",
-        "Admin": None,
+        # 0.78.0: Settings is its heading's own link (was Admin).
+        "Settings": "settings_hub",
     }
     assert got == {
         "Association": [
@@ -84,10 +87,12 @@ def test_the_board_sidebar_groups(client, board):
             "Invitations",
             "People",
             "Records requests",
+            "Committees",
         ],
+        # 0.78.0: the board's side of a shared page reads "Manage …".
         "Publish and decide": [
             "Board agenda",
-            "Manage votes and surveys",
+            "Votes and surveys",
             "Announcements",
             "Calendar",
             "Documents",
@@ -105,13 +110,11 @@ def test_the_board_sidebar_groups(client, board):
             "Accounting",
             "Reports",
         ],
-        "Admin": ["Sysadmin activity", "Settings"],
+        "Settings": [],
     }
     labels = [i["label"] for s in nav["sections"] for i in s["items"]]
-    # D-MENUS: the one "Manage" name is the board's Manage votes and surveys.
-    assert [label for label in labels if label.startswith("Manage ")] == [
-        "Manage votes and surveys"
-    ]
+    # 0.84.0: no "Manage " prefix anywhere in the menu.
+    assert not [label for label in labels if label.startswith("Manage ")]
 
 
 def test_every_page_once_in_a_menu_is_still_reachable(client, board):
@@ -195,16 +198,16 @@ def test_rare_pages_mark_their_overview_current(client, board):
             i["label"] for s in nav["sections"] for i in navigation.entries(s) if i["current"]
         ]
         assert current == [hub], name
-    # Surveys filter the board's voting list: Manage votes and surveys stays current.
+    # Surveys filter the board's voting list: Votes and surveys stays current.
     nav = client.get(reverse("voting_manage") + "?type=surveys").context["nav"]
     current = [i["label"] for s in nav["sections"] for i in s["items"] if i["current"]]
-    assert current == ["Manage votes and surveys"]
+    assert current == ["Votes and surveys"]
 
 
 def test_headings_match_the_new_labels(client, board):
     client.force_login(board)
     html = client.get(reverse("voting_manage")).content.decode()
-    assert "<h1>Manage votes and surveys</h1>" in html
+    assert "<h1>Votes and surveys</h1>" in html
     surveys = client.get(reverse("voting_manage") + "?type=surveys").content.decode()
     assert "<h1>Surveys</h1>" in surveys
     for hub in navigation.SECTION_HUBS:
@@ -222,10 +225,10 @@ def test_the_manager_follows_the_groups_without_decide_entries(client):
         "Publish and decide",
         "Property and vendors",
         "Finance",
-        "Admin",
+        "Settings",
     ]
-    labels = {i["label"] for s in nav["sections"] for i in s["items"]}
-    assert "Manage votes and surveys" not in labels
+    names = {i["name"] for s in nav["sections"] for i in s["items"]}
+    assert "voting_manage" not in names  # the manager reads Votes and surveys, never manages
     tiles = {link["name"] for link in client.get(reverse("publish_hub")).context["links"]}
     assert "voting_manage" not in tiles and "presidents_letters" not in tiles
     assert "voting_manage?type=surveys" not in tiles

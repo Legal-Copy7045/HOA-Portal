@@ -1241,9 +1241,9 @@ def schedule_with_items(
     waiting items on it, in one go (owner 2026-11-30). The meeting is made by
     ``governance.services.create_meeting`` (calendar, audit) and each item put
     on it by ``send``; all or nothing. With ``send_notice`` the owners'
-    notice is queued on the worker once everything is saved
-    (``services.queue_notice``). Returns (meeting, items, the notice's
-    background run or None)."""
+    notice is drafted for the board's approval once everything is saved
+    (``services.draft_notice``). Returns (meeting, items, the drafted notice
+    or None)."""
     from governance import services as gov
 
     require(actor, "agenda.send")
@@ -1272,13 +1272,9 @@ def schedule_with_items(
             send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
     notice = None
     if send_notice and kind == MeetingKind.BOARD:
-        # The owners' emails go out on the worker (owner 2026-12-04); the
-        # meeting page shows the progress.
-        from django.urls import reverse
-
-        notice, _ = gov.queue_notice(
-            meeting, actor=actor, page=reverse("meeting_detail", args=[meeting.pk])
-        )
+        # Drafted for the board's approval (owner 2026-12-07): email and
+        # paper go out together once another board member approves it.
+        notice = gov.draft_notice(meeting, actor=actor, request=request)
     return meeting, items, notice
 
 
@@ -1310,6 +1306,14 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
     fresh = bool(fresh)
     me = _person(actor)
     item = decision.item
+    if me is not None and me.pk in decision.excluded and me.pk not in decision.eligible:
+        # Left out because the item is their own matter (D65): the refusal is
+        # audited like every other own-matter refusal (owner 2026-12-08), before
+        # any transaction so the audit row stays.
+        conflicts.audit_refusal(
+            actor, _subject(item) or item, area="agenda", action="sign", request=request
+        )
+        raise AgendaError("This is your own matter: you abstain and are not counted.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if BoardDecisionResult.objects.filter(decision=decision).exists():
@@ -2432,7 +2436,7 @@ def archive_meeting(user, meeting_id):
 
 def topic_lots(user) -> list:
     """Homes this person may ask for a topic for: owners on the deed and
-    authorized contacts."""
+    household members."""
     from community.models import Lot
 
     roles = roles_for(user)
@@ -2654,7 +2658,7 @@ def withdraw_topic(req, *, actor, request=None):
 
 
 def my_topic_requests(user):
-    """This person's homes' topic requests (owners and authorized contacts
+    """This person's homes' topic requests (owners and household members
     see their account's), never anyone else's."""
     if not can(user, "agenda.request_topic"):
         return TopicRequest.objects.unscoped("nobody's topic requests").none()
@@ -2672,10 +2676,14 @@ def topic_request_for_item(item):
     )
 
 
-def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
+def packet_agenda_lines(meeting, *, board: bool, private: bool | None = None) -> list[str]:
     """The structured agenda in a meeting packet: the board packet lists
     every item (private ones marked); the owner packet the public items and
-    one generic line."""
+    one generic line. ``private=False``: the board packet's copy for people
+    who may not see the executive session (the auditor, 0.85.0 review):
+    no private item, the generic line instead."""
+    if private is None:
+        private = board
     lines = []
     _intro, typed = text_agenda(meeting.agenda)
     position = 0
@@ -2683,12 +2691,12 @@ def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
         position += 1
         lines.append(f"{position}. {text}")
     for item in meeting_items(meeting):
-        if item.private and not board:
+        if item.private and not private:
             continue
         position += 1
         mark = " [Private: executive session]" if item.private else ""
         lines.append(f"{position}. {item.title}{mark}")
-    if not board and meeting.kind != MeetingKind.EXECUTIVE:
+    if not private and meeting.kind != MeetingKind.EXECUTIVE:
         lines.append(EXECUTIVE_LINE)  # always, private business or not (0.48.0)
     return lines
 

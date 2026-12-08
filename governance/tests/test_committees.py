@@ -120,7 +120,8 @@ def test_outsiders_get_404_on_the_space(client, w):
 def test_member_sees_only_their_committees(client, w):
     other = services.create_committee(name="Landscaping", actor=w["board"])
     client.force_login(w["member"])
-    page = client.get(reverse("committees")).content
+    # 0.78.0: the old address forwards a member to My committees.
+    page = client.get(reverse("committees"), follow=True).content
     assert b"Social" in page and b"Landscaping" not in page
     assert client.get(reverse("committee_detail", args=[other.pk])).status_code == 404
     assert client.get(reverse("committee_detail", args=[w["social"].pk])).status_code == 200

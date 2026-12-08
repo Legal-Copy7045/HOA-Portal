@@ -14,6 +14,7 @@
     ... --production                    # the production zone only (D-EDGE): Bot Fight
                                         # Mode and the sign-in rate limit on every code page
     ... --healthz-bypass <dev host>     # the test site: /healthz past Access (D-EDGE)
+    ... --static-bypass <dev host>      # a dev host's /static/ past Access (Clarity replays)
 
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
@@ -543,9 +544,12 @@ def access_items(cf, account_id, args, policy) -> list[Item]:
 
 
 def bot_fight_item(cf, zone_id) -> Item:
-    """Bot Fight Mode for the production zone (D-EDGE): Cloudflare challenges
-    traffic it recognises as automated, zone-wide (the Free plan's bot tool)."""
-    item = Item("Bot Fight Mode (production zone)", PERM_BOTS)
+    """Bot Fight Mode is left off in production (owner, 2026-12-07): Cloudflare
+    now refuses it unless JavaScript detections are on, and those inject an
+    inline Cloudflare script that the portal's Content Security Policy
+    (script-src 'self'; 'none' on the vendor form) blocks on every page. The
+    plan only reports the zone's setting as a NOTE and never changes it."""
+    item = Item("Bot Fight Mode (production zone)", PERM_BOTS, status="note")
     path = f"/zones/{zone_id}/bot_management"
     try:
         current = cf.get(path) or {}
@@ -554,32 +558,22 @@ def bot_fight_item(cf, zone_id) -> Item:
             item.status = "unreadable"
             return item
         raise
-    if current.get("fight_mode") is True:
-        item.lines.append("on")
-        return item
-    item.status = "change"
-    item.lines.append("off -> on")
+    state = "on" if current.get("fight_mode") is True else "off"
     item.lines.append(
-        "zone-wide: an outside uptime monitor of /healthz may be challenged; the VM's own "
-        "health timer is not affected (it runs on the server)"
+        f"{state}; left as it is: turning it on needs Cloudflare's JavaScript detections, "
+        "whose inline script the portal's Content Security Policy blocks (owner 2026-12-07)"
     )
-
-    def apply():
-        cf.call("PUT", path, {"fight_mode": True})
-
-    item.apply = apply
     return item
 
 
-def healthz_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
-    """The test site's /healthz past Cloudflare Access (D-EDGE): a separate
-    Access application for ``<host>/healthz`` with one bypass policy, made
-    only beside the test site's own whole-site application
-    (``access.test_site_app_id``), so an uptime monitor can read it. /healthz
-    answers a status word only; every other path stays behind Access."""
+def _bypass_item(cf, account_id, policy, *, host, path, label, policy_name, site_ok) -> Item:
+    """A separate Access application for ``<host>/<path>`` with one bypass
+    policy (include everyone), made only when ``site_ok(site_app)`` accepts the
+    host's whole-site application; otherwise REFUSED and nothing changes. Every
+    other path keeps the whole-site application."""
     a = policy["access"]
-    domain = f"{host}/healthz"
-    item = Item(f"Access: {domain} bypassed (health check)", PERM_ACCESS)
+    domain = f"{host}/{path}"
+    item = Item(f"Access: {domain} bypassed ({label})", PERM_ACCESS)
     try:
         apps = cf.get(f"/accounts/{account_id}/access/apps?per_page=500") or []
     except ApiError as exc:
@@ -588,21 +582,18 @@ def healthz_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
             return item
         raise
     by_domain = {str(x.get("domain", "")).rstrip("/"): x for x in apps}
-    site = by_domain.get(host)
-    if site is None or site.get("id") != a["test_site_app_id"]:
+    refusal = site_ok(by_domain.get(host))
+    if refusal:
         item.status = "refused"
-        item.lines.append(
-            "the host's whole-site Access application is not the test site's known one: "
-            "no bypass made (it is for the test site only)"
-        )
+        item.lines.append(refusal)
         return item
     body = {
-        "name": f"HOA portal: {domain} (health check)",
+        "name": f"HOA portal: {domain} ({label})",
         "domain": domain,
         "type": "self_hosted",
         "session_duration": a["dev_session"],
         "app_launcher_visible": False,
-        "policies": [{"name": "Health check", "decision": "bypass", "include": [{"everyone": {}}]}],
+        "policies": [{"name": policy_name, "decision": "bypass", "include": [{"everyone": {}}]}],
     }
     app = by_domain.get(domain)
     if app is None:
@@ -633,6 +624,63 @@ def healthz_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
 
     item.apply = apply_update
     return item
+
+
+def healthz_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
+    """The test site's /healthz past Cloudflare Access (D-EDGE): a separate
+    Access application for ``<host>/healthz`` with one bypass policy, made
+    only beside the test site's own whole-site application
+    (``access.test_site_app_id``), so an uptime monitor can read it. /healthz
+    answers a status word only; every other path stays behind Access."""
+    known = policy["access"]["test_site_app_id"]
+
+    def site_ok(site):
+        if site is None or site.get("id") != known:
+            return (
+                "the host's whole-site Access application is not the test site's known one: "
+                "no bypass made (it is for the test site only)"
+            )
+        return ""
+
+    return _bypass_item(
+        cf,
+        account_id,
+        policy,
+        host=host,
+        path="healthz",
+        label="health check",
+        policy_name="Health check",
+        site_ok=site_ok,
+    )
+
+
+def static_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
+    """A dev or test host's /static/ past Cloudflare Access (0.79.0, owner
+    2026-12-05), so Microsoft Clarity's servers can fetch the styling files
+    (CSS, JavaScript, fonts, icons) to draw replays. Those files hold no data
+    and are public on production anyway; every page, sign-in step and record
+    stays behind Access. Made only beside the host's own whole-site Access
+    application (refused when the host has none, so it never opens a path on
+    a host that is not otherwise protected)."""
+
+    def site_ok(site):
+        if site is None or not site.get("id"):
+            return (
+                "the host has no whole-site Access application: no bypass made (the styling "
+                "files are let past Access only on a host Access already protects)"
+            )
+        return ""
+
+    return _bypass_item(
+        cf,
+        account_id,
+        policy,
+        host=host,
+        path="static",
+        label="styling files",
+        policy_name="Styling files",
+        site_ok=site_ok,
+    )
 
 
 def build_plan(cf: Client, args) -> list[Item]:
@@ -709,6 +757,8 @@ def build_plan(cf: Client, args) -> list[Item]:
     plan += access_items(cf, account_id, args, policy)
     for host in args.healthz_bypass:
         plan.append(healthz_bypass_item(cf, account_id, host, policy))
+    for host in args.static_bypass:
+        plan.append(static_bypass_item(cf, account_id, host, policy))
     return plan
 
 
@@ -1019,6 +1069,13 @@ def parse(argv):
         default=[],
         help="a dev or test host whose /healthz gets past Access (the test site only)",
     )
+    p.add_argument(
+        "--static-bypass",
+        action="append",
+        default=[],
+        help="a dev or test host whose /static/ (CSS, JavaScript, fonts; no data) gets past "
+        "Access so Microsoft Clarity can draw replays",
+    )
     p.add_argument("--cutover", action="store_true", help="move the portal hosts to the tunnel")
     p.add_argument("--tunnel", help="the production tunnel's name or id (cutover)")
     p.add_argument("--check-url", help="https://<host on that tunnel>/healthz (cutover)")
@@ -1039,6 +1096,14 @@ def parse(argv):
     unknown = [h for h in args.healthz_bypass if h not in args.dev_host]
     if unknown:
         p.error("--healthz-bypass takes a host also given as --dev-host")
+    if args.production and args.static_bypass:
+        p.error("--static-bypass is for a dev or test host, never the production zone")
+    if [h for h in args.static_bypass if h not in args.dev_host]:
+        p.error("--static-bypass takes a host also given as --dev-host")
+    production_hosts = {args.portal_host, *args.alias_host}
+    if production_hosts & {*args.static_bypass, *args.healthz_bypass, *args.dev_host}:
+        # 0.79.0 review R-4: never the production host by another flag.
+        p.error("the portal host and its aliases are never a dev host or a bypass")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
     args.emails = read_emails(args.access_emails_file)
     return args

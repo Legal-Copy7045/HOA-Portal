@@ -2,7 +2,7 @@
 
 This guide takes you from an empty server to a live portal, in order. Do the parts in the order they are written. Each part says where to go in the portal, what to type or choose, and why.
 
-Menu paths are written like this: **Admin → System status → Keys and connections → Email through SMTP2Go**. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
+Menu paths are written like this: **Server → System status → Keys and connections → Email through SMTP2Go**. A sysadmin who is also on the board finds **Server** after Community in the menu (just above My profile); a sysadmin who is not on the board sees it first. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
 
 All examples use the fictional demo community (homes such as "100 Makebelieve Creek Drive" or "12 Fictional Meadow Lane", addresses such as `portalexample.org`). Never paste a real key, password or token into a chat, an email, a ticket or this repository. Keys go only into the portal's **Keys and connections** page or, as a fallback, the guided server scripts.
 
@@ -14,7 +14,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. [Initial setup mode and the security level](#4-initial-setup-mode-and-the-security-level)
 5. [Keys and connections, service by service](#5-keys-and-connections-service-by-service)
 6. [Load the homes and owners, invite a second board member](#6-load-the-homes-and-owners-and-invite-a-second-board-member)
-7. [The Community setup wizard, step by step](#7-the-community-setup-wizard-step-by-step)
+7. [The Setup guide, step by step](#7-the-setup-guide-step-by-step)
 8. [Server tasks: backups, the recovery kit, the disaster recovery test, updates](#8-server-tasks)
 9. [System status and the health checks](#9-system-status-and-the-health-checks)
 10. [Turning initial setup mode off](#10-turning-initial-setup-mode-off)
@@ -28,7 +28,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
-7. Work through the **Community setup** wizard's 30 steps, Branding included ([7](#7-the-community-setup-wizard-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
+7. Work through the **Setup guide**'s 36 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
 8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
@@ -44,7 +44,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 | Part | Role needed | Why |
 |---|---|---|
 | Keys and connections, Server tasks, System status | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
-| The Community setup wizard, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
+| The Setup guide, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
 | Approving a key change, a server secret, a second approval | **A different board member** | Two-person rules (D93, D111, D136). While initial setup mode is on, one board member may do it alone (D112). |
 
 **Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
@@ -97,6 +97,8 @@ Then it runs by itself for 15 to 25 minutes:
 
 **Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. With curl, options go after `bash -s --`, for example `... | sudo bash -s -- --close-ssh`.
 
+**What you see while it works.** Long steps print a plain line first, then "Still working: ... (2 min so far)" every 30 seconds, naming what is still pending (for example the database set-up or the virus scanner), and "Finished: ... (took ...)" at the end. Expect, on a first install: building the portal image 5-10 minutes; setting up the database 2-5 minutes; ClamAV downloading its virus signatures up to 10 minutes. Nothing is cut short: a slow first install just keeps showing these lines. If the lines keep coming, it is working; only a "Stopped:" line or an error message means a step failed.
+
 **Running it again is safe.** Finished steps are skipped, `.env` and its secrets are kept, no data is touched. If a step failed, the message says what to do; fix it and run the same command again. `--repair` runs every step again; `--new-token` replaces only the tunnel token. The log, with no secrets, is `/var/log/hoa-portal-install.log`. `--help` lists every option (including `--token-file` for automation: the token never goes on a command line).
 
 ### 2.3 After the install
@@ -110,7 +112,7 @@ Copy the secrets from `.env` into the association's password manager only if you
 Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
 
 1. **Choose a password**: at least 12 characters. There are no composition rules; common and breached passwords are refused.
-2. **Add a passkey or app**:
+2. **Add a second check**:
    - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
    - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.
 3. **Last step: save your recovery codes.** Each code signs you in once in place of your phone or passkey. They are shown only now, in this browser: press **Print** or use the **Printable page**, store them safely, then press **I've saved them**.
@@ -141,13 +143,29 @@ While it is on:
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
 
-It **ends by itself** when every work step of the Community setup wizard is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
+It **ends by itself** when every work step of the Setup guide is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
 
-**Where to see it:** Admin → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
+**Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
+
+### 4.3 The pre-launch mail hold (D173, D178)
+
+**Making the server the production site.** The one-time install sets a server up as the test system, so System status says "Development site". When it is the one the community will use, a sysadmin goes to Server tasks → **Make this the production site** (with a fresh passkey or authenticator check). The page lists what changes and what must be fixed first: demo data must be gone (replace it with the Blank dataset on Settings → Demo data); Stripe test keys stop working; the Testers list is cleared afterwards. Type PRODUCTION to confirm. The mail hold below is switched on first, the server changes its own settings and restarts the portal (about a minute), and if the portal does not come back it puts the earlier settings back. The board is emailed before and after. There is no way back from the portal. When it is done, the task's page leads to **Open mail to the community**.
+
+A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
+
+While it is on:
+
+- **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
+- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
+- **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
+
+**Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
+
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by kind, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
-**Where:** Admin → Settings → Community setup → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
+**Where:** Settings → Setup guide → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
 
 Three presets of the two-person rules: **High**, **Medium** (the default) and **Low**.
 
@@ -178,7 +196,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 ## 5. Keys and connections, service by service
 
-**Where:** Board Mode → Admin → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
+**Where:** Board Mode → Server → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
 
 **A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. Live Stripe keys and **Allow live payments** (5.14) come last, after setup mode has ended.
 
@@ -235,7 +253,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 
 **Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
 
-**Test email.** Admin → System status → **Send me a test email**, or Admin → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
+**Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
 **Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
@@ -348,7 +366,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 ### 5.6 Gemini: the key and the AI model
 
-**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
+**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
 1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
@@ -404,26 +422,34 @@ See section 5.3 step 7. "Not allowed" until the production portal is out of setu
 
 ## 6. Load the homes and owners and invite a second board member
 
-Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
+The pre-launch mail hold (section 4.3) keeps every message from the owners you import until a board member opens mail, so the import is safe before the portal is finished. Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
 
 ### 6.1 Import homes and owners (D54)
 
-**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the wizard's People and access step). Board only.
+**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once homes are loaded and at least one has a current owner (homes without an owner or an address yet are normal and only shown as information), and from the People and sign-in step). Board only.
 
 1. Download the Excel or CSV template.
-2. Fill one row per owner; delete the two EXAMPLE rows. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
+2. Fill one row per owner; delete the two EXAMPLE rows. **Joint owners** (a husband and wife, for example) are one row each with the same lot and address; small differences in the address ("Lane" or "Ln", capitals, a full stop) are fine and the first row's spelling is kept; if they share one email it goes to the first of them listed and the others can add their own later (the check page says so); the same owner typed twice is skipped. A **home with no owner yet** is one row with only the lot and address (or only the lot while it is still being built: it shows as "Lot 41 (no address yet)" until a later upload adds the address); it is charged nothing and not counted for quorum until it has an owner. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
 3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
 4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
 5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone.
-6. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
+6. **Emails missing?** If you loaded the register without most emails, add them to your copy of the spreadsheet and upload it again. For a home that already has its owners, the check fills in an email only for an owner whose name matches the file (case and spacing do not matter), who has no email on record and has not signed up, when nobody else in the portal has that email and the file gives it to nobody else. Nothing else on those homes changes. The check's headline says "N emails to add" and "N conflicts to look at"; each conflict names only the lot and changes nothing:
+   - the owners in the file differ from the current owners on record (if the home was sold, record the sale as a transfer on the home's page);
+   - an email is already on record (the recorded one is kept; change it on the person's page);
+   - the owner has signed up (their email is theirs to change);
+   - the email belongs to someone else in the portal, or the file gives it to two different owners.
+   Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
+   **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address for post, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
+   **Download the current register** (on the same page, Excel or CSV) gives every home with its current owners in the template's format, to edit and upload again; uploading it unedited shows "Nothing to change". It holds owners' names, emails and phones: keep it private and delete your copy afterwards.
+7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
 
 Real register files never go into the repository.
 
 ### 6.2 Invite people
 
-**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2) and the wizard is done, so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
+**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2), the wizard is done and a board member has opened mail to the community (section 4.3: while the hold is on, owners' invitations are held and never sent), so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
-For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in Community setup → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Community setup → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
+For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
 
 ### 6.3 A second board member, a second sysadmin
 
@@ -433,18 +459,18 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 ---
 
-## 7. The Community setup wizard, step by step
+## 7. The Setup guide, step by step
 
-**Where:** Board Mode → Admin → **Settings** → **Community setup**. Board members only (`community.manage_rules`); the manager and a sysadmin who is not on the board cannot open it.
+**Where:** Board Mode → **Settings** → **Setup guide**. Board members only (`community.manage_rules`); the manager and a sysadmin who is not on the board cannot open it.
 
 **How it works.**
 
-- 30 steps (a step for a part switched off on the Features step is left out). Features come right after Branding: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
 - On/off settings are always a drop-down (for example On / Off, or "Keep everything forever (no disposal)" / "Follow the retention schedule"), never typed, both here and on **Community settings** (Settings → Community settings), where the board can change any one rule later with its citation.
-- **Finish community setup** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
+- **Finish the Setup guide** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
 - **Initial setup mode ends when every step except Review is completed** (not skipped).
 - The wizard never has a field for a key. Steps that depend on a service key show it as "Configured" (on Keys and connections, or on the server) or "Not configured: a sysadmin enters it on System status, Keys and connections". The card's note "a board member approves each change" is true only for some services; the approval rule of each is in section 5.1.
 
@@ -645,9 +671,9 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 ## 8. Server tasks
 
-**Where:** Board Mode → Admin → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on Sysadmin activity.
+**Where:** Board Mode → Server → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
-The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.3 (Repair).
+The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
 Tasks with their own page (marked "…") ask for a **fresh passkey or authenticator check** and a **typed word**; some also need **a board member who did not ask** to approve (shown as "Waiting for a decision"). Without a second board member such a task is done alone only while no other board member has two-step sign-in, or in initial setup mode by a board member with a check at most 5 minutes old; it is recorded as approved alone. The board's notices of these tasks are urgent, so a digest never holds them.
 
@@ -730,7 +756,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
-**Where:** Admin → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
+**Where:** Server → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
@@ -762,7 +788,7 @@ Every such email's subject starts **[TEST]**, and a red banner at the top lists 
 
 ## 9. System status and the health checks
 
-**Where:** Board Mode → Admin → **System status**. Sysadmins only. System health only: no owner data (D9).
+**Where:** Board Mode → Server → **System status**. Sysadmins only. System health only: no owner data (D9).
 
 It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
 
@@ -776,7 +802,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Background worker** | No report for 20 minutes. | Restart the portal. |
 | **Disk space** | 90% or more used. | Lower backup retention (two people below defaults), move files to R2, or give the server more disk. |
 | **File store** | A probe write and delete fails. | Check the R2 keys (Keys and connections → File store) or the local store; Restart the portal. |
-| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | Restart the portal; check outbound HTTPS (the scanner fetches signatures). |
+| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | The scanner downloads new signatures twice a day and loads each download within about 10 minutes, without a restart. Signatures that stay old mean the downloads fail: check outbound HTTPS (the scanner fetches signatures). If they still stay old, **Server tasks → Restart the server** loads what was downloaded. |
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
@@ -801,9 +827,13 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 
 ### 9.2 Incidents
 
-Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, Sysadmin activity and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
+Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
 
-### 9.3 Repair
+### 9.3 Error reports for the maintainer
+
+Server → **Error reports** lists the last 7 days of server errors, failed email and mail sends, failed background jobs and failed server tasks, grouped with counts. **Download (JSON)** or **Download as text** makes a file for the portal's maintainer: no personal data, only what failed and where in the code. Downloads are audited; entries older than 7 days are removed nightly. See [operations.md](operations.md#error-reports-0820).
+
+### 9.4 Repair
 
 When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
 
@@ -835,9 +865,10 @@ Work through it with the board before real owners, real data or live payments.
 
 **Server and settings:**
 
-- [ ] `DEPLOYMENT_STAGE=production` and fresh production secrets (never reuse a test portal's).
+- [ ] `DEPLOYMENT_STAGE=production` (Server tasks → Make this the production site, section 4.3) and fresh production secrets (never reuse a test portal's).
 - [ ] Malware scanning on and enforced; nothing waiting for a scan.
 - [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
+- [ ] Last, once the register's email addresses are checked: a board member switches off the mail hold (Settings → Pre-launch mail hold → **Open mail to the community**, section 4.3) and chooses which held messages to send: none, all or some.
 - [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
 - [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
 
@@ -888,12 +919,17 @@ Checklist:
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 
+Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it.
+
 The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
 
 1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
 2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
 3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
-4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+4. Delete the pre-launch redirect rule, "Pre-launch: visitors to the Facebook group (remove at go-live)" (Cloudflare → Rules → Redirect Rules). Until then it sends visitors to the Facebook group, except from the owner's own address.
+5. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+
+**The test portal's styling files and Microsoft Clarity (0.79.0).** Clarity's servers draw a replay by fetching the page's styling files (CSS, JavaScript, fonts, icons under `/static/`). On `portal-dev.oakcreekhoa.com` those sit behind Cloudflare Access, so replays show only unstyled blocks. Run the plan with the dev host also given as a static bypass host: it adds a separate Access application for `portal-dev.oakcreekhoa.com/static` with one bypass rule (everyone), shown as CHANGE in the dry run and OK once made. The trade-off (owner approved 2026-12-05): anyone can download the test portal's styling files, which hold no data and are public on production anyway; every page, sign-in step and record stays behind Access. It is refused for a host with no whole-site Access application and is never offered for the production zone. To undo it, delete that one application in the Zero Trust dashboard (Access → Applications).
 
 The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
 
@@ -915,6 +951,13 @@ This is for the person who keeps the portal's code (the repository owner), not f
 4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
 5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone).
 
+**Keeping the PC ready and fast (owner, 2026-12-08).**
+
+1. WSL stops a distribution a few seconds after its last window closes, and the runner stops with it (GitHub then shows it offline). To keep it running, add a scheduled task in Windows (Task Scheduler → Create Task): trigger "At log on", action `wsl.exe` with arguments `-d <distribution> --exec sleep infinity` (the distribution's name from `wsl -l -v`). Avoid `--exec /bin/sh -c '...'`: Windows passes the single quotes through and the command fails at once.
+2. Give WSL the PC's cores and memory: in `%UserProfile%\.wslconfig` write `[wsl2]`, then `processors=` (the number of logical processors, or leave it out for all), `memory=` (for example three quarters of the PC's memory) and `swap=8GB`; then `wsl --shutdown` and start the distribution again. Check with `nproc` and `free -g` inside it. The test job uses one worker per core it sees.
+3. Windows power mode "Best performance" (Settings → System → Power) stops the cores slowing down during a long run.
+4. The tests' database lives in memory (0.85.0): the job starts its own Postgres container with its data on a tmpfs, so no test waits on the disk. A run needs about 2 GB of the distribution's memory for it; nothing to set up.
+
 **A distribution of its own for the runner (EXP-002, 0.57.0 review).** The runner can reach whatever its WSL distribution can reach, so give it one that cannot reach Windows:
 
 1. In Windows PowerShell: `wsl --install -d Ubuntu-24.04 --name hoa-runner` (on older WSL versions without `--name`: export a fresh Ubuntu with `wsl --export` and bring it back with `wsl --import hoa-runner <folder> <file.tar>`). Do not use the distribution you work in.
@@ -934,3 +977,5 @@ This is for the person who keeps the portal's code (the repository owner), not f
 4. Check it: `ls /mnt/c` shows nothing (or "No such file or directory") and `powershell.exe` is "command not found". Only then install Docker and the runner (steps 3 to 5 above) in this distribution.
 
 Why: the runner runs the code of every pull request it takes and keeps running between jobs, so anything a job can reach it could read, change or leave behind. With these settings a job reaches only this distribution, not your Windows files or programs. For extra care, register the runner with `--ephemeral` so each job starts with a fresh registration.
+
+**The persona suite runs there too (0.84.0, 2026-12-07).** Part of every test run on your PC is the persona suite (`regression/scenarios/`): a fictional community of named people, one for every role and household shape (board officers, the manager, the auditor, the sysadmin, committee members, sole, joint and mixed owners, an owner of two homes, a homeowner who signs in with text-message codes, an owner on paper mail, on automatic payments, in credit, in arrears, a tenant, contacts, a former owner, a vendor), each signing in as a real person would: a password, then an authenticator code (or, for the text-message homeowner, a code by text, with the text service faked so nothing is sent). It walks each function as each of them and checks what should happen: the page, the records, who is refused, and the emails, paper letters, background runs and audit entries that should follow. Nothing extra to install. To read it: open the run on GitHub, then the test job's summary, "Persona suite coverage": a table of functions down the side and people across the top (`ok` passed, `FAIL` failed, `.` not covered yet). A `FAIL` in a row whose test file starts `test_found_bugs_` is a known product bug waiting for its fix, listed by the builder (none at the moment: both found so far were fixed in 0.82.0); any other `FAIL` is new. On your own machine: `python3 regression/run.py --stage scenarios` writes the same table to `regression/out/scenarios-coverage.md`.

@@ -188,6 +188,17 @@ def owner_summaries() -> list[dict]:
     return out
 
 
+def owner_titles(limit: int = 3) -> tuple[list[dict], int]:
+    """Our community's short list: the newest projects the board shows
+    owners (title and status only) and how many there are in all."""
+    shown = CapitalProject.objects.filter(owner_visible=True).exclude(state=ProjectState.CANCELLED)
+    rows = [
+        {"title": p.title, "status": p.get_state_display(), "state": p.state}
+        for p in shown.order_by("-created_at", "-id")[:limit]
+    ]
+    return rows, shown.count()
+
+
 def proposed_spending() -> list[dict]:
     """Capital expenditures the association has approved and not finished
     (approved or in progress): title, status and what is left of the budget,

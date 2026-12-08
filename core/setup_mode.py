@@ -154,6 +154,12 @@ def may_act_alone(actor, request) -> bool:
     none."""
     if actor is None or actor is policy.SYSTEM or request is None:
         return False
+    from core import sole_board
+
+    if sole_board.may_act_alone(actor, request):
+        # The sole board member (D177): the same completion, recorded as
+        # approved alone by the sole board member (``record_alone``).
+        return True
     if not on() or not _board(actor):
         return False
     from core import fresh_mfa
@@ -172,8 +178,12 @@ def fresh_needed_words() -> str:
 
 
 def refusal(words: str) -> str:
-    """``words`` (why a second person is needed), plus how setup mode helps
-    when it is on."""
+    """``words`` (why a second person is needed), plus how setup mode or the
+    sole board member rule (D177) helps when it applies."""
+    from core import sole_board
+
+    if sole_board.asked_without_check(getattr(sole_board.current_request(), "user", None)):
+        return f"{words} {sole_board.fresh_needed_words()}"
     return f"{words} {fresh_needed_words()}" if on() else words
 
 
@@ -183,9 +193,13 @@ def _target(obj) -> tuple[str, str]:
 
 def record_alone(actor, request, action: str, obj):
     """Record that ``actor`` completed ``action`` on ``obj`` alone in setup
-    mode (append-only, audited)."""
+    mode (append-only, audited). Outside setup mode, the sole board member
+    (D177): recorded with that basis (``core.sole_board.record``)."""
+    from core import sole_board
     from core.models import SoloApproval
 
+    if not (on() and _board(actor)) and sole_board.applies(actor):
+        return sole_board.record(actor, request, action, obj)
     target_type, target_id = _target(obj)
     row = SoloApproval.objects.create(
         action=action[:60], target_type=target_type, target_id=target_id, by=actor
@@ -211,6 +225,27 @@ def approved_alone(obj, action: str | None = None) -> bool:
     if action:
         qs = qs.filter(action=action)
     return qs.exists()
+
+
+def alone_words(obj=None) -> str:
+    """How a page names a step completed alone: by the record's basis (D177:
+    "approved alone (sole board member)"), else by what applies now."""
+    from core import sole_board
+    from core.models import SoloApproval
+
+    if obj is not None and getattr(obj, "pk", None) is not None and hasattr(obj, "_meta"):
+        target_type, target_id = _target(obj)
+        basis = (
+            SoloApproval.objects.filter(target_type=target_type, target_id=target_id)
+            .order_by("-id")
+            .values_list("basis", flat=True)
+            .first()
+        )
+        if basis:
+            return sole_board.ALONE_WORDS if basis == sole_board.BASIS else ALONE_WORDS
+    if not on() and sole_board.holds():
+        return sole_board.ALONE_WORDS
+    return ALONE_WORDS
 
 
 def alone_ids(model, action: str | None = None) -> set[str]:
@@ -250,7 +285,7 @@ def check_complete(*, actor=None, request=None):
         _audit("setup_mode.ended", actor, request, how="complete")
         _tell_board(
             "Initial setup mode has ended",
-            "Every step of the community setup is complete, so initial setup mode switched "
+            "Every step of the Setup guide is complete, so initial setup mode switched "
             "off by itself. From now on actions that need two people need two board members "
             "again, waiting periods apply, and live payment keys can be entered.",
         )
@@ -441,7 +476,11 @@ def history(limit: int = 20) -> list:
 def solo_history(limit: int = 50) -> list:
     from core.models import SoloApproval
 
-    return list(SoloApproval.objects.select_related("by").order_by("-at", "-id")[:limit])
+    return list(
+        SoloApproval.objects.filter(basis="setup_mode")
+        .select_related("by")
+        .order_by("-at", "-id")[:limit]
+    )
 
 
 def status() -> dict:

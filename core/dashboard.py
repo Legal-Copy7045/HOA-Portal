@@ -402,7 +402,7 @@ def build(user, request=None) -> dict:
         data["latest_news_home"] = (members if data.get("parts") else found)[:DASHBOARD_NEWS]
         data["news"] = (members if data.get("parts") else found)[:4]
         data["events"] = with_page_urls(upcoming(user)[:4], user)
-    # The President's letter (D128): in the community area for 60 days.
+    # The Annual Board Letter (D128): in the community area for 60 days.
     from governance.presidents_letter import dashboard_letter
 
     data["letter"] = dashboard_letter(user)
@@ -542,6 +542,7 @@ def _zones(data, user, roles, items, request) -> None:
             # The balance card is the one route to the amount owed (0.67.0,
             # WP-HOME-004): no "See my balance" button repeating it.
             data["home"]["tasks"] = [t for t in data["home"]["tasks"] if t["key"] != "balance"]
+        zones.even_grid(data["home"]["tasks"])
         _after_banner(data["home"]["steps"], data["home"]["banner"])
 
 

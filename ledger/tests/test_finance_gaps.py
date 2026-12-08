@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
+from comms.tests.notice_helpers import send_sa_notice
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -238,11 +239,11 @@ def test_notice_emailed_once_and_audited_without_personal_data(w):
         )
     sa = _levy(w)
     with mock.patch("django.db.transaction.on_commit", lambda fn: fn()):
-        result = sa_service.send_notice(sa, actor=w["board"])
+        result = send_sa_notice(sa, actor=w["board"])
     assert result["emailed"] >= 1
     assert any("Pond dredging" in m.subject for m in mail.outbox)
     with pytest.raises(sa_service.SpecialAssessmentError):
-        sa_service.send_notice(sa, actor=w["board"])
+        send_sa_notice(sa, actor=w["board"])
     event = AuditEvent.objects.filter(action="special_assessment.notice_sent").get()
     assert set(event.metadata) <= {"assessment_id", "emailed", "paper"}
 

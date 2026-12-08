@@ -34,9 +34,13 @@ def reminder_dismiss(request, key):
     if not reminders.may_dismiss(request.user):
         raise PermissionDenied
     reminders.dismiss(request.user, key, request=request)
-    messages.success(
-        request, "We won't remind you again. You can turn it back on in Sign-in and security."
-    )
+    if key in reminders.LAPSE:
+        days = reminders.LAPSE[key].days
+        messages.success(request, f"Hidden for {days} days. My items keeps a reminder.")
+    else:
+        messages.success(
+            request, "We won't remind you again. You can turn it back on in Sign-in and security."
+        )
     return redirect(_back(request))
 
 

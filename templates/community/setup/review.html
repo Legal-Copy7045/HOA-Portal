@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Review · Community setup · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Review · Setup guide · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a></div>
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Setup guide</a></div>
   <div class="setup-progress">
     <p class="small muted" id="setup-progress-label">Last step: review · {{ progress.text }}{% if run %} · setup run {{ run }}{% endif %}</p>
     <progress max="1" value="1" aria-labelledby="setup-progress-label">Last step</progress>
@@ -17,6 +17,9 @@
   {% if needs %}<section class="card setup-review setup-needs" id="review-attention" data-testid="review-attention"><h2>Needs attention ({{ needs|length }})</h2>
     <ul class="setup-needs-list">{% for n in needs %}<li><a href="{{ n.url }}">{{ n.step }}</a>: {{ n.label }}</li>{% endfor %}</ul></section>{% endif %}
 
+  {% if mail_hold.applies %}<section class="card setup-review" id="review-mail-hold" data-testid="review-mail-hold"><div class="setup-review-head"><h2>Pre-launch mail hold</h2>{% if mail_hold.on %}<span class="status tone-warning">On</span>{% else %}<span class="status tone-success">Mail open</span>{% endif %}</div>
+    {% if mail_hold.on %}<p>Only the board and the sysadmins get messages; {{ mail_hold.count }} held so far. When the register's email addresses are checked, a board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a>.</p>{% else %}<p>Mail to the community is open: owners get email, texts and paper mail.</p>{% endif %}</section>{% endif %}
+
   <div class="setup-review-sections">
   {% for sec in sections %}
     <section class="card setup-review" id="review-{{ sec.step.key }}" data-testid="review-section">
@@ -25,6 +28,7 @@
     </section>
   {% endfor %}
   </div>
+  {% if homes and homes.total and homes.no_owner or homes and homes.total and homes.no_address %}<p class="small muted" data-testid="review-homes-info">{{ homes.no_owner }} home{{ homes.no_owner|pluralize }} without an owner yet · {{ homes.no_address }} without an address yet (normal for unsold homes and lots still being built). <a href="{% url 'lot_list' %}">Homes and owners</a></p>{% endif %}
   {% if not_in_use %}<section class="card setup-review" id="review-not-in-use" data-testid="review-not-in-use"><h2>Not in use</h2><p>{{ not_in_use|join:", " }}.</p><p class="small muted no-print">Switch a part on on the <a href="{% url 'setup_step' 'features' %}">Features step</a>; its step then comes back as to do.</p></section>{% endif %}
 
   {% include "community/setup/_law.html" %}

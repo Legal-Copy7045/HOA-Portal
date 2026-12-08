@@ -6,6 +6,167 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.85.0 — 2026-12-08
+
+The portal can be switched to production from the browser, with held mail reviewed before it goes out; every role is now tested against every feature; and owners' own matters and executive sessions are guarded more tightly.
+
+- New: Server tasks → Make this the production site (a sysadmin, after a fresh passkey or app check, types PRODUCTION). It checks first for demo data and test keys, keeps the pre-launch mail hold on, and emails the board before and after. If the portal does not come back healthy, the earlier settings are put back.
+- New: opening mail to the community now shows what the mail hold kept back (grouped, with recipient, age and subject). A board member ticks what to send after a fresh check; the rest is discarded. Sign-in codes and links are never kept, because they expire. The board gets a summary by count.
+- New: a fictional community of 33 people in every role and household shape now walks nearly every feature in the test suite, about 6,000 scenarios. Deliberately breaking a rule makes them fail, which shows they really check it.
+- Changed: the auditor no longer sees executive-session meeting pages, minutes, packets or resolutions; other board records stay visible to them.
+- Changed: people from a home the committee or the board put on an ARC request's acknowledgement list, including one they added by hand, step back from reviewing that request. Board and staff can't add their own home to the list.
+- Changed: an ARC reviewer's printed blank application is truly blank. Only the board and the manager can print one with the owner's name.
+- Changed: refusing someone a step on their own home is now recorded in the audit log in two more places: signing a written consent, and adding their home to an ARC request's Affected homes.
+- Fixed: the board could not save the offices' duties, the 1099 categories or the tax accounts that don't count toward exempt income (a check meant for charge names refused them). The duties link on Who can do what now opens the right Setup guide step.
+- Fixed: with Work orders switched off, sending a work order and its PDF and files still worked. They are now off too.
+- Fixed: a sale recorded by the portal itself (demo data, an import) failed when a capital contribution rule was set.
+- Fixed: rotating the server's secret key now puts the old key back if the portal does not start.
+- Release review (0.84.0): a sole board member's step is refused if a second member was seated a moment before. A board seat ended by merging duplicate people is now recorded like any other seat end. Phone-code setup finishes only with a usable second check.
+- Release review (0.85.0): the auditor no longer reaches the private part of an open meeting either (its executive-session minutes, private items' attachments, and a board packet copy without them); a sole board member's solo steps are recorded only when a step is actually taken; opening held mail refuses if more arrived after the review ("review again"); an ARC reviewer's blank form shows neighbors by address only; free-text rules refuse invisible and line-breaking characters; the portal itself cannot record an exemption from a capital contribution.
+- Release review (0.85.0), M2 fixed per the owner: a home the applicant adds to their own ARC acknowledgement list is still asked, but no longer takes a reviewer or board member off the request (only homes the committee or the board add do). An applicant can add at most 20 homes, and can't remove one the committee or the board added.
+- Release review (0.85.0, L3, owner's choice): messages the mail hold keeps are discarded automatically after 60 days, so personal details in them aren't kept for months; opening mail shows how old the oldest waiting message is.
+- Faster checks: the test database now runs in memory, and every test run lists its 25 slowest tests.
+
+## 0.84.0 — 2026-12-08
+
+A board of one can do everything, invitations are now a warm welcome, homes' neighbors can be uploaded, and the sign-up pages are fixed.
+
+- New: when there is only one board member, they can complete every board step alone, including steps about their own home and steps that normally need a second board member. Each one needs a fresh passkey or app check, is recorded, and is listed for the next board member, who confirms they have read the list. A banner reminds the sole member. Removing a colleague's seat does not make you the sole member for 90 days.
+- New: invitations are the welcome letter. An owner gets the board's welcome letter with their home and dues and a "Create your Account" button; household members and tenants get a new "Welcome letter for household members" (no dues), which the board can edit on Letters and certificates; anyone without a home gets a short, friendly invitation from the board. Every invitation and reminder says how to check it is real.
+- New: Import home neighbors from a spreadsheet (left, right and also-affected homes), with a check page, differences shown side by side, and a download of the current list in the same format.
+- Changed: the board menu runs work sections, then Community, Settings and Server; it is more compact on a computer, and "Manage" is gone from the Publish and decide labels.
+- Fixed: during sign-up the logo and background were missing; the second step is now "Add a second check" and fits on the screen; setting up codes by phone ended on an error page instead of finishing; its button now says "Confirm the code".
+- New: whenever the board approves a sign-in reset, the person whose sign-in it is gets an email straight away (no code in it), so a reset they didn't ask for never goes unnoticed.
+- Release review: a sole board member can only add themselves to a home with no owner (or their own home from the register) and only become a contact on a home they own; ending a colleague's seat with a future date no longer shortens the 90-day wait.
+- Fixed: meeting notices read "notice of the annual owners' meeting" (was "a annual").
+
+## 0.83.0 — 2026-12-07
+
+One approval for every owner communication, with email and paper as delivery methods; a pre-launch mail hold for the live portal; a homes and owners upload that handles real registers; and a Setup guide in a logical order.
+
+- New: owner communications (meeting, budget and special assessment notices, and announcements also mailed to paper homes) are one record with one approval by a board member other than the writer. Email and paper letters go out from the same record with the same facts, each home's delivery shows on the communication's page, and a bounced email queues a paper copy. Letters not marked mailed bring reminders on day 3, then every 3 days (at most 3), and stay in My items. The manager can draft and print but no longer sends meeting notices alone.
+- New: every printed letter has a clear box on page 1 asking owners to switch to email to save the association money, with a QR code.
+- New: monthly paper statements are prepared for paper homes with a balance owed (a Setup guide option mails them to every paper home); sending them through the print-and-mail service stays a board click.
+- New: a mailed announcement's email carries the full text and a link, and the portal offers it as a PDF download (never attached).
+- New: an optional governing rule, off by default: "A notice emailed to one owner of a home counts for every owner of that home". When on, the other owners get no letter; a bounce still sends one.
+- New: a pre-launch mail hold on the live portal. Until a board member opens mail to the community, only board members and sysadmins receive email, texts and sign-in codes; everything else is held, counted and never sent later, and live paper mail is blocked. A banner shows it to the board.
+- New: Import homes and owners accepts homes without owners and lots still being built (no address yet), and is forgiving with joint owners: a shared email goes to the first owner listed, small address spelling differences (Lane/Ln) are the same address, and repeated rows are skipped with a note.
+- New: uploading the register again fills in missing emails, and every difference from the portal is shown side by side with "Keep the portal's" chosen by default; addresses, phones, mailing addresses and emails of owners not yet signed up can take the file's value. A change of owners is never applied from a file (record it as a sale). Download the current register gives the same spreadsheet format to edit and upload again.
+- New: an "Email on record" box on a person's page, for the board, before the person signs up (with the passkey or app check); it cancels invitation links sent to the old address.
+- New: homes without an owner owe no dues and do not count toward quorum or vote totals. A home's first owner pays the first month by the day ("Prorated: 11 of 30 days"); sales between owners stay whole months (a Setup guide option, on by default). Owners whose deed predates the portal's first charges are charged normally.
+- Changed: the Setup guide is in seven plain sections, Your community first, with a new Homes and owners step; "Optional, later" is gone and seven steps are marked "Needed before opening".
+- Changed: "Authorized contact" is now called "Household member", and the President's letter is now the "Annual Board Letter".
+- Fixed: the virus scanner now loads new signature downloads without a restart (it could miss an update for up to 12 hours after the server restarted).
+- Changed: the installer shows what it is doing and a "Still working" line every 30 seconds, so a long step no longer looks stuck.
+- Release review: adding emails from a re-uploaded register now asks for the passkey or app check, and skips the importer's own household; an election's eligible homes are locked once nominations close; the scanner check reports a problem if new definitions never load; the installer stops cleanly when interrupted; the register download reads back exactly.
+
+## 0.82.0 — 2026-12-07
+
+Special assessments reach paper homes and show in My account; household RSVPs include everyone at the home; committees can ask a home to bring something; the board can see how people sign in; and the sysadmin can export recent errors.
+
+- Fixed: sending a special assessment's owner notice now also prepares the paper copy on Paper mail for every owner who gets notices on paper (once, even if the send is retried), linked from the assessment and waiting in My items. Before, the emails went out and no mailing was queued.
+- New: My account's Upcoming charges lists every special assessment installment not yet posted, with its due date and amount, marks which charges automatic payments pay (installments never are), and draws any credit down in date order. The home page's next payment includes an installment due with the monthly charge and says what autopay covers.
+- Fixed: RSVP for your household lists everyone on the home's record, whatever the ownership type (sole, joint, trust or company) and the account's authorized contacts, with or without a portal login. The board's page for a home warns when the recorded ownership types disagree (a warning only).
+- Changed: the Calendar's event cards no longer have "Cancel this event"; cancel it from the event's own page.
+- New: a committee running an event can ask a home to bring an item. The home is emailed, sees it in My items and on What to bring, and can accept, change or decline it (a decline emails the committee).
+- New: People shows each person's sign-in methods (passkey, authenticator app, text message), and the board can download the list as a spreadsheet file. No phone numbers or secrets are shown.
+- New: an optional "Encourage stronger sign-in" feature (off until the board turns it on). Homeowners who sign in with text-message codes are invited to add a passkey or authenticator app; nothing is blocked and codes stay as a backup.
+- New: Server → Error reports for the sysadmin: recent problems and failed background jobs, grouped, with an export to send for faster fixes. It keeps no names, addresses or other personal details, and entries older than 7 days are removed every day.
+- Changed: the Cloudflare set-up tool no longer tries to turn on Bot Fight Mode for the live site (owner decision: it would need a Cloudflare script that the portal's security settings block); it reports the setting instead. The set-up guide adds a go-live step to remove the pre-launch redirect to the Facebook group.
+- Tests: the update-log task test now starts its helper the same way as the other server-agent tests, so it also passes on the owner's PC (it had only ever run on GitHub's machines).
+- Release review: error reports keep only event names, never a log message's wording; an ask to bring something is emailed only to people who can see the event, and can't be answered by someone who sold the home; the household RSVP no longer says a login is suspended; the stronger sign-in counts include people who also removed phone codes; a special assessment notice interrupted part way still reaches everyone, once.
+
+## 0.81.1 — 2026-12-07
+
+Maintenance: the project standard 1.6.2.
+
+- The project's build checks follow version 1.6.2 of the owner's project standard (was 1.5.3): the shared checks it borrows are pinned to that version, and its shared regression tooling is updated.
+- A full check before a release is now due when the newest one is more than 14 days old (was 7), as the standard now says; the other rules are unchanged.
+- Nothing in the portal itself changes.
+
+## 0.81.0 — 2026-12-07
+
+An Our community page for everyone in the neighborhood, and a "Sometimes needed" choice for township permits.
+
+- New: an "Our community" button on the homeowner home (beside Update my phone and email) and an Our community page in the Community menu. One page shows what's coming up (with RSVP and What to bring), votes and surveys open now, the committees with their purpose and members, how many neighbors share their details in the owner directory (a count, never names), places to book, community projects and the latest announcements. Each card appears only for people who may open its page and only when its feature is on.
+- The homeowner home's task buttons always sit two to a row with no half-empty row.
+- New: township permit rules for ARC project types have a fourth choice, "Sometimes needed: check with the township for your project". It is advice only: owners are told to check with the township for their specific project (with the board's note), the committee sees "Permit sometimes needed (advice shown to the owner)", and it never holds up an approval. The committee can still approve pending a township permit when a project needs one.
+- Project rule: every new feature updates the persona tests and the manuals in the same release.
+- CI: the full test suite runs on Bruce again for releases. Every release's security review note matched none of the CI path groups, which counted as a dependency change and sent the whole suite (about 50 runner-minutes) plus the page crawl to GitHub's runners on every release.
+
+## 0.80.0 — 2026-12-06
+
+Show the last update log from Server tasks, and installs that say why they stopped.
+
+- New: Server tasks → Show the last update log. When an install says "Not installed", a sysadmin can fetch what the server wrote during the latest update and read it (or copy it) in the portal; email addresses, keys and passwords are hidden before it leaves the server, and the text is cleared after 7 days. System status links to it after a failed install. The board can read it too.
+- Fixed: an install could stop after a few seconds with "Not installed: ... still running" because the update wrongly decided only documentation had changed and skipped the rebuild. It now always rebuilds when program files changed.
+- Fixed: an update on a server running a test version newer than the release no longer stops without restarting when that test version had not finished starting.
+- Changed: when an install does not happen, System status now says why in plain words (for example the server could not reach GitHub, or the server's copy has local changes) instead of one general message.
+- Changed: on the payment page, "Change what to pay" now reads "Choose a different amount to pay".
+- Fixed: on an iPad the menu now reaches the bottom of the screen while you scroll, and the Server heading's arrow lines up with the other sections' arrows.
+- Release review: a release install never builds a commit made on the server itself (it stops and says the server's copy has changes); the update log hides more kinds of keys and passwords and also IP addresses, and the portal checks it again with the same rules; a program file moved into the documentation folder still counts as a program change.
+
+## 0.79.0 — 2026-12-06
+
+A Masking choice for Microsoft Clarity, and readable Clarity recordings of the test portal.
+
+- Microsoft Clarity has a Masking choice: Strict (everything masked, as before) or Show the portal's own wording, which lets recordings show the menus, headings, buttons and form labels while names, addresses, amounts and everything typed stay masked. A board member or the sysadmin changes it; the board is emailed.
+- The test portal's styling files can be let past Cloudflare Access (a sysadmin edge option), so Clarity recordings of the test portal show the real page layout. Pages, sign-in and records stay behind Access.
+- Release review: a form label changed on the page itself stays masked; the wording choice holds for the whole page; the edge tool refuses the live portal's address as a test host or exception.
+
+## 0.78.0 — 2026-12-05
+
+Clearer menus (Settings, Server, Committees, My committees, Setup guide) and a Search section on Site use.
+
+- The board's "Admin" menu heading is now "Settings": one link straight to the Settings page, which groups its pages under seven headings (Setup; Home requests (ARC); Letters and mail; Places and bookings; Records and privacy; Look and features; Board rules and backup). The manager and auditor find Community settings under Settings.
+- The sysadmin's "Admin" menu heading is now "Server" (System status, Server tasks, Keys and connections, Incidents, Site settings).
+- Sysadmin activity is now the "Sysadmin activity log", on the Association overview beside What happened.
+- New Association > Committees for the board: create committees, change their settings, decide proposed sender names, appoint and end members, retire them. A committee's own page keeps its work (discussions, events, tasks, surveys, documents) without the board's setup buttons.
+- New "My committees" in the Community menu for people on a committee, opening each committee's page.
+- The Community setup wizard is now called the "Setup guide".
+- The board's menu reads Manage announcements, Manage calendar, Manage documents and Manage resolutions and policies, so they are not confused with the owners' pages of the same name.
+- Site use has a Search section for the board: how many searches are made each day by role and on phones or computers, how many find nothing, how often a result is opened and which type (home, person, document, request and so on), and the words people search for.
+- Search words are kept lower-cased with numbers, email addresses and phone numbers removed before anything is saved, are shown only when 3 or more searches used the same word, never record who searched, and are deleted after 90 days; search counts are kept 13 months like the rest of Site use.
+- Search words are listed only when 3 or more searches on at least 2 different days used them, and words containing any kind of numeral are dropped (release review). Search words are never copied to the test system.
+
+## 0.77.1 — 2026-12-05
+
+- What to bring: "I'll bring something else" now asks how many, and the line reads "Tents ×3 · Test User" on one line, like the sign-up list. You can change how many with Change, and the printed "Who's bringing what" shows the number.
+
+## 0.77.0 — 2026-12-05
+
+Saved bank first on My account, household RSVPs and a "What to bring" table with printouts, phishing warnings and type-ahead filing in the inbox, and Site use with optional Microsoft Clarity.
+
+- My account: when you have a saved bank, the one-time payment shows only "Pay from <your bank>"; "Choose other payment methods" shows a new bank account, debit card or credit card. "Remove saved bank" is now in that card, and the separate "Saved bank … (saved by you)" line is gone.
+- My account: automatic payments now read "Autopay: Monthly" or "Autopay: Yearly" (green) or "Autopay: Off" (red) instead of "On".
+- Dashboard: the balance card says "Pay now" only when something is due or your next payment isn't covered by your credit; otherwise it says "My account".
+- RSVP for your household: answer Going, Maybe or Not going for yourself and the other adults in your home who have a portal login, on one line each, and add how many others are coming (adults and teens, kids 5–12, under 5; numbers only). Either adult can change both answers; the other gets an email, and the page shows who changed it last. Tenants' households work the same way.
+- Event totals now count people ("Going: 7 people (4 adults and teens, 2 kids 5–12, 1 under 5)"), and an event's limit counts everyone coming.
+- The committee running an event and the board see a head count per household and can print it.
+- "What to bring" is now a sign-up table: each item with how many are requested, who is bringing how many, and what is still needed, with "I'll bring" for the rest; it fixes the board view where the item's text was squeezed to one letter per line.
+- "Print list" gives the committee and the board a "Who's bringing what" sheet in the community's style, with an Arrived tick box for the day.
+- The sign-up sheet is now its own step on the event's page ("Add a sign-up sheet", then "Add item"); the event form no longer has an "Items to bring" box or a guests box.
+- The large "Spending goes to the board" banner is gone from the event and committee pages (a committee still cannot approve spending).
+- A committee's settings panel, and every other form in a side card, is one tidy column with shorter help.
+- Inbox: File under now finds items as you type (home, person, title or number), on the Inbox list's "File the selected…" and on an email's "Add to an item"; the Find buttons still work without JavaScript.
+- Inbox: emails that look like phishing show "Possible phishing" with the reasons in plain words (a look-alike of the association's or a known contact's domain, a board member's or the association's name from an outside address, a link that shows one site but goes to another, payment or bank-change wording, urgent wording, a failed or missing sender check). It is a warning only: nothing is deleted or blocked.
+- Inbox: the mail server sender check now uses the Public Suffix List to decide which names belong to the provider.
+- Inbox: saving an emailed address onto another owner is refused when that address already belongs to you or your household.
+- Microsoft Clarity can be switched on by a board member or the sysadmin under Settings, Microsoft Clarity: enter the Clarity project ID and tick the box. It is off until then; all text and typing are masked, and it never runs before sign-in or on sign-in, payment, voting, document, inbox, Keys and connections or system pages. The board is emailed at each change, and the Help page says so while it is on.
+- New Site use page for the board (Settings, Site use): which pages people open, where they go next, first pages and quick exits, dead ends, phone versus computer, pages not found or refused and forms sent back, with dates, role and device filters and a CSV download. Counts only, never who; any number under 3 reads "fewer than 3"; kept 13 months.
+- The Help page explains how the portal counts its use.
+- The Community setup wizard has a new optional step, Site use and Microsoft Clarity.
+- Security review fixes (`regression/reviews/release-0770.md`): a home's new owners or tenants start with a fresh RSVP (never the last household's counts or name); Clarity never runs on a search or on pages that name people; a hostile email cannot slow the phishing check; Site use hides any number that could be worked out from the others.
+
+## 0.76.1 — 2026-12-05
+
+Payment cards stacked; Save this bank ticked by default, and the payer is told when it is saved.
+
+- The ways to pay on Make a Payment now sit one above another on every screen, never in two columns, with the Cheapest one at the top; the others keep their usual order (owner, 2026-12-05).
+- "Save this bank for future payments" starts ticked on the Bank account card (owner, 2026-12-05). Payers can untick it; Stripe still asks them to agree to the standing debit authorization before anything is saved.
+- Saving a bank now tells you so (owner, 2026-12-05: removing a bank and saving another showed nothing). Payment status says "Saved for future payments: <bank>", or, while a bank payment is still clearing, that the bank will be saved once it clears; you also get an email when it is saved. A bank is only kept once its first payment clears, which is why it can take a few days.
+- Security review and bug review fixes (`regression/reviews/pay-cards-0761.md`): while a sign-in recovery lock lasts the save box is not offered (it would have refused the payment); a second payment saving the same bank says saved; an old payment's page says a removed bank is no longer saved; the email skips inactive accounts and can never stop the bank-payment check.
+
 ## 0.76.0 — 2026-12-04
 
 Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hostinger email checks.

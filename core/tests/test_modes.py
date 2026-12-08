@@ -88,7 +88,7 @@ def test_staff_start_in_board_mode_with_the_work_sections_only(client, board):
     html = page.content.decode()
     assert 'data-ui-mode="board"' in html and 'data-testid="mode-bar"' in html
     labels = nav_labels(page)
-    for entry in ("Association", "Publish and decide", "Finance", "Manage votes and surveys"):
+    for entry in ("Association", "Publish and decide", "Finance", "Votes and surveys"):
         assert entry in labels
     assert "My home" not in labels and "Community" not in labels
     assert "<title>Board · Dashboard" in html
@@ -105,7 +105,6 @@ def test_homeowner_mode_is_what_an_owner_sees(client, board):
         "Association",
         "Publish and decide",
         "Finance",
-        "Manage votes and surveys",
         "Server tasks",
     ):
         assert entry not in labels
@@ -199,8 +198,8 @@ def test_each_segment_counts_its_own_waiting_items(client, board):
 def test_server_tasks_is_reachable_in_board_modes_admin(client):
     client.force_login(make_member(roles=[Role.SYSADMIN], lots=[LotFactory()]))
     page = client.get(reverse("home"))
-    assert reverse("server_tasks") in sidebar(page) or reverse("sysadmin_activity") in sidebar(page)
-    assert "Admin" in nav_labels(page)
+    assert reverse("server_tasks") in sidebar(page)
+    assert "Server" in nav_labels(page)  # 0.78.0: was "Admin"
 
 
 # --- The mode changes no permission ---------------------------------------------------------
@@ -246,7 +245,7 @@ def test_owners_still_get_403_on_board_pages_in_every_way(client):
     session.save()
     for name in ("voting_manage", "people", "server_tasks"):
         assert client.get(reverse(name)).status_code in (403, 404), name
-    assert "Manage votes and surveys" not in nav_labels(client.get(reverse("home")))
+    assert "Publish and decide" not in nav_labels(client.get(reverse("home")))
 
 
 def test_the_manager_still_cannot_decide_in_board_mode(client):
@@ -271,7 +270,7 @@ def test_voting_in_homeowner_mode_has_no_create_or_drafts(client, board):
 
 def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
     html = client.get(reverse("voting_manage")).content.decode()
-    assert "<h1>Manage votes and surveys</h1>" in html
+    assert "<h1>Votes and surveys</h1>" in html
     assert "New vote" in html and "New election" in html and "New survey" in html
     assert "status=drafts" in html
 
@@ -279,7 +278,7 @@ def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
 def test_a_refused_create_comes_back_on_manage_voting(client, board):
     response = client.post(reverse("votes"), {"title": "", "options": ""})
     assert response.status_code == 200
-    assert "<h1>Manage votes and surveys</h1>" in response.content.decode()
+    assert "<h1>Votes and surveys</h1>" in response.content.decode()
 
 
 def test_the_view_only_owner_page_still_works_for_a_plain_owner(client):

@@ -231,7 +231,9 @@ def test_committee_member_without_board_role_stays_on_the_homeowner_side(w, clie
     survey.refresh_from_db()
     assert survey.status == "closed"
     # Board and staff pages stay closed to this member.
-    assert client.get(reverse("committees")).status_code == 200  # their own committees
+    # 0.78.0: their own committees are My committees (the old address forwards).
+    assert client.get(reverse("committees")).url == reverse("my_committees")
+    assert client.get(reverse("my_committees")).status_code == 200
     for name in ("accounting", "reports", "invitations", "setup_home"):
         assert client.get(reverse(name)).status_code in (302, 403, 404), name
     # No board work for them in My items.

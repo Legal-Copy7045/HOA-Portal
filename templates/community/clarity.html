@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Microsoft Clarity · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Microsoft Clarity</nav>
+  <div class="page-head"><div><h1>Microsoft Clarity</h1><p class="subtitle">Recordings and heatmaps of how people use the portal's pages, from Microsoft Clarity. Off until you switch it on.</p></div></div>
+  <section class="card" data-testid="clarity-card">
+    <h2>{% icon "info" %} What switching it on means</h2>
+    <ul class="list">
+      <li>Microsoft's script runs on the portal's pages and sends what people click, tap and scroll to Microsoft. Microsoft's privacy statement applies to what it receives.</li>
+      <li>Everything typed, every name, address, amount, date and document title, and every page title is always masked before it leaves the browser. With <strong>Strict</strong> masking all text is masked too; with <strong>Show the portal's own wording</strong> the menus, form labels, help text, fixed headings and button words are shown so recordings can be read.</li>
+      <li>It is never loaded before sign-in, or on sign-in and account pages, payments, ballots, votes, elections and surveys, documents and files, the Association inbox and paper mail, Keys and connections, or the system pages.</li>
+      <li>Owners' Help page says Clarity is on while it is on.</li>
+      <li>Any board member or the sysadmin can change this; each change is recorded in the audit log and the board is emailed.</li>
+    </ul>
+    <p class="small muted">The portal's own Site use page counts pages and paths without any outside service; Clarity adds the "why" (recordings and heatmaps).</p>
+  </section>
+  <section class="card">
+    <h2>{% icon "sliders" %} Setting</h2>
+    <p data-testid="clarity-state">{% if enabled %}Clarity is <strong>on</strong>.{% else %}Clarity is <strong>off</strong>.{% endif %}</p>
+    <form method="post">{% csrf_token %}
+      <label for="clarity-id">Clarity project ID</label>
+      <input id="clarity-id" name="project_id" value="{{ project_id }}" maxlength="12" autocomplete="off" spellcheck="false">
+      <p class="help">In Clarity: Settings, Overview, Project ID (8 to 12 letters and numbers). It is not a secret: it appears in each page's script tag.</p>
+      <fieldset class="choices" data-testid="clarity-masking">
+        <legend>Masking</legend>
+        {% for value, words in masking_choices %}<label class="choice" for="clarity-mask-{{ value }}"><input id="clarity-mask-{{ value }}" type="radio" name="masking" value="{{ value }}"{% if value == masking %} checked{% endif %}> {{ words }}</label>
+        {% endfor %}
+        <p class="help" data-testid="clarity-dashboard-mode">In Microsoft Clarity, leave Settings, Masking on Strict: Microsoft says the portal's own masking marks override the dashboard, so the choice above takes effect either way and anything the portal has not marked stays masked. Do not add unmask rules in Clarity's dashboard: those can override the portal and show parts of a page.</p>
+        <p class="help">A change shows on the next page anyone opens; Clarity may take up to an hour to apply it to new recordings, and never changes recordings already made.</p>
+      </fieldset>
+      <label class="choice" for="clarity-on"><input id="clarity-on" type="checkbox" name="enabled"{% if enabled %} checked{% endif %}> Load Microsoft Clarity on the portal's pages</label>
+      <div class="form-actions"><button type="submit"{% clarity_unmask %}>Save</button></div>
+    </form>
+  </section>
+{% endblock %}

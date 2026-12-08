@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Announcements · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{% page_label "announcements" %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Announcements</h1><p class="subtitle">News from the board. Unread items are marked.</p></div></div>
+  <div class="page-head"><div><h1>{% page_label "announcements" %}</h1><p class="subtitle">News from the board. Unread items are marked.</p></div></div>
   <section class="card">
     {% if items %}<ul class="list">{% for a, read in items %}<li>
       <div class="todo-icon {% if a.urgent %}tone-danger{% endif %}">{% icon "megaphone" %}</div>
@@ -15,7 +15,7 @@
   </section>
   {% if can_publish %}
     <details class="panel" id="publish"{% if open_form %} open{% endif %}><summary>Publish an announcement</summary><div class="panel-body">
-      <p class="muted small">Published announcements can't be edited; publish a correction if needed. Members get an email with the title and a link.</p>
+      <p class="muted small">Published announcements can't be edited; publish a correction if needed. Members get an email with the title and a link. Check "Also mail this to paper homes" to send the same text by letter to owners who get paper: a board member other than you approves it first.</p>
       <form method="post">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Publish</button></div></form>
       {% if form.can_text %}<p class="small muted"><a href="{% url 'urgent_notice' %}">Urgent texts sent so far</a></p>{% endif %}</div></details>
   {% endif %}

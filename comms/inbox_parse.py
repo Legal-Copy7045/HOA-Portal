@@ -94,6 +94,9 @@ class Parsed:
     auth: Auth = field(default_factory=lambda: Auth(False))
     test_token: str = ""  # X-Portal-Inbox-Test: the connection test's own message
     too_large: bool = False
+    # 0.77.0: the HTML part's links as (words shown, address), for the
+    # phishing check only (``inbox_phishing``); never stored as they are.
+    links: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def sender_domain(self) -> str:
@@ -190,6 +193,50 @@ class _Text(HTMLParser):
         text = re.sub(r"[ \t\xa0]+", " ", text)
         text = re.sub(r" *\n *", "\n", text)
         return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+MAX_LINKS = 200
+MAX_LINK_TEXT = 200
+MAX_LINK_HREF = 2048
+
+
+class _Links(HTMLParser):
+    """Each link's shown words and address (0.77.0, the phishing check). At
+    most ``MAX_LINKS`` links; words and address cut to their limits."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[str, str]] = []
+        self.open: list[list] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = (dict(attrs).get("href") or "").strip()[:MAX_LINK_HREF]
+            self.open.append([href, []])
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.open:
+            href, words = self.open.pop()
+            if href and len(self.links) < MAX_LINKS:
+                text = re.sub(r"\s+", " ", "".join(words)).strip()[:MAX_LINK_TEXT]
+                self.links.append((clean_text(text), href))
+
+    def handle_data(self, data):
+        if self.open:
+            words = self.open[-1][1]
+            if sum(len(w) for w in words) < MAX_LINK_TEXT:
+                words.append(data)
+
+
+def html_links(markup: str) -> list[tuple[str, str]]:
+    """The links of an HTML part as (words shown, address); never raises."""
+    parser = _Links()
+    try:
+        parser.feed((markup or "")[:MAX_HTML])
+        parser.close()
+    except Exception:  # malformed markup: the links read so far
+        return parser.links[:MAX_LINKS]
+    return parser.links[:MAX_LINKS]
 
 
 def html_to_text(markup: str) -> str:
@@ -345,20 +392,21 @@ def auth_reason(detail: str) -> str:
 
 
 def _looks_public_suffix(name: str) -> bool:
-    """A two-label name shaped like a country's second-level public suffix
-    (co.uk, com.au, org.nz, ne.jp, ...): a two-letter country code under a
-    label of at most three letters. Without the full Public Suffix List this
-    errs on the safe side: such a name is never trusted as a base, so a real
-    short domain there (e.g. abc.de) is trusted only by its exact name."""
-    labels = name.split(".")
-    return len(labels) == 2 and len(labels[1]) == 2 and len(labels[0]) <= 3
+    """Whether ``name`` is a public suffix (``co.uk``, ``com.au``, ``github.io``),
+    from the Public Suffix List (0.77.0, owner 2026-12-05; before that a
+    shape rule: two letters under at most three). Such a name is never
+    trusted as a base: ``mail.example.co.uk`` trusts only ``*.example.co.uk``.
+    A real short domain (``abc.de``) is now a base like any other."""
+    from comms import domains
+
+    return domains.is_public_suffix(name)
 
 
 def _trusted_base(trusted: str) -> str:
     """The domain whose names are trusted along with ``trusted`` itself: its
     parent (the name without its first label), never a single label and never
-    a name shaped like a public suffix (``_looks_public_suffix``); "" when
-    there is none (only the exact name is trusted)."""
+    a public suffix (``_looks_public_suffix``); "" when there is none (only
+    the exact name is trusted)."""
     labels = trusted.split(".")
     if len(labels) < 3:
         return ""
@@ -658,6 +706,8 @@ def parse(
             total += len(data)
             out.attachments.append(Attachment(filename or "attachment", ctype[:100], data))
     text = plain or (html_to_text(markup) if markup else "")
+    if markup:
+        out.links = html_links(markup)
     text = clean_text(text)
     if "-----BEGIN PGP MESSAGE-----" in text:
         out.encrypted = True

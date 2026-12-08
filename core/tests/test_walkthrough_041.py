@@ -262,7 +262,7 @@ def test_sysadmin_activity_is_compact_with_plain_words(client, w):
 
 
 def test_sysadmin_activity_shows_details_named_items(client, w):
-    # 0.50.0 crash: the President's letter records {"items": 12}, and the
+    # 0.50.0 crash: the Annual Board Letter records {"items": 12}, and the
     # template's metadata.items looked up that key instead of the pairs.
     from audit.models import AuditEvent
 
@@ -381,17 +381,16 @@ def test_owner_resale_crumb_leads_to_my_account(client, w):
 
 
 def test_settings_tiles_do_not_repeat_setup_steps(client, w):
-    response = client.get(reverse("settings_hub"))
+    """0.78.0 (owner-approved admin menu proposal): the board's Settings is
+    grouped under headings; Branding is a tile under Look and features and
+    Community settings under Setup, beside the Setup guide's card. The guide
+    itself is never a tile."""
     client.force_login(w["board"])
     response = client.get(reverse("settings_hub"))
-    names = [link["name"] for link in response.context["links"]]
-    assert "branding_settings" not in names
-    # 0.53.0 WD-001: Community settings (every rule with its citation) is a tile.
-    assert "community_settings" in names
-    html = response.content.decode()
-    tiles = html.split('id="change-one-h"')[1] if 'id="change-one-h"' in html else ""
-    assert "<strong>Branding</strong>" not in tiles
-    assert f'href="{reverse("community_settings")}"' in tiles
+    groups = {g["title"]: [link["name"] for link in g["links"]] for g in response.context["groups"]}
+    assert "branding_settings" in groups["Look and features"]
+    assert groups["Setup"] == ["community_settings"]
+    assert all("setup_home" not in names for names in groups.values())
     # The sysadmin's plain Settings hub keeps Branding.
     client.force_login(w["sysadmin"])
     assert (

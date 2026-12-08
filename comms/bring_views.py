@@ -13,7 +13,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from comms import social
 from comms.models import Event
@@ -26,11 +26,19 @@ class BringForm(forms.Form):
         max_length=social.BRING_ITEM_MAX,
         help_text='For example "Beer" or "Folding chairs".',
     )
+    quantity = forms.IntegerField(
+        label="How many",
+        min_value=1,
+        max_value=social.WANT_QUANTITY_MAX,
+        initial=1,
+        required=False,
+        widget=forms.NumberInput(attrs={"class": "qty", "inputmode": "numeric"}),
+    )
     note = forms.CharField(
-        label="How much, or a note",
+        label="Note",
         max_length=social.BRING_NOTE_MAX,
         required=False,
-        help_text='Optional, for example "2 cases" or "6 chairs".',
+        help_text='Optional, for example "cases" or "the big blue one".',
     )
     person = forms.TypedChoiceField(
         label="Who is bringing it",
@@ -49,6 +57,51 @@ class BringForm(forms.Form):
             self.fields["person"].required = not can_self
         else:
             del self.fields["person"]
+
+
+class AssignForm(forms.Form):
+    """A committee member asks a home to bring something (owner 2026-12-07)."""
+
+    home = forms.ChoiceField(
+        label="Ask which home",
+        help_text="One of the home's current owners is named; anyone in the home can answer.",
+    )
+    want = forms.TypedChoiceField(
+        label="Item",
+        coerce=int,
+        required=False,
+        empty_value=None,
+        help_text="From the sign-up sheet, or something else.",
+    )
+    item = forms.CharField(
+        label="Something else",
+        max_length=social.BRING_ITEM_MAX,
+        required=False,
+        help_text='Only for something not on the sheet, for example "Ice".',
+    )
+    quantity = forms.IntegerField(
+        label="How many",
+        min_value=1,
+        max_value=social.WANT_QUANTITY_MAX,
+        initial=1,
+        widget=forms.NumberInput(attrs={"class": "qty", "inputmode": "numeric"}),
+    )
+    note = forms.CharField(label="Note", max_length=social.BRING_NOTE_MAX, required=False)
+
+    def __init__(self, *args, homes=(), wants=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["home"].choices = [("", "Choose a home"), *homes]
+        self.fields["want"].choices = [("", "Something else (write it below)")] + [
+            (w.want.pk, f"{w.want.item} ({w.left} still wanted)") for w in wants if w.left
+        ]
+        if not self.fields["want"].choices[1:]:
+            del self.fields["want"]
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("want") and not (data.get("item") or "").strip():
+            self.add_error("item", "Choose an item from the sheet or write what to bring.")
+        return data
 
 
 class BringChangeForm(forms.Form):
@@ -94,6 +147,7 @@ def event_bring_add(request, pk):
                 event,
                 item=form.cleaned_data["item"],
                 note=form.cleaned_data.get("note") or "",
+                quantity=form.cleaned_data.get("quantity") or 1,
                 person=person,
                 actor=request.user,
                 request=request,
@@ -108,10 +162,73 @@ def event_bring_add(request, pk):
     return _render(request, event, bring_form=form, status=400)
 
 
+def assign_form(event, user, data=None, *, wants=None):
+    """The "Ask a home to bring something" form for a member of the
+    committee running the event; None for anyone else."""
+    if not social.may_add_for_others(user, event) or not social.bring_open(event):
+        return None
+    return AssignForm(
+        data,
+        homes=social.homes_to_ask(event, user),
+        wants=social.wants_for(event, user) if wants is None else wants,
+    )
+
+
+@login_required
+@require_POST
+def event_bring_assign(request, pk):
+    """A committee member asks a home to bring something (owner 2026-12-07).
+    Anyone else, or an event this person cannot see, is 404."""
+    from comms.rsvp_views import _render
+
+    event = _event(request, pk)
+    if event.hosted_by_id is None:
+        raise Http404
+    form = assign_form(event, request.user, request.POST)
+    if form is None:
+        raise Http404
+    if form.is_valid():
+        person_id, _, lot_id = form.cleaned_data["home"].partition("-")
+        want = None
+        if form.cleaned_data.get("want"):
+            want = next(
+                (
+                    w.want
+                    for w in social.wants_for(event, request.user)
+                    if w.want.pk == form.cleaned_data["want"]
+                ),
+                None,
+            )
+            if want is None:
+                raise Http404
+        try:
+            social.assign_bring_item(
+                event,
+                person_id=int(person_id),
+                lot_id=int(lot_id),
+                item=form.cleaned_data.get("item") or "",
+                want=want,
+                quantity=form.cleaned_data["quantity"],
+                note=form.cleaned_data.get("note") or "",
+                actor=request.user,
+                request=request,
+            )
+        except social.SocialError as exc:
+            form.add_error(None, str(exc))
+        except PermissionDenied as exc:
+            raise Http404 from exc
+        else:
+            messages.success(request, "Asked. They are emailed and can accept, change or decline.")
+            return redirect(reverse("event_detail", args=[event.pk]) + "#bring")
+    return _render(request, event, assign_form=form, status=400)
+
+
 @login_required
 @require_POST
 def event_bring_action(request, pk, action):
     line = social.line_for_user(pk, request.user)
+    if action in ("accept", "decline"):
+        return _answer(request, line, accept=action == "accept")
     if action not in ("change", "remove") or not social.can_change_line(request.user, line):
         raise Http404  # another person's line, or a closed list: not this person's to change
     try:
@@ -143,6 +260,28 @@ def event_bring_action(request, pk, action):
     except PermissionDenied as exc:
         raise Http404 from exc
     return redirect("event_detail", pk=line.event_id)
+
+
+def _answer(request, line, *, accept: bool):
+    """Accept or decline what the committee asked the viewer's home to
+    bring. Another home's line is 404."""
+    if not social.household_may_answer(request.user, line):
+        raise Http404
+    back = reverse("event_detail", args=[line.event_id]) + "#bring"
+    try:
+        social.answer_assignment(line, accept=accept, actor=request.user, request=request)
+    except social.SocialError as exc:
+        messages.error(request, str(exc))
+    except PermissionDenied as exc:
+        raise Http404 from exc
+    else:
+        messages.success(
+            request,
+            "Thank you: you're on the bring list."
+            if accept
+            else "Declined. It is off the list and the committee is told.",
+        )
+    return redirect(back)
 
 
 @login_required
@@ -244,3 +383,27 @@ def event_want_signup(request, pk):
     else:
         messages.success(request, "You are on the bring list. Thank you!")
     return redirect(back)
+
+
+@login_required
+@require_GET
+def event_bring_pdf(request, pk):
+    """ "Who's bringing what", printed (owner 2026-12-05, 0.77.0): for the
+    committee running the event and the board. Out of scope is 404."""
+    from audit.services import record_event
+    from comms import event_pdf
+
+    event = _event(request, pk)
+    if event.hosted_by_id is None or not social.can_manage_event(request.user, event):
+        raise Http404
+    wants = social.wants_for(event, request.user)
+    others = [r for r in social.bring_list(event, request.user) if r.line.want_id is None]
+    data = event_pdf.bring_pdf(event, wants, others)
+    record_event(
+        "event.bring_printed",
+        actor=request.user,
+        request=request,
+        target=event,
+        metadata={"items": len(wants), "lines": sum(len(w.lines) for w in wants) + len(others)},
+    )
+    return event_pdf.response(data, f"event-{event.pk}-who-is-bringing-what.pdf")

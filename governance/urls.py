@@ -28,6 +28,10 @@ urlpatterns = [
     path("topics/<int:pk>/withdraw/", av.topic_request_withdraw, name="topic_request_withdraw"),
     path("topics/<int:pk>/files/<int:file_id>/", av.topic_request_file, name="topic_request_file"),
     path("committees/", cv.committee_list, name="committees"),
+    # 0.78.0 (owner 2026-12-05): My committees (members) and the board's setup.
+    path("committees/mine/", cv.my_committees, name="my_committees"),
+    path("board/committees/", cv.committees_manage, name="committees_manage"),
+    path("board/committees/<int:pk>/", cv.committee_manage, name="committee_manage"),
     path("committees/<int:pk>/", cv.committee_detail, name="committee_detail"),
     re_path(
         r"^committees/(?P<pk>[0-9]+)/do/(?P<action>appoint|retire|reactivate|topic|task|event)/$",
@@ -129,7 +133,7 @@ urlpatterns = [
         pv.meeting_packet_zip,
         name="meeting_packet_zip",
     ),
-    # The President's letter (D128): board pages only.
+    # The Annual Board Letter (D128): board pages only.
     path("board/presidents-letter/", lv.presidents_letters, name="presidents_letters"),
     path("board/presidents-letter/<int:pk>/", lv.presidents_letter, name="presidents_letter"),
     re_path(

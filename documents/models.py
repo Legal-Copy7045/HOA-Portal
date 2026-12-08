@@ -84,7 +84,67 @@ class DocumentQuerySet(ScopedQuerySet):
 
         if not policy.can(user, "document.view_owner"):
             return self._clone().unscoped("no access").none()
-        return super().for_user(user)
+        scoped = super().for_user(user)
+        if policy.can(user, "document.view_board"):
+            if not policy.can(user, "meeting.view_executive"):
+                # The auditor reads board documents but never an executive
+                # session's minutes or packets (owner 2026-12-08).
+                scoped = scoped.exclude(pk__in=executive_session_document_ids())
+            else:
+                # The board and the manager read the full board packet, not
+                # the auditor's copy of it (0.85.0 review).
+                scoped = scoped.exclude(pk__in=auditor_packet_document_ids())
+        return scoped
+
+
+def executive_session_document_ids() -> list[int]:
+    """The library documents that belong to an executive session: an
+    executive meeting's minutes and packets, the "Executive session
+    minutes" filed when an open meeting with private items is published,
+    and documents attached only to private agenda items (board only, D124;
+    0.85.0 review M1). A document also attached to a public item, or one
+    every owner may read, stays."""
+    from core.scoping import system_access
+    from governance.models import Meeting, MeetingKind, MeetingPacket
+    from governance.models_agenda import AgendaItem, AgendaState, MeetingPublication
+
+    with system_access("executive session documents"):
+        minutes = Meeting.objects.filter(
+            kind=MeetingKind.EXECUTIVE, minutes_document__isnull=False
+        ).values_list("minutes_document_id", flat=True)
+        packets = MeetingPacket.objects.filter(meeting__kind=MeetingKind.EXECUTIVE).values_list(
+            "document_id", flat=True
+        )
+        private_minutes = MeetingPublication.objects.filter(
+            private_document__isnull=False
+        ).values_list("private_document_id", flat=True)
+        links = AgendaItem.documents.through.objects
+        public = links.filter(agendaitem__private=False).exclude(
+            agendaitem__state=AgendaState.WITHDRAWN
+        )
+        private_only = (
+            links.filter(agendaitem__private=True)
+            .exclude(document_id__in=public.values("document_id"))
+            .exclude(document__visibility=Visibility.OWNERS)
+            .values_list("document_id", flat=True)
+        )
+        # A board packet of an open meeting with executive-session content:
+        # the auditor gets its copy without it instead (0.85.0 review).
+        full_packets = MeetingPacket.objects.filter(
+            variant="board",
+            meeting__in=MeetingPacket.objects.filter(variant="auditor").values("meeting"),
+        ).values_list("document_id", flat=True)
+        return sorted({*minutes, *packets, *private_minutes, *private_only, *full_packets})
+
+
+def auditor_packet_document_ids():
+    """The board packets' copies without the executive session (for people
+    without meeting.view_executive): left out for the board and the manager,
+    who read the full packet. A subquery (no scoped model), so the library's
+    own query carries it and a page reads no extra row (query budget)."""
+    from governance.models import MeetingPacket
+
+    return MeetingPacket.objects.filter(variant="auditor").values("document_id")
 
 
 class Document(ScopedModel):

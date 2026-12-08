@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 from community import (
     account_views,
     branding_views,
+    clarity_views,
     config_views,
     help_views,
     home_picker_views,
@@ -118,6 +119,7 @@ urlpatterns = [
     path("settings/export-configuration/", config_views.config_export, name="config_export"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
+    path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
     path("branding/logo/", branding_views.branding_logo, name="branding_logo"),
     path("branding/icon-<int:size>.png", branding_views.branding_icon, name="branding_icon"),
     path(
@@ -213,6 +215,11 @@ urlpatterns = [
     path("lots/", views.lot_list, name="lot_list"),
     # Import homes and owners (D54): board only.
     path("lots/import/", register_views.register_import, name="register_import"),
+    re_path(
+        r"^lots/import/current\.(?P<fmt>csv|xlsx)$",
+        register_views.register_export,
+        name="register_export",
+    ),
     re_path(
         r"^lots/import/template\.(?P<fmt>csv|xlsx)$",
         register_views.register_template,
@@ -312,6 +319,7 @@ urlpatterns = [
     path("board/people/<int:pk>/seats/", views.person_add_seat, name="person_add_seat"),
     path("board/people/<int:pk>/offices/", views.person_add_office, name="person_add_office"),
     path("board/people/<int:pk>/roles/", views.person_add_role, name="person_add_role"),
+    path("board/people/<int:pk>/email/", views.person_email, name="person_email"),
     path(
         "board/people/<int:pk>/mailing-address/",
         views.person_mailing_address,

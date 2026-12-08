@@ -527,12 +527,12 @@ def _day(aw):
 
 def test_line_off_then_monthly_by_credit_card_with_the_exact_amount(client, aw):
     line, page = _line(client, aw["owner"])
-    assert line == "Off Automatic payments: off."
-    assert "status tone-neutral" in page
+    assert line == "Autopay: Off"
+    assert "status tone-danger" in page
     enrol_monthly(client, aw, "card")
     line, page = _line(client, aw["owner"])
     assert line == (
-        f"On Automatic payments: on, monthly from your card ending in 4242, next on "
+        f"Autopay: Monthly Paying monthly from your card ending in 4242, next on "
         f"{_day(aw)}: $206.00 ($200.00 + credit card surcharge $6.00)."
     )
     assert "status tone-success" in page and "about" not in line
@@ -580,7 +580,7 @@ def test_line_annual_shows_the_yearly_total(client, aw):
     client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
     line, _page = _line(client, aw["owner"])
     assert line == (
-        f"On Automatic payments: on, once a year in {aw['due']:%B} from your card ending in "
+        f"Autopay: Yearly Paying once a year in {aw['due']:%B} from your card ending in "
         f"4242, next on {_day(aw)}: $2,471.99 ($2,400.00 + credit card surcharge $71.99)."
     )
 
@@ -593,7 +593,7 @@ def test_line_being_set_up_while_a_bank_account_waits(client, aw):
     aw["fake"].complete_setup(setup.session_id, status="requires_action")
     client.get(reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id})
     line, page = _line(client, aw["owner"])
-    assert line == "Being set up Automatic payments: being set up."
+    assert line == "Autopay: Being set up"
     assert "status tone-warning" in page
 
 
@@ -618,7 +618,7 @@ def test_line_paused_and_failed_say_why_with_a_link_to_fix(
     with django_capture_on_commit_callbacks(execute=True):
         autopay.retry_due(timezone.now() + datetime.timedelta(days=3, hours=1))
     line, page = _line(client, aw["owner"])
-    assert line.startswith("Paused Automatic payments: paused. A payment from your card ending")
+    assert line.startswith("Autopay: Paused A payment from your card ending")
     assert "didn't go through" in line and line.endswith("Fix it")
 
 

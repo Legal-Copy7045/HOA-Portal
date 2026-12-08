@@ -21,9 +21,9 @@
     </section>
     <section class="card" id="new"><h2>New mailing</h2>
       <p><a class="btn" href="{% url 'paper_mail_new' %}">{% icon "plus" %} Blank letter</a></p>
-      {% if meetings %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack"><p><label for="pm-meeting">Meeting notice</label><select id="pm-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}">{{ mt.title }} ({{ mt.starts_at|date:"M j" }})</option>{% endfor %}</select></p><div><button type="submit" class="secondary small">Prepare meeting notice</button></div></form>{% endif %}
-      {% if budgets %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack"><p><label for="pm-budget">Budget notice</label><select id="pm-budget" name="budget">{% for b in budgets %}<option value="{{ b.pk }}">{{ b }}</option>{% endfor %}</select></p>
-        <p><label for="pm-stage">Which notice</label><select id="pm-stage" name="stage"><option value="proposed">Proposed budget</option><option value="adopted">Adopted budget</option></select></p><div><button type="submit" class="secondary small">Prepare budget notice</button></div></form>{% endif %}
+      {% if meetings %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack" data-testid="legacy-meeting-notice"><p><label for="pm-meeting">Meeting notice sent before the new notices</label><select id="pm-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}">{{ mt.title }} ({{ mt.starts_at|date:"M j" }})</option>{% endfor %}</select></p><div><button type="submit" class="secondary small">Prepare meeting notice</button></div></form>{% endif %}
+      {% for b, stage in budget_notices %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack" data-testid="legacy-budget-notice"><input type="hidden" name="budget" value="{{ b.pk }}"><input type="hidden" name="stage" value="{{ stage }}"><div><button type="submit" class="secondary small">Prepare the {% if stage == "adopted" %}adopted{% else %}proposed{% endif %} budget notice for {{ b }}</button></div></form>{% endfor %}
+      <p class="small muted">Meeting, budget and special assessment notices are drafted on their own pages; once a board member approves, the emails and the paper letters go out together.</p>
       <p class="small muted">Delinquency notices are not mailed from here: open the home's collection case (Finance, Collections) and use "Also prepare a paper copy" next to its letter.</p>
     </section>
   </div>
@@ -33,7 +33,7 @@
       {% if statements.batch %}<p>{% icon "check" %} The statements for {{ statements.label }} are prepared: <a href="{% url 'paper_mail_detail' statements.batch.pk %}">print them and mark them mailed</a>.</p>
       {% elif statements.letters %}{% if not statements.ready %}<p class="alert warning" role="status">{% icon "alert" %}<span>The {% term "term" %} for {{ statements.start|date:"F" }} is not posted yet; post it first so the statements show it.</span></p>{% endif %}
         <form method="post" action="{% url 'paper_mail_statements' %}" data-confirm="Prepare the paper statements for {{ statements.label }}? The list of homes is recorded now.">{% csrf_token %}<button type="submit">{% icon "file" %} Prepare the statements for {{ statements.label }}</button></form>{% endif %}
-    {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by mail.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Community setup, Statements and notices</a>.{% endif %}</p>{% endif %}
+    {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by mail.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Setup guide, Statements and notices</a>.{% endif %}</p>{% endif %}
     {% if user|can:"statements.opening_send" %}<p class="small" data-testid="opening-statements-link">Go-live: <a href="{% url 'opening_statements' %}">Send opening statements</a> (email and paper, previewed first).</p>{% endif %}
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>

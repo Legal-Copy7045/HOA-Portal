@@ -145,7 +145,10 @@ def test_card_enrolment_end_to_end(client, aw):
     assert audit.metadata["method"] == "card" and audit.metadata["replaced"] is False
     my_account = client.get(reverse("my_account")).content.decode()
     # The one-line status (2026-11-29), with the exact next charge.
-    assert "Automatic payments: on, monthly from your card ending in 4242, next on" in my_account
+    assert (
+        "Autopay: Monthly</span> Paying monthly from your card ending in 4242, next on"
+        in my_account
+    )
     assert "Visa ending 4242" in autopay.describe_for_statement(_account(aw["lot"]))
     with system_access("t"):
         assert StripeCustomer.objects.count() == 1

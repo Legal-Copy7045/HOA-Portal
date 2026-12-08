@@ -24,6 +24,15 @@ class AnnouncementForm(forms.Form):
         help_text="It stays on Announcements, marked expired. Leave blank to keep it until "
         "newer news replaces it.",
     )
+    # Owner 2026-12-07: ticked, the announcement becomes an owner notice: a
+    # board member other than the writer approves it, then it is published
+    # and the same text is mailed to the homes that get paper.
+    also_mail = forms.BooleanField(
+        label="Also mail this to paper homes",
+        required=False,
+        help_text="A board member other than you approves it first; then it is published and "
+        "owners who get paper letters are mailed the same text.",
+    )
     # Urgent texts (streamlining): only when the "sms" feature is on and the
     # person may send them (sms.send_urgent); otherwise the fields are removed.
     send_text = forms.BooleanField(required=False)
@@ -36,8 +45,12 @@ class AnnouncementForm(forms.Form):
         "addresses, amounts or anything about one home. The text links to this announcement.",
     )
 
-    def __init__(self, *args, can_text: bool = False, opted_in: int = 0, **kwargs):
+    def __init__(
+        self, *args, can_text: bool = False, opted_in: int = 0, can_mail: bool = False, **kwargs
+    ):
         super().__init__(*args, **kwargs)
+        if not can_mail:
+            del self.fields["also_mail"]
         self.can_text = can_text
         self.opted_in = opted_in
         if can_text:
@@ -50,6 +63,13 @@ class AnnouncementForm(forms.Form):
         from comms import sms
 
         data = super().clean()
+        if data.get("also_mail"):
+            if data.get("audience") != Audience.MEMBERS:
+                self.add_error("also_mail", "Only an announcement to members is mailed.")
+            if data.get("send_text"):
+                self.add_error(
+                    "send_text", "Send the urgent text with an announcement that is not mailed."
+                )
         if not (self.can_text and data.get("send_text")):
             return data
         # Checked before publishing, so a text that cannot go out never
@@ -114,13 +134,31 @@ def announcements(request):
         from community.services import sms_recipients
 
         opted_in = len(sms_recipients())
-    form = AnnouncementForm(request.POST or None, can_text=can_text, opted_in=opted_in)
+    can_mail = policy.can(request.user, "owner_comms.draft")
+    form = AnnouncementForm(
+        request.POST or None, can_text=can_text, opted_in=opted_in, can_mail=can_mail
+    )
     if request.method == "POST":
         policy.require(request.user, "announcement.publish")
         if form.is_valid():
             data = dict(form.cleaned_data)
             send_text = data.pop("send_text", False)
             text = data.pop("text_message", "")
+            if data.pop("also_mail", False):
+                try:
+                    comm = services.draft_mailed_announcement(
+                        actor=request.user, request=request, **data
+                    )
+                except services.CommsError as exc:
+                    form.add_error(None, str(exc))
+                else:
+                    messages.success(
+                        request,
+                        "Drafted. A board member other than you approves it; then it is "
+                        "published and mailed to the homes that get paper.",
+                    )
+                    return redirect("owner_communication", pk=comm.pk)
+                return _announcements_page(request, form)
             try:
                 announcement = services.publish_announcement(
                     actor=request.user, request=request, **data
@@ -132,6 +170,10 @@ def announcements(request):
                 if send_text:
                     _send_text(request, announcement, text)
                 return redirect("announcements")
+    return _announcements_page(request, form)
+
+
+def _announcements_page(request, form):
     items = Announcement.objects.for_user(request.user)[:100]
     read = set(
         AnnouncementRead.objects.filter(user=request.user).values_list("announcement_id", flat=True)
@@ -183,6 +225,23 @@ def announcement_detail(request, pk):
     announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
     services.mark_read(announcement, request.user)
     return render(request, "comms/announcement_detail.html", {"a": announcement})
+
+
+@login_required
+def announcement_pdf(request, pk):
+    """An announcement that was also mailed (0.83.0, owner 2026-12-07): the
+    same letter content as a PDF, for anyone who may read the announcement
+    (others: 404). Announcements that were not mailed have no letter."""
+    from django.http import Http404
+
+    from comms import owner_comms
+    from documents.attachments import pdf_response
+
+    announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
+    if announcement.communication_id is None:
+        raise Http404
+    data = owner_comms.letter_pdf(announcement.communication)
+    return pdf_response(data, f"announcement-{announcement.pk}.pdf")
 
 
 @login_required
@@ -417,7 +476,8 @@ def event_cancel(request, pk):
         services.cancel_event(event, actor=request.user, request=request)
     except services.CommsError as exc:
         messages.error(request, str(exc))
-    return redirect("calendar")
+    # The button is on the event's own page (owner 2026-12-07): back to it.
+    return redirect("event_detail", pk=event.pk)
 
 
 @login_required

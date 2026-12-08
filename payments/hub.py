@@ -161,9 +161,21 @@ def _pay_options(quote, saved) -> dict:
     The saved bank charges no fee and costs the association what a bank
     payment costs; it comes first, so on a tie with a new bank payment it
     is the one marked (it needs no new bank verification). Copies, so the
-    quote's own options stay as quoted."""
+    quote's own options stay as quoted. pay_cards is every card in the
+    order shown, one above another, the Cheapest at the top (owner,
+    2026-12-05); the rest keep their order.
+
+    When this payer may pay from the saved bank, its card is shown alone
+    (``saved_card``) and the others (``other_cards``, still Cheapest first)
+    sit behind "Choose other payment methods" (owner, 2026-12-05)."""
     if quote is None:
-        return {"pay_options": [], "saved_bank_option": None}
+        return {
+            "pay_options": [],
+            "saved_bank_option": None,
+            "pay_cards": [],
+            "saved_card": None,
+            "other_cards": [],
+        }
     options = [dict(o) for o in quote.options]
     sb = None
     if saved and saved.get("usable"):
@@ -176,7 +188,14 @@ def _pay_options(quote, saved) -> dict:
     best = costs.cheapest(candidates) if candidates else ""
     for o in candidates:
         o["cheapest"] = o["method"] == best
-    return {"pay_options": options, "saved_bank_option": sb}
+    cards = sorted(candidates, key=lambda o: not o["cheapest"])
+    return {
+        "pay_options": options,
+        "saved_bank_option": sb,
+        "pay_cards": cards,
+        "saved_card": sb,
+        "other_cards": [o for o in cards if o is not sb],
+    }
 
 
 def _autopay(lot, option, info, monthly, year) -> dict:

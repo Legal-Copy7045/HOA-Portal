@@ -54,6 +54,17 @@ class Announcement(models.Model):
     event = models.ForeignKey(
         "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 0.83.0 (owner 2026-12-07): an announcement also mailed to the paper
+    # homes is an owner communication: each home gets it by its chosen
+    # method (the full text by email or by letter), and its page offers the
+    # letter as a PDF.
+    communication = models.OneToOneField(
+        "comms.OwnerCommunication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     objects = AudienceQuerySet.as_manager()
 
@@ -403,8 +414,22 @@ class EventRsvp(ScopedModel):
     event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     answer = models.CharField(max_length=10, choices=RsvpAnswer.choices)
+    # Guests (before 0.77.0); the household's counts replace them: the first
+    # save of the household's RSVP moves them into "Adults and teens".
     guests = models.PositiveSmallIntegerField(default=0)
     updated_at = models.DateTimeField(default=timezone.now)
+    # The household this answer was given with (0.77.0, owner 2026-12-05): the
+    # home, and whether it is the tenants' household of that home. Empty for
+    # answers given before 0.77.0 (each the person's own row).
+    household_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    household_tenant = models.BooleanField(default=False)
+    # Who last changed this answer: the person, or another adult of the
+    # household with a login ("Last changed by").
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()
@@ -422,6 +447,64 @@ class EventRsvp(ScopedModel):
 
     def __str__(self) -> str:
         return f"rsvp #{self.pk}"
+
+
+RSVP_EXTRA_MAX = 20
+
+
+class EventRsvpHousehold(ScopedModel):
+    """The people coming with a household who are not in the portal (owner
+    2026-12-05, 0.77.0): numbers only, never names or ages. One row per
+    event and household (the home, owners' or tenants' side). Counted with
+    the household's answer. Changed only through comms.rsvp."""
+
+    event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    tenant = models.BooleanField(default=False)
+    adults = models.PositiveSmallIntegerField(default=0)  # adults and teens
+    kids = models.PositiveSmallIntegerField(default=0)  # 5 to 12
+    under5 = models.PositiveSmallIntegerField(default=0)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+    history = HistoricalRecords()
+
+    objects = ScopedQuerySet.as_manager()
+    scope_lot_path = "lot"
+
+    class Meta:
+        ordering = ["event", "lot", "tenant"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "lot", "tenant"], name="event_rsvp_household_once"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(adults__lte=RSVP_EXTRA_MAX)
+                & models.Q(kids__lte=RSVP_EXTRA_MAX)
+                & models.Q(under5__lte=RSVP_EXTRA_MAX),
+                name="event_rsvp_household_counts_limited",
+            ),
+        ]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """The owners' side of a home its account's people see (from when
+        their time on it began); the tenants' side only that home's tenants."""
+        condition = models.Q(pk__in=[])
+        for lot_id, since in roles.lot_since.items():
+            condition |= models.Q(lot_id=lot_id, tenant=False, created_at__date__gte=since)
+        if roles.tenant_lot_ids:
+            condition |= models.Q(lot_id__in=roles.tenant_lot_ids, tenant=True)
+        return queryset.filter(condition)
+
+    def __str__(self) -> str:
+        return f"rsvp household #{self.pk}"
+
+    @property
+    def people(self) -> int:
+        return self.adults + self.kids + self.under5
 
 
 class VolunteerSlot(models.Model):
@@ -501,6 +584,15 @@ class BringWant(models.Model):
         raise PermissionError("Wanted items are removed, not deleted.")
 
 
+class BringAssignment(models.TextChoices):
+    """A line the committee asked a home to bring (owner 2026-12-07)."""
+
+    NONE = "", "Not asked"
+    ASKED = "asked", "Asked, waiting for an answer"
+    ACCEPTED = "accepted", "Accepted"
+    DECLINED = "declined", "Declined"
+
+
 class BringItem(ScopedModel):
     """One line of an event's bring list ("Bob: beer, 2 cases"), owner
     2026-12-04 (0.72.0). ``person`` brings it; ``added_by`` is the login that
@@ -532,6 +624,17 @@ class BringItem(ScopedModel):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
     removed = models.BooleanField(default=False)
+    # Owner 2026-12-07: a member of the committee running the event asked
+    # this home to bring it. ``assigned_lot`` is the home (its owners and
+    # authorized contacts answer: accept, change or decline); ``assignment``
+    # where the answer stands. A declined line is removed (it stays as a
+    # record) and the committee is told.
+    assignment = models.CharField(
+        max_length=10, choices=BringAssignment.choices, blank=True, default=""
+    )
+    assigned_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()
@@ -639,8 +742,10 @@ class Mailing(ScopedAppendOnlyModel):
     letters_count = models.PositiveIntegerField()
     consent_version = models.CharField(max_length=20, blank=True)
     letter_date = models.DateField()
+    # None: made by the portal itself (owner 2026-12-07: the monthly paper
+    # statements, and an owner notice's paper copy after a bounced email).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -1761,6 +1866,36 @@ class InboundAttachmentScan(ScopedAppendOnlyModel):
         return _inbox_scope(queryset, roles, "attachment__email__")
 
 
+class InboxPhishingCheck(ScopedAppendOnlyModel):
+    """The phishing check of one inbound email (0.77.0, comms.inbox_phishing):
+    a warning only, kept as it was when the email arrived. ``codes``: the
+    reason codes (comma-separated); ``reasons``: the plain words shown, one a
+    line; ``links_read``: whether the email's HTML links were checked (false
+    for an email read before 0.77.0 whose original was no longer kept)."""
+
+    email = models.OneToOneField(
+        InboundEmail, on_delete=models.PROTECT, related_name="phishing_check"
+    )
+    codes = models.CharField(max_length=200, blank=True)
+    reasons = models.TextField(blank=True)
+    links_read = models.BooleanField(default=True)
+    checked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"inbox phishing check #{self.pk}"
+
+    @property
+    def reason_list(self) -> list[str]:
+        return [line for line in (self.reasons or "").split("\n") if line.strip()]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
 class InboxActionKind(models.TextChoices):
     ADD_TO_ITEM = "add_to_item", "Added to an item"
     CONFIRM_ADD = "confirm_add", "Confirmed and added to the thread"
@@ -2024,7 +2159,174 @@ class InboxDigestChoice(models.Model):
         return f"inbox digest choice #{self.pk}"
 
 
+# --- Pre-launch mail hold (D173, owner 2026-12-07) -------------------------
+
+
+class MailHold(models.Model):
+    """The pre-launch mail hold on the production stage (one row,
+    ``comms/mailhold.py``). While ``on``, only logins holding a board seat
+    and sysadmins receive email, texts and push; everything else is held and
+    never sent, and live paper mail is refused. On for a fresh install and
+    on upgrade (migration 0040) until a board member opens mail to the
+    community. A setting, not a record: each change is audited by name."""
+
+    on = models.BooleanField(default=True)
+    # When it was last switched on (or created): what the banner counts from.
+    since = models.DateTimeField(default=timezone.now)
+    changed_at = models.DateTimeField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    def __str__(self) -> str:
+        return "Pre-launch mail hold"
+
+    @classmethod
+    def get(cls) -> "MailHold":
+        found, _ = cls.objects.get_or_create(pk=1, defaults={"on": True})
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The mail hold setting is kept.")
+
+
+class HeldMessage(models.Model):
+    """One message the pre-launch mail hold kept back: the channel, the
+    kind and the area only. No address, number, name, subject or text
+    (``comms/mailhold.py``). Since D178 its content waits, sealed, in a
+    ``HeldPayload`` until the board decides (``HeldOutcome``)."""
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        TEXT = "text", "Text"
+        PUSH = "push", "Push"
+        PAPER = "paper", "Paper mail"
+        CODE = "code", "Sign-in code by phone"
+
+    channel = models.CharField(max_length=8, choices=Channel.choices)
+    kind = models.CharField(max_length=20, blank=True)
+    area = models.CharField(max_length=40, blank=True)
+    held_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-held_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Held message #{self.pk}"
+
+
+class HeldPayload(models.Model):
+    """What a held message needs to be released later (D178, owner
+    2026-12-08: "give options to not send any/all/some items waiting to be
+    sent"). One per ``HeldMessage`` (one recipient): the full message sealed
+    to the background worker (``body``: web can seal but never open it, the
+    worker sends it), and the subject or summary sealed under web's key
+    (``summary``) for the board's review page. Both use the portal's own
+    sealing for stored sensitive values (``core.credentials``, D-KEYS).
+
+    Sign-in mail and phone sign-in codes are never kept (``kept`` false,
+    ``reason`` "signin"): they expire. Cleared (deleted) once the board has
+    decided and the message was sent, skipped or discarded; the count row
+    and its ``HeldOutcome`` stay (``comms/mailhold_release.py``)."""
+
+    held = models.OneToOneField(HeldMessage, on_delete=models.CASCADE, related_name="payload")
+    kept = models.BooleanField(default=True)
+    # Why it was not kept: "signin" (sign-in mail, a phone code), "keys"
+    # (the server's sealing keys were missing), "large" (over MAX_BYTES).
+    reason = models.CharField(max_length=12, blank=True)
+    person = models.ForeignKey(
+        "community.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # The record it is about (core.email.mail_about: "area:pk"), for the
+    # review's "changed since" warning; never a name or address.
+    source = models.CharField(max_length=40, blank=True)
+    summary = models.BinaryField(blank=True, default=b"")
+    body = models.BinaryField(blank=True, default=b"")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Held payload #{self.pk}"
+
+
+class HeldRelease(AppendOnlyModel):
+    """The board's decision on the messages held while the mail hold was on
+    (D178): opening mail to the community with none, all or some of them
+    sent. Append-only; what became of each message is its ``HeldOutcome``,
+    and the sending (a background job) is followed by counting those."""
+
+    class Choice(models.TextChoices):
+        NONE = "none", "Send none"
+        ALL = "all", "Send all"
+        SELECTED = "selected", "Send selected"
+
+    choice = models.CharField(max_length=10, choices=Choice.choices)
+    chosen = models.PositiveIntegerField(default=0)  # to send (re-checked first)
+    # The held messages chosen to send (``HeldMessage`` ids): what the
+    # background job works through.
+    chosen_ids = models.JSONField(default=list, blank=True)
+    discarded = models.PositiveIntegerField(default=0)  # not chosen, or not kept
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Held mail decision #{self.pk}"
+
+
+class HeldOutcome(AppendOnlyModel):
+    """What became of one held message (D178), once: released (sent
+    through its normal channel), discarded (not chosen, or never kept),
+    skipped (chosen, but the recipient re-check refused it; ``reason`` is a
+    code, never an address) or expired (held over 60 days, discarded by the
+    maintenance job with no release and no person deciding; owner
+    2026-12-08, review 0.85.0 L3). Append-only."""
+
+    class Outcome(models.TextChoices):
+        RELEASED = "released", "Sent"
+        DISCARDED = "discarded", "Not sent"
+        SKIPPED = "skipped", "Skipped"
+        EXPIRED = "expired", "Expired"
+
+    held = models.OneToOneField(HeldMessage, on_delete=models.PROTECT, related_name="outcome")
+    # Empty for "expired": no board decision (the maintenance job).
+    release = models.ForeignKey(
+        HeldRelease, on_delete=models.PROTECT, related_name="outcomes", null=True, blank=True
+    )
+    outcome = models.CharField(max_length=10, choices=Outcome.choices)
+    reason = models.CharField(max_length=20, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"Held outcome #{self.pk}"
+
+
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+# Owner communications: one record, one approval, email and paper as
+# delivery channels (owner 2026-12-07, comms/owner_comms.py).
+from comms.models_owner_comms import (  # noqa: E402,F401
+    CommunicationDecision,
+    CommunicationDecisionKind,
+    CommunicationDelivery,
+    CommunicationKind,
+    CommunicationRelease,
+    CommunicationReminder,
+    DeliveryChannel,
+    DeliveryReason,
+    OwnerCommunication,
+)
 from comms.models_threads import (  # noqa: E402,F401
     DiscardWhy,
     RevokeWhy,

@@ -65,6 +65,7 @@ def panel_context(user, req: ArcRequest) -> dict:
         "signoff_neighbors": signoffs.neighbors_of(req.lot),
         "signoff_has_reader": bool(_gemini_configured()),
         "signoff_board": signoffs.is_board_side(user, req),
+        "signoff_max_extra": signoffs.MAX_EXTRA,
     }
     if staff:
         data["signoff_readings"] = ScanReading.objects.filter(arc_request=req).order_by("-id")[:5]

@@ -45,8 +45,10 @@ class MeetingQuerySet(models.QuerySet):
 
         if not policy.can(user, "meeting.view"):
             return self.none()
-        if policy.can(user, "document.view_board"):
+        if policy.can(user, "meeting.view_executive"):
             return self
+        # Owners, committees and the auditor (owner 2026-12-08) never see an
+        # executive session.
         return self.exclude(kind=MeetingKind.EXECUTIVE)
 
 
@@ -342,6 +344,9 @@ class Vote(models.Model):
     pass_percent = models.PositiveSmallIntegerField(null=True, blank=True)
     rules_citation = models.CharField(max_length=400, blank=True)
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
+    # D175 (owner 2026-12-07): homes with no owner when the vote opened, left
+    # out of eligible_lots; fixed with it (shown as a count, never names).
+    homes_not_counted = models.PositiveSmallIntegerField(null=True, blank=True)
     opened_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -688,6 +693,8 @@ class Election(models.Model):
         max_length=12, choices=ElectionState.choices, default=ElectionState.NOMINATIONS
     )
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
+    # D175: homes with no owner when voting opened, left out of eligible_lots.
+    homes_not_counted = models.PositiveSmallIntegerField(null=True, blank=True)
     # When nominations close (0.60.0): set by the board when creating the
     # election, only ever moved later; voting cannot open before it. Older
     # elections have none (nominations close when voting opens).
@@ -922,6 +929,11 @@ class BallotLink(ScopedModel):
 class PacketVariant(models.TextChoices):
     BOARD = "board", "Board packet"
     OWNER = "owner", "Owner packet"
+    # Built with a board packet that holds executive-session content (private
+    # items' titles, attachments only on private items): the same packet
+    # without it, for people without meeting.view_executive (the auditor,
+    # owner 2026-12-08; 0.85.0 review). Never chosen on the builder.
+    AUDITOR = "auditor", "Board packet (without the executive session)"
 
 
 class MeetingPacket(AppendOnlyModel):
@@ -1343,7 +1355,7 @@ class FrozenVoteDocument(AppendOnlyModel):
 # --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
 from governance.models_agenda import *  # noqa: E402, F403
 
-# The President's letter (D128) lives in its own module; imported here so
+# The Annual Board Letter (D128) lives in its own module; imported here so
 # Django registers its models with the governance app.
 from governance.models_letter import (  # noqa: E402, F401
     PresidentsLetter,

@@ -7,6 +7,7 @@ address on a thread show who added it."""
 from __future__ import annotations
 
 import datetime
+import time
 
 import pytest
 from django.core import mail as django_mail
@@ -20,7 +21,7 @@ from comms import inbox_ui, threads
 from comms.models import InboundEmail, InboxAction, InboxActionKind, ThreadMessage
 from comms.tests import test_inbox_ui as _ui
 from community.models import ContactMethod
-from community.tests.factories import make_member
+from community.tests.factories import LotFactory, make_member
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -160,3 +161,55 @@ def test_emails_from_the_address_show_who_added_it_for_30_days(world):
     # The owner side never sees it.
     owner_side = threads.Access(read=True)
     assert threads.byline(_landed(same, now, owner), owner, owner_side)["address_added"] == ""
+
+
+# --- 0.77.0 (owner 2026-12-05, 0.71.1 item 1): one's own household's address ---------------
+
+
+def test_the_actors_own_address_is_never_saved_onto_another_owner(client, world):
+    board = world["board"]
+    email = mail(sender=board.email)
+    client.force_login(board)
+    fresh(client)
+    response = post_save(client, email, world["person_a"])
+    assert response.status_code == 302
+    assert not saved(board.email.lower())
+    with pytest.raises(inbox_ui.InboxUIError) as exc:
+        inbox_ui.save_address(email, world["person_a"], board)
+    assert "already known for your own household" in str(exc.value)
+    assert not saved(board.email.lower())
+    event = AuditEvent.objects.filter(outcome="denied").latest("id")
+    assert event.metadata["action"] == "save_household_address"
+    assert "@" not in str(event.metadata)
+
+
+def test_a_household_members_address_is_never_saved_onto_another_owner(world):
+    lot = LotFactory(street_address="9 Home Way")
+    board = make_member(board=True, lots=[lot])
+    spouse = make_member(lots=[lot], email="spouse@home.example")
+    email = mail(sender="spouse@home.example", people=[_person(spouse)])
+    with pytest.raises(inbox_ui.InboxUIError) as exc:
+        inbox_ui.save_address(email, world["person_a"], board)
+    assert "already known for your own household" in str(exc.value)
+    assert not saved("spouse@home.example")
+    # The earlier proposal path refuses it the same way.
+    with pytest.raises(inbox_ui.InboxUIError):
+        inbox_ui.propose_save_address(email, world["person_a"], board)
+    # Another board member, outside that household, may save it (fresh check).
+    request = RequestFactory().post("/")
+    request.user = world["board2"]
+    request.session = {}
+    from core import fresh_mfa
+
+    request.session[fresh_mfa.SESSION_KEY] = [
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+    ]
+    inbox_ui.save_address(email, world["person_a"], world["board2"], request=request)
+    assert saved("spouse@home.example")
+
+
+def test_an_address_of_another_household_is_still_saved(world):
+    # Someone else's known address is not the actor's household: the existing rules apply.
+    assert not inbox_ui.household_address("sam@owners.example", world["board"])
+    assert inbox_ui.household_address(world["board"].email, world["board"])
+    assert not inbox_ui.household_address("", world["board"])

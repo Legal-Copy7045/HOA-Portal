@@ -10,10 +10,8 @@ from datetime import timedelta
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
-from django.core.mail import send_mail
 from django.db import transaction
 from django.http import HttpRequest
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
@@ -267,11 +265,57 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
     return invitation
 
 
+def revoke_for_new_address(person: Person, *, actor, request=None) -> int:
+    """The board set or changed the email on the record of someone who has
+    not signed up (D54 addendum, owner 2026-12-07): every open emailed
+    invitation stops working at once, so a link sent to the old address can
+    never be used. Called by ``community.services.set_email_by_board`` inside
+    its transaction (it holds the permission check). A printed letter is
+    left open: it went to the postal address, not to an email, and its
+    sign-up confirms an address of the owner's own. Returns how many were
+    revoked; each is audited ``invite.revoked`` with ids and the reason."""
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("invitations: email on record changed"):
+        open_ = (
+            Invitation.objects.select_for_update()
+            .filter(person=person, channel=InvitationChannel.EMAIL)
+            .pending()
+        )
+        for invitation in open_:
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person.pk, "reason": "email_changed"},
+            )
+            count += 1
+    return count
+
+
+def email_on_a_login(email: str) -> bool:
+    """Whether ``email`` is a login's address (its own or a further address
+    on it), any case."""
+    email = normalize_email_address(email)
+    if not email:
+        return False
+    with system_access("email on a login"):
+        return (
+            User.objects.filter(email__iexact=email).exists()
+            or EmailAddress.objects.filter(email__iexact=email).exists()
+        )
+
+
 def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
     """Worker side: mint a fresh token, store its hash, email the link.
 
     The raw token exists only in memory here and in the email itself.
-    ``reminder`` sends the roll-out's shorter reminder text.
+    ``reminder`` sends the roll-out's shorter reminder.
     """
     token = secrets.token_urlsafe(32)
     with transaction.atomic(), system_access("send_invitation_email"):
@@ -285,31 +329,25 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         invitation.send_count += 1
         invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
         link = settings.PORTAL_BASE_URL + reverse("invite_landing", args=[token])
-        context = {
-            "site_name": settings.SITE_NAME,
-            "link": link,
-            "expires_at": invitation.expires_at,
-        }
-        if reminder:
-            subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
-            template = "accounts/email/invitation_reminder.txt"
-        else:
-            subject = f"Your invitation to the {settings.SITE_NAME} portal"
-            template = "accounts/email/invitation.txt"
-            # The board's welcome letter is not in the email (D157 amended, 0.56.0):
-            # an invitation email names no person, home or board member, since it may
-            # reach a mailbox the owner no longer reads (security review, invitations).
-            # The letter waits on the Welcome page after sign-up, and in a printed invitation.
-            context["welcome_waiting"] = True
+        # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
+        # letter for an owner, the household letter for someone at a home, a
+        # short invitation for anyone else; the reminder is short too. Each
+        # with a "Create your account" button and a "Not sure this is real?"
+        # line (accounts.invite_email).
+        from accounts import invite_email
         from core.email import signin_mail
 
+        with system_access("invitation email: the invitee's record"):
+            person = Person.objects.filter(pk=invitation.person_id).first()
+        message = invite_email.message(
+            person=person,
+            to=invitation.email,
+            link=link,
+            expires_at=invitation.expires_at,
+            reminder=reminder,
+        )
         with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
-            send_mail(
-                subject=subject,
-                message=render_to_string(template, context),
-                from_email=None,
-                recipient_list=[invitation.email],
-            )
+            message.send()
         record_event(
             "invite.sent",
             target=invitation,

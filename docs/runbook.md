@@ -355,6 +355,11 @@ When files are stuck:
 1. Look at the **Malware scanner** health line. "Not answering": check the
    container (`dc ps clamav`, `dc logs --tail 30 clamav`) and give it a few
    minutes after a restart.
+   Signatures more than 3 days old: the container downloads them twice a
+   day and loads each download within about 10 minutes (its health check
+   asks clamd to reload when the loaded daily version is behind the one on
+   disk). `dc exec clamav clamdscan --version` shows the loaded daily
+   number; `dc logs --tail 30 clamav` shows freshclam's downloads.
 2. Once it answers, press **Scan waiting files now** (sysadmin; audited with
    counts only). The worker scans each file within a minute or two.
 3. A file that keeps timing out is probably very large; the scan is retried
@@ -470,7 +475,16 @@ board members can sign in to each, with MFA):
 
 **Production settings** (the portal refuses to start without most of them):
 
-- [ ] `DEPLOYMENT_STAGE=production`.
+- [ ] `DEPLOYMENT_STAGE=production`. A server put in by the one-command
+      install starts as the test system ("Development site"): a sysadmin
+      switches it once in the portal, Server tasks → Make this the
+      production site (D178; demo data must be gone first; the pre-launch
+      mail hold goes on first; it also sets `SEED_DEMO_ALLOWED=false`,
+      `EMAIL_REDIRECT_ALL_TO` empty, `BOARD_SEAT_SECOND_APPROVAL=true`,
+      `ADMIN_ENABLED=false` and removes a short `SECURE_HSTS_SECONDS`).
+- [ ] When the register is checked, a board member opens mail to the
+      community (Settings → Pre-launch mail hold) and decides which held
+      messages to send: none, all or some (D178).
 - [ ] Malware scanning: `DOCUMENT_SCANNER=clamd`,
       `DOCUMENT_CLAMD_ADDRESS=clamav:3310`, `DOCUMENT_REQUIRE_CLEAN_SCAN=true`
       (set by the tunnel overlay; enforced), and no file left under System
@@ -865,7 +879,7 @@ against the statement before recording.
 
 ## Online payments (Stripe)
 
-Decision D32-payments. Owners (and authorized contacts) pay chosen charges on
+Decision D32-payments. Owners (and household members) pay chosen charges on
 Stripe's hosted Checkout page: **bank account (no fee)**, **debit card (no
 fee)** or **credit card (+ surcharge, at most 3%)**. The portal never sees a
 card or bank number, has **no webhook** (no anonymous endpoint, D24) and learns

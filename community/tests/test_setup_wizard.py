@@ -128,8 +128,9 @@ def test_settings_hub_offers_community_setup_to_the_board(client, board):
     assert page.index("Change one thing") < page.index('id="setup"')
     assert 'data-testid="setup-next-step"' in page
     steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "<summary>See all steps by part</summary>" in steps
-    assert "Before opening" in steps and "Optional, later" in steps
+    assert "<summary>See all steps by section</summary>" in steps
+    assert "Your community" in steps and "Server extras (for the sysadmin)" in steps
+    assert "Optional, later" not in page
     for key in setup.active_keys():
         assert f'href="{step_url(key)}"' in page, key
     assert f'href="{reverse("community_settings")}"' in page
@@ -151,7 +152,7 @@ def test_community_details_save_through_profile_and_letter_services(client, boar
             "letter_signature": "",
         },
     )
-    assert response.status_code == 302 and response["Location"] == step_url("server")
+    assert response.status_code == 302 and response["Location"] == step_url("homes")
     profile = CommunityProfile.get()
     assert profile.legal_name == "Fictional Farms HOA"
     assert profile.remit_to == "PO Box 1, Nowhere PA"
@@ -316,7 +317,7 @@ def test_skip_records_and_moves_on_without_saving(client, board):
 
 def test_back_links_to_the_previous_step(client, board):
     html = client.get(step_url("late_fees")).content.decode()
-    assert f'href="{step_url("signin")}">Back' in html
+    assert f'href="{step_url("payments")}">Back' in html
     html = client.get(step_url("community")).content.decode()
     assert f'href="{reverse("settings_hub")}#setup">Back' in html
 
@@ -459,24 +460,30 @@ def test_finish_marks_the_run_finished(client, board):
 def _setup_items(user):
     from core.my_items import items_for
 
-    return [i for i in items_for(user) if i.title.startswith("Finish community setup")]
+    return [i for i in items_for(user) if i.title.startswith("Finish the Setup guide")]
 
 
 def test_my_items_until_setup_is_finished(client, board):
     items = _setup_items(board)
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
-    before = len(setup.part_keys(setup.BEFORE))
-    assert items[0].title == "Finish community setup"
+    before, total = len(setup.needed_keys()), len(setup.step_keys())
+    homes = int(setup.homes_check()["ok"])
+    assert items[0].title == "Finish the Setup guide"
     # One count per part, the same words as Settings and the wizard (0.69.0).
-    assert items[0].detail.startswith(f"Before opening: 0 of {before} steps done")
+    assert items[0].detail.startswith(
+        f"Needed before opening: 0 of {before} done \u00b7 All steps: 0 of {total} done"
+    )
     assert items[0].action_label == "Continue setup"
     assert items[0].url == reverse("settings_hub") + "#setup"
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
     setup.record_step("security", actor=board)
-    assert _setup_items(board)[0].detail.startswith(f"Before opening: 1 of {before} steps done")
+    assert _setup_items(board)[0].detail.startswith(
+        f"Needed before opening: {1 + homes} of {before} done"
+        f" \u00b7 All steps: {2 + homes} of {total} done"
+    )
     client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again

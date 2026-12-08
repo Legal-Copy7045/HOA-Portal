@@ -336,8 +336,17 @@ def account_setup_done(request):
 
     if not has_second_factor(request.user):
         return redirect("mfa_index")
+    return finish_setup(
+        request, "You're all set. Next time, sign in with your passkey or password."
+    )
+
+
+def finish_setup(request, done_message: str):
+    """Ends the guided setup in this session and sends the person on: the
+    notices choice if due, else the welcome page or the dashboard. Callers
+    have already checked the person has a second factor."""
     enrollment.clear(request)
-    messages.success(request, "You're all set. Next time, sign in with your passkey or password.")
+    messages.success(request, done_message)
     # D44: owners on the deed who have not chosen yet are asked once how they
     # want official notices (only now, with the authenticator in place).
     from community.services import notice_choice_due

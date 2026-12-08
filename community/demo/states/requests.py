@@ -26,7 +26,7 @@ def seed(c) -> None:
             actor=c.u(key),
         )
 
-    # Fresh, waiting for the board: from an authorized contact and a tenant.
+    # Fresh, waiting for the board: from a household member and a tenant.
     submit("authorized", 3, "maintenance", FRESH[0][2], "Near our mailbox.")
     submit("tenant", 40, "general", FRESH[1][2], "Moving in next month.")
     # In progress, assigned to the manager, with a reply and an internal note.

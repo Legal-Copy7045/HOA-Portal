@@ -227,6 +227,26 @@ def send_print_mail(context, send_id: int) -> dict:
     return service_send.run(send_id, attempt=context.job.attempts)
 
 
+# D178: the held messages a board member chose to send when opening mail.
+@app.task(queue="email", queueing_lock="release_held_mail", retry=2)
+def release_held_mail(release_id: int) -> dict:
+    """Send the chosen held messages, each after its recipient is checked again."""
+    from comms import mailhold_release
+
+    return mailhold_release.run(release_id)
+
+
+@app.periodic(cron="*/10 * * * *")  # a release a stopped worker left unfinished
+@app.task(queue="maintenance", queueing_lock="resume_held_mail")
+def resume_held_mail(timestamp: int) -> int:
+    """Re-queue an unfinished release, then discard held messages kept over
+    60 days (``mailhold_release.expire_old``, review 0.85.0 L3)."""
+    from comms import mailhold_release
+
+    queued = mailhold_release.resume_stalled()
+    return queued + mailhold_release.expire_old()
+
+
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
 @app.task(queue="maintenance", queueing_lock="resume_print_mail_sends")
 def resume_print_mail_sends(timestamp: int) -> int:
@@ -234,3 +254,18 @@ def resume_print_mail_sends(timestamp: int) -> int:
     from comms import service_send
 
     return service_send.resume_stalled()
+
+
+@schedule.local("25 7 * * *")  # each morning (community time) (owner 2026-12-07)
+@app.task(queue="email", queueing_lock="owner_comm_reminders", retry=2)
+def owner_comm_reminders(timestamp: int) -> int:
+    """Owner notices whose paper letters are not marked mailed: remind the
+    board on day 3 after they went out, then every 3 days, at most 3; a
+    meeting notice also warns before its notice rule is missed
+    (comms.owner_comms)."""
+    from comms import owner_comms
+    from core import environment
+
+    if environment.paused("owner_comm_reminders"):  # the test box (D132)
+        return 0
+    return owner_comms.send_reminders()

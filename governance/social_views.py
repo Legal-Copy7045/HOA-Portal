@@ -34,13 +34,6 @@ from governance.models import (
 )
 from governance.services import GovernanceError, can_view_committee
 
-SPENDING_NOTE = (
-    "The committee cannot approve spending. Any contract, purchase or other commitment the "
-    "association pays for goes to the board first: ask the board on the committee's page or "
-    "through a request, or claim back something you already paid with an expense claim. "
-    "The board approves it through its usual steps."
-)
-
 
 def _committee(request, pk) -> Committee:
     committee = get_object_or_404(Committee, pk=pk)
@@ -67,14 +60,13 @@ def _social(request, pk) -> Committee:
 
 
 class CommitteeSettingsForm(forms.Form):
-    kind = forms.ChoiceField(label="Kind of committee", choices=CommitteeKind.choices)
+    kind = forms.ChoiceField(label="Committee type", choices=CommitteeKind.choices)
     sender_name = forms.CharField(
         label="Sender name on its emails",
         max_length=SENDER_NAME_MAX,
         required=False,
-        help_text='For example "Oak Creek Social Committee". The sending address stays the '
-        "association's; only the name changes. It may not contain Board or Manager and must "
-        "differ from the association's own name. Leave empty to send as the association.",
+        help_text="Shown as the sender name; the address stays the association's. Not "
+        "'Board' or 'Manager', not the association's own name. Empty = the association.",
     )
     budget_category = forms.TypedChoiceField(
         label="Budget line (expense category)",
@@ -101,7 +93,7 @@ def committee_settings_save(request, pk):
     form = CommitteeSettingsForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Check the committee's settings and try again.")
-        return redirect("committee_detail", pk=committee.pk)
+        return redirect("committee_manage", pk=committee.pk)
     from operations.models import ExpenseCategory
 
     category_id = form.cleaned_data.get("budget_category")
@@ -122,7 +114,7 @@ def committee_settings_save(request, pk):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Committee settings saved.")
-    return redirect("committee_detail", pk=committee.pk)
+    return redirect("committee_manage", pk=committee.pk)
 
 
 @login_required
@@ -161,7 +153,7 @@ def committee_sender_decide(request, pk, decision):
         messages.success(
             request, "Sender name accepted." if decision == "accept" else "Proposal declined."
         )
-    return redirect("committee_detail", pk=proposal.committee_id)
+    return redirect("committee_manage", pk=proposal.committee_id)
 
 
 # --- Spending (a view only) ------------------------------------------------------------------
@@ -178,7 +170,6 @@ def committee_spending(request, pk):
         {
             "committee": committee,
             "s": cs.spending(committee, actor=request.user),
-            "spending_note": SPENDING_NOTE,
             "can_claim": policy.can(request.user, "reimbursement.submit"),
         },
     )
@@ -274,14 +265,11 @@ class SocialEventForm(forms.Form):
     )
     rsvp_enabled = forms.BooleanField(label="Take RSVPs for this event", required=False)
     rsvp_cap = forms.IntegerField(
-        label="Headcount limit (guests included)",
+        label="Headcount limit (everyone coming)",
         min_value=1,
         max_value=10_000,
         required=False,
-        help_text="Leave empty for no limit.",
-    )
-    rsvp_max_guests = forms.IntegerField(
-        label="Guests each person may bring", min_value=0, max_value=10, initial=0, required=False
+        help_text="Leave empty for no limit. Kids count too.",
     )
     rsvp_deadline = forms.DateTimeField(
         label="Answers close",
@@ -291,13 +279,6 @@ class SocialEventForm(forms.Form):
     )
     rsvp_remind = forms.BooleanField(
         label="Email a reminder the day before to people going", required=False
-    )
-    wanted = forms.CharField(
-        label="Items to bring (optional)",
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 4}),
-        help_text='One per line, with how many: "Chairs x10", "Dessert x6", "Ice". '
-        "Neighbors sign up for them on the event's page. You can add more later.",
     )
 
 
@@ -329,23 +310,6 @@ class CommitteeEventForm(forms.Form):
     )
 
 
-def parse_wanted(text: str) -> list[tuple[str, int]]:
-    """ "Chairs x10" lines into (item, how many); no number means one."""
-    import re
-
-    out = []
-    for raw in (text or "").splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        m = re.match(r"^(.*?)[\s]*(?:[x\u00d7*]\s*(\d{1,3}))$", line, re.IGNORECASE)
-        if m and m.group(1):
-            out.append((m.group(1).strip(), int(m.group(2))))
-        else:
-            out.append((line, 1))
-    return out
-
-
 class AnnounceForm(forms.Form):
     title = forms.CharField(label="Title", max_length=social.TITLE_MAX)
     body = forms.CharField(
@@ -373,7 +337,6 @@ def _initial(event: Event) -> dict:
         "audience": "committee" if event.audience == "committee" else "everyone",
         "rsvp_enabled": event.rsvp_enabled,
         "rsvp_cap": event.rsvp_cap,
-        "rsvp_max_guests": event.rsvp_max_guests,
         "rsvp_deadline": timezone.localtime(event.rsvp_deadline).strftime(fmt)
         if event.rsvp_deadline
         else None,
@@ -387,7 +350,6 @@ def _save_rsvp(event: Event, data: dict, request) -> None:
     same = (
         bool(data.get("rsvp_enabled")) == event.rsvp_enabled
         and data.get("rsvp_cap") == event.rsvp_cap
-        and (data.get("rsvp_max_guests") or 0) == event.rsvp_max_guests
         and _local(data.get("rsvp_deadline")) == event.rsvp_deadline
         and bool(data.get("rsvp_remind")) == event.rsvp_remind
     )
@@ -397,7 +359,9 @@ def _save_rsvp(event: Event, data: dict, request) -> None:
         event,
         enabled=data.get("rsvp_enabled", False),
         cap=data.get("rsvp_cap"),
-        max_guests=data.get("rsvp_max_guests") or 0,
+        # Guests per person (before 0.77.0) stay as they were; households
+        # count the people coming with them on the event's page.
+        max_guests=event.rsvp_max_guests,
         deadline=_local(data.get("rsvp_deadline")),
         remind=data.get("rsvp_remind", False),
         actor=request.user,
@@ -427,10 +391,6 @@ def social_event_new(request, pk):
             )
             if data.get("rsvp_enabled"):
                 _save_rsvp(event, data, request)
-            for item, needed in parse_wanted(data.get("wanted", "")):
-                social.add_want(
-                    event, item=item, needed=needed, actor=request.user, request=request
-                )
         except (social.SocialError, rsvp_errors()) as exc:
             if event is not None:
                 messages.error(request, f"The event was added, but: {exc}")
@@ -440,13 +400,14 @@ def social_event_new(request, pk):
             raise Http404 from exc
         else:
             messages.success(
-                request, "Event added to the calendar. Neighbors can now sign up to bring items."
+                request,
+                "Event added to the calendar. Next: add a sign-up sheet of items to bring.",
             )
             return redirect("event_detail", pk=event.pk)
     return render(
         request,
         "governance/social_event_form.html",
-        {"committee": committee, "form": form, "event": None, "spending_note": SPENDING_NOTE},
+        {"committee": committee, "form": form, "event": None},
         status=400 if request.method == "POST" else 200,
     )
 
@@ -497,7 +458,6 @@ def social_event_edit(request, pk):
             "committee": social.event_committee(event),
             "form": form,
             "event": event,
-            "spending_note": SPENDING_NOTE,
         },
         status=400 if request.method == "POST" else 200,
     )
@@ -569,10 +529,13 @@ def social_event_announce(request, pk):
     )
 
 
-def committee_page_extra(request, committee) -> dict:
-    """What the committee page adds for 0.72.0 (governance.committee_views)."""
+def committee_page_extra(request, committee, *, setup: bool = False) -> dict:
+    """What the committee page adds for 0.72.0 (governance.committee_views).
+    The board's settings form and its decision on a proposed sender name are
+    on the setup page only (``setup``, 0.78.0); the workspace shows the
+    settings read-only and the members' proposal."""
     user = request.user
-    can_manage = policy.can(user, "committee.manage")
+    can_manage = setup and policy.can(user, "committee.manage")
     proposal = cs.waiting_proposal(committee)
     return {
         "social_runs": social.runs(user, committee),
@@ -590,7 +553,6 @@ def committee_page_extra(request, committee) -> dict:
         "can_propose": cs.can_propose(user, committee) and proposal is None,
         "can_decide_proposal": bool(proposal and can_manage and proposal.proposed_by_id != user.pk),
         "can_view_spending": cs.can_view_spending(user, committee),
-        "spending_note": SPENDING_NOTE,
         "sender_max": SENDER_NAME_MAX,
     }
 

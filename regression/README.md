@@ -23,7 +23,7 @@ run rows.
 
 ```bash
 python3 regression/run.py check                  # ci + unit, quiet: before a PR is marked ready (scripts/check.sh)
-python3 regression/run.py                        # ci, unit, page, manual (not live, not walkthrough)
+python3 regression/run.py                        # ci, unit, scenarios, page, manual (not live, not walkthrough)
 python3 regression/run.py --with-walkthrough     # every stage and the walkthrough, side by side
 python3 regression/run.py --stage unit           # one stage (repeatable)
 python3 regression/run.py brief [--full]         # reviewer briefs -> out/briefs/{bugs,claims,exposure}.md
@@ -147,7 +147,7 @@ regression/
 ## Running it
 
 ```bash
-python3 regression/run.py                                   # ci, unit, page, manual
+python3 regression/run.py                                   # ci, unit, scenarios, page, manual
 LIVE_HOST=<the POC hostname> python3 regression/run.py --stage live
 REPORT_TZ=America/New_York python3 regression/report.py
 
@@ -175,6 +175,7 @@ cores.
 | live | `LIVE-` | read-only: the POC answers over HTTPS behind Cloudflare Access, plain HTTP does not serve it, DNS is proxied, TLS 1.2+, the tunnel is healthy, an Access application covers the host. Host from `LIVE_HOST`, never the repo; Cloudflare API reads only |
 | manual | `MAN-` | `manual.yaml`, listed as "needs a person" |
 | walkthrough | `WALK-` | not a default stage (see below): every role's menu and pages on a desktop and a phone, with screenshots and UX checks |
+| scenarios | `SCN-` | the persona suite (`scenarios/`, see "Personas and the scenarios stage"): every function as every persona it concerns, outcomes and side effects; then the role x function coverage report |
 | simulation | `SIM-` | not a default stage, never in `check` or pull-request CI (see below): about 18 months of community life on a moved clock, invariants every simulated day |
 
 ## Walkthrough
@@ -188,7 +189,7 @@ collides with the page stage (`hoa_reg_pages`, 8011). About 2-3 minutes on four
 cores (`WALK_CONCURRENCY`, default 3 roles at a time; `WALK_MAX_PAGES` per role,
 default 160).
 
-Roles (`page_setup.py walk-sessions`): owner, authorized contact, view-only
+Roles (`page_setup.py walk-sessions`): owner, household member, view-only
 contact, tenant, former owner, board member (seat, no office), officer,
 manager, ARC reviewer, auditor, sysadmin. For each role and width it records
 the menu (sections, items, badges, hub tiles), then opens every menu and hub
@@ -386,6 +387,95 @@ Its checks are `advsim: <attempt>`; the stage adds `adversarial summary`
 (attempts by outcome, skipped, gaps) and writes the gaps to
 `out/advsim-findings.json`. `tests/test_advsim.py` runs the set on the full demo
 community in the test database (`SIM_SMOKE=0` skips it).
+
+## Personas and the scenarios stage (B083)
+
+`regression/scenarios/` is the persona suite (owner, 2026-12-07: "step through every
+function and check that every outcome happens, as expected, for every role ...
+make sure system activities such as mailings being queued up happen too").
+
+- **Personas** (`personas.py`): one fictional community built through the services, with
+  a named person for every role and configuration that changes behavior: president,
+  treasurer, secretary, a board member with no office, manager, auditor, sysadmin, ARC
+  reviewer, committee chair and member, a member of another committee, sole owner (email
+  notices), two joint owners, a mixed sole/joint record on one home, an owner of two
+  homes, a co-owner recorded as sole without a login (beside a board member who joined as
+  joint owner), a homeowner who signs in with text-message codes (D164; the Verify provider
+  faked), an owner on paper mail (with and without a login), on automatic payments, in
+  credit, in arrears with a collection case, a buyer and the former owner who sold, a
+  tenant, authorized and view-only contacts, a household member without a login, an
+  invited login with no second factor, a vendor and nobody signed in. Every login has a
+  password and an authenticator app; scenarios sign them in through the real pages
+  (`personas.sign_in`), never with MFA or authorization switched off. The world is built
+  once per test module and rolled back after it; each test runs in a savepoint.
+- **Scenarios** (`test_*.py`): each walks one function as the personas it concerns
+  (services and pages) and asserts the outcome, the records written, the refusals (404
+  out of scope), and the side effects through the `effects` fixture: emails (the outbox),
+  Paper mail letters queued (`effects.letters_for(persona)`), audit events, background
+  runs (run at once with the root `background_worker` fixture). Mark each test
+  `@pytest.mark.scenario("<function>")`, with the persona as the `who` parameter or
+  `persona=`.
+- **Matrix** (`matrix.py`): `FUNCTIONS` lists every function with its area, the catalogue
+  files it covers and the personas it expects. `python3 -m regression.scenarios.matrix`
+  writes `out/scenarios-coverage.md` and `.json`: function x persona, pass, FAIL, skip or
+  not covered.
+- **Found bugs**: a scenario that exposes a product bug stays failing in a file named
+  `test_found_bugs_*.py` (marker `found_bug`), listed in the builder's handback, until the
+  product is fixed. Never skipped, never expected-to-fail. A feature written ahead of its merge
+  can carry the marker `pending_feature` the same way until it lands.
+- **Stage** `scenarios` (`SCN-`, in a plain `run.py`, not in `run.py check`): one pytest
+  over the workers on `<REGRESSION_DATABASE_URL>_scn`, then the matrix (check
+  `scenarios: every function in the matrix has a scenario`). Check names are
+  `scenarios: <file area>::<test>[<persona>]`. In CI the scenarios run inside the test job
+  (on the owner's PC, D160) with the rest of the suite, and the job summary shows the
+  coverage table.
+- **Guard** (`test_catalogue_guard.py`): every `catalogue/*.yaml` file is mapped by a
+  function's `catalogue` or listed in `scenarios/catalogue_map.yaml` with a reviewed
+  reason (`not_persona`); the `baseline_b083` list of older role-facing files not yet
+  walked is frozen and only shrinks.
+
+- **Emails and PDFs to browse** (`PERSONA_OUTPUTS`, off by default, so CI is unchanged): with
+  `PERSONA_OUTPUTS=<dir>` set, every scenario saves the emails it sent (subject, recipients as
+  `persona:<key>` or the fictional address, the text, the HTML part, every attachment) and every PDF
+  a page returned, in `<dir>/<file area>__<test>__<persona>/` with `meta.json`
+  (`scenarios/outputs.py`); `python3 -m regression.scenarios.outputs_index <dir>` writes
+  `<dir>/index.html`, grouped by area and function, then persona, then scenario, with counts:
+
+  ```bash
+  PERSONA_OUTPUTS=regression/out/persona-outputs pytest -n 3 regression/scenarios
+  python3 -m regression.scenarios.outputs_index regression/out/persona-outputs
+  ```
+
+- **Robustness** (owner, 2026-12-08: "repeatable, robust, no quick and dirty"; details and the
+  how-to in `scenarios/README.md`):
+  - *Every persona decided*: `matrix.DECISIONS` gives each function's refused personas, why the
+    others are not applicable, the `core.policy` permissions it exercises, and any reviewed
+    equivalent mutants; the guard fails on a function without one.
+  - *Quality bar* (`scenarios/quality.py`, guard `test_scenario_quality.py`): every scenario asserts
+    an outcome beyond a status code, and every refusal asserts that nothing changed
+    (`effects.nothing_changed()`, a database read or the record's state).
+  - *Mutation check*, periodic, with every `/regression` and after adding a function:
+    `python3 -m regression.scenarios.mutate` grants each permission to one refused persona and takes
+    it from one allowed persona, running only that function's scenarios, then four side-effect
+    mutants (no audit, no mail, own-matter refusals off, scoping off) over the whole suite. Report
+    `out/mutation-report.md` and `.json`, and a summary line with the score; a survivor is fixed or
+    recorded as equivalent with its reason. About 40 minutes on four cores.
+  - *Repeatability*: the stage walks the scenarios in a seeded shuffled order (the seed is in the
+    check `scenarios: pass in a shuffled order`; `SCENARIO_SHUFFLE=<seed>` repeats it); each scenario
+    passes alone and on any number of workers.
+
+### How to add a scenario for a new feature
+
+1. Add a function to `FUNCTIONS` in `scenarios/matrix.py`: a stable key, the area, a
+   title, the feature's catalogue file(s) and the personas whose outcome differs (`who`).
+2. Need a configuration no persona has (a new role, a new household shape)? Add a persona
+   to `PERSONAS` and build it in `personas._build` through the services.
+3. Write `scenarios/test_<area>.py` (or add to one): use the `world`, `as_` (signed-in
+   client per persona) and `effects` fixtures; parametrize over the personas with `who`;
+   assert the page, the records, every refusal and every side effect (email, letter,
+   My items, background run, audit).
+4. Run `pytest regression/scenarios/test_<area>.py` and `python3 -m
+   regression.scenarios.matrix`; the guard passes once the catalogue file is mapped.
 
 ## Results and IDs
 

@@ -317,6 +317,40 @@ def mask_address(address: str) -> str:
     return f"{local[:1]}***@{host[:1]}***{dot}{tld}"
 
 
+OWN_HOUSEHOLD_ADDRESS = (
+    "That address is already known for your own household, so it cannot be saved "
+    "for another owner. Another board member or the manager can check it."
+)
+
+
+def household_address(address: str, actor) -> bool:
+    """Whether ``address`` is already known for the actor or anyone in the
+    actor's own household (0.77.0, owner 2026-12-05): such an address is never
+    saved onto another person by that actor."""
+    from comms.inbox import people_for_address
+    from core import conflicts
+
+    if not address or actor is policy.SYSTEM or actor is None:
+        return False
+    if address == (getattr(actor, "email", "") or "").strip().lower():
+        return True
+    own = policy.roles_for(actor).person_id
+    for known in people_for_address(address):
+        if known.pk == own or conflicts.shares_a_home(actor, known):
+            return True
+    return False
+
+
+def _refuse_own_household_address(address: str, person, actor, *, request=None) -> None:
+    from core import conflicts
+
+    if household_address(address, actor):
+        conflicts.audit_refusal(
+            actor, person, area="Inbox", action="save_household_address", request=request
+        )
+        raise InboxUIError(OWN_HOUSEHOLD_ADDRESS)
+
+
 def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
     """Save the sender's address as one of ``person``'s addresses at once
     (owner 2026-12-04, D-INBOX-ADDRESS): one board member or the manager with a fresh
@@ -344,9 +378,13 @@ def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAc
         raise InboxUIError(
             "This is your own household's address: another board member or the manager saves it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="save_address", request=request, household=True
+    )
     before = known_addresses(person)
     if address in before:
         raise InboxUIError("That address is already one of theirs.")
+    _refuse_own_household_address(address, person, actor, request=request)
     with transaction.atomic():
         try:
             community.add_contact_method(
@@ -444,6 +482,7 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
         raise InboxUIError("That address is already one of theirs.")
     if person.merged_into_id:
         raise InboxUIError("That record is merged into another; use the kept record.")
+    _refuse_own_household_address(address, person, actor, request=request)
     for action in delayed.open_actions(SAVE_ADDRESS_KIND, target=email):
         if action.payload.get("person_id") == person.pk:
             raise InboxUIError("Saving this address is already waiting for a board member.")

@@ -72,7 +72,8 @@ def test_open_wide_is_set_for_staff_sections_with_counts(rf):
 def test_settings_puts_the_tiles_first_and_folds_the_steps(client):
     board = make_member(board=True)
     page = _page(client, board, "settings_hub")
-    assert page.index('id="change-one-h"') < page.index('id="setup"')
+    # 0.78.0: grouped under headings; the Setup guide's card leads the Setup group.
+    assert page.index('id="sg-setup"') < page.index('id="setup"') < page.index('id="sg-home"')
     assert 'data-testid="setup-next-step"' in page
     folded = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
     assert "See all " in folded and 'class="list setup-steps"' in folded
@@ -129,20 +130,24 @@ def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
 
 
 def test_board_tools_say_manage_and_the_headings_match(client):
-    """D145 (owner 2026-11-30) dropped the "Manage " prefix: the board's
-    entries carry the page's own name, and the heading matches."""
+    """0.78.0 (owner-approved admin menu proposal): the board's side of a
+    page owners also read says "Manage …" again, in the menu and the
+    heading; the owners' page keeps its own name."""
     labels = {name: label for _t, items in navigation.SECTIONS for label, name, _i, _p in items}
     assert labels["announcements?manage=1"] == "Announcements"
     assert labels["calendar?manage=1"] == "Calendar"
     assert labels["documents?manage=1"] == "Documents"
-    assert labels["voting_manage"] == "Manage votes and surveys"  # D-MENUS
+    assert labels["resolutions?manage=1"] == "Resolutions and policies"
+    assert labels["voting_manage"] == "Votes and surveys"  # D-MENUS
     board = make_member(board=True)
     for name, heading in (
         ("announcements", "Announcements"),
         ("calendar", "Calendar"),
         ("documents", "Documents"),
+        ("resolutions", "Resolutions and policies"),
     ):
-        assert f"<h1>{heading}</h1>" in _page(client, board, name, query="?manage=1"), name
+        manage = labels[f"{name}?manage=1"]
+        assert f"<h1>{manage}</h1>" in _page(client, board, name, query="?manage=1"), name
         assert f"<h1>{heading}</h1>" in _page(client, board, name), name
     owner = make_member(lots=[LotFactory()])
     assert "<h1>Announcements</h1>" in _page(client, owner, "announcements", query="?manage=1")

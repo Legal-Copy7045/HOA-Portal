@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}My committees · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# 0.78.0 (owner 2026-12-05): the committees this person sits on now, each opening its workspace. #}
+  <div class="page-head"><div><h1>My committees</h1><p class="subtitle">The committees you sit on. Open one for its discussions, events, tasks, surveys and documents.</p></div></div>
+  {% for c, members in rows %}
+    <section class="card" data-testid="my-committee"><div class="card-head"><div><h2><a href="{% url 'committee_detail' c.pk %}">{{ c.name }}</a></h2>{% if c.citation %}<div class="small muted">{{ c.citation }}</div>{% endif %}</div><a class="btn secondary small" href="{% url 'committee_detail' c.pk %}">Open</a></div>
+      {% if c.purpose %}<p class="small">{{ c.purpose|truncatechars:200 }}</p>{% endif %}
+      <p class="small muted">{% for m in members %}{{ m.person.display_name }}{% if m.role == "chair" %} (chair){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    </section>
+  {% empty %}<section class="card">{% include "partials/empty.html" with icon="users" title="You are not on a committee now" %}</section>{% endfor %}
+{% endblock %}

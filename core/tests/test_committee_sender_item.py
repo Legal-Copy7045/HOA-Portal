@@ -38,9 +38,10 @@ def test_the_board_sees_the_waiting_proposal(w):
         assert item.title == "Sender name proposed for Social: Heron Socials"
         assert item.detail == "Accept or decline" and item.tone == "warning"
         assert (
-            item.url == reverse("committee_detail", args=[w["social"].pk]) + "#committee-settings"
+            item.url == reverse("committee_manage", args=[w["social"].pk]) + "#committee-settings"
         )
-        assert item.nav == "committees" and item.side == "board"
+        # 0.78.0: the board's Committees entry (setup) counts it.
+        assert item.nav == "committees_manage" and item.side == "board"
         assert item.icon
 
 
@@ -77,9 +78,9 @@ def test_the_menu_count_includes_it(w):
     before = my_items.nav_counts(w["board"])
     cs.propose_sender_name(w["social"], name="Heron Socials", actor=w["chair"])
     after = my_items.nav_counts(w["board"])
-    assert after["committees"] == before.get("committees", 0) + 1
+    assert after["committees_manage"] == before.get("committees_manage", 0) + 1
     assert after["my_items"] == before["my_items"] + 1
-    assert my_items.nav_counts(w["chair"]).get("committees", 0) == 0
+    assert my_items.nav_counts(w["chair"]).get("committees_manage", 0) == 0
 
 
 def test_the_area_has_its_guide_icon_and_group():

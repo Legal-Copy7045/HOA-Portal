@@ -12,7 +12,7 @@
       {% with last=s.last_response %}{% if last %}<div class="small muted">Signed by <span data-testid="signed-as">{{ last.signer_name }}, {{ last.signing_as_display }}</span>{% if last.comment %} · “{{ last.comment|truncatechars:120 }}”{% endif %}</div>{% endif %}{% endwith %}
       {% if s.objection_marked %}<p class="small" data-testid="objection-marked-recorded">{% icon "alert" %} The signed form had an older “I object” box marked. It is recorded only as acknowledged on paper: the neighbor can object in the owners' portal or to the board.</p>{% endif %}
       {% if s.earlier_answers %}<ul class="small muted" data-testid="earlier-answers">{% for a in s.earlier_answers %}<li>{{ a.answered_on|short_date }} · {{ a.get_position_display }} · {{ a.signer_name }}, {{ a.signing_as_display }}</li>{% endfor %}</ul>{% endif %}</div>
-    {% if signoff_can_arrange and s.state == "pending" %}{% if not s.locked or signoff_board %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'withdraw' %}"{% if s.locked %} data-confirm="Remove this neighbor from the list? Only the board can do this."{% endif %}>{% csrf_token %}<input type="hidden" name="signoff" value="{{ s.pk }}"><button type="submit" class="secondary small">Remove</button></form>{% endif %}{% endif %}
+    {% if signoff_can_arrange and s.state == "pending" %}{% if signoff_board or not s.locked and signoff_staff or not s.locked and not s.committee_added %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'withdraw' %}"{% if s.locked %} data-confirm="Remove this neighbor from the list? Only the board can do this."{% endif %}>{% csrf_token %}<input type="hidden" name="signoff" value="{{ s.pk }}"><button type="submit" class="secondary small">Remove</button></form>{% endif %}{% endif %}
   </li>{% endfor %}</ul>{% else %}<p class="muted small">No neighbors on the list.</p>{% endif %}
   {% if signoff_can_arrange %}
     <div class="form-actions">
@@ -25,7 +25,7 @@
     <details class="panel"><summary>More options</summary><div class="panel-body">
       <h3>Ask another homeowner</h3>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'add_lot' %}" class="inline-form">{% csrf_token %}<div class="grow"><label for="signoff-lot">Homeowner's address</label>{% include "partials/home_picker.html" with name="lot" id="signoff-lot" required=True placeholder="Type part of an address" %}</div><button type="submit" class="secondary small">Add</button></form>
-      <p class="small muted">Their name and address come from the association's records. If they have a portal login they are emailed a link to sign in and review; otherwise use the paper form.</p>
+      <p class="small muted">Their name and address come from the association's records. If they have a portal login they are emailed a link to sign in and review; otherwise use the paper form.{% if not signoff_staff %} You can add up to {{ signoff_max_extra }} homes yourself.{% endif %}</p>
       <h3>Upload a signed paper form</h3>
       <p class="small">Print the form, have the neighbor sign it, then upload a scan or photo.</p>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'upload_form' %}" enctype="multipart/form-data" class="inline-form">{% csrf_token %}<input type="file" name="file" accept="image/*,application/pdf" required aria-label="Signed form (scan or photo)"><button type="submit" class="secondary small">Upload</button></form>

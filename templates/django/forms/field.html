@@ -1,14 +1,14 @@
-{% if field.widget_type == "checkbox" %}
+{% load portal %}{# 0.79.0: clarity_field shows a label or help text to Microsoft Clarity only in the "portal's own wording" mode and only when the form class declares it (never one set from a record); the input itself stays masked. #}{% if field.widget_type == "checkbox" %}
 <div class="field checkbox{% if field.errors %} has-error{% endif %}">
-  <label for="{{ field.auto_id }}">{{ field }} {{ field.label }}</label>
-  {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+  <label for="{{ field.auto_id }}">{{ field }} <span{% clarity_field field "label" %}>{{ field.label }}</span></label>
+  {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext"{% clarity_field field "help_text" %}>{{ field.help_text|safe }}</div>{% endif %}
   {{ field.errors }}
 </div>
 {% else %}
 <div class="field{% if field.errors %} has-error{% endif %}">
-  {% if field.label %}<label for="{{ field.auto_id }}">{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>{% endif %}
+  {% if field.label %}<label for="{{ field.auto_id }}"{% clarity_field field "label" %}>{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>{% endif %}
   {{ field }}
-  {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+  {% if field.help_text %}<div class="help" id="{{ field.auto_id }}_helptext"{% clarity_field field "help_text" %}>{{ field.help_text|safe }}</div>{% endif %}
   {{ field.errors }}
 </div>
 {% endif %}

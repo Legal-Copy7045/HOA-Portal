@@ -157,7 +157,19 @@ def service_ready(*, enclosure: bool = False, request=None) -> tuple[bool, str]:
         return False, problem or "the print and mail service is not set up"
     if enclosure and not takes_enclosures(which):
         return False, ENCLOSURE_REFUSED.format(name=provider_name(which))
+    from comms import mailhold
+
+    if mailhold.paper_refused(_live(which)):  # D173: the pre-launch mail hold
+        return False, mailhold.PAPER_REFUSED.rstrip(".")
     return True, ""
+
+
+def _live(which: str) -> bool:
+    """Whether the chosen service mails real letters (DocuPost: always taken
+    as live, its Sandbox Mode cannot be read before a letter is sent)."""
+    if which == DOCUPOST:
+        return True
+    return not test_mode(which)
 
 
 def active() -> bool:
@@ -488,6 +500,44 @@ def send(
             "The board chose to print paper mail itself (Print and mail service): print this "
             "mailing."
         )
+    from comms import mailhold
+
+    # D178: a letter the pre-launch mail hold refuses is kept by its mailing
+    # and options, so the board can send it once mail opens.
+    with mailhold.paper_context(
+        mailing.pk,
+        category_id=getattr(category, "pk", None),
+        receipt=receipt,
+        double_sided=double_sided,
+    ):
+        result = _send_by_provider(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            quoted_cents=quoted_cents,
+            request=request,
+            job=job,
+        )
+    try:
+        result.skipped = skipped_letters(mailing)
+    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
+        logger.warning("comms.skipped_letters_failed")
+    return result
+
+
+def _send_by_provider(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    quoted_cents: int | None = None,
+    request=None,
+    job=None,
+) -> Result:
     if provider() == DOCUPOST:
         result = _send_docupost(
             mailing,
@@ -519,10 +569,6 @@ def send(
             request=request,
             job=job,
         )
-    try:
-        result.skipped = skipped_letters(mailing)
-    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
-        logger.warning("comms.skipped_letters_failed")
     return result
 
 
@@ -552,6 +598,10 @@ def check_send(
     cfg = module.config()
     if not cfg.configured:
         raise PrintMailError(f"{provider_name(which)} cannot be used: {cfg.problem}.")
+    from comms import mailhold
+
+    if mailhold.paper_refused(which == DOCUPOST or cfg.live):  # D173, checked again at send
+        raise PrintMailError(mailhold.PAPER_REFUSED)
     if which == DOCUPOST:
         from core import environment
 
@@ -592,6 +642,11 @@ def _send_postgrid(
     cfg = postgrid.config()
     if not cfg.configured:
         raise PrintMailError(f"PostGrid cannot be used: {cfg.problem}.")
+    from comms import mailhold
+
+    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+        live=cfg.live, service="postgrid", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
+    )
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
@@ -836,6 +891,11 @@ def _send_click2mail(
     cfg = click2mail.config()
     if not cfg.configured:
         raise PrintMailError(f"Click2Mail cannot be used: {cfg.problem}.")
+    from comms import mailhold
+
+    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+        live=cfg.live, service="click2mail", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
+    )
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
@@ -1115,6 +1175,11 @@ def _send_docupost(
     cfg = docupost.config()
     if not cfg.configured:
         raise PrintMailError(f"DocuPost cannot be used: {cfg.problem}.")
+    from comms import mailhold
+
+    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+        live=True, service="docupost", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
+    )
     from core import environment
 
     if environment.mail_live_refused():

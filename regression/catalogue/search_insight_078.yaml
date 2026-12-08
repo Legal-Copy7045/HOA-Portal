@@ -1,0 +1,19 @@
+# 0.78.0: Search insight on Site use (owner 2026-12-05: "I would like to understand what is being searched for and how people are using the search feature").
+- feature: "Search words are lower-cased and trimmed, and anything with a digit (numbers, house, lot and account numbers, phone-like text), an email address or a web address is dropped before anything is stored; each word once, at most 8 per search; no person, account, lot, role or device is stored with a word, and logs and audit carry no search text"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_(words_are_lower_cased|a_search_records_its_cleaned_words|no_person_account_or_lot|logs_and_audit_carry_no_search_text|words_are_written_with_one_upsert)"]
+- feature: "A search run on the search page is counted by day, role and phone or computer, with searches that found nothing counted apart; opening a result counts once per search and by the result's type (home, person, document, request and the other search areas); short or empty searches are not counted"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_(a_search_with_no_results|a_too_short_or_empty|opening_a_result_counts|a_board_member_opening_a_home|opening_without_a_search)"]
+- feature: "Nothing about searches is recorded while Site use recording is off or while the board previews as an owner; a failed write never breaks the search page"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_(nothing_is_recorded_when_site_use_is_off|the_board_previewing_as_an_owner|a_failed_word_write)"]
+- feature: "The board-only Site use page has a Search section: searches per day by role and by phone or computer, the share with no results and with a result opened, results opened by type, and the words searched and the words of searches that found nothing, each word shown only when 3 or more searches used it; small numbers are hidden as elsewhere on Site use; the CSV export carries the search counts but never words; everyone else is refused"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_(a_word_is_shown_only_when_3|small_numbers_are_hidden_in_the_search|no_results_and_opened_shares|the_page_shows_the_search_section|the_csv_export_includes_search|only_the_board_sees_the_search)", "^manual:search insight on site use"]
+- feature: "Search words are deleted after 90 days by the daily Site use clean-up (and are not shown past 90 days even before then); search counts are kept 13 months like the rest of Site use"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_(words_are_deleted_after_90_days|the_daily_job_deletes_old_words|words_older_than_90_days)"]
+- feature: "Microsoft Clarity never loads on the search page with a search in its address"
+  since: "0.78.0"
+  match: ["^unit:analytics/tests/test_search_insight.py::test_clarity_never_loads_on_the_search_page"]

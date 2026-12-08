@@ -36,6 +36,7 @@ KEYWORDS = {
     "keys_connections": "keys api key smtp smtp2go email relay stripe teller usps gemini "
     "credentials secrets passwords",
     "system_status": "health checks status monitoring email server",
+    "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",
     "system_restart": "restart reboot",
     "owner_budget": "budget reserves reserve money where our money stands finances charts "

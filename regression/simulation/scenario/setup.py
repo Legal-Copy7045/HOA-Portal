@@ -514,7 +514,7 @@ def onboarding_on(actor):
 
 
 def contacts(sc, actor):
-    """A tenant on one home and an authorized contact on another (the owners'
+    """A tenant on one home and a household member on another (the owners'
     account change requests, approved by a board member)."""
     from community import services
     from community.models import Account

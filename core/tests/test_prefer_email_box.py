@@ -37,7 +37,7 @@ submitted = test_arc.submitted
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "https://www.example.org"
 SHORT = "example.org/email"
-TITLE = "Prefer to get these by email?"
+TITLE = pdf.PE_TITLE  # owner 2026-12-07: save the association money
 
 # Every mailed-letter generator and the letter kinds it makes; each kind is
 # classified "box" (PREFER_EMAIL_KINDS) or "no box" with its reason
@@ -149,11 +149,11 @@ def test_the_box_uses_only_the_house_fonts_and_sizes(base):
     ops = pdf._prefer_email_ops(box, pdf.MARGIN, 400, pdf.PAGE_W - 2 * pdf.MARGIN)
     fonts = re.findall(r"(/F\d+) ([\d.]+) Tf", "\n".join(ops))
     assert fonts and {f for f, _s in fonts} <= {"/F1", "/F2"}
-    assert {float(s) for _f, s in fonts} == {pdf._TEXT["small"][1], float(pdf.SIZE)}
-    # The address line: body size, bold.
-    assert ("/F2", str(pdf.SIZE)) in fonts
-    # A light rule, no fill behind the text; nothing embedded in the file.
-    assert "0.6 G" in ops and "0.95 g" not in ops
+    assert {float(s) for _f, s in fonts} == {pdf._TEXT["small"][1], float(pdf.SIZE), 12.5}
+    # The address line: body size, bold; the title larger than the letter.
+    assert ("/F2", str(pdf.SIZE)) in fonts and ("/F2", "12.5") in fonts
+    # A heavy rule round it (obvious), no fill behind the text; nothing embedded.
+    assert "1.6 w" in ops and "0.95 g" not in ops
     data = pdf.render([*pdf.letterhead(), ("para", "A letter."), *pdf.prefer_email_box("letter")])
     from pypdf import PdfReader
 
@@ -211,7 +211,9 @@ def test_box_letters_carry_the_box(_defer, base):
     docs["paper statement"] = pdf.render(paras, margin=letters.STATEMENT_MARGIN)
     for label, data in docs.items():
         assert _has_box(data), label
-    # The invitation: the box ends page 1 (the letter), which stays one page.
+        # Owner 2026-12-07: prominent, on the first page, not at the end.
+        assert TITLE in _pages(data)[0], label
+    # The invitation: the box is on page 1 (the letter), which stays one page.
     first, second = _pages(docs["invitation"])
     assert TITLE in first and TITLE not in second
 
@@ -255,7 +257,8 @@ def test_arc_decision_letter_carries_the_box(base, w):
 
     req = submitted(w)
     decision = services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
-    assert _has_box(services.decision_letter(req, decision))
+    data = services.decision_letter(req, decision)
+    assert _has_box(data) and TITLE in _pages(data)[0]
 
 
 # --- Paper mail ------------------------------------------------------------------------------
@@ -279,9 +282,9 @@ def test_paper_mail_letters_get_the_box_by_kind(base):
         everyone=False,
         lot_id=lot.pk,
     )
-    data, _pages = papermail.letters_pdf(letter, duplex=False)
-    assert _has_box(data)
-    one, _pages = papermail.one_letter_pdf(letter, papermail.letters(letter)[0])
+    data, _n = papermail.letters_pdf(letter, duplex=False)
+    assert _has_box(data) and TITLE in _pages(data)[0]
+    one, _n = papermail.one_letter_pdf(letter, papermail.letters(letter)[0])
     assert _has_box(one)
     delinquency = papermail.source_defaults(template="first")
     notice = papermail.create_mailing(
@@ -292,11 +295,11 @@ def test_paper_mail_letters_get_the_box_by_kind(base):
         everyone=True,
         lot_id=lot.pk,
     )
-    data, _pages = papermail.letters_pdf(notice, duplex=False)
+    data, _n = papermail.letters_pdf(notice, duplex=False)
     assert TITLE not in pdf_text(data)
 
 
-def test_a_long_paper_mail_letter_moves_the_box_to_a_new_page(base):
+def test_a_long_paper_mail_letter_keeps_the_box_on_its_first_page(base):
     board, lot = _paper_mail_world()
     mailing = papermail.create_mailing(
         actor=board,
@@ -308,8 +311,54 @@ def test_a_long_paper_mail_letter_moves_the_box_to_a_new_page(base):
     )
     data, pages = papermail.letters_pdf(mailing, duplex=False)
     texts = _pages(data)
-    assert pages >= 2 and sum(TITLE in t for t in texts) == 1
+    assert pages >= 2 and sum(TITLE in t for t in texts) == 1 and TITLE in texts[0]
     assert all(f"of {pages}" in t for t in texts)  # numbered as one letter
+    # Nothing of the letter is lost: every paragraph is printed.
+    whole = " ".join(texts)
+    assert whole.count("Fictional words of a long letter.") >= 9 * 12 - 12
+
+
+def test_the_box_invites_and_never_decides(base, settings):
+    """It asks; it never says email is required, never switches anything,
+    and names no script or command (D117)."""
+    box = pdf.prefer_email_block("letter")
+    words = " ".join(text for _f, _s, text, _step in box.lines()).lower()
+    assert "your choice" in words and "sign in" in words and "email notices" in words
+    for banned in ("required", "must", "will be switched", "automatically", "manage.py"):
+        assert banned not in words
+    assert "until you do, your letters keep coming" in words
+
+
+def test_the_box_states_the_cost_only_when_known(base):
+    from comms import print_mail
+
+    assert pdf.letter_cost_words() == ""  # printing it yourself: no figure
+    box = pdf.prefer_email_block("letter")
+    assert "$" not in " ".join(t for *_x, t, _s in box.lines())
+    with (
+        mock.patch.object(print_mail, "feature_on", return_value=True),
+        mock.patch.object(print_mail, "provider", return_value=print_mail.POSTGRID),
+    ):
+        assert pdf.letter_cost_words() == "$1.06"
+        box = pdf.prefer_email_block("letter")
+    assert "about $1.06 to print and mail" in " ".join(t for *_x, t, _s in box.lines())
+
+
+def test_owners_without_a_sign_in_get_the_invitation_route(base):
+    from core import features
+
+    board = make_member(board=True)
+    features.set_feature("paper_invitations", False, actor=board)
+    assert "management office" in " ".join(
+        t for *_x, t, _s in pdf.prefer_email_block("letter").lines()
+    )
+    features.set_feature("paper_invitations", True, actor=board)
+    box = pdf.prefer_email_block("letter")
+    assert box.invite == "example.org" + reverse("invite_code").rstrip("/")
+    assert box.invite in " ".join(t for *_x, t, _s in box.lines())
+    # Every line fits the letter's text column: nothing is cut short.
+    ops = pdf._prefer_email_ops(box, pdf.MARGIN, 400, pdf.PAGE_W - 2 * pdf.MARGIN)
+    assert "..." not in "\n".join(ops)
 
 
 # --- Mailed letters state the portal's address ---------------------------------------------

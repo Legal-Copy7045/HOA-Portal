@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Pre-launch mail hold · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Pre-launch mail hold</nav>
+  <div class="page-head"><div><h1>Pre-launch mail hold</h1><p class="subtitle">While you set up the portal and load the register, only the board and the sysadmins receive messages from it.</p></div></div>
+  <section class="card" data-testid="mail-hold-state">
+    <h2>{% icon "mail" %} Now</h2>
+    {% if not hold.applies %}
+      <p data-testid="mail-hold-not-here">This is not the live portal, so the hold does nothing here: messages follow this test system's own rules (testers only).</p>
+    {% endif %}
+    {% if hold.on %}
+      <p>The hold is <strong>on</strong>{% if hold.applies %}: {{ hold.count }} message{{ hold.count|pluralize }} held since {{ hold.since|date:"M j, Y g:i A" }}{% endif %}.</p>
+      {% if hold.applies %}<ul class="list" data-testid="mail-hold-counts">
+        <li>Email: {{ hold.by_channel.email }}</li>
+        <li>Texts: {{ hold.by_channel.text }}</li>
+        <li>Phone notifications: {{ hold.by_channel.push }}</li>
+        <li>Sign-in codes by phone: {{ hold.by_channel.code }}</li>
+        <li>Paper letters refused: {{ hold.by_channel.paper }}</li>
+      </ul>{% endif %}
+    {% else %}
+      <p>The hold is <strong>off</strong>: mail to the community is open{% if hold.changed_at %} since {{ hold.changed_at|date:"M j, Y g:i A" }}{% endif %}.</p>
+    {% endif %}
+  </section>
+  {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "mail" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
+  <section class="card">
+    <h2>{% icon "info" %} How it works</h2>
+    <ul class="list">
+      <li>Board members and sysadmins ({{ hold.allowed }} login{{ hold.allowed|pluralize }} now) get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.</li>
+      <li>Everything else is held: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only.</li>
+      <li>A held message waits, encrypted, until a board member opens mail to the community and chooses to send none, all or some of what waited; each chosen message is sent only after its recipient is checked again. Sign-in codes and links are never kept: they expire. A held message waiting over {{ expire_days }} days is discarded automatically and never sent.</li>
+      <li>Live paper letters are refused (PostGrid live, Click2Mail production, DocuPost). Test mode still works: it mails nothing.</li>
+      <li>A held email's delivery shows "Held (pre-launch)" on its record, never "Delivered".</li>
+      <li>Only a board member can open mail to the community, with a fresh passkey or authenticator check. A board member or a sysadmin can switch the hold back on. Each change is recorded in the audit log and the board is emailed.</li>
+    </ul>
+  </section>
+  {% if hold.on and can_open %}
+    <section class="card"><h2>Open mail to the community</h2><p>When the register is checked and you are ready for owners to hear from the portal. You see what waits to be sent and choose what goes out.</p><div class="form-actions"><a class="btn" href="{% url 'mail_hold_open' %}" data-testid="mail-hold-open">Open mail to the community</a></div></section>
+  {% elif hold.on %}
+    <p class="small muted" data-testid="mail-hold-board-only">Only a board member can open mail to the community.</p>
+  {% elif can_close %}
+    <section class="card"><h2>Hold mail again</h2><p>Only the board and the sysadmins will get messages until a board member opens mail again.</p>
+      <form method="post" data-confirm="Switch the pre-launch mail hold back on?">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary" data-testid="mail-hold-on">Switch the hold back on</button></div></form></section>
+  {% endif %}
+{% endblock %}

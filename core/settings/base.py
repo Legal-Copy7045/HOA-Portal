@@ -152,6 +152,7 @@ INSTALLED_APPS = [
     "governance",
     "arc",
     "compliance",
+    "analytics",
     "ledger",
     "payments",
     "reports",
@@ -178,6 +179,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # The request being served, for the sole board member's own-matter checks (D177).
+    "core.sole_board.CurrentRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     # A submit-only address opened after a sign-in or a fresh check (owner 2026-12-02).
     "core.middleware.PostOnlyReturnMiddleware",
@@ -194,6 +197,9 @@ MIDDLEWARE = [
     "core.preview.OwnerPreviewMiddleware",
     "core.sysadmin_audit.SysadminRequestAuditMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
+    # Site use counts and the Clarity page policy (owner 2026-12-05): after
+    # the CSP middleware, so it can widen one page's policy before the header.
+    "analytics.middleware.SiteUseMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Must be last: turns an axes lockout into the lockout page.
     "axes.middleware.AxesMiddleware",
@@ -218,6 +224,8 @@ TEMPLATES = [
                 "core.context_processors.login_background",
                 "core.context_processors.demo_mode",
                 "core.context_processors.setup_mode",
+                "core.context_processors.sole_board",
+                "core.context_processors.mail_hold",
             ],
         },
     },
@@ -625,6 +633,11 @@ CONTENT_SECURITY_POLICY = {
     },
 }
 
+# Site use counts (analytics.recorder, owner 2026-12-05): always on in the
+# portal; off in the test settings so other tests' query counts stay exact
+# (the site use tests switch it on).
+SITE_USE_RECORDING = True
+
 # --- Audit (decision D7) ------------------------------------------------------
 # Key for hashing identifiers we must not store in clear (unknown login emails).
 AUDIT_HASH_KEY = env("AUDIT_HASH_KEY", default="")
@@ -637,12 +650,21 @@ OFFICERS_REQUIRE_BOARD_SEAT_CITATION = env("OFFICERS_REQUIRE_BOARD_SEAT_CITATION
 
 # --- Logging ----------------------------------------------------------------
 LOG_LEVEL = env("LOG_LEVEL", default="INFO")
+# Error reports (0.82.0): count logged problems for Server > Error reports.
+# The tests switch it off (core/settings/test.py) and on where they test it.
+ISSUE_LOG_CAPTURE = True
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json": {"()": "core.logging.JsonFormatter"}},
-    "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
-    "root": {"handlers": ["stdout"], "level": LOG_LEVEL},
+    "handlers": {
+        "stdout": {"class": "logging.StreamHandler", "formatter": "json"},
+        # Error reports (0.82.0): warnings and errors of the portal's own code,
+        # failed mail sends and failed jobs, counted for Server > Error reports
+        # (event names, codes and code locations only; core/issue_log.py).
+        "issues": {"class": "core.issue_log.IssueLogHandler", "level": "WARNING"},
+    },
+    "root": {"handlers": ["stdout", "issues"], "level": LOG_LEVEL},
     "loggers": {
         # Request-level errors are summarised by our formatter (no bodies).
         "django.request": {"level": "ERROR", "propagate": True},

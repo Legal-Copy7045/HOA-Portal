@@ -361,8 +361,10 @@ def _paying(request=None) -> list[Section]:
             term_text(
                 "Automatic payments: on My account, choose Pay {terms} automatically to have "
                 "each month's {term} paid on its due day, or the next twelve months once a "
-                "year. Late fees and other charges are never paid automatically. You can turn "
-                "it off at any time, and it ends when the home is sold."
+                "year. Late fees, special assessment installments and other charges are never paid "
+                "automatically: Upcoming charges on My account marks which charges autopay pays "
+                "and which you pay yourself. You can turn it off at any time, and it ends when "
+                "the home is sold."
             )
         )
         ways.items.append(
@@ -619,8 +621,8 @@ def _requests(request=None) -> list[Section]:
         out.append(mail)
     who = Section("Who can ask")
     who.paras.append(
-        "Owners, authorized contacts and tenants can ask. View-only contacts read the "
-        "requests on the account they follow; an owner or authorized contact asks for them."
+        "Owners, household members and tenants can ask. View-only contacts read the "
+        "requests on the account they follow; an owner or household member asks for them."
     )
     out.append(who)
     if features.enabled("records_requests", request):
@@ -746,22 +748,36 @@ def _events(request=None) -> list[Section]:
                 "their events and announce them without waiting for the board.",
             ],
             [
-                "RSVP on the event's page: Going, Maybe or Not going, with guests if the "
-                "event allows them. A full event says so.",
+                "RSVP on the event's page for your household: Going, Maybe or Not going for "
+                "you and for everyone else on your home's record (every owner, whatever the "
+                "deed says about how you own it, and the account's authorized contacts), "
+                "whether or not they use the portal, and how many others are coming (adults "
+                "and teens, kids 5-12, under 5; numbers only, no names). Anyone in the home "
+                "can change the answers; someone with a portal login gets an email. A full "
+                "event says so.",
                 "If an event is canceled, everyone who said Going gets an email.",
+                "Our community (a button on your home page, and in the Community menu) lists "
+                "the next few weeks' events and meetings, with RSVP and What to bring links "
+                "where an event has them, beside the committees and what is open to vote on.",
             ],
         ),
         Section(
             "The bring list",
             [
-                'Each social event has a bring list. Choose "I\'ll bring something" and say '
-                "what (for example beer or folding chairs) and how much.",
+                "Each social event can have a sign-up sheet: the items the committee asked for, "
+                "how many, and who is bringing them. Choose how many and I'll bring; everyone "
+                'who can see the event sees the names. Choose "I\'ll bring something else" for '
+                "anything not on the sheet.",
             ],
             [
                 "You can change or remove your own line until the event starts.",
                 "If you told a committee member you would bring something, they may add it for "
                 'you. The list then shows "added by" them, and you can still change or remove it.',
                 "Nobody else can add a line in your name.",
+                "The committee may ask your home to bring something. You get an email and it "
+                "shows in My items and on the event's page, under What to bring. Anyone in "
+                "your home can Accept it, change how many or the note, or Decline it; a "
+                "decline takes it off the list and tells the committee.",
             ],
         ),
         Section(
@@ -780,8 +796,12 @@ def _events(request=None) -> list[Section]:
             [],
             [
                 "Your committee page has Community events: New community event adds one to "
-                "everyone's calendar. On the event's page set the RSVP limit, guests and when "
-                "answers close, add volunteer slots, then Announce it.",
+                "everyone's calendar. On the event's page add a sign-up sheet of items to bring "
+                "(Add a sign-up sheet, then Add item), ask a home to bring something (Ask a "
+                "home to bring something: the owner is emailed, and you are emailed if they "
+                "decline), set the RSVP limit and when answers "
+                "close, add volunteer slots, then Announce it. Print list and the head count's "
+                "Print give you paper copies for the day.",
                 "Book a common area for the event on Common area bookings and choose the "
                 "committee: it does not count against your home's monthly limit.",
                 "The committee cannot approve spending. Any contract, purchase or fee the "

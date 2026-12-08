@@ -118,18 +118,18 @@ def test_the_full_form_takes_every_detail_the_sheet_and_the_rsvp(client, w):
             join_url="https://meet.example.org/party",
             rsvp_enabled="on",
             rsvp_cap="30",
-            rsvp_max_guests="2",
             rsvp_deadline=_stamp(closes),
+            # Owner 2026-12-05 (0.77.0): the sign-up sheet is its own step on
+            # the event's page; the form has no items box, and one sent is ignored.
             wanted="Chairs x10\nDessert \u00d76\nIce",
         ),
     )
     assert response.status_code == 302
     e = Event.objects.get(title="Christmas Party")
     assert e.join_url == "https://meet.example.org/party" and e.ends_at
-    assert e.rsvp_enabled and e.rsvp_cap == 30 and e.rsvp_max_guests == 2
+    assert e.rsvp_enabled and e.rsvp_cap == 30 and e.rsvp_max_guests == 0
     assert e.audience == "members" and e.hosted_by == w["social"]
-    wants = {x.item: x.needed for x in BringWant.objects.filter(event=e)}
-    assert wants == {"Chairs": 10, "Dessert": 6, "Ice": 1}
+    assert not BringWant.objects.filter(event=e).exists()
 
 
 def test_a_committee_only_community_event_is_hidden_from_other_owners(client, w):
@@ -156,7 +156,7 @@ def test_the_old_bare_event_becomes_editable_on_a_general_committee(client, w):
         client.get(reverse("committee_detail", args=[w["general"].pk])).content.decode()
     )
     assert reverse("committee_event_edit", args=[e.pk]) in page
-    assert "set this committee's kind to Social" in page  # plain words, no commands
+    assert "set this committee's type to Social" in page  # plain words, no commands
     edit = client.get(reverse("committee_event_edit", args=[e.pk]))
     assert edit.status_code == 200
     ends = _stamp(_later() + datetime.timedelta(hours=4))
@@ -284,7 +284,8 @@ def test_owners_sign_up_for_an_item_and_cannot_take_more_than_is_wanted(client, 
     e, chairs = sheet["event"], sheet["chairs"]
     client.force_login(w["bob"])
     page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())
-    assert "Chairs" in page and "\u00d710" in page and "0 of 10 taken" in page
+    sheet_html = page.split('data-testid="want-list"')[1].split("</table>")[0]
+    assert "Chairs" in sheet_html and "Nobody yet" in sheet_html and "remaining" in sheet_html
     assert (
         client.post(reverse("event_want_signup", args=[chairs.pk]), {"quantity": 4}).status_code
         == 302
@@ -297,7 +298,7 @@ def test_owners_sign_up_for_an_item_and_cannot_take_more_than_is_wanted(client, 
     client.post(reverse("event_want_signup", args=[chairs.pk]), {"quantity": 6})
     assert _bring().get(event=e, person=w["dina"].person).quantity == 6
     page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())
-    assert "All taken" in page and "Bob Fictional \u00d74" in page
+    assert 'data-testid="want-covered"' in page and "Bob Fictional" in page
 
 
 def test_a_member_enters_a_sign_up_for_someone_and_it_shows_entered_by(client, w, sheet):

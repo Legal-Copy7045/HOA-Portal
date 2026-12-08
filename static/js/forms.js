@@ -72,4 +72,22 @@
   }
   window.addEventListener("hashchange", openTarget);
   openTarget();
+
+  // <div class="stepper"><button data-step="-1">…<input type=number>…<button data-step="1">
+  // − / + buttons beside a number box (event RSVP counts, 0.77.0). Without
+  // JavaScript the buttons are hidden and the number box works alone.
+  document.querySelectorAll(".stepper").forEach(function (box) {
+    var input = box.querySelector("input[type=number]");
+    if (!input) return;
+    box.classList.add("is-live");
+    box.querySelectorAll("button[data-step]").forEach(function (button) {
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        var min = parseInt(input.min || "0", 10), max = parseInt(input.max || "99", 10);
+        var value = (parseInt(input.value || "0", 10) || 0) + parseInt(button.getAttribute("data-step"), 10);
+        input.value = String(Math.max(min, Math.min(max, value)));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  });
 })();

@@ -38,6 +38,8 @@ HOST_AGENT_PUB_DIR="${HOA_AGENT_PUB_DIR:-/var/lib/hoa-portal/agent-pub}"
 HOST_TASK_WORK_ROOT="${HOA_TASK_WORK_ROOT:-/var/lib/hoa-portal/task-work}"
 HOST_PYTHON="${HOA_HOST_PYTHON:-python3}"
 HOST_BACKUP_KEY="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
+# The update agent's own log (portal-agent.sh's LOG), read by update_log only.
+HOST_UPDATE_LOG="${HOA_UPDATE_LOG:-/var/log/hoa-portal-update.log}"
 
 # host_task_command <kind>: set TASK_CMD (array) and TASK_MINUTES (time
 # limit) for a known kind; fail for anything else.
@@ -63,6 +65,9 @@ host_task_command() {
   # 0.52.1 (EXP-002): 1 = only on a new server, still in initial setup mode
   # (host_task_server_is_new); the portal refuses it too.
   TASK_NEW_SERVER=0
+  # 0.80.0: 1 = the output is the result itself (update_log: up to 200 lines
+  # of 300 characters, already cleaned by the task), not the last 40 lines.
+  TASK_FULL_OUTPUT=0
   local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
@@ -118,6 +123,12 @@ host_task_command() {
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/health-timer.sh") ;;
     test_alert)
       TASK_MINUTES=3; TASK_CMD=(bash "$APP_DIR/infra/poc/test-alert.sh") ;;
+    # 0.80.0: Show the last update log. Read-only: the latest update run from
+    # the agent's own log, cleaned on the server (update_log.py) before it is
+    # stored; a fixed path, nothing from the database.
+    update_log)
+      TASK_MINUTES=2; TASK_FULL_OUTPUT=1
+      TASK_CMD=("$HOST_PYTHON" -I "$APP_DIR/infra/poc/update_log.py" "$HOST_UPDATE_LOG") ;;
     livepatch_on)
       TASK_MINUTES=10; TASK_SEALED=1; TASK_CMD=(bash "$secrets" livepatch-on) ;;
     livepatch_off)
@@ -140,6 +151,11 @@ host_task_command() {
       TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$APP_DIR/infra/poc/send-test-copy.sh") ;;
     refresh_test_copy)
       TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/refresh-test-copy.sh") ;;
+    # D178: the one-way switch of a POC install to the production stage. A
+    # fixed script, no arguments; it changes only its own .env keys and puts
+    # them back when the portal does not come up healthy.
+    make_production)
+      TASK_MINUTES=10; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/make-production.sh") ;;
     *)
       return 1 ;;
   esac
@@ -435,13 +451,14 @@ publish_offsite_points() {
   "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
 }
 
-# host_task_clean: printable ASCII only (no control or escape characters),
-# lines cut to 200 characters, anything shaped like NAME_PASSWORD=value hidden.
-# The scripts keep keys off their output already; this is a second guard.
+# host_task_clean [width]: printable ASCII only (no control or escape
+# characters), lines cut to 200 characters (or <width>), anything shaped like
+# NAME_PASSWORD=value hidden. The scripts keep keys off their output already;
+# this is a second guard.
 host_task_clean() {
   LC_ALL=C tr -cd '\11\12\40-\176' \
     | LC_ALL=C sed -E 's/((PASSWORD|SECRET|TOKEN|_KEY)[A-Za-z0-9_]*[ ]*[=:][ ]*)[^ ]+/\1[hidden]/Ig' \
-    | cut -c1-200
+    | cut -c1-"${1:-200}"
 }
 
 # host_task_summary <kind> <exit code> <output file>: one short line.
@@ -462,6 +479,8 @@ host_task_summary() {
         echo "$(grep '^Server:' "$out" | tail -1) $(grep '^Off-site:' "$out" | tail -1)" ;;
       health_check:*)
         echo "$(grep -c '^OK ' "$out") checks OK, $(grep -c '^FAIL' "$out") failing" ;;
+      update_log:0)
+        echo "The last update's log: $(grep -c '' "$out") lines (shown on Show the last update log)." ;;
       restore_backup:[1-9]*)
         # The real error, then whether the safety backup went back (D98).
         echo "Failed (exit $rc): $(host_task_error_line "$out" | cut -c1-250) $(grep -E '^(NOT )?[Pp]ut back:' "$out" | tail -1 || true)" ;;
@@ -653,7 +672,12 @@ SQL
   fi
   if [ "$rc" -eq 0 ]; then state=succeeded; else state=failed; fi
   summary="$(host_task_summary "$kind" "$rc" "$out")"
-  tail="$(host_task_clean <"$out" | grep -v '^[[:space:]]*$' | tail -n 40 || true)"
+  if [ "$TASK_FULL_OUTPUT" -eq 1 ]; then
+    # Blank lines kept (they separate the log's steps); at most 200 lines.
+    tail="$(host_task_clean 300 <"$out" | head -n 200 || true)"
+  else
+    tail="$(host_task_clean <"$out" | grep -v '^[[:space:]]*$' | tail -n 40 || true)"
+  fi
   rm -f "$out"
   # A task may have restarted the database; wait for it before writing back.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done

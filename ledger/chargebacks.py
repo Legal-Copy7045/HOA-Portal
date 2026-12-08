@@ -276,7 +276,7 @@ def is_chargeback_entry(entry) -> bool:
 
 
 def recipients(cb: ChargeBack) -> list[str]:
-    """The owners on the account's deed today and its authorized contacts,
+    """The owners on the account's deed today and its household members,
     with their consented notice addresses. On a former owner's (closed)
     account nobody is on the deed today: the people who were on that
     account are told (every ownership of it; 0.54.0 BUG-006)."""

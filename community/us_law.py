@@ -421,6 +421,9 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "security": "No specific law sets how many board members approve each step; these are "
     "the board's internal controls (D111). The Declaration and Bylaws may require more, "
     "and a recorded amount on Community settings wins over the preset.",
+    "homes": "No specific law governs how the list of homes and owners is loaded. The "
+    "Declaration and the Uniform Planned Community Act (68 Pa.C.S. Chapter 53) decide who is "
+    "a unit owner and what each owes; this step only records who they are.",
     "community": "No specific law governs these details; they print on letters and statements.",
     "documents": "No specific law governs how the portal reads your documents. The documents "
     "themselves are what the law points to: the Uniform Planned Community Act (68 Pa.C.S. "
@@ -436,6 +439,10 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "review": "Each step's law notes apply to the decisions listed here.",
     "anomalies": "No specific law sets how the board checks its own books; the Act requires "
     "records detailed enough for resale certificates (68 Pa.C.S. § 5316).",
+    "site_use": "No specific planned community law covers counting how the portal is used. "
+    "Microsoft Clarity sends page use to Microsoft under Microsoft's terms; general privacy "
+    "and consumer protection laws still apply, which is why the Help page says so while it "
+    "is on. Ask the association's counsel if in doubt.",
     "monitoring": "No specific law sets how early the server's disk warning comes; it is an "
     "operations choice.",
     "committees": "No specific law sets how a committee runs community events or names its "

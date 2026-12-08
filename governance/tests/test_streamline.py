@@ -539,6 +539,15 @@ def test_notice_marks_the_annual_meeting_deadline_done(client, w, background_wor
     assert f'value="{item.pk}" selected'.encode() in response.content
     with background_worker():
         client.post(reverse("meeting_action", args=[meeting.pk, "notice"]), {"deadline": item.pk})
+        # 0.83.0: drafted; it goes out, and the deadline is marked done, when a
+        # board member other than the drafter approves it.
+        item.refresh_from_db()
+        assert item.last_done_on is None
+        from comms import owner_comms
+        from community.tests.factories import make_member
+
+        comm = gov.notice_status(meeting)["communication"]
+        owner_comms.approve(comm, actor=make_member(board=True))
     item.refresh_from_db()
     assert item.last_done_on == timezone.localdate()
     meeting.refresh_from_db()

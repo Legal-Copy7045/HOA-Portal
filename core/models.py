@@ -73,6 +73,10 @@ class ErrorSignature(models.Model):
     count = models.PositiveIntegerField(default=0)
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
+    # Error reports (0.82.0, owner 2026-12-07): a short traceback, one
+    # "file:line in function" per line, innermost last; never source lines,
+    # variables or the message. Emptied after core.issue_log.RETENTION_DAYS.
+    frames = models.TextField(blank=True, default="")
 
     class Meta:
         constraints = [
@@ -82,6 +86,47 @@ class ErrorSignature(models.Model):
 
     def __str__(self) -> str:
         return f"{self.hour:%Y-%m-%d %H}:00 {self.exc_type} ({self.count})"
+
+
+class IssueRecord(models.Model):
+    """One kind of logged problem in one hour (Error reports, 0.82.0, owner
+    2026-12-07): a failed background job, a failed email or mail send, or
+    another warning or error the portal's own code logged. Like
+    ``ErrorSignature``: the event name, where it came from (logger or task
+    name), the exception class and a short traceback (file, line and function
+    only), a few safe codes, the release and a count. Never a message body,
+    request, query string, cookie, header, variable, email address, IP
+    address, phone number or name. Kept ``core.issue_log.RETENTION_DAYS``."""
+
+    class Kind(models.TextChoices):
+        JOB = "job", "Background job"
+        MAIL = "mail", "Email and mail"
+        ERROR = "error", "Logged error"
+        WARNING = "warning", "Warning"
+
+    hour = models.DateTimeField()
+    fingerprint = models.CharField(max_length=64)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    level = models.CharField(max_length=10)
+    source = models.CharField(max_length=120, blank=True)
+    event = models.CharField(max_length=200)
+    exc_type = models.CharField(max_length=120, blank=True)
+    where = models.CharField(max_length=300, blank=True)
+    frames = models.TextField(blank=True)
+    details = models.CharField(max_length=300, blank=True)
+    release = models.CharField(max_length=40, blank=True)
+    count = models.PositiveIntegerField(default=0)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["hour", "fingerprint"], name="issue_record_per_hour")
+        ]
+        indexes = [models.Index(fields=["last_seen"])]
+
+    def __str__(self) -> str:
+        return f"{self.hour:%Y-%m-%d %H}:00 {self.kind} {self.event} ({self.count})"
 
 
 class AlertState(models.Model):
@@ -267,6 +312,12 @@ class HostTask(models.Model):
         # board member approved it); the test box loads the newest one.
         SEND_TEST_COPY = "send_test_copy", "Send a masked copy to test"
         REFRESH_TEST_COPY = "refresh_test_copy", "Refresh from production copy"
+        # 0.80.0: read-only, the latest update run from the agent's update log,
+        # cleaned on the server (infra/poc/update_log.py) before it is stored.
+        UPDATE_LOG = "update_log", "Show the last update log"
+        # D178 (owner 2026-12-08): the one-way switch of a server installed as
+        # the POC to the production stage (infra/poc/make-production.sh).
+        MAKE_PRODUCTION = "make_production", "Make this the production site"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -789,6 +840,16 @@ class SoloApproval(AppendOnlyModel):
     target_id = models.CharField(max_length=32)
     by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     at = models.DateTimeField(default=timezone.now)
+    # Why one person could complete it (D177): initial setup mode (D112) or
+    # the sole board member. Area and lot number for the handover list (no
+    # personal data).
+    basis = models.CharField(
+        max_length=16,
+        choices=[("setup_mode", "Initial setup mode"), ("sole_board", "Sole board member")],
+        default="setup_mode",
+    )
+    area = models.CharField(max_length=40, blank=True)
+    lot_number = models.CharField(max_length=40, blank=True)
 
     class Meta:
         ordering = ["at", "id"]
@@ -796,6 +857,21 @@ class SoloApproval(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.action} {self.target_type}#{self.target_id}"
+
+
+class SoleBoardAcknowledgement(AppendOnlyModel):
+    """A board member acknowledged the steps a sole board member completed
+    alone (D177), through the SoloApproval with id ``through_id``."""
+
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    through_id = models.PositiveBigIntegerField()
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"acknowledged through #{self.through_id}"
 
 
 # --- Incident response (D108) ------------------------------------------------------------

@@ -34,8 +34,9 @@ BRAND_SOFT = "#f1f7f3"  # --green-50
 
 @dataclass
 class Block:
-    kind: str  # "p", "button", "list"
+    kind: str  # "p", "button", "list", "small"
     text: str = ""
+    label: str = ""  # a button's words; "" -> "Open the link"
     url: str = ""
     items: tuple[str, ...] = ()
     parts: tuple = ()  # for "p": (text, url or "") pieces, links made safe
@@ -143,14 +144,31 @@ def profile_url() -> str:
 INLINE_LOGO_MAX = 200 * 1024  # bytes; a bigger logo is linked, not attached
 
 
-def render_html(subject: str, body: str, kind: str = "other", logo_src: str = "") -> str:
+def render_html(
+    subject: str,
+    body: str,
+    kind: str = "other",
+    logo_src: str = "",
+    *,
+    buttons: dict[str, str] | None = None,
+    small: tuple[str, ...] = (),
+) -> str:
+    """``buttons`` names the button of a link (url -> words, e.g. "Create
+    your Account"); a paragraph whose text is in ``small`` is set as a small
+    grey line (e.g. a link's expiry under its button)."""
     name = association_name()
+    blocks = blocks_from_text(body)
+    for b in blocks:
+        if b.kind == "button" and buttons and b.url in buttons:
+            b.label = buttons[b.url]
+        elif b.kind == "p" and b.text in small:
+            b.kind = "small"
     return render_to_string(
         "email/base.html",
         {
             "subject": subject,
             "association": name,
-            "blocks": blocks_from_text(body),
+            "blocks": blocks,
             "footer": footer_text(kind, name),
             "profile_url": profile_url(),
             "brand": BRAND,
@@ -193,6 +211,16 @@ def add_html(message, kind: str = "other") -> None:
         message.__class__ = EmailMultiAlternatives
         message.alternatives = []
     src = logo_src(message)
+    # A sender may name its buttons and small lines on the message itself
+    # (``portal_buttons``, ``portal_small``; the emailed invitation, B084).
     message.attach_alternative(
-        render_html(message.subject, message.body or "", kind, logo_src=src), "text/html"
+        render_html(
+            message.subject,
+            message.body or "",
+            kind,
+            logo_src=src,
+            buttons=getattr(message, "portal_buttons", None),
+            small=tuple(getattr(message, "portal_small", ()) or ()),
+        ),
+        "text/html",
     )

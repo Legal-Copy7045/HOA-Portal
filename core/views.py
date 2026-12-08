@@ -90,7 +90,14 @@ def home(request):
     # side; My items' own numbers.
     side = mode if dash.get("parts") else "all"
     dash["head"] = (dash.get("need") or {}).get(side)
-    return render(request, "home.html", {"dash": dash, "greeting": greeting})
+    # Encourage stronger sign-in (owner 2026-12-07): a homeowner on phone codes
+    # only sees a note after signing in (hidden for 30 days on request).
+    from accounts import reminders, stronger_signin
+
+    stronger = None
+    if stronger_signin.notice_due(request.user, request):
+        stronger = {"why": stronger_signin.WHY, "key": reminders.STRONGER_SIGNIN}
+    return render(request, "home.html", {"dash": dash, "greeting": greeting, "stronger": stronger})
 
 
 def _update_status():
@@ -654,6 +661,7 @@ def system_status(request):
             "thin": policy.thinly_covered_actions(),
             "security": _security_card(),
             "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
+            "mail_hold": _mail_hold_status(),
             "health": health,
             "clearable": health_clearable,
             "update": _update_status(),
@@ -677,6 +685,16 @@ def system_status(request):
             "test_copy": _test_copy_state(),
         },
     )
+
+
+def _mail_hold_status() -> dict:
+    """The pre-launch mail hold (D173) for System status: counts only."""
+    from comms import mailhold
+
+    try:
+        return mailhold.status()
+    except Exception:  # never breaks the page
+        return {}
 
 
 # WD-BOARD-027 (0.68.0): where on System status each failing check is

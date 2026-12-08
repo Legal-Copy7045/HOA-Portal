@@ -68,26 +68,27 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Who can do what / Role map | Help; Board and committees | core | everyone / board, manager, auditor, sysadmin | [security](security.md#who-can-do-what-d113) |
 | My home, account changes | HM → My home → My home | core | owners (contacts read) | [owners](owners.md#my-home) |
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
-| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
-| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
+| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, household members | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
+| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
-| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
+| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
-| Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Manage announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
-| Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Manage calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
+| Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
+| Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
 | Meetings, packets, minutes | Calendar → a meeting | core | community read; board, manager | [board](board.md#meetings) |
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
 | Board agenda, Send for board approval (meeting picker) | BM → Board tools → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
-| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Manage votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
-| Documents | HM → Documents → Documents; BM → Board tools → Manage documents | core | community read; board, manager manage | [board](board.md#meetings) |
+| Documents | HM → Documents → Documents; BM → Board tools → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
+| Our community (coming up, have your say, committees, neighbors count, places to book, projects, announcements; home button) | Home → Our community; HM → Community → Our community | core (each card follows its page's feature) | community (cards by each page's permission) | [owners](owners.md#our-community) |
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
@@ -98,6 +99,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |
+| Sign-in methods column, Download sign-in methods (CSV) | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
+| Encourage stronger sign-in (nudge for phone-code homeowners) | Settings → Features; dashboard note and My items for the homeowner | stronger_signin (off) | board switches; homeowners on phone codes see it | [security](security.md#signing-in) |
 | Homes and owners, Sign-ups, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
@@ -131,25 +134,26 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Anomaly checks | Finance overview → Anomaly checks | Financial anomaly checks | board decides | [finance](finance.md#anomaly-checks-d106) |
 | Historic data, start the books where the history ends | Finance overview → Historic data | Historic data | manager uploads; board imports | [finance](finance.md#historic-data-and-start-the-books-where-the-history-ends) |
 | Finance insights (year selector, operating working, imported lines) | Finance overview → Finance insights | Finance insights | board, manager, auditor | [finance](finance.md#finance-insights-d130) |
-| President's letter | Finance overview → Year end and tax → President's letter | core | board | [board](board.md#presidents-letter-d128) |
+| Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
-| System status | BM → Admin → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
+| System status | BM → Server → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |
 | Allow live payments | System status → Keys and connections → Allow live payments | core | one sysadmin (production, never in setup mode) | [sysadmin-setup](sysadmin-setup.md#514-allow-live-payments) |
 | Updates and release notes | System status → Check now → Install now / Install tonight | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141) |
-| Server tasks | BM → Admin → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
+| Server tasks | BM → Server → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
 | Back up now, Backup schedule, Restore drill, Check the off-site lock | Server tasks | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#81-backups) |
 | Restore from a backup | Server tasks → Restore from a backup… | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#82-restore-from-a-backup-d98) |
 | Disaster recovery test | Server tasks → Disaster recovery test… | core (quarterly run: wizard Server warnings) | sysadmins; board told | [sysadmin-setup](sysadmin-setup.md#83-disaster-recovery-test-d137) |
 | Recovery kit, Restore from a recovery kit | Server tasks → Recovery kit | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#84-recovery-kit) |
 | File store move | Server tasks → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |
 | Server secrets (Django key, database passwords, key-encryption key, tunnel token) | Server tasks | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#86-the-servers-own-secrets-d136) |
-| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#93-repair) |
-| Incidents, incident timeline | System status; Sysadmin activity | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
-| Sysadmin activity | BM → Admin → Sysadmin activity | core | board, auditor | [security](security.md#the-audit-log) |
-| Invitations | BM → Admin → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |
-| Community setup wizard | BM → Admin → Settings → Community setup | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-community-setup-wizard-step-by-step) |
-| Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-community-setup-wizard-step-by-step) |
+| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#94-repair) |
+| Error reports, Export for support (last 7 days) | BM → Server → Error reports | core | sysadmins | [operations](operations.md#error-reports-0820) |
+| Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
+| Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
+| Invitations | BM → Server → System status → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |
+| Setup guide | BM → Settings → Setup guide | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
+| Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Security level, initial setup mode (End initial setup mode) | System status → Security level and setup mode; wizard Security level step | core | board (others read); re-entry: a sysadmin on a test portal | [sysadmin-setup](sysadmin-setup.md#4-initial-setup-mode-and-the-security-level) |
 | ARC request types, Home neighbors | Settings | core | board | [arc](arc.md#setting-it-up) |
 | Letters and certificates | Settings | core | board | [finance](finance.md#other-finance-features) |

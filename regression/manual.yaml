@@ -78,7 +78,7 @@
   steps: "docker compose exec clamav clamconf -n | grep Concurrent (expect disabled); watch docker stats during a freshclam update; upload a test file just after and see it scanned once the reload finishes."
   last: ""
 - key: guided sign-in setup on a phone
-  check: "A new owner accepts an invitation on a phone and follows the three steps: password (show-password toggle works), 'Use this phone's fingerprint or face' creates a passkey, recovery codes shown; no menu until 'I've saved them'."
+  check: "A new owner accepts an invitation on a phone and follows the three steps: password (show-password toggle works), 'Use a passkey (fingerprint, face or PIN)' creates a passkey, recovery codes shown; no menu until 'I've saved them'."
   steps: "Invite a test person; open the link on an iPhone and an Android phone; finish all three steps; confirm the home page then shows the menu."
   last: ""
 - key: recovery codes print
@@ -312,7 +312,7 @@
   last: ""
 - key: accept an invitation on a phone and a laptop
   check: "An invitation accepted on a phone with a passkey, and another on a laptop with an authenticator app, both end with recovery codes and then the dashboard. Closing the browser midway (before the passkey or app) shows 'Your setup link expired' at the next sign-in; the board sees 'Signed in, no passkey or app yet' on Sign-ups, sends a new setup link, and the person finishes setting up from it."
-  steps: "Board: invite two demo people. Person 1 on a phone: open the link, choose a password, Use this phone's fingerprint or face, save recovery codes. Person 2 on a laptop: open the link, choose a password, Use an authenticator app instead, scan the QR code, save codes. Person 3: open the link, choose a password, close the browser; sign in again; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
+  steps: "Board: invite two demo people. Person 1 on a phone: open the link, choose a password, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, choose a password, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, choose a password, close the browser; sign in again; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
   last: ""
 - key: recover an owner account on a phone end to end
   check: "As a demo owner on a phone: Sign-in help, 'I've lost my phone and recovery codes', the email arrives (and at the other addresses on file, and a text if opted in), the link opens the confirm page, the board gets the email and the My items entry with Cancel; signing in with the old passkey cancels it; a second request left to wait lets the owner finish from a new link on the phone, add a passkey, save the new codes and see the lock banner; voting and My profile changes are refused with the date; after the lock they work. A board member's address gets no email and the same page."
@@ -849,7 +849,7 @@
   steps: "Test site (POC) with demo data and the fallback inbox set; two real tester inboxes you control and one phone; the live portal for the last check."
   last: ""
 - key: phone sign-in codes with twilio test mode
-  check: "With a Twilio Verify Service's keys on Keys and connections (the test passes and sends nothing; a second board member approves as for text messages), Sign-in codes by phone switched on in the setup wizard (People and access shows the trade-off and a count) and TEST_SMS_NUMBER set to the tester's own phone on the POC: a demo owner without a passkey or app sees passkey, then app, then 'Get a code by text or phone call instead'; Text me a code delivers a real Verify text to the test phone and Call me with a code a voice call reading it; the code signs in, a wrong code does not, a second tap within a minute sends nothing; a board member sees no phone option; System status, the audit and the logs show the method (phone_sms or phone_call) and never the number or code."
+  check: "With a Twilio Verify Service's keys on Keys and connections (the test passes and sends nothing; a second board member approves as for text messages), Sign-in codes by phone switched on in the setup wizard (People and access shows the trade-off and a count) and TEST_SMS_NUMBER set to the tester's own phone on the POC: a demo owner without a passkey or app sees passkey, then app, then 'Get a code by text or phone call'; Text me a code delivers a real Verify text to the test phone and Call me with a code a voice call reading it; the code signs in, a wrong code does not, a second tap within a minute sends nothing; a board member sees no phone option; System status, the audit and the logs show the method (phone_sms or phone_call) and never the number or code."
   steps: "POC, fictional data; sysadmin: Keys and connections -> Sign-in codes by phone (Twilio Verify), second board member approves; board: Community setup -> People and access -> feature on; sign in as a demo owner in a fresh setup link session, set up codes by phone with the test phone, sign out and in by text and by call; as a demo board member open Sign-in and security."
   last: ""
 - key: printed letters match the house style
@@ -966,7 +966,7 @@
   steps: "Test site (POC), fictional data, the SimpleFIN demo bridge only; a demo board member for the bank pages and a demo sysadmin with a passkey for Keys and connections; the worker running (System status)."
   last: ""
 - key: menus d-menus on a phone
-  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Manage votes and surveys'; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
+  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Votes and surveys' under Publish and decide; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
   steps: "POC or local demo data; sign in as a board member (Board Mode), an owner and an authorized contact on a phone and a desktop; tab through the menu with a keyboard and once with VoiceOver or TalkBack."
   last: "not done yet"
 - key: first-time homeowner five tasks
@@ -1114,15 +1114,15 @@
   last: "not done yet"
 - key: binding vote rule warning points to the rule (0.69.0)
   check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
-  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Manage votes and surveys -> a draft formal vote."
+  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Publish and decide -> Votes and surveys -> a draft formal vote."
   last: "not done yet"
 - key: one dashboard per mode on desktop and phone
   check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."
   steps: "Sign in as each demo persona; open the dashboard and one board page; press the switch both ways; check there is no stacked second block and nothing is cut off on the phone."
   last: "not done yet"
 - key: setup parts and progress on a phone
-  check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
-  steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
+  check: "As a board member on a phone and a desktop: Settings > Setup guide shows its sections with 'Needed before opening' tags and the same count as the My items card (0.83.0: seven sections, no 'Optional, later'); a step's page shows its section, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
+  steps: "Sign in as a board member; open Settings; start setup; step through the needed steps; skip a step that is not needed and check its note and that the needed count does not change; open Features, Books and Meetings and voting on a phone."
   last: "not done yet"
 - key: menus invitations and help read well on a phone (0.69.0)
   check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
@@ -1395,6 +1395,270 @@
   check: "The Saved bank line with Remove, the Save this bank tick on the bank choice, the 'Pay $X from <bank>' choice and the confirm page read clearly and need no sideways scrolling at 390 px; Remove asks to confirm first (D-SAVED-BANK)."
   steps: "POC with fictional data; a test owner with a saved bank on a desktop window and a phone-size window."
 - key: HOA costs and Cheapest badge on the payment cards desktop and phone
-  check: "With Show HOA costs to payers on, an owner's One-time payment cards (Bank account, Debit card, Credit card) each show 'HOA costs: $X' in small text directly under the Pay button, lined up across the three cards on a desktop and under each button when the cards stack on a phone (390 px) with no sideways scrolling; exactly one card shows the Cheapest badge beside its name, readable in light and dark themes and not by color alone; a screen reader on the Pay button of that card says it is the cheapest way to pay; with the setting off the costs are gone and the badge stays (0.76.0)."
+  check: "With Show HOA costs to payers on, an owner's One-time payment cards (Bank account, Debit card, Credit card) each show 'HOA costs: $X' in small text directly under the Pay button; the cards sit one above another on a desktop and on a phone (390 px), never side by side, with no sideways scrolling and the Cheapest card at the top (0.76.1); exactly one card shows the Cheapest badge beside its name, readable in light and dark themes and not by color alone; a screen reader on the Pay button of that card says it is the cheapest way to pay; with the setting off the costs are gone and the badge stays (0.76.0)."
   steps: "Demo site with fictional data; board login turns the setting on in Community settings (Online payments); owner login, My account, Make a one-time payment, Continue; desktop window and a phone-size window; then turn it off and reload."
+  last: "not done yet"
+- key: saved bank card alone with Choose other payment methods desktop and phone
+  check: "An owner with a saved bank opens Make a one-time payment and continues: only the saved-bank card shows ('Pay $X from <bank> ••1234') with 'Remove saved bank' inside it; 'Choose other payment methods' opens the bank account, debit card and credit card cards below it, one per row, no sideways scrolling at 390 px; it works with scripts off; Remove asks to confirm first and then the bank is gone; there is no separate 'Saved bank: … (saved by you …)' line; a second payer of the home sees a short line with Remove and all cards (0.77.0)."
+  steps: "POC test mode with fictional data; save a bank on a test owner, then desktop and a phone-size window; repeat as an authorized contact."
+  last: "not done yet"
+- key: autopay chips Monthly Yearly Off on My account
+  check: "My account's automatic payments line reads 'Autopay: Off' in red with none set up, 'Autopay: Monthly' in green once monthly auto-pay is on and 'Autopay: Yearly' in green after switching to once a year; the words are readable in light and dark themes and on a phone, not color alone; the panel's Monthly/Annual auto-pay sections show the same chip (0.77.0)."
+  steps: "POC test mode; test owner sets up monthly auto-pay with a test card, then switches to annual; desktop and phone-size window."
+  last: "not done yet"
+- key: dashboard Pay now or My account by credit
+  check: "The homeowner dashboard's balance card says 'Pay now' while an amount is due, and with nothing due while the next payment is larger than the credit; once the credit covers the next payment ('Your credit covers it.') the button says 'My account' and opens My account (0.77.0)."
+  steps: "POC with fictional data; board records a check payment leaving a small credit, then a larger one covering next month's dues; owner login, Dashboard, desktop and phone."
+  last: "not done yet"
+- key: household rsvp form on desktop and phone
+  check: "On a Social event's page, an owner whose home has a second adult with a login sees both names, each with Going, Maybe and Not going on one line (stacked on a phone), the Adults and teens, Kids 5-12 and Under 5 boxes with - and + buttons, one Save our RSVP button with Cancel our RSVP beside it; the totals line counts people; nothing runs off a phone screen; a tenant sees only their own household (0.77.0)."
+  steps: "Local demo with fictional data; a home with two owners with logins and a tenant home; desktop and a phone-size window; save, change the other adult's answer, cancel."
+  last: "not done yet"
+- key: household rsvp email to the other adult
+  check: "When one adult changes the other's answer, the other gets one email naming who changed it and the new answer, with a sign-in link and nothing else; the page shows Last changed by; changing it back emails the first adult (0.77.0)."
+  steps: "Local demo, mail catcher on :8025; two owner logins of the same home."
+  last: "not done yet"
+- key: printed head count
+  check: "On an event with RSVPs, the board and a member of the running committee see the Head count table per household (home, answer, adults and teens, kids 5-12, under 5, people) and Print opens a one-page PDF in the community's letterhead with the totals line; an owner sees only the totals and no Print (0.77.0)."
+  steps: "Local demo; board, committee member and owner logins; open the event page and Print."
+  last: "not done yet"
+- key: what to bring table on desktop and phone
+  check: "The What to bring table reads Item, Requested, Quantity, Person, each sign-up on its own row (e.g. Tents and 3 on one line), then the orange remaining row with I'll bring and a quantity up to what is left, or Covered; in the board view the item text keeps its width (no letter-per-line squeeze) and Change sits at the end of the row; on a phone the rows stack with no sideways scrolling (0.77.0)."
+  steps: "Local demo; board, committee member and owner logins; desktop and a 390 px window."
+  last: "not done yet"
+- key: printed who is bringing what
+  check: "Print list on a Social event (committee member or board) opens a one-page portrait PDF with the community's logo and the committee's sender name, the event, date, time and place, WHO'S BRINGING WHAT with the printed date, columns Item, Requested, Bringing, Who, Still needed and Arrived tick boxes, and a totals line; it prints cleanly on Letter paper (0.77.0)."
+  steps: "Local demo; open the event page as a committee member, Print list, print to paper or PDF."
+  last: "not done yet"
+- key: committee settings side card on desktop and phone
+  check: "On a committee's page as the board, Change settings in the Settings side card is one column: Kind of committee shows its whole choice, the sender-name box is full width and its short help wraps across the card; the same for the other side-card forms (Propose a sender name, Appoint a member, Add a task) on desktop and phone (0.77.0)."
+  steps: "Local demo; board login; a social committee's page; open each side-card form."
+  last: "not done yet"
+- key: inbox file under type-ahead desktop and phone
+  check: "On the Inbox list, ticking emails and typing a home, person, title or number in File the selected… shows matching items after a short pause without pressing Find; Enter looks up instead of filing; the same on an email's Add to an item; with JavaScript off the Find buttons still work; nothing needs sideways scrolling at 390 px (0.77.0)."
+  steps: "POC with fictional data; board login; Inbox, Other email tab; desktop window and a phone-size window; then the browser with JavaScript off."
+  last: "not done yet"
+- key: inbox possible phishing on a real look-alike email
+  check: "An email sent to the association inbox from a fictional look-alike domain of the association's own (e.g. one letter changed), with a board member's name as the sender name, a link whose words show the association's site but go elsewhere and 'our bank details have changed', shows Possible phishing with those reasons in plain words on the Inbox list and the email page; it is not deleted, blocked or filed; an ordinary email from a known owner shows no warning (0.77.0)."
+  steps: "POC test system with the inbox connected; send both emails from fictional test mailboxes; board login; Inbox."
+  last: "not done yet"
+- key: inbox sender check still passes after the public suffix list
+  check: "After updating to 0.77.0 the Association inbox health still says the connection test's email came back checked, and a new email from a known owner still shows Email checked (Hostinger, publicsuffixlist in the sender check)."
+  steps: "POC with the inbox connected (Hostinger); Keys and connections, Association inbox, Test the connection; send one fictional owner email; board login, Inbox."
+  last: "not done yet"
+- key: inbox own household address refused onto another owner
+  check: "A board member opening an emailed message sent from their own (or their household's) address and choosing Link to a person with Save this address for another owner sees the plain refusal and nothing is saved; another board member can save it (0.77.0)."
+  steps: "POC with fictional data; two board logins; one email from the first board member's own address."
+  last: "not done yet"
+- key: clarity switched on records in the Clarity dashboard
+  check: "With a real (test) Clarity project ID saved and Clarity on, a signed-in page such as Help or My items appears in the Clarity dashboard within the hour with every word and input masked; the browser console shows no Content-Security-Policy errors on that page; with Clarity off no request goes to clarity.ms (MAN-570)."
+  steps: "Test box with fictional data; board login, Settings, Microsoft Clarity: enter the project ID, tick, Save; open Help and My items as an owner on a desktop and a phone; check the Clarity dashboard and the browser console; switch off and reload."
+  last: "not done yet"
+- key: clarity masking and excluded pages in the Clarity dashboard
+  check: "With Clarity on, no recording or request to clarity.ms happens on the sign-in page, passkey and authenticator pages, My account and Make a payment, a vote or ballot, Documents, the Inbox, Keys and connections or System status (browser network tab), and recordings of allowed pages show masked text only (MAN-571)."
+  steps: "Test box; Clarity on; visit each excluded page with the network tab open; then open a recording in Clarity."
+  last: "not done yet"
+- key: site use page on desktop and phone
+  check: "Site use reads clearly at 390 px and on a desktop, tables scroll inside their card, the filters and the Where people go next choice work, small numbers read 'fewer than 3', and the CSV opens in a spreadsheet with the same masking (MAN-572)."
+  steps: "Demo site after a few people have clicked around; board login; Settings, Site use; change dates, role and device; choose a page under Where people go next; download the CSV."
+  last: "not done yet"
+- key: admin menu board and sysadmin on a real phone
+  check: "On a real phone (about 390 px), the board's drawer shows Association (with Committees), Publish and decide (Manage … names), Property and vendors, Finance and SETTINGS as one link with no chevron; the sysadmin's shows SERVER with System status, Server tasks, Keys and connections, Incidents and Site settings; nothing reads Admin (MAN-580)."
+  steps: "Sign in as a board member, open Menu, scroll to the end; tap Settings. Sign in as the sysadmin, open Menu."
+  last: "not done yet"
+- key: admin menu a sysadmin on the board
+  check: "A sysadmin who is also on the board sees Server (with Server tasks and Incidents as entries) and Settings, and Association > Sysadmin activity log on the Association overview (MAN-581)."
+  steps: "First officer login; Board Mode; open Server tasks from the menu, then the Association overview."
+  last: "not done yet"
+- key: board settings page grouped under headings
+  check: "The board's Settings page reads Setup (Setup guide card, Community settings), Home requests (ARC), Letters and mail, Places and bookings, Records and privacy, Look and features, Board rules and backup, on desktop and phone (MAN-582)."
+  steps: "Board login; Settings; check each heading's tiles open their pages."
+  last: "not done yet"
+- key: committee setup moved to the board side
+  check: "Association > Committees creates a committee, changes its type and sender name, decides a proposed sender name, appoints and ends members and retires it; the committee's workspace shows none of these to a member who is not on the board (MAN-583)."
+  steps: "Board login: Association > Committees > New committee; Settings and members. Then a committee member's login: My committees > the committee."
+  last: "not done yet"
+- key: my committees for a committee member
+  check: "A homeowner on one committee sees My committees in the Community menu listing only that committee; after the board ends the membership the entry is gone (MAN-584)."
+  steps: "Member login; Menu > Community > My committees; board ends the membership; reload."
+  last: "not done yet"
+- key: search insight on site use
+  check: "On a test box with fictional data, run several searches as an owner (phone) and a board member (desktop), some finding nothing, open a few results; next day Site use shows the Search section with searches per day by role and device, the no-results and opened shares, results opened by type, and only words used in 3 or more searches on 2 or more days; a search with an email address, phone number or house number shows none of those in the word lists; it reads clearly at 390 px (MAN-590)."
+  steps: "Test box; owner and board logins; search e.g. 'pool' and 'zzqx' three times each over two days, 'pat@example.com 610-555-0142 12 Maple'; open a result; board, Settings, Site use, Search section on desktop and at 390 px."
+  last: "not done yet"
+- key: clarity masking strict replay
+  check: "With Clarity on and Masking set to Strict, a replay of a portal-dev page in Clarity shows every word as masked blocks and nothing typed (MAN-600)."
+  steps: "Board login; Settings > Microsoft Clarity: Strict, Save; open the dashboard and an event page; in Clarity, open the new recording (allow up to an hour)."
+  last: "not done yet"
+- key: clarity masking wording replay
+  check: "With Masking set to Show the portal's own wording, a replay shows the menus, section headings, buttons and form labels, while names, addresses, amounts, event titles, page titles and everything typed stay masked, on desktop and phone (MAN-601)."
+  steps: "Board login; Settings > Microsoft Clarity: Show the portal's own wording, Save; Clarity dashboard Settings > Masking left on Strict; open the board dashboard, an event page, a committee page and the homeowner dashboard (phone too); check the recordings."
+  last: "not done yet"
+- key: portal-dev styling files past access for clarity
+  check: "After the coordinator runs the Cloudflare plan with --static-bypass portal-dev..., a Clarity replay of portal-dev is drawn with the portal's styling, a private window can fetch /static/css/site.css without Access, and any page (for example /) still asks for Access first (MAN-602)."
+  steps: "Run the plan as a dry run (CHANGE line), then with --apply (second run OK); private window: /static/css/site.css loads, / shows the Access login; open a new Clarity recording."
+  last: "not done yet"
+- key: update log after a failed install
+  check: "On the POC VM (portal-dev), after an install that ends Not installed, System status shows Show the last update log; a sysadmin fetches it, the page shows only the latest update run in a box, Copy puts the text on the clipboard, no email address, key, password or file path appears, and the board can read it but has no Fetch button (MAN-610)."
+  steps: "Sysadmin: System status > the failed install's Show the last update log > Fetch the update log; refresh after a minute; Copy and paste into a text editor. Board login: Server tasks > history > Open the update log."
+  last: "not done yet"
+- key: reinstall v0.78.0 after the fix
+  check: "On the POC VM still running v0.77.0, Install the newest release: the update rebuilds and System status says Running v0.80.0 (or newer); the update log shows the build and ends with REASON: installed (MAN-611)."
+  steps: "Sysadmin: System status > Install now > review > install; wait for the result; Server tasks > Show the last update log > Fetch."
+  last: "not done yet"
+- key: update log text expires
+  check: "An update log fetched more than 7 days ago shows as cleared on its page, and Fetch it again brings the latest run (MAN-612)."
+  steps: "On the test box, fetch the log; 8 days later (or after moving the server clock on a throwaway copy) open Server tasks > Show the last update log."
+  last: "not done yet"
+- key: menu fills the left side on an iPad
+  check: "On an iPad in Safari, landscape, in Board mode on System status: the green menu reaches the bottom of the screen at the top of the page, while scrolling and at the very bottom; the Server heading's arrow lines up under the Finance and Property and vendors arrows (MAN-613)."
+  steps: "Board login on an iPad: Server > System status; scroll slowly to the bottom and back; compare the arrows down the menu."
+  last: "not done yet"
+- key: permit sometimes needed wording
+  check: "As the board, set a project type (for example Patio) to Sometimes needed with a note on ARC request types: the help reads plainly on desktop and phone. As an owner, a new request for it says Check with the township for your specific project, with the note, and has no permit upload section. As a committee member, the list badge and the request read Permit sometimes needed (advice shown to the owner), calm rather than a warning, and the request can be fully approved with no permit (MAN-614)."
+  steps: "Board: Settings > ARC request types > Patio > Sometimes needed + note. Owner: Start a home change request > Patio. Committee: ARC list and the request > Approve."
+  last: "not done yet"
+- key: our community on a phone and a desktop
+  check: "As an owner and as a tenant, the home's task buttons read two to a row with no half-empty row and Our community follows Update my phone and email. The page's cards read clearly in one column on a phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists (MAN-615)."
+  steps: "Owner login, then a tenant login, on a phone and a desktop: Dashboard > Our community; follow each card's links."
+  last: "not done yet"
+- key: special assessment paper mailing and upcoming charges
+  check: "With one test owner on email notices and one on paper: levy a special assessment with two installments (one more than four months ahead) and send the owner notice. Paper mail lists one open mailing with a letter for the paper owner's home only, linked from the assessment; the letter prints correctly in a #10 window envelope; as an owner with autopay and a credit, My account's Upcoming charges show both installments \"not paid by autopay\", the dues \"paid by autopay\", and the credit drawn down in date order (MAN-616)."
+  steps: "Board login on portal-dev: Finance overview > Special assessments > New > Levy > Send the owner notice; then Paper mail; then an owner login: My account."
+  last: "not done yet"
+- key: household rsvp with mixed ownership types
+  check: "A home with a joint owner who has a login and a sole owner without one: the event\"s RSVP form lists both, the second marked as not in the portal; saving Going for both updates the totals; on a phone the form reads clearly (MAN-617)."
+  steps: "Owner login, desktop and phone: Calendar > an event > RSVP."
+  last: "not done yet"
+- key: ownership type warning on the board home
+  check: "For a home recorded with one sole and one joint owner, and for a home with a lone joint owner, the board home page\"s warning reads clearly and links to the home; a consistent home shows none (MAN-618)."
+  steps: "Board login: Dashboard; Homes and owners > the home."
+  last: "not done yet"
+- key: calendar cards have no cancel button
+  check: "As board and manager, on desktop and phone, no Calendar card has Cancel this event; on the event page Cancel this event asks to confirm and returns to the event, shown as cancelled (MAN-619)."
+  steps: "Board, then manager login: Calendar; open an event > Cancel this event."
+  last: "not done yet"
+- key: asked to bring something
+  check: "A committee member asks a home to bring an item: the owner\"s email (plain text and the digest line) reads well, My items shows it on the dashboard, and the Accept and Decline box works on a phone (MAN-620)."
+  steps: "Social committee member login: event > Ask a home to bring something; then that owner\"s login on a phone."
+  last: "not done yet"
+- key: bring decline email to the committee
+  check: "When a home declines an asked item, the committee members\" email reads clearly and the line leaves the sheet (MAN-621)."
+  steps: "Owner login: event > What to bring > Decline; read the committee member\"s email."
+  last: "not done yet"
+- key: sign-in methods column and csv
+  check: "As a board member, People shows a Sign-in methods column that stacks readably on a phone; the downloaded CSV opens in a spreadsheet with names, roles and methods readable and no phone number (MAN-622)."
+  steps: "Board login, desktop and phone: Association > People; Access review > Download sign-in methods (CSV)."
+  last: "not done yet"
+- key: error reports page and export
+  check: "On the POC VM as the sysadmin, Server > Error reports loads; after a test email fails (mail relay stopped or a wrong key on the test box), an Email and mail group appears; the JSON and text exports hold no address, IP or name (MAN-623)."
+  steps: "Sysadmin login on the POC VM: Server > Error reports > Export."
+  last: "not done yet"
+- key: failed background job in error reports
+  check: "On the POC VM, a background job failed on purpose appears under Failed background jobs, and with its exception class under the logged problems (MAN-624)."
+  steps: "Sysadmin login on the POC VM: fail a job on the test box; Server > Error reports."
+  last: "not done yet"
+- key: error reports purge after eight days
+  check: "Eight days after entries were recorded, older entries are gone and System status shows no failure of the daily purge (MAN-625)."
+  steps: "Sysadmin login on the POC VM: Server > Error reports; System status > Background jobs."
+  last: "not done yet"
+- key: stronger sign-in note for a phone-code homeowner
+  check: "With Encourage stronger sign-in on, a homeowner who signs in with phone codes only sees Make your sign-in safer on the dashboard and in My items, on desktop and phone; Not now hides the note for 30 days; adding a passkey or authenticator app clears both at once; board members never see it (MAN-626)."
+  steps: "Board login: Features > Encourage stronger sign-in on; then a phone-code homeowner's login on a phone and a desktop."
+  last: "not done yet"
+- key: pre-launch mail hold on a production box
+  check: "On a production-stage box before go-live: a board member sees the banner 'Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held.', an owner does not; an invitation to a board member arrives; a message to an owner does not arrive, raises the count and its delivery shows 'Held (pre-launch)'; a live paper mailing is refused; a non-board sysadmin cannot open mail; a board member opens mail through the confirm page, the board is emailed, the banner goes, the next owner message arrives and the held one never does (MAN-627, 0.83.0)."
+  steps: "Production-stage box with a real mail relay and fictional data: board member, owner and sysadmin logins; Settings > Pre-launch mail hold."
+  last: "not done yet"
+- key: save-money email box on printed letters
+  check: "A printed Paper mail notice and a printed paper statement each carry the 'switch to email and save the HOA money' box on page 1, obvious and readable in full; the address still shows in the window envelope; the statement's remittance slip still tears off at the foot (MAN-628, 0.83.0)."
+  steps: "POC with fictional data: Paper mail > print one notice letter and one paper statement on real paper; fold into a window envelope."
+  last: "not done yet"
+- key: letter QR code opens the email choice
+  check: "Scanning the QR code in a letter's email box with two phones opens the portal's email page: signed out, the sign-in page explains the invitation code; signed in, My profile's email-notice choice opens (MAN-629, 0.83.0)."
+  steps: "A printed letter from the POC; two phones (iOS and Android)."
+  last: "not done yet"
+- key: one approval for an owner communication with paper reminders
+  check: "A meeting notice written by one board member cannot be approved by its writer; another board member approves it; email homes get the email and paper homes' letters are queued with the same facts; if the letters are not marked mailed, the board gets reminders on day 3, then every 3 days (at most 3) and it stays in My items; a mailed announcement's email carries the full text and a link, and the portal offers Download as PDF (MAN-630, 0.83.0)."
+  steps: "POC with fictional data: two board member logins; Publish and decide > a meeting notice; an announcement with Also mail this to paper homes; Paper mail."
+  last: "not done yet"
+- key: fill in missing emails by uploading the register again
+  check: "Re-uploading a register for homes that already have owners, with emails added for two owners and one home's owner name changed, shows '2 emails to add' and one conflict telling the board to record a sale as a transfer; importing adds the two emails and changes nothing on the sold home (MAN-631, 0.83.0)."
+  steps: "POC, fictional register: Homes and owners > Import homes and owners; upload, edit the copy, upload again."
+  last: "not done yet"
+- key: download the current register, edit it and upload it again
+  check: "Download the current register (.xlsx) opens in Excel with the Register and Instructions sheets, one row per owner, phones and ZIP codes intact; re-uploading it unedited says 'Nothing to change'; after editing an address and a phone, the check page shows both values with 'Keep the portal's' chosen by default; choosing 'Use the file's' applies them after the passkey or app check; a changed owner name is never applied (MAN-632, 0.83.0)."
+  steps: "POC, fictional data, board member: Import homes and owners > Download the current register; Excel or LibreOffice."
+  last: "not done yet"
+- key: upload an address-only register with joint owners
+  check: "A register with two address-only homes (one with a blank address), a couple sharing one email with 'Lane' on one row and 'Ln' on the other, and one repeated row imports with notes: '2 homes without owners yet', the shared email given to the first owner, the repeat skipped; the blank-address home shows as 'Lot N (no address yet)'; neither ownerless home gets the monthly charge or counts for a vote's quorum (MAN-633, 0.83.0)."
+  steps: "POC, fictional register, board member: Import homes and owners; then Finance and a draft vote."
+  last: "not done yet"
+- key: first owner's prorated first month on the statement
+  check: "When an ownerless home gets its first owner with a deed date after charges began, the next monthly charge for that period reads 'Prorated: N of M days' with the right amount on the owner's statement (desktop and phone); a sale between owners is charged a whole month (MAN-634, 0.83.0)."
+  steps: "POC with fictional data and monthly charges running: record an owner on an ownerless home; record a sale on another; open both statements."
+  last: "not done yet"
+- key: setup guide sections on desktop and phone
+  check: "A board member reads Settings > Setup guide on desktop and a 390 px phone: seven plain sections in order, Your community first, no 'Optional, later' anywhere, 'Needed before opening' tags on seven steps only, the progress line 'Needed before opening: N of 7 done · All steps: M of 36 done', Homes and owners second with homes without owners shown as information only (MAN-635, 0.83.0)."
+  steps: "POC or production before opening, board member login: Settings > Setup guide; open a few steps."
+  last: "not done yet"
+- key: household member wording
+  check: "Adding a person to a home's account offers Household member, View-only contact and Tenant with the help line about someone who lives at the home but isn't on the deed; People shows the 'Household member' chip and the filter 'Household members, contacts and tenants'; the Annual Board Letter appears under that name in the menu and pages (MAN-636, 0.83.0)."
+  steps: "POC, board member login, desktop and phone: a home's account; Association > People; Publish and decide."
+  last: "not done yet"
+- key: scanner loads signature updates without a restart
+  check: "On the VM, after the virus scanner downloads new signatures, the scanner reports the new daily signature number within about 10 minutes without a restart, and its log shows the databases reloaded (MAN-637, 0.83.0)."
+  steps: "VM: recreate the scanner container from Server tasks (Restart the server) or the guided steps in docs/claude/operations.md; watch the scanner's log; check its version line after 10 minutes."
+  last: "not done yet"
+- key: installer shows progress on a fresh VM
+  check: "Watching a first install on a fresh VM, lines appear before and during the database set-up and the signature download, a 'Still working' line every 30 seconds names what it is waiting for in words, and each phase ends with a 'Finished' line, so it never looks stuck (MAN-638, 0.83.0)."
+  steps: "A fresh VM following docs/manual/sysadmin-setup.md section 2."
+  last: "not done yet"
+- key: welcome letter invitation on a phone
+  check: "An invited owner of record opens the invitation email on a phone mail app (and one desktop mail program): the subject is the welcome letter's, it greets them by name with their home and the monthly dues, the green 'Create your Account' button sits after 'You can now set up your Homeowner Account on our portal:' with the small expiry line under it, the closing paragraph is last, and tapping the button opens the portal's create-account step; a household member gets the household letter with no dues; a person with no home gets the short invitation, which a reader would not take for phishing (greeting, from the board, the portal address in plain text, the 'Not sure this email is real?' line) (MAN-639, 0.84.0)."
+  steps: "POC with fictional data, board member login: Invitations, invite a fictional owner whose email reaches a test mailbox; open it on a phone; tap the button."
+  last: "not done yet"
+- key: sole board member completes own-home steps alone
+  check: "On the POC with one board member: the banner 'You are the only board member...' shows on every page; importing the register with their own home, after confirming with a passkey or app, fills in their own home's owners; their own home's page offers the staff buttons after the check; without it the refusal says to confirm it's you; each step appears on Settings > Sole board member with date, area, action and lot number (MAN-640, 0.84.0)."
+  steps: "POC, the only board member's login, desktop and phone: Homes and owners > Import; the own home's page; Settings > Sole board member."
+  last: "not done yet"
+- key: next board member acknowledges the done-alone list
+  check: "After a second board member is seated, the banner is gone for the first; the new member's My items shows 'Done alone by the sole board member'; the page lists every step done alone with no names; 'I have read the list' removes the item and two-person rules apply again (MAN-641, 0.84.0)."
+  steps: "POC: seat a second board member (proposal approved alone by the first); sign in as the new member on desktop and phone."
+  last: "not done yet"
+- key: sign-up with codes by phone on a phone
+  check: "With codes by phone on and a test phone set, a newly invited owner on a phone: the logo and background show on every setup page, step 2 reads 'Add a second check' and needs no scrolling, 'Get a code by text or phone call' shows two steps, the text arrives, 'Confirm the code' finishes setup and lands on the welcome page (no error page) (MAN-642, 0.84.0)."
+  steps: "POC (portal-dev), fictional invitee: open the invitation on a phone, choose a password, Get a code by text or phone call, type the code."
+  last: "not done yet"
+- key: production switch on a POC install
+  check: "On a server installed by the one-command installer (System status says \"Development site\"), with demo data replaced by the Blank dataset: a sysadmin opens Server tasks, Make this the production site, confirms with a passkey or authenticator app, sees the checks (demo data none, Testers to be cleared, Stripe test keys warned if saved), types PRODUCTION; the board is emailed at once; the pre-launch mail hold is on; within a few minutes the task is Done, System status says \"Production\", the server's .env has DEPLOYMENT_STAGE=production and its other lines unchanged, the Testers list is empty, the task page shows \"Next: open mail to the community\", and the board and sysadmins get the result email naming that next step (MAN-643, 0.85.0)."
+  steps: "A POC VM (fictional data only), sysadmin and board member logins, desktop; compare a copy of the server's .env before and after (the sysadmin's own server access, not the portal)."
+  last: "not done yet"
+- key: production switch rolls back
+  check: "On a POC VM where the web server cannot come up healthy (for example a deliberately broken extra setting another script owns), Make this the production site fails, the server's .env is back to DEPLOYMENT_STAGE=poc with its own keys as before, the portal answers again as the development site, and the result email says the earlier settings were put back (MAN-644, 0.85.0)."
+  steps: "A throwaway POC VM only."
+  last: "not done yet"
+- key: open mail with held messages reviewed
+  check: "On the production stage with the hold on and fictional owners: send an announcement, an ARC decision email, an urgent text to an opted-in fictional number, a push, and a sign-in invitation to owners; each is held. A board member opens Settings, Pre-launch mail hold, Open mail to the community (fresh check), sees them grouped with recipient, age and subject, the invitation counted under \"Sign-in messages\", ticks some, confirms by count; mail opens; the ticked ones arrive (email with its HTML and attachments, the text, the push), the rest never do; an owner whose address was changed meanwhile is skipped; the mail hold page shows the progress and the counts; the board gets \"Held messages: what was sent\" with counts only (MAN-645, 0.85.0)."
+  steps: "Production-stage test box set up with fictional data and test inboxes, board member login, desktop and phone."
+  last: "not done yet"
+- key: held paper mail sent again after opening mail
+  check: "With PostGrid live keys on a production-stage test box (or test mode forced live in a sandbox account), a paper mailing sent while the hold is on is refused and kept; after a board member opens mail and chooses it, the mailing's own page shows the send through the service, once (MAN-646, 0.85.0)."
+  steps: "Only with a sandbox print-service account; never real letters."
+  last: "not done yet"
+- key: server secret rotation rolls back when the portal does not start
+  check: "On a throwaway POC VM where the web server cannot come up healthy (for example a deliberately broken extra setting another script owns), Server tasks, Rotate the Django secret key fails, the server's .env holds the old DJANGO_SECRET_KEY and fallbacks again, the portal answers again and nobody is signed out (MAN-647, 0.85.0; owner-approved fix of server-secrets.sh recreate_app, 2026-12-08)."
+  steps: "A throwaway POC VM only; compare the server's .env before and after."
+  last: "not done yet"
+- key: held mail review shows ids and review again
+  check: "On the production stage with the hold on: the held-mail review on desktop and phone shows the note that mail for people not on the register can only be skipped; if a message is held after the review page loaded, confirming says 'More messages arrived: review again' and nothing changes; Send all sends only what was shown (MAN-648, 0.85.0)."
+  steps: "Production-stage test box, fictional data, board member login, desktop and phone."
+  last: "not done yet"
+- key: reviewer blank ARC form has no names
+  check: "An ARC reviewer prints a blank application for a home: no owner's name and the neighbors by address only; the board's and manager's forms still name the owner (MAN-649, 0.85.0)."
+  steps: "Test box, ARC reviewer and board logins, print to PDF."
+  last: "not done yet"
+- key: auditor sees no executive content of an open meeting
+  check: "After publishing a regular board meeting with one private item: the auditor finds nothing of it in Documents, the board folder, search, the board packet (their copy has the generic line) or the .zip; a board member reads it all (MAN-650, 0.85.0)."
+  steps: "Test box, fictional meeting, auditor and board logins, desktop."
   last: "not done yet"

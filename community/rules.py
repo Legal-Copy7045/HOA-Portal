@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
 from dataclasses import dataclass
 
 CENTS, DAYS, INT, PERCENT, BOOL, TEXT = "cents", "days", "int", "percent", "bool", "text"
@@ -195,6 +196,16 @@ REGISTRY: dict[str, RuleSpec] = {
             "false",
             "Dues",
             "Board decision. Otherwise the board posts each month with a button.",
+        ),
+        RuleSpec(
+            "dues.prorate_first_month",
+            "Prorate a new home's first month",
+            BOOL,
+            "true",
+            "Dues",
+            "D175 (owner 2026-12-07): when a home gets its first owner, the {term} for the "
+            "month the ownership starts is charged by day (e.g. 11 of 30 days). Sales between "
+            "owners are whole months; the title company prorates at closing.",
         ),
         RuleSpec(
             "late_fee.cents",
@@ -604,6 +615,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
         ),
+        # Owner 2026-12-07: "create a settings option to allow communication
+        # to go to just the homeowner with an email address." Off by default:
+        # it relies on the Declaration (or Bylaws) allowing notice to one
+        # co-owner to count for all, so the board records that citation.
+        RuleSpec(
+            "notices.one_owner_by_email_is_enough",
+            "A notice emailed to one owner of a home counts for every owner of that home",
+            BOOL,
+            "false",
+            "Notices",
+            "Off (the default): every owner gets their own notice, by email if they agreed, "
+            "otherwise a paper letter. On: when at least one current owner of a home gets an "
+            "owner notice (meeting, budget and special assessment notices, announcements also "
+            "mailed, paper statements) by email, the home's other owners get no paper letter, "
+            "even an owner who lives at a different mailing address. If that email bounces, "
+            "the letter goes to the home's owners as usual. Turn it on only where your "
+            "Declaration or Bylaws allow notice to one owner to count for all, and enter that "
+            "section as the citation.",
+        ),
         # Paper statements (0.55): owners who never sign in, or who chose paper
         # for official notices, get their periodic statement by post.
         RuleSpec(
@@ -624,16 +654,18 @@ REGISTRY: dict[str, RuleSpec] = {
             ),
         ),
         RuleSpec(
-            "statements.paper_only_due_or_activity",
-            "Which homes get a paper statement",
+            "statements.paper_every_home",
+            "Mail statements to every paper home",
             BOOL,
-            "true",
+            "false",
             "Notices",
-            "Yes: only homes with an amount due or with activity on their account in the "
-            "statement period. No: every home whose owners get paper.",
+            "No (the default): only homes with a balance owed get a paper statement, "
+            "former owners who still owe included. Yes: every home whose owners get paper, "
+            "whatever the balance. Either way the board sends the batch each month; the "
+            "portal never spends on the print-and-mail service by itself.",
             bool_labels=(
-                "Only homes with an amount due or activity in the period",
                 "Every home whose owners get paper",
+                "Only homes with a balance owed",
             ),
         ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
@@ -1932,6 +1964,10 @@ RETIRED: dict[str, str] = {
     "payments.autopay_ceiling_percent": (
         "D47: replaced by payments.autopay_review_cents (a dollar limit with board review)."
     ),
+    "statements.paper_only_due_or_activity": (
+        "0.83.0 (owner 2026-12-07): replaced by statements.paper_every_home (off = only homes "
+        "with a balance owed)."
+    ),
 }
 
 
@@ -1948,6 +1984,13 @@ def _parse(spec: RuleSpec, raw: str | None):
         except ValueError:
             return None
     return raw
+
+
+# The one-word rules (the covenants' word for the charge): one or two plain
+# words. Every other free-text rule is plain text (B084: the board offices'
+# duties and the tax lists were refused by the word check).
+TERM_RULES = frozenset({"charge.term"})
+TEXT_MAX = 200  # GoverningRule.value's length
 
 
 def validate_value(key: str, raw: str) -> str:
@@ -1976,7 +2019,7 @@ def validate_value(key: str, raw: str) -> str:
         return _date_stored(spec, raw)
     if spec.kind == TEXT and spec.choices:
         return _choice_stored(spec, raw)
-    if spec.kind == TEXT:
+    if spec.kind == TEXT and key in TERM_RULES:
         from community.terms import VALID
 
         if not VALID.fullmatch(raw):
@@ -1984,7 +2027,31 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: one or two plain words (letters only), e.g. Assessment, "
                 "or Levy / Levies."
             )
+    elif spec.kind == TEXT:
+        # Words people read or a list the code splits (a board office's duties,
+        # account numbers, 1099 codes): plain text that fits the stored value.
+        if len(raw) > TEXT_MAX:
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, at most {TEXT_MAX} characters."
+            )
+        if any(hidden_character(c) for c in raw):
+            # Review 0.85.0 finding 8: control characters, line and paragraph
+            # breaks, and invisible formatting (a direction override can make
+            # text show reversed in emails and PDFs).
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, with no line breaks or "
+                "hidden characters. Type it again rather than pasting it."
+            )
     return raw
+
+
+# Control (Cc), invisible formatting (Cf: direction overrides, zero-width
+# characters) and line and paragraph separators (Zl, Zp).
+HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+
+def hidden_character(c: str) -> bool:
+    return unicodedata.category(c) in HIDDEN_CATEGORIES
 
 
 def _date_stored(spec: RuleSpec, raw: str) -> str:
@@ -2316,7 +2383,7 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         ),
         # Notices: paper statements and the welcome email.
         "statements.paper_frequency",
-        "statements.paper_only_due_or_activity",
+        "statements.paper_every_home",
         "welcome.after_sale",
         # Books and close: bookkeeping routines and coding.
         "books.auto_close",

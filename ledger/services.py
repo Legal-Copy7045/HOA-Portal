@@ -21,7 +21,6 @@ from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
-from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
@@ -211,6 +210,15 @@ def period_statement(
 # --- Posting ---------------------------------------------------------------------------
 
 
+# How far the dues are followed (unlisted) for the credit's draw-down to the
+# last special assessment installment (at most 60 installments).
+MAX_AHEAD_MONTHS = 12 * 6
+
+
+def _in_date_order(c: UpcomingCharge) -> tuple:
+    return (c.due_on, c.kind != "dues")
+
+
 @dataclass
 class UpcomingCharge:
     due_on: datetime.date
@@ -221,6 +229,10 @@ class UpcomingCharge:
     # "plan" (a payment plan installment: it pays charges already on the
     # account, so it adds nothing to the balance).
     kind: str = "dues"
+    # Whether automatic payments will pay it (B082): True / False while
+    # autopay is on for the account, None when autopay is not on (the
+    # caller sets it, ``payments.autopay.mark_upcoming``).
+    autopay: bool | None = None
 
 
 @internal("ledger service")
@@ -231,6 +243,7 @@ def upcoming_charges(
     months: int = 3,
     on=None,
     installments: bool = False,
+    plans: bool = True,
 ) -> list[UpcomingCharge]:
     """The next monthly dues, each at the amount in effect for its month
     (D149). A credit on the account is shown being used up month by month
@@ -240,10 +253,16 @@ def upcoming_charges(
     the balance already, so it is not listed again (review BUG-005). Prepaid
     credit is drawn down only as each month posts (owner ruling 2026-11-26).
 
-    With ``installments`` (the owner's My account), special assessment
-    installments not posted yet and payment plan installments not yet met,
-    due before the end of the last month listed, are included too, in date
-    order (finance review P8)."""
+    With ``installments`` (the owner's My account and the dashboard's next
+    payment), every special assessment installment not posted yet (owner
+    2026-12-07, B082: a levied assessment shows in full, however far ahead)
+    and payment plan installments not yet met due before the end of the
+    last month listed are included too, in date order (finance review P8).
+    The credit is drawn down in date order over everything that will post,
+    including the monthly dues of months beyond those listed, so "covered by
+    credit" on a later installment is what the open-item allocation will do.
+    ``plans=False`` leaves payment plan installments out (the dashboard's
+    next payment: they add nothing to the balance)."""
     on = on or timezone.localdate()
     day = min(rule("dues.due_day") or 1, 28)
     credit = -balance_cents if balance_cents < 0 else 0
@@ -253,6 +272,12 @@ def upcoming_charges(
     if month > 12:
         year, month = year + 1, 1
     first_year, first_month = year, month
+    specials: list[UpcomingCharge] = []
+    if installments and lot_id is not None:
+        specials = _upcoming_specials(lot_id, on)
+    # Dues are needed up to the last special installment (unlisted beyond
+    # ``months``: they only draw the credit down in the right order).
+    last_special = max((c.due_on for c in specials), default=None)
     posted: set[str] = set()
     if lot_id is not None:
         posted = set(
@@ -265,55 +290,49 @@ def upcoming_charges(
         )
     term = charge_term()
     dues: list[UpcomingCharge] = []
+    hidden: list[UpcomingCharge] = []
     # The next ``months`` months not posted yet (a month with no amount set
-    # is skipped; the bound stops the search when none is set at all).
-    for _ in range(months + 24):
-        if len(dues) >= months:
-            break
+    # is skipped; the bound stops the search when none is set at all), then
+    # the months up to the last special installment, unlisted.
+    for _ in range(months + 24 + MAX_AHEAD_MONTHS):
         if month > 12:
             year, month = year + 1, 1
+        due_on = datetime.date(year, month, day)
+        if len(dues) >= months and (last_special is None or due_on > last_special):
+            break
         amount = dues_amount_for(year, month) or 0
         if amount and _period(year, month) not in posted:
-            dues.append(
-                UpcomingCharge(
-                    datetime.date(year, month, day),
-                    term.monthly_title(datetime.date(year, month, 1)),
-                    amount,
-                    False,
-                )
+            row = UpcomingCharge(
+                due_on, term.monthly_title(datetime.date(year, month, 1)), amount, False
             )
+            (dues if len(dues) < months else hidden).append(row)
         month += 1
     extra: list[UpcomingCharge] = []
-    if installments and lot_id is not None:
-        # Up to the end of the last month listed (three months without dues).
+    if installments and plans and lot_id is not None:
+        # Plan installments up to the end of the last month listed (three
+        # months without dues).
         last = dues[-1].due_on if dues else None
         index = (
             (last.year * 12 + last.month) if last else (first_year * 12 + first_month - 1 + months)
         )
         horizon = datetime.date(index // 12, index % 12 + 1, 1)
-        extra = _upcoming_installments(lot_id, on, horizon)
-    out = sorted(dues + extra, key=lambda c: (c.due_on, c.kind != "dues"))
-    for c in out:
-        if c.kind == "plan":
-            continue
+        extra = _upcoming_plan_installments(lot_id, on, horizon)
+    for c in sorted(dues + hidden + specials, key=_in_date_order):
         c.covered_by_credit = credit >= c.amount_cents
         credit = max(credit - c.amount_cents, 0)
-    return out
+    return sorted(dues + specials + extra, key=_in_date_order)
 
 
-def _upcoming_installments(
-    lot_id: int, on: datetime.date, horizon: datetime.date
-) -> list[UpcomingCharge]:
-    """Special assessment installments not posted yet and payment plan
-    installments not met, due from ``on`` to before ``horizon``, on today's
-    ownership account (features on or off: a levy or a plan that exists is
+def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
+    """Special assessment installments not posted yet, due from ``on``, on
+    today's ownership account (feature on or off: a levy that exists is
     owed either way)."""
-    from ledger import payment_plans, special_assessments
+    from ledger import special_assessments
 
     out: list[UpcomingCharge] = []
     for sa in special_assessments.for_lot(lot_id):
         for row in sa["installments"]:
-            if row["status"] == "upcoming" and on <= row["due_on"] < horizon:
+            if row["status"] == "upcoming" and on <= row["due_on"]:
                 out.append(
                     UpcomingCharge(
                         row["due_on"],
@@ -323,6 +342,17 @@ def _upcoming_installments(
                         "special",
                     )
                 )
+    return out
+
+
+def _upcoming_plan_installments(
+    lot_id: int, on: datetime.date, horizon: datetime.date
+) -> list[UpcomingCharge]:
+    """Payment plan installments not met, due from ``on`` to before
+    ``horizon``, on today's ownership account."""
+    from ledger import payment_plans
+
+    out: list[UpcomingCharge] = []
     for plan in payment_plans.active_on_current_account(lot_id):
         paid = payment_plans.paid_cents(plan, on)
         rows = payment_plans.schedule(plan, on)
@@ -363,8 +393,9 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
         index = first.year * 12 + first.month - 1 + offset
         months.append(datetime.date(index // 12, index % 12 + 1, 1))
     periods = [_period(m.year, m.month) for m in months]
+    from community import owned_homes
+
     with system_access("count posted assessments"):
-        lot_count = Lot.objects.count()
         posted = {
             row["period"]: row["n"]
             for row in LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period__in=periods)
@@ -375,6 +406,8 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
     out = []
     for month, period in zip(months, periods, strict=True):
         n = posted.get(period, 0)
+        # D175: only homes with an owner on the month's first day are charged.
+        lot_count = owned_homes.counted_homes(month)
         out.append(
             {
                 "value": period,
@@ -400,8 +433,10 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     now = timezone.localtime(now or timezone.now())
     first = now.date().replace(day=1)
     period = _period(first.year, first.month)
+    from community import owned_homes
+
     with system_access("auto-post status"):
-        lot_count = Lot.objects.count()
+        lot_count = owned_homes.counted_homes(first)  # D175: homes with an owner
         rows = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).order_by()
         homes = rows.values("lot_id").distinct().count()
         first_created = rows.order_by("created_at").values_list("created_at", flat=True).first()
@@ -416,6 +451,189 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
         "complete": bool(lot_count) and homes >= lot_count,
         "missed": past_run and bool(lot_count) and homes < lot_count,
     }
+
+
+# --- D175 addendum (owner 2026-12-07): "prorate the first owner, whole months on sales" ---
+
+
+def prorated_cents(amount_cents: int, start: datetime.date) -> tuple[int, int, int]:
+    """(cents, days, days in the month) for a monthly charge owed from
+    ``start`` to the month's end, inclusive: days / days-in-month of the
+    amount, in whole cents, rounded half up. The 1st is the whole month;
+    the last day is one day."""
+    import calendar
+
+    in_month = calendar.monthrange(start.year, start.month)[1]
+    days = in_month - start.day + 1
+    cents = (2 * amount_cents * days + in_month) // (2 * in_month)
+    return cents, days, in_month
+
+
+def charges_began() -> datetime.date | None:
+    """The first day of the first month the portal posted the monthly charge
+    for (the earliest assessment period on record), or None before any.
+    Owners whose deed predates it were billed by the previous manager: they
+    are never "first owners" (no proration, no note; coordinator 2026-12-07)."""
+    with system_access("charges began"):
+        period = (
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, period__regex=r"^[0-9]{4}-[0-9]{2}$"
+            )
+            .order_by("period")
+            .values_list("period", flat=True)
+            .first()
+        )
+    if not period:
+        return None
+    year, month = (int(x) for x in period.split("-")[:2])
+    return datetime.date(year, month, 1)
+
+
+def first_owner_start(lot_id: int, year: int, month: int) -> datetime.date | None:
+    """The day a home's first owner started inside this month (after the
+    1st), when the home had no current owner the day before: a new build or
+    an ownerless home given owners. A sale (the seller still owned it the
+    day before) is never a first owner: whole months, the title company
+    prorates at closing."""
+    from community.models import Ownership
+
+    first = datetime.date(year, month, 1)
+    nxt = (first + datetime.timedelta(days=32)).replace(day=1)
+    began = charges_began()
+    if began is None:
+        return None  # before the portal's first monthly charge: nothing prorated
+    with system_access("first owner"):
+        starts = sorted(
+            Ownership.objects.filter(lot_id=lot_id, start_date__gt=first, start_date__lt=nxt)
+            .values_list("start_date", flat=True)
+            .distinct()
+        )
+        for start in starts:
+            if start < began:
+                return None  # an existing owner from before the portal's charges
+            before = start - datetime.timedelta(days=1)
+            if not Ownership.objects.active(before).filter(lot_id=lot_id).exists():
+                return start
+            return None  # an owner the day before: a sale or a co-owner added
+    return None
+
+
+def _prorate_on() -> bool:
+    value = rule("dues.prorate_first_month")
+    return value is None or bool(value)
+
+
+def _post_first_month(lot, start, *, year, month, amount, posted_on, description, actor) -> bool:
+    cents, days, in_month = prorated_cents(amount, start)
+    if cents <= 0:
+        return False
+    try:
+        with transaction.atomic():
+            LedgerEntry.objects.create(
+                lot=lot,
+                posted_on=max(posted_on, start),
+                kind=EntryKind.ASSESSMENT,
+                amount_cents=cents,
+                period=_period(year, month),
+                description=f"{description} (Prorated: {days} of {in_month} days)"[:200],
+                posted_by=_user(actor),
+            )
+    except IntegrityError:
+        return False  # already posted for this lot and month
+    return True
+
+
+def post_first_month(lot, *, actor, request=None, today: datetime.date | None = None) -> bool:
+    """A home gets its first owner after this month's charges were posted
+    (D175 addendum): its prorated charge for this month posts now. Nothing
+    for an earlier month (never back-charged: the board's note says what it
+    would have been), nothing when the month is not posted yet (the run will
+    include it), nothing for a sale. Returns whether a charge was posted."""
+    today = today or timezone.localdate()
+    year, month = today.year, today.month
+    if not _prorate_on():
+        return False
+    start = first_owner_start(lot.pk, year, month)
+    if start is None or start > today:
+        return False
+    period = _period(year, month)
+    with system_access("first month"):
+        if not LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).exists():
+            return False
+    amount = dues_amount_for(year, month)
+    if not amount:
+        return False
+    day = min(rule("dues.due_day") or 1, 28)
+    posted_on = datetime.date(year, month, day)
+    done = _post_first_month(
+        lot,
+        start,
+        year=year,
+        month=month,
+        amount=amount,
+        posted_on=posted_on,
+        description=charge_term().monthly_title(posted_on),
+        actor=actor,
+    )
+    if done:
+        record_event(
+            "ledger.assessments_posted",
+            actor=_user(actor),
+            request=request,
+            metadata={
+                "period": period,
+                "lots": 1,
+                "amount_cents": amount,
+                "without_owner": 0,
+                "prorated": 1,
+            },
+        )
+    return done
+
+
+def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | None:
+    """D175: the current owner's deed date is earlier than the charges on
+    this home (an owner assigned to a home that had none): the months since
+    it for which other homes were charged and this one was not. None when
+    there are none (the board's note on the home's page)."""
+    from community.models import Ownership
+
+    today = today or timezone.localdate()
+    with system_access("charges since the owner"):
+        ownership = Ownership.objects.active(today).filter(lot=lot).order_by("start_date").first()
+        if ownership is None:
+            return None
+        since = ownership.start_date
+    began = charges_began()
+    if began is None or since < began:
+        # Setup, or an owner from before the portal's charges began (go-live:
+        # the previous manager billed them): an ordinary existing owner.
+        return None
+    with system_access("charges since the owner"):
+        first = since.replace(day=1)
+        periods = {
+            _period(d.year, d.month)
+            for d in LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, posted_on__gte=first, posted_on__lte=today
+            )
+            .exclude(lot=lot)
+            .dates("posted_on", "month")
+        }
+        mine = set(
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, lot=lot, period__in=periods
+            ).values_list("period", flat=True)
+        )
+    missing = sorted(periods - mine)
+    if not missing:
+        return None
+    note = {"since": since, "months": len(missing), "prorated_cents": None}
+    if since.day > 1 and _prorate_on() and first_owner_start(lot.pk, since.year, since.month):
+        amount = dues_amount_for(since.year, since.month) or 0
+        if amount:
+            cents, days, in_month = prorated_cents(amount, since)
+            note.update(prorated_cents=cents, prorated_days=days, prorated_of=in_month)
+    return note
 
 
 @internal("ledger service")
@@ -438,6 +656,37 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     created = 0
     with system_access("post assessments"):
         lots = list(Lot.objects.all())
+    # D175 (owner 2026-12-07): no dues until an owner is assigned. A home is
+    # charged a month when it has an owner on that month's first day, so
+    # charges begin with the first period starting on or after the
+    # ownership's start date; earlier months are never back-charged.
+    # (A pro-rata first charge would plug in here, per home, for an
+    # ownership that starts inside the month: not built, owner to decide.)
+    from community import owned_homes
+
+    lots, skipped = owned_homes.split(lots, datetime.date(year, month, 1))
+    # D175 addendum: a home whose first owner started inside this month
+    # (after the 1st) is charged by day for it; later months are whole.
+    prorated = 0
+    if _prorate_on():
+        still = []
+        for lot in skipped:
+            start = first_owner_start(lot.pk, year, month)
+            if start is not None and _post_first_month(
+                lot,
+                start,
+                year=year,
+                month=month,
+                amount=amount,
+                posted_on=posted_on,
+                description=description,
+                actor=actor,
+            ):
+                prorated += 1
+            elif start is None:
+                still.append(lot)
+        skipped = still
+    created += prorated
     for lot in lots:
         try:
             with transaction.atomic():
@@ -457,7 +706,13 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
         "ledger.assessments_posted",
         actor=_user(actor),
         request=request,
-        metadata={"period": period, "lots": created, "amount_cents": amount},
+        metadata={
+            "period": period,
+            "lots": created,
+            "amount_cents": amount,
+            "without_owner": len(skipped),
+            "prorated": prorated,
+        },
     )
     # The monthly statement emails (D42): queued after commit, by the
     # automatic posting and the board's button alike; each account at most
@@ -2474,6 +2729,9 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
 
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
+    from community import owned_homes
+
+    owned = owned_homes.owned_lot_ids(on)  # D175: no fee for a home with no owner
     with system_access("late fee candidates"):
         assessments = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period)
         already = set(
@@ -2486,6 +2744,7 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
             if (
                 on < late_from
                 or entry.lot_id in already
+                or entry.lot_id not in owned
                 or (entry.lot_id, entry.account_id) in suspended
                 # The go-live grace period holds dues owed before it began.
                 or go_live.is_held(entry.posted_on, on)
@@ -2578,11 +2837,13 @@ def budget_summary(budget: Budget) -> dict:
     }
 
 
-BUDGET_NOTICE_RUN = "ledger.budget_notice"
+BUDGET_NOTICE_KINDS = {"proposed": "budget_proposed", "adopted": "budget_adopted"}
 
 
 def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
-    require(actor, "budget.manage")
+    """Drafting a budget notice (owner 2026-12-07: the manager or a board
+    member drafts; a board member approves)."""
+    require(actor, "budget.draft")
     if stage == "proposed":
         if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
             raise LedgerError("Send the proposed budget while it is a draft with lines.")
@@ -2593,94 +2854,132 @@ def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
         raise LedgerError("Unknown notice.")
 
 
-def queue_budget_notice(budget: Budget, *, stage: str, actor, press: str, page: str = ""):
-    """Ask the worker to send the budget notice (owner 2026-12-04: one email
-    per owner never runs inside the page). Same checks as
-    ``send_budget_notice``. ``press`` is the form's one-time key, so a
-    double press or reload finds the same run; while one notice of this
-    budget and stage is on its way, that run is returned. ``(run, created)``."""
-    from core import background
+def budget_notice_wording(budget: Budget, stage: str) -> tuple[str, str, dict]:
+    """The notice's subject, body and facts, written once for email and
+    paper alike (owner 2026-12-07): the budget's income and expenses, and
+    for the adopted budget the monthly amount, its start and citation."""
+    from community.models import CommunityProfile
 
-    _check_budget_notice(budget, stage, actor)
-    prefix = f"{budget.pk}:{stage}:"
-    running = background.active(BUDGET_NOTICE_RUN, prefix)
-    if running is not None:
-        return running, False
-    return background.start(
-        BUDGET_NOTICE_RUN,
-        actor=actor,
-        key=prefix + press,
-        params={"budget_id": budget.pk, "stage": stage},
-        page=page,
-    )
+    found = budget_notice_values(budget, stage)
+    profile = CommunityProfile.get()
+    values = {
+        **found["values"],
+        "association": profile.legal_name or settings.SITE_NAME,
+        "contact": profile.letter_contact or "the association's management office",
+    }
+
+    def fill(text: str) -> str:
+        for key, value in values.items():
+            text = text.replace("{" + key + "}", str(value))
+        return text
+
+    facts = {
+        "budget": values["budget"],
+        "income": values["budget_income"],
+        "expenses": values["budget_expense"],
+        "monthly amount": values["monthly_amount"],
+        "adopted on": values["adopted_on"],
+    }
+    return fill(found["subject"]), fill(found["body"]), facts
 
 
-def budget_notice_run(budget: Budget):
-    from core import background
-
-    return background.latest(BUDGET_NOTICE_RUN, f"{budget.pk}:")
+def _notice_budget(comm) -> Budget:
+    return Budget.objects.get(pk=comm.source_id)
 
 
-def send_budget_notice(
-    budget: Budget, *, stage: str, actor, request=None, progress=None, skip: int = 0
-) -> dict:
-    """Email owners who consented to electronic notice; list those needing
-    paper. ``stage`` is "proposed" (before the meeting) or "adopted" (with the
-    monthly dues). Counsel should confirm the notice period for your Bylaws.
-    On the worker (``queue_budget_notice``) ``progress`` reports each address
-    and ``skip`` passes over those a run stopped part way already emailed."""
-    _check_budget_notice(budget, stage, actor)
-    from django.core.mail import send_mail
+def _budget_stage(comm) -> str:
+    return "proposed" if comm.kind == BUDGET_NOTICE_KINDS["proposed"] else "adopted"
 
-    from community.services import owner_notice_recipients
 
-    summary = budget_summary(budget)
-    link = settings.PORTAL_BASE_URL + reverse("owner_budget")
-    dues, cite, start = _budget_dues(budget)
-    if stage == "proposed":
-        subject = f"[{short_name()}] Proposed budget for {budget}"
-        body = (
-            f"The board has proposed the {budget}: income {format_cents(summary['income'])}, "
-            f"expenses {format_cents(summary['expense'])}.\n\nSee the details:\n{link}\n"
-        )
-    else:
-        term = charge_term().variants()
-        subject = f"[{short_name()}] Adopted budget and {term['term']} for {budget}"
-        body = (
-            f"The board adopted the {budget} on {budget.adopted_on:%B %-d, %Y}.\n"
-            + (
-                f"Monthly {term['term']}: {format_cents(dues)} from {start:%B %Y}"
-                + (f" ({cite})" if cite else "")
-                + "\n"
-                if dues
-                else ""
-            )
-            + f"\nSee the details:\n{link}\n"
-        )
-    body += f"\n-- \n{settings.SITE_NAME}"
-    emails, paper = owner_notice_recipients()
-    from core.email import NOTICE, mail_kind
-
-    total = len(emails)
-    with mail_kind(NOTICE):  # official notices: a bounce asks for a paper copy (D74)
-        for index, address in enumerate(emails):
-            if index < skip:  # emailed before a restart
-                continue
-            if progress:
-                progress(index, total, f"Emailing address {index + 1} of {total}")
-            send_mail(subject, body, None, [address], fail_silently=True)
-    if progress:
-        progress(total, total)
+def _budget_notice_on_release(comm, release, actor, request) -> None:
+    budget = _notice_budget(comm)
+    stage = _budget_stage(comm)
     field = "proposed_notice_sent_at" if stage == "proposed" else "adopted_notice_sent_at"
-    Budget.objects.filter(pk=budget.pk).update(**{field: timezone.now()})
+    Budget.objects.filter(pk=budget.pk).update(**{field: release.released_at})
     record_event(
         "budget.notice_sent",
         actor=actor,
         request=request,
         target=budget,
-        metadata={"stage": stage, "emailed": len(emails), "paper": len(paper)},
+        metadata={
+            "stage": stage,
+            "emailed": release.email_addresses,
+            "paper": release.paper_people,
+        },
     )
-    return {"emailed": len(emails), "paper": paper}
+
+
+def _budget_mailing_defaults(comm) -> dict:
+    from comms import papermail
+
+    return papermail.source_defaults(budget=_notice_budget(comm), stage=_budget_stage(comm))
+
+
+def register_budget_notices() -> None:
+    """The budget notices are owner communications (owner 2026-12-07)."""
+    from comms import services as comms
+
+    for which, kind in BUDGET_NOTICE_KINDS.items():
+        comms.register_communication_source(
+            kind,
+            comms.communication_source(
+                label=f"{which} budget notice",
+                title=lambda comm, which=which: (
+                    f"the {which} budget notice for {_notice_budget(comm)}"
+                ),
+                url=lambda comm: reverse("budget_detail", args=[comm.source_id]),
+                on_release=_budget_notice_on_release,
+                mailing_defaults=_budget_mailing_defaults,
+            ),
+        )
+
+
+def budget_notice_status(budget: Budget, stage: str) -> dict | None:
+    from comms import services as comms
+
+    return comms.owner_communication_status(BUDGET_NOTICE_KINDS[stage], budget.pk)
+
+
+def draft_budget_notice(budget: Budget, *, stage: str, actor, request=None):
+    """Draft a budget notice for the board's approval ("proposed" before
+    the meeting, "adopted" with the monthly amount). Counsel should confirm
+    the notice period for your Bylaws. A notice already sent can be drafted
+    again (a revised budget)."""
+    from comms import services as comms
+
+    _check_budget_notice(budget, stage, actor)
+    subject, body, facts = budget_notice_wording(budget, stage)
+    try:
+        return comms.draft_owner_communication(
+            kind=BUDGET_NOTICE_KINDS[stage],
+            source_id=budget.pk,
+            subject=subject,
+            body=body,
+            facts=facts,
+            again=True,
+            actor=actor,
+            request=request,
+        )
+    except comms.owner_communication_error() as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+def send_budget_notice(budget: Budget, *, stage: str, actor, approver, request=None) -> dict:
+    """Draft, approve and email a budget notice at once: demo data and the
+    simulation only (no page calls it)."""
+    from comms import owner_comms
+
+    comm = draft_budget_notice(budget, stage=stage, actor=actor, request=request)
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise LedgerError(str(exc)) from exc
+    owner_comms.deliver_now(comm)
+    return {
+        "emailed": st.release.email_addresses,
+        "paper": st.release.paper_people,
+        "communication": comm,
+    }
 
 
 def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:
@@ -3029,23 +3328,12 @@ def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[
 
 
 @internal("ledger service")
-def homes_due_or_active(lot_ids, since: datetime.date) -> set[int]:
-    """Of ``lot_ids``, the homes whose current account has an amount due
-    now or any entry posted on or after ``since`` (paper statements' "only
-    homes with an amount due or activity" rule)."""
-    out = set()
+def homes_owing(lot_ids) -> set[int]:
+    """Of ``lot_ids``, the homes whose current account has a balance owed
+    now (paper statements by default, owner 2026-12-07: "only for people
+    with a balance")."""
     with system_access("paper statement homes"):
-        for lot_id in lot_ids:
-            if balance(lot_id, account=CURRENT) > 0:
-                out.add(lot_id)
-                continue
-            if (
-                LedgerEntry.objects.filter(lot_id=lot_id, posted_on__gte=since)
-                .filter(account_q(lot_id, CURRENT))
-                .exists()
-            ):
-                out.add(lot_id)
-    return out
+        return {lot_id for lot_id in lot_ids if balance(lot_id, account=CURRENT) > 0}
 
 
 @internal("ledger service")

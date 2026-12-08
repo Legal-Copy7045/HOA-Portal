@@ -53,7 +53,7 @@ _SPECS = [
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
-    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason"),
+    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by"),
     _spec("office.recorded", "Office holding recorded", "person_id", "office", "start_date"),
     _spec("office.ended", "Office holding ended", "person_id", "office", "end_date"),
     _spec(
@@ -206,7 +206,7 @@ _SPECS = [
     # setup_again: a new setup link for a login that never enrolled (D59).
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
-    _spec("invite.revoked", "Invitation revoked", "person_id"),
+    _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
         "invite.accepted",
@@ -236,6 +236,7 @@ _SPECS = [
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
     # The formal welcome letter (owner 2026-12-01, D157).
     _spec("welcome.letter_saved", "Welcome letter wording saved"),
+    _spec("welcome.household_letter_saved", "Household welcome letter wording saved"),
     _spec(
         "welcome.letter_sent", "Welcome letter emailed to a new owner", "person_id", "lot_id", "how"
     ),
@@ -365,6 +366,13 @@ _SPECS = [
     _spec("invite.email_code_sent", "Sign-up email check code sent", "person_id"),
     _spec("invite.rollout_nudge", "Roll-out reminder to the board", "count", "days"),
     _spec(
+        "person.email_set_by_board",
+        "Email on record set by a board member before sign-up (never the address)",
+        "person_id",
+        "replaced",
+        "invitations_cancelled",
+    ),
+    _spec(
         "person.email_set_at_signup",
         "Email set by the owner while signing up from a printed letter",
         "person_id",
@@ -376,6 +384,7 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
     _spec("mfa_reset.code_failed", "Wrong enrollment code entered", "user_id", "attempts"),
@@ -694,6 +703,33 @@ _SPECS = [
         "rows",
         # D169: how many collection stages were carried over.
         "stages",
+        # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
+        # found, and conflicts where the board chose the file's value.
+        "emails",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "register.changes_applied",
+        "Register import: conflicts kept or changed to the file's value (counts per field)",
+        "street_address",
+        "email",
+        "phone",
+        "mailing",
+        "ownership_type",
+        "kept",
+    ),
+    _spec(
+        "register.exported",
+        "Current register downloaded in the import template's format (count only)",
+        "rows",
+        "kind",
+    ),
+    _spec("lot.address_changed", "A home's street address corrected", "lot_id"),
+    _spec(
+        "register.emails_filled",
+        "Missing owner emails filled in from the register (count only)",
+        "emails",
     ),
     # Register import in the portal (D54). Counts and scan results only.
     _spec("lot.recorded", "Home added to the register", "lot_id"),
@@ -721,8 +757,27 @@ _SPECS = [
     _spec("seat.proposed", "Board seat proposed", "person_id", "seat_type"),
     _spec("seat.proposal_decided", "Board seat proposal decided", "person_id", "decision"),
     _spec("arc.neighbors_set", "Home neighbors set", "lot_id", "count"),
+    # D176: Import home neighbors. Counts and scan results only.
+    _spec(
+        "arc.neighbors_imported",
+        "Home neighbors imported from a file (counts only)",
+        "rows",
+        "homes_set",
+        "neighbors_added",
+        "unchanged",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "arc.neighbors_exported", "Current home neighbors downloaded (count only)", "rows", "kind"
+    ),
+    _spec("arc.neighbors_file_uploaded", "Home neighbors file uploaded", "kind", "scan", "size"),
+    _spec("arc.neighbors_upload_blocked", "Home neighbors file refused", "reason"),
+    _spec("arc.neighbors_file_rescanned", "Home neighbors file checked again", "scan"),
+    _spec("arc.neighbors_file_downloaded", "Home neighbors file downloaded", "kind"),
+    _spec("arc.neighbors_file_removed", "Home neighbors file removed", "reason"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
-    _spec("arc.signoff_added", "Sign-off added", "kind"),
+    _spec("arc.signoff_added", "Sign-off added", "kind", "by", "taken_over"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
     _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact", "recent"),
     _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),
@@ -1091,6 +1146,9 @@ _SPECS = [
     ),
     _spec("system.offsite_lock_checked", "Off-site backup lock checked", "locked"),
     _spec("system.health_check_cleared", "Health check cleared", "check"),
+    # Error reports (0.82.0, owner 2026-12-07): the support file downloaded by
+    # a sysadmin; its format and how many kinds of problem, never the content.
+    _spec("system.error_report_exported", "Error report exported for support", "kind", "groups"),
     _spec(
         "system.scan_waiting_queued", "Waiting files queued for a malware scan", "waiting", "queued"
     ),
@@ -1147,6 +1205,18 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
+    # Microsoft Clarity (owner 2026-12-05): the setting's name and, for the
+    # switch, its new state; never the project ID.
+    _spec(
+        "community.clarity_changed",
+        "Microsoft Clarity setting changed",
+        "setting",
+        "enabled",
+        "masking",
+    ),
+    # Site use (built-in analytics, owner 2026-12-05): counts only.
+    _spec("analytics.exported", "Site use counts exported as CSV", "days"),
+    _spec("analytics.pruned", "Old site use counts deleted", "rows", "keep_months"),
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec(
         "announcement.published",
@@ -1166,8 +1236,40 @@ _SPECS = [
     _spec("event.want_added", "Item wanted at an event added", "want_id", "committee_id"),
     _spec("event.want_changed", "Item wanted at an event changed", "want_id", "fields"),
     _spec("event.want_removed", "Item wanted at an event removed", "want_id"),
-    _spec("event.bring_changed", "Bring list line changed", "line_id", "fields", "by_committee"),
+    _spec(
+        "event.bring_changed",
+        "Bring list line changed",
+        "line_id",
+        "fields",
+        "by_committee",
+        "by_household",
+    ),
     _spec("event.bring_removed", "Bring list line removed", "line_id", "by_committee"),
+    # Owner 2026-12-07: the committee asks a home to bring something; the home answers.
+    _spec(
+        "event.bring_assigned",
+        "Home asked to bring something",
+        "line_id",
+        "lot_id",
+        "person_id",
+        "quantity",
+        "committee_id",
+        "want_id",
+    ),
+    _spec(
+        "event.bring_assignment_accepted",
+        "Bring list ask accepted",
+        "line_id",
+        "lot_id",
+        "by_person_named",
+    ),
+    _spec(
+        "event.bring_assignment_declined",
+        "Bring list ask declined",
+        "line_id",
+        "lot_id",
+        "by_person_named",
+    ),
     _spec("committee.settings_changed", "Committee settings changed", "fields", "kind"),
     _spec("committee.sender_name_proposed", "Committee sender name proposed", "proposal_id"),
     _spec(
@@ -1203,6 +1305,53 @@ _SPECS = [
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    # Owner communications (owner 2026-12-07, comms/owner_comms.py): one
+    # record, one approval, email and paper. Ids and counts only.
+    _spec(
+        "owner_comm.drafted",
+        "Owner notice drafted for approval",
+        "communication_id",
+        "kind",
+        "replaces",
+        "approval_required",
+    ),
+    _spec(
+        "owner_comm.approved",
+        "Owner notice approved",
+        "communication_id",
+        "kind",
+        "have",
+        "need",
+        "complete",
+        "alone",
+    ),
+    _spec("owner_comm.withdrawn", "Approval of an owner notice withdrawn", "communication_id"),
+    _spec("owner_comm.cancelled", "Owner notice canceled before sending", "communication_id"),
+    _spec(
+        "owner_comm.released",
+        "Owner notice sent: emails queued and paper letters queued for mailing",
+        "communication_id",
+        "kind",
+        "email_people",
+        "email_addresses",
+        "paper_people",
+        "paper_letters",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.paper_copy",
+        "Paper copy of an owner notice queued after a bounced email",
+        "communication_id",
+        "lot_id",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.reminder_sent",
+        "Board reminded to mail an owner notice's paper letters",
+        "communication_id",
+        "number",
+        "recipients",
+    ),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
     # D155: sent through the print-and-mail service; counts only.
     _spec(
@@ -1445,7 +1594,15 @@ _SPECS = [
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
-        "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"
+        "ledger.assessments_posted",
+        "Monthly assessments posted",
+        "period",
+        "lots",
+        "amount_cents",
+        # D175: homes left uncharged because they had no owner (a count), and
+        # first owners charged by day for their first month (a count).
+        "without_owner",
+        "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),
@@ -1627,6 +1784,9 @@ _SPECS = [
         "vendor_review.trade_saved", "Vendor trade added, renamed or retired", "trade_id", "active"
     ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
+    # Sign-in methods list (owner 2026-12-07): method types and counts per
+    # login, downloaded as CSV by the board; how many rows only.
+    _spec("people.signin_methods_exported", "Sign-in methods list downloaded (CSV)", "rows"),
     _spec(
         "access_review.recorded",
         "Access review recorded",
@@ -1687,6 +1847,19 @@ _SPECS = [
     _spec("event.slot_removed", "Volunteer slot removed from a calendar event", "event_id"),
     _spec("event.reminders_sent", "Event reminder emails sent", "recipients"),
     _spec("event.rsvp_answered", "RSVP answered for a calendar event", "answer", "guests"),
+    _spec(
+        "event.rsvp_household_saved",
+        "Household RSVP saved for a calendar event",
+        "going",
+        "maybe",
+        "not_going",
+        "adults",
+        "kids",
+        "under5",
+        "for_others",
+    ),
+    _spec("event.headcount_printed", "Event head count printed (PDF)", "households"),
+    _spec("event.bring_printed", "Event bring list printed (PDF)", "items", "lines"),
     _spec("event.volunteer_signed_up", "Signed up for a volunteer slot", "event_id"),
     _spec("event.volunteer_left", "Left a volunteer slot", "event_id"),
     # --- Reserve plan (reserves) ---
@@ -2352,10 +2525,10 @@ _SPECS = [
     ),
     _spec("system.demo_files_cleaned", "Files of the replaced demo data removed", "count"),
     # Community setup wizard (D51): step key and run number only.
-    _spec("setup.run_started", "Community setup started", "run"),
-    _spec("setup.step_completed", "Community setup step completed", "step", "run"),
-    _spec("setup.step_skipped", "Community setup step skipped", "step", "run"),
-    _spec("setup.run_finished", "Community setup finished", "run"),
+    _spec("setup.run_started", "Setup guide started", "run"),
+    _spec("setup.step_completed", "Setup guide step completed", "step", "run"),
+    _spec("setup.step_skipped", "Setup guide step skipped", "step", "run"),
+    _spec("setup.run_finished", "Setup guide finished", "run"),
     # Governing documents read into the setup wizard (D103): kinds, ids,
     # counts and rule keys only; never document text or quotes.
     _spec("setup.governing_document_added", "Governing document listed for setup", "kind"),
@@ -2532,6 +2705,27 @@ _SPECS = [
         "target_id",
     ),
     _spec("setup_mode.refused", "Refused in initial setup mode", "what"),
+    # The sole board member (D177): ids, area and action only.
+    _spec(
+        "sole_board.approved_alone",
+        "A board step completed alone by the sole board member",
+        "action",
+        "area",
+        "target_type",
+        "target_id",
+    ),
+    _spec(
+        "sole_board.self_grant_refused",
+        "Refused: the sole board member recording themselves on another household's home",
+        "what",
+    ),
+    _spec("sole_board.ended", "A second board member was seated: sole-board rule ended", "members"),
+    _spec(
+        "sole_board.acknowledged",
+        "A board member acknowledged the steps done alone by the sole board member",
+        "records",
+        "through_id",
+    ),
     # Electronic signatures (D121): ids, counts and codes only, never the
     # document's text, a name or the typed name.
     _spec(
@@ -2572,6 +2766,53 @@ _SPECS = [
     # D163: the Testers list of a test system, by count only (never an address).
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
+    # D173: the pre-launch mail hold switched off (mail opened) or back on;
+    # the setting's name, its new state and how many were held (a count).
+    _spec(
+        "comms.mail_hold_changed",
+        "Pre-launch mail hold switched on or off",
+        "setting",
+        "on",
+        "held",
+        "setup_mode",
+    ),
+    # D178: opening mail with the held messages reviewed (counts only), and
+    # the background sending's result (counts only).
+    _spec(
+        "comms.held_mail_decided",
+        "Held messages decided when mail to the community was opened",
+        "choice",
+        "chosen",
+        "discarded",
+    ),
+    _spec(
+        "comms.held_mail_released",
+        "Held messages sent after the recipients were checked again",
+        "released",
+        "skipped",
+        "discarded",
+    ),
+    # Review 0.85.0 L3 (owner 2026-12-08): held messages over 60 days old
+    # discarded by the maintenance job (a count and the limit only).
+    _spec(
+        "comms.held_mail_expired",
+        "Held messages over the age limit discarded automatically",
+        "expired",
+        "days",
+    ),
+    # D178: Make this the production site (the server settings by name).
+    _spec(
+        "system.production_requested",
+        "Asked for this server to become the production site",
+        "settings",
+        "mail_hold_switched_on",
+    ),
+    _spec(
+        "system.production_switched",
+        "This server became the production site",
+        "settings",
+        "testers_removed",
+    ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
     _spec(
