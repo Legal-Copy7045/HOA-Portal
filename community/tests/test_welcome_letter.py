@@ -157,21 +157,61 @@ def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
     assert text.index("A printed welcome") < text.index("Your personal sign-up code")
 
 
-def test_the_emailed_invitation_points_to_the_letter_without_personal_details(board):
-    # D157 amended in 0.56.0: an invitation email names no person, home or board
-    # member (accounts test_only_the_token_hash_is_stored_and_email_says_little),
-    # so the letter waits on the Welcome page after sign-up.
-    welcome_letter.save(subject="", body="An emailed welcome for {home}.", actor=board)
+def test_the_emailed_invitation_is_the_letter_with_the_sign_up_button(board):
+    # D157 amended (owner 2026-12-08, B084): the invitation email is the
+    # welcome letter; a wording with no {signup} gets the sign-up paragraph
+    # before its last paragraph.
+    welcome_letter.save(
+        subject="", body="An emailed welcome for {home}.\n\nSee you soon.", actor=board
+    )
     person, lot = _owner("Mail Owner", "mail.owner@example.org")
     with mock.patch("accounts.tasks.send_invitation.defer"):
         invitation = accounts.create_invitation(person=person, actor=board)
     mail.outbox = []
     accounts.send_invitation_email(invitation.pk)
     body = mail.outbox[-1].body
-    assert "Mail Owner" not in body and lot.street_address not in body
-    assert "An emailed welcome" not in body
-    assert "the Welcome page has the association's welcome letter" in body
+    assert body.startswith("Dear Mail Owner,")
+    assert f"An emailed welcome for {lot.street_address}." in body
+    lead = body.index("You can now set up your Homeowner Account on our portal:")
+    assert body.index("An emailed welcome") < lead < body.index("/invite/")
+    assert body.index("/invite/") < body.index("See you soon.")
+    assert "the Welcome page" not in body
     assert "the Welcome page" not in rollout.preview(reminder=True)["body"]
+
+
+def test_signup_is_a_known_placeholder_and_is_left_out_off_the_email(board):
+    assert "signup" in welcome_letter.PLACEHOLDERS
+    assert "{signup}" in welcome_letter.DEFAULT_BODY
+    person, lot = _owner("Plain Owner", "")
+    _subject, paras = welcome_letter.rendered(person, lot)
+    text = "\n".join(paras)
+    assert "{signup}" not in text and "Homeowner Account" not in text
+    assert paras[-1] == "We look forward to meeting you. Welcome to the neighborhood!"
+    # A board's own {signup} is accepted, and left out of the printed letter.
+    welcome_letter.save(subject="Hi", body="Hello.\n\nSign up here: {signup}\n\nBye.", actor=board)
+    assert welcome_letter.rendered(person, lot)[1] == ["Hello.", "Bye."]
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_printed_letter_has_no_signup_text(_defer, board):
+    features.set_feature("paper_invitations", True, actor=board)
+    person, _lot = _owner("Paper Signup", "")
+    data, n = rollout.print_letters([person.pk], actor=board)
+    text = pdf_text(data)
+    assert n == 1 and "{signup}" not in text
+    assert "Homeowner Account" not in text and "Create your Account" not in text
+
+
+def test_the_board_preview_shows_where_the_button_goes(board):
+    text = pdf_text(welcome_letter.preview_pdf(board))
+    assert "Create your Account" in text and "{signup}" not in text
+
+
+def test_the_letters_page_lists_the_signup_placeholder(client, board):
+    client.force_login(board)
+    html = client.get(reverse("letters_settings")).content.decode()
+    assert "{signup}" in html
+    assert "Where the sign-up button goes in an emailed invitation" in html
 
 
 def test_the_welcome_page_shows_the_owners_own_letter(client, board):

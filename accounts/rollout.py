@@ -446,20 +446,24 @@ def preview(*, reminder: bool = False) -> dict:
     """The email as owners will get it, with the personal link shown as a
     placeholder (the link is made only when the email is sent)."""
     ttl = datetime.timedelta(hours=settings.INVITE_TTL_HOURS)
-    context = {
-        "site_name": settings.SITE_NAME,
-        "link": settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/",
-        "expires_at": timezone.now() + ttl,
-    }
-    if not reminder:
-        # The welcome letter waits on the Welcome page (D157 amended, 0.56.0).
-        context["welcome_waiting"] = True
+    link = settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/"
     if reminder:
+        context = {
+            "site_name": settings.SITE_NAME,
+            "link": link,
+            "expires_at": timezone.now() + ttl,
+        }
         subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
         body = render_to_string("accounts/email/invitation_reminder.txt", context)
     else:
-        subject = f"Your invitation to the {settings.SITE_NAME} portal"
-        body = render_to_string("accounts/email/invitation.txt", context)
+        # The welcome letter with sample owner details and the sign-up link
+        # where the "Create your Account" button goes (owner 2026-12-08, B084).
+        from accounts import invite_email
+
+        parts = invite_email.compose(
+            person=None, link=link, expires_at=timezone.now() + ttl, sample=True
+        )
+        subject, body = parts["subject"], parts["text"]
     return {"subject": subject, "body": body}
 
 

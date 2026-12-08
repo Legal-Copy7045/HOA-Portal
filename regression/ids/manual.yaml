@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-638
+# highest issued: MAN-639
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -334,11 +334,11 @@ MAN-442: "anonymous mode on a phone and in an outside email"
 MAN-443: "participant conversation page on a phone"
 MAN-444: "outside STOP reply from a real mailbox"
 MAN-445: "discard an outside message as phishing and block the sender"
-MAN-460: "calendar type chips readable and distinct"
-MAN-461: "committee event form and sign-up sheet on a phone"
 MAN-450: "portal update card on Server tasks desktop and phone"
 MAN-451: "portal update card check now on the server"
 MAN-452: "portal update card install tonight and cancel from Server tasks"
+MAN-460: "calendar type chips readable and distinct"
+MAN-461: "committee event form and sign-up sheet on a phone"
 MAN-470: "ARC application form layout on a desktop"
 MAN-471: "ARC application form layout and size question on a phone"
 MAN-472: "township permit rules match the township's own code"
@@ -411,3 +411,4 @@ MAN-635: "setup guide sections on desktop and phone"
 MAN-636: "household member wording"
 MAN-637: "scanner loads signature updates without a restart"
 MAN-638: "installer shows progress on a fresh VM"
+MAN-639: "welcome letter invitation on a phone"

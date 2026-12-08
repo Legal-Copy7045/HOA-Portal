@@ -331,31 +331,34 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         invitation.send_count += 1
         invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
         link = settings.PORTAL_BASE_URL + reverse("invite_landing", args=[token])
-        context = {
-            "site_name": settings.SITE_NAME,
-            "link": link,
-            "expires_at": invitation.expires_at,
-        }
-        if reminder:
-            subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
-            template = "accounts/email/invitation_reminder.txt"
-        else:
-            subject = f"Your invitation to the {settings.SITE_NAME} portal"
-            template = "accounts/email/invitation.txt"
-            # The board's welcome letter is not in the email (D157 amended, 0.56.0):
-            # an invitation email names no person, home or board member, since it may
-            # reach a mailbox the owner no longer reads (security review, invitations).
-            # The letter waits on the Welcome page after sign-up, and in a printed invitation.
-            context["welcome_waiting"] = True
         from core.email import signin_mail
 
-        with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
-            send_mail(
-                subject=subject,
-                message=render_to_string(template, context),
-                from_email=None,
-                recipient_list=[invitation.email],
+        if reminder:
+            context = {
+                "site_name": settings.SITE_NAME,
+                "link": link,
+                "expires_at": invitation.expires_at,
+            }
+            with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
+                send_mail(
+                    subject=f"A reminder: your invitation to the {settings.SITE_NAME} portal",
+                    message=render_to_string("accounts/email/invitation_reminder.txt", context),
+                    from_email=None,
+                    recipient_list=[invitation.email],
+                )
+        else:
+            # The invitation is the board's welcome letter with a "Create your
+            # Account" button for an owner of record (owner 2026-12-08, D157
+            # amended, B084); a short neutral invitation for anyone else.
+            from accounts import invite_email
+
+            with system_access("invitation email: the invitee's record"):
+                person = Person.objects.filter(pk=invitation.person_id).first()
+            message = invite_email.message(
+                person=person, to=invitation.email, link=link, expires_at=invitation.expires_at
             )
+            with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
+                message.send()
         record_event(
             "invite.sent",
             target=invitation,

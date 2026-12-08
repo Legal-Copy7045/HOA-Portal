@@ -7,7 +7,9 @@ The board writes it once (Letters and certificates), with a few fixed
 * as page 1 of every printed invitation letter, with the personal sign-up
   code and payment details on page 2 (accounts.rollout.letters_pdf; a sign-up from a letter
   still tells the whole board, BUG-004);
-* as the opening of the emailed invitation (accounts.services);
+* as the emailed invitation itself, for an owner of record (owner
+  2026-12-08, D157 amended, B084): the letter with the sign-up button where
+  {signup} is (accounts.invite_email);
 * optionally (rule ``welcome.after_sale``, off by default) emailed with a PDF
   copy to a new owner who already has a login when an ownership is recorded.
 
@@ -36,7 +38,15 @@ PLACEHOLDERS = {
     "documents": "The governing documents in the library, by title",
     "email_topics": "The association's topic email addresses (e.g. arc@...), when the inbox is on",
     "how_to_pay": "How to pay, online first (the owner portal, autopay)",
+    "signup": "Where the sign-up button goes in an emailed invitation",
 }
+
+# {signup} (owner 2026-12-08, B084): in the emailed invitation it becomes the
+# "Create your Account" button (the plain link in the text part); everywhere
+# else (the printed letter, which has its own code box, the after-sale email,
+# the Welcome page) it and a lead-in line ending in ":" are left out.
+SIGNUP = "{signup}"
+SIGNUP_LEAD = "You can now set up your Homeowner Account on our portal:"
 
 # The default wording (owner 2026-12-01): short, warm, a welcome to the
 # neighborhood and the assessment; sign-up and payment details go on the
@@ -53,6 +63,8 @@ DEFAULT_BODY = (
     "Our governing documents ({documents}) explain how the community runs, and they are "
     "always in the owner portal at {portal_address}. If you ever have a question, {contact} "
     "is happy to help.\n\n"
+    f"{SIGNUP_LEAD}\n\n"
+    "{signup}\n\n"
     "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
@@ -207,28 +219,64 @@ def pdf_portal_address() -> str:
     return portal_address()
 
 
-def rendered(person=None, lot=None) -> tuple[str, list[str]]:
-    """(subject, paragraphs) for one owner."""
+def _place_signup(paras: list[str], signup: str) -> list[str]:
+    """The paragraphs with {signup} replaced by ``signup`` (a paragraph of its
+    own), or, when ``signup`` is "", with it and its lead-in line left out.
+    A wording without {signup} gets the sign-up paragraph before its last
+    paragraph when ``signup`` is given."""
+    out: list[str] = []
+    found = False
+    for p in paras:
+        if SIGNUP not in p:
+            out.append(p)
+            continue
+        found = True
+        rest = p.replace(SIGNUP, "").strip()
+        if signup:
+            if rest:
+                out.append(rest)
+            out.append(signup)
+        elif rest and not rest.endswith(":"):
+            out.append(rest)
+        elif not rest and out and out[-1].rstrip().endswith(":"):
+            out.pop()  # the lead-in ("You can now set up ... portal:")
+    if signup and not found:
+        at = max(len(out) - 1, 0)
+        out[at:at] = [SIGNUP_LEAD, signup]
+    return out
+
+
+def rendered(person=None, lot=None, *, signup: str = "") -> tuple[str, list[str]]:
+    """(subject, paragraphs) for one owner. ``signup`` is the paragraph that
+    takes {signup}'s place (the emailed invitation's marker); "" leaves it
+    out."""
     subject, body, _row = current()
     vals = values(person, lot)
-    paras = [fill(p.strip(), vals) for p in body.split("\n\n") if p.strip()]
+    raw = [p.strip() for p in body.split("\n\n") if p.strip()]
+    paras = [fill(p, vals) for p in _place_signup(raw, signup)]
     paras = [p for p in paras if p]
     if vals["email_topics"] and "{email_topics}" not in body:
         # 0.70.0: owners are told the topic addresses (after the body).
         paras.append(vals["email_topics"])
-    return fill(subject, vals), paras
+    return fill(subject.replace(SIGNUP, "").strip(), vals), paras
 
 
-def letter_paragraphs(person=None, lot=None) -> list:
+def letter_paragraphs(person=None, lot=None, *, signup: str = "") -> list:
     """The letter's body as house-style core.pdf paragraphs (no letterhead,
     address block or subject: ``letter_pdf_paragraphs`` adds those)."""
     from core import pdf
 
-    _subject, paras = rendered(person, lot)
+    _subject, paras = rendered(person, lot, signup=signup)
     return pdf.paragraphs([pdf.plain(p) for p in paras])
 
 
-def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=None, lot=None):
+# The board's sample PDF shows where the emailed invitation's button goes.
+PREVIEW_SIGNUP = '[In the emailed invitation, the "Create your Account" button goes here.]'
+
+
+def letter_pdf_paragraphs(
+    *, names: str, address_lines, salutation: str, person=None, lot=None, signup: str = ""
+):
     """The whole letter in the house style (0.58.0): letterhead, the
     recipient at the envelope window, the date, the subject in bold, "Dear
     ...,", the paragraphs with space between them. The printed invitation adds
@@ -237,7 +285,7 @@ def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=
 
     from core import pdf
 
-    subject, paras = rendered(person, lot)
+    subject, paras = rendered(person, lot, signup=signup)
     # The wording may open with its own "Dear {salutation}," (the default does).
     own_greeting = bool(paras) and paras[0].lower().startswith("dear ")
     return [
@@ -247,7 +295,7 @@ def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=
             subject=pdf.plain(subject),
             salutation="" if own_greeting else f"Dear {pdf.plain(salutation)},",
         ),
-        *letter_paragraphs(person, lot),
+        *letter_paragraphs(person, lot, signup=signup),
     ]
 
 
@@ -262,6 +310,7 @@ def preview_pdf(actor) -> bytes:
         names="Pat & Sam Example",
         address_lines=["1 Example Lane", "Example Town, PA 00000"],
         salutation="Pat Example",
+        signup=PREVIEW_SIGNUP,
     )
     # Just the letter page: a printed invitation adds its "Getting started"
     # page (sign-up code, payments) after it.

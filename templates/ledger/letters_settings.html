@@ -41,7 +41,7 @@
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if t.is_default %}<span class="small muted">Default wording</span>{% else %}<span class="small muted">Saved {{ t.updated_at|date:"M j, Y" }}</span>{% endif %}</div>
         </form></section>{% endfor %}
       <section class="card letter-wording" id="welcome-letter" data-testid="welcome-letter"><h2>Welcome letter</h2>
-        <p class="small muted">The formal welcome to new owners. It is the body of every printed invitation letter (the personal sign-up code is printed below it) and the opening of the emailed invitation{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
+        <p class="small muted">The formal welcome to new owners. It is the body of every printed invitation letter (the personal sign-up code is printed below it) and the emailed invitation itself, with a "Create your Account" button where {signup} is{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
         <div class="letter-editor"><div>
         <form method="post" data-warn-unsaved="Welcome letter">{% csrf_token %}<input type="hidden" name="section" value="welcome">
           <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ welcome_subject }}" maxlength="200" class="wording"></label></p>
