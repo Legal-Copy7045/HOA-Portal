@@ -1709,36 +1709,162 @@ DECISIONS: dict[str, Decision] = {
         ),
     ),
     "books.close": D(
-        _books_refused(_B), _BOOKS_NA, ("books.reopen_request", "books.reopen_approve")
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("books.reopen_request", "books.reopen_approve"),
+        targets=(
+            ("grant", "books.reopen_request", "manager"),
+            ("revoke", "books.reopen_request", "treasurer"),
+            ("grant", "books.reopen_approve", "manager"),
+            ("revoke", "books.reopen_approve", "treasurer"),
+        ),
     ),
-    "books.basis": D(_books_refused(_B), _BOOKS_NA, ("books.basis_change",)),
-    "books.accrual": D(_books_refused(_B), _BOOKS_NA, ("invoice.approve",)),
-    "books.chart": D(_books_refused(_B), _BOOKS_NA, ("books.manage",)),
-    "books.config_export": D(_books_refused(_B | {"sysadmin"}), _BOOKS_NA, ("config.export",)),
+    "books.basis": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("books.basis_change",),
+        targets=(
+            ("grant", "books.basis_change", "manager"),
+            ("revoke", "books.basis_change", "treasurer"),
+        ),
+    ),
+    "books.accrual": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("invoice.approve",),
+        targets=(
+            ("grant", "invoice.approve", "manager"),
+            ("revoke", "invoice.approve", "treasurer"),
+        ),
+    ),
+    "books.chart": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("books.manage",),
+        targets=(
+            ("grant", "books.manage", "manager"),
+            ("revoke", "books.manage", "treasurer"),
+        ),
+    ),
+    "books.config_export": D(
+        _books_refused(_B | {"sysadmin"}),
+        _BOOKS_NA,
+        ("config.export",),
+        targets=(
+            ("grant", "config.export", "manager"),
+            ("revoke", "config.export", "treasurer"),
+        ),
+    ),
     "books.journal": D(
         _books_refused(_B | {"manager"}),
         _BOOKS_NA,
         ("books.journal_enter", "books.journal_approve"),
+        targets=(
+            ("grant", "books.journal_enter", "auditor"),
+            ("revoke", "books.journal_enter", "manager"),
+            ("grant", "books.journal_approve", "manager"),
+            ("revoke", "books.journal_approve", "treasurer"),
+        ),
     ),
     "books.chargeback": D(
-        _books_refused(_B), _BOOKS_NA, ("chargeback.propose", "chargeback.approve")
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("chargeback.propose", "chargeback.approve"),
+        targets=(
+            ("grant", "chargeback.propose", "manager"),
+            ("revoke", "chargeback.propose", "treasurer"),
+            ("grant", "chargeback.approve", "manager"),
+            ("revoke", "chargeback.approve", "treasurer"),
+        ),
     ),
     "books.writeoff": D(
-        _books_refused(_B | {"manager"}), _BOOKS_NA, ("writeoff.propose", "writeoff.approve")
+        _books_refused(_B | {"manager"}),
+        _BOOKS_NA,
+        ("writeoff.propose", "writeoff.approve"),
+        targets=(
+            ("grant", "writeoff.propose", "auditor"),
+            ("revoke", "writeoff.propose", "manager"),
+            ("grant", "writeoff.approve", "manager"),
+            ("revoke", "writeoff.approve", "treasurer"),
+        ),
     ),
     "books.payables": D(_books_refused(_BMA), _BOOKS_NA, ("finance.view",)),
-    "finance.reserves": D(_books_refused(_B), _BOOKS_NA, ("reserves.manage",)),
+    "finance.reserves": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("reserves.manage",),
+        targets=(
+            ("grant", "reserves.manage", "manager"),
+            ("revoke", "reserves.manage", "treasurer"),
+        ),
+    ),
     "finance.investments": D(
-        _books_refused(_B), _BOOKS_NA, ("investments.manage", "investments.approve")
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("investments.manage", "investments.approve"),
+        targets=(
+            ("grant", "investments.manage", "manager"),
+            ("revoke", "investments.manage", "treasurer"),
+            ("grant", "investments.approve", "manager"),
+            ("revoke", "investments.approve", "treasurer"),
+        ),
     ),
-    "finance.controls": D(_books_refused(_B), _BOOKS_NA, ("signers.manage",)),
+    "finance.controls": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("signers.manage",),
+        targets=(
+            ("grant", "signers.manage", "manager"),
+            ("revoke", "signers.manage", "treasurer"),
+        ),
+    ),
     "finance.options": D(
-        _books_refused(_B), _BOOKS_NA, ("interest.post", "capital_project.approve")
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("interest.post", "capital_project.approve"),
+        targets=(
+            ("grant", "interest.post", "manager"),
+            ("revoke", "interest.post", "treasurer"),
+            ("grant", "capital_project.approve", "manager"),
+            ("revoke", "capital_project.approve", "treasurer"),
+        ),
     ),
-    "finance.audit_export": D(_books_refused(_B | {"auditor"}), _BOOKS_NA, ("books.audit_export",)),
-    "finance.anomalies": D(_books_refused(_B), _BOOKS_NA, ("anomaly.decide",)),
-    "finance.budgets": D(_books_refused(_B), _BOOKS_NA, ("budget.adopt",)),
-    "finance.streamline": D(_books_refused(_B | {"manager"}), _BOOKS_NA, ("collections.manage",)),
+    "finance.audit_export": D(
+        _books_refused(_B | {"auditor"}),
+        _BOOKS_NA,
+        ("books.audit_export",),
+        targets=(
+            ("grant", "books.audit_export", "manager"),
+            ("revoke", "books.audit_export", "treasurer"),
+        ),
+    ),
+    "finance.anomalies": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("anomaly.decide",),
+        targets=(
+            ("grant", "anomaly.decide", "manager"),
+            ("revoke", "anomaly.decide", "treasurer"),
+        ),
+    ),
+    "finance.budgets": D(
+        _books_refused(_B),
+        _BOOKS_NA,
+        ("budget.adopt",),
+        targets=(
+            ("grant", "budget.adopt", "manager"),
+            ("revoke", "budget.adopt", "treasurer"),
+        ),
+    ),
+    "finance.streamline": D(
+        _books_refused(_B | {"manager"}),
+        _BOOKS_NA,
+        ("collections.manage",),
+        targets=(
+            ("grant", "collections.manage", "auditor"),
+            ("revoke", "collections.manage", "manager"),
+        ),
+    ),
     "finance.query_budget": D(
         (),
         _BOOKS_NA + "; query budgets are measured on signed-in pages, "

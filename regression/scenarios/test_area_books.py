@@ -391,6 +391,25 @@ def test_off_the_board_a_reopen_request_is_refused_and_the_month_stays_closed(
     assert effects.audit("books.reopen_requested") == []
 
 
+@pytest.mark.scenario("books.close", persona="manager")
+def test_the_manager_never_decides_a_reopen_and_the_month_stays_closed(
+    world, as_, closed_month, effects
+):
+    from ledger.books import periods
+    from ledger.books.models import PeriodReopenDecision, PeriodReopenRequest
+
+    _reopen_request(as_, closed_month, "president")
+    req = PeriodReopenRequest.objects.get(close=closed_month)
+    effects.mark()
+    response = as_("manager").post(
+        reverse("books_action"), {"action": "reopen_approve", "request_id": req.pk}
+    )
+    assert response.status_code == 403
+    assert periods.is_closed(periods.month_bounds(_closed_key())[0])
+    assert _count(PeriodReopenDecision) == 0
+    assert effects.nothing_changed(), effects.changes()
+
+
 # --- books.basis: the official reporting basis (D138) -----------------------------------
 
 
@@ -479,6 +498,21 @@ def test_off_the_board_a_basis_change_is_refused_and_nothing_is_proposed(
     _assert_refused(_propose_basis(as_, who), who)
     assert _count(ReportingBasisChange) == 0
     assert effects.audit("books.basis_change_proposed") == []
+
+
+@pytest.mark.scenario("books.basis", persona="manager")
+def test_the_manager_never_agrees_to_a_basis_change(world, as_, books, effects):
+    from ledger.books import basis
+    from ledger.books.models import ReportingBasisChange, ReportingBasisDecision
+
+    _propose_basis(as_, "president")
+    change = ReportingBasisChange.objects.get()
+    effects.mark()
+    response = as_("manager").post(reverse("books_basis"), {"action": "agree", "change": change.pk})
+    assert response.status_code == 403
+    assert _count(ReportingBasisDecision) == 0
+    assert basis.official_basis(_next_fy()) == basis.ACCRUAL
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("books.basis")
@@ -1016,6 +1050,30 @@ def test_proposing_a_charge_back_is_refused_to_everyone_else_and_nothing_is_char
     assert _chargeback_notices(effects) == []
 
 
+@pytest.mark.scenario("books.chargeback", persona="manager")
+def test_the_manager_never_approves_a_charge_back_and_nothing_is_charged(
+    world, as_, books, effects
+):
+    from ledger import chargebacks
+    from ledger.models_adjustments import ChargeBack
+
+    lot = world.lots["joint"]
+    before = _balance(lot)
+    _propose_chargeback(as_, "president", lot)
+    with _sys():
+        cb = ChargeBack.objects.get()
+    effects.mark()
+    response = as_("manager").post(
+        reverse("chargeback_detail", args=[cb.pk]), {"action": "approve"}
+    )
+    # The charge-back page answers a refused decision on the page.
+    assert response.status_code == 302 and _flashes(response)
+    with _sys():
+        assert chargebacks.status(ChargeBack.objects.get(pk=cb.pk)) == "waiting"
+    assert _balance(lot) == before
+    assert effects.nothing_changed(), effects.changes()
+
+
 @pytest.mark.scenario("books.chargeback")
 @pytest.mark.parametrize("who", ["joint_a", "joint_b", "authorized", "view_only", "sole_owner"])
 def test_an_approved_charge_back_shows_on_its_own_homes_account_only(world, as_, books, who):
@@ -1390,6 +1448,23 @@ def test_buying_an_investment_is_refused_to_everyone_else_and_nothing_is_recorde
     _assert_refused(_buy(as_, books, who), who)
     assert _count(Investment) == 0
     assert effects.audit("investments.purchase_recorded") == []
+
+
+@pytest.mark.scenario("finance.investments", persona="manager")
+def test_the_manager_never_approves_a_purchase_and_nothing_is_posted(world, as_, books, effects):
+    from ledger import investments as inv
+    from ledger.models_investments import Investment, InvestmentEvent
+
+    _buy(as_, books, "president")
+    holding = Investment.objects.get()
+    effects.mark()
+    response = as_("manager").post(
+        reverse("investment_detail", args=[holding.pk]), {"action": "approve"}
+    )
+    assert response.status_code == 403
+    assert inv.status(Investment.objects.get(pk=holding.pk)) == inv.AWAITING
+    assert _count(InvestmentEvent) == 0
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- finance.controls: bank signers, two signatures, duties, the increase cap ----------------
