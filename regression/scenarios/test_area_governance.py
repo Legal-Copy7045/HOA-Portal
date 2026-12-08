@@ -2330,6 +2330,31 @@ def test_b_notice_drafted_in_the_workspace_goes_out_once_another_board_member_ap
 
 
 @pytest.mark.scenario("board.meeting_workspace")
+@pytest.mark.parametrize("who", ["sole_no_login", "paper_no_login", "household_no_login"])
+def test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_a_deed(
+    world, as_, effects, who
+):
+    """The no-login personas as recipients: an owner on a deed without a login
+    gets the approved notice as a Paper mail letter (never an email); a household
+    member without a login is not an owner and gets nothing."""
+    from comms import owner_comms
+
+    m = _b_meeting(world, days=20)
+    comm = _b_draft_notice(as_, "president", m)
+    assert effects.letters_for(who) == []  # nothing before the second board member approves
+    assert _b_approve(as_, "secretary", comm).status_code == 302
+    owner_comms.deliver_now(comm)  # the worker's email run, done here at once
+    assert effects.emailed(who) == []
+    if who == "household_no_login":
+        assert effects.letters_for(who) == [], "a household member is not sent owners' notices"
+    else:
+        letters = effects.letters_for(who)
+        assert len(letters) == 1, f"{who} gets one letter"
+        assert letters[0].meeting_id == m.pk, "the letter is this meeting's notice"
+        assert "Clubhouse" in letters[0].body
+
+
+@pytest.mark.scenario("board.meeting_workspace")
 @pytest.mark.parametrize("who", P.BOARD)
 def test_b_board_member_cannot_approve_the_notice_they_drafted(world, as_, effects, who):
     from comms import owner_comms

@@ -1,8 +1,8 @@
 # Proposed stable check IDs for the scenarios stage: regression/scenarios/test_area_governance.py
 # (B084 governance area). Same format as HANDBACK_persona_suite_ids.yaml; numbered on from
 # SCN-1252, the highest issued in that file when this branch was cut. Other area builders
-# number in parallel: the coordinator renumbers on merge if ranges collide. 1400 checks.
-# highest proposed: SCN-2652
+# number in parallel: the coordinator renumbers on merge if ranges collide. 1403 checks.
+# highest proposed: SCN-2655
 SCN-1253: "scenarios: area_governance::test_a_intake_staff_add_affected_homes_and_their_owners_are_emailed_a_link[president]"
 SCN-1254: "scenarios: area_governance::test_a_intake_staff_add_affected_homes_and_their_owners_are_emailed_a_link[treasurer]"
 SCN-1255: "scenarios: area_governance::test_a_intake_staff_add_affected_homes_and_their_owners_are_emailed_a_link[secretary]"
@@ -1403,3 +1403,6 @@ SCN-2649: "scenarios: area_governance::test_d_the_claim_pages_answer_only_while_
 SCN-2650: "scenarios: area_governance::test_d_the_claim_pages_answer_only_while_reimbursements_are_switched_on[reimbursements=on-president]"
 SCN-2651: "scenarios: area_governance::test_d_in_setup_mode_one_board_member_completes_a_two_approval_claim_alone[setup_mode=off]"
 SCN-2652: "scenarios: area_governance::test_d_in_setup_mode_one_board_member_completes_a_two_approval_claim_alone[setup_mode=on]"
+SCN-2653: "scenarios: area_governance::test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_a_deed[sole_no_login]"
+SCN-2654: "scenarios: area_governance::test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_a_deed[paper_no_login]"
+SCN-2655: "scenarios: area_governance::test_b_people_without_a_login_get_the_approved_meeting_notice_by_post_if_on_a_deed[household_no_login]"

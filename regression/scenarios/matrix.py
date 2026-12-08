@@ -2094,6 +2094,7 @@ DECISIONS_B = {
             "former_owner",
             "unenrolled",
             "anonymous",
+            "household_no_login",
         ),
         na="vendor has no login and gets no notice; sole_no_login and paper_no_login are "
         "walked as paper-notice recipients, household_no_login as a non-recipient",
