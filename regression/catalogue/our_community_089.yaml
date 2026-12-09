@@ -20,4 +20,4 @@
   match: ["^unit:core/tests/test_query_budget.py::test_pages_stay_within_their_query_budget"]
 - feature: "Our community and Board and committees fit a 390 px phone with no sideways scroll"
   since: "0.89.0"
-  match: ["^page:.*/community/our-community/ fits a phone screen", "^page:.*/community/board-and-committees/ fits a phone screen", "^manual:our community and board members on a phone"]
+  match: ["^page:.*/community/our-community/ fits a phone screen", "^page:.*/community/board-and-committees/ fits a phone screen", "^manual:our community on a phone and a desktop"]
