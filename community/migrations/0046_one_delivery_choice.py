@@ -25,6 +25,12 @@ other owner communication. Each person's single choice, decided safely:
 
 Nobody is moved from mail to email: email is only ever kept where the person
 agreed to it. Ids only; nothing is logged.
+
+Also (owner 2026-12-08): ``ContactProfile.delivery_reset_at`` (a choice made
+before owning a home is reset on becoming an owner), ``mail_lot`` ("Same as
+my home's address" for one of several homes) and
+``AccountChangeRequest.name_looks_different`` (a rename that reads as another
+person, shown to the board).
 """
 
 import django.db.models.deletion
@@ -138,5 +144,20 @@ class Migration(migrations.Migration):
                 default=False,
                 help_text="The one delivery choice (0.86.0): notices, statements and letters by email.",
             ),
+        ),
+        migrations.AddField(
+            model_name="accountchangerequest",
+            name="name_looks_different",
+            field=models.BooleanField(default=False),
+        ),
+        migrations.AddField(
+            model_name="contactprofile",
+            name="delivery_reset_at",
+            field=models.DateTimeField(blank=True, null=True),
+        ),
+        migrations.AddField(
+            model_name="historicalcontactprofile",
+            name="delivery_reset_at",
+            field=models.DateTimeField(blank=True, null=True),
         ),
     ]

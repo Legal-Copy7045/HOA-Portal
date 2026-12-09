@@ -71,6 +71,22 @@ def is_on(kind: str, subject_id: int) -> bool:
     return rows_for(kind, subject_id).on
 
 
+def on_for(kind: str, subject_ids) -> set[int]:
+    """The ids among ``subject_ids`` whose thread is in Anonymous mode now, in
+    one query (lists: My items, the Inbox, the CSV export)."""
+    ids = list(subject_ids)
+    if not ids:
+        return set()
+    with system_access("thread anonymity: list"):
+        rows = ThreadAnonymity.objects.filter(subject_kind=kind, subject_id__in=ids).order_by(
+            "subject_id", "at", "id"
+        )
+        last: dict[int, bool] = {}
+        for subject_id, on in rows.values_list("subject_id", "on"):
+            last[subject_id] = on
+    return {subject_id for subject_id, on in last.items() if on}
+
+
 def may_switch(kind: str, obj, user) -> bool:
     """A board member on the board side of this thread (never the manager,
     never their own matter or a recused reviewer)."""

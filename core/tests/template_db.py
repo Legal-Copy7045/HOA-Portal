@@ -14,21 +14,48 @@ grant, no `ALTER DATABASE`), so nothing is lost in the copy.
 
 The workers take turns through a Postgres advisory lock (held on a connection
 to the server's maintenance database, so every worker of every machine using
-that server sees it); the template is marked with the run's id (xdist's
-`testrunuid`, as the database comment) only once it is complete, so a later
-run, or a run that stopped half-way, never uses a stale or half-built one.
-`HOA_TEST_DB_TEMPLATE=0` turns this off (each worker migrates its own).
+that server sees it); the template is marked (the database comment) only once
+it is complete, so a run that stopped half-way never leaves a half-built one.
+
+Across runs (0.86.0): the mark is a fingerprint of everything the migrated
+database is made from (`fingerprint()`: every migration file, the project
+modules the migrations import, this file, the roles script, the installed
+packages and their versions, the Postgres server's version, the runtime
+role's name). A template whose mark matches is reused as it is, so a run on a
+Postgres that keeps its databases skips `migrate` altogether; any change gives
+a new fingerprint and a fresh build. CI's Postgres is a throwaway container,
+so on the owner's PC (a self-hosted runner) the migrated template is also kept
+as a `pg_dump` file in `HOA_TEST_TEMPLATE_STORE` (a folder under the runner's
+work directory, set by .github/scripts/test_database.sh), named by the
+fingerprint: restored when it exists, written after a fresh build, the
+newest few kept. A dump that fails to restore, or a restored template that
+is not fully migrated, is removed and the template built afresh; a fresh build
+is always the fallback. The dump and restore run inside the container
+(`HOA_TEST_PG_CONTAINER`, so the tools match the server), else with the
+machine's own pg_dump and pg_restore when they are the server's major version,
+else not at all. `HOA_TEST_DB_TEMPLATE=0` turns all of this off (each worker
+migrates its own).
 """
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
+import shutil
+import subprocess  # nosec B404 - pg_dump and pg_restore of the throwaway test database
+import time
+from pathlib import Path
 
 from django.conf import settings
 from django.db import connections
 
 ALIAS = "default"
+ROOT = Path(__file__).resolve().parents[2]
+# Bump when the way a template is built or stored changes.
+FORMAT = "hoa-test-template/3"
+STORE_KEEP = 3
+TOOL_TIMEOUT = 3 * 3600  # no limit under 3 hours (docs/claude/development.md)
 
 
 def wanted(config, aliases, use_migrations: bool, keepdb: bool) -> bool:
@@ -58,9 +85,10 @@ def lock_key(name: str) -> int:
 def setup(config, verbosity: int, serialize: bool) -> str:
     """Make this worker's database from the run's template; return the name
     the database had before (for teardown)."""
+    global _CONFIG
+    _CONFIG = config
     connection = connections[ALIAS]
     creation = connection.creation
-    run_id = config.workerinput["testrunuid"]
     worker = config.workerinput["workerid"]
     old_name = connection.settings_dict["NAME"]
     own = creation._get_test_db_name()
@@ -68,20 +96,34 @@ def setup(config, verbosity: int, serialize: bool) -> str:
     quote = connection.ops.quote_name
 
     with creation._nodb_cursor() as lock:
+        lock.execute("SELECT version()")
+        version = lock.fetchone()[0]
+        mark = fingerprint(version)  # outside the lock: every worker works it out at once
+        waiting = time.monotonic()
         lock.execute("SELECT pg_advisory_lock(%s)", [lock_key(template)])
+        _say(f"{worker}: waited {time.monotonic() - waiting:.1f} s for the template lock")
         try:
             lock.execute(
                 "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = %s",
                 [template],
             )
             row = lock.fetchone()
-            if not row or row[0] != run_id:
-                _build_template(connection, template, run_id, verbosity)
+            if row and row[0] == mark and not _protected(connection, template):
+                # 0.86.0 review (B2/E1): a reused template must still carry every
+                # append-only trigger; otherwise it is built afresh.
+                _say(f"test template {template}: append-only triggers missing; building afresh")
+                row = None
+            if not row or row[0] != mark:
+                started = time.monotonic()
+                how = _restore_or_build(connection, lock, template, mark, version, verbosity)
+                _say(f"test template {template}: {how} in {time.monotonic() - started:.1f} s")
             connection.close()
+            copied = time.monotonic()
             if verbosity >= 1:
                 creation.log(f"Copying test database {template} to {own}...")
             lock.execute(f"DROP DATABASE IF EXISTS {quote(own)}")
             lock.execute(f"CREATE DATABASE {quote(own)} WITH TEMPLATE {quote(template)}")
+            _say(f"test database {own}: copied in {time.monotonic() - copied:.1f} s")
         finally:
             lock.execute("SELECT pg_advisory_unlock(%s)", [lock_key(template)])
 
@@ -89,12 +131,173 @@ def setup(config, verbosity: int, serialize: bool) -> str:
     settings.DATABASES[ALIAS]["NAME"] = own
     connection.settings_dict["NAME"] = own
     connection.ensure_connection()
+    # 0.86.0 review (B2): the runtime role's grants and the append-only and
+    # no-delete revokes are applied again on every copy (idempotent), so a
+    # restored or reused template never runs the suite with grants that
+    # differ from what this code's migrate would give.
+    from core.db_roles import apply_runtime_grants
+
+    apply_runtime_grants(using=ALIAS)
     if serialize:
         connection._test_serialized_contents = creation.serialize_db_to_string()
     return old_name
 
 
-def _build_template(connection, template: str, run_id: str, verbosity: int) -> None:
+_CONFIG = None
+
+
+def _say(text: str) -> None:
+    """One line on the worker's own stderr, past pytest's capture so it shows in
+    the run's log (CI included): how long the lock wait, the template and the
+    copy took. HOA_TEST_TEMPLATE_QUIET=1 silences it."""
+    if os.environ.get("HOA_TEST_TEMPLATE_QUIET") == "1":
+        return
+    import contextlib
+
+    capman = _CONFIG.pluginmanager.getplugin("capturemanager") if _CONFIG else None
+    quiet = capman.global_and_fixture_disabled() if capman else contextlib.nullcontext()
+    with quiet:
+        os.write(2, f"[template_db] {text}\n".encode())
+
+
+# --- The fingerprint ---------------------------------------------------------------------
+
+
+def _migration_files() -> list[Path]:
+    return sorted(
+        p
+        for p in ROOT.glob("*/migrations/*.py")
+        if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+    )
+
+
+def _model_files() -> list[Path]:
+    """Every app's models (``models.py``, ``models_*.py``, a ``models/``
+    package): the append-only and no-delete registration, the runtime grants
+    and the post_migrate hooks read them (0.86.0 review, B2)."""
+    out = []
+    for pattern in ("*/models.py", "*/models_*.py", "*/models/*.py"):
+        out += [
+            p
+            for p in ROOT.glob(pattern)
+            if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+        ]
+    return sorted(set(out))
+
+
+def _imported_project_files(files: list[Path]) -> set[Path]:
+    """The project's own modules the given files import, absolute or relative
+    (the append-only trigger SQL, models for field defaults, data-migration
+    helpers): a change in them can change what a migration makes without
+    changing the migration."""
+    found: set[Path] = set()
+    for path in files:
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+                anchor = ROOT
+            elif isinstance(node, ast.ImportFrom) and (node.module or node.level):
+                module = node.module or ""
+                names = [module] + [f"{module}.{a.name}".strip(".") for a in node.names]
+                anchor = ROOT
+                if node.level:
+                    anchor = path.parent
+                    for _ in range(node.level - 1):
+                        anchor = anchor.parent
+            else:
+                continue
+            for name in names:
+                if not name:
+                    continue
+                base = anchor.joinpath(*name.split("."))
+                for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+                    if candidate.is_file() and "migrations" not in candidate.parts:
+                        found.add(candidate.resolve())
+    return found
+
+
+def _packages() -> str:
+    from importlib import metadata
+
+    return "\n".join(
+        sorted(f"{d.metadata['Name']}=={d.version}".lower() for d in metadata.distributions())
+    )
+
+
+def fingerprint(server_version: str) -> str:
+    """What the migrated template is made from, hashed (see the module's text)."""
+    digest = hashlib.sha256(FORMAT.encode())
+    migrations = _migration_files()
+    models = _model_files()
+    hooks = [ROOT / "core" / "db_roles.py", ROOT / "core" / "apps.py"]
+    sources = sorted(
+        {
+            *migrations,
+            *_imported_project_files(migrations),
+            *models,
+            *_imported_project_files([*models, *hooks]),
+            *hooks,
+            Path(__file__).resolve(),
+            ROOT / "docker" / "postgres" / "init-roles.sh",
+        }
+    )
+    for path in sources:
+        digest.update(b"\0" + str(path.relative_to(ROOT)).encode() + b"\0")
+        digest.update(path.read_bytes() if path.is_file() else b"<missing>")
+    for part in (
+        _packages(),
+        server_version,
+        os.environ.get("HOA_TEST_PG_IMAGE", ""),
+        str(getattr(settings, "DB_APP_ROLE", "") or ""),
+    ):
+        digest.update(b"\0" + part.encode())
+    return f"{FORMAT}:{digest.hexdigest()[:40]}"
+
+
+# --- Building, restoring and storing the template ------------------------------------------
+
+
+def _restore_or_build(
+    connection, lock, template: str, mark: str, server_version: str, verbosity: int
+) -> str:
+    """Make the template for this fingerprint: from the store when it has a dump
+    that restores into a fully migrated database, otherwise by migrating (and
+    then storing it). Returns how, for the log line."""
+    store = Store.from_environment(connection, server_version)
+    if store is not None:
+        dump = store.path_for(mark)
+        if dump.is_file():
+            try:
+                _restore(connection, lock, template, store, dump)
+                if not _fully_migrated(connection, template):
+                    reason = "not fully migrated"
+                elif not _protected(connection, template):
+                    reason = "append-only triggers missing"
+                else:
+                    _mark(lock, connection, template, mark)
+                    return f"restored from {dump.name}"
+            except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+                reason = f"{type(exc).__name__}: {str(exc)[-300:]}"
+            _say(f"stored template {dump.name} not used ({reason}); building afresh")
+            dump.unlink(missing_ok=True)
+    _build_template(connection, template, mark, verbosity)
+    if store is None:
+        return "migrated"
+    if not store.writable:
+        return "migrated (the store is read-only for this run)"
+    try:
+        store.save(template, mark)
+    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+        _say(f"template not stored ({type(exc).__name__}: {str(exc)[-300:]})")
+        return "migrated"
+    return f"migrated and stored as {store.path_for(mark).name}"
+
+
+def _build_template(connection, template: str, mark: str, verbosity: int) -> None:
     """Migrate the template with Django's own test-database creation, then mark it."""
     test_settings = connection.settings_dict["TEST"]
     own_test_name = test_settings.get("NAME")
@@ -107,10 +310,176 @@ def _build_template(connection, template: str, run_id: str, verbosity: int) -> N
         test_settings["NAME"] = own_test_name
     connection.close()
     with connection.creation._nodb_cursor() as cursor:
-        cursor.execute(
-            f"COMMENT ON DATABASE {connection.ops.quote_name(template)} IS %s",
-            [run_id],
+        _mark(cursor, connection, template, mark)
+
+
+def _mark(cursor, connection, template: str, mark: str) -> None:
+    cursor.execute(f"COMMENT ON DATABASE {connection.ops.quote_name(template)} IS %s", [mark])
+
+
+def _restore(connection, lock, template: str, store: Store, dump: Path) -> None:
+    quote = connection.ops.quote_name
+    owner = connection.settings_dict["USER"]
+    lock.execute(f"DROP DATABASE IF EXISTS {quote(template)}")
+    lock.execute(f"CREATE DATABASE {quote(template)} OWNER {quote(owner)}")
+    try:
+        store.restore(template, dump)
+    except BaseException:
+        lock.execute(f"DROP DATABASE IF EXISTS {quote(template)}")
+        raise
+
+
+def _connect(connection, template: str):
+    import psycopg
+
+    params = connection.settings_dict
+    return psycopg.connect(
+        host=params.get("HOST") or "localhost",
+        port=params.get("PORT") or 5432,
+        dbname=template,
+        user=params["USER"],
+        password=params.get("PASSWORD") or "",
+        autocommit=True,
+    )
+
+
+def _fully_migrated(connection, template: str) -> bool:
+    """Every migration on disk (every app's, Django's and the packages' too) is
+    recorded as applied in the restored template."""
+    from django.db.migrations.loader import MigrationLoader
+
+    wanted = set(MigrationLoader(None, ignore_no_migrations=True).graph.nodes)
+    with _connect(connection, template) as conn:
+        applied = set(conn.execute("SELECT app, name FROM django_migrations").fetchall())
+    return bool(wanted) and wanted <= applied
+
+
+def append_only_triggers() -> set[tuple[str, str]]:
+    """(table, trigger) for every append-only model: the row and the TRUNCATE
+    trigger its migration installs (core/append_only.py)."""
+    from django.apps import apps
+
+    from core.append_only import AppendOnlyModel
+
+    out: set[tuple[str, str]] = set()
+    for model in apps.get_models():
+        if issubclass(model, AppendOnlyModel) and not model._meta.proxy:
+            table = model._meta.db_table
+            out |= {(table, f"{table}_append_only_row"), (table, f"{table}_append_only_truncate")}
+    return out
+
+
+def _protected(connection, template: str) -> bool:
+    """The template carries every append-only trigger (0.86.0 review, B2/E1): a
+    restored dump or a kept template that lost one is never used."""
+    wanted = append_only_triggers()
+    try:
+        with _connect(connection, template) as conn:
+            found = set(
+                conn.execute(
+                    "SELECT c.relname, t.tgname FROM pg_trigger t"
+                    " JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal"
+                ).fetchall()
+            )
+    except Exception:  # a template that cannot be read is not used
+        return False
+    return bool(wanted) and wanted <= found
+
+
+class Store:
+    """Template dumps kept on disk between runs, one per fingerprint."""
+
+    def __init__(self, folder: Path, connection, container: str = "", writable: bool = True):
+        self.folder = folder
+        self.container = container
+        # 0.86.0 review (E1): only main's own runs write dumps
+        # (HOA_TEST_TEMPLATE_STORE_WRITE, .github/scripts/test_database.sh).
+        self.writable = writable
+        params = connection.settings_dict
+        self.user = params["USER"]
+        self.password = params.get("PASSWORD") or ""
+        self.host = params.get("HOST") or "localhost"
+        self.port = str(params.get("PORT") or 5432)
+
+    @classmethod
+    def from_environment(cls, connection, server_version: str) -> Store | None:
+        folder = os.environ.get("HOA_TEST_TEMPLATE_STORE", "").strip()
+        if not folder:
+            return None
+        container = os.environ.get("HOA_TEST_PG_CONTAINER", "").strip()
+        writable = os.environ.get("HOA_TEST_TEMPLATE_STORE_WRITE", "1").strip() == "1"
+        store = cls(Path(folder), connection, container, writable)
+        if not container and not store.local_tools_match(server_version):
+            _say("template store off: no container and no pg_dump of the server's version")
+            return None
+        store.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return store
+
+    def local_tools_match(self, server_version: str) -> bool:
+        """pg_dump and pg_restore on this machine of the server's major version
+        (``server_version`` is ``SELECT version()``: "PostgreSQL 16.16 ...")."""
+        tools = [shutil.which("pg_dump"), shutil.which("pg_restore")]
+        if not all(tools):
+            return False
+        server_major = server_version.split()[1].split(".")[0]
+        for tool in tools:
+            out = subprocess.run(  # noqa: S603  # nosec B603 - a fixed tool, no shell
+                [tool, "--version"], capture_output=True, text=True, timeout=60
+            ).stdout
+            words = out.split()
+            if not words or words[-1].split(".")[0] != server_major:
+                return False
+        return True
+
+    def path_for(self, mark: str) -> Path:
+        return self.folder / f"{mark.split(':', 1)[1]}.dump"
+
+    def _command(self, tool: str, args: list[str]) -> tuple[list[str], dict]:
+        env = {**os.environ, "PGPASSWORD": self.password}
+        if self.container:
+            # The password reaches the container through the environment
+            # (``-e NAME`` with no value), never the command line.
+            docker = shutil.which("docker") or "docker"
+            command = [docker, "exec", "-i", "-e", "PGPASSWORD", self.container, tool]
+            return [*command, "-U", self.user, *args], env
+        return [tool, "-h", self.host, "-p", self.port, "-U", self.user, *args], env
+
+    def restore(self, template: str, dump: Path) -> None:
+        command, env = self._command(
+            "pg_restore",
+            ["--no-password", "--exit-on-error", "-d", template],
         )
+        with dump.open("rb") as stdin:
+            result = subprocess.run(  # noqa: S603  # nosec B603 - fixed tools, no shell
+                command, stdin=stdin, capture_output=True, env=env, timeout=TOOL_TIMEOUT
+            )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+
+    def save(self, template: str, mark: str) -> None:
+        if not self.writable:
+            raise RuntimeError("the template store is read-only for this run")
+        target = self.path_for(mark)
+        partial = target.with_name(f".{target.name}.{os.getpid()}.part")
+        command, env = self._command("pg_dump", ["--no-password", "-Fc", "-d", template])
+        try:
+            with partial.open("wb") as stdout:
+                result = subprocess.run(  # noqa: S603  # nosec B603 - fixed tools, no shell
+                    command, stdout=stdout, stderr=subprocess.PIPE, env=env, timeout=TOOL_TIMEOUT
+                )
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr.decode(errors="replace"))
+            partial.chmod(0o600)
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
+        self.prune(keep=target)
+
+    def prune(self, keep: Path) -> None:
+        """Keep the newest few dumps (other branches' fingerprints too)."""
+        dumps = sorted(self.folder.glob("*.dump"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in [d for d in dumps if d != keep][STORE_KEEP - 1 :]:
+            old.unlink(missing_ok=True)
 
 
 def teardown(old_name: str, verbosity: int) -> None:

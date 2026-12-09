@@ -272,3 +272,16 @@ def test_the_fingerprint_differs_by_server_and_environment(settings):
     settings.SECRET_KEY = "two"  # nosec B105 (a fictional test value)
     assert a != env_appearance.fingerprint("production")
     assert "two" not in env_appearance.fingerprint("production")
+
+
+def test_the_preview_reset_falls_back_to_the_sites_default(client, testbox):
+    """0.86.0 release review (B9): the page carries the site's default scheme,
+    and the chooser's reset returns to it (never a scheme called "community")."""
+    from pathlib import Path
+
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-site-scheme="creek"' in page
+    script = (Path(__file__).resolve().parents[2] / "static" / "js" / "appearance.js").read_text()
+    assert 'root.getAttribute("data-site-scheme")' in script and '"community"' not in script

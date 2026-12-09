@@ -440,7 +440,9 @@ class RequestType(models.TextChoices):
 class RequestState(models.TextChoices):
     SUBMITTED = "submitted", "Submitted"
     IN_PROGRESS = "in_progress", "In progress"
-    WAITING = "waiting", "Waiting on you"
+    # Owner 2026-12-08: "Ask the owner for more" is gone; requests left in
+    # this state read as In progress (kept, never edited in place).
+    WAITING = "waiting", "In progress"
     RESOLVED = "resolved", "Resolved"
     CLOSED = "closed", "Closed"
     WITHDRAWN = "withdrawn", "Withdrawn"
@@ -449,10 +451,16 @@ class RequestState(models.TextChoices):
 OPEN_REQUEST_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
+# D184 follow-up (owner 2026-12-08): the community setting (a rule).
+HOUSEHOLD_STAFF_SEE_PRIVATE = "requests.household_staff_see_private"
+
+
 class OwnerRequest(ScopedModel):
     """A question or report from someone on an account (owner, authorized
-    contact or tenant). Owners and household members see their lot's
-    requests from their own time; tenants see only their own."""
+    contact or tenant). Private to the person who raised it, "a bit like
+    email" (owner 2026-12-08, D184): the home's other owners and household
+    members see it only when its raiser ticked "Share with my household",
+    and then only from their own time. The board side is unchanged."""
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     requested_by = models.ForeignKey(
@@ -479,6 +487,9 @@ class OwnerRequest(ScopedModel):
         WorkOrder, null=True, blank=True, on_delete=models.PROTECT, related_name="requests"
     )
     created_at = models.DateTimeField(default=timezone.now)
+    # D184 (0.86.0): set by its raiser on the portal form only, never by
+    # email; requests made before 0.86.0 are private (migration 0023).
+    shared_with_household = models.BooleanField(default=False)
 
     objects = ScopedQuerySet.as_manager()
     scope_lot_path = "lot"
@@ -490,12 +501,40 @@ class OwnerRequest(ScopedModel):
     def scope_for_owner(cls, queryset, roles):
         from core.scoping import owner_era_q
 
-        # Their own, plus their account lots' requests from their own time
+        # Their own; plus, only when its raiser shared it with the household
+        # (D184), their account lots' requests from their own time
         # (owner_era_q covers owners, authorized and view-only contacts and
         # former owners' periods; tenants only ever see their own).
         filer = roles.filer_user_id
         mine = models.Q(requested_by_id=filer) if filer else models.Q(pk__in=[])
-        return queryset.filter(mine | owner_era_q(roles))
+        return queryset.filter(mine | (models.Q(shared_with_household=True) & owner_era_q(roles)))
+
+    @classmethod
+    def scope_for_staff(cls, queryset, roles, user=None):
+        """The board side (``lot.view_all``) for one viewer. Unchanged by
+        default. When the board turned off
+        ``requests.household_staff_see_private`` (D184 follow-up, owner
+        2026-12-08), someone who lives at a home (owner, account contact or
+        tenant there today) no longer sees, on the board side, that home's
+        private requests raised by someone else: 404 everywhere that reads
+        through scoping (lists, pages, search, counts, My items, exports).
+        Never while the board has one member (D177): the only board member
+        must be able to handle every request."""
+        homes = roles.owned_lot_ids | roles.account_lot_ids | roles.tenant_lot_ids
+        if not homes:
+            return queryset
+        from community.rules import rule
+
+        if rule(HOUSEHOLD_STAFF_SEE_PRIVATE) is not False:
+            return queryset
+        from core import sole_board
+
+        if sole_board.holds():
+            return queryset
+        hidden = models.Q(lot_id__in=homes, shared_with_household=False) & ~models.Q(
+            requested_by_id=roles.user_id
+        )
+        return queryset.exclude(hidden)
 
     class Meta:
         ordering = ["-created_at"]

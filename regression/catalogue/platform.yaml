@@ -138,6 +138,10 @@
   since: "0.57.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_template_db\\.py::test_"]
+- feature: "A committed test (transaction=True) leaves the rows the data migrations seeded in place: after its flush the root conftest restores them from the worker's serialized copy, so a test xdist's worksteal runs after it on the same worker finds them; every committed test uses serialized_rollback (0.86.0 CI fix)"
+  since: "0.86.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_committed_keeps_seeded_rows\\.py::test_", "^unit:core/tests/test_template_db\\.py::test_committed_tests_are", "^unit:core/tests/test_template_db\\.py::test_every_committed_test"]
 - feature: "Server-script tests keep only the dynamic loader's variables (LD_LIBRARY_PATH) from the test process, and fail saying why when their Python cannot start (D160: the PC-only failures)"
   since: "0.57.0"
   docs: docs/claude/development.md

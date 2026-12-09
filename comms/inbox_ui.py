@@ -142,13 +142,22 @@ def tab_rows(user, key: str):
         topic = next((t for t in topics_for(user) if t.local_part == key[2:]), None)
         if topic is None:
             return None
-        return waiting.filter(topic=topic)
+        # D186 (0.86.0): from an unknown sender it stays in Other email until
+        # a reviewer moves it here.
+        from django.db.models import Exists, OuterRef, Q
+
+        moved_here = InboxAction.objects.unscoped("topic move lookup").filter(
+            email=OuterRef("pk"), kind=InboxActionKind.MOVE_TOPIC, topic=topic
+        )
+        return waiting.filter((Q(topic=topic) & ~Q(hold=InboxHold.OTHER)) | Exists(moved_here))
     if key == "snoozed":
         return _snoozed(user)  # 0.74.0: everyone sees what is snoozed in their scope
     if not sees_all(user):
         return None  # ARC reviewers: the ARC tabs only
     if key == "other":
-        return waiting.filter(hold=InboxHold.OTHER)
+        from comms import inbox_topic_move
+
+        return inbox_topic_move.not_moved(waiting.filter(hold=InboxHold.OTHER))
     if key == "held":
         return waiting.filter(topic__isnull=True).exclude(hold=InboxHold.OTHER)
     if key == "filed":

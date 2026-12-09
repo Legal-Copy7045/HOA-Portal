@@ -71,6 +71,10 @@ def render_my_lot(request, bound=None):
 
     lots = Lot.objects.for_user(request.user).filter(pk__in=roles.account_lot_ids)
     owners = Ownership.objects.for_user(request.user).active().select_related("person")
+    # Owner 2026-12-08: "Yes, start an ownership change" from Change name.
+    from community.name_views import OWNERSHIP_PREFILL
+
+    prefill = request.session.pop(OWNERSHIP_PREFILL, None) if bound is None else None
     return render(
         request,
         "community/my_lot.html",
@@ -79,7 +83,7 @@ def render_my_lot(request, bound=None):
                 (
                     lot,
                     [o for o in owners if o.lot_id == lot.pk],
-                    owner_account_panel(request.user, lot.pk, bound),
+                    owner_account_panel(request.user, lot.pk, bound, prefill),
                 )
                 for lot in lots
             ],
@@ -1145,6 +1149,12 @@ def community_rule_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    if form.cleaned_data.get("key") in services.FRESH_CHECK_RULES and not fresh_mfa.is_fresh(
+        request
+    ):
+        # D184 follow-up: a privacy setting; the POST is kept and finished
+        # after the check (core.fresh_resume).
+        return fresh_mfa.ask(request, back)
     starts = None
     if form.cleaned_data.get("key") == "dues.monthly_cents":
         # D149: the new amount starts next month unless the board picks this

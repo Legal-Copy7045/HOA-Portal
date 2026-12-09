@@ -2567,8 +2567,10 @@ def test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings(
     assert "Your account statement" in email.subject
     assert f"Amount due now: {dollars(ARREARS)}" in email.body
     assert "https://portal.example.com/my-account/" in email.body
-    assert ("Pay online" in email.body) is variant.on("feature:online_payments")
-    assert ("Paying by check?" in email.body) is _checks_ok(variant)
+    online_line = "The quickest way to pay is online"  # friendly wording, 0.86.0
+    assert (online_line in email.body) is variant.on("feature:online_payments")
+    check_line = any(x in email.body for x in ("Paying by check?", "To pay, mail a check."))
+    assert check_line is _checks_ok(variant)
     [(name, data, mimetype)] = email.attachments
     assert name == "statement.pdf" and mimetype == "application/pdf" and data[:4] == b"%PDF"
 
@@ -2625,9 +2627,10 @@ def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_w
     ("delivery", "who"),
     [
         *zip(states("statement_delivery"), ("arrears_owner", "paper_no_login"), strict=True),
-        # One delivery choice (0.86.0, owner 2026-12-08): this owner chose mail, so the
-        # statement goes on paper too, never by email (community.services.statement_by_post).
-        ("paper", "paper_owner"),
+        # One delivery choice (0.86.0): this owner chose mail, but the association mails
+        # no statements (paper statements are off in the world), so they keep the email
+        # until it does (owner 2026-12-08; community.services.statement_by_email).
+        ("email", "paper_owner"),
     ],
 )
 def test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post(

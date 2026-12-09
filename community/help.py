@@ -598,8 +598,8 @@ def _requests(request=None) -> list[Section]:
             )
     ask.paras.append(
         "Replies come on the request's page and you get an email with a link. If the board "
-        "needs more from you the request says “Waiting on you” and shows on your "
-        "dashboard."
+        "needs more from you, it asks in that conversation; answer there. Once the board "
+        "replies, the request shows In progress."
     )
     out = [ask]
     from comms.inbox_ui import published_topics

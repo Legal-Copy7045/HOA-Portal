@@ -36,6 +36,8 @@ RECORDS_CITATION = "68 Pa.C.S. § 5316"
 SOURCE_PORTAL = "Portal form"
 SOURCE_EMAIL = "Email"
 QUERY_MAX = 100
+# Rows of owner questions on one list; the newest kept (release review B5).
+LIST_MAX = 500
 
 # key -> (label, help)
 FILTERS = {
@@ -144,7 +146,6 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
     through ``OwnerRequest.objects.for_user``. Open ones, or closed ones."""
     if not portal_on(user):
         return []
-    from community.models import Person
     from core import conflicts
     from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
@@ -165,16 +166,17 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
         if number.isdigit():
             match |= Q(pk=int(number))
         qs = qs.filter(match)
-    rows = list(qs.order_by("created_at", "id")[:500])
+    # The newest 500 (0.86.0 release review, B5: the closed list grows), shown
+    # oldest first as before.
+    rows = list(qs.order_by("-created_at", "-id")[:LIST_MAX])[::-1]
     if not rows:
         return []
     ids = [r.pk for r in rows]
     by_email = _requests_with_email(ids)
-    names = dict(
-        Person.objects.for_user(user)
-        .filter(user_id__in={r.requested_by_id for r in rows})
-        .values_list("user_id", "display_name")
-    )
+    # Who asked, hidden while the thread is in Anonymous mode (B6).
+    from operations.services import asker_names
+
+    names = asker_names(rows)
     me = _my_person_id(user)
     today = timezone.localdate()
     out = []
@@ -199,14 +201,14 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
                 url=reverse("request_detail", args=[r.pk]),
                 since=r.created_at,
                 sources=sources,
-                who=names.get(r.requested_by_id, ""),
+                who=names.get(r.pk, ""),
                 home=r.lot.label,
                 detail=detail,
                 tone=tone,
                 holder=(r.assignee.display_name if r.assignee_id else ""),
                 group="owners",
-                # "Waiting on you" is the owner's turn: not the board's to reply.
-                needs_reply=r.is_open and r.state != "waiting",
+                # Owner 2026-12-08: nothing waits on the owner any more.
+                needs_reply=r.is_open,
                 mine=bool(me and r.assignee_id == me and r.is_open),
                 own=conflicts.own_matter(user, r),
             )

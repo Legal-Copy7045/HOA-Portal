@@ -70,7 +70,12 @@ def _contact(w, kind):
 
 
 def _set_pref(user, on: bool):
-    """The one delivery choice (0.86.0): email, or mail (no statement email)."""
+    """The one delivery choice (0.86.0): email, or mail (no statement email
+    once the association mails statements, owner 2026-12-08)."""
+    if not on:
+        community.set_rule(
+            key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+        )
     with system_access("t"):
         profile, _ = ContactProfile.objects.get_or_create(person=_person(user))
         profile.electronic_notice_consent = on
@@ -123,7 +128,7 @@ def test_owner_gets_the_statement_with_pdf_amount_and_links(
     assert "Amount due now: $45.00" in msg.body
     assert "Please pay $45.00 by" in msg.body
     assert reverse("my_account") in msg.body and reverse("my_profile") in msg.body
-    assert "To stop these emails" in msg.body
+    assert "you chose email for notices, statements and letters" in msg.body
     assert "token" not in msg.body.lower()
     [(name, content, mime)] = msg.attachments
     assert name == f"statement-{YEAR:04d}-{MONTH:02d}.pdf" and mime == "application/pdf"
@@ -186,6 +191,9 @@ def test_unticking_stops_it(w, mailoutbox, django_capture_on_commit_callbacks):
 
 
 def test_choosing_mail_on_my_profile_stops_the_statement_email(client, w):
+    community.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+    )
     client.force_login(w["owner"])
     page = client.get(reverse("my_profile")).content.decode()
     assert "Email me a statement when the monthly assessment is charged" not in page
@@ -282,3 +290,56 @@ def test_one_bad_address_never_stops_the_rest(w, mailoutbox, monkeypatch):
     sent = statement_email.send_for_account(w["account"], year=YEAR, month=MONTH)
     assert sent == 1 and len(mailoutbox) == 1
     assert mailoutbox[0].to[0] in {w["owner"].email, authorized.email}
+
+
+# --- 0.86.0 release review B1: the footer follows the one delivery choice ---------------
+
+
+def test_an_email_chooser_is_told_where_to_change_the_one_choice(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    _post(django_capture_on_commit_callbacks)
+    [msg] = _to(mailoutbox, w["owner"])
+    assert '"Notices, statements and letters" on My profile' in msg.body
+    assert reverse("my_profile") + "#notices" in msg.body
+    assert statement_email.CHOSE_MAIL_LINE not in msg.body
+
+
+def test_a_mail_chooser_while_paper_statements_are_off_is_told_why_it_is_emailed(
+    w, mailoutbox, django_capture_on_commit_callbacks
+):
+    with system_access("t"):
+        profile, _ = ContactProfile.objects.get_or_create(person=_person(w["owner"]))
+        profile.electronic_notice_consent = False
+        profile.consent_changed_at = timezone.now()
+        profile.save()
+    _post(django_capture_on_commit_callbacks)  # paper statements are off (the default)
+    [msg] = _to(mailoutbox, w["owner"])
+    assert (
+        "You chose mail. Until the association mails statements, we email yours; it is "
+        "always in My account." in msg.body
+    )
+    # The neighbor never chose: the ordinary footer.
+    [other] = _to(mailoutbox, w["neighbor"])
+    assert statement_email.CHOSE_MAIL_LINE not in other.body
+
+
+REMOVED_BOXES = ("Email me a statement", "Also mail me a paper statement", "uncheck it there")
+
+
+def test_no_email_or_page_names_the_removed_statement_boxes():
+    """The two statement boxes were folded into the one choice (D183): no
+    product code, template or email text may still send people to them."""
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    skip = {".venv", ".git", "node_modules", "regression", "docs", "static", "media"}
+    bad = []
+    for top in sorted(p for p in root.iterdir() if p.is_dir() and p.name not in skip):
+        for path in [*top.rglob("*.py"), *top.rglob("*.html"), *top.rglob("*.txt")]:
+            rel = path.relative_to(root).as_posix()
+            if "/tests/" in rel or "/migrations/" in rel:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            bad += [f"{rel}: {box}" for box in REMOVED_BOXES if box in text]
+    assert not bad, bad

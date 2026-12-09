@@ -907,6 +907,14 @@ GUIDES["help.welcome_days"] = Guide(
     "90 days: Board decision adopting the owner portal's help pages (D73).",
 )
 
+GUIDES["requests.household_staff_see_private"] = Guide(
+    BOARD,
+    "Not covered by the Act; a privacy choice of the board about its own members and staff "
+    "(owner requests are private to whoever asked, D184).",
+    "Yes: Board decision keeping the board side as it was; No: board members and staff who "
+    "live at a home do not see its private requests (never with a board of one).",
+)
+
 # --- Finance options (D80-D85) --------------------------------------------------------
 
 GROUP_NOTES["Interest on overdue balances"] = (

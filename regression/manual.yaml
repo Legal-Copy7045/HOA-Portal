@@ -1726,3 +1726,47 @@
   check: "On a phone, a collections case's How to mail it choice stays inside its card and the page never scrolls sideways; date and month fields are easy to tap (MAN-723, 0.86.0)."
   steps: "Test system with demo data; sign in as a board member on a phone; open a collections case and a page with a date field."
   last: "not done yet"
+- key: share with my household tick box on desktop and phone
+  check: "As an owner on desktop and phone, Ask the board shows the Share with my household check box, off by default, with its help text readable and the check box target easy to hit; a sent question's page says Private to the person who asked or Shared with the household (MAN-651, D184)."
+  steps: "Test system; sign in as a fictional joint owner; My requests, Ask the board; send one question without checking the box and one with it checked; open each."
+  last: "not done yet"
+- key: joint owners do not see each other's private questions
+  check: "Signed in as the other joint owner and as a household member of the same home, the private question is absent from My requests, search and the dashboard, and its address is Page not found; the shared one is listed, can be replied to, and its reply email arrives (MAN-652, D184)."
+  steps: "Continue from MAN-651; reply to both as a board member; check each household member's list and the test inbox."
+  last: "not done yet"
+- key: staff emailed reply reaches the owner
+  check: "A board member replies from their own mail program to a thread email from the portal; within a few minutes the reply shows on the question for the owner (signed as the board), the owner gets The board has replied, and the thread email itself said that a reply is seen by everyone and internal notes are portal-only (MAN-653, D185)."
+  steps: "Test system with the association inbox connected and a fictional owner question; post as the owner, answer the board email by replying from the board member's known address."
+  last: "not done yet"
+- key: held staff reply confirmed from my items
+  check: "A reply to the same kind of email sent from a different address of the board member is not posted; My items shows Your emailed reply waits for you to confirm; the page explains why and posts it only after Post as my reply; Not from me leaves it in the Inbox Held replies; another board member cannot open the page (MAN-654, D185)."
+  steps: "As MAN-653, but reply from another mailbox; then confirm, and repeat with Not from me."
+  last: "not done yet"
+- key: other email moved to its topic address
+  check: "Mail to a topic address (e.g. finance@) from an address the portal does not know shows only in Other email; its page offers Move to finance@ (only addresses in its To or Cc); one click moves it to the finance@ tab and the audit log records it; an ARC reviewer never sees it (MAN-655, D186)."
+  steps: "Test system with topic addresses; send a fictional message from an unknown mailbox to finance@ with arc@ in Cc; open it as a board member and as an ARC reviewer."
+  last: "not done yet"
+- key: household private requests hidden from a board member at the home
+  check: "On Community settings (Owner requests) and the setup guide, Board members and staff see their own household's private requests reads clearly; turning it off asks for a fresh passkey or app check and the board gets an email; a board member who lives at a home then cannot find a co-owner's private question in the Inbox, search or its address (Page not found) while another board member can; with only one board member it still shows (MAN-656)."
+  steps: "Test system with two fictional board members, one also an owner of a home with a co-owner; the co-owner asks a private question; switch the setting off and back on."
+  last: "not done yet"
+- key: raiser shares and stops sharing a request after sending
+  check: "On their own question's page the person who asked sees Share with my household or Stop sharing with my household, on desktop and phone; after sharing the co-owner can open it, after stopping they get Page not found; nobody else sees the button (MAN-657)."
+  steps: "Test system; a fictional joint owner asks a private question, shares it, checks as the co-owner, stops sharing."
+  last: "not done yet"
+- key: board sees who asked and replies to the person
+  check: "As a board member and as the manager, a question's page shows Asked by <name> beside the home, the message box says Replying to <name>, My items and the CSV name the person; the owner's email starts Hello <name>, a household member of a shared question gets their own email greeting them, and an owner never sees another owner's name (MAN-658)."
+  steps: "Test system; a fictional owner asks a question (shared with the household); reply as the board; open the test inbox."
+  last: "not done yet"
+- key: one place for messages on an owner question
+  check: "As a board member and the manager, on desktop and phone, an owner question's page has the Messages thread and a Status card with Mark as resolved only (no note box, no Ask the owner for more); a first reply moves it to In progress (stepper and history), an internal note does not; Mark as resolved emails the owner a link and they can reopen it (MAN-659)."
+  steps: "Test system; a fictional owner asks; post an internal note, then a reply; resolve; reopen as the owner."
+  last: "not done yet"
+- key: rename that looks like another person
+  check: "As a demo owner, Change name for a co-owner to a completely different name: the question Are you trying to change ownership? appears; Yes opens the deed-change panel prefilled; No sends it and the board's home page shows Name looks like a different person; a spelling fix goes straight through; on a phone the two buttons fit (MAN-672, D183)."
+  steps: "Test system with demo data; sign in as a demo joint owner on a desktop and a phone; My home, Change name for the co-owner; then sign in as a board member."
+  last: "not done yet"
+- key: delivery choice asked again on becoming an owner
+  check: "Record a household member as an owner of another home; at their next sign-in they land once on How would you like to get notices, statements and letters?; skipping does not ask again at once, and Getting started's step is open again (MAN-673, D183)."
+  steps: "Test system with demo data; as a board member record the ownership; sign in as that person twice."
+  last: "not done yet"

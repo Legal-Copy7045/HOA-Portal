@@ -281,14 +281,17 @@ def items_for(user) -> list[Item]:
         mine = Q(assignee__isnull=True)
         if roles.person_id:
             mine |= Q(assignee_id=roles.person_id)
-        for r in (
+        open_requests = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
             .filter(mine)
-            .exclude(state="waiting")
             .select_related("lot")
             .order_by("respond_by", "created_at")
-        ):
+        )
+        from operations.services import asker_names
+
+        names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)
+        for r in open_requests:
             if own(r):
                 continue
             if r.first_response_at is None and r.respond_by:
@@ -301,7 +304,8 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Owner requests",
-                    f"#{r.pk} {r.subject} ({r.lot.label})",
+                    # Owner 2026-12-08: who asked, and the home.
+                    f"#{r.pk} {r.subject} ({_asked(names.get(r.pk), r.lot.label)})",
                     f"{r.get_request_type_display()} · {who} · {detail}",
                     reverse("request_detail", args=[r.pk]),
                     tone,
@@ -1334,23 +1338,8 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Homeowner side: things waiting on them as an owner.
-    if g & policy.RESIDENTS:
-        from operations.models import OwnerRequest
-
-        for r in own_records(OwnerRequest.objects.for_user(user), user).filter(
-            state="waiting", requested_by=user
-        ):
-            out.append(
-                Item(
-                    "My home",
-                    f"#{r.pk} {r.subject}",
-                    "The board asked you for more information",
-                    reverse("request_detail", args=[r.pk]),
-                    "warning",
-                    nav="requests?mine=1",
-                )
-            )
+    # Homeowner side: "The board asked you for more information" is gone
+    # (owner 2026-12-08: the board asks in the thread; its reply email says so).
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
@@ -1642,6 +1631,10 @@ def items_for(user) -> list[Item]:
     from comms import inbox_speed
 
     out.extend(inbox_speed.my_items(user))
+    # D185 (0.86.0): one's own emailed replies held for one to confirm.
+    from comms import inbox_staff_reply
+
+    out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
     from core import browser_ops, recovery_kit
@@ -2124,12 +2117,13 @@ def _contact_items(user, roles) -> list[Item]:
 
     out = []
     profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
-    unanswered = not (profile and profile.consent_changed_at)
+    # Asked again after becoming an owner (D183, release review B7) counts too.
+    unanswered = not (profile and profile.consent_changed_at and not profile.delivery_reset_at)
     if roles.owned_lot_ids and unanswered and notice_choice_due(user):
         out.append(
             Item(
                 "My home",
-                "Choose how to get official notices",
+                "Choose how to get notices, statements and letters",
                 "By email or by mail: meeting, budget and other notices the association "
                 "must send you",
                 reverse("notice_choice"),
@@ -2451,3 +2445,8 @@ def side_stats(request) -> dict[str, dict[str, int]]:
     for row in stats.values():
         row["urgent"] = row["overdue"] + row["soon"]
     return stats
+
+
+def _asked(name: str | None, home: str) -> str:
+    """ "name, home", or the home alone (Anonymous mode, release review B6)."""
+    return f"{name}, {home}" if name else home

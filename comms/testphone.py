@@ -4,7 +4,9 @@ Testers page in 85").
 Off the live portal, texts and sign-in codes that no tester should get go to
 one test phone (D132 test box, D163 test systems). It used to be the server's
 ``TEST_SMS_NUMBER`` only; a sysadmin now sets it on Server tasks -> Testers
-(``testers.manage``, no fresh check, D168). The portal's value wins and
+(``testers.manage``; since the 0.86.0 release review, C2, saving it needs a
+fresh passkey or authenticator check and the board is told: sign-in codes
+go to it). The portal's value wins and
 ``TEST_SMS_NUMBER`` stays the fallback, as Keys and connections do for keys
 (D93).
 
@@ -108,6 +110,11 @@ def save(*, actor, request, raw: str) -> str:
     from comms.sms import normalize_number
 
     _refuse(actor, request)
+    # Sign-in codes go to this number off the live portal (release review C2):
+    # a fresh second factor, and the board is told.
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=TestPhoneError)
     try:
         value = normalize_number(raw or "")
     except Exception:
@@ -118,6 +125,11 @@ def save(*, actor, request, raw: str) -> str:
         environment=_env(), defaults={"number": value, "set_by": actor}
     )
     _audit("testers.test_phone_set", actor, request)
+    from django.db import transaction
+
+    from community.tasks import notify_board
+
+    transaction.on_commit(lambda: notify_board.defer(kind="test_phone_changed"))
     return ends(value)
 
 

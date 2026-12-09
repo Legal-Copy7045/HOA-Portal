@@ -102,20 +102,35 @@ def test_a_schema_bigger_than_one_transaction_may_lock_is_emptied(scratch_db):
             "$$ BEGIN RAISE EXCEPTION 'append-only'; END $$"
         )
         conn.execute("CREATE TABLE parent (id bigserial PRIMARY KEY, label text NOT NULL)")
-        # About ten lockable objects per table; batches of 40 keep each
-        # statement's own locks small.
-        tables = limit // 9 + 50
-        for start in range(0, tables, 40):
+        # Each table carries many lockable objects (CHECK constraints and
+        # append-only triggers, as the portal's tables do, besides its key,
+        # sequence, default and foreign key), so the schema passes the limit
+        # with about 2,500 tables instead of 17,000 (0.86.0: the sparse schema
+        # took 857 s on the owner's PC; a DROP SCHEMA CASCADE locks every one
+        # of these objects all the same). Every 20th table refers to parent,
+        # the others to the table before: foreign keys of both shapes. Batches
+        # of 20 tables keep each statement's own locks small; it stops once the
+        # count is past the limit.
+        checks, triggers, made = 40, 8, 0
+        while _objects(conn) <= limit + 500:
             body = []
-            for i in range(start, min(start + 40, tables)):
+            for i in range(made, made + 20):
+                ref = "parent(id)" if i % 20 == 0 else f"t{i - 1}(id)"
+                rules = ", ".join(
+                    f"CONSTRAINT t{i}_note{k} CHECK (length(note) < {100 + k})"
+                    for k in range(checks)
+                )
                 body.append(
                     f"CREATE TABLE t{i} (id bigserial PRIMARY KEY, "
-                    f"parent_id bigint REFERENCES parent(id), note text DEFAULT 'x', "
-                    f"CONSTRAINT t{i}_note CHECK (length(note) < 100));"
-                    f"CREATE TRIGGER t{i}_append_only BEFORE UPDATE OR DELETE ON t{i} "
-                    f"FOR EACH ROW EXECUTE FUNCTION reject_change();"
+                    f"parent_id bigint REFERENCES {ref}, note text DEFAULT 'x', {rules});"
                 )
+                body += [
+                    f"CREATE TRIGGER t{i}_append_only{k} BEFORE UPDATE OR DELETE ON t{i} "
+                    f"FOR EACH ROW EXECUTE FUNCTION reject_change();"
+                    for k in range(triggers)
+                ]
             conn.execute("".join(body))
+            made += 20
         conn.execute("CREATE VIEW parent_labels AS SELECT label FROM parent")
         assert _objects(conn) > limit  # one transaction could not lock them all
     result = subprocess.run(  # noqa: S603  # nosec B603
@@ -140,9 +155,9 @@ def test_a_schema_bigger_than_one_transaction_may_lock_is_emptied(scratch_db):
         text=True,
         env={"PGPASSWORD": params["password"], "PATH": "/usr/bin:/bin"},
         # The schema is sized from the CI server's lock table (512 x 300 =
-        # 153,600 locks, so about 17,000 tables with triggers). Emptying it
-        # took over 600 s on a busy two-shard run (PR #81 and #84, 0.73.0),
-        # while the other shard loaded the same server; the work, not a hang.
+        # 153,600 locks). With one table per 9 objects (17,000 tables) emptying
+        # it took over 600 s on a busy run (PR #81 and #84, 0.73.0); with dense
+        # tables (0.86.0) about 20 s on a quiet server.
         timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr[-2000:]

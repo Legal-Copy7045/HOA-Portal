@@ -68,7 +68,11 @@ def test_status_and_next_step_come_first_in_the_page(path):
     assert top < main < side
     assert "{% workflow_stages obj %}" in text[top:main]
     assert "{% if actions or own_matter and blocked_steps %}" in text[top:main]
-    assert "{% if not actions and not own_matter %}" in text[side:]
+    # The full stepper with its buttons sits in the side column only when it
+    # is not already at the top ("{% if ..." or, after the request page's
+    # staff Status card, "{% elif ...", 0.86.0).
+    assert "not actions and not own_matter" in text[side:]
+    assert "not actions and not own_matter" not in text[top:side]
 
 
 def _rule(selector: str, within: str = CSS) -> str:

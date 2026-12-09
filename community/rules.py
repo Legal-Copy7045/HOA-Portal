@@ -642,11 +642,10 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "off",
             "Notices",
-            "Owners on the deed with no portal login, or who chose mail for official notices "
-            "and do not get the statement email, get their statement on paper; so does an owner "
-            'who checked "Also mail me a paper statement" on My profile. The board or manager '
-            "prepares the batch on Paper mail (My items says when), prints and mails it. Owners "
-            "who get the email never also get paper unless they asked for both.",
+            "Owners on the deed with no portal login, or who chose mail for notices, statements "
+            "and letters, get their statement on paper. The board or manager prepares the batch "
+            "on Paper mail (My items says when), prints and mails it. Each person gets one or "
+            "the other, never both.",
             choices=(
                 ("off", "Off: no paper statements"),
                 ("monthly", "Every month"),
@@ -1180,6 +1179,23 @@ REGISTRY: dict[str, RuleSpec] = {
             "tax ID number, so it is kept no longer than the tax rules need.",
             maximum=20,
             minimum=3,
+        ),
+        # D184 follow-up (owner 2026-12-08, "make it configurable"): changed
+        # with a fresh check, audited, the board told (community.services).
+        RuleSpec(
+            "requests.household_staff_see_private",
+            "Board members and staff see their own household's private requests",
+            BOOL,
+            "true",
+            "Owner requests",
+            "Owner requests are private to the person who asked unless they share them with "
+            "their household. On (as before): a board member, the manager or another staff "
+            "member who lives at that home still sees them on the board side, as the rest of "
+            "the board does, but never acts on them (their own matter). Off: they no longer "
+            "see their own household's private requests anywhere on the board side; the rest "
+            "of the board handles them. Not applied while the board has one member: the only "
+            "board member must be able to handle every request.",
+            bool_labels=("Yes, they see them", "No, hide them from them"),
         ),
         *[
             RuleSpec(

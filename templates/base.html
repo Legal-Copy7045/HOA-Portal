@@ -1,5 +1,5 @@
 {% load static portal %}<!doctype html>
-<html lang="en"{% if ui_theme %} data-theme="{{ ui_theme }}"{% endif %} data-scheme="{{ ui_scheme|default:'oak' }}">
+<html lang="en"{% if ui_theme %} data-theme="{{ ui_theme }}"{% endif %} data-scheme="{{ ui_scheme|default:'oak' }}" data-site-scheme="{{ ui_site_scheme|default:'oak' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

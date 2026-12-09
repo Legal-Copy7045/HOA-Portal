@@ -313,6 +313,114 @@ def test_another_homes_request_is_404(world, as_, effects, who):
     assert effects.nothing_changed(), effects.changes()
 
 
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["joint_a", "authorized", "view_only", "sole_owner"])
+def test_a_private_request_is_404_to_the_rest_of_the_household(world, as_, effects, who):
+    """D184: joint_b's request is private unless shared with the household."""
+    req = _file(world, "joint_b")
+    effects.mark()
+    response = as_(who).get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 404, f"{who}: {response.status_code}"
+    assert "Streetlight out (persona)" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
+    assert as_("joint_b").get(reverse("request_detail", args=[req.pk])).status_code == 200
+
+
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["joint_a", "authorized", "view_only"])
+def test_a_shared_request_is_seen_by_the_household(world, as_, who):
+    from operations import services as operations
+
+    req = operations.submit_request(
+        lot=world["joint_b"].lot,
+        request_type="maintenance",
+        subject="Shared streetlight (persona)",
+        description="By the pond.",
+        share_with_household=True,
+        actor=world.user("joint_b"),
+    )
+    response = as_(who).get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 200, f"{who}: {response.status_code}"
+    text = response.content.decode()
+    assert "Shared streetlight (persona)" in text and "Shared with the household" in text
+
+
+@pytest.mark.scenario("owner_request.submit", persona="joint_b")
+def test_the_raiser_shares_and_unshares_after_sending(world, as_, effects):
+    """D184 follow-up: from the request's page, the raiser only; audited."""
+    req = _file(world, "joint_b")
+    url = reverse("request_detail", args=[req.pk])
+    assert as_("joint_a").get(url).status_code == 404
+    assert (
+        as_("joint_a").post(reverse("request_sharing", args=[req.pk]), {"shared": "1"}).status_code
+        == 404
+    )
+    assert (
+        as_("joint_b").post(reverse("request_sharing", args=[req.pk]), {"shared": "1"}).status_code
+        == 302
+    )
+    assert as_("joint_a").get(url).status_code == 200
+    assert effects.audit("request.sharing_changed")[-1].metadata == {"shared": True}
+    as_("joint_b").post(reverse("request_sharing", args=[req.pk]), {"shared": "0"})
+    assert as_("joint_a").get(url).status_code == 404
+
+
+@pytest.mark.scenario("owner_request.submit", persona="director")
+def test_the_board_can_hide_a_households_private_requests_from_its_board_member(world, as_):
+    """D184 follow-up: with the setting off, the director (who lives at the
+    demo_join home) no longer sees a co-owner's private request on the board
+    side; the rest of the board does."""
+    from community import services as community
+    from community.tests.factories import make_member
+    from operations import services as operations
+
+    neighbor = make_member(lots=[world.lots["demo_join"]])
+    req = operations.submit_request(
+        lot=world.lots["demo_join"],
+        request_type="maintenance",
+        subject="Household private (persona)",
+        description="x",
+        actor=neighbor,
+    )
+    url = reverse("request_detail", args=[req.pk])
+    assert as_("director").get(url).status_code == 200  # the default, as before
+    community.set_rule(
+        key="requests.household_staff_see_private", value="false", actor=world.user("president")
+    )
+    response = as_("director").get(url)
+    assert response.status_code == 404
+    assert "Household private (persona)" not in response.content.decode()
+    assert as_("president").get(url).status_code == 200
+    # Nothing about the request changed: still submitted, still private.
+    req.refresh_from_db()
+    assert req.state == "submitted" and not req.shared_with_household
+
+
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["president", "manager"])
+def test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note(
+    world, as_, effects, who
+):
+    """Owner 2026-12-08: one place for messages; the first public reply moves
+    it to In progress (history and audit); an internal note does not; Mark as
+    resolved needs no note and emails the owner."""
+    from operations.models import OwnerRequest
+
+    req = _file(world, "sole_owner")
+    as_(who).post(
+        reverse("thread_post", args=["request", req.pk]),
+        {"body": "Internal (persona)", "internal": "on"},
+    )
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "submitted"
+    as_(who).post(reverse("thread_post", args=["request", req.pk]), {"body": "On it (persona)"})
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "in_progress"
+    assert effects.audit("request.start")[-1].actor_id == world.user(who).pk
+    effects.mark()
+    assert as_(who).post(reverse("request_action", args=[req.pk, "resolve"])).status_code == 302
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "resolved"
+    assert [m for m in effects.emailed("sole_owner") if "resolved" in m.subject]
+
+
 # --- Committee spaces (D114) -----------------------------------------------------------------
 
 

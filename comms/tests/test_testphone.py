@@ -78,7 +78,22 @@ def _signed_in(client, user):
     session.save()
 
 
-def _save(client, number=PORTAL_TYPED):
+def _fresh(client):
+    """A fresh authenticator check in this session (release review C2)."""
+    import time
+
+    from core import fresh_mfa
+
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = [
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+    ]
+    session.save()
+
+
+def _save(client, number=PORTAL_TYPED, *, fresh=True):
+    if fresh:
+        _fresh(client)
     return client.post(reverse("testers"), {"action": "test_phone", "number": number})
 
 
@@ -102,7 +117,7 @@ def _audit_text() -> str:
 
 
 def test_a_sysadmin_saves_it_checked_masked_and_audited_by_name(client, test_system, sysadmin):
-    client.force_login(sysadmin)  # no fresh check (D168)
+    client.force_login(sysadmin)
     response = _save(client)
     assert response.status_code == 302
     assert TestPhone.objects.get(environment=environment.current()).number == PORTAL
@@ -242,3 +257,23 @@ def test_a_backup_of_the_same_server_brings_its_own_value_back(test_box, sysadmi
     TestPhone.objects.all().delete()  # the database is emptied
     TestPhone.objects.create(**saved[0])  # the backup is loaded
     assert testphone.number() == PORTAL
+
+
+def test_saving_the_test_phone_needs_a_fresh_check_and_the_board_is_told(
+    client, test_system, sysadmin, monkeypatch, django_capture_on_commit_callbacks
+):
+    """0.86.0 release review (C2): sign-in codes go to the test phone off the
+    live portal, so saving it asks for a fresh passkey or authenticator check,
+    and the board is told (by setting name, never the number)."""
+    from community import tasks
+
+    told = []
+    monkeypatch.setattr(tasks.notify_board, "defer", lambda **kw: told.append(kw))
+    client.force_login(sysadmin)
+    _save(client, fresh=False)
+    assert not TestPhone.objects.exists() and told == []
+    with django_capture_on_commit_callbacks(execute=True):
+        _save(client)
+    assert TestPhone.objects.filter(environment=environment.current()).exists()
+    assert told == [{"kind": "test_phone_changed"}]
+    assert "0177" not in tasks.NOTICES["test_phone_changed"]

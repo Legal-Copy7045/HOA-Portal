@@ -234,21 +234,33 @@ def _owner_ownerships(user, account):
     )
 
 
-def _request_forms(user, account, bound=None) -> dict:
+def _request_forms(user, account, bound=None, prefill=None) -> dict:
     """The owner's three request forms for one account (D41), with the one
-    just sent bound when it came back with errors."""
+    just sent bound when it came back with errors. ``prefill`` (owner
+    2026-12-08, from a rename that looked like another person): {"account",
+    "name", "ownership"}: the deed-change panel opens with the new name in
+    Add an owner and the owner it replaces in Remove an owner."""
     from community import forms
 
     def auto_id(kind):
         return f"{kind}-{account.pk}-%s"
 
+    ownerships = _owner_ownerships(user, account)
+    mine = bool(prefill) and prefill.get("account") == account.pk
+    add_initial = {"name": prefill.get("name", "")} if mine else {}
+    remove_initial = {}
+    if mine and prefill.get("ownership") in {o.pk for o in ownerships}:
+        remove_initial = {"ownership": prefill["ownership"]}
     out = {
         "contact_form": forms.ContactAddRequestForm(auto_id=auto_id("contact")),
-        "owner_add_form": forms.OwnerAddRequestForm(auto_id=auto_id("owner-add")),
-        "owner_remove_form": forms.OwnerRemoveRequestForm(
-            auto_id=auto_id("owner-remove"), ownerships=_owner_ownerships(user, account)
+        "owner_add_form": forms.OwnerAddRequestForm(
+            auto_id=auto_id("owner-add"), initial=add_initial
         ),
-        "open_panel": "",
+        "owner_remove_form": forms.OwnerRemoveRequestForm(
+            auto_id=auto_id("owner-remove"), ownerships=ownerships, initial=remove_initial
+        ),
+        "open_panel": "owner_add_form" if mine else "",
+        "ownership_change_prefilled": mine,
     }
     if bound is not None and bound[0] == account.pk:
         _pk, key, form = bound
@@ -417,7 +429,7 @@ def account_change_decide(request, pk, decision):
     return redirect("lot_detail", pk=change.account.lot_id)
 
 
-def owner_account_panel(user, lot_id, bound=None) -> dict:
+def owner_account_panel(user, lot_id, bound=None, prefill=None) -> dict:
     """My home: who is on the account, the owner's change requests and the
     forms to ask for more."""
     from community.models import AccountChangeRequest
@@ -436,7 +448,7 @@ def owner_account_panel(user, lot_id, bound=None) -> dict:
         user, "account.request_change"
     )
     if data["can_request"]:
-        data.update(_request_forms(user, data["account"], bound))
+        data.update(_request_forms(user, data["account"], bound, prefill))
     return data
 
 

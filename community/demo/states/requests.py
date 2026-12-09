@@ -31,15 +31,15 @@ def seed(c) -> None:
     submit("tenant", 40, "general", FRESH[1][2], "Moving in next month.")
     # In progress, assigned to the manager, with a reply and an internal note.
     r = submit("joint_a", 7, "common_area", "Streetlight out at the corner (demo)", "Since Monday.")
-    W.apply(r, "start", actor=manager)
     ops.assign_request(r, c.people["manager"], actor=manager)
     threads.post("request", r, body="Reported to the utility (demo).", actor=manager)
     threads.post(
         "request", r, body="Utility ticket 0000 (internal demo note).", internal=True, actor=manager
     )
-    # Waiting on the owner.
+    # The board asks for more in the thread (owner 2026-12-08: one place for
+    # messages); the reply moves it to In progress by itself.
     r = submit("owner_b", 12, "maintenance", "Water pooling by the curb (demo)", "After rain.")
-    W.apply(r, "ask_owner", actor=manager, note="Could you add a photo? (demo)")
+    threads.post("request", r, body="Could you add a photo? (demo)", actor=manager)
     # Resolved (the owner may reopen it), and resolved then closed.
     r = submit("owner", 3, "general", "Snow plowing schedule? (demo)", "When is the road plowed?")
     W.apply(r, "resolve", actor=manager, note="After 2 inches of snow (demo).")
