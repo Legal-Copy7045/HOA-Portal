@@ -8,6 +8,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 |---|---|---|---|
 | 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193) |
 | 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
+| 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -33,6 +34,14 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - The simulation check SIM-159 keeps its ID; it now expects "recorded". This is the owner decision the coordinator raised for `test_a_one_month_smoke_run_keeps_every_invariant`.
 - IDs: the handback's UNIT-21121..21135 became UNIT-21082..21096 (same order).
 - Changelog: the handback's line.
+
+## 4. Resale certificate (`claude/b089-resale-pdf`)
+
+- Base `4d89a261`. Conflict: `docs/decisions.md` (D192 from this branch, D193 from gaps item 6 at the same place); both kept, D192 first.
+- Migrations `ledger/0069_resale_signatory` (after `0068`) and `documents/0016_governing_amended_through` (after `0015_records_request_documents`): AddField only; no other 0.89.0 branch adds a migration in either app.
+- IDs: the handback's UNIT-21008..21058 were taken (gaps and walk-progress); issued as UNIT-21097..21147 in the handback's order with `run.py`'s `Ids` writer. Every collected test in the branch's changed test files has an ID. Manual checks MAN-881..883 (free; the handback's numbers kept) with the three `regression/manual.yaml` entries from the handback and a manual-only entry in `regression/catalogue/resale_pdf_089.yaml`.
+- Changelog: the handback's four lines.
+- For counsel or the owner (from the handback): counsel's reading against § 5407 stays open (MAN-882); the old typed insurance figures on Letters and certificates no longer feed item 9 (Renewals does).
 
 ## Tests
 
@@ -194,3 +203,32 @@ CHANGELOG LINES
 - Walkthrough: landing on the fresh-check prompt, and links that send a file, now count as passes.
 
 Note: the workflow edit moves CI to GitHub's runners, as you said the owner approved.
+
+## Appendix C: b089-resale-pdf handback (verbatim, as forwarded by the coordinator)
+
+Builder handback: resale certificate (0.89.0). Branch claude/b089-resale-pdf, head f50be4822eb2321fe23cc3e2e187e8d97f99e2c5 (2 commits on 4d89a261). No PR opened. VERSION, CHANGELOG, regression/ids, RUNS.md, .github, requirements and Dockerfiles are untouched.
+
+WHAT CHANGED
+- Certificate: § 5407(a) items 1-17 in the statute's order. All wording is in ledger/letters.py ("Resale certificate wording"), so counsel's edits stay in one file. After the items come: Additional information (the home's full special-assessment schedule, and open notices that aren't alterations), Accompanying documents (Declaration, Bylaws and Rules, each with its amended-through date and recording reference), a Notice to the purchaser quoting § 5407(c) and (d) plus the not-a-payoff line, and "Requested by X on <date>". The old reliance note is gone. Item 10 says "limited common elements" and covers alteration-type violations only. Item 11 covers governmental requirements and § 5402(a)(27) hazards for the unit and its LCEs (answered per request) and for the rest of the community (rules). Item 16 is one sentence. Item 4 has one line per fiscal year, "None" when empty. Item 2 states § 5313 surplus credits only (unapplied surplus-batch credits) and always says "None" when there are none; any other credit appears on Attachment A as "Account credit (not a surplus fund credit)". Item 9 lists every policy in force from Renewals; with none, it needs the explicit rule answer. Item 6 attaches real statements, or says none exist and attaches the cash position.
+- Data: new governing rules resale.cert.* (group Resale, cited, no defaults) for voting, termination, master association, time-share estates, merger, governmental requirements, hazardous conditions, no_insurance, officer_authority and management_agreement_date. They appear on the setup wizard automatically. New fields: ResaleRequest gets the item 11 answer and the signatory, hash and seal fields (migration ledger 0069). Document gets amended_through and recording_reference (migration documents 0016), set from the document page's governing panel.
+- Issue is refused, naming each gap, for: any unanswered rule or details, the item 11 answer, no policy without a "none" answer, no reserve figure, and any of the three documents missing, not a scanned PDF, or without its date or recording reference. Drafts print "[not yet answered: …]", never a silent default.
+- Signing (D192, added to docs/decisions.md): the issuer is the signatory. The signature block holds name, D142 capacity and Authority: "<Office>, elected <date>, under <bylaws rule>", or "Director, elected …", or "Community manager under the management agreement dated …" (the manager is refused without that date). The method is recorded as e-sign does (D168); a phone-code session never issues. The PDF is sealed through esign_seal when a seal is configured; otherwise it is unsealed, the page says so, and an ink line is printed. The SHA-256 is stored, and Verify a signed document recognizes the certificate as genuine or flags a changed copy. Audit resale.certificate_signed records ids, capacity kind, method and sealed. The seller can't issue their own (D65, tested).
+- Attachments, each with the letterhead headed by the legal name (pdf.house_name): A is the owner's own statement document (letters.statement_document, as of the certificate date), B financial statements or cash position, C budget, D insurance, E the documents' list followed by their PDF pages.
+- Letterhead: letters and statements keep the letterhead's first line; legal documents (the resale certificate) use legal_name. Letters and certificates and the setup wizard show "Legal documents such as resale certificates use the legal name: …" when the two differ. Guard test core/tests/test_letterhead_names.py: no letterhead builder or letter template hard-codes a name, and both letterheads follow a settings change.
+- docs/reference/pa-68-5407.txt holds § 5407 (a)-(d) and pa-68-5402a27.txt holds (a)(27), with the owner's source line. A test matches items 1-17 by number and phrase.
+- ledger/demo_resale.ready() fills in fictional answers for the demo seed, the simulation and the older tests that issue a certificate.
+- Docs: manual finance.md and board.md, docs/claude/finance.md, D192, catalogue regression/catalogue/resale_pdf_089.yaml.
+
+PAGES: before, 4 (owner's report). After the first pass: the certificate on 1 page, 3 pages total. Final (per your no-limit instruction): the certificate is 2 pages with typical data (items 1-16 on page 1; 17, documents, notice and signature on page 2), each item and the signature block whole, "Page x of n". The full PDF is 9 pages with the A-E attachments and the three test documents.
+
+TESTS: ci stage 14/14 pass. regression/run.py gate on my paths: 2991 passed, gate passed. test_query_budget: 9 passed. The ledger, documents, own-matters, setup-wizard guard, audit, PDF house-style and flow-scenario areas all pass. Not run here: test_accounting_concurrency errors on this machine's empty base database, and does the same on the unmodified base, so it's unrelated.
+
+PROPOSED IDS: HANDBACK_resale_pdf_089_ids.yaml proposes UNIT-21008..21058 and MAN-881..883. It also holds the three manual.yaml entries (printed check, counsel review against § 5407, issue-signs-and-seals); they aren't in regression/manual.yaml because the gate requires IDs for manual checks.
+
+CHANGELOG LINES:
+- Resale certificate: items 1-17 of 68 Pa.C.S. § 5407(a), the accompanying documents, special assessments in full and a notice to the purchaser; Issue is refused until every answer is given (owner 2026-12-09).
+- Issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
+- The certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
+- Governing documents record their amended-through date and recording reference.
+
+FOR COUNSEL OR OWNER: counsel's review against the official text stays open as a manual check. Old resale_insurance_* fields on Letters and certificates no longer feed item 9; Renewals does.
