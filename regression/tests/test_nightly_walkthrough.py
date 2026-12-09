@@ -593,3 +593,10 @@ def test_a_missing_report_fails(tmp_path):
         "report.html: missing",
         "walkthrough.json: missing",
     ]
+
+
+def test_setup_python_has_no_pip_cache_in_the_container():
+    """0.88.1: in the job container the runner's home cache folder is not
+    writable, so setup-python's pip cache step failed the first run on the PC."""
+    step = _step("actions/setup-python@")
+    assert "cache" not in (step.get("with") or {})
