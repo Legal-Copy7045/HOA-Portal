@@ -33,7 +33,7 @@ FILES = {
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(  # nosec B603 - fixed git arguments
+    subprocess.run(  # nosec B603 B607 - fixed git arguments
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         cwd=root, check=True, capture_output=True, timeout=3 * 3600,
     )  # fmt: skip

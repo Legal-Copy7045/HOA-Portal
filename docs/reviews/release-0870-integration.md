@@ -50,7 +50,14 @@ Also taken from the coordinator's branch `claude/festive-carson-c60uuq` (`545191
 
 ## Tests
 
-(Filled in below as each gate and the readiness run finish.)
+Local Postgres 16 (UTF-8, CI's settings: fsync off, 512 locks per transaction), Python 3.13, 4 cores.
+
+- Gate after item 1 (`run.py gate` + `test_failfast.py`, `test_affected_tests.py`, `test_ci_shards.py`, `test_ci_local_runner.py`, `-n 4`): lint, migrations, secrets pass; 2,787 tests passed.
+- Gate after items 1-3 and the committee card (`run.py gate` + all 62 test files the merged branches added or changed, plus `governance/tests/test_committees.py`, `-n 4 --dist worksteal`): lint, migrations, secrets pass; 7,837 tests passed.
+- `run.py --stage ci`: first run 13/14, bandit B607 on test-speed's new `regression/tests/test_affected_tests.py` (a `git` call by name); `# nosec B603 B607` as the other git helpers; then 14/14.
+- Note for local runs: a Postgres cluster created with SQL_ASCII encoding makes psycopg return names as bytes, so the template's append-only-trigger check never matches and every worker rebuilds the template in turn (about 26 minutes lost on the first gate). CI's image is UTF-8; the local cluster was recreated as UTF-8.
+
+(The whole-suite readiness run follows below once item 4 is in.)
 
 ## Appendix: HANDBACK_ci_failfast.md (verbatim)
 
