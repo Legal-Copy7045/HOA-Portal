@@ -286,17 +286,21 @@ def test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home(world, as_, ef
     sellers = added("Deck approval letter (persona seller)", 60)
     survey = added("Plat survey (persona)", 90)
     buyers = added("Mailbox note (persona buyer)", 5)
-    effects.mark()
 
     def opens(who, doc):
         return as_(who).get(reverse("document_detail", args=[doc.pk])).status_code == 200
 
+    # Signed in first (signing in is recorded); the refusals change nothing
+    # (opening one's own document is logged, so it comes after).
+    as_("buyer").get(reverse("documents"))
+    as_("former_owner").get(reverse("documents"))
+    effects.mark()
     assert not opens("buyer", sellers) and not opens("buyer", survey)
-    assert opens("buyer", buyers)
     assert "Deck approval letter" not in as_("buyer").get(reverse("documents")).content.decode()
     # The former owner has no home left: no document at all (as before).
     assert not opens("former_owner", sellers)
     assert effects.nothing_changed(), effects.changes()
+    assert opens("buyer", buyers)
     documents.set_transfers_with_lot(survey, value=True, actor=world.user("secretary"))
     assert opens("buyer", survey) and not opens("buyer", sellers)
     for who in (*P.BOARD, "manager"):

@@ -26,7 +26,7 @@
   {% if can_manage and document.visibility == "lot" %}
     <details class="panel" data-testid="goes-with-home"><summary>Goes with the home{% if document.transfers_with_lot %} (now: yes){% else %} (now: no){% endif %}</summary><div class="panel-body">
       <form method="post" action="{% url 'document_transfers_with_lot' document.pk %}" class="inline-form">{% csrf_token %}<label class="choice" for="goes-with-home"><input type="checkbox" id="goes-with-home" name="transfers_with_lot"{% if document.transfers_with_lot %} checked{% endif %}> Goes with the home</label><button type="submit" class="secondary">Save</button></form>
-      <p class="small muted">For property records such as a survey, permit or recorded easement; the next owner can see it. Unticked, only the owners of the home when it was added see it.</p></div></details>
+      <p class="small muted">For property records such as a survey, permit or recorded easement; the next owner can see it. Unchecked, only the owners of the home when it was added see it.</p></div></details>
   {% endif %}
   {% if can_manage %}
     <details class="panel"><summary>Document date{% if document.dated_on %} (now: {{ document.dated_on|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
