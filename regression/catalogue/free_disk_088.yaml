@@ -9,6 +9,6 @@
 - feature: "Server tasks -> Free disk space: sysadmins only, through the agent's allowlist with a 15-minute limit, audited with the kind only, its summary the Freed line; everyone else refused"
   since: "0.88.0"
   match: ["^unit:core/tests/test_free_disk.py::test_(free_disk_is_on_the_agents_allowlist|the_summary_is_the_freed_line|sysadmins_ask_for_it|others_may_not|free_disk_sits_with)", "^unit:core/tests/test_host_tasks_agent.py::test_the_case_statement_is_the_only_mapping", "^scenarios:scenarios: area_ops_vendors::test_(sysadmin_frees_disk_space|everyone_else_is_refused_freeing_disk_space)"]
-- feature: "The disk-full estimate leaves out each stretch between two daily figures with an update or a Free disk space run in it (its change and its days), and the System status card and the health check say how many were left out"
+- feature: "The disk-full estimate leaves out each stretch between two daily figures with an update or a Free disk space run in it in which disk use went down (its change and its days); growth on update days counts (0.88.0 review D-L1), and the System status card and the health check say how many were left out"
   since: "0.88.0"
-  match: ["^unit:core/tests/test_free_disk.py::test_(update_jumps_are_left_out|without_updates_the_fit|a_clean_up_drop_is_left_out|steady_points_keep|the_card_says_when_updates)", "^unit:core/tests/test_monitoring_d74.py::test_growth_check"]
+  match: ["^unit:core/tests/test_free_disk.py::test_(growth_on_update_days_counts|without_updates_the_fit|a_clean_up_drop_is_left_out|steady_points_keep|the_card_says_when_updates)", "^unit:core/tests/test_monitoring_d74.py::test_growth_check"]

@@ -510,3 +510,18 @@ def test_the_email_step_does_not_tell_whether_an_address_has_a_login(client, boa
     for guess in ("000000", "123456"):
         client.post(reverse("invite_accept"), {"step": "code", "code": guess})
     assert not User.objects.filter(email="free.owner@example.com").exists()
+
+
+def test_the_printed_letter_has_the_safety_line(client, board, paper_on):
+    """0.88.0 review P-L4: the neutral line on typing the portal's address, as
+    in the emailed invitation, beside "nobody will ask you for it"."""
+    from core import pdf
+    from core.tests.pdftext import pdf_text
+
+    paperless = _owner("Safe Letter Owner (demo)", "")
+    client.force_login(board)
+    response = client.post(reverse("rollout_letters"), {"person": [paperless.pk]})
+    text = " ".join(pdf_text(response.content).split())
+    assert f"To be safe, you can also open the portal by typing {pdf.portal_address()}" in text
+    assert "into your browser." in text
+    assert "nobody from the association will ask you for it" in text

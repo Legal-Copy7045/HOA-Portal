@@ -95,19 +95,36 @@ def _details() -> dict:
     }
 
 
-def why_line(details: dict | None = None, lot=None) -> str:
+def why_line(details: dict | None = None, lot=None, *, member: bool = True) -> str:
     """Why this email arrived (owner 2026-12-08: no "ignore it" advice) and
-    who to ask: the person was added as a member of the association, with the
-    home's address when there is one. Plain facts: the link works once, and
-    the portal never asks for a password by email."""
+    who to ask: an owner (or someone with no home) was added as a member of
+    the association, with their home's one-line address when there is one; a
+    household member or tenant (``member=False``) was added to the portal for
+    their home (0.88.0 review P-L1, P-L3). One neutral safety line: the portal
+    can be opened by typing its address (review P-L4, D-addendum), and the
+    portal never asks for a password by email."""
     d = details or _details()
     contact = d["contact"]
     reach = f"email {contact}" if "@" in contact else f"contact {contact}"
-    where = f" for {lot.street_address}" if lot is not None and lot.street_address else ""
+    home = lot.label if lot is not None and getattr(lot, "label", "") else ""
+    if member or not home:
+        where = f" for {home}" if home else ""
+        why = f"you have been added as a member of {d['association']}{where}"
+    else:
+        why = f"you have been added to the portal for {home}"
     return (
-        f"You were sent this email because you have been added as a member of "
-        f"{d['association']}{where}. Our portal is at {d['portal_address']}. If you have any "
-        f"questions, {reach}. We never ask for your password by email."
+        f"You were sent this email because {why}. If you have any questions, {reach}. "
+        f"{safety_line(d)} We never ask for your password by email."
+    )
+
+
+def safety_line(details: dict | None = None) -> str:
+    """The one neutral safety line (0.88.0 review P-L4; decisions.md, addendum
+    to D157): instead of "ignore it", how to reach the portal without the link."""
+    d = details or _details()
+    return (
+        f"To be safe, you can also open the portal by typing {d['portal_address']} into "
+        "your browser."
     )
 
 
@@ -134,10 +151,14 @@ def _letter(person, lot, kind: str, link: str, small: str, verify: str, sample: 
 
 def _has_coming_home(person) -> bool:
     """A new owner whose ownership has been recorded but has not started."""
+    from django.utils import timezone
+
     from community.models import Ownership
 
+    # Only an ownership that starts after today (0.88.0 review P-L2): a former
+    # owner, whose ownership has ended, is not welcomed to a new home.
     with system_access("invitation email: a home on the way"):
-        return Ownership.objects.filter(person=person).exists()
+        return Ownership.objects.filter(person=person, start_date__gt=timezone.localdate()).exists()
 
 
 def _no_home(person, link: str, small: str, verify: str, d: dict, sample: bool) -> dict:
@@ -205,7 +226,7 @@ def compose(*, person, link: str, expires_at, sample: str = "", reminder: bool =
         version = {welcome_letter.OWNER: OWNER, welcome_letter.HOUSEHOLD: HOUSEHOLD}.get(
             kind, NO_HOME
         )
-    verify = why_line(d, lot)
+    verify = why_line(d, lot, member=version != HOUSEHOLD)
     if version in (OWNER, HOUSEHOLD):
         parts = _letter(person, lot, version, link, small, verify, bool(sample))
     else:

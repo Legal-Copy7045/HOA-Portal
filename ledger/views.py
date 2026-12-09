@@ -261,7 +261,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
         # Which upcoming charges autopay pays (B082): the dues, never a
         # special assessment or payment plan installment.
-        autopay_mark_upcoming(lot.pk, a["upcoming"], on=online and autopay_paying(lot.pk))
+        a["autopay_paying"] = bool(online and autopay_paying(lot.pk))
+        autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)

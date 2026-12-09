@@ -15,12 +15,12 @@ health check. ``connections()`` is its own check: above 80% of
 
 Updates (0.88.0): an update builds a new portal image on the server and the
 clean-up after it (infra/poc/free-disk.sh, also Server tasks -> Free disk
-space) removes the older ones, so disk use jumps on those days and settles
-again. A day-to-day stretch that spans an update or a clean-up is left out of
-the fit (``steady_points``): the line is the growth between them, the card
-says how many were left out. What an update keeps is bounded (two portal
-images and at most 2 GB of build cache), so leaving the jumps out hides no
-lasting growth.
+space) removes the older ones. A day-to-day stretch that spans an update or a
+clean-up and in which disk use went down is left out of the fit
+(``steady_points``): freeing space is not a change in the rate, and the card
+says how many were left out. Growth on an update day is kept (0.88.0 review,
+D-L1): an update that leaves more behind is real growth, and leaving it out
+could hide it.
 """
 
 from __future__ import annotations
@@ -193,17 +193,19 @@ def update_times(since) -> list:
 
 def steady_points(rows, times) -> tuple[list[tuple[datetime.date, int]], int]:
     """(points, left out): the disk in use per snapshot with every stretch
-    between two snapshots that has an update or a clean-up in it taken out
-    (both its change and its days, so the line joins up), and how many such
-    stretches there were. The first snapshot is taken as it is."""
+    between two snapshots that has an update or a clean-up in it and in which
+    disk use went down taken out (both its change and its days, so the line
+    joins up), and how many such stretches there were. Growth in such a
+    stretch is kept. The first snapshot is taken as it is."""
     points: list[tuple[datetime.date, int]] = []
     left_out = 0
     level = day = prev = None
     for r in rows:
         used = r.disk_total_bytes - r.disk_free_bytes
+        before = None if prev is None else prev.disk_total_bytes - prev.disk_free_bytes
         if prev is None:
             level, day = used, r.taken_on
-        elif any(prev.taken_at < t <= r.taken_at for t in times):
+        elif used < before and any(prev.taken_at < t <= r.taken_at for t in times):
             left_out += 1
             prev = r
             continue
@@ -250,7 +252,7 @@ def estimate(rows=None, times=None) -> dict:
         "db_per_day": slope_per_day(db_points),
         "points": len(rows),
         "warn_days": warn_days(),
-        # Day-to-day changes with an update or a clean-up in them, left out.
+        # Days when an update or a clean-up freed space, left out.
         "updates_left_out": left_out,
     }
 
@@ -305,7 +307,7 @@ def growth_check():
             )
         return True, "Disk use is not growing"
     note = (
-        f" ({est['updates_left_out']} day(s) with an update or a clean-up left out)"
+        f" ({est['updates_left_out']} day(s) when an update or a clean-up freed space left out)"
         if est["updates_left_out"]
         else ""
     )

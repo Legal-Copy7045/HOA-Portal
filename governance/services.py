@@ -899,8 +899,18 @@ def _requester_user(obj: RecordsRequest):
 def documents_requester_may_open(obj: RecordsRequest):
     """The library documents the requester may open today: through their own
     login's scoping, or (no login) the owner-wide documents only."""
+    from community.models import RoleAssignment
     from documents.models import Document, Visibility
 
+    # 0.88.0 review R-L2: someone with no current home and no role (a former
+    # owner, say) is offered nothing; the board answers them another way.
+    with system_access("records request: requester still current"):
+        current = (
+            Ownership.objects.active().filter(person_id=obj.requester_id).exists()
+            or RoleAssignment.objects.active().filter(person_id=obj.requester_id).exists()
+        )
+    if not current:
+        return Document.objects.unscoped("records request: nothing to offer").none()
     user = _requester_user(obj)
     if user is not None:
         return Document.objects.for_user(user)
@@ -1017,12 +1027,23 @@ def take_records_step(
     requester's email. "Mark fulfilled" needs a note only when no document is
     shared (say how the records were provided); "Deny" always needs the
     reason (RECORDS)."""
-    if action == "fulfil" and not note.strip() and not shared_document_ids(obj):
-        raise GovernanceError(
-            "Share the documents first, or say how the records were provided "
-            "(for example, inspected at the office on a date)."
-        )
-    obj = RECORDS.apply(obj, action, actor=actor, note=note, request=request)
+    if action != "fulfil":
+        obj = RECORDS.apply(obj, action, actor=actor, note=note, request=request)
+    else:
+        # 0.88.0 review R-N1: the permission first, then the note check under
+        # the request's lock (sharing takes the same lock), then the step.
+        if actor is not SYSTEM:
+            require(actor, "records_request.manage", request=request)
+        with transaction.atomic():
+            locked = (
+                RecordsRequest.objects.unscoped("fulfil: lock").select_for_update().get(pk=obj.pk)
+            )
+            if not note.strip() and not shared_document_ids(locked):
+                raise GovernanceError(
+                    "Share the documents first, or say how the records were provided "
+                    "(for example, inspected at the office on a date)."
+                )
+            obj = RECORDS.apply(locked, action, actor=actor, note=note, request=request)
     if action in ("acknowledge", "fulfil", "deny"):
         _tell_requester(obj, action, note)
     return obj
@@ -1058,10 +1079,14 @@ def _tell_requester(obj: RecordsRequest, action: str, note: str) -> None:
     elif action == "fulfil":
         subject = f"Records request #{obj.pk}: your records"
         lines = [f"Your records request #{obj.pk} has been fulfilled."]
-        from documents.models import Document
 
+        # 0.88.0 review R-L1: only documents the requester may still open
+        # when the email goes (one archived or narrowed since is left out).
         with system_access("records request: fulfilled email"):
-            docs = {d.pk: d for d in Document.objects.filter(pk__in=shared_document_ids(obj))}
+            docs = {
+                d.pk: d
+                for d in documents_requester_may_open(obj).filter(pk__in=shared_document_ids(obj))
+            }
         shared = [docs[pk] for pk in shared_document_ids(obj) if pk in docs]
         if shared:
             lines.append("The documents shared with you (sign in to open them):")

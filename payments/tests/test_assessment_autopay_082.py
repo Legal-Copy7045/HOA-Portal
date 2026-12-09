@@ -31,7 +31,7 @@ def _levy(aw, due_on):
 
 
 def test_autopay_state_on_each_upcoming_charge(client, aw):
-    far = timezone.localdate() + datetime.timedelta(days=60)  # within My account's 90 days (0.88.0)
+    far = timezone.localdate() + datetime.timedelta(days=200)
     _levy(aw, far)
     assert not autopay.paying(aw["lot"].pk)
     _enrol(client, aw, "card")
@@ -42,14 +42,16 @@ def test_autopay_state_on_each_upcoming_charge(client, aw):
     assert {(r.kind, r.autopay) for r in rows} == {("dues", True), ("special", False)}
     page = client.get(reverse("my_account")).content.decode()
     assert 'data-testid="upcoming-autopay"' in page
-    assert 'data-testid="upcoming-not-autopay"' in page
-    assert "Gatehouse roof \N{EN DASH} installment 1 of 1" in page
-    assert "autopay pays only the monthly charge, so pay this yourself" in page
+    # 0.88.0: the 90-day list leaves the installment 200 days out; the special
+    # assessment card's schedule shows it, marked as not paid by autopay.
+    card = page.split('data-testid="special-assessment"', 1)[1].split("</section>", 1)[0]
+    assert 'data-testid="schedule-not-autopay"' in card
     # Owner B has no autopay: no marks on their schedule, and none of A's.
     client.force_login(aw["owner_b"])
     page = client.get(reverse("my_account")).content.decode()
     assert 'data-testid="upcoming-autopay"' not in page
     assert 'data-testid="upcoming-not-autopay"' not in page
+    assert 'data-testid="schedule-not-autopay"' not in page
 
 
 def test_dashboard_next_payment_says_what_autopay_pays(client, aw):

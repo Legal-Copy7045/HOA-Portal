@@ -10,6 +10,7 @@ Every builder branched from the 0.87.0 integration branch, which was squashed in
 | 2 | `claude/b088-home-profile` | `98b45e7` | Opus | My home, My profile and My account owner feedback: own name only, transfer request, profile redesign and photo, everything by mail without email consent, upcoming charges |
 | 5 | `claude/b088-nightly-walk` | `3cd77c0` | Opus | Nightly walkthrough on the owner's PC with its own runner and report |
 | 3 | `claude/b088-manager-records` | `ae9b080` | Opus | Whoever must act sees it (resale certificates, topic requests), no manager means the board, records requests, no seat types, end-to-end hand-off flows |
+| 6 | `claude/b088-disk` | `8d48e50` | Opus | Server disk: Docker leftovers of updates removed, Free disk space task, growth estimate |
 | 4 | `claude/b088-polish` | `d872494` | Sonnet | Menu title and groups, bring list "something else", chips, radios, event titles, statement title, invitation wording; page-crawl layout checks |
 
 ## 1. ARC (`claude/b088-arc`, Opus)
@@ -55,6 +56,31 @@ Every builder branched from the 0.87.0 integration branch, which was squashed in
   - ARC's two new models were not classified: `arc.VoteReminder` (its `stage` kept in the masked copy) and `arc.ArcFileRemoval` in `core/keep_config.py` and `core/maskcopy_fields.py` (13 masked-copy tests, the config-export test, and `test_the_masked_copy_masks_sign_in_numbers`, which the polish handback had put down to the base).
   - Page query budgets: paper statements are always on since home/profile, so My items' "Prepare the paper statements" check runs past its old early exit on every board and manager page (+4, constant, never per owner; with manager records' resale query). Budgets raised with that note. The Paper mail page grew per owner (each letter's address: profile, address typed before D44, two ownership checks). `postal_address` now takes what a list read for everyone at once, and `paper_statement_groups` and `paper_mail_groups` read it in two queries; the page is +5 over 0.87.0 on the fixture. Left for later: the statement batch still reads each home's balance (two queries per home) on that page.
   - `comms/tests/test_papermail.py::test_meeting_page_and_my_items_until_marked` asserted no Paper mail item at all after the meeting's notices were marked; with paper statements always on, the statements item may remain. Narrowed to the meeting's item.
+
+## 6. Server disk (`claude/b088-disk`, Opus)
+
+- Head `8d48e50`, built on `claude/integ-0880` `7692f55`; merged into the integration branch with a merge commit (its history is that branch's plus one commit). Clean merge. Migration `core/0042_free_disk_task` (HostTask kind `free_disk`).
+- IDs: UNIT-20926..20949, SCN-6385..6418. Manual checks MAN-870..874 (short keys "free disk: ..."). Its catalogue `free_disk_088.yaml` as built, updated for D-L1 below.
+- Review part 2 D-L1 (coordinator's decision): the growth fit left out every stretch with an update or a clean-up in it. Now only a stretch in which disk use went down is left out; growth on update days counts (an update that leaves more behind is real growth). `core/growth.py` `steady_points`, the System status card and health-check wording, `core/tests/test_free_disk.py` (`test_growth_on_update_days_counts_and_a_drop_is_left_out`; the steady-points and card tests use a drop). D-I1: the manuals and `deployment.md` say `:previous` is kept so a sysadmin can go back by hand (no Server task yet).
+
+## Security review part 2 (7692f55..7e0aa43 and disk): outcomes
+
+Fixed on the integration branch, as the coordinator decided:
+
+| Finding | Outcome |
+|---|---|
+| P-M1 (medium) "Added by"/"Changed by" on the requested items' table showed to every owner | Only when `social.sees_homes` (committee, board); `templates/comms/event_detail.html`; negative test `test_on_the_wanted_items_list_only_the_committee_and_board_see_who_added_or_changed` (fails on the old template). The Person column unchanged. |
+| P-L1 the why-line's home | The home's one-line `label` (never a multi-line street field). |
+| P-L2 "welcome to your new home" | Only for an ownership starting after today (a former owner is not welcomed). |
+| P-L3 household members and tenants | "added to the portal for <address>", not "a member of <association>". |
+| P-L4 the removed "Not sure this email is real?" | Kept removed (owner); one neutral line in the invitation, its reminder and the printed letter: "To be safe, you can also open the portal by typing <portal address> into your browser.", "We never ask for your password" kept. Addendum to D157 records the trade-off. Tests in `accounts/tests/test_invite_welcome_email.py` and `test_rollout.py`; `test_walks_087.py` checks the why-line. |
+| R-L1 | The fulfilled email lists only documents the requester may still open (filtered at send time). |
+| R-L2 | `documents_requester_may_open` offers nothing to a requester with no current home and no role. |
+| R-N1 | Fulfil checks the permission first, then the note under the request's lock (sharing takes the same lock). |
+| D-L1, D-I1 | See section 6. |
+| 90-day upcoming charges | Intended (owner). With autopay on, each installment still to pay in the special assessment card's schedule says "not paid by autopay"; the autopay test looks there for an installment 200 days out. |
+| Simulation statement emails | Intended (only the email choice brings the statement email); the test's owners choose email. |
+| advsim (pre-existing on main) "a loosening of invoice.dual_approval_cents was proposed with no audit event naming the board member" | An approval amount raised on Community settings goes the Approval rules way (0.87.0) and was audited as `approval_rules.loosening_proposed` under its approval row only. It now also records `rules.loosening_proposed` with the governing rule's key and the proposer (as `core.rule_guard` does); advsim accepts the approval-rules proposal kind. Test `test_raising_an_approval_amount_is_audited_naming_the_rule_and_the_board_member`; `test_advsim.py` passes with `SIM_SMOKE=1`. |
 
 ## Integrator's fixes (0.87.0 review lows)
 
@@ -755,3 +781,28 @@ Still failing in the crawl, not from this work or not verified against the base 
 - Owner "balance" task: not a product regression. Since 0.67.0 (WP-HOME-004) the home drops the balance button when the balance card shows; the crawl now treats the card as the task and follows its button, or the first "For you to do" button (Pay by check) where online payment is off.
 - arc_reviewer phone top bar: the ARC reviewer's long "Committee work | My home" pill left room for only "Oak Cree..."; the name now wraps (owner 2026-12-04: wrap, no ellipsis) in the top bar too.
 - Crawl result after these (effort pass and the home pages of every role, desktop and phone): the only failing checks are the 11 "walkthrough reached every page type" ones, which come from capping the run at one page. Touched tests: 141 passed, ruff clean. Not re-crawled in full (60 pages per role) after this round.
+
+## Appendix F: HANDBACK_disk_088.md (verbatim)
+
+##### Handback: disk space, Docker leftovers of updates (0.88.0, branch claude/b088-disk)
+
+**Problem (owner's dev VM, 2026-12-09):** System status said "Disk full in about 27 days" with a 71 MB database and 36 MB of uploads; the disk fitted at about 0.85 GB a day.
+
+**Cause, confirmed.** Every update runs `start-portal.sh`, which builds `oak-creek-portal:local` on the VM; nothing in `infra/poc` ever removed the older images or Docker's build cache (no prune anywhere). Measured here with a real Docker 29 daemon and the project's Dockerfile (apt-upgrade step left out: the sandbox's proxy blocks plain-HTTP apt):
+- a release that changes only code leaves about 41-65 MB; one that changes a Python dependency about 360 MB; the weekly `--pull` base refresh more again. A run of releases a day (0.8x had many, several with dependency bumps) gives the owner's figure.
+- Docker's older image store (overlay2; an upgraded VM most likely still uses it) keeps each old build as an `<untagged>` image; Docker 29's containerd store drops the old image when the tag moves, and the space sits in the build cache instead. In both, the layers are held by the build cache, so the cap on the cache is what bounds the disk.
+- Other steady users of disk are bounded already (container logs 3 x 10 MB per service; backups by the retention counts).
+
+**Built**
+1. `infra/poc/free-disk.sh` (`--dry-run` lists only): removes this project's portal images (both compose labels `com.docker.compose.project=oak-creek-portal` and `com.docker.compose.service=web`, which compose puts on every image it builds; checked in compose's build.go and build_bake.go) except `:local`, `:previous` and any image a container (running or stopped) uses, by full ID with plain `docker image rm` (never `--force`); then `docker builder prune --force --all --reserved-space 2GB` (`--keep-storage` on Docker before 29, detected from its help). Never volumes, containers, networks, pinned base images (no compose label) or other projects' images. One plain line: `Freed <size> (<bytes> bytes): N old portal image(s) removed, M kept, build cache at most 2GB. Free now: <size>.` (measured as the change in free space under Docker's root dir; no paths). Tried live on both image stores: steady state is exactly `:local` + `:previous` + at most 2 GB of cache.
+2. The image kept for going back: `lib.sh` `hold_previous_image` / `keep_previous_image` around the build in `start-portal.sh`. The running image gets a second tag (`:building-from`) before the build, because Docker 29 drops an image the moment its last tag moves (found live: tagging after the build failed with "No such image"); after the build `:previous` moves onto it only if the build made a different image; the extra tag is then removed. By tag, never guessed.
+3. `start-portal.sh` runs the clean-up after `up` only when it came up healthy (`UP_OK`), and a failed clean-up never fails the start or the update. `update-portal.sh` reaches it through `start-portal.sh` (once per update).
+4. Server tasks -> **Free disk space** (`free_disk`, migration `core/0042_free_disk_task`): sysadmins (`system.run_task`), the agent's allowlist (`host-tasks.sh`, 15-minute limit, the same script), summary = the Freed line, audited `system.task_requested {kind}`, under "Updates, restarts and repairs". **No fresh check**, as you proposed: it removes only what the next update rebuilds and the portal keeps running; the one thing lost is speed of the next build beyond the 2 GB cache. No second person, notice or wait, so nothing for the Approval rules registry; no new setting, so nothing for the setup wizard.
+5. Growth estimate (`core/growth.py`): `steady_points` leaves out every stretch between two daily figures that has an update (`OpsEvent` kind `updates`, key `update`, installed or not) or a finished `free_disk` task in it (its change and its days, so the line joins up), and the health check and the System status card say how many were left out ("N day(s) with an update or a clean-up left out"). Honest because what an update keeps is now bounded (two images, 2 GB cache). The failing check's advice now names Free disk space before R2.
+6. Docs: `docs/claude/deployment.md` (one bullet), `docs/claude/operations.md` (Storage growth), `docs/manual/sysadmin-setup.md` §9.1 (Storage growth row) and new §9.5 (what the warning means, the task, and the one-off console commands before 0.88.0), `docs/manual/operations.md` (pointer). The commands in §9.5 are `sudo docker image prune -f` and `sudo docker builder prune -af --keep-storage 2GB`: I added `-a` to the builder prune because without it Docker removes only "dangling" cache records and most of the leftovers are unused-but-not-dangling; `--keep-storage` still works on Docker 29 (deprecated alias of `--reserved-space`). Never on a portal page (D117).
+
+**Tests:** `core/tests/test_free_disk.py` (24: fake-docker shell tests of every filter and the dry run, old and new Docker, refusals, the previous-image tags, the start order, the allowlist entry and summary, who may ask and the audit, the growth fit and card), `core/tests/test_host_tasks_agent.py` (case count 34), persona scenarios in `regression/scenarios/test_area_ops_vendors.py` (sysadmin frees disk space and reads the result; everyone else refused). Catalogue `regression/catalogue/free_disk_088.yaml`. IDs and MAN-870..874 proposed in `HANDBACK_disk_088_ids.yaml`.
+
+**Changelog line (for the integrator):** Disk space: every update now removes what earlier updates left in Docker (older portal images, keeping the running one and the one before it for going back, and build cache beyond 2 GB; never data), Server tasks -> Free disk space does the same on demand and shows how much it freed, and the disk-full estimate leaves out update days (the card says how many), so the dev server's "Disk full in about 27 days" settles.
+
+**For the owner:** the first update to 0.88.0 frees the backlog by itself; if you want the space back before then, the two commands are in `docs/manual/sysadmin-setup.md` §9.5. Going back to the previous image is not a portal action (by design here); a sysadmin at the console can `docker tag oak-creek-portal:previous oak-creek-portal:local` and `docker compose up -d` (not start-portal.sh, which rebuilds), but the usual way back stays deploying the previous release tag, which the kept image and cache make quick.

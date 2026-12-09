@@ -1497,7 +1497,22 @@ def guard_threshold(rule_key: str, raw, *, actor, request=None):
     if same(key, THRESHOLD, new):
         return None
     if loosens(key, THRESHOLD, new):
-        return propose_loosening([(key, THRESHOLD, new)], actor=actor, request=request)
+        action = propose_loosening([(key, THRESHOLD, new)], actor=actor, request=request)
+        # Community settings' own trail for the governing rule (0.88.0 review:
+        # the proposal named its approval row, never the rule the board member
+        # changed): the same event core.rule_guard records for other rules.
+        from core import security_level
+
+        _audit(
+            "rules.loosening_proposed",
+            actor,
+            request,
+            key=rule_key,
+            delayed_id=action.pk,
+            level=security_level.current(),
+            how="approval_rules",
+        )
+        return action
     from core import delayed
 
     with transaction.atomic():

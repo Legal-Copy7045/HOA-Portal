@@ -256,3 +256,44 @@ def test_the_deadline_is_unchanged(w):
     from django.utils import timezone
 
     assert req.due_on == timezone.localdate() + timedelta(days=30)
+
+
+# --- 0.88.0 security review, part 2 (R-L1, R-L2, R-N1) ---------------------------------------
+
+
+def test_the_fulfilled_email_lists_only_documents_the_requester_may_still_open(w):
+    """R-L1: a shared document archived before the request is fulfilled is
+    left out of the email (the requester could not open it)."""
+    kept = w["doc"]("Audit 2025")
+    gone = w["doc"]("Budget 2024")
+    for d in (kept, gone):
+        services.share_document(w["req"], d, actor=w["board"])
+    docs.set_archived(gone, archived=True, actor=w["board"])
+    mail.outbox.clear()
+    with w["capture"](execute=True):
+        services.take_records_step(w["req"], "fulfil", actor=w["board"])
+    (message,) = mail.outbox
+    assert "Audit 2025" in message.body and "Budget 2024" not in message.body
+
+
+def test_a_requester_with_no_current_home_or_role_is_offered_nothing(w):
+    """R-L2: a former owner (ownership ended) is offered no document."""
+    from community.models import Ownership
+    from community.tests.factories import days_ago
+
+    w["doc"]("Audit 2025")
+    assert services.shareable_documents(w["req"], w["board"])
+    with system_access("test"):
+        Ownership.objects.filter(person=w["owner"].person).update(end_date=days_ago(1))
+    assert not services.documents_requester_may_open(w["req"]).exists()
+    assert services.shareable_documents(w["req"], w["board"]) == []
+
+
+def test_fulfil_checks_the_permission_before_the_note(w):
+    """R-N1: someone without records_request.manage is refused for that,
+    not told to add a note; nothing changes."""
+    from django.core.exceptions import PermissionDenied
+
+    with pytest.raises(PermissionDenied):
+        services.take_records_step(w["req"], "fulfil", actor=w["other"])
+    assert _state(w) == "submitted"

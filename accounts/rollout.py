@@ -833,6 +833,9 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
                     "password, and nobody from the association will ask you for it.",
                     "You were sent this letter because you have been added as a member "
                     "of the association. Questions? Ask the board.",
+                    # 0.88.0 review P-L4: the neutral safety line, as in the email.
+                    f"To be safe, you can also open the portal by typing "
+                    f"{pdf.portal_address()} into your browser.",
                 ),
             ),
         ),

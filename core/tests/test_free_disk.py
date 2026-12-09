@@ -371,22 +371,24 @@ def _days(n):
 
 
 @pytest.mark.django_db
-def test_update_jumps_are_left_out_of_the_fit():
+def test_growth_on_update_days_counts_and_a_drop_is_left_out():
+    """0.88.0 review (D-L1): growth on an update day is kept in the fit (an
+    update that leaves more behind is real growth); a stretch with an update
+    in which disk use went down (older copies removed) is left out."""
     days = _days(10)
     used = 14 * GB
     for i, day in enumerate(days):
-        if i in (3, 6):  # an update between the snapshots: +900 MB
-            used += 900 * MB
+        if i in (3, 6):  # an update between the snapshots
+            used += 900 * MB if i == 3 else -900 * MB
             at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(1, 0)))
             OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
         used += 4 * MB  # the database's own growth
         _snap(day, used)
     est = growth.estimate()
-    assert est["updates_left_out"] == 2
-    assert est["disk_per_day"] == 4 * MB
-    assert est["days_left"] > 60
-    ok, detail = growth.growth_check()
-    assert ok and "(2 day(s) with an update or a clean-up left out)" in detail
+    assert est["updates_left_out"] == 1  # only the drop
+    assert est["disk_per_day"] > 4 * MB  # the update's 900 MB counts as growth
+    _ok, detail = growth.growth_check()
+    assert "(1 day(s) when an update or a clean-up freed space left out)" in detail
 
 
 @pytest.mark.django_db
@@ -427,7 +429,7 @@ def test_steady_points_keep_the_first_level():
     t0 = timezone.now()
     rows = [
         Row(datetime.date(2026, 12, d), u, t0 + datetime.timedelta(days=d))
-        for d, u in ((1, 10), (2, 12), (3, 40), (4, 41))
+        for d, u in ((1, 10), (2, 12), (3, 5), (4, 6))
     ]
     points, left_out = growth.steady_points(rows, [t0 + datetime.timedelta(days=2, hours=12)])
     assert left_out == 1
@@ -436,17 +438,22 @@ def test_steady_points_keep_the_first_level():
         (datetime.date(2026, 12, 2), 12),
         (datetime.date(2026, 12, 3), 13),
     ]
+    # Growth across the same update is kept as it is.
+    rows[2].disk_free_bytes = 100 - 40
+    rows[3].disk_free_bytes = 100 - 41
+    points, left_out = growth.steady_points(rows, [t0 + datetime.timedelta(days=2, hours=12)])
+    assert left_out == 0 and points[-1] == (datetime.date(2026, 12, 4), 41)
 
 
 @pytest.mark.django_db
 def test_the_card_says_when_updates_are_left_out(client):
     days = _days(8)
     for i, day in enumerate(days):
-        _snap(day, 14 * GB + i * MB + (900 * MB if i >= 4 else 0))
+        _snap(day, 14 * GB + i * MB - (900 * MB if i >= 4 else 0))  # the update freed space
     at = timezone.make_aware(datetime.datetime.combine(days[4], datetime.time(1, 0)))
     OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     page = client.get(reverse("system_status")).content.decode()
     assert 'data-testid="growth-updates-note"' in page
-    assert "1 day with an update or a clean-up is left out of this estimate" in page
+    assert "1 day when an update or a clean-up freed space is left out of this estimate" in page
     assert "free-disk" not in page and "docker" not in page.lower()

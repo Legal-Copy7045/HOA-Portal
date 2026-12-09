@@ -9,9 +9,9 @@
 {% for s in a.special_assessments %}<section class="card" data-testid="special-assessment"><h2>Special assessment: {{ s.assessment.title }}</h2>
   <p class="small">{{ s.assessment.purpose|linebreaksbr }}</p>
   <p>Your home's share: <strong>{{ s.share_cents|cents }}</strong>{% if s.installments|length > 1 %} in {{ s.installments|length }} installments{% endif %}.</p>
-  {# Owner 2026-12-08 (0.88.0): one summary line; the schedule folds. #}
+  {# Owner 2026-12-08 (0.88.0): one summary line; the schedule folds. With autopay on, each installment still to pay says autopay does not pay it (0.88.0 review: the 90-day list no longer shows far installments). #}
   {% if s.owed_count %}<p data-testid="special-progress"><strong>{{ s.paid_count }} of {{ s.owed_count }} payment{{ s.owed_count|pluralize }} made</strong>{% if s.cadence %} · {{ s.cadence }}{% endif %}{% if s.next_unpaid %} · next {{ s.next_unpaid.amount_cents|cents }} on {{ s.next_unpaid.due_on|short_date }}{% if s.next_unpaid.status == "due" %} (due now){% endif %}{% endif %}.</p>{% endif %}
   {% if s.installments|length > 1 %}<details class="hint" data-testid="special-schedule"><summary>Show the schedule</summary>
-  <ul class="list small">{% for r in s.installments %}<li><span class="grow">{{ r.due_on|short_date }} · {{ r.amount_cents|cents }}</span><span>{{ r.status|capfirst }}</span></li>{% endfor %}</ul></details>
-  {% else %}<ul class="list small">{% for r in s.installments %}<li><span class="grow">{{ r.due_on|short_date }} · {{ r.amount_cents|cents }}</span><span>{{ r.status|capfirst }}</span></li>{% endfor %}</ul>{% endif %}
+  <ul class="list small">{% for r in s.installments %}<li><span class="grow">{{ r.due_on|short_date }} · {{ r.amount_cents|cents }}{% if a.autopay_paying and r.status != "paid" and r.status != "cancelled" and r.status != "before your ownership" %} <span class="badge tone-warning" data-testid="schedule-not-autopay">not paid by autopay</span>{% endif %}</span><span>{{ r.status|capfirst }}</span></li>{% endfor %}</ul></details>
+  {% else %}<ul class="list small">{% for r in s.installments %}<li><span class="grow">{{ r.due_on|short_date }} · {{ r.amount_cents|cents }}{% if a.autopay_paying and r.status != "paid" and r.status != "cancelled" and r.status != "before your ownership" %} <span class="badge tone-warning" data-testid="schedule-not-autopay">not paid by autopay</span>{% endif %}</span><span>{{ r.status|capfirst }}</span></li>{% endfor %}</ul>{% endif %}
 </section>{% endfor %}

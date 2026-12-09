@@ -251,6 +251,27 @@ def test_a_member_adds_a_line_for_someone_and_it_shows_added_by(client, w):
     assert "Beer" not in str(event.metadata) and "Bob" not in str(event.metadata)
 
 
+def test_on_the_wanted_items_list_only_the_committee_and_board_see_who_added_or_changed(client, w):
+    """0.88.0 security review P-M1: the requested items' table showed "Added
+    by" and "Changed by" (a committee member's name beside another owner's
+    line) to every owner. Only those who see the homes (the committee and the
+    board) see them; the Person column is unchanged."""
+    want = social.add_want(w["event"], item="Folding tables", needed=3, actor=w["ben"])
+    line = social.add_bring_item(
+        w["event"], item="Folding tables", want=want, person=w["bob"].person, actor=w["ben"]
+    )
+    social.change_bring_item(line, item="Folding tables", note="2 now", actor=w["ben"])
+    url = reverse("event_detail", args=[w["event"].pk])
+    client.force_login(w["carl"])
+    page = html.unescape(client.get(url).content.decode())
+    assert "Folding tables" in page
+    assert 'data-testid="bring-added-by"' not in page and "Added by Ben" not in page
+    assert 'data-testid="bring-changed-by"' not in page and "Changed by Ben" not in page
+    client.force_login(w["ben"])
+    page = html.unescape(client.get(url).content.decode())
+    assert "Added by Ben Fictional" in page and "Changed by Ben Fictional" in page
+
+
 def test_the_person_named_changes_or_removes_their_line_others_cannot(w):
     line = social.add_bring_item(w["event"], item="Beer", person=w["bob"].person, actor=w["ben"])
     social.change_bring_item(line, item="Cider", note="2 cases", actor=w["bob"])
