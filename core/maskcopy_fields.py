@@ -1060,6 +1060,9 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
     "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
     "arc.SignoffReminder": {"channel": K},
+    # 0.88.0: a vote reminder's stage is a code; a removal has no text.
+    "arc.VoteReminder": {"stage": K},
+    "arc.ArcFileRemoval": {},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
     "community.CommunityVendor": {

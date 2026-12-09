@@ -1084,7 +1084,12 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
         raise SignoffError(
             "Automatic reading is not set up (no Gemini key). Enter the answers by hand."
         )
-    if not attachments_for(req).filter(pk=attachment_id).exists():
+    from arc.services import removed_file_ids
+
+    # 0.88.0 review (B2): never a file removed from the draft.
+    if attachment_id in removed_file_ids(req) or (
+        not attachments_for(req).filter(pk=attachment_id).exists()
+    ):
         raise SignoffError("Choose one of this request's files.")
     reading = ScanReading.objects.create(
         arc_request=req, attachment_id=attachment_id, requested_by=actor

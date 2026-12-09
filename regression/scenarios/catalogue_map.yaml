@@ -12,6 +12,7 @@
 #   production switch, sole board member, welcome invitation) are walked in
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
+  nightly_walkthrough_088.yaml: tooling
   compact_pdfs_086.yaml: layout_or_wording
   friendly_wording_086.yaml: layout_or_wording
   ui_wording_086.yaml: layout_or_wording
@@ -90,6 +91,7 @@ not_persona:
   review_fixes_057.yaml: tooling
   review_fixes_058.yaml: tooling
   review_fixes_063.yaml: tooling
+  review_fixes_088.yaml: tooling
   search.yaml: layout_or_wording
   search_insight_078.yaml: layout_or_wording
   security_hardening_065.yaml: server_or_deployment

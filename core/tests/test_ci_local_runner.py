@@ -193,6 +193,8 @@ def test_the_simulation_uses_the_pc_for_main_only():
         # 0.85.0 review (finding 7): the test database script picks the image.
         ".github/scripts/test_database.sh",
         ".github/scripts/changes.py",
+        # 0.88.0 review (E1): the file that defines the pins group.
+        ".github/changes.yaml",
     ],
 )
 def test_the_pins_group_covers_every_pinned_dependency_file(path):

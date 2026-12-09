@@ -331,3 +331,28 @@ def test_my_items_asks_whether_anyone_gets_paper_in_two_queries(w, django_assert
         )
     with django_assert_max_num_queries(2):
         assert any_paper_statement()
+
+
+def test_my_items_asks_only_when_the_batch_would_hold_a_letter(w, django_assert_max_num_queries):
+    """0.88.0 review: "Prepare the paper statements" shows only when
+    ``prepare`` would make a batch: a paper home that owes (by default), or
+    any paper home when the board chose every one; in a few queries."""
+    from comms.papermail import PaperMailError
+    from ledger.services import homes_owing
+
+    _rule("statements.paper_frequency", "monthly")
+    lots = {lot.pk for lot in w["lots"]}
+    assert homes_owing(lots) == lots  # the fixture's gate fob on every home
+    with django_assert_max_num_queries(12):
+        assert paper_statements.due_item() is not None
+    for lot in w["lots"]:  # paid off: nobody owes
+        ledger.post_credit(lot=lot, amount_cents=2500, description="Paid", actor=w["board"])
+    assert homes_owing(lots) == set()
+    assert paper_statements.recipients(paper_statements.current()) == []
+    assert paper_statements.due_item() is None
+    with pytest.raises(PaperMailError):
+        paper_statements.prepare(actor=w["board"])
+    _rule("statements.paper_every_home", "true")
+    assert paper_statements.due_item() is not None  # every paper home
+    assert paper_statements.prepare(actor=w["board"])
+    assert paper_statements.due_item() is None  # prepared

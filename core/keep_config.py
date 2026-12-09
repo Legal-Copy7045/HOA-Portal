@@ -258,6 +258,7 @@ _RESET = {
         SignoffProposal SignoffReminder
         SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck DecisionNotice
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
+        VoteReminder ArcFileRemoval
     """,
     "compliance": "Violation OwnerResponse",
     # Site use counts (owner 2026-12-05): usage, not configuration.

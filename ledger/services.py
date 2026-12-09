@@ -3349,8 +3349,44 @@ def homes_owing(lot_ids) -> set[int]:
     """Of ``lot_ids``, the homes whose current account has a balance owed
     now (paper statements by default, owner 2026-12-07: "only for people
     with a balance")."""
+    # In one query whatever the number of homes (0.88.0 review: My items
+    # asks on every board page): each home's accounts with what is owed on
+    # each, the current one picked as ``balance`` does. A home with no
+    # account open or to come (rare) is read on its own.
+    from django.db.models import OuterRef, Subquery
+
+    from community.models import Account
+
+    lot_ids = set(lot_ids)
+    if not lot_ids:
+        return set()
+    today = timezone.localdate()
+    owed = (
+        LedgerEntry.objects.filter(account_id=OuterRef("pk"), lot_id=OuterRef("lot_id"))
+        .values("account_id")
+        .annotate(t=Sum("amount_cents"))
+        .values("t")
+    )
     with system_access("paper statement homes"):
-        return {lot_id for lot_id in lot_ids if balance(lot_id, account=CURRENT) > 0}
+        rows: dict[int, list] = {}
+        sums: dict[int, int] = {}
+        for pk, lot_id, opened, closed, total in (
+            Account.objects.filter(lot_id__in=lot_ids)
+            .annotate(s=Subquery(owed))
+            .order_by("opened_on", "id")
+            .values_list("pk", "lot_id", "opened_on", "closed_on", "s")
+        ):
+            rows.setdefault(lot_id, []).append((pk, opened, closed))
+            sums[pk] = total or 0
+        out = set()
+        for lot_id in lot_ids:
+            current = accounts.pick(rows.get(lot_id, []), today)
+            if current is None:
+                if balance(lot_id, account=CURRENT) > 0:
+                    out.add(lot_id)
+            elif sums.get(current, 0) > 0:
+                out.add(lot_id)
+        return out
 
 
 @internal("ledger service")

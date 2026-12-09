@@ -456,9 +456,17 @@ def test_send_by_mail_goes_to_the_neighbors_and_marks_them_asked(nw):  # noqa: F
     result = document_send.send("arc_signoff_form", str(req.pk), channel="mail", actor=nw["board"])
     assert result["letters"] == len(groups)
     with system_access("t"):
-        assert Mailing.objects.filter(pk=result["mailing_id"]).exists()
+        mailing = Mailing.objects.get(pk=result["mailing_id"])
         asked = SignoffRequest.objects.filter(arc_request=req, lot__in=[g["lot"] for g in groups])
-        assert all(r.sent_at for r in asked)
+        # 0.88.0 review (C-N1): asked once the mailing is mailed, not when queued.
+        assert not any(r.sent_at for r in asked)
+    from django.utils import timezone
+
+    from comms import papermail
+
+    papermail.record_mailed(mailing, actor=nw["board"], mailed_on=timezone.localdate())
+    with system_access("t"):
+        assert all(r.sent_at for r in asked.all())
 
 
 def test_the_neighbor_email_is_warm_and_complete(nw, django_capture_on_commit_callbacks):  # noqa: F811

@@ -212,3 +212,113 @@ def test_contacts_and_tenants_can_set_their_own_photo_too(client, w):
         assert AccountContact.objects.filter(person__user=w["tenant"]).exists()
     _upload(client, w["tenant"])
     assert _profile(w["tenant"]).photo
+
+
+# --- 0.88.0 security review (decided overnight, 2026-12-09) ---------------------------------
+
+
+def _mpo() -> SimpleUploadedFile:
+    """A phone camera's multi-picture JPEG (Pillow's "MPO": Android, Samsung)."""
+    first = Image.new("RGB", (800, 600), (10, 90, 160))
+    second = Image.new("RGB", (160, 120), (200, 30, 30))
+    out = io.BytesIO()
+    first.save(out, "MPO", save_all=True, append_images=[second])
+    data = out.getvalue()
+    assert Image.open(io.BytesIO(data)).format == "MPO"
+    return SimpleUploadedFile("phone.jpg", data, content_type="image/jpeg")
+
+
+def test_a_phone_cameras_multi_picture_jpeg_is_accepted(client, w):
+    """B7: the MPO JPEG is a JPEG; stored as a plain square JPEG."""
+    response = _upload(client, w["owner"], _mpo())
+    assert response.status_code == 302
+    profile = _profile(w["owner"])
+    assert profile.photo
+    with profile.photo.open("rb") as f:
+        stored = Image.open(f)
+        assert stored.format == "JPEG" and stored.size == (512, 512)
+
+
+def _huge_png(width, height) -> SimpleUploadedFile:
+    """A tiny file that claims a huge picture: a PNG header and one IDAT."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)  # 8-bit grayscale
+    data = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", head)
+        + chunk(b"IDAT", zlib.compress(b"\x00" * 64))
+        + chunk(b"IEND", b"")
+    )
+    return SimpleUploadedFile("big.png", data, content_type="image/png")
+
+
+def test_a_picture_over_25_megapixels_is_refused_before_decoding(w, monkeypatch):
+    """C-F1: a 50-megapixel picture is refused on its header (nothing decoded,
+    Pillow's own limit left alone)."""
+    from PIL import ImageFile
+
+    limit = Image.MAX_IMAGE_PIXELS
+
+    def no_load(self):  # pragma: no cover - reached only if the cap failed
+        raise AssertionError("decoded a picture over the cap")
+
+    monkeypatch.setattr(ImageFile.ImageFile, "load", no_load)
+    with pytest.raises(profile_photo.PhotoError, match="25 megapixels"):
+        profile_photo.set_photo(_huge_png(10_000, 5_000), actor=w["owner"])
+    assert limit == Image.MAX_IMAGE_PIXELS
+    assert not getattr(_profile(w["owner"]), "photo", None)
+
+
+def test_a_large_jpeg_is_decoded_scaled_down(w, monkeypatch):
+    """C-F1: a JPEG under the cap is decoded already reduced (``draft``)."""
+    from PIL import JpegImagePlugin
+
+    calls = []
+
+    original = JpegImagePlugin.JpegImageFile.draft
+
+    def spy(self, mode, size):
+        calls.append(size)
+        return original(self, mode, size)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", spy)
+    profile_photo.set_photo(_jpeg(size=(4000, 3000), gps=False), actor=w["owner"])
+    assert calls == [(512, 512)]
+    with _profile(w["owner"]).photo.open("rb") as f:
+        assert Image.open(f).size == (512, 512)
+
+
+def test_photos_are_not_shown_to_others_while_the_directory_is_off(client, w):
+    """C-F2: with the Owner directory feature off, a listed owner's photo is
+    404 to everyone else; the owner still sees their own."""
+    from core import features
+
+    board = make_member(board=True)
+    _upload(client, w["owner"])
+    _list(w["owner"], photo=True)
+    url = reverse("profile_photo", args=[_person(w["owner"]).pk])
+    client.force_login(w["neighbor"])
+    assert client.get(url).status_code == 200
+    features.set_feature("directory", False, actor=board)
+    assert client.get(url).status_code == 404
+    client.force_login(w["owner"])
+    assert client.get(url).status_code == 200
+
+
+def test_a_form_without_the_photo_choice_keeps_it(w):
+    """B8: update_my_profile without directory_show_photo (None) keeps the
+    owner's choice; given, it is set; leaving the directory clears it."""
+    _list(w["owner"], photo=True)
+    services.update_my_profile(user=w["owner"], in_directory=True, directory_show_email=True)
+    assert _profile(w["owner"]).directory_show_photo is True
+    services.update_my_profile(user=w["owner"], in_directory=True, directory_show_photo=False)
+    assert _profile(w["owner"]).directory_show_photo is False
+    _list(w["owner"], photo=True)
+    services.update_my_profile(user=w["owner"], in_directory=False)
+    assert _profile(w["owner"]).directory_show_photo is False

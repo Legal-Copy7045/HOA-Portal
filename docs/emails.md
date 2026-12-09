@@ -45,6 +45,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Neighbor acknowledgement reminder | `_remind` | neighbors who have not answered | `[OCF] Reminder: please review your neighbor's project` | address, deadline, what happens without an answer, link | `arc/signoffs.py:_remind` | specific |
 | Gone to the committee without your answer | deadline passed | neighbors who did not answer | `[OCF] Your neighbor's project went to the committee` | address, recorded as no response, can still answer, link | `arc/signoffs.py:_tell_neighbors_moved_on` | specific |
 | Acknowledgements complete, submitted | all neighbors answered | the applicant | (per step) | the request went to the committee, link | `arc/signoffs.py:submit_if_acknowledged` | specific |
+| ARC vote reminder | Remind on the decision panel (board, ARC reviewer, manager; not recused) | one person who may vote and has not, at most once a day per request | `[OCF] Your vote is needed: ARC request #N` (or appeal) | request number, the home's street, "at the board meeting" when the vote is there, link | `arc/services.py:remind_voter` | specific |
 | Work order to the vendor | Send Work Order to Vendor | the vendor | `[OCF] Work order WO-3: <title>` | the work order | `operations/work_order_send.py:send_to_vendor` | other 0.60 branch (work orders) |
 
 ## Finance and payments

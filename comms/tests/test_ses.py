@@ -734,6 +734,20 @@ def test_a_report_dated_in_the_future_is_dropped_unread(fake, owner, monkeypatch
     assert delivery.pull()["stored"] == 1
 
 
+def test_an_impossible_timestamp_never_stops_the_queue(fake, owner, monkeypatch):
+    """0.88.0 review B9: a well-formed but impossible mail.timestamp (Feb 30)
+    reads as "does not say" instead of raising; the pull goes on."""
+    monkeypatch.setattr(delivery, "QUEUE_BATCHES", 1)
+    report = _bounce(4245, OWNER_EMAIL)
+    report["mail"]["timestamp"] = "2026-02-30T10:00:00.000Z"
+    report["bounce"]["timestamp"] = "2026-13-01T25:00:00.000Z"
+    assert ses.report_sent_at(json.dumps(report)) is None
+    assert ses.parse_report(json.dumps(report)) is not None
+    fake.report(report)
+    result = delivery.pull()
+    assert result["stored"] == 0 and fake.queue == []
+
+
 def test_a_not_spam_complaint_is_not_marked_as_spam(fake, owner):
     n = _send(fake)
     complaint = _complaint(n, OWNER_EMAIL)

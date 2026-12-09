@@ -88,6 +88,12 @@ class Document:
     # Called after a send succeeded, with the channel (the neighbor form
     # marks the neighbors it went to as asked).
     after_send: Callable[[str], None] | None = field(repr=False, default=None)
+    # Called when a Paper mail mailing of it is recorded as actually mailed
+    # (by hand or by the print-and-mail service), with the homes its letters
+    # went to and when (0.88.0 review, C-N1: the neighbor form counts as
+    # asked, and its deadline starts, only then; a held or unsent mailing
+    # starts nothing).
+    after_mailed: Callable[[set, object], None] | None = field(repr=False, default=None)
 
     @property
     def spec(self) -> dict:
@@ -455,6 +461,25 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
         # revoked, a stored file the store lost): that letter is left out.
         logger.warning("comms.document_render_failed", extra={"kind": doc.kind})
         return None
+
+
+def mailing_mailed(mailing, when) -> None:
+    """A mailing of a document was mailed (``papermail.record_mailed``):
+    tell the document (``Document.after_mailed``), with the homes written
+    to. A document that is gone, or has no such step, is left alone."""
+    from comms.papermail import DOCUMENT
+
+    spec = (mailing.shared_values or {}).get(DOCUMENT)
+    if not spec:
+        return
+    try:
+        doc = load(str(spec["kind"]), str(spec["key"]), None)
+    except (Http404, KeyError, TypeError):
+        return
+    if doc.after_mailed is None:
+        return
+    lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
+    doc.after_mailed(lots, when)
 
 
 def matter_of(spec: dict):

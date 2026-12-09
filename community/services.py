@@ -2760,7 +2760,7 @@ def update_my_profile(
     in_directory: bool | None = False,
     directory_show_email: bool = False,
     directory_show_phone: bool = False,
-    directory_show_photo: bool = False,
+    directory_show_photo: bool | None = None,
     weekly_digest: bool | None = None,
     board_email_mode: str | None = None,
     request: HttpRequest | None = None,
@@ -2822,7 +2822,14 @@ def update_my_profile(
             profile.in_directory = in_directory
             profile.directory_show_email = in_directory and directory_show_email
             profile.directory_show_phone = in_directory and directory_show_phone
-            profile.directory_show_photo = in_directory and directory_show_photo
+            # 0.88.0 review (B8): a caller that does not offer the photo
+            # choice (None) keeps the person's earlier choice.
+            show_photo = (
+                profile.directory_show_photo
+                if directory_show_photo is None
+                else directory_show_photo
+            )
+            profile.directory_show_photo = in_directory and show_photo
         if weekly_digest is not None:
             profile.weekly_digest = weekly_digest
         if board_email_mode is not None:
@@ -4008,9 +4015,9 @@ def statement_emailed_lots(lot_ids) -> set[int]:
     }
 
 
-def any_paper_statement() -> bool:
-    """Whether any current owner on the deed gets a paper statement now
-    (``paper_statement_groups`` would not be empty), in two queries: My items
+def paper_statement_lots() -> tuple[set[int], set[int]]:
+    """(homes where a current owner on the deed gets a paper statement,
+    homes where one gets the statement email), in two queries: My items
     asks on every board page, and since 0.88.0 every owner without the email
     choice gets paper, so building each letter's address there grew with the
     community. Internal: the caller checks ``mail.print``."""
@@ -4022,7 +4029,20 @@ def any_paper_statement() -> bool:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
-    return any(statement_by_post(o.person, profiles.get(o.person_id)) for o in ownerships)
+    paper, emailed = set(), set()
+    for o in ownerships:
+        profile = profiles.get(o.person_id)
+        if statement_by_post(o.person, profile):
+            paper.add(o.lot_id)
+        if statement_by_email(o.person, profile):
+            emailed.add(o.lot_id)
+    return paper, emailed
+
+
+def any_paper_statement() -> bool:
+    """Whether any current owner on the deed gets a paper statement now
+    (``paper_statement_groups`` would not be empty), in two queries."""
+    return bool(paper_statement_lots()[0])
 
 
 def paper_statement_groups(lot_ids=None) -> list[dict]:
