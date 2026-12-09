@@ -1176,8 +1176,8 @@ FUNCTIONS += (
     F(
         "ops.server_tasks",
         "Operations",
-        "Restart the portal and Restore from a backup: sysadmin only, confirmed, audited, the board told; result emails",
-        ("ops_043.yaml", "ops_045.yaml"),
+        "Restart the portal and Restore from a backup: sysadmin only, confirmed, audited, the board told; result emails; 0.88.0: Free disk space",
+        ("ops_043.yaml", "ops_045.yaml", "free_disk_088.yaml"),
         ALL,
     ),
     F(
