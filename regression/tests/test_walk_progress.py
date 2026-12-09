@@ -175,11 +175,11 @@ def test_the_nightly_report_header_shows_the_time_taken():
 
 def _node(expr):
     import shutil
-    import subprocess
+    import subprocess  # nosec B404 - fixed command list
 
     if shutil.which("node") is None:
         pytest.skip("node not installed")
-    out = subprocess.run(
+    out = subprocess.run(  # nosec B603 B607 - fixed command list
         ["node", "-e", f"const r=require('./walk_rules.js');console.log(JSON.stringify({expr}))"],
         cwd=HERE,
         capture_output=True,
