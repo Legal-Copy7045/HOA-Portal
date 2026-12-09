@@ -49,6 +49,24 @@ Also taken from the coordinator's branch `claude/festive-carson-c60uuq` (`545191
 - IDs: the handback's proposed SCN-6085..6205 overlapped this branch's SCN-6085..6163; its 121 persona walks got SCN-6164..6284. Manual checks MAN-760..762, its block, with the keys of its proposed `manual.yaml` entries.
 - Its open notes (navigation comments naming removed sections, the Setup guide's "People and sign-in" vs "People and access", two links on Server tasks with a trailing "...", My profile's "directory and email choices") are left for 0.88.0; see its appendix.
 
+## Release security review and its outcomes
+
+The coordinator's 0.87.0 security review ran on `314be98d` (items 1-3 and the committee card) in parallel with a manual CI run. Findings: 1 HIGH and 3 MEDIUM in approval rules, smaller ones in SES, one in fail-fast. Per the coordinator, every finding (B1-B6, C1-C6, E1-E3) is fixed or documented; the ones this branch carries:
+
+| Finding | Where | Outcome |
+|---|---|---|
+| B1 (HIGH) a notice could be dropped by changing the approver at the same time | approval rules | Fixed (`576930e3`): a shorter wait or notice is always a loosening; only a preset drops a notice, to exactly that level's pair, never on rows with a wait before the step or on the rows guarding the rules (`NOTICE_ALWAYS_LOOSENS`). |
+| B2 a sysadmin off the board completed "one board member" steps | approval rules | Fixed: key changes, the pin move and guarded server tasks need a board member. |
+| B3 SES reports for a send not yet recorded were dropped | SES | Fixed (`5e2704ff`): kept in the queue for an hour after the send. |
+| B4 some one-person completions were not recorded or emailed | approval rules | Fixed: every one-person completion under a row's own value asks a fresh check, is recorded (`ApprovalRuleUse`) and emailed (disbursements, petty cash, capital projects, insurance, vendor onboarding, owner communications, operations). |
+| B5 the escalation fallback skipped the fresh check | approval rules | Fixed. |
+| B6 two CI shards shared one last-failures file | fail-fast | Fixed on this branch (`570c4c6`): `<name>.shard-K-of-N.json`. |
+| C4, C5 | approval rules | Fixed (`576930e3`; C5's test in `test_approval_rules_review_0870.py`). |
+| E3 SQS/SNS policies in the manual too broad | SES docs | Fixed (`5e2704ff`). |
+| Others (C1-C3, C6, E1, E2, SES nits) | | Fixed or documented on the builders' branches, per the coordinator; signing secrets hidden from error reports and not-spam complaints ignored (`5e2704ff`). |
+
+The review-fix tests (`core/tests/test_approval_rules_review_0870.py`, 9 functions) got the next free IDs, UNIT-20674..20739 with their parametrized cases and the renamed cases in `test_approval_rules.py`, instead of the proposed UNIT-19363..19371.
+
 ## IDs, manual checks, decisions
 
 - Unit and scenario IDs for every new test in the merged branches: next free numbers after main's highest (UNIT-20412, SCN-6084), issued with `regression/run.py`'s own registry: UNIT-20413..UNIT-20666 (254) and SCN-6085..SCN-6163 (79). Nothing was renumbered.
