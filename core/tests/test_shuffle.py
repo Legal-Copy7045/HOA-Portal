@@ -159,10 +159,14 @@ def test_under_xdist_a_random_seed_is_shared_by_the_workers_and_printed(tmp_path
     printed = [line for line in run.stdout.splitlines() if line.startswith("shuffle: seed ")]
     assert printed, run.stdout[-1500:]
     seed = printed[-1].split()[2]
-    first = _run(tmp_path, "--collect-only", "-q", "--shuffle-seed", seed).stdout
-    again = _run(tmp_path, "--collect-only", "-q", "--shuffle-seed", seed).stdout
-    plain = _run(tmp_path, "--collect-only", "-q").stdout
-    assert first == again and first != plain
+
+    def order(*args):
+        out = _run(tmp_path, "--collect-only", "-q", *args).stdout
+        return [line for line in out.splitlines() if "::" in line]
+
+    first = order("--shuffle-seed", seed)
+    assert len(first) == 90
+    assert first == order("--shuffle-seed", seed) and first != order()
 
 
 # --- fixed_day ------------------------------------------------------------------------------
