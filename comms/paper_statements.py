@@ -223,12 +223,12 @@ def status(on: datetime.date | None = None) -> dict | None:
 def due_item(on: datetime.date | None = None) -> dict | None:
     """For My items (board and manager): this period's batch is not
     prepared yet, the charge is posted and some owner gets paper."""
-    from community.services import paper_statement_groups
+    from community.services import any_paper_statement
 
     period = current(on)
     if period is None or batch_for(period["key"]) is not None or not ready(period):
         return None
-    if not paper_statement_groups():
+    if not any_paper_statement():
         return None
     return period
 

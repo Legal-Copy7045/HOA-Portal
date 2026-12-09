@@ -4008,6 +4008,23 @@ def statement_emailed_lots(lot_ids) -> set[int]:
     }
 
 
+def any_paper_statement() -> bool:
+    """Whether any current owner on the deed gets a paper statement now
+    (``paper_statement_groups`` would not be empty), in two queries: My items
+    asks on every board page, and since 0.88.0 every owner without the email
+    choice gets paper, so building each letter's address there grew with the
+    community. Internal: the caller checks ``mail.print``."""
+    from community.models import ContactProfile
+
+    with system_access("paper statement recipients"):
+        ownerships = list(Ownership.objects.active().select_related("person", "person__user"))
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
+    return any(statement_by_post(o.person, profiles.get(o.person_id)) for o in ownerships)
+
+
 def paper_statement_groups(lot_ids=None) -> list[dict]:
     """Who gets a paper statement now: one letter per home and postal
     address, like paper_mail_groups, for the owners on the deed that

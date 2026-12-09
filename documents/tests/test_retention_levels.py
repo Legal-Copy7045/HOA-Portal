@@ -116,7 +116,7 @@ def test_at_one_the_proposer_confirms_alone_after_the_notice_recorded_and_emaile
     assert delayed.state(delayed.recent()[0].action).state == delayed.CANCELLED
 
 
-def test_at_one_the_proposer_still_waits_for_the_notice(board):
+def test_at_one_the_proposer_still_waits_for_the_notice(board, board2):
     from core.tests.test_approval_rules_review_0870 import fresh
 
     req = _propose(board)

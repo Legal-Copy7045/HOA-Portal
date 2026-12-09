@@ -484,8 +484,9 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
         alone = approval_rules.fallback(RULE, actor, request, started_at=req.proposed_at)
         if alone:
             pass
-        elif pending is not None and approval_rules.notice_waiting(RULE, req.proposed_at):
-            st = delayed.state(pending)
+        elif pending is not None and (
+            (st := delayed.state(pending)).effective_at is None or st.effective_at > timezone.now()
+        ):
             raise RetentionError(
                 "Your proposal takes effect on "
                 f"{delayed.when(st.effective_at)} unless a board member cancels it; another "

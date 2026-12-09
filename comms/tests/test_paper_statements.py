@@ -315,3 +315,19 @@ def test_my_profile_has_one_delivery_choice_and_no_separate_statement_boxes(w, c
 
     _rule("statements.paper_frequency", "monthly")
     assert w["lots"][1].pk in _homes(paper_statement_groups())
+
+
+def test_my_items_asks_whether_anyone_gets_paper_in_two_queries(w, django_assert_max_num_queries):
+    """0.88.0: every owner without the email choice gets paper, so My items
+    (on every board page) asks only whether anyone does, in a fixed number of
+    queries, never each letter's address; it agrees with the batch's list."""
+    from community.services import any_paper_statement, paper_statement_groups
+
+    assert any_paper_statement() is bool(paper_statement_groups()) is True
+    for n in range(10):
+        lot = LotFactory(street_address=f"{n + 10} Example Lane\nAnytown, PA 19380")
+        community.record_ownership(
+            person=PersonFactory(), lot=lot, start_date=days_ago(10), actor=SYSTEM
+        )
+    with django_assert_max_num_queries(2):
+        assert any_paper_statement()
