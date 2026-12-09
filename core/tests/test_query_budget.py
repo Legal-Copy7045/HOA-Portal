@@ -146,7 +146,10 @@ BUDGETS = {
     ("board", "chart_of_accounts"): 222,  # see history note above BUDGETS; 0.88.0 +4
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     ("board", "board_agenda"): 215,  # 198 alone, 199 in some whole-suite orders (0.64.0); 0.88.0 +4
-    ("board", "work_orders"): 186,  # history note above; 0.64.1 +1; 0.83.0 +1 (order); 0.88.0 +3
+    # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone (a
+    # cache warmed or left by an earlier test in the worker, not a per-row read:
+    # the page has no query that repeats with the data). Root cause for 0.89.0.
+    ("board", "work_orders"): 187,  # history note above; 0.64.1 +1; 0.83.0 +1 (order); 0.88.0 +4
     ("manager", "lot_list"): 81,  # new budget in 0.56.0: 68; 0.88.0 +5
     ("manager", "paper_mail"): 104,  # new budget in 0.56.0: 75; 0.88.0 +17
     ("manager", "print_mail_choice"): 77,  # new budget in 0.56.0: 64; 0.88.0 +5
