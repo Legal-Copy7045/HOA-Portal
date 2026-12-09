@@ -211,6 +211,15 @@ TASKS = [
         "Send a test alert to the sysadmins now?",
     ),
     TaskSpec(
+        Kind.FREE_DISK,
+        "Free disk space",
+        "Removes what earlier updates left behind on the server: older copies of the "
+        "portal's program (the one running and the one before it are kept, for going "
+        "back) and the build cache beyond 2 GB. Runs by itself after every update. Never "
+        "touches the database, uploaded files or backups. Shows how much space it freed.",
+        "Free disk space now? Only leftovers of earlier updates go; the portal keeps running.",
+    ),
+    TaskSpec(
         Kind.UPDATE_LOG,
         "Show the last update log",
         "Shows what the server wrote while it ran the latest update, for example why an "

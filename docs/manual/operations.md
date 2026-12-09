@@ -12,6 +12,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 - **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
 - **Site color scheme** (System status; sysadmin only, D182): the scheme everyone here sees until they pick their own on My profile → Appearance. A live portal defaults to Oak Green, the development site and the test box to Creek Blue, so they are easy to tell apart; the test box keeps its red banner. There is no colored bar at the top any more; the browser tab is still tinted.
 - **Send a test alert** proves the server's alert path reaches every sysadmin.
+- **Free disk space** (Server tasks, 0.88.0): removes what earlier updates left on the server (older copies of the portal's program, the build cache beyond 2 GB) and shows how much it freed; every update does the same by itself. The days of an update are left out of the disk estimate. Why and what it never touches: [sysadmin-setup.md §9.5](sysadmin-setup.md#95-disk-space-and-updates-free-disk-space).
 
 **Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 

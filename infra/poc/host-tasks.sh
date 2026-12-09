@@ -119,6 +119,10 @@ host_task_command() {
       TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_PASS_ID=1; TASK_CMD=(bash "$files" remove-local) ;;
     repair_agent)
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/agent-watchdog.sh" --repair) ;;
+    # 0.88.0: Free disk space. Removes only rebuildable Docker leftovers of
+    # earlier updates (free-disk.sh says exactly what); never volumes.
+    free_disk)
+      TASK_MINUTES=15; TASK_CMD=(bash "$APP_DIR/infra/poc/free-disk.sh") ;;
     repair_health_timer)
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/health-timer.sh") ;;
     test_alert)
@@ -479,6 +483,8 @@ host_task_summary() {
         echo "$(grep '^Server:' "$out" | tail -1) $(grep '^Off-site:' "$out" | tail -1)" ;;
       health_check:*)
         echo "$(grep -c '^OK ' "$out") checks OK, $(grep -c '^FAIL' "$out") failing" ;;
+      free_disk:0)
+        grep '^Freed ' "$out" | tail -1 ;;
       update_log:0)
         echo "The last update's log: $(grep -c '' "$out") lines (shown on Show the last update log)." ;;
       restore_backup:[1-9]*)
