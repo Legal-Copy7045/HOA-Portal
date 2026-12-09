@@ -132,3 +132,28 @@ def test_the_finance_overview_card_counts_it(client, w):
     client.force_login(w["manager"])
     page = client.get(reverse("finance_overview")).content.decode()
     assert "Resale certificates" in page
+
+
+def test_the_requester_and_the_update_address_learn_it_was_issued_or_canceled(w):
+    with w["capture"](execute=True):
+        req = services.request_resale(
+            lot=w["lot"],
+            requester_name="Seller (test)",
+            requester_email="agent@example.com",
+            actor=w["owner"],
+        )
+    mail.outbox.clear()
+    with w["capture"](execute=True):
+        services.RESALE.apply(req, "issue", actor=w["manager"])
+    to = sorted(a for m in mail.outbox for a in m.to)
+    assert to == ["agent@example.com", "seller@example.com"]
+    message = mail.outbox[0]
+    assert "issued" in message.subject and not message.attachments
+    assert reverse("resale_detail", args=[req.pk]) in message.body
+    with w["capture"](execute=True):
+        other = services.request_resale(lot=w["lot"], requester_name="Again", actor=w["owner"])
+    mail.outbox.clear()
+    with w["capture"](execute=True):
+        services.RESALE.apply(other, "cancel", actor=w["board"], note="Sale fell through")
+    assert [m.to for m in mail.outbox] == [["seller@example.com"]]
+    assert "canceled" in mail.outbox[0].subject

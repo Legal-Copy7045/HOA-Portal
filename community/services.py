@@ -1845,7 +1845,7 @@ def _person_of(user) -> int | None:
 def record_board_seat(
     *,
     person: Person,
-    seat_type: str,
+    seat_type: str = SeatType.OWNER_ELECTED,
     term_start: datetime.date,
     term_end: datetime.date | None = None,
     citation: str = "",
@@ -2048,8 +2048,13 @@ def grant_role(
     if role not in Role.values:
         raise CommunityError("Unknown role.")
     _authorize(actor, f"role.{role}.manage")
+    # Owner 2026-12-08 (0.88.0): "the declarant isn't a factor anymore": an
+    # ARC member is recorded as appointed by the board without asking (the
+    # stored choice stays on earlier records).
+    if role == Role.ARC_REVIEWER and not appointed_by:
+        appointed_by = AppointedBy.BOARD
     if role == Role.ARC_REVIEWER and appointed_by not in AppointedBy.values:
-        raise CommunityError("Record who appointed this ARC member (board or declarant).")
+        raise CommunityError("Unknown appointing body.")
     _refuse_self_grant(actor, person, "a role")
     _require_fresh(actor, request)
     if actor is not SYSTEM:
@@ -2909,7 +2914,8 @@ def sms_recipients() -> list[str]:
 
 
 def board_roster_public():
-    """Who is on the board now: names, seat type, office and term end only."""
+    """Who is on the board now: names, office and term end only (no seat
+    type since 0.88.0, owner 2026-12-08)."""
     with system_access("directory: board roster"):
         offices = {
             h.person_id: h.get_office_display()
@@ -2918,7 +2924,6 @@ def board_roster_public():
         return [
             {
                 "name": seat.person.display_name,
-                "seat": seat.get_seat_type_display(),
                 "office": offices.get(seat.person_id, ""),
                 "term_end": seat.term_end,
             }
@@ -3426,7 +3431,36 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
         with system_access("record invitation outcome"):
             AccountChangeRequest.objects.filter(pk=change.pk).update(invitation_sent=sent)
     change.refresh_from_db()
+    _tell_change_requester(change)
     return change
+
+
+def _tell_change_requester(change) -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the owner who asked
+    learns the board's decision by email (it showed only on My home), with
+    the board's note; sent after the decision commits."""
+    from django.urls import reverse
+
+    from accounts.models import User
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    with system_access("account change: who asked"):
+        asker = User.objects.filter(pk=change.requested_by_id, is_active=True).first()
+        home = Lot.objects.get(pk=Account.objects.get(pk=change.account_id).lot_id).label
+    if asker is None or not asker.email:
+        return
+    outcome = "approved" if change.state == "approved" else "declined"
+    what = change.get_action_display().lower()
+    lines = [f"The board {outcome} your request ({what}) for {home}."]
+    if change.decision_note:
+        lines.append(f"The board's note: {change.decision_note}")
+    lines.append(f"My home:\n{settings.PORTAL_BASE_URL}{reverse('my_lot')}")
+    send_now(
+        [asker.email],
+        subject=f"[{short_name()}] Your account change was {outcome}"[:200],
+        body="\n\n".join([*lines, f"-- \n{settings.SITE_NAME}"]),
+    )
 
 
 def withdraw_account_change(change, *, actor, request=None):
@@ -3521,7 +3555,7 @@ def seat_needs_second_approval(actor, *, elected: bool = False) -> bool:
 def propose_board_seat(
     *,
     person: Person,
-    seat_type: str,
+    seat_type: str = SeatType.OWNER_ELECTED,
     term_start: datetime.date,
     term_end: datetime.date | None = None,
     citation: str = "",

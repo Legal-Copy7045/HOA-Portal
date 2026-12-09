@@ -2236,6 +2236,51 @@ def _issue(obj, actor):
             description=f"Resale certificate #{obj.pk}",
             posted_by=_user(actor),
         )
+    _tell_resale_requester(obj, "issued")
+
+
+def _resale_cancelled(obj, actor):
+    _tell_resale_requester(obj, "cancelled")
+
+
+def _tell_resale_requester(obj: ResaleRequest, what: str) -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the person who asked
+    (their login) and the form's "Email for updates" learn the certificate
+    was issued or the request canceled. No PDF in the email (comms.md: the
+    certificate is not emailed); the seller downloads it after signing in."""
+    from accounts.models import User
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    emails = set()
+    with system_access("resale: who asked"):
+        user = User.objects.filter(pk=obj.requested_by_id, is_active=True).first()
+    if user is not None and user.email:
+        emails.add(user.email)
+    if obj.requester_email:
+        emails.add(obj.requester_email)
+    if not emails:
+        return
+    with system_access("resale: home"):
+        home = Lot.objects.get(pk=obj.lot_id).label
+    link = f"{settings.PORTAL_BASE_URL}{reverse('resale_detail', args=[obj.pk])}"
+    if what == "issued":
+        subject = f"Resale certificate #{obj.pk} issued"
+        body = (
+            f"The resale certificate for {home} (68 Pa.C.S. § 5407) was issued.\n\n"
+            f"The seller downloads it after signing in to the portal:\n{link}"
+        )
+    else:
+        subject = f"Resale certificate #{obj.pk} canceled"
+        body = (
+            f"The request for a resale certificate for {home} was canceled. The reason is "
+            f"on the request in the portal:\n{link}"
+        )
+    send_now(
+        sorted(emails),
+        subject=f"[{short_name()}] {subject}"[:200],
+        body=f"{body}\n\n-- \n{settings.SITE_NAME}",
+    )
 
 
 RESALE = Workflow(
@@ -2257,6 +2302,7 @@ RESALE = Workflow(
             "resale.manage",
             "Cancel",
             note_required=True,
+            after=_resale_cancelled,
         ),
     ],
     # The stage tracker (D99).

@@ -398,6 +398,7 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
                 target=claim,
                 metadata={"claim_id": claim.pk, "invoice_id": invoice.pk},
             )
+            tell_claimant(claim, "approved")
     return state(claim)
 
 
@@ -428,6 +429,7 @@ def decline(claim, *, note: str, actor, request=None) -> dict:
         target=claim,
         metadata={"claim_id": claim.pk},
     )
+    tell_claimant(claim, "declined", note)
     return state(claim)
 
 
@@ -515,7 +517,37 @@ def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, req
             "amount_cents": payment.amount_cents,
         },
     )
+    tell_claimant(claim, "paid")
     return payment
+
+
+def tell_claimant(claim, what: str, note: str = "") -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the claimant learns
+    their claim was approved (and waits to be paid), declined (with the
+    reason) or paid. Sent after the step commits; nothing about bank details."""
+    from django.conf import settings
+
+    from comms.notify import send_now
+    from community.models import Person
+    from core.site_name import short_name
+
+    with system_access("reimbursement: claimant email"):
+        person = Person.objects.select_related("user").filter(pk=claim.claimant_id).first()
+    user = person.user if person is not None else None
+    if user is None or not user.is_active or not user.email:
+        return
+    amount = format_cents(claim.amount_cents)
+    url = f"{settings.PORTAL_BASE_URL}{reverse('reimbursement_detail', args=[claim.pk])}"
+    lines = {
+        "approved": f"Your reimbursement claim of {amount} was approved; it will be paid next.",
+        "declined": f"Your reimbursement claim of {amount} was declined. The reason: {note}",
+        "paid": f"Your reimbursement claim of {amount} was paid.",
+    }
+    send_now(
+        [user.email],
+        subject=f"[{short_name()}] Reimbursement {what}"[:200],
+        body=f"{lines[what]}\n\n{url}\n\n-- \n{settings.SITE_NAME}",
+    )
 
 
 def payee_and_address(claim) -> tuple[str, str]:

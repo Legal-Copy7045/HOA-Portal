@@ -62,7 +62,7 @@ You see only the entries that apply to you and that the board has switched on. T
 - **A bank payment on its way**: while a bank payment clears (usually 3 to 5 business days), My account shows "Bank payment of $X processing", and the payment form warns you before you pay the same thing twice. If your bank refuses the payment, or returns it later, you get an email saying so; pay again by another way.
 - **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
 - **Payment plan**: if the board prepared one, agree to it here.
-- **Selling your home?** **Request a resale certificate** (owners on the deed only).
+- **Selling your home?** **Request a resale certificate** (owners on the deed only). You (and the "Email for updates" address, such as your agent) are emailed when it is issued; sign in to download it.
 - **Former owners** keep a read-only **My history** with their own records from their ownership period. **Statement for…** there gives a statement for a year or dates within that period only.
 
 ## Requests

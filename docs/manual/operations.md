@@ -67,7 +67,7 @@ Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAG
 **Demo data** (Settings → **Demo data**, sysadmin, D53): reseed the portal with a fictional dataset after a backup; real logins are kept.
 
 - **Oak Creek Farms (full demo)**: three years of history; every record in every state; test personas.
-- **Fresh start**: 44 homes and owners and a declarant board, nothing else.
+- **Fresh start**: 44 homes and owners and a first board, nothing else.
 - **Blank**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
 
 Type RESEED. With "After reseeding, make me a board member and the owner of a demo home" checked, your login gets a board seat and a share of a demo home.

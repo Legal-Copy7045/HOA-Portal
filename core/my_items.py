@@ -431,7 +431,9 @@ def items_for(user) -> list[Item]:
             )
     if can(user, "seat.manage"):
         # Board members selling their home resign first (D66): an
-        # owner-elected seat whose holder no longer owns a home here.
+        # owner-elected seat whose holder no longer owns a home here (every
+        # new seat is owner-elected since 0.88.0; seats stored before as
+        # declarant-appointed are history).
         from community.models import BoardSeat, Ownership, SeatType
 
         with system_access("seats without a home"):

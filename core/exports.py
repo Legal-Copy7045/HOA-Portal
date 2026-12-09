@@ -81,7 +81,7 @@ def _community(user):
             for o in Ownership.objects.for_user(user).filter(**own).select_related("lot")
         ],
         "board_seats": [
-            {"type": s.seat_type, "start": s.term_start.isoformat()}
+            {"start": s.term_start.isoformat()}
             for s in BoardSeat.objects.for_user(user).filter(**own)
         ],
         "offices": [o.office for o in OfficeHolding.objects.for_user(user).filter(**own)],

@@ -2,7 +2,6 @@ from django import forms
 
 from community.home_picker import HomeField
 from community.models import (
-    AppointedBy,
     Lot,
     Office,
     Ownership,
@@ -10,7 +9,6 @@ from community.models import (
     Person,
     Role,
     SeatEndReason,
-    SeatType,
     today,
 )
 
@@ -170,7 +168,8 @@ class TransferForm(forms.Form):
 
 
 class SeatForm(forms.Form):
-    seat_type = forms.ChoiceField(choices=SeatType.choices)
+    # Owner 2026-12-08 (0.88.0): no seat type is asked; a new seat is
+    # owner-elected (community.services.record_board_seat).
     term_start = forms.DateField(widget=DateInput, initial=today)
     term_end = forms.DateField(widget=DateInput, required=False)
     citation = forms.CharField(max_length=200, required=False, help_text='e.g. "Bylaws §3.2"')
@@ -195,11 +194,8 @@ class RoleForm(forms.Form):
         ]
     )
     start_date = forms.DateField(widget=DateInput, initial=today)
-    appointed_by = forms.ChoiceField(
-        choices=[("", "-"), *AppointedBy.choices],
-        required=False,
-        help_text="Required for ARC members.",
-    )
+    # Owner 2026-12-08 (0.88.0): "Appointed by" is not asked; an ARC member
+    # is recorded as appointed by the board.
     citation = forms.CharField(max_length=200, required=False)
 
 
