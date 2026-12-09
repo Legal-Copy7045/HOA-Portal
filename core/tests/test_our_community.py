@@ -451,7 +451,7 @@ def test_with_every_card_off_the_page_says_so(client, owner, monkeypatch):
 
 def test_a_committee_reads_as_name_purpose_then_who_is_on_it(client, board, owner, monkeypatch):
     """Owner 2026-12-08: the card read as one run-on sentence ("Social Committee
-    To organize ... Jackie Melody (chair)"). The purpose and the members are
+    To organize ... <a member> (chair)"). The purpose and the members are
     each their own line; the chair is not called out ("Members: <names>")."""
     from governance import services as governance
     from governance.models import CommitteeRole

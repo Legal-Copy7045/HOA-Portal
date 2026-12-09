@@ -41,6 +41,7 @@ Also taken from the coordinator's branch `claude/festive-carson-c60uuq` (`545191
 ## Committees card (`claude/b087-committee-card`, owner fix via the coordinator)
 
 - `templates/core/our_community.html`, one CSS rule, a new test in `core/tests/test_our_community.py`. Run here (see Tests).
+- Head `dda12fa2` (owner follow-up): members listed as "Members: <names>", no chair label; taken as a second merge.
 
 ## IDs, manual checks, decisions
 
