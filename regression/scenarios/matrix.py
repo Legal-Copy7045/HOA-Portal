@@ -907,6 +907,27 @@ FUNCTIONS: tuple[Function, ...] = (
         (*_WITH_MFA, "anonymous"),
     ),
     F(
+        "email.ses_key",
+        "Setup",
+        "0.87.0 Amazon SES as the email provider: only a sysadmin with a fresh check enters its keys on Keys and connections, tested first with harmless calls; the email row of the approval rules (High: another board member approves); the board told; audited by name",
+        ("email_ses_087.yaml",),
+        (*_WITH_MFA, "anonymous"),
+    ),
+    F(
+        "email.ses_delivery",
+        "Notices",
+        "0.87.0 Amazon SES's delivery reports from the SQS queue: a hard bounce SES reports for the portal's own notice marks that owner's address on their My profile only; a forged report for another message or recipient changes nothing; System status shows SES, its sandbox state and the count",
+        ("email_ses_087.yaml",),
+        ("sole_owner", "two_lots", "sysadmin"),
+    ),
+    F(
+        "email.usage_limits",
+        "Setup",
+        "0.87.0 email usage counter: a board member or the sysadmin sets the daily and monthly limits (audited, not elevated); at 80% and 100% the board is emailed once per period and the sysadmins' dashboard shows the Email usage check; sending never stops",
+        ("email_usage_087.yaml",),
+        (*_WITH_MFA, "anonymous"),
+    ),
+    F(
         "thread.several_people",
         "Inbox",
         "Reply to several people: board and manager; neighbors get the notice, outside addresses the text and their own code; conversation page; Anonymous mode the board's",
@@ -3096,6 +3117,33 @@ DECISIONS: dict[str, Decision] = {
     ),
     "inbox.first_connection": D(
         _B084_PAGES_REFUSED("sysadmin"), _B084_NO_PAGE, ("system.manage_keys",)
+    ),
+    "email.ses_key": D(
+        _B084_PAGES_REFUSED("sysadmin"),
+        _B084_NO_PAGE,
+        ("system.manage_keys", "system.approve_keys"),
+        targets=(
+            ("revoke", "system.manage_keys", "sysadmin"),
+            ("grant", "system.manage_keys", "president"),
+            ("revoke", "system.approve_keys", "president"),
+        ),
+    ),
+    "email.ses_delivery": D(
+        ("two_lots",),
+        "The reports are read by the worker, not a person; what a person sees is their own "
+        "My profile (walked: the bouncing owner, and another owner who sees nothing of it) and "
+        "System status (walked: the sysadmin, the only role with it)",
+        ("system.view_status",),
+    ),
+    "email.usage_limits": D(
+        _B084_PAGES_REFUSED(*_BOARD, "sysadmin"),
+        _B084_NO_PAGE,
+        ("email.usage_limits",),
+        targets=(
+            ("revoke", "email.usage_limits", "sysadmin"),
+            ("revoke", "email.usage_limits", "president"),
+            ("grant", "email.usage_limits", "manager"),
+        ),
     ),
     "thread.several_people": D(
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "two_lots"),

@@ -163,17 +163,18 @@ def _errors():
 def _email():
     from django.core.cache import cache
 
-    from comms import smtp2go
+    from comms import email_api
     from core.email import FAILURE_CACHE_KEY
 
-    if smtp2go.selected() and not smtp2go.config().configured:
-        return False, smtp2go.config().problem
-    via = " (through SMTP2Go)" if smtp2go.selected() else ""
+    api = email_api.selected()
+    if api is not None and not api.config().configured:
+        return False, api.config().problem
+    via = f" (through {api.LABEL})" if api is not None else ""
     failed = cache.get(FAILURE_CACHE_KEY)
     if not failed:
         return True, f"No send failures in the last day{via}"
     when, kind = failed
-    words = smtp2go.FAILURE_WORDS.get(kind) if smtp2go.selected() else ""
+    words = api.FAILURE_WORDS.get(kind) if api is not None else ""
     return (
         False,
         f"Sending failed at {when[:16].replace('T', ' ')} UTC: "
@@ -286,6 +287,12 @@ def _payment_failures():
 
 def _email_delivery():
     from comms.delivery import health
+
+    return health()
+
+
+def _email_usage():
+    from comms.usage import health
 
     return health()
 
@@ -508,6 +515,8 @@ CHECKS = [
     ("jobs", "Background jobs", _jobs),
     ("email", "Outgoing email", _email),
     ("email_delivery", "Email delivery reports", _email_delivery),
+    # 0.87.0: today's and this month's email against the limits (a warning).
+    ("email_usage", "Email usage", _email_usage),
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
     ("inbox", "Association inbox", _association_inbox),
     ("backups", "Backups", _backups),

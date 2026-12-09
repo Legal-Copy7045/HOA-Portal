@@ -36,6 +36,7 @@ from core.server_task_views import (
 )
 from core.testcopy_views import paused_job_run, test_copy
 from core.views import (
+    email_limits,
     export_my_data,
     feature_settings,
     healthz,
@@ -61,6 +62,8 @@ urlpatterns = [
     path("ops/status/", system_status, name="system_status"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
+    # The email usage counter's limits (0.87.0): board or sysadmin, POST only.
+    path("ops/status/email-limits/", email_limits, name="email_limits"),
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),

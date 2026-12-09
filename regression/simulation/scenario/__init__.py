@@ -105,6 +105,7 @@ class Scenario:
             for p in h.people
             if p.email
         }
+        self.fakes.ses.bouncing = self.fakes.smtp2go.bouncing
         from regression.simulation import invariants
 
         self.money_watch = invariants.MoneyAuditWatch()
@@ -155,9 +156,11 @@ class Scenario:
     def end_of_day(self, day: datetime.date) -> None:
         from regression.simulation.clock import UTC
 
-        self.fakes.smtp2go.prune(
-            datetime.datetime(day.year, day.month, day.day, tzinfo=UTC) - datetime.timedelta(days=1)
+        before = datetime.datetime(day.year, day.month, day.day, tzinfo=UTC) - datetime.timedelta(
+            days=1
         )
+        self.fakes.smtp2go.prune(before)
+        self.fakes.ses.prune(before)
 
     def end_of_month(self, day: datetime.date) -> None:
         if self.injected_duplicate is None:

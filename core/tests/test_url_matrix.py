@@ -463,6 +463,8 @@ PROTECTED = {
     "server_tasks": ("GET", None),
     # D91: Restart the portal (sysadmins; then a fresh sign-in check).
     "system_restart": ("POST", None),
+    # The email usage counter's limits (0.87.0): board or sysadmin, POST only.
+    "email_limits": ("POST", None),
     # D116: the Homeowner / Board Mode switch (404 for owners) and Manage voting.
     "ui_mode": ("POST", None),
     "ui_mode_dismiss": ("POST", None),

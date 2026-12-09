@@ -40,9 +40,16 @@ PORTAL_BASE_URL = "https://portal.example.org"
 # messages also land in django.core.mail.outbox through locmem.
 EMAIL_BACKEND = "core.email.RedirectingBackend"
 EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-EMAIL_PROVIDER = "smtp2go"
+# SIM_EMAIL_PROVIDER=ses runs it through Amazon SES's fake instead (0.87.0).
+EMAIL_PROVIDER = os.environ.get("SIM_EMAIL_PROVIDER", "smtp2go").strip().lower()
 SMTP2GO_API_KEY = "api-SIMONLY0123456789ABCDEFnotreal"  # nosec B105 - fake relay only, not-a-secret
 SMTP2GO_REGION = "global"
+# Assembled so they are never literal key-shaped strings; fake SES only.
+SES_REGION = "us-east-1"
+SES_ACCESS_KEY_ID = "AKIA" + "SIMONLYNOTREAL00"  # nosec B105 - not-a-secret
+SES_SECRET_ACCESS_KEY = "SIMONLY" + "x" * 33  # nosec B105 - not-a-secret
+SES_CONFIGURATION_SET = "portal-sim"
+SES_QUEUE_URL = "https://sqs.us-east-1.amazonaws.com/" + "000000000000/portal-sim-reports"
 EMAIL_REDIRECT_ALL_TO = ""
 # Stripe in test mode, answered by payments/tests/fake_stripe.py. The key is
 # assembled so it is never a literal key-shaped string.

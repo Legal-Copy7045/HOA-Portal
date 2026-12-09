@@ -50,7 +50,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 **Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
 
 - **Cloudflare**: the domain's DNS, a tunnel for the portal, and (for a test portal) Zero Trust Access.
-- **An email sender**: SMTP2Go (recommended) or any mail provider with an SMTP login.
+- **An email sender**: SMTP2Go or Amazon SES (recommended) or any mail provider with an SMTP login.
 - Optional, when you use the feature: **Stripe** (online payments), **SimpleFIN Bridge** (bank feed), **Google AI Studio** (Gemini, for reading documents), **USPS Business Customer Gateway** (mail tracking), **Twilio** (texts), **Cloudflare R2** (off-site backups and, optionally, file storage), **Ubuntu Pro** (Livepatch).
 - **A password manager** for the association (the runbook calls it the HOA password manager). The recovery kit and its passphrase go there.
 
@@ -216,7 +216,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 | Service | Approval |
 |---|---|
-| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | Takes effect after a 24-hour notice any board member may refuse (rule "Change other service keys": one board member). At once while no other board member has a second factor, or in setup mode. |
+| Email (SMTP2Go, Amazon SES, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | Takes effect after a 24-hour notice any board member may refuse (rule "Change other service keys": one board member). At once while no other board member has a second factor, or in setup mode. |
 | Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: rule "Change Stripe keys already in use", starting value one board member (the change takes effect with your fresh check; every board member is emailed at once). The Stripe account is pinned. |
 | SimpleFIN and other bank connections | Rule "Change a bank connection's key", starting value one board member. The bank login is pinned. |
 | Moving a pin (another Stripe account, another bank login) | Rule "Move the pinned payment account or bank login", starting value one board member, taking effect 72 hours after the request at the earliest. |
@@ -228,7 +228,7 @@ Open and recent changes show on System status and on the board's My items ("Keys
 
 **What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from Server tasks (section 8.6).
 
-### 5.2 Email: SMTP2Go (recommended) or an SMTP server
+### 5.2 Email: SMTP2Go or Amazon SES (recommended), or an SMTP server
 
 Do this first: invitations, sign-in links and every notice go by email. Until another board member has a second factor, your email change takes effect at once.
 
@@ -249,13 +249,47 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 4. **Test** checks the key against SMTP2Go's statistics (no email is sent).
 5. Check **Send the portal's email this way** (checked by default only when the method in use is not set up), then **Test and save**.
 
+**Amazon SES (Email through Amazon SES), the alternative to SMTP2Go.** The portal sends through SES's API in one AWS region and reads delivery and bounce reports from an SQS queue every five minutes (pull only: no webhook, no bounce mailbox). Only `email.<region>.amazonaws.com` and `sqs.<region>.amazonaws.com` are contacted. SES takes more set-up than SMTP2Go and suits higher volumes; compare their current pricing on their own sites.
+
+1. **Pick one region** (e.g. `us-east-1`) and do everything below in it.
+2. **Verify the domain**: SES → **Identities → Create identity → Domain**, with **Easy DKIM** (RSA 2048) and a **custom MAIL FROM domain** (e.g. `mail.<your domain>`). Add the records exactly as SES shows them at your DNS host. Generic shape:
+
+   | Purpose | Type | Name | Value |
+   |---|---|---|---|
+   | Easy DKIM (three records) | CNAME | `<token>._domainkey` | `<token>.dkim.amazonses.com` |
+   | MAIL FROM, mail exchange | MX | `mail` (the MAIL FROM subdomain) | `10 feedback-smtp.<region>.amazonses.com` |
+   | MAIL FROM, SPF | TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
+   | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
+
+   Wait for "Verified". Leave open and click tracking off.
+3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic.
+4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
+
+   ```json
+   {"Version": "2012-10-17", "Statement": [
+     {"Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
+                   "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
+     {"Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*"},
+     {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
+   ```
+
+   Store the secret access key in the password manager.
+5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System status shows the sandbox state and SES's own daily quota until then and after.
+6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
+
+Switching between SMTP2Go and Amazon SES is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its keys stay saved: remove them only after that week.
+
+**Email limits.** System status → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System status fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System status (**Save limits**), a board member in Community setup → Server warnings.
+
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
+**Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
 **Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
-**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
+**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go or Amazon SES, bounces come from their reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
 ### 5.3 Stripe (online payments and automatic payments)
 
@@ -810,8 +844,9 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
-| **Outgoing email** | A send failed in the last day, or SMTP2Go is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
-| **Email delivery reports** (SMTP2Go only) | An hour of failed reads. | The SMTP2Go key needs the Activity permission. |
+| **Outgoing email** | A send failed in the last day, or SMTP2Go or Amazon SES is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Email delivery reports** (SMTP2Go or Amazon SES only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. SES: the IAM policy needs sqs:ReceiveMessage and sqs:DeleteMessage on the queue, and the queue URL must be in the SES region. |
+| **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System status → Email if the plan allows more. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
 | **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | Server tasks → Back up now; set up off-site (7.5); run a Restore drill. |
 | **Disaster recovery test** | The last test failed or is overdue. | Read the result on Server tasks; fix; run it again. |
@@ -863,7 +898,7 @@ Work through it with the board before real owners, real data or live payments.
 **Accounts the association owns** (at least two board members with two-step sign-in on each):
 
 - [ ] Cloudflare (domain, DNS, tunnel; remove any test Access rule from the live hostname).
-- [ ] Email sender (SMTP2Go or other), with SPF, DKIM and DMARC passing.
+- [ ] Email sender (SMTP2Go, Amazon SES or other), with SPF, DKIM and DMARC passing.
 - [ ] Stripe, SimpleFIN, Twilio (with A2P registration), Gemini on no-training terms, USPS BCG, Cloudflare R2: only those you use.
 - [ ] The password manager, with the recovery kit and its passphrase as separate items.
 

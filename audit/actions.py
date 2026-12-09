@@ -1178,10 +1178,21 @@ _SPECS = [
         "unmatched",
         "skipped",
     ),
-    # SMTP2Go delivery reports (0.43.0): counts only.
+    # The email usage counter warned the board (0.87.0): counts only.
+    _spec(
+        "comms.email_usage_warned",
+        "Email use reached 80% or 100% of a limit; the board was told",
+        "period",
+        "percent",
+        "count",
+        "limit",
+        "provider",
+    ),
+    # SMTP2Go delivery reports (0.43.0), Amazon SES's (0.87.0): counts and the provider only.
     _spec(
         "comms.delivery_read",
-        "Email delivery reports read from SMTP2Go",
+        "Email delivery reports read from SMTP2Go or Amazon SES",
+        "provider",
         "events",
         "stored",
         "bounces",

@@ -130,10 +130,21 @@ def test_every_secret_script_edits_env_only_through_the_helper():
         assert _written_keys(text), script.name
 
 
+# The two email providers' scripts (0.87.0) are alternatives: each chooses its
+# provider and sets the sender, nothing else of the other's.
+SHARED = {
+    "EMAIL_PROVIDER": {"set-smtp2go.sh", "set-ses.sh"},
+    "DEFAULT_FROM_EMAIL": {"set-smtp2go.sh", "set-ses.sh"},
+}
+
+
 def test_no_script_writes_a_key_another_script_owns():
     owners: dict[str, str] = {}
     for script in _scripts():
         for key in _written_keys(script.read_text()):
+            if key in SHARED:
+                assert script.name in SHARED[key], f"{key}: {script.name}"
+                continue
             assert key not in owners, f"{key}: {owners.get(key)} and {script.name}"
             owners[key] = script.name
     # The bounce-mailbox script never touches outgoing email settings.
@@ -143,6 +154,15 @@ def test_no_script_writes_a_key_another_script_owns():
         "EMAIL_PROVIDER",
         "SMTP2GO_API_KEY",
         "SMTP2GO_REGION",
+        "DEFAULT_FROM_EMAIL",
+    }
+    assert _written_keys((POC / "set-ses.sh").read_text()) == {
+        "EMAIL_PROVIDER",
+        "SES_REGION",
+        "SES_ACCESS_KEY_ID",
+        "SES_SECRET_ACCESS_KEY",
+        "SES_CONFIGURATION_SET",
+        "SES_QUEUE_URL",
         "DEFAULT_FROM_EMAIL",
     }
 
@@ -289,3 +309,15 @@ def test_every_app_service_runs_with_production_settings_on_the_server():
         assert len(block) == 2, f"{name} missing from the tunnel overlay"
         own = re.split(r"\n  [a-z][a-z-]*:\n", block[1], maxsplit=1)[0]
         assert "environment: *production-env" in own, name
+
+
+def test_ses_script_never_puts_the_secret_on_a_command_line():
+    """0.87.0: the secret at a hidden prompt, never on a command line; the
+    portal's harmless check (GetAccount, the queue) before the test email;
+    a failure puts back only the script's own keys."""
+    text = (POC / "set-ses.sh").read_text()
+    assert 'read -r -s -p "Secret access key (hidden' in text
+    assert "unset SECRET" in text and '$SECRET" https' not in text and "curl" not in text
+    assert "exec -T worker python manage.py check_ses --server" in text
+    assert text.index("check_ses") < text.index('test-email.sh"')
+    assert 'env_restore_keys .env "$BACKUP" "${KEYS[@]}"' in text

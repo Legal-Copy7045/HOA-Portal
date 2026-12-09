@@ -212,8 +212,21 @@ class Service:
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
-METHOD_SMTP, METHOD_SMTP2GO = "smtp", "smtp2go"
-METHOD_CHOICES = ((METHOD_SMTP, "SMTP relay (an SMTP server)"), (METHOD_SMTP2GO, "SMTP2Go API"))
+METHOD_SMTP, METHOD_SMTP2GO, METHOD_SES = "smtp", "smtp2go", "ses"
+METHOD_CHOICES = (
+    (METHOD_SMTP, "SMTP relay (an SMTP server)"),
+    (METHOD_SMTP2GO, "SMTP2Go API"),
+    (METHOD_SES, "Amazon SES API"),
+)
+# The one-line comparison of the two email APIs (0.87.0), shown on Keys and
+# connections and the set-up wizard. No prices: the providers change them.
+EMAIL_API_COMPARISON = (
+    "SMTP2Go and Amazon SES both send the portal's email over an HTTP API and report delivery "
+    "and bounces back, so no bounce mailbox is needed; choose one. SMTP2Go is quick to set "
+    "up; Amazon SES takes more set-up in AWS (a verified domain, production access, a queue "
+    "for the reports) and suits higher volumes (compare their current pricing on their own "
+    "sites)."
+)
 
 SERVICES: tuple[Service, ...] = (
     Service(
@@ -247,6 +260,65 @@ SERVICES: tuple[Service, ...] = (
         approval=True,
         endpoint=("SMTP2GO_REGION",),
         method=METHOD_SMTP2GO,
+    ),
+    # Amazon SES (owner 2026-12-08, 0.87.0): the alternative to SMTP2Go
+    # (comms/ses.py). The key change follows the email row of the approval
+    # rules, as SMTP2Go's does; the region, key ID and queue are where the
+    # secret goes, so changing one asks for the secret again.
+    Service(
+        "ses",
+        "Email through Amazon SES",
+        "SES's API sends the portal's email; delivery and bounce reports come back through "
+        "an SQS queue the portal reads.",
+        (
+            Field(
+                "SES_REGION",
+                "Region",
+                TEXT,
+                "The AWS region where SES and the queue are, e.g. us-east-1.",
+                max_length=20,
+            ),
+            Field(
+                "SES_ACCESS_KEY_ID",
+                "Access key ID",
+                TEXT,
+                "The IAM user's access key ID (AKIA...), for the least-privilege policy in the "
+                "Setup guide.",
+                max_length=20,
+            ),
+            Field(
+                "SES_SECRET_ACCESS_KEY",
+                "Secret access key",
+                SECRET,
+                "Shown once by AWS when the access key is made.",
+                max_length=40,
+            ),
+            Field(
+                "SES_CONFIGURATION_SET",
+                "Configuration set",
+                TEXT,
+                "The SES configuration set that publishes delivery events to the SNS topic.",
+                max_length=64,
+            ),
+            Field(
+                "SES_QUEUE_URL",
+                "Report queue URL",
+                TEXT,
+                "The SQS queue subscribed to that topic: https://sqs.<region>.amazonaws.com/"
+                "<account>/<queue>.",
+                max_length=200,
+            ),
+            Field(
+                "DEFAULT_FROM_EMAIL",
+                "Sender",
+                TEXT,
+                'Name and address on the domain verified in SES, e.g. "Oak Creek Farms '
+                'HOA <portal@example.org>".',
+            ),
+        ),
+        approval=True,
+        endpoint=("SES_REGION", "SES_ACCESS_KEY_ID", "SES_QUEUE_URL"),
+        method=METHOD_SES,
     ),
     Service(
         "smtp",
@@ -414,7 +486,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",
-        "Only for plain SMTP: with SMTP2Go, bounces come from its reports.",
+        "Only for plain SMTP: with SMTP2Go or Amazon SES, bounces come from their reports.",
         (
             Field("BOUNCE_IMAP_HOST", "IMAP server", TEXT, "IMAP over TLS.", max_length=253),
             Field("BOUNCE_IMAP_PORT", "Port", INT, "Usually 993."),
@@ -1666,7 +1738,7 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
 
 
 def sending_method() -> str:
-    """The method the portal sends email with: "smtp" or "smtp2go"."""
+    """The method the portal sends email with: "smtp", "smtp2go" or "ses"."""
     method = str(get("EMAIL_PROVIDER") or METHOD_SMTP).strip().lower()
     return method if method in BY_METHOD else METHOD_SMTP
 
@@ -1676,12 +1748,23 @@ def _smtp_host_set(host) -> bool:
 
 
 def method_configured(method: str, *, server: bool = False) -> bool:
-    """Whether ``method`` has what it needs to send: an API key for SMTP2Go,
-    a mail server for SMTP. ``server``: the server's .env only (what applies
-    once the portal's values are removed)."""
+    """Whether ``method`` has what it needs to send: an API key for SMTP2Go
+    or the keys and queue for Amazon SES, a mail server for SMTP. ``server``:
+    the server's .env only (what applies once the portal's values are removed)."""
     read = _server_value if server else get
     if method == METHOD_SMTP2GO:
         return bool(str(read("SMTP2GO_API_KEY") or "").strip())
+    if method == METHOD_SES:
+        return all(
+            str(read(name) or "").strip()
+            for name in (
+                "SES_REGION",
+                "SES_ACCESS_KEY_ID",
+                "SES_SECRET_ACCESS_KEY",
+                "SES_CONFIGURATION_SET",
+                "SES_QUEUE_URL",
+            )
+        )
     if method == METHOD_SMTP:
         return _smtp_host_set(read("EMAIL_HOST"))
     return False
@@ -1690,7 +1773,7 @@ def method_configured(method: str, *, server: bool = False) -> bool:
 def method_problem(method: str) -> str:
     """Why ``method`` cannot be chosen yet ("" when it can)."""
     if method not in BY_METHOD:
-        return "Choose SMTP relay or SMTP2Go API."
+        return "Choose SMTP relay, SMTP2Go API or Amazon SES API."
     if not method_configured(method):
         return (
             f"{BY_METHOD[method].label} is not set up yet: enter its keys first (they can be "
@@ -1710,10 +1793,12 @@ def _check_method_removal(service: Service, actor, request) -> None:
     if service.method and sending_method() == service.method:
         if method_configured(service.method, server=True):
             return
-        other = next(m for m in BY_METHOD if m != service.method)
+        others = [m for m in BY_METHOD if m != service.method]
+        ready = [m for m in others if method_configured(m)]
+        named = " or ".join(BY_METHOD[m].label for m in (ready or others))
         words = (
             f"Email is sent through {service.label} now, so removing its keys would stop "
-            f'email. Set up {BY_METHOD[other].label} and choose "Use this for sending" '
+            f'email. Set up {named} and choose "Use this for sending" '
             "there first, then remove these. Nothing was removed."
         )
     else:

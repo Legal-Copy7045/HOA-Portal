@@ -117,6 +117,17 @@ def _server_only_rows():
     return rows
 
 
+def _reports_until(svc):
+    if not svc.method:
+        return None
+    try:
+        from comms import delivery
+
+        return delivery.tail_until(svc.method)
+    except Exception:  # never breaks the page
+        return None
+
+
 def _method_context() -> dict:
     """Which email method sends now, for the email cards (0.48.0)."""
     method = credentials.sending_method()
@@ -124,6 +135,7 @@ def _method_context() -> dict:
         "sending_method": method,
         "sending_label": credentials.method_label(method),
         "sending_ready": credentials.method_configured(method),
+        "email_api_comparison": credentials.EMAIL_API_COMPARISON,
     }
 
 
@@ -219,7 +231,7 @@ def _service_form(service: credentials.Service, data=None, files=None):
             label="Send the portal's email this way (the sending method)",
             required=False,
             initial=in_use == service.method or not credentials.method_configured(in_use),
-            help_text="Only the chosen method sends email; the other's keys are kept but unused.",
+            help_text="Only the chosen method sends email; the others' keys are kept but unused.",
         )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
@@ -409,6 +421,8 @@ def _keys_service(request, svc):
                 svc.key != credentials.INBOX or credentials.inbox_step() == credentials.INBOX_CHANGE
             ),
             # D171: the first connection and the rule for later changes, said plainly.
+            # 0.87.0: the previous email provider's reports are still being read.
+            "reports_until": _reports_until(svc),
             "inbox_rule": credentials.inbox_rule_words(request.user)
             if svc.key == credentials.INBOX
             else "",

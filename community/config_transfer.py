@@ -153,6 +153,7 @@ NOT_EXPORTED_RULES = frozenset({"dues.monthly_cents"})
 # Keys and connections services whose keys may travel (see the module doc).
 KEY_SERVICES = (
     "smtp2go",
+    "ses",
     "smtp",
     "postgrid",
     "docupost",
