@@ -169,7 +169,7 @@ def _shot(src: str, out: Path, dest: Path, png: bool) -> str:
 
 
 def _order(checks: list[dict]) -> list[dict]:
-    rank = {"fail": 0, "warn": 1, "skip": 2, "pass": 3}
+    rank = {"fail": 0, "warn": 1, "skip": 2, "pass": 3}  # nosec B105 - status words, not a password
     return sorted(checks, key=lambda c: rank.get(c["status"], 1))
 
 
@@ -410,7 +410,7 @@ def _e(text) -> str:
 
 
 def _status(status: str) -> str:
-    words = {"fail": "Fails", "pass": "Passes", "skip": "Skipped", "warn": "Warning"}
+    words = {"fail": "Fails", "pass": "Passes", "skip": "Skipped", "warn": "Warning"}  # nosec B105 - status words, not a password
     return f'<span class="badge {_e(status)}">{words.get(status, _e(status))}</span>'
 
 
