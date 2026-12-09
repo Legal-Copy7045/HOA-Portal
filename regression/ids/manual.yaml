@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-787
+# highest issued: MAN-807
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -472,3 +472,11 @@ MAN-784: "arc: a refused upload's error shows beside the upload when scrolled do
 MAN-785: "arc: the acknowledgments card's actions sit in one row and wrap neatly on a phone; no chip wraps"
 MAN-786: "arc: a neighbor added later and Send by email both leave no neighbor 'not asked yet'"
 MAN-787: "arc: the neighbor email reads warmly in a real inbox, with the Review the plans and respond button"
+MAN-800: "change my name on my profile"
+MAN-801: "change my name asks about a sale"
+MAN-802: "my home household members and requests"
+MAN-803: "request a transfer to a new owner"
+MAN-804: "my profile cards on a phone and a desktop"
+MAN-805: "unanswered owner gets the paper statement"
+MAN-806: "my account next 90 days and special assessment line"
+MAN-807: "profile photo upload and directory"
