@@ -161,7 +161,6 @@ _ACTIVITY = [(12, "<"), (pdf.FLEX, "<"), _M, _M, _M]
 _SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
 _AHEAD = [(30, "<"), (16, "<"), _M, (pdf.FLEX, "<")]
 _COMING = [(11, "<"), (pdf.FLEX, "<"), (16, "<"), _M]
-_OPEN = [(11, "<"), (pdf.FLEX, "<"), (10, "<"), _M, _M]
 _WHOLE = [(12, "<"), (pdf.FLEX, "<")]  # a note under a table row
 
 
@@ -633,45 +632,6 @@ def _statement_letterhead(profile) -> list[tuple[str, str]]:
     return pdf.letterhead()
 
 
-def open_charges_paragraphs(lot: Lot, *, since=None, account=None) -> list[tuple[str, str]]:
-    """The open charges of the current owners' account (or ``account``),
-    each with its number, due date, original and open amount (open-item
-    accounting, D32-payments)."""
-    from ledger import allocation
-    from ledger.accounts import current_account_id
-
-    if account is None:
-        account = current_account_id(lot.pk)
-    rows = allocation.open_charges(lot.pk, since=since, account=account)
-    before = allocation.open_before(lot.pk, since, account=account) if since else 0
-    paras = [
-        ("normal", ""),
-        ("mono", "OPEN CHARGES"),
-        ("mono", _g(_OPEN, "NUMBER", "DESCRIPTION", "DUE", "ORIGINAL", "OPEN")),
-    ]
-    if before:
-        paras.append(
-            (
-                "mono",
-                _g(_OPEN, "", "From before your ownership", "", "", format_cents(before)),
-            )
-        )
-    for c in rows:
-        title = c.title.replace(allocation.DASH, "-")
-        paras += _rows(
-            "mono",
-            _OPEN,
-            c.number,
-            title,
-            f"{c.due_on:%Y-%m-%d}",
-            format_cents(c.original_cents),
-            format_cents(c.open_cents),
-        )
-    if not rows and not before:
-        paras.append(("mono", _g(_OPEN, "", "None", "", "", "")))
-    return paras
-
-
 def _past_due(lot: Lot, on=None) -> int:
     """Past due on the current owners' account (their letters are about
     their own account only)."""
@@ -702,14 +662,24 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
     }
 
 
-def statement_pdf(lot: Lot, *, since=None, mailed: bool = False) -> bytes:
-    """``mailed``: printed to go by post (the prefer-email box, and the
-    window layout). A copy that is not mailed (emailed, downloaded) is
-    plain, with no window gap (D180), unless the caller chose a layout."""
+def statement_document(lot: Lot, *, since=None, as_of=None, mailed: bool = False) -> list:
+    """The owner's account statement as laid-out paragraphs: the one
+    document behind ``statement_pdf`` (downloaded, emailed, mailed) and the
+    account attached to the resale certificate (0.89.0, owner 2026-12-09:
+    "it should be the same document"). ``mailed``: printed to go by post
+    (the prefer-email box, and the window layout). A copy that is not mailed
+    (emailed, downloaded, attached) is plain, with no window gap (D180),
+    unless the caller chose a layout. ``as_of``: the statement's date
+    (today by default)."""
     with pdf.default_layout(pdf.WINDOW if mailed else pdf.PLAIN):
-        paras, _balance = statement_paragraphs(lot, since=since, mailed=mailed)
+        paras, _balance = statement_paragraphs(lot, since=since, as_of=as_of, mailed=mailed)
+    return paras
+
+
+def statement_pdf(lot: Lot, *, since=None, as_of=None, mailed: bool = False) -> bytes:
+    """The account statement PDF (``statement_document``, rendered)."""
     return pdf.render(
-        paras,
+        statement_document(lot, since=since, as_of=as_of, mailed=mailed),
         title=f"Account statement {lot.legal_label}",
         margin=STATEMENT_MARGIN,
     )

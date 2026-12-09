@@ -339,10 +339,11 @@ def test_resale_certificate_reads_the_books_and_attaches_statements_and_this_yea
     _budget(fy, w["board"])
     _budget(fy + 1, w["board"])  # next year's, already adopted: never the attached one
     text = _certificate(w)
-    assert "5,501.25" in text and "from the books, end of october 2026 (closed)" in text
-    assert "Attachment: balance sheet and income statement" in text
+    assert "5,501.25" in text
+    assert "per the books as of the end of October 2026, the last month closed" in text
+    assert "item 6." in text and "Financial statements: October 2026" in text
     assert "Balance sheet at October 31, 2026" in text
-    assert "Attachment: current operating budget" in text
+    assert "Current operating budget" in text and "item 7." in text
     assert f"Mowing FY{fy}" in text and f"Mowing FY{fy + 1}" not in text
     assert "Unpaid balances by age" not in text
     # Every § 5407(a) item is stated (or says it is not applicable).
@@ -356,7 +357,7 @@ def test_resale_certificate_before_the_books_keeps_the_typed_figures_labelled(w)
     features.set_feature("books", False, actor=SYSTEM)
     _plan(w["board"])
     text = _certificate(w)
-    assert "42,000.00" in text and "typed, before the books started" in text
+    assert "42,000.00" in text and "typed figures, before the books started" in text
     assert "The books have not started in the portal" in text
     assert "not applicable: no budget is adopted" in text
 

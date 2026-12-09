@@ -35,6 +35,7 @@ TOP_EDGE = 0.45 * 72  # the top of the first line (the letterhead's top)
 FOOTER_Y = 0.4 * 72  # the footer's baseline
 BOTTOM_FLOOR = FOOTER_Y + 22  # the lowest baseline of the content
 BODY_MIN, SMALL_MIN = 9.5, 7.5  # the smallest sizes the house style allows
+FORM_SIZE, FORM_LEADING = 10, 12  # the "form" style (a dense one-page form)
 CHARS_PER_LINE = 88
 MONO_CHARS = 78  # Courier at 9pt across the text width
 _FOOT = 18  # kept for callers that still add it to a margin (placed layouts)
@@ -56,15 +57,26 @@ _TEXT = {
     # with space after) and a letter's bold subject line.
     "para": ("/F1", SIZE, LEADING),
     "subject": ("/F2", SIZE, LEADING),
+    # A dense one-page form (0.89.0, the resale certificate: owner 2026-12-09
+    # "the whole certificate fits on page 1"): body text at 10 pt, the
+    # house minimum plus half a point, wrapped by real widths, no space
+    # after (the form adds "gap" where it wants one).
+    # "form_tight": the same at the house minimum, for a form that would
+    # otherwise run onto a second page.
+    "form": ("/F1", FORM_SIZE, FORM_LEADING),
+    "form_tight": ("/F1", BODY_MIN, 11.25),
+    "formhead": ("/F2", 12, 15),
 }
-_BOLD_MARKERS = {"normal", "small", "note", "para"}  # **bold** spans allowed
-_MEASURED = {"para": False, "subject": True}  # wrapped by the font's real widths
+_BOLD_MARKERS = {"normal", "small", "note", "para", "form", "form_tight"}  # **bold** allowed
+# Wrapped by the font's real widths (the value: every line bold).
+_MEASURED = {"para": False, "subject": True, "form": False, "form_tight": False}
+_NO_SPACE_AFTER = {"form", "form_tight"}  # measured styles with no space after themselves
 PARA_SPACE = 5  # the space after a "para" or "subject"
 _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
 _SHAPES = {
     "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0,
-    "space": PARA_SPACE,
+    "space": PARA_SPACE, "thin": 2.5,
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 
@@ -392,7 +404,24 @@ def house_lines() -> tuple[str, list[str]]:
     profile = CommunityProfile.get()
     lines = [x.strip() for x in (profile.letterhead or "").splitlines() if x.strip()]
     name = lines[0] if lines else (profile.legal_name or settings.SITE_NAME)
-    return name, lines[1:]
+    return _HOUSE_NAME.get() or name, lines[1:]
+
+
+_HOUSE_NAME: contextvars.ContextVar = contextvars.ContextVar("pdf_house_name", default=None)
+
+
+@contextlib.contextmanager
+def house_name(name: str):
+    """Head every letterhead made inside this block with ``name`` instead of
+    the letterhead's first line (0.89.0: a legal document, such as the
+    resale certificate and the statements attached to it, names the
+    association by its legal name on every page; the footer's contact lines
+    are unchanged)."""
+    token = _HOUSE_NAME.set((name or "").strip() or None)
+    try:
+        yield
+    finally:
+        _HOUSE_NAME.reset(token)
 
 
 def letterhead(
@@ -442,8 +471,8 @@ def letterhead(
             logo = LogoBlock(width, height, rgb, alpha, min(max(height_pt, 8), 120))
         show_name = logo is None or not includes_name
     if name is None or footer is None:
-        house_name, house_footer = house_lines()
-        name = house_name if name is None else name
+        head_name, house_footer = house_lines()
+        name = head_name if name is None else name
         footer = house_footer if footer is None else footer
     # footer=False: a document with a footer of its own (signed copies).
     footer = () if footer is False else tuple(x for x in map(str, footer) if x.strip()) or (name,)
@@ -1311,7 +1340,8 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                     raw, size, width, _MEASURED[style], balance=style in _BOLD_MARKERS
                 )
                 out += [(style, line) for line in lines]
-            out.append(("space", ""))
+            if style not in _NO_SPACE_AFTER:
+                out.append(("space", ""))
             continue
         if text is None:
             text = ""

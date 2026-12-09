@@ -1994,3 +1994,7 @@
   check: "On a site upgraded from 0.86.0 or 0.87.0, System status names the 0.86.0 schema change; Start a new records integrity run, approved by a second board member, clears it at the next nightly check (MAN-880, 0.88.0)."
   steps: "Dev VM after installing 0.88.0; System status; Server tasks; a second board member approves; check System status the next morning."
   last: "not done yet"
+- key: "resale certificate: one page, printed"
+  check: "A resale certificate printed on the dev site: the certificate on one page, readable at arm's length, the signature and date lines usable with a pen; the account statement and the balance sheet pages carry the letterhead with the association's legal name (0.89.0)."
+  steps: "Dev site; Finance > Resale certificates; a request on a home with a balance; Download certificate; print it."
+  last: "not done yet"

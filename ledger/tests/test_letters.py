@@ -157,8 +157,9 @@ def test_resale_certificate_shows_application_data_in_bold(w):
     req = services.request_resale(lot=w["lot"], requester_name="Seller", actor=w["owner"])
     data = services.resale_certificate(req)
     assert b"/F2" in data  # bold font used for the filled-in data
-    assert b"Example Mutual" in data and b"$1,000,000.00" in data
-    assert b"$123.45" in data  # the unpaid balance
+    text = pdf_text(data)  # the layout may wrap a value across lines
+    assert "Example Mutual" in text and "$1,000,000.00" in text
+    assert "$123.45" in text  # the unpaid balance
     assert b"DELINQUENT" not in data  # not the delinquency packet
 
 
@@ -178,4 +179,4 @@ def test_formal_documents_show_the_address_with_the_lot_number(w):
         assert legal in pdf_text(letters.notice_pdf(lot, kind)), kind
     req = services.request_resale(lot=lot, requester_name="Seller", actor=w["owner"])
     text = pdf_text(services.resale_certificate(req))
-    assert f"with respect to {legal}" in text and f"Account of {legal}" in text
+    assert f"with respect to {legal}" in text and f"Home {legal}" in text

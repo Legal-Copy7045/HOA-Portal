@@ -1,0 +1,18 @@
+# Proposed regression IDs for the 0.89.0 resale certificate PDF branch (claude/b089-resale-pdf).
+# Numbers are proposals after the highest on the branch's base (UNIT-21007, MAN-880); the
+# integrator assigns the final numbers in regression/ids/.
+unit:
+  UNIT-21008: "ledger/tests/test_resale_pdf.py::test_typical_certificate_is_one_page_with_everything_on_it"
+  UNIT-21009: "ledger/tests/test_resale_pdf.py::test_every_statutory_sentence_is_word_for_word"
+  UNIT-21010: "ledger/tests/test_resale_pdf.py::test_long_typed_text_flows_onto_page_two_with_the_signature_kept_whole"
+  UNIT-21011: "ledger/tests/test_resale_pdf.py::test_signature_block_moves_whole_to_the_next_page_when_it_would_split"
+  UNIT-21012: "ledger/tests/test_resale_pdf.py::test_attached_account_is_the_owner_statement_document"
+  UNIT-21013: "ledger/tests/test_resale_pdf.py::test_attached_account_follows_any_change_to_the_statement_builder"
+  UNIT-21014: "ledger/tests/test_resale_pdf.py::test_every_attachment_is_branded_with_the_legal_name"
+  UNIT-21015: "ledger/tests/test_resale_pdf.py::test_budget_attachment_is_branded"
+  UNIT-21016: "ledger/tests/test_resale_pdf.py::test_reserve_source_is_one_plain_clause"
+  UNIT-21017: "ledger/tests/test_resale_pdf.py::test_house_name_override_is_scoped"
+  UNIT-21018: "ledger/tests/test_resale_pdf.py::test_form_style_is_never_below_the_house_minimum"
+  UNIT-21019: "ledger/tests/test_resale_pdf.py::test_who_may_download_is_unchanged"
+manual:
+  MAN-881: "resale certificate: one page, printed"

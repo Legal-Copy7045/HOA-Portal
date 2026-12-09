@@ -2398,7 +2398,7 @@ def _capital_contribution_paragraph(b) -> list[tuple[str, str]]:
     exempt = ", ".join(label.lower() for _k, label in t.exemptions)
     return [
         (
-            "normal",
+            "form",
             "Capital contribution: on the transfer of title the buyer pays the Association a "
             f"capital contribution of {b(format_cents(t.amount_cents))} ({t.basis}) to the "
             f"{b(t.fund_words)}" + (f" ({b(t.citation)})" if t.citation else "") + ". It is "
@@ -2408,15 +2408,14 @@ def _capital_contribution_paragraph(b) -> list[tuple[str, str]]:
     ]
 
 
-@internal("ledger service")
-def resale_certificate(obj: ResaleRequest) -> bytes:
-    """The resale certificate under 68 Pa.C.S. § 5407, in the layout of the
+def _resale_certificate_paragraphs(obj: ResaleRequest, profile, today) -> tuple[list, list]:
+    """The certificate's page under 68 Pa.C.S. § 5407, in the layout of the
     association's sample: every value filled in from the portal is in bold.
     Association-wide facts come from Community settings; this lot's figures
-    from its account and records. The board confirms it with counsel."""
+    from its account and records. The board confirms it with counsel.
+    Returns (the certificate, the signature block)."""
     from compliance.models import Violation
 
-    profile = CommunityProfile.get()
     lot = obj.lot
     with system_access("resale certificate"):
         open_violations = list(
@@ -2431,8 +2430,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     change = dues_schedule.next_change()
     due_day = min(rule("dues.due_day") or 1, 28)
     # The selling owners' account only (D33-acctfix-1): what a buyer takes on.
-    bal = balance(lot.pk, as_of=timezone.localdate(), account=CURRENT)
-    today = timezone.localdate()
+    bal = balance(lot.pk, as_of=today, account=CURRENT)
 
     def b(text) -> str:
         return f"**{text}**"
@@ -2472,24 +2470,24 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             designations.append((amount.strip(), project.strip()))
     body = [
         *pdf.letterhead(),
-        ("heading", "HOMEOWNER ASSOCIATION RESALE CERTIFICATE"),
-        ("normal", ""),
+        ("formhead", "HOMEOWNER ASSOCIATION RESALE CERTIFICATE"),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "This certificate is provided pursuant to the provisions of Section 5407 of the "
             f"Pennsylvania Uniform Planned Community Act. {b(profile.legal_name)} (hereinafter "
             f'"Association") represents the following with respect to {b(lot.legal_label)} '
             f'(hereinafter "Unit"), as of {b(today.strftime("%B %-d, %Y"))}.',
         ),
-        ("normal", ""),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "1. The sale of the Unit is not subject to any right of first refusal or any other "
             "restraint on the free alienability of the Unit known to the Association unless "
             f"otherwise stated here: {stated(profile.resale_restraints)}",
         ),
         (
-            "normal",
+            "form",
             "2. The regular monthly common expense assessment of the Unit is "
             + (b(format_cents(dues)) if dues else b("not set"))
             + f", payable in {b('monthly')} installments, due on or before day {b(due_day)} of "
@@ -2504,44 +2502,46 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             )
             + ".",
         ),
-        ("normal", ""),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "As of the date of this certificate, there are no unpaid common expenses or special "
             "assessments currently due and payable by the Unit owner except as otherwise stated "
             "here: "
             + (
-                b(f"{format_cents(bal)} unpaid, per the attached account") if bal > 0 else b("None")
+                b(f"{format_cents(bal)} unpaid, per the attached account statement")
+                if bal > 0
+                else b("None")
             ),
         ),
         (
-            "normal",
+            "form",
             "As of the date of this certificate, there are no surplus fund credits applicable to "
             "the Unit except as otherwise stated here: "
             + (b(f"{format_cents(-bal)} credit on the account") if bal < 0 else b("None")),
         ),
-        ("normal", ""),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "3. No other fees are presently due to the Association by the Unit owner(s) except as "
             f"otherwise stated here: {stated(profile.resale_other_fees)}",
         ),
         *_capital_contribution_paragraph(b),
-        ("normal", ""),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "The Unit owner is personally responsible for all County, Township and School real "
             "estate taxes on the Unit as well as all utilities furnished to the individual unit.",
         ),
-        ("normal", ""),
+        ("gap", ""),
         (
-            "normal",
+            "form",
             "4. As of the date of this certificate no capital expenditures are proposed by the "
             "Association for the current or the two next succeeding fiscal years unless otherwise "
             f"stated here: {capital_text}",
         ),
         (
-            "normal",
+            "form",
             "5. The Association has "
             + reserves_text
             + " reserved for capital expenditures. Those reserves have not been specifically "
@@ -2550,7 +2550,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         ),
     ]
     for amount, project in designations:
-        body.append(("normal", f"     Amount {b(amount)}     Project: {b(project)}"))
+        body.append(("form", f"     Amount {b(amount)}     Project: {b(project)}"))
     # D147: the current fiscal year's adopted budget, chosen by date (the
     # newest adopted may already be next year's).
     budget = money.current_budget(today)
@@ -2562,7 +2562,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     insurance_cents, insurance_company = resale_insurance(profile)
     body += [
         (
-            "normal",
+            "form",
             "6. The most recent regularly prepared balance sheet and income and expense "
             "statement, if any, of the Association"
             + (
@@ -2573,7 +2573,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             + " is attached hereto and incorporated herein by reference.",
         ),
         (
-            "normal",
+            "form",
             "7. The current operating budget of the Association"
             + (
                 f" ({b(budget)}) is attached hereto and incorporated herein by reference."
@@ -2582,13 +2582,13 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             ),
         ),
         (
-            "normal",
+            "form",
             "8. At present, there exist no judgments against the Association known to it, nor "
             "are there any pending lawsuits known to the Association to which it is a party "
             f"unless otherwise stated here: {stated(profile.resale_judgments)}",
         ),
         (
-            "normal",
+            "form",
             "9. Pursuant to the requirements of the Uniform Planned Community Act, the "
             "Association maintains public liability insurance of the common facilities in the "
             "amount of "
@@ -2598,14 +2598,14 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             + ".",
         ),
         (
-            "normal",
+            "form",
             "10. The Executive Board of the Association has no knowledge of any alterations or "
             "improvements to the above referenced Unit or the limited common facilities assigned "
             "thereto that are in violation of any provision of the Declaration unless otherwise "
             f"stated here: {stated(violations_text)}",
         ),
         (
-            "normal",
+            "form",
             "11. The Executive Board has received no notice from a governmental agency of any "
             "violation of environmental, health or building codes with respect to the Unit, the "
             "limited common facilities assigned thereto or any other portion of the planned "
@@ -2613,7 +2613,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             f"{stated(profile.resale_code_notices)}",
         ),
         (
-            "normal",
+            "form",
             "12. No leasehold estate affects the planned community unless otherwise stated here "
             "(with its remaining term and the provisions governing any extension or renewal): "
             + (
@@ -2623,52 +2623,145 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             ),
         ),
         (
-            "normal",
+            "form",
             "13. A copy of the Declaration (other than the plats and plans), the Bylaws and the "
             "Rules and Regulations of the Association is furnished with this certificate: "
             + stated(_governing_titles()),
         ),
-        ("normal", ""),
-        ("normal", f"Requested by: {b(obj.requester_name)}"),
-        ("normal", ""),
-        ("normal", "_______________________________________          ____________________"),
-        ("normal", f"For {profile.legal_name}" + " " * 30 + "Date"),
-        ("normal", ""),
+    ]
+    signature = [
+        ("gap", ""),
+        ("form", f"Requested by: {b(obj.requester_name)}"),
+        ("gap", ""),
+        ("gap", ""),
+        ("gap", ""),
+        ("form", "_______________________________________          ____________________"),
+        ("form", f"For {profile.legal_name}" + " " * 30 + "Date"),
+        ("gap", ""),
         (
             "small",
             "Prepared from the association's records. The board confirms the certificate "
             "contains everything 68 Pa.C.S. § 5407 requires before it is relied upon.",
         ),
     ]
-    # The attached account: each open charge (D32-payments), on its own page
-    # so the certificate's wording above is unchanged.
-    from ledger.letters import open_charges_paragraphs
+    # A little air before each numbered item (the form's only spacing).
+    spaced: list = []
+    for style, text in body:
+        numbered = style == "form" and re.match(r"\d+\. ", text or "")
+        if numbered and spaced and spaced[-1][0] != "gap":
+            spaced.append(("gap", ""))
+        spaced.append((style, text))
+    return spaced, signature
 
-    body += [("pagebreak", ""), ("heading", f"Account of {lot.legal_label}")]
-    body += open_charges_paragraphs(lot)
-    # Items 6 and 7, attached (D147): the books' statements of the last closed
-    # month (totals only), else the typed figures so labelled; the current
-    # fiscal year's adopted budget.
-    body += [("pagebreak", ""), ("heading", "Attachment: balance sheet and income statement")]
-    if statements:
-        body += money.statement_paragraphs(statements)
-    else:
-        body += _typed_statement_paragraphs(pos, budget)
-    if budget is not None:
-        body += [("pagebreak", ""), ("heading", "Attachment: current operating budget")]
-        body += money.budget_paragraphs(budget)
-    return pdf.render(body, title=f"Resale certificate {obj.pk}")
+
+def _resale_layout(body: list, signature: list) -> list:
+    """The certificate's page(s): at 10 pt when it fits on one page, else at
+    the house minimum of 9.5 pt with tighter spacing when that fits, else at
+    10 pt flowing onto a second page with the signature block kept whole
+    (0.89.0, owner 2026-12-09)."""
+    if pdf.page_count(body + signature) == 1:
+        return body + signature
+    tight = {"form": "form_tight", "gap": "thin"}
+    small_body = [(tight.get(st, st), tx) for st, tx in body]
+    small_sig = [(tight.get(st, st), tx) for st, tx in signature]
+    if pdf.page_count(small_body + small_sig) == 1:
+        return small_body + small_sig
+    return body + _keep_together(body, signature)
+
+
+def _keep_together(body: list, block: list) -> list:
+    """``block`` (the request, signature and date lines and the note) after
+    ``body``, never split across two pages: when it does not fit whole on
+    the page where ``body`` ends, it starts the next page (0.89.0: long
+    typed text flows onto page 2 cleanly)."""
+    if pdf.page_count(body + block) == pdf.page_count(body):
+        return block
+    return [("pagebreak", ""), *block]
+
+
+@internal("ledger service")
+def resale_certificate(obj: ResaleRequest) -> bytes:
+    """The resale certificate under 68 Pa.C.S. § 5407 and its attachments,
+    one PDF of separate documents, each with the house letterhead headed by
+    the association's legal name (0.89.0, owner 2026-12-09):
+
+    1. the certificate, on one page with typical data (long typed text
+       flows onto a second page, the signature block kept whole);
+    2. the selling owners' account statement as of the certificate's date:
+       the owner's own statement document (``letters.statement_document``),
+       never a copy of it;
+    3. item 6's balance sheet and income statement, as the board's
+       financial reports print them (totals only), or before the books
+       start the typed figures so labelled;
+    4. item 7's current operating budget, when one is adopted."""
+    from ledger import letters, money
+
+    profile = CommunityProfile.get()
+    lot = obj.lot
+    today = timezone.localdate()
+    with pdf.house_name(profile.legal_name):
+        cert, signature = _resale_certificate_paragraphs(obj, profile, today)
+        parts = [
+            ("flow", _resale_layout(cert, signature), pdf.HOUSE_MARGIN),
+            (
+                "flow",
+                letters.statement_document(lot, as_of=today),
+                letters.STATEMENT_MARGIN,
+            ),
+        ]
+        pos = money.position(today)
+        budget = money.current_budget(today)
+        statements = money.latest_closed_statements(today)
+        attached = f"Attachment to the resale certificate for {lot.legal_label}"
+        if statements:
+            item6 = money.statement_paragraphs(statements, letterhead=True)
+        else:
+            item6 = [
+                *pdf.letterhead(),
+                ("heading", "Financial statements: typed figures"),
+                *_typed_statement_paragraphs(pos, budget),
+            ]
+        parts.append(("flow", _attachment(item6, f"{attached}, item 6."), pdf.HOUSE_MARGIN))
+        if budget is not None:
+            item7 = [
+                *pdf.letterhead(),
+                ("heading", "Current operating budget"),
+                *money.budget_paragraphs(budget),
+            ]
+            parts.append(("flow", _attachment(item7, f"{attached}, item 7."), pdf.HOUSE_MARGIN))
+    return pdf.render_parts(parts, title=f"Resale certificate {obj.pk}")
+
+
+def _attachment(paragraphs: list, note: str) -> list:
+    """An attached document: its letterhead and heading, then which
+    certificate and item it belongs to, then the rest of the document."""
+    head, rest = paragraphs[:2], paragraphs[2:]
+    return [*head, ("small", note), *rest]
 
 
 def _resale_reserves_text(pos, b) -> str:
-    """Item 5's figure: the books' reserve, or the typed one so labelled."""
+    """Item 5's figure: the books' reserve, or the typed one so labelled,
+    with where it comes from in one plain clause (0.89.0: no nested
+    brackets, months capitalized)."""
     from ledger import reserve_plan
 
-    if pos.from_books:
-        return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
-    if reserve_plan.starting_balance().source == "none":
+    if not pos.from_books and reserve_plan.starting_balance().source == "none":
         return b("not stated")
-    return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+    return b(format_cents(pos.reserve)) + f" ({resale_source_clause(pos)})"
+
+
+def resale_source_clause(pos) -> str:
+    """Where the certificate's money figures come from, e.g. "per the books
+    as of Dec 9, 2026; no month has been closed yet"."""
+    from ledger.money import _day
+
+    if pos.from_books:
+        if pos.closed:
+            return f"per the books as of the end of {pos.as_of:%B %Y}, the last month closed"
+        return f"per the books as of {_day(pos.as_of)}; no month has been closed yet"
+    reserve_on = pos.funds["reserve"].as_of
+    on = f"; the reserve as of {_day(reserve_on)}" if reserve_on else ""
+    return f"typed figures, before the books started{on}"
 
 
 @internal("resale capital expenditures")
