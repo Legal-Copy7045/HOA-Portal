@@ -920,6 +920,7 @@ def _context(request, step, run, states, **extra):
         "law": law_panel(step),
         "step": step,
         "title": term_text(step.title),
+        "heading": setup.heading(step.key, term_text(step.title)),
         "intro": term_text(step.intro),
         "number": number,
         "total": total,

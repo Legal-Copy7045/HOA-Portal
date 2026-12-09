@@ -18,6 +18,12 @@ adds an entry here.
 - New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
 - Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
 - New: governing documents record their amended-through date and recording reference.
+- Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
+- Fixed: status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
+- Fixed: the homeowner banner's payment slip link is easier to tap on a phone.
+- Changed: Settings > Features opens a page headed Features.
+- Fixed: links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
+- Changed: Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.
 - Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
 - Changed: nightly walkthrough reports are kept for 2 days instead of 7 (about 240 MB each); identical screenshots are stored once.
 - Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.

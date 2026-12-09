@@ -9,6 +9,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193) |
 | 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 | 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
+| 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -42,6 +43,21 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - IDs: the handback's UNIT-21008..21058 were taken (gaps and walk-progress); issued as UNIT-21097..21147 in the handback's order with `run.py`'s `Ids` writer. Every collected test in the branch's changed test files has an ID. Manual checks MAN-881..883 (free; the handback's numbers kept) with the three `regression/manual.yaml` entries from the handback and a manual-only entry in `regression/catalogue/resale_pdf_089.yaml`.
 - Changelog: the handback's four lines.
 - For counsel or the owner (from the handback): counsel's reading against § 5407 stays open (MAN-882); the old typed insurance figures on Letters and certificates no longer feed item 9 (Renewals does).
+
+## 5. Order-dependent tests and a CI timing failure (integrator)
+
+- CI dispatch run 48404238831 on `53a45447` (GitHub's runners), shard 0: `core/tests/test_install_progress.py::test_no_heartbeat_for_a_quick_command` failed ("assert None"). `phase_run` (`infra/poc/lib.sh`) polls the command every `HEARTBEAT_TICK` (1 s by default) and counts whole seconds, so a quick command took 2 s on a busy runner; the test asserted "took [01] s". It and `test_exit_status_is_kept_and_failure_is_reported` now set the threshold and tick explicitly and assert no heartbeat and a time below `HEARTBEAT_SECONDS` (`3016d8eb`). The product script is unchanged.
+- The gate on `534682c2` (item 6 and resale): `core/tests/test_walkthrough_flow.py::test_arc_types_fold_to_a_line_with_the_citation` failed in a full run and passed alone (the walk-findings builder saw "duplicate key on arc_arcprojecttype"). Cause: a committed test (`transaction=True`) ends with Django's flush, which restarts every id sequence; `restore_seeded_rows` (0.86.0) put the seeded rows back with their own ids, so the next row created in a seeded table on that worker collided. The restore now moves every sequence past the restored rows; new test `test_a_new_row_after_the_restore_gets_a_fresh_id` (fails with exactly that duplicate key without the fix).
+- Same area: when a committed test was the last in a process, the root conftest's teardown hook ran after pytest-django had dropped the test databases and queried the real, empty database ("relation django_content_type does not exist"; the error the resale builder reported for `test_accounting_concurrency` on an empty base database). The hook now skips the restore when no test follows (`8d2bf40e`).
+- The same gate: resale's new `ResaleRequest` and `Document` fields were not classified in `core/maskcopy_fields.py` (14 `test_maskcopy` failures). Classified: the hashes K as `documents.SignedDocument`, the issuer's name NAME, capacity and authority TEXT, the recording reference K (`adafa562`).
+- Walk-progress (W1) moved the reauthentication landing out of `walkthrough.js`, which `core/tests/test_walkthrough_052_nav.py` reads. The coordinator asked for the list of pages that must ask (`REAUTH_EXPECTED`) to stay, with a failure when one does not ask; the walk-progress builder is restoring it, and the integrator's interim test change (`adafa562`) gives way to that version.
+
+## 6. Walkthrough findings (`claude/b089-walk-findings`)
+
+- Base `4d89a261`. Conflicts: `regression/ids/manual.yaml` and `regression/manual.yaml` (both this branch and resale took MAN-881..883). Resale keeps MAN-881..883; this branch's three checks are MAN-884..886 (keys unchanged). No migration.
+- IDs: the handback's UNIT-21008..21038 were taken; issued as UNIT-21148..21178 in the handback's order (every collected test in its changed test files has one).
+- Intended test changes (from the handback): `core/tests/test_ux_nav.py` (the Features tile's address) and `comms/tests/test_papermail.py` (no bouncing link).
+- Changelog: the six lines the coordinator relayed.
 
 ## Tests
 
@@ -232,3 +248,67 @@ CHANGELOG LINES:
 - Governing documents record their amended-through date and recording reference.
 
 FOR COUNSEL OR OWNER: counsel's review against the official text stays open as a manual check. Old resale_insurance_* fields on Letters and certificates no longer feed item 9; Renewals does.
+
+## Appendix D: b089-walk-findings handback (verbatim, as forwarded by the coordinator)
+
+Handback b089-walk-findings (0.89.0). Branch claude/b089-walk-findings, head fb35ef5522407612c19d42df774b853e4ef49e3c (base 4d89a261). No PR; VERSION, CHANGELOG, .github, requirements and Dockerfiles untouched.
+
+Method: crawled every demo persona's pages (10 roles, up to 700 pages each), flagging 403/404 links and redirects. Also added a permanent test: every menu entry and hub tile opens with 200 for each of 10 roles, in both modes.
+
+P1 dead ends. Links are drawn only when the view's own core.policy check passes; otherwise the words stay as plain text. No access was granted.
+- Approval rules on Security and on the setup step: approval_rules.view (manager and auditor no longer see the link).
+- My requests on Change name: request.submit (the sysadmin got 403, the former owner was redirected).
+- Request page breadcrumb (request_views._detail_crumb): My requests only with request.view_own; otherwise the Inbox Owners filter where the Inbox shows it (inbox_one.unified); otherwise plain text. The auditor got 403 here, and this is the only /board/inbox/?f=owners link.
+- Extra: Accounting setup links on the general ledger, statements and reconcile pages now need accounting.manage (the auditor got 403).
+- Extra: deed file links on account changes use the download view's own check (new filter user|can_view_deed:ch); the manager got 404.
+
+P2 chips. They never wrapped; .meta stretched them to 44 px beside a 44 px link or button. Fix: .status/.badge/.badge-count/.chip get align-self: center. "No login yet" is now a span.status inside a.chip-link, which stays the tap target. Measured in Playwright on the demo pages at 390 px and on desktop: every chip one line, no horizontal scroll.
+
+P3: a.owner-banner-line is inline-flex with min-height 40px.
+
+P4: the Features step heading and tab title read "Features", like the tile (setup.WORK_PAGE_STEPS and setup.heading). Every other step keeps "Setup: X" (WT-017).
+
+P5 redirects.
+- navigation.FINAL_URLS: the Features tile goes straight to setup_step features; the Setup guide tile goes to settings_hub#setup (also found redirecting). The query string is kept.
+- People "Encourage stronger sign-in" link points at the final address.
+- Committee discussion breadcrumb: committee_views.committees_crumb, from the same checks as committee_list.
+- Meeting "Prepare paper notices": shown only when paper_notice_status by_hand (legacy_meetings) holds; otherwise one line saying the letters go out with the approved notice. That link bounced to /paper-mail/.
+- Former owner's link: hidden by the P1 fix (no request.submit).
+- Not changed: /help/getting-started/steps/ is a dispatcher to the first waiting step, intentional.
+
+P6 send row (comms/partials/send_document.html, via .send-document CSS):
+- Both actions on one row at 44 px.
+- Mail class uses field-sizing: content (max 12rem) and sits beside its own button.
+- Groups never shrink; the mail group wraps whole.
+- An old phone rule forced Send by mail to 100% width; it is overridden for the partial.
+- Measured on the demo's resale certificate and a collection case:
+  - Resale, desktop: one row.
+  - Phone 390: email on one line, then class plus Send by mail, no horizontal scroll.
+  - Collection case sidebar (about 260 px): the mail group needs 280 px, so it wraps into two lines. Nothing is stretched.
+- The ARC acknowledgments decide-row tests still pass.
+
+Tests:
+- New: core/tests/test_walk_findings_089.py (31 tests: P1 per role and link, the menu and tile sweep for 10 roles, P2/P3/P6 CSS, P4 naming, P5 template guard REDIRECT_ONLY plus final addresses).
+- Updated to the intended behavior: core/tests/test_ux_nav.py (the Features tile's href) and comms/tests/test_papermail.py (no bouncing link; asserts the old one redirected).
+
+Results on fb35ef5:
+- run.py gate (3 paths): passed, 2814 tests.
+- ci stage: 14/14.
+- test_url_matrix and test_query_budget: 1390 passed.
+- Touched apps (core, community, comms, governance, operations, ledger): 15111 passed, 2 failed. One was papermail, since fixed. The other, core/tests/test_walkthrough_flow.py::test_arc_types_fold_to_a_line_with_the_citation, hit a duplicate key on arc_arcprojecttype; it passes alone, so it is order-dependent and not from this branch. Candidate for the 0.89.0 order-dependence pass.
+- regression/scenarios/test_notices_people.py: 196 passed.
+
+IDs:
+- Unit IDs are proposed in HANDBACK_walk_findings_089_ids.yaml as UNIT-21008 to 21038.
+- Deviation: regression/tests/test_ids_files.py fails the gate without manual IDs, so I appended MAN-881 to 883 (walk 089: no dead-end links / chips on a phone / send row on a phone) to regression/ids/manual.yaml and moved its header to MAN-883. Append only, nothing renumbered; reassign if they clash.
+- Catalogue: regression/catalogue/walk_findings_089.yaml (5 features). Docs: docs/claude/ui-navigation.md (one paragraph), docs/manual/manager.md, docs/manual/board.md.
+
+Proposed changelog lines: (as in my previous message)
+
+[Integrator: the "previous message" lines, as the coordinator relayed them:]
+- Links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
+- Status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
+- The homeowner banner's payment slip link is easier to tap on a phone.
+- Settings → Features opens a page headed Features.
+- Links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
+- Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.

@@ -3,7 +3,7 @@
 {% block title %}{{ topic.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content_class %}wide{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'committees' %}">Committees</a> / <a href="{% url 'committee_detail' topic.committee_id %}">{{ topic.committee.name }}</a> / Discussion</div>
+  <div class="crumbs"><a href="{{ committees_crumb.1 }}">{{ committees_crumb.0 }}</a> / <a href="{% url 'committee_detail' topic.committee_id %}">{{ topic.committee.name }}</a> / Discussion</div>
   <div class="page-head"><div><h1>{{ topic.title }}</h1><div class="meta"><span>Started {{ topic.created_at|date:"M j, Y" }}</span></div></div></div>
   <div class="item-layout" data-testid="item-layout">
     <div class="item-main">
