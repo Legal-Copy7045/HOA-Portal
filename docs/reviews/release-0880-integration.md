@@ -121,6 +121,7 @@ Whole suite in CI's form: `pytest -p no:cacheprovider -rfE --durations=25 --shar
   The 13 failing tests and their neighbors then passed (300 passed).
 - Final run, on `9744d00` (the head handed back, before this note), fresh database names: shard 0/2 **11,748 passed**, 4 skipped, 0 failed (23.9 min); shard 1/2 **11,748 passed**, 4 skipped, 0 failed (23.2 min). `run.py --stage ci` on the same head: 14/14.
 - Persona suite once shuffled (`SCENARIO_SHUFFLE=2026`, `-n auto`, migrated from zero) on the same head: **6,412 passed**.
+- **Final readiness, after disk, the part-2 fixes and the review fixes** (all 0.88.0 branches in), from zero, CI's form, fresh database names: shard 1/2 on `22d0cbe` **11,807 passed**, 0 failed (25.7 min); shard 0/2 on `22d0cbe` 11,807 passed, 1 failed: `governance/tests/test_committee_events_073.py::test_a_member_enters_a_sign_up_for_someone_and_it_shows_entered_by` expected another owner to see "Added by", which P-M1 now hides; the test now checks the committee sees it and another owner does not. Shard 0/2 re-run from zero on `2809e0e` (that test fix only): **11,808 passed**, 0 failed (27.2 min). `run.py --stage ci` 14/14. The review-fixes builder's two duplicate-key failures (chart of accounts merge, resolution summary) did not appear.
 
 ## Appendix A: HANDBACK_arc_088.md (verbatim)
 
