@@ -855,7 +855,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Outbound firewall** | The firewall is absent, missing, stale, or covers no network. | Server tasks → **Re-apply host security** (or Repair if the agent does not answer). |
 | **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | Server tasks → **Restart the server** (now or tonight). |
 | **Database connections** | Over 80% in use (warning). | Restart the portal; report if it persists. |
-| **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | Plan disk, retention or R2. |
+| **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | Server tasks → **Free disk space** first (see [9.5](#95-disk-space-and-updates-free-disk-space)); if it still warns, plan disk, backup retention or R2. |
 | **Bank feed** | Access refused, last sync failed, no sync for 3 days, or the bridge reports a bank connection problem. | New Setup Token (7.4) or reconnect the bank at SimpleFIN Bridge. |
 | **Online payments** | The daily reconciliation found a mismatch. | The board checks Finance → Online payments. |
 | **Payment processing** | Mismatched payments, technical autopay failures, Stripe trouble, decline bursts. | Keys and connections → Stripe → Test; the board reviews My items. |
@@ -875,6 +875,23 @@ Server → **Error reports** lists the last 7 days of server errors, failed emai
 ### 9.4 Repair
 
 When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
+
+### 9.5 Disk space and updates (Free disk space)
+
+**What the warning means.** *Storage and database growth* on System status fits a line through the last 90 days of disk use and says when, at that rate, the disk is full. Each update builds a new copy of the portal's program on the server. Before 0.88.0 the older copies and Docker's build cache were never removed, so a week with many releases could add gigabytes while the database grew by megabytes (measured: about 50 MB per release that changes only code, about 360 MB when a Python package changes, more on the weekly base-image refresh). The estimate then read "Disk full in about 27 days" on a server holding 71 MB of data.
+
+**Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous` for going back, are always kept) and the build cache beyond 2 GB. It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. The days of an update (and of a clean-up) are left out of the estimate, and the card says how many were left out, so the warning reflects real growth.
+
+**On demand:** Server tasks → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
+
+**Before 0.88.0 is installed**, a sysadmin with the server's console who wants the space back now can run, once:
+
+```
+sudo docker image prune -f
+sudo docker builder prune -af --keep-storage 2GB
+```
+
+The first removes untagged images (on this server, earlier portal images); the second trims Docker's build cache to 2 GB, keeping the newest. Neither touches data: volumes and running containers are never pruned by these commands. After 0.88.0 there is no need: the update does it.
 
 ---
 

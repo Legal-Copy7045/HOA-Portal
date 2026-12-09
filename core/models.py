@@ -341,6 +341,10 @@ class HostTask(models.Model):
         # D178 (owner 2026-12-08): the one-way switch of a server installed as
         # the POC to the production stage (infra/poc/make-production.sh).
         MAKE_PRODUCTION = "make_production", "Make this the production site"
+        # 0.88.0: what earlier updates left behind in Docker (older portal
+        # images beyond the one kept for going back, build cache beyond 2 GB),
+        # infra/poc/free-disk.sh; also run after every update.
+        FREE_DISK = "free_disk", "Free disk space"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a

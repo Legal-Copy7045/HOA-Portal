@@ -862,3 +862,31 @@ pro_attach_with_token_file() {
   timeout 300 pro enable livepatch --assume-yes >/dev/null 2>&1 \
     || { echo "ERROR: Livepatch could not be enabled; see pro status." >&2; return 1; }
 }
+
+# --- The image kept for going back (0.88.0) -----------------------------------------------
+# Every update builds a new oak-creek-portal:local. The one that ran until
+# then is kept as oak-creek-portal:previous (exactly one image back; older
+# ones go with free-disk.sh). Docker 29's image store drops an image the
+# moment its last tag moves, so hold_previous_image puts a second tag on it
+# before the build, and keep_previous_image moves :previous onto it only when
+# the build made a different image (a rebuild of the same code keeps the
+# :previous there was). Identified by these tags only, never by guessing.
+PORTAL_IMAGE_REPO=oak-creek-portal
+hold_previous_image() {
+  HELD_IMAGE="$(docker image inspect --format '{{.Id}}' "$PORTAL_IMAGE_REPO:local" 2>/dev/null || true)"
+  [[ "$HELD_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || { HELD_IMAGE=""; return 0; }
+  docker tag "$HELD_IMAGE" "$PORTAL_IMAGE_REPO:building-from" >/dev/null 2>&1 || HELD_IMAGE=""
+  return 0
+}
+keep_previous_image() {
+  local now
+  [ -n "${HELD_IMAGE:-}" ] || return 0
+  now="$(docker image inspect --format '{{.Id}}' "$PORTAL_IMAGE_REPO:local" 2>/dev/null || true)"
+  if [ -n "$now" ] && [ "$now" != "$HELD_IMAGE" ]; then
+    docker tag "$HELD_IMAGE" "$PORTAL_IMAGE_REPO:previous" >/dev/null 2>&1 \
+      && echo "Kept the image that ran until now as $PORTAL_IMAGE_REPO:previous (for going back)"
+  fi
+  # Only the extra tag goes; the image stays under :local or :previous.
+  docker image rm "$PORTAL_IMAGE_REPO:building-from" >/dev/null 2>&1 || true
+  return 0
+}

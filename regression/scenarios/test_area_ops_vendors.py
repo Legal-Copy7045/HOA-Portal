@@ -1254,6 +1254,47 @@ def test_a_finished_restore_emails_its_result_once_without_log_lines(world, effe
     assert not effects.emails  # once
 
 
+@pytest.mark.scenario("ops.server_tasks")
+@pytest.mark.parametrize("who", allowed("ops.server_tasks"))
+def test_sysadmin_frees_disk_space_and_reads_how_much_went(world, as_, effects, who):
+    """0.88.0: Free disk space removes what earlier updates left on the server;
+    the result says how much was freed, in plain words, no path or command."""
+    from core.models import HostTask
+
+    _agent_answers()
+    page = as_(who).get(reverse("server_tasks")).content.decode()
+    assert "Free disk space" in page and "free-disk" not in page
+    effects.mark()
+    response = as_(who).post(reverse("server_tasks"), {"kind": "free_disk"})
+    assert response.status_code == 302
+    (task,) = _tasks()
+    assert (task.kind, task.state, task.requested_by_id) == (
+        "free_disk",
+        "requested",
+        world.user(who).pk,
+    )
+    (event,) = effects.audit("system.task_requested")
+    assert event.metadata == {"kind": "free_disk"}
+    summary = "Freed 1.2GiB (1288490188 bytes): 3 old portal image(s) removed, 2 kept, build cache at most 2GB."
+    with _sys():  # the agent wrote the result back
+        HostTask.objects.filter(pk=task.pk).update(
+            state="succeeded", finished_at=timezone.now(), summary=summary
+        )
+    page = as_(who).get(reverse("server_tasks")).content.decode()
+    assert "Freed 1.2GiB" in page and "/var/lib" not in page
+
+
+@pytest.mark.scenario("ops.server_tasks")
+@pytest.mark.parametrize("who", refused("ops.server_tasks"))
+def test_everyone_else_is_refused_freeing_disk_space(world, as_, effects, who):
+    _agent_answers()
+    effects.mark()
+    expect_refused(
+        as_(who).post(reverse("server_tasks"), {"kind": "free_disk"}), "ops.server_tasks", who
+    )
+    assert _tasks() == [] and not effects.audit("system.task_requested")
+
+
 @pytest.mark.scenario("ops.provider_tests")
 @pytest.mark.parametrize("who", allowed("ops.provider_tests"))
 def test_sysadmin_reads_the_provider_test_history(world, as_, who):

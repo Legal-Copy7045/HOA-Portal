@@ -148,6 +148,7 @@ TASK_GROUPS = (
             "reboot_server",
             "repair_agent",
             "repair_health_timer",
+            "free_disk",
         ),
     ),
     ("Checks and tests", ("health_check", "test_alert", "update_log")),
