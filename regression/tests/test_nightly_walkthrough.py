@@ -265,7 +265,7 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     order = [steps.index(s) for s in (db, walk, build, check, upload, mark)]
     assert order == sorted(order)
     assert upload["with"]["name"] == "${{ steps.due.outputs.name }}"
-    assert upload["with"]["retention-days"] == 7
+    assert upload["with"]["retention-days"] == 2
     assert "steps.artifact.outcome == 'success'" in upload["if"]
     assert mark["if"] == "steps.upload.outcome == 'success'"
     cleanup = steps[-1]

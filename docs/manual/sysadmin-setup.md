@@ -1049,7 +1049,7 @@ This is for the repository owner too. Every night at 2:31 AM Eastern (07:31 UTC)
 
 1. On GitHub, open the repository, then **Actions**, then **nightly walkthrough** in the list on the left.
 2. Open the run you want (the newest is at the top; a run that skipped has no report).
-3. Under **Artifacts** at the bottom of the run's page, download **walkthrough-<date>-<commit>** (kept for 7 days).
+3. Under **Artifacts** at the bottom of the run's page, download **walkthrough-<date>-<commit>** (kept for 2 days, about 240 MB each).
 4. Unzip it and double-click **report.html**. It opens in your browser with no server.
 
 The report starts with the date, the commit, the version, how long the walk took and the counts, then the checks that failed and the pages that did not open, then an index by role. Each page has its own entry: the role and the demo person signed in, the page's address (without the server's name or anything secret), its title, the desktop and phone screenshots side by side (click one to see it full size) and that page's checks, failures first. The same information is in **walkthrough.json** beside it, for an automated reviewer later.
