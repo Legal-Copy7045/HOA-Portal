@@ -83,6 +83,8 @@ Whole suite in CI's form: `pytest -p no:cacheprovider -rfE --durations=25 --shar
   - the catalogue guard: `arc_owner_feedback_088.yaml` mapped to the persona function `arc.two_votes`; `nightly_walkthrough_088.yaml` (tooling) and `polish_088.yaml` (layout and wording; the bring list's visibility is tested in `governance/tests/test_social_committee.py`) listed in `catalogue_map.yaml`;
   - the email inventory: seven new senders added to `docs/emails.md` (ARC Remind, who-must-act staff emails, records request steps, resale certificate issued or canceled, account change decided, expense claim outcomes, vendor active).
   The 13 failing tests and their neighbors then passed (300 passed).
+- Final run, on `9744d00` (the head handed back, before this note), fresh database names: shard 0/2 **11,748 passed**, 4 skipped, 0 failed (23.9 min); shard 1/2 **11,748 passed**, 4 skipped, 0 failed (23.2 min). `run.py --stage ci` on the same head: 14/14.
+- Persona suite once shuffled (`SCENARIO_SHUFFLE=2026`, `-n auto`, migrated from zero) on the same head: **6,412 passed**.
 
 ## Appendix A: HANDBACK_arc_088.md (verbatim)
 
