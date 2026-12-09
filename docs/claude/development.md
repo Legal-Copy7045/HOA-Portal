@@ -61,6 +61,17 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 - **Where CI runs.** Before promising a time, check `.github/changes.yaml`'s `pins` group against the release's changed files: anything under `requirements/`, a Dockerfile, a package file, `.github/workflows/` or `.github/scripts/` moves the tests to GitHub's runners (two shards, slower, Actions minutes). Keep such changes out of feature releases where possible.
 - **Shared test worlds.** A guard fails when any module in a package-scoped world (the persona suite) uses `transaction=True`, `transactional_db`, `live_server` or a flush, and the persona suite is run split into CI's two shards (and once shuffled) before the PR.
 
+## First-pass quality (owner 2026-12-09, after 0.88.0's PR failed twice in CI; applies from 0.89.0)
+
+The rules above and the D143 gate below already asked for most of this; 0.86.0 to 0.88.0 skipped parts of them. These six are not optional, and the coordinator checks each one before the PR.
+
+1. **CI early, every release.** The coordinator starts a `workflow_dispatch` CI run on the integration branch after the first branch merges and again after each large merge, and a last one on the frozen head before the PR. The PR is marked ready only after a dispatch run on the same tree is green. With a pins-group change the run is on GitHub's runners: start it anyway.
+2. **Shuffled order.** The readiness run includes the whole suite once in a shuffled order (a different seed each release, printed) beside the two shards in CI's order. A test that passes in one order and fails in another is fixed at its cause (it makes its own rows), never by a larger budget or a rerun.
+3. **Fixed dates.** A test whose result depends on today's date (windows such as "the next 90 days", deadlines, month ends, statements) freezes the date it runs on. A guard test lists date-dependent helpers called without a frozen date.
+4. **Shared test data.** Tests never depend on rows another test left behind. Query budgets measure a page with fixed data, so a count cannot drift with test order (0.88.0: board Work orders 186 vs 187). A clean-up pass in 0.89.0 finds the order-dependent tests and budgets marked "order-dependent" and fixes them.
+5. **The one-minute guard check, every time.** `run.py gate` includes every whole-project guard that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue guard, rule guard, keep_config, maskcopy, query budgets, host-task count). A builder passes it before every handback, and the integrator and coordinator rerun it after every change, docs and wording included, before any push to a release branch (0.88.0: "untick" in a docs-only change after the readiness run).
+6. **Merge as each branch lands.** The integrator merges each gated branch as it is handed back and runs the gate plus that branch's areas, so clashes between branches show one at a time. No release waits for every branch to merge at the end.
+
 ## Builder gate and release flow (D143)
 
 Owner, 2026-11-29: fewer failures, releases that land when estimated.
