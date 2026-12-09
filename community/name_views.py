@@ -1,6 +1,7 @@
-"""Change name (owner, 2026-12-02): from My home for an owner on the deed
-(one's own name directly, a co-owner's as a request to the board), and from
-a person's page for the board. The rules are community.name_changes'."""
+"""Change name (owner, 2026-12-02; 0.88.0): "Change my name" on My profile,
+where each owner on the deed asks the board to change their own name (and
+only their own, owner 2026-12-08), and the board's change from a person's
+page. The rules are community.name_changes'."""
 
 from __future__ import annotations
 
@@ -12,11 +13,12 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from community import name_changes, services
-from community.models import AccountChangeAction, Ownership, Person
+from community.models import Person
 from core import policy
 
-# Owner 2026-12-08: "Yes, start an ownership change" carries the home and the
-# new name to My home's deed-change request in the session (never the URL).
+# Owner 2026-12-08: "Yes, ..." on the different-person prompt carries the
+# home, the new name and the panel to open (``transfer`` or ``deed``) to My
+# home's requests in the session (never the URL).
 OWNERSHIP_PREFILL = "ownership_change_prefill"
 
 
@@ -49,101 +51,72 @@ def _form(request, person):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def owner_name_change(request, pk):
-    """My home: one's own name, changed directly; a co-owner's, sent to the
-    board. Out of scope (another home's owner) is 404."""
-    policy.require(request.user, "account.request_change")
-    roles = policy.roles_for(request.user)
-    ownership = get_object_or_404(
-        Ownership.objects.for_user(request.user)
-        .active()
-        .filter(lot_id__in=roles.owned_lot_ids)
-        .select_related("person", "lot", "account"),
-        pk=pk,
-    )
-    person = ownership.person
-    mine = person.pk == roles.person_id
+def my_name_change(request):
+    """My profile, Change my name (0.88.0): one's own name only, sent to the
+    board. Someone who is not an owner on the deed today sees why and is
+    pointed to the board."""
+    user = request.user
+    person = Person.objects.for_user(user).filter(user=user).first()
+    if person is None:
+        messages.info(
+            request, "Your login isn't linked to a person record yet. Ask a board member."
+        )
+        return redirect("my_profile")
+    back = reverse("my_profile") + "#about"
+    ownership = name_changes.own_ownership(person)
+    can_ask = ownership is not None and policy.can(user, "account.request_change")
+    waiting = name_changes.pending_own_request(person)
     form = _form(request, person)
-    if request.method == "POST" and form.is_valid():
+    context = {
+        "person": person,
+        "lot": None,
+        "mine": True,
+        "board_side": False,
+        "form": form,
+        "waiting": waiting,
+        "can_ask": can_ask,
+        "history": name_changes.history(person, user),
+        "back": back,
+    }
+    if request.method == "POST" and can_ask and waiting is None and form.is_valid():
         data = form.cleaned_data
         step = request.POST.get("different", "")
-        if not mine and step == "ownership":
-            # "Yes, start an ownership change": the existing deed-change
-            # request on My home, for this home only; nothing is sent yet.
-            _prompted(request, ownership, "ownership")
+        if step in ("transfer", "deed"):
+            # "Yes, ...": My home's sale or deed-change request for this
+            # home, with the new name typed in; nothing is sent yet.
+            _prompted(request, ownership, step)
             request.session[OWNERSHIP_PREFILL] = {
                 "account": ownership.account_id,
                 "name": data["display_name"],
                 "ownership": ownership.pk,
+                "panel": step,
             }
-            return redirect(reverse("my_lot") + f"#deed-change-{ownership.account_id}")
-        if (
-            not mine
-            and step != "same"
-            # The word rule only (release review E3): the prompt never says
-            # whether a name is someone else's in the portal.
-            and name_changes.shares_no_name(person, data["display_name"])
-        ):
-            # "Are you trying to change ownership?" before anything is sent.
-            return render(
-                request,
-                "community/name_change.html",
-                {
-                    "person": person,
-                    "lot": ownership.lot,
-                    "mine": False,
-                    "board_side": False,
-                    "form": form,
-                    "prompt": True,
-                    "back": reverse("my_lot"),
-                },
-            )
-        if not mine and step == "same":
+            anchor = "transfer" if step == "transfer" else "deed-change"
+            return redirect(reverse("my_lot") + f"#{anchor}-{ownership.account_id}")
+        if step != "same" and name_changes.shares_no_name(person, data["display_name"]):
+            # 0.86.0's prompt (the word rule only, release review E3): "Are
+            # you trying to change ownership?" before anything is sent.
+            return render(request, "community/name_change.html", {**context, "prompt": True})
+        if step == "same":
             _prompted(request, ownership, "rename")
         try:
-            if mine:
-                name_changes.change_own_name(
-                    person,
-                    display_name=data["display_name"],
-                    legal_name=data["legal_name"],
-                    reason=data["reason"],
-                    actor=request.user,
-                    request=request,
-                )
-            else:
-                services.request_account_change(
-                    ownership.account,
-                    action=AccountChangeAction.RENAME_OWNER,
-                    ownership=ownership,
-                    name=data["display_name"],
-                    legal_name=data["legal_name"],
-                    reason=data["reason"],
-                    actor=request.user,
-                    request=request,
-                )
+            name_changes.request_own_name_change(
+                person,
+                display_name=data["display_name"],
+                legal_name=data["legal_name"],
+                reason=data["reason"],
+                said_same_person=step == "same",
+                actor=user,
+                request=request,
+            )
         except services.CommunityError as exc:
             form.add_error(None, str(exc))
         else:
             messages.success(
-                request,
-                "Your name is changed. The board has been told."
-                if mine
-                else "Sent to the board for approval. You'll see the result on My home.",
+                request, "Sent to the board for approval. You'll see the result on My profile."
             )
-            return redirect("my_lot")
-    return render(
-        request,
-        "community/name_change.html",
-        {
-            "person": person,
-            "lot": ownership.lot,
-            "mine": mine,
-            "board_side": False,
-            "form": form,
-            "history": name_changes.history(person, request.user) if mine else [],
-            "back": reverse("my_lot"),
-        },
-    )
+            return redirect(back)
+    return render(request, "community/name_change.html", context)
 
 
 def _prompted(request, ownership, choice: str) -> None:

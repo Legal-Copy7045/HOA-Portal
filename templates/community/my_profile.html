@@ -2,8 +2,24 @@
 {% load static portal app_alerts %}
 {% block title %}My profile · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My profile</h1><p class="subtitle">How the association reaches you, and your {% if form.in_directory %}directory and {% endif %}email choices.</p>{% if person %}<div class="meta"><span>{% icon "user" %}{{ person.display_name }}</span><span>{% icon "mail" %}{{ user.email }}</span></div>{% endif %}</div>
-    <div class="actions"><a class="btn secondary" href="{% url 'mfa_index' %}">{% icon "lock" %} Sign-in and security</a></div></div>
+  {# Owner 2026-12-08 (0.88.0, the owner's mockup): the photo or initials, then six cards in two columns and Appearance across. #}
+  <div class="page-head profile-head">
+    {% if person %}<details class="photo-picker" id="photo"{% if photo_open %} open{% endif %}>
+      <summary class="avatar avatar-lg" aria-label="{% if photo_url %}Change or remove your profile photo{% else %}Add a profile photo{% endif %}" data-testid="photo-button">{% if photo_url %}<img src="{{ photo_url }}" alt="" width="72" height="72">{% else %}<span aria-hidden="true">{{ initials }}</span>{% endif %}<span class="avatar-badge" aria-hidden="true">{% icon "camera" %}</span></summary>
+      <div class="photo-form card">
+        <form method="post" action="{% url 'my_photo' %}" enctype="multipart/form-data" data-testid="photo-form">{% csrf_token %}
+          <label for="photo-file">{% if photo_url %}A new photo{% else %}Your photo{% endif %} (JPEG or PNG, up to 5 MB)</label>
+          <input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png" required>
+          <p class="small muted">Cropped to a square. Only you see it, and the owner directory when you're listed and choose to show it.</p>
+          <div class="form-actions"><button type="submit">Save photo</button></div>
+        </form>
+        {% if photo_url %}<form method="post" action="{% url 'my_photo' %}" data-confirm="Remove your photo?">{% csrf_token %}<input type="hidden" name="action" value="remove"><button type="submit" class="secondary small" data-testid="photo-remove">Remove photo</button></form>{% endif %}
+      </div>
+    </details>{% endif %}
+    <div><h1>My profile</h1>
+      {% if person %}<p class="subtitle" data-testid="profile-who">{{ person.display_name }}{% if role_words %} · {{ role_words }}{% endif %}{% for h in homes %}{% if forloop.first %}, {% else %}; {% endif %}{{ h.label }}{% endfor %}</p>
+      <p class="small muted">{% if photo_url %}Tap your photo to change or remove it.{% else %}Tap the circle to add a photo.{% endif %}{% if is_owner %} It shows in the owner directory only if you're listed and choose to show it.{% endif %}</p>{% endif %}</div>
+  </div>
   {% if from_letter %}
   {# Arrived by the short link printed on a mailed letter (owner 2026-12-02): the email option first. #}
   <section class="card" id="prefer-email" data-testid="prefer-email">
@@ -21,15 +37,27 @@
     {% endif %}
   </section>
   {% endif %}
-  {# WP-HOME-025 (0.68.0): three parts, one jump link each: how we reach you, directory and emails, app and data. #}
-  {% if person %}<nav class="subnav profile-parts" aria-label="Parts of this page" data-testid="profile-parts"><a href="#reach">How we reach you</a><a href="#choices">{% if form.in_directory %}Directory and emails{% else %}Emails{% endif %}</a><a href="#app-data">App and data</a></nav>{% endif %}
-  <div class="split">
-    <div>
-    {% if person %}
-      <section class="card reach" id="reach">
-        <h2>How we reach you</h2>
+  {% if person %}
+  <div class="profile-grid">
+    {# 1. About me: name, home, role, sign-in email; one action: Change my name (one's own; the board approves) #}
+    <section class="card" id="about" data-testid="about-me">
+      <h2>About me</h2>
+      <dl class="facts">
+        <dt>Name</dt><dd data-testid="profile-name"><strong>{{ person.display_name }}</strong>{% if person.legal_name %} <span class="small muted">(legal name: {{ person.legal_name }})</span>{% endif %}</dd>
+        {% if homes %}<dt>Home</dt><dd>{% for h in homes %}{{ h.label }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+        {% if role_words %}<dt>Role</dt><dd>{{ role_words }}</dd>{% endif %}
+        <dt>Sign-in email</dt><dd class="wrap-anywhere">{{ user.email }}</dd>
+      </dl>
+      {% if name_waiting %}<p class="small" data-testid="name-waiting"><span class="badge tone-warning">Waiting for the board</span> Change to {{ name_waiting.name }}, asked {{ name_waiting.created_at|date:"M j, Y" }}.</p>{% endif %}
+      <div class="card-foot">
+        <div class="form-actions"><a class="btn secondary" href="{% url 'my_name_change' %}" data-testid="change-my-name">{% icon "pencil" %} Change my name</a></div>
+        <p class="small muted">{% if name_can_ask %}Only your own name; the board confirms it.{% else %}Only an owner on the deed asks here; anyone else asks the board to correct their name.{% endif %} To change your sign-in email, ask the board.</p>
+      </div>
+    </section>
 
-        {# 1. The one delivery choice (D44; 0.86.0: notices, statements and letters alike); not drawn for a tenant (b068) #}
+    {# 2. How we reach you: the one delivery choice, what is on file, and Edit contact details (the page's primary button) #}
+    <section class="card reach" id="reach">
+      <h2>How we reach you</h2>
         {% if show_notices %}<div class="reach-section" id="notices" data-testid="delivery-choice">
           <h3>Notices, statements and letters</h3>
           {% if is_owner or has_account %}
@@ -43,13 +71,12 @@
               <p class="small">{{ notice_text.0 }} They include:</p>
               <ul class="small">{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
               <p class="small muted">{{ notice_text.1 }} {{ notice_text.2 }}</p></details>
-            {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning">{% icon "alert" %}<span>You haven't chosen yet. Until you do, notices come by mail{% if has_login_email %} and your statement by email{% endif %}.</span></div>{% endif %}
+            {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning" data-testid="not-chosen">{% icon "alert" %}<span>You haven't chosen yet. Until you choose email, everything comes by mail, your statements included.</span></div>{% endif %}
             {% else %}
             <p class="small muted">Official notices go to the owners on the deed.</p>
-            <p class="small">This choice covers the statement emails for the account you can see. With mail you get no statement email (household members and contacts get no paper statement); My account always has it.</p>
+            <p class="small">This choice covers the statement emails for the account you can see: you get them only if you choose email (household members and contacts get no paper statement); My account always has it.</p>
             {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% endif %}
             {% endif %}
-            {% if answered and not consent and not paper_on and has_account and has_login_email %}<p class="small" data-testid="statement-email-until-paper">Until the association mails statements, we'll keep emailing yours.</p>{% endif %}
             <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices">
               <fieldset class="choices"><legend class="sr-only">How to get notices, statements and letters</legend>
                 <label class="choice"><input type="radio" name="choice" value="email"{% if answered and consent %} checked{% endif %} required> {{ yes_label }}</label>
@@ -62,11 +89,20 @@
             <p class="small muted">Official notices go to the owners on the deed.</p>
           {% endif %}
         </div>{% endif %}
-
-        {# 2. Email #}
+      {% if bouncing %}<div class="alert warning" role="status" data-testid="bounce-warning">{% icon "alert" %}<span>Our email to {% for b in bouncing %}{{ b.address }}{% if not forloop.last %} and {% endif %}{% endfor %} came back as undeliverable (since {{ bouncing.0.since|short_date }}). Check the address with your email provider, add another email in Edit contact details, or ask the board to change your sign-in email. The board has been told.</span></div>{% endif %}
+      {% if address_check or old_methods %}<div class="alert warning" role="status">{% icon "alert" %}<span>Please check your mailing address in Edit contact details, so letters reach you.</span></div>{% endif %}
+      <ul class="facts-list" data-testid="reach-summary">
+        <li><span class="wrap-anywhere">{{ user.email }}</span><span class="small muted">{% if is_owner and consent %}Notices · {% endif %}sign-in</span></li>
+        {% for m in emails %}<li><span class="wrap-anywhere">{{ m.value }}</span><span class="small muted">{% if is_owner and consent and m.notices %}Notices{% else %}{{ m.label|default:"Email" }}{% endif %}</span></li>{% endfor %}
+        {% for m in phones %}<li><span>{{ m.value|phone }}</span><span class="small muted">{{ m.get_phone_type_display|default:"Phone" }}</span></li>{% empty %}<li><span class="muted">No phone yet</span><span class="small muted">Phone</span></li>{% endfor %}
+        <li><span>{% if post_address %}{{ post_address|linebreaksbr }}{% else %}Not set{% endif %}</span><span class="small muted">Mail goes to</span></li>
+      </ul>
+      <details class="edit-contact" id="contact-details"{% if bouncing or address_check or old_methods or forms.email_add.is_bound or forms.phone_add.is_bound or forms.mailing.is_bound %} open{% endif %}>
+        <summary class="btn" data-testid="edit-contact">{% icon "pencil" %} Edit contact details</summary>
+        <p class="small muted">Add or remove emails and phones, choose which email gets notices, and set where mail goes. Adding a phone never signs you up for texts.</p>
+        {# 2. Email (folded: the summary says what is on file) #}
         <div class="reach-section" id="email">
           <h3>Email</h3>
-          {% if bouncing %}<div class="alert warning" role="status">{% icon "alert" %}<span>Our email to {% for b in bouncing %}{{ b.address }}{% if not forloop.last %} and {% endif %}{% endfor %} came back as undeliverable (since {{ bouncing.0.since|short_date }}). Check the address with your email provider, add another email below, or ask the board to change your sign-in email. The board has been told.</span></div>{% endif %}
           <div class="field"><span class="field-label">Sign-in email</span><div>{{ user.email }}</div><div class="help">You sign in with this. To change your sign-in email, ask the board.</div></div>
           {% if emails %}<ul class="list">{% for m in emails %}<li><div class="grow"><div class="title">{{ m.value }}</div>{% if m.label %}<div class="small muted">{{ m.label }}</div>{% endif %}
               {% if is_owner %}{% if consent %}<form method="post" action="{% url 'contact_method_notices' m.pk %}" class="inline-form">{% csrf_token %}<label class="small"><input type="checkbox" name="notices"{% if m.notices %} checked{% endif %}> Also send official notices here</label><button type="submit" class="secondary small">Save</button></form>
@@ -84,8 +120,7 @@
             </form></div></details>
           {% endwith %}
         </div>
-
-        {# 3. Phone (and opt-in text alerts) #}
+        {# 3. Phone (and opt-in text alerts), folded #}
         <div class="reach-section" id="phone">
           <h3>Phone</h3>
           {% if phones %}<ul class="list">{% for m in phones %}<li><div class="grow"><div class="title">{{ m.value|phone }}</div><div class="small muted">{{ m.get_phone_type_display|default:"Phone" }}{% if m.label %} · {{ m.label }}{% endif %}</div></div>
@@ -105,8 +140,7 @@
           {% endwith %}
           {% text_alerts_panel %}
         </div>
-
-        {# 4. Mailing address for post #}
+        {# 4. Mailing address for post, folded (open when it needs checking) #}
         <div class="reach-section" id="mailing">
           <h3>Mailing address</h3>
           <p class="small muted">Where paper notices and letters go{% if consent %} (if any are ever sent by mail){% endif %}.</p>
@@ -131,52 +165,90 @@
           </form>
           {% endwith %}
         </div>
-      </section>
+      </details>
+    </section>
 
-      <details class="card collapsible profile-part" id="choices" open data-collapse-narrow><summary><h2>{% if form.in_directory %}Directory and emails{% else %}Email updates{% endif %}</h2><span class="small muted">{% if form.in_directory %}Who sees you in the owner directory, and which emails you get{% else %}Which emails you get{% endif %}</span></summary>
+    {% if form.in_directory %}
+    {# 3. Owner directory (owners only): listed, and what it shows (the photo off by default) #}
+    <section class="card" id="directory" data-testid="directory-card">
+      <h2>Owner directory</h2>
+      {% with form=forms.directory %}
+      {% include "partials/form_errors.html" %}
+      <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="directory">
+        <label class="choice" for="{{ form.in_directory.auto_id }}">{{ form.in_directory }} {{ form.in_directory.label }}</label>
+        <div class="help" id="id_in_directory_help">{{ form.in_directory.help_text }}</div>
+        <fieldset class="nested"><legend>If you're listed, also show</legend>
+          <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
+          <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
+          <label class="choice" for="{{ form.directory_show_photo.auto_id }}">{{ form.directory_show_photo }} {{ form.directory_show_photo.label }}{% if not photo_url %} <span class="small muted">(add one with the circle at the top)</span>{% endif %}</label>
+        </fieldset>
+        <div class="form-actions"><button type="submit" class="secondary">Save listing</button></div>
+      </form>
+      {% endwith %}
+    </section>
+    {% endif %}
+
+    {# 4. Email updates: the weekly digest, board emails for board members, and alerts on this device #}
+    <section class="card" id="choices" data-testid="notifications-card">
+      <h2>Email updates</h2>
+      {% with form=forms.updates %}
+      <p>Community updates: <strong>{% if profile.weekly_digest %}one weekly summary{% else %}one email per update{% endif %}</strong></p>
+      {% if form.board_email_mode %}<p class="small" id="board-emails">Board emails: <strong>{% if profile.board_email_mode == "daily" %}a daily digest{% elif profile.board_email_mode == "weekly" %}a weekly digest{% else %}as they happen{% endif %}</strong></p>{% endif %}
+      {% if has_account %}<p class="small muted" data-testid="statement-follows-choice">Your monthly statement comes the way you chose under <a href="#notices">Notices, statements and letters</a>.</p>{% endif %}
+      <details class="edit-updates"{% if form.is_bound %} open{% endif %}>
+        <summary class="btn secondary">Change email updates</summary>
         {% include "partials/form_errors.html" %}
-        <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="prefs">
-          {% if form.in_directory %}<fieldset><legend>Owner directory</legend>
-            <label class="choice" for="{{ form.in_directory.auto_id }}">{{ form.in_directory }} {{ form.in_directory.label }}</label>
-            <div class="help" id="id_in_directory_help">{{ form.in_directory.help_text }}</div>
-            <fieldset class="nested"><legend>If you're listed, also show</legend>
-              <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
-              <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
-            </fieldset>
-          </fieldset>{% endif %}
-          <fieldset><legend>Email updates</legend>
-            <p class="small">{{ form.weekly_digest.label }}:</p>
+        <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
+          <fieldset><legend>{{ form.weekly_digest.label }}</legend>
             {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
             <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
-            {% if form.board_email_mode %}<p class="small" id="board-emails">{{ form.board_email_mode.label }}:</p>
-            {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
-            <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div>{% endif %}
-            {% if has_account %}<p class="small muted" data-testid="statement-follows-choice">Your monthly statement comes the way you chose under <a href="#notices">Notices, statements and letters</a>.</p>{% endif %}
           </fieldset>
-          <div class="form-actions"><button type="submit">Save choices</button></div>
+          {% if form.board_email_mode %}<fieldset><legend>{{ form.board_email_mode.label }}</legend>
+            {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+            <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
+          <div class="form-actions"><button type="submit">Save email updates</button></div>
         </form>
       </details>
-    {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>{% endif %}
-    </div>
-    <aside id="app-data" aria-labelledby="app-data-h" data-testid="app-data">
-      <h2 id="app-data-h" class="aside-head">App and data</h2>
+      {% endwith %}
       {% app_alerts_panel %}
-      <section class="card" id="appearance" data-testid="appearance-card"><h3>Appearance</h3>
-        <p class="small muted">Choose how the portal looks for you, on every device. This changes colors only, never what you can do.</p>
-        <form method="post" action="{% url 'appearance_save' %}" data-appearance-form>{% csrf_token %}
-          <fieldset class="choices"><legend>Mode</legend>
-            {% for value, words in appearance_modes %}<label class="choice" for="theme-mode-{{ value }}"><input id="theme-mode-{{ value }}" type="radio" name="theme_mode" value="{{ value }}" data-preview-mode="{{ value }}"{% if value == appearance_mode %} checked{% endif %}> {{ words }}{% if value == "system" %} <span class="muted small">(follows your device)</span>{% endif %}</label>
-            {% endfor %}
-          </fieldset>
-          <fieldset class="choices"><legend>Color scheme</legend>
-            {% include "partials/scheme_picker.html" with palettes=appearance_palettes selected=appearance_scheme name="color_scheme" default_choice=True default_scheme=appearance_default %}
-          </fieldset>
-          <p class="small muted" data-testid="appearance-preview-note">The page changes as you choose; Save keeps it.</p>
-          <div class="form-actions"><button type="submit">Save appearance</button></div>
-        </form>
-      </section>
-      {% if show_finance_words %}<section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>{% endif %}
-      <section class="card"><h3>Your data</h3><p class="small muted">A file with everything the portal holds about you (for your records).</p><a class="btn secondary" href="{% url 'export_my_data' %}">{% icon "download" %} Download my data</a></section></aside>
+    </section>
+  {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>
+  <div class="profile-grid">{% endif %}
+
+    {# 5. Sign-in and security: on/off chips; the details are on its own pages #}
+    <section class="card" id="security" data-testid="security-card">
+      <h2>Sign-in and security</h2>
+      <ul class="facts-list">{% for label, on in signin_methods %}<li><span>{{ label }}</span><span class="badge {% if on %}tone-success{% else %}tone-neutral{% endif %}">{% if on %}On{% else %}Off{% endif %}</span></li>{% endfor %}</ul>
+      <div class="card-foot">
+        <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_index' %}" data-testid="security-link">{% icon "lock" %} Manage sign-in</a></div>
+        <p class="small muted">Passkeys, authenticator apps, recovery codes and your password.</p>
+      </div>
+    </section>
+
+    {# 6. Words and data: the finance words choice (who can open finance pages) and Download my data #}
+    <section class="card" id="words" data-testid="words-data">
+      <h2>Words and data</h2>
+      {% if show_finance_words %}<div id="explain-words" data-testid="explain-words-card"><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</div>{% endif %}
+      <div class="card-foot">
+        <div class="form-actions"><a class="btn secondary" href="{% url 'export_my_data' %}" data-testid="your-data">{% icon "download" %} Download my data</a></div>
+        <p class="small muted">A file with everything the portal holds about you, for your records.</p>
+      </div>
+    </section>
   </div>
+
+  {# Appearance (D182), across the page: the mode and the seven schemes #}
+  <section class="card appearance-strip" id="appearance" data-testid="appearance-card">
+    <div><h2>Appearance</h2><p class="small muted">How the portal looks for you only, on every device. This changes colors only, never what you can do.</p></div>
+    <form method="post" action="{% url 'appearance_save' %}" data-appearance-form>{% csrf_token %}
+      <fieldset class="segmented"><legend class="sr-only">Mode</legend>
+        {% for value, words in appearance_modes %}<label for="theme-mode-{{ value }}"><input id="theme-mode-{{ value }}" type="radio" name="theme_mode" value="{{ value }}" data-preview-mode="{{ value }}"{% if value == appearance_mode %} checked{% endif %}> {{ words }}</label>{% endfor %}
+      </fieldset>
+      <fieldset class="choices"><legend class="sr-only">Color scheme</legend>
+        {% include "partials/scheme_picker.html" with palettes=appearance_palettes selected=appearance_scheme name="color_scheme" default_choice=True default_scheme=appearance_default compact=True %}
+      </fieldset>
+      <p class="small muted" data-testid="appearance-preview-note">The page changes as you choose; Save keeps it.</p>
+      <div class="form-actions"><button type="submit" class="secondary">Save appearance</button></div>
+    </form>
+  </section>
 {% endblock %}
 {% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/appearance.js' %}"></script>{% endblock %}

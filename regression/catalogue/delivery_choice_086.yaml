@@ -1,6 +1,6 @@
 # One delivery choice per person (0.86.0, D183, owner 2026-12-08) and "Same as my
 # home's address" for every current home. `match` runs over "<stage>:<check>".
-- feature: "One delivery choice per person for notices, statements and letters (My profile and the sign-up step): email means email for everything, mail means paper for everything; never answered keeps notices by mail and the statement email to a login; household members' choice covers their statement email only; tenants are not offered it; audited with the wording version; the board's person page shows it and cannot change it; one owner never changes another's; a buyer starts unanswered (D183)"
+- feature: "One delivery choice per person for notices, statements and letters (My profile and the sign-up step): email means email for everything, mail means paper for everything; never answered keeps notices by mail (and, since 0.88.0, statements too); household members' choice covers their statement email only; tenants are not offered it; audited with the wording version; the board's person page shows it and cannot change it; one owner never changes another's; a buyer starts unanswered (D183)"
   since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^manual:one delivery choice$", "^unit:community/tests/test_delivery_choice\\.py::test_(delivery_choice_reads|email_means_email|never_answered|household_member_choice|my_profile_shows_one_choice|a_household_member_may_choose|one_owner_never_changes|the_boards_person_page|ownership_transfer)", "^unit:comms/tests/test_paper_statements\\.py::test_(who_gets_paper|my_profile_has_one_delivery_choice)", "^unit:ledger/tests/test_statement_email\\.py::test_(the_statement_email_reaches|choosing_mail_on_my_profile)", "^unit:ledger/tests/test_statement_send\\.py::test_the_notice_choice_is_respected", "^unit:comms/tests/test_one_owner_rule\\.py::test_paper_statements_follow_the_rule"]
@@ -16,10 +16,10 @@
   since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^manual:same as my home for two homes$", "^unit:community/tests/test_delivery_choice\\.py::test_(one_home_has|two_homes_each|a_former_owner_home|a_picked_home|a_household_member_is_offered)"]
-- feature: "Mail choosers keep the statement email while the association mails no statements (paper statements off), with a line on My profile; paper only once paper statements are on (owner 2026-12-08, D183)"
+- feature: "Mail choosers get the statement on paper whatever the paper-statements setting (0.88.0 reversed 0.86.0's 'keep the statement email while paper statements are off'; see home_profile_088.yaml)"
   since: "0.86.0"
   docs: docs/claude/comms.md
-  match: ["^unit:community/tests/test_delivery_choice\\.py::test_(mail_choosers_keep|email_choosers_never_see)"]
+  match: ["^unit:community/tests/test_delivery_choice\\.py::test_(mail_choosers_get_paper|email_choosers_get_the_statement)"]
 - feature: "A delivery choice made as a household member or contact does not carry over to ownership: becoming an owner (deed, transfer, add-owner approval, register import, all through record_ownership) resets it to never answered, audited; asked once at the next sign-in and in Getting started; an owner buying another home keeps theirs (owner 2026-12-08, D183)"
   since: "0.86.0"
   docs: docs/claude/comms.md

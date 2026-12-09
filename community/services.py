@@ -518,6 +518,8 @@ def transfer_lot(
                 )
             except LedgerError as exc:
                 raise CommunityError(str(exc)) from exc
+            # 0.88.0: the owners' "Sale to a new owner" request closes.
+            close_transfer_requests(lot, actor=actor, request=request)
     return created
 
 
@@ -2755,15 +2757,19 @@ def update_my_profile(
     phone: str | None = None,
     mailing_address: str | None = None,
     electronic_notice_consent: bool | None = None,
-    in_directory: bool = False,
+    in_directory: bool | None = False,
     directory_show_email: bool = False,
     directory_show_phone: bool = False,
+    directory_show_photo: bool = False,
     weekly_digest: bool | None = None,
     board_email_mode: str | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
-    directory and routine-update choices. ``None`` leaves a field as it is.
+    directory and routine-update choices. ``None`` leaves a field as it is;
+    ``in_directory=None`` leaves the whole directory listing as it is (My
+    profile's Email updates card, 0.88.0), otherwise the "also show" choices
+    not given are off.
 
     Since D44 My profile sets phones with ``add_contact_method``, the postal
     address with ``set_mailing_address`` and the notices choice with
@@ -2812,9 +2818,11 @@ def update_my_profile(
             profile.electronic_notice_consent = electronic_notice_consent
             profile.consent_changed_at = timezone.now()
             profile.notice_consent_version = CONSENT_VERSION
-        profile.in_directory = in_directory
-        profile.directory_show_email = in_directory and directory_show_email
-        profile.directory_show_phone = in_directory and directory_show_phone
+        if in_directory is not None:
+            profile.in_directory = in_directory
+            profile.directory_show_email = in_directory and directory_show_email
+            profile.directory_show_phone = in_directory and directory_show_phone
+            profile.directory_show_photo = in_directory and directory_show_photo
         if weekly_digest is not None:
             profile.weekly_digest = weekly_digest
         if board_email_mode is not None:
@@ -2828,7 +2836,7 @@ def update_my_profile(
             metadata={
                 "notice_consent": profile.electronic_notice_consent,
                 "consent_changed": consent_changed,
-                "in_directory": in_directory,
+                "in_directory": profile.in_directory,
                 "board_email_mode": profile.board_email_mode,
             },
         )
@@ -2930,6 +2938,8 @@ def board_roster_public():
 
 def directory_entries():
     """Current owners who opted in, with only the fields they chose to share."""
+    from django.urls import reverse
+
     from community.models import ContactProfile
 
     with system_access("directory: opted-in fields only"):
@@ -2951,11 +2961,23 @@ def directory_entries():
                     "street_address": o.lot.street_address,
                     "email": o.person.email if p.directory_show_email else "",
                     "phone": p.phone if p.directory_show_phone else "",
+                    # 0.88.0: the photo only when they ticked "Also show my
+                    # photo" (served after community.profile_photo.can_view).
+                    "photo_url": reverse("profile_photo", args=[o.person_id])
+                    if p.directory_show_photo and p.photo
+                    else "",
+                    "initials": _initials(o.person.display_name),
                     "_sort": o.lot.sort_key,
                 }
             )
     entries.sort(key=lambda e: e.pop("_sort"))
     return entries
+
+
+def _initials(name: str) -> str:
+    from community.profile_photo import initials
+
+    return initials(name)
 
 
 def directory_count() -> int:
@@ -3042,13 +3064,18 @@ def request_account_change(
     deed=None,
     reason: str = "",
     legal_name: str = "",
+    settlement_date: datetime.date | None = None,
+    name_looks_different: bool | None = None,
     actor,
     request=None,
 ):
     """An owner on the deed asks to add or remove a contact on their account,
     or (with the recorded deed attached) an owner on the deed (D41), or to
-    change a co-owner's name (``rename_owner``: ``name`` is the new name
-    shown, ``legal_name`` the new legal name; owner, 2026-12-02)."""
+    change their own name (``rename_owner``: ``name`` is the new name shown,
+    ``legal_name`` the new legal name; owner 2026-12-02; only one's own name
+    since 0.88.0, from My profile), or tells the board the home is being sold
+    (``transfer``, 0.88.0: ``settlement_date`` the expected closing, ``name``
+    the buyers when known; the board records it with Transfer to new owner)."""
     from community.models import (
         ADDED_OWNER_TYPES,
         DEED_FILE_LABEL,
@@ -3108,8 +3135,9 @@ def request_account_change(
             or ownership.end_date is not None
         ):
             raise CommunityError("Choose a current owner on this account.")
-        if actor is not SYSTEM and ownership.person_id == roles_for(actor).person_id:
-            raise CommunityError("Change your own name directly: it needs no approval.")
+        if actor is not SYSTEM and ownership.person_id != roles_for(actor).person_id:
+            # Owner 2026-12-08 (0.88.0): each person asks for their own name only.
+            raise CommunityError("You can ask to change only your own name.")
         display, legal, why = name_changes.clean(name, legal_name, reason)
         if display == ownership.person.display_name and legal == ownership.person.legal_name:
             raise CommunityError("That is already the name on record.")
@@ -3121,8 +3149,25 @@ def request_account_change(
             # Owner 2026-12-08: the board sees "Name looks like a different person".
             name_looks_different=name_changes.looks_like_another_person(
                 ownership.person, display, legal
-            ),
+            )
+            or bool(name_looks_different),
         )
+    elif action == AccountChangeAction.TRANSFER:
+        if settlement_date is None:
+            raise CommunityError("Enter the expected closing date.")
+        if not (
+            today() - datetime.timedelta(days=90)
+            <= settlement_date
+            <= today() + datetime.timedelta(days=730)
+        ):
+            raise CommunityError(
+                "Enter a closing date from 90 days ago to two years ahead. A sale that closed "
+                "longer ago: send the board a message with the recorded deed."
+            )
+        buyers = " ".join((name or "").split())[:200]
+        if any(c in buyers for c in "<>"):
+            raise CommunityError("A name cannot contain < or >.")
+        fields.update(settlement_date=settlement_date, name=buyers)
     else:
         raise CommunityError("Choose add or remove.")
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
@@ -3142,7 +3187,9 @@ def request_account_change(
             action == AccountChangeAction.RENAME_OWNER
             and pending.filter(action=action, ownership=ownership).exists()
         ):
-            raise CommunityError("A name change for them is already waiting for the board.")
+            raise CommunityError("A change to your name is already waiting for the board.")
+        if action == AccountChangeAction.TRANSFER and pending.filter(action=action).exists():
+            raise CommunityError("A sale of this home is already waiting for the board.")
         change = AccountChangeRequest.objects.create(
             account=account, action=action, requested_by=actor, **fields
         )
@@ -3367,6 +3414,10 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             action="approve" if approve else "decline",
             request=request,
         )
+        if approve and change.action == AccountChangeAction.TRANSFER:
+            # 0.88.0: a sale is recorded with Transfer to new owner (its rules,
+            # the buyers' new account, the notices), which closes the request.
+            raise CommunityError(TRANSFER_APPROVE_MESSAGE)
         if approve:
             account = Account.objects.select_related("lot").get(pk=change.account_id)
             if change.is_owner_change:
@@ -3427,6 +3478,49 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             AccountChangeRequest.objects.filter(pk=change.pk).update(invitation_sent=sent)
     change.refresh_from_db()
     return change
+
+
+TRANSFER_APPROVE_MESSAGE = (
+    "Record the sale with Transfer to new owner on the home's page: the request closes when "
+    "the transfer is recorded. Decline it if the sale is not going ahead."
+)
+TRANSFER_RECORDED_NOTE = "The board recorded the transfer to the new owners."
+
+
+def close_transfer_requests(lot, *, actor, request=None) -> int:
+    """Called inside ``transfer_lot``'s transaction: the owners' waiting
+    "Sale to a new owner" requests for this home close as approved, by the
+    board member who recorded the transfer (0.88.0)."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    with system_access("close the owners' transfer requests"):
+        ids = list(
+            AccountChangeRequest.objects.filter(
+                account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
+            ).values_list("pk", flat=True)
+        )
+        if not ids:
+            return 0
+        AccountChangeRequest.objects.filter(pk__in=ids).update(
+            state="approved",
+            decided_by=None if actor is SYSTEM else actor,
+            decided_at=timezone.now(),
+            decision_note=TRANSFER_RECORDED_NOTE,
+        )
+    for pk in ids:
+        _audit(
+            "account.change_decided",
+            actor=actor,
+            request=request,
+            target=lot,
+            metadata={
+                "action": AccountChangeAction.TRANSFER,
+                "decision": "approved",
+                "change_id": pk,
+                "how": "transfer_recorded",
+            },
+        )
+    return len(ids)
 
 
 def withdraw_account_change(change, *, actor, request=None):
@@ -3871,35 +3965,24 @@ def delivery_choice(profile) -> str:
     return POST if profile.consent_changed_at else ""
 
 
-def paper_statements_on() -> bool:
-    """Whether the association mails statements (``statements.paper_frequency``
-    monthly or quarterly)."""
-    from comms import paper_statements
-
-    return paper_statements.frequency() != paper_statements.OFF
-
-
-def statement_by_post(person, profile, *, paper_on: bool | None = None) -> bool:
+def statement_by_post(person, profile) -> bool:
     """Whether an owner on the deed gets the periodic statement on paper:
     exactly when they get no statement email (``statement_by_email``). One
     channel per person, never both (0.86.0)."""
-    return not statement_by_email(person, profile, paper_on=paper_on)
+    return not statement_by_email(person, profile)
 
 
-def statement_by_email(person, profile, *, paper_on: bool | None = None) -> bool:
+def statement_by_email(person, profile) -> bool:
     """Whether someone gets the periodic statement email: an active login
-    with an address, unless their delivery choice is mail and the
-    association mails statements. Until a person answers, the statement
-    email still reaches a login (D42's default); official notices wait for
-    the consent (D44). Owner 2026-12-08: a person who chose mail keeps the
-    statement email while paper statements are switched off."""
+    with an address and the delivery choice email (D44 consent). Owner
+    2026-12-08 (0.88.0): "If the HO hasn't opted into email, then we should
+    mail everything, including statements": an owner who chose mail or never
+    answered gets the statement on paper, whatever was set before; 0.86.0's
+    "keep emailing until the association mails statements" and D42's
+    "email until they answer" are gone."""
     user = person.user if person.user_id else None
     has_login = bool(user is not None and user.is_active and user.email)
-    if not has_login:
-        return False
-    if delivery_choice(profile) != POST:
-        return True
-    return not (paper_statements_on() if paper_on is None else paper_on)
+    return has_login and delivery_choice(profile) == EMAIL
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
@@ -3918,11 +4001,10 @@ def statement_emailed_lots(lot_ids) -> set[int]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
-    paper_on = paper_statements_on()
     return {
         own.lot_id
         for own in ownerships
-        if statement_by_email(own.person, profiles.get(own.person_id), paper_on=paper_on)
+        if statement_by_email(own.person, profiles.get(own.person_id))
     }
 
 
@@ -3944,7 +4026,6 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
-    paper_on = paper_statements_on()
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -3952,7 +4033,7 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        if not statement_by_post(person, profiles.get(person.pk), paper_on=paper_on):
+        if not statement_by_post(person, profiles.get(person.pk)):
             continue
         address, _source = postal_address(person, lot)
         key = (lot.pk, _address_key(address))

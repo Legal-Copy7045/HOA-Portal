@@ -1,6 +1,7 @@
-"""{% app_alerts_panel %}: the "Install the app" and push settings on My
-profile (Milestone 4); {% text_alerts_panel %}: the opt-in urgent texts,
-under Phone in "How we reach you" (D44). Only the signed-in login's own state."""
+"""{% app_alerts_panel %}: the push settings on My profile (Milestone 4;
+"Install the app" left the page in 0.88.0, owner 2026-12-08);
+{% text_alerts_panel %}: the opt-in urgent texts, under Phone in "How we
+reach you" (D44). Only the signed-in login's own state."""
 
 from django import template
 

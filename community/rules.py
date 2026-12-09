@@ -634,20 +634,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "Declaration or Bylaws allow notice to one owner to count for all, and enter that "
             "section as the citation.",
         ),
-        # Paper statements (0.55): owners who never sign in, or who chose paper
-        # for official notices, get their periodic statement by post.
+        # Paper statements (0.55): owners who never sign in, or who have not
+        # chosen email, get their periodic statement by post; always on since
+        # 0.88.0 (owner 2026-12-08), so only how often is a choice.
         RuleSpec(
             "statements.paper_frequency",
-            "Mail paper statements to owners who get no statement email",
+            "How often to mail statements to owners without email",
             TEXT,
-            "off",
+            "monthly",
             "Notices",
-            "Owners on the deed with no portal login, or who chose mail for notices, statements "
-            "and letters, get their statement on paper. The board or manager prepares the batch "
-            "on Paper mail (My items says when), prints and mails it. Each person gets one or "
-            "the other, never both.",
+            "Owners on the deed who have not chosen email for notices, statements and letters "
+            "(they chose mail, never answered, or have no portal login) get their statement on "
+            "paper. The board or manager prepares the batch on Paper mail (My items says "
+            "when), prints and mails it. Each person gets one or the other, never both.",
             choices=(
-                ("off", "Off: no paper statements"),
                 ("monthly", "Every month"),
                 ("quarterly", "Every quarter (January, April, July, October)"),
             ),

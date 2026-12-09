@@ -323,6 +323,23 @@ def upcoming_charges(
     return sorted(dues + specials + extra, key=_in_date_order)
 
 
+@internal("ledger service")
+def upcoming_within(
+    balance_cents: int, *, lot_id: int, days: int = 90, on=None
+) -> list[UpcomingCharge]:
+    """My account's Upcoming charges (owner 2026-12-08, 0.88.0): every
+    charge due from ``on`` to ``days`` days later, whatever its kind: the
+    monthly dues, special assessment installments and payment plan
+    installments. The credit is drawn down as ``upcoming_charges`` does
+    (over everything that will post), so "covered by credit" is unchanged."""
+    on = on or timezone.localdate()
+    end = on + datetime.timedelta(days=days)
+    # Enough months that every monthly charge due by ``end`` is listed.
+    months = days // 28 + 2
+    rows = upcoming_charges(balance_cents, lot_id=lot_id, months=months, on=on, installments=True)
+    return [c for c in rows if c.due_on <= end]
+
+
 def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
     """Special assessment installments not posted yet, due from ``on``, on
     today's ownership account (feature on or off: a levy that exists is

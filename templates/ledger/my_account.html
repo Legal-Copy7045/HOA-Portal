@@ -58,7 +58,7 @@
       {% if a.chargebacks %}<h3>Costs charged to your account</h3>
       <ul class="list small" data-testid="chargebacks">{% for c in a.chargebacks %}<li><div class="grow"><div><strong>{{ c.description }}</strong> · {{ c.amount_cents|cents }}</div><div class="muted">Under {{ c.citation_text }}</div></div></li>{% endfor %}</ul>
       <p class="small">Disagree with a charge? <a href="{% url 'requests' %}?mine=1&amp;about=billing">Ask the board (Billing question)</a>.</p>{% endif %}
-      {% if a.upcoming %}<h3>Upcoming charges</h3>
+      {% if a.upcoming %}<h3 data-testid="upcoming-title">Upcoming charges (next {{ a.upcoming_days }} days)</h3>
       <div class="table-wrap"><table class="stack-sm">
         <thead><tr><th>Due</th><th>Description</th><th class="num">Amount</th></tr></thead>
         <tbody>{% for c in a.upcoming %}<tr><td class="nowrap muted-sm" data-label="Due">{{ c.due_on|date:"M j, Y" }}</td><td class="cell-title">{{ c.description }}{% if c.covered_by_credit %} <span class="badge tone-success">covered by credit</span>{% elif c.autopay %} <span class="badge tone-success" data-testid="upcoming-autopay">paid by autopay</span>{% elif c.autopay is False %} <span class="badge tone-warning" data-testid="upcoming-not-autopay">not paid by autopay</span>{% endif %}{% if c.kind == "special" %} <span class="small muted">({% explain "special_assessment" "special assessment" %}{% if c.autopay is False and not c.covered_by_credit %}: autopay pays only the monthly charge, so pay this yourself{% endif %})</span>{% endif %}{% if c.kind == "plan" %} <span class="small muted">(pays charges already in your balance)</span>{% endif %}</td><td class="num" data-label="Amount">{{ c.amount_cents|cents }}</td></tr>{% endfor %}</tbody>

@@ -67,6 +67,9 @@ def _community(user):
             if profile.consent_changed_at
             else None,
             "in_directory": profile.in_directory,
+            # 0.88.0: whether a photo is set and shown; never the picture.
+            "has_photo": bool(profile.photo),
+            "directory_show_photo": profile.directory_show_photo,
         }
         if profile
         else None,

@@ -23,9 +23,10 @@ NOTICES = {
     "People page if you did not expect it.",
     "board_seat_proposed": "A new board seat was proposed. A different board "
     "member needs to approve or decline it on the Approvals page.",
-    "account_change_requested": "An owner asked to add or remove someone on their account "
-    "or on the deed. "
-    "A board member (not the owner) can approve or decline it from My items.",
+    "account_change_requested": "An owner asked to change something on their account: "
+    "someone on the account or the deed, their own name, or a sale of the home. "
+    "A board member (not the owner) can approve or decline it from My items; a sale is "
+    "recorded with Transfer to new owner on the home's page.",
     "owner_name_changed": "An owner's name was changed on the association's records (the "
     "old name is kept in the name history). Open the person's page under People to see it.",
     "person_merge_proposed": "A board member proposed merging two records of the same person "

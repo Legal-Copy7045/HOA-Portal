@@ -1909,6 +1909,64 @@ FUNCTIONS += (
             not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
         ),
     ),
+    # --- 0.88.0: My home, My profile and My account (owner 2026-12-08;
+    # test_home_profile_088.py) ---
+    F(
+        "names.own_only",
+        "People",
+        "0.88.0: Change my name on My profile, one's own name only; another board member approves",
+        ("home_profile_088.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "mixed_sole",
+            "authorized",
+            "view_only",
+            "tenant",
+            "president",
+            "manager",
+        ),
+    ),
+    F(
+        "account_change.transfer_request",
+        "People",
+        "0.88.0: Request a transfer to a new owner; the recorded transfer closes it",
+        ("home_profile_088.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "authorized",
+            "view_only",
+            "tenant",
+            "former_owner",
+            "manager",
+            "secretary",
+            "director",
+        ),
+    ),
+    F(
+        "profile.cards",
+        "People",
+        "0.88.0: My profile as six cards and Appearance; a profile photo; Install the app removed",
+        ("home_profile_088.yaml",),
+        ("sole_owner", "paper_owner", "authorized", "tenant", "president", "manager", "auditor"),
+    ),
+    F(
+        "statements.no_consent_by_mail",
+        "Notices",
+        "0.88.0: without the email choice everything comes by mail, statements included",
+        ("home_profile_088.yaml", "delivery_choice_086.yaml"),
+        ("sole_owner", "paper_owner", "paper_no_login", "authorized"),
+    ),
+    F(
+        "my_account.upcoming_and_special",
+        "Finance",
+        "0.88.0: Upcoming charges (next 90 days); a special assessment as N of M payments made",
+        ("home_profile_088.yaml",),
+        ("sole_owner", "joint_a", "authorized", "tenant", "former_owner"),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -1986,7 +2044,8 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     # Finance and statements
     "statements.send": ((_CHECKS, _ONLINE), (_ONLINE_ON, _AUTOPAY), (_DELIVERY,)),
     "statements.monthly_paper": (
-        (A("rule:statements.paper_frequency", ("off", "monthly")),),
+        # 0.88.0 (owner 2026-12-08): paper statements are always on; "off" is gone.
+        (A("rule:statements.paper_frequency", ("monthly", "quarterly")),),
         (A("rule:statements.paper_every_home"),),
         (_CHECKS, _ONLINE),
         (_ONLINE_ON, _AUTOPAY),
@@ -4626,6 +4685,71 @@ DECISIONS_D = {
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
+
+DECISIONS.update(
+    {
+        "names.own_only": Decision(
+            refused=("mixed_sole", "authorized", "view_only", "tenant", "president", "manager"),
+            na=_NOT_WALKED,
+            permissions=("account.request_change", "account.approve_change"),
+            targets=(
+                ("revoke", "account.request_change", "sole_owner"),
+                ("grant", "account.request_change", "authorized"),
+                ("revoke", "account.approve_change", "secretary"),
+                ("grant", "account.approve_change", "manager"),
+            ),
+            equivalent=(
+                (
+                    "grant:account.request_change:authorized",
+                    "request_own_name_change also requires an owner on the deed today; the "
+                    "household member's refusal is asserted either way",
+                ),
+            ),
+        ),
+        "account_change.transfer_request": Decision(
+            refused=(
+                "authorized",
+                "view_only",
+                "tenant",
+                "former_owner",
+                "manager",
+                "secretary",
+                "director",
+            ),
+            na=_NOT_WALKED,
+            permissions=("account.request_change", "ownership.manage"),
+            targets=(
+                ("revoke", "account.request_change", "sole_owner"),
+                ("grant", "account.request_change", "authorized"),
+                ("revoke", "ownership.manage", "president"),
+            ),
+            equivalent=(
+                (
+                    "grant:account.request_change:authorized",
+                    "request_account_change also requires an owner on the deed of that account; "
+                    "the household member's refusal is asserted either way",
+                ),
+            ),
+        ),
+        "profile.cards": Decision(
+            refused=(),
+            na=_NOT_WALKED + "; every login sees the same cards (a sample of each group)",
+        ),
+        "statements.no_consent_by_mail": Decision(
+            refused=(),
+            na=(
+                "Not on a deed or account (staff, tenants, the vendor and the visitor get no "
+                "statement); other owners follow the same rule as these choices"
+            ),
+        ),
+        "my_account.upcoming_and_special": Decision(
+            refused=("tenant", "former_owner"),
+            na=_NOT_WALKED,
+            permissions=("ledger.view_own",),
+            targets=(("revoke", "ledger.view_own", "sole_owner"),),
+        ),
+    }
+)
 
 
 def decision(key: str) -> dict[str, str]:

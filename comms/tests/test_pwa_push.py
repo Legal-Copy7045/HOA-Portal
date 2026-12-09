@@ -137,7 +137,8 @@ def test_signed_in_pages_offer_the_app_and_sign_in_page_does_not(client, w):
     page = client.get(reverse("my_profile")).content.decode()
     assert f'rel="manifest" href="{reverse("pwa_manifest")}"' in page
     assert 'data-sw="/sw.js"' in page
-    assert "Install the app" in page
+    # Owner 2026-12-08 (0.88.0): "Remove 'Install the App' from the profile page."
+    assert "Install the app" not in page and "data-install-app" not in page
     assert "Notifications on this device" not in page  # push feature off by default
 
 

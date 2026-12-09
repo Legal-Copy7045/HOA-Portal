@@ -1,12 +1,15 @@
 """Paper statements (0.55, finance review M3): the periodic statement by post.
 
 Owners on the deed who get no statement email get their statement on paper:
-those whose one delivery choice is mail (0.86.0, owner 2026-12-08), and those
-with no portal login; who exactly is decided in
-``community.services.statement_by_post``. Never both.
+everyone without the email choice (mail, or never answered) and those with no
+portal login (0.88.0, owner 2026-12-08: "If the HO hasn't opted into email,
+then we should mail everything, including statements"); who exactly is
+decided in ``community.services.statement_by_post``. Never both. Paper
+statements are therefore always on.
 
-How often is the rule ``statements.paper_frequency`` (off, monthly or
-quarterly); a batch holds only homes with a balance owed unless
+How often is the rule ``statements.paper_frequency`` (monthly or quarterly;
+"off" was removed in 0.88.0 and an "off" still stored reads as monthly); a
+batch holds only homes with a balance owed unless
 ``statements.paper_every_home`` says every paper home (0.83.0). When a
 period's batch is due, My items says so (once the period's first monthly
 charge is posted, so the statement shows it); the board or manager prepares
@@ -68,10 +71,12 @@ def body() -> str:
 
 
 def frequency() -> str:
+    """Monthly or quarterly: never off since 0.88.0 (owners without the email
+    choice get their statement only on paper)."""
     from community.rules import rule
 
-    value = (rule("statements.paper_frequency") or OFF).strip()
-    return value if value in (MONTHLY, QUARTERLY) else OFF
+    value = (rule("statements.paper_frequency") or MONTHLY).strip()
+    return QUARTERLY if value == QUARTERLY else MONTHLY
 
 
 def every_paper_home() -> bool:
@@ -89,7 +94,7 @@ def _month_end(year: int, month: int) -> datetime.date:
 
 def period_for(on: datetime.date, freq: str) -> dict | None:
     """The statement period containing ``on``: key ("2026-11" or "2026-Q4"),
-    first and last day and a label. None when paper statements are off."""
+    first and last day and a label. None for an unknown frequency."""
     if freq == MONTHLY:
         start = on.replace(day=1)
         return {
@@ -206,8 +211,7 @@ def ready(period: dict) -> bool:
 
 def status(on: datetime.date | None = None) -> dict | None:
     """For the Paper mail page: this period, its batch if prepared, whether
-    the month's charge is posted, and how many letters a batch would hold.
-    None when paper statements are off."""
+    the month's charge is posted, and how many letters a batch would hold."""
     period = current(on)
     if period is None:
         return None

@@ -1,14 +1,19 @@
 """Change an owner's name (owner, 2026-12-02): a marriage, a correction.
 
-Three ways, one record each in the append-only ``PersonNameChange`` (the
+Two ways, one record each in the append-only ``PersonNameChange`` (the
 names before and after, the reason and when):
 
-* ``change_own_name``: the person corrects their own name directly; the
-  board is told (``notify_board`` "owner_name_changed").
-* a co-owner's name: an account change request (``rename_owner``) through
+* ``request_own_name_change`` (owner 2026-12-08, 0.88.0: "Put Change my name
+  on the My Profile page and only allow individuals to request a change to
+  their own name"): an owner on the deed asks for their own name only, from
+  My profile; an account change request (``rename_owner``) through
   ``community.services.request_account_change``; a board member who is not
   the requester, the person renamed or an owner of that home approves it
-  (``decide_account_change`` calls ``apply``).
+  (``decide_account_change`` calls ``apply``). A new name that shares no
+  first or last name with the current one asks "Are you trying to change
+  ownership?" first (0.86.0's prompt). Nobody asks for someone else's name,
+  and nobody's own name changes without the board (until 0.88.0 one's own
+  name changed at once).
 * ``board_change_name``: a board member (``person.manage``) from the person's
   page, with a reason and a fresh passkey or app check (as for someone
   else's contact details); never their own name or a co-owner's (own
@@ -189,30 +194,75 @@ def apply(
     return row
 
 
-def change_own_name(
-    person: Person, *, display_name: str, legal_name: str = "", reason: str, actor, request=None
-) -> PersonNameChange:
-    """The person corrects their own name; the board is told."""
+def own_ownership(person: Person) -> Ownership | None:
+    """The person's current ownership on an active account (the earliest), the
+    one their own name change request is filed on; None when they are not an
+    owner on the deed today."""
+    with system_access("own name: the person's ownership"):
+        return (
+            Ownership.objects.active()
+            .filter(person=person, account__closed_on__isnull=True)
+            .select_related("account", "lot", "person")
+            .order_by("start_date", "pk")
+            .first()
+        )
+
+
+def pending_own_request(person: Person):
+    """The person's own name change waiting for the board, or None."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    with system_access("own name: waiting request"):
+        return (
+            AccountChangeRequest.objects.filter(
+                action=AccountChangeAction.RENAME_OWNER,
+                ownership__person=person,
+                state="pending",
+            )
+            .order_by("-created_at")
+            .first()
+        )
+
+
+def request_own_name_change(
+    person: Person,
+    *,
+    display_name: str,
+    legal_name: str = "",
+    reason: str,
+    said_same_person: bool = False,
+    actor,
+    request=None,
+):
+    """The person asks the board to change their own name (0.88.0). Only
+    their own: the actor's person is ``person``; only an owner on the deed
+    today (household members and contacts ask the board). ``said_same_person``:
+    they answered the "different person" prompt with "No, it's my name"."""
     from django.core.exceptions import PermissionDenied
 
-    from community.services import _board_notice, _refuse_if_locked, _refuse_read_only
+    from community import services
+    from community.models import AccountChangeAction
 
     if actor is SYSTEM or person.user_id is None or person.user_id != getattr(actor, "pk", None):
         raise PermissionDenied("name_change")
-    _refuse_read_only(actor)
-    _refuse_if_locked(actor, "name change")
-    with transaction.atomic():
-        row = apply(
-            person,
-            display_name=display_name,
-            legal_name=legal_name,
-            reason=reason,
-            how=NameChangeHow.SELF,
-            actor=actor,
-            request=request,
+    ownership = own_ownership(person)
+    if ownership is None:
+        raise services.CommunityError(
+            "Only an owner on the deed asks here. Send the board a message to correct your name."
         )
-        _board_notice("owner_name_changed")
-    return row
+    if pending_own_request(person) is not None:
+        raise services.CommunityError("A change to your name is already waiting for the board.")
+    return services.request_account_change(
+        ownership.account,
+        action=AccountChangeAction.RENAME_OWNER,
+        ownership=ownership,
+        name=display_name,
+        legal_name=legal_name,
+        reason=reason,
+        name_looks_different=said_same_person,
+        actor=actor,
+        request=request,
+    )
 
 
 def shares_a_home(actor, person: Person) -> bool:
@@ -231,7 +281,7 @@ def own_name_refusal(actor, person: Person) -> str:
     if actor is SYSTEM:
         return ""
     if roles_for(actor).person_id == person.pk:
-        return "This is your own name: change it from My home."
+        return "This is your own name: ask from My profile (Change my name)."
     if conflicts.own_matter(actor, person) or shares_a_home(actor, person):
         return "You share a home with this person, so another board member changes their name."
     return ""
