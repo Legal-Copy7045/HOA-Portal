@@ -2515,7 +2515,7 @@ input[type=radio], .radio-dot, .dot-unread, .status::before { aspect-ratio: 1 / 
 input[type=radio]:focus-visible { border-radius: 50%; }
 .hub-dates .grow > a:first-child, .oc-coming a.title { text-decoration: none; }
 .hub-dates .grow > a:first-child:hover, .hub-dates .grow > a:first-child:focus-visible, .oc-coming a.title:hover, .oc-coming a.title:focus-visible { text-decoration: underline; }
-.todo-link:focus-visible .title, .todo-link:focus-visible .todo-main { color: var(--green-700); text-decoration: underline; }
+.todo-link:focus-visible .title, .todo-link:focus-visible .todo-main { text-decoration: underline; }
 .bring-homes-list { margin: .15rem 0 0; padding-left: 1.1rem; }
 /* A radio is a fixed 18 px circle wherever a form rule would stretch an input (owner 2026-12-08); a phone's 22 px control stays a circle too. */
 input[type=radio] { width: 18px !important; height: 18px !important; min-width: 18px; max-width: 18px; flex: 0 0 18px; border-radius: 50%; }
