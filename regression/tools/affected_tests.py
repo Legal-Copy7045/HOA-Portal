@@ -216,7 +216,8 @@ def last_failed() -> list[str]:
         from core.tests import failfast
     except ImportError:
         return []
-    return failfast.read(failfast.file_from_environment())
+    # This shard's own list (CI's step sets SHARD; 0.87.0 review, B6).
+    return failfast.read(failfast.file_from_environment(os.environ.get("SHARD")))
 
 
 def select(root: Path, base: str | None, cap: int = DEFAULT_CAP, failed=None) -> list[str]:

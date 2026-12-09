@@ -8,7 +8,10 @@ everything else still runs in the same job. Nothing is skipped or deselected.
 * Where the list lives: ``HOA_TEST_FAILFAST_FILE`` (unset: this does nothing).
   On the owner's PC .github/scripts/test_database.sh sets it for CI's test job
   to a file under the runner's work directory, one per repository and per pull
-  request or branch (``pr-<N>``, ``branch-<name>``).
+  request or branch (``pr-<N>``, ``branch-<name>``). A run of one shard of
+  several (``--shard K/N``, N > 1; ``SHARD`` for regression/tools/affected_tests.py)
+  uses its own file beside it, ``<name>.shard-K-of-N.json``, so the shards of
+  one job never replace each other's lists (0.87.0 review, B6).
 * Reading (every process, at collection): a missing, unreadable, corrupt or
   foreign file (another format or repository) gives an empty list, so the
   order is the normal one. At most ``LIMIT`` ids are read or written.
@@ -40,9 +43,24 @@ FORMAT = "hoa-failfast/1"
 LIMIT = 500
 
 
-def file_from_environment() -> Path | None:
+def file_from_environment(shard: str | None = None) -> Path | None:
+    """The list's file; for shard K of N (N > 1) its own file beside it."""
     value = os.environ.get(ENV, "").strip()
-    return Path(value) if value else None
+    if not value:
+        return None
+    path = Path(value)
+    match = re.fullmatch(r"\s*(\d+)\s*/\s*(\d+)\s*", shard or "")
+    if match and int(match.group(2)) > 1:
+        k, n = int(match.group(1)), int(match.group(2))
+        path = path.with_name(f"{path.stem}.shard-{k}-of-{n}{path.suffix}")
+    return path
+
+
+def _shard(config) -> str | None:
+    try:
+        return config.getoption("--shard")
+    except (ValueError, AttributeError):  # the option is the root conftest's
+        return None
 
 
 def _repository() -> str:
@@ -132,7 +150,7 @@ def workers(config) -> int:
 
 def reorder(config, items: list) -> None:
     """Put the last run's failures first (after the shard was picked)."""
-    failed = read(file_from_environment())
+    failed = read(file_from_environment(_shard(config)))
     if failed:
         items[:] = order(items, failed, workers(config))
 
@@ -211,7 +229,7 @@ def _markdown_safe(text: str) -> str:
 
 def configure(config) -> None:
     """Register the recorder in the controlling process when asked."""
-    path = file_from_environment()
+    path = file_from_environment(_shard(config))
     if path is None or getattr(config, "workerinput", None) is not None:
         return
     config.pluginmanager.register(Recorder(config, path), "hoa_failfast_recorder")

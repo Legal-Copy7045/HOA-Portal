@@ -144,7 +144,10 @@ def test_the_shard_is_picked_before_the_order(tmp_path, repo, monkeypatch):
     """A failed test runs in its own shard (round robin over the collected
     order), first there; the other shard is unchanged."""
     path = tmp_path / "f.json"
-    failfast.write(path, ["m.py::t7", "m.py::t4"])
+    # Each shard keeps its own list (B6); each holds both ids, as after a
+    # rebalance, and still only its own shard's test goes first.
+    for shard_file in ("f.shard-0-of-2.json", "f.shard-1-of-2.json"):
+        failfast.write(tmp_path / shard_file, ["m.py::t7", "m.py::t4"])
     monkeypatch.setenv(failfast.ENV, str(path))
     collected = [_item(f"m.py::t{i}") for i in range(10)]
     for shard, first in (("0/2", ["m.py::t4"]), ("1/2", ["m.py::t7"])):
@@ -157,6 +160,54 @@ def test_the_shard_is_picked_before_the_order(tmp_path, repo, monkeypatch):
         k = int(shard[0])
         assert sorted(_ids(items)) == sorted(_ids(collected[k::2]))
         assert _ids(items)[: len(first)] == first
+
+
+def test_each_shard_of_several_has_its_own_file(monkeypatch, tmp_path):
+    """0.87.0 review, B6: CI's shards of one job record and read separate
+    lists, so one shard's green run never empties the other's failures; a
+    run that is not split (no shard, or 0/1) uses the file as named."""
+    path = tmp_path / "pr-7.json"
+    monkeypatch.setenv(failfast.ENV, str(path))
+    assert failfast.file_from_environment() == path
+    assert failfast.file_from_environment("0/1") == path
+    assert failfast.file_from_environment("") == path
+    assert failfast.file_from_environment("0/2") == tmp_path / "pr-7.shard-0-of-2.json"
+    assert failfast.file_from_environment("1/2") == tmp_path / "pr-7.shard-1-of-2.json"
+    assert failfast.file_from_environment(" 3/4 ") == tmp_path / "pr-7.shard-3-of-4.json"
+    assert failfast.file_from_environment("../x") == path  # not a shard: never a new path
+
+
+def test_two_shards_never_replace_each_others_list(tmp_path, repo, monkeypatch):
+    """Shard 0/2 fails a test and records it; shard 1/2 then finishes green:
+    shard 0's next run still puts its failure first."""
+    monkeypatch.setenv(failfast.ENV, str(tmp_path / "f.json"))
+
+    def run(shard, failed):
+        config = SimpleNamespace(getoption=lambda name: shard, pluginmanager=None)
+        path = failfast.file_from_environment(failfast._shard(config))
+        failfast.write(path, failed)
+        return path
+
+    first = run("0/2", ["m.py::t4"])
+    second = run("1/2", [])
+    assert first != second
+    assert failfast.read(first) == ["m.py::t4"]
+    items = [_item(f"m.py::t{i}") for i in (0, 2, 4, 6, 8)]
+    config = SimpleNamespace(getoption=lambda name: "0/2")
+    failfast.reorder(config, items)
+    assert _ids(items)[0] == "m.py::t4"
+
+
+def test_the_affected_tests_tool_reads_its_shards_list(tmp_path, repo, monkeypatch):
+    sys.path.insert(0, str(ROOT / "regression" / "tools"))
+    import affected_tests
+
+    monkeypatch.setenv(failfast.ENV, str(tmp_path / "f.json"))
+    failfast.write(tmp_path / "f.shard-1-of-2.json", ["m.py::t1"])
+    monkeypatch.setenv("SHARD", "1/2")
+    assert affected_tests.last_failed() == ["m.py::t1"]
+    monkeypatch.setenv("SHARD", "0/2")
+    assert affected_tests.last_failed() == []
 
 
 # --- Reporting and recording (the controlling process) -------------------------------------
