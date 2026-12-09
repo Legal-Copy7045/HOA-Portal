@@ -111,8 +111,11 @@ def test_rarely_used_setup_pages_move_to_settings(client, w):
     # their headings (Look and features; Records and privacy).
     assert f'href="{reverse("setup_step", args=["features"])}"' in page
     assert f'href="{reverse("setup_step", args=["privacy"])}"' in page
-    for name in ("feature_settings", "retention", "branding_settings"):
+    for name in ("retention", "branding_settings"):
         assert f'href="{reverse(name)}"' in page, name
+    # 0.89.0 (walkthrough P5): the Features tile links straight to the step
+    # (checked above), never through the old address that only redirects.
+    assert f'href="{reverse("feature_settings")}"' not in page
     # Moved out (streamlining 2026-11-26): the compliance calendar is a tab of
     # Board tasks; the access review is a panel on People.
     assert f'href="{reverse("compliance")}"' not in page
