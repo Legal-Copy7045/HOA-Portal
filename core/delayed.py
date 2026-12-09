@@ -323,7 +323,17 @@ def propose(
             return action
         if not action.approvals_needed and not action.delay_hours:
             # Neither a second person nor a notice (an approval rule set to
-            # one board member and no wait): it takes effect at once.
+            # one board member and no wait): it takes effect at once, recorded
+            # by name and emailed to the board (0.87.0 security review B4).
+            if key and actor is not None and actor is not policy.SYSTEM:
+                approval_rules.record_alone(
+                    key,
+                    actor,
+                    request,
+                    f"delayed.{kind}",
+                    action,
+                    basis=approval_rules.BASIS_RULE,
+                )
             _apply(action, actor=actor, request=request)
             return action
         st = state(action)

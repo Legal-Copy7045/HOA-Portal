@@ -417,6 +417,17 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
                     RULE, "You created this project; a different board member must approve it."
                 )
             )
+        # The row set to one board member: its creator approves alone, with a
+        # fresh check, recorded by name and emailed to the board (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=project.created_by_id == actor.pk and not alone,
+            amount_cents=abs(project.budget_cents) if _threshold() else None,
+            error=ProjectError,
+            words="You created this project; a different board member must approve it.",
+        )
         if current_approvals(project).filter(approver=actor).exists() and not alone:
             raise ProjectError(
                 approval_rules.refusal(RULE, "You have already approved this project.")
@@ -436,6 +447,10 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         if (count < required or proposer) and alone:
             approval_rules.record_alone(
                 RULE, actor, request, "capital.approve", project, basis=alone
+            )
+        elif by_rule and count >= required:
+            approval_rules.record_alone(
+                RULE, actor, request, "capital.approve", project, basis=by_rule
             )
         if count >= required or alone:
             CapitalProject.objects.filter(pk=project.pk).update(
@@ -584,6 +599,17 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 CHANGE_RULE, "Another board member decides a change order you proposed."
             )
         )
+    by_rule = approval_rules.starter_alone(
+        CHANGE_RULE,
+        actor,
+        request,
+        is_starter=decision == ChangeOrderDecision.APPROVE
+        and co.proposed_by_id == actor.pk
+        and not alone,
+        amount_cents=abs(co.amount_cents) if _threshold() else None,
+        error=ProjectError,
+        words="Another board member decides a change order you proposed.",
+    )
     if decision == ChangeOrderDecision.DECLINE and not note.strip():
         raise ProjectError("Give the reason for declining.")
     with transaction.atomic():
@@ -604,6 +630,10 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 ):
                     approval_rules.record_alone(
                         CHANGE_RULE, actor, request, "capital.change_order", co, basis=alone
+                    )
+                elif by_rule:
+                    approval_rules.record_alone(
+                        CHANGE_RULE, actor, request, "capital.change_order", co, basis=by_rule
                     )
         except IntegrityError as exc:
             raise ProjectError("You have already decided this change order.") from exc
