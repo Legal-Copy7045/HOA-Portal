@@ -334,6 +334,10 @@ REGISTRY: dict[str, str] = {
     "keeping fewer backups, a change of the board permissions, a looser approval rule, or "
     "saving an address from the Inbox (as each approval rule asks)",
     "core.sole_board:may_act_alone": "Complete a board step alone as the sole board member (D177)",
+    "core.approval_rules:starter_alone": "Complete a step alone because its approval rule is set "
+    "to one board member (the one who started it; 0.87.0 security review B4)",
+    "core.approval_rules:_fresh_any": "Finish a step one started after the approval rule's "
+    "waiting days (the escalation fallback; 0.87.0 security review B5)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",

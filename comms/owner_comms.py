@@ -525,6 +525,17 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         alone = _alone_needed(st, actor) and approval_rules.fallback(
             RULE, actor, request, started_at=comm.drafted_at
         )
+        # The row set to one board member: its drafter approves alone, with a
+        # fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=comm.drafted_by_id == actor.pk and not alone,
+            started_at=comm.drafted_at,
+            error=CommunicationError,
+            words="You drafted this notice; another board member approves it.",
+        )
         CommunicationDecision.objects.create(
             communication=comm,
             kind=CommunicationDecisionKind.APPROVE,
@@ -550,6 +561,8 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         )
         if alone:
             approval_rules.record_alone(RULE, actor, request, APPROVE, comm, basis=alone)
+        elif by_rule and complete:
+            approval_rules.record_alone(RULE, actor, request, APPROVE, comm, basis=by_rule)
         if complete:
             _release(comm, actor=actor, request=request)
     return status(comm)
