@@ -49,6 +49,7 @@ MAX_KEEP = 400
 KEEP_NEWEST = 7
 LOWER_KIND = "backup.retention_lower"
 LOWER_DELAY_HOURS = 48
+RULE = "server.backups_fewer"  # its approval rule (D181, core.approval_rules)
 
 
 class ScheduleError(ValueError):
@@ -218,9 +219,12 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
         now = _current(s)
         lower = lowers_below_defaults(values, now)
         if lower:
-            from core import fresh_mfa
+            from core import approval_rules, fresh_mfa
 
-            if request is None or not fresh_mfa.is_fresh(request):
+            if approval_rules.fresh_on(RULE) and (
+                request is None
+                or not fresh_mfa.is_fresh(request, seconds=approval_rules.fresh_seconds(RULE))
+            ):
                 raise ScheduleError(
                     fresh_mfa.refusal(
                         request,
@@ -238,16 +242,15 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
         s.updated_by, s.updated_at = actor, timezone.now()
         s.save()
         if lower:
-            from core import delayed
+            from core import approval_rules
 
-            lowering = delayed.propose(
+            lowering = approval_rules.propose(
+                RULE,
                 LOWER_KIND,
                 actor=actor,
                 request=request,
                 payload={"values": [list(v) for v in values]},
                 summary=f"Keep fewer backups ({_words(values)})",
-                delay_hours=LOWER_DELAY_HOURS,
-                approvals_needed=1,
             )
     record_event(
         "system.backup_schedule_saved",
@@ -301,7 +304,11 @@ def register_delayed() -> None:
     delayed.register(
         LOWER_KIND,
         delayed.Handler(
-            apply=_apply_lowering, url=_lowering_url, area="Backups", agree_needs_fresh=True
+            apply=_apply_lowering,
+            url=_lowering_url,
+            area="Backups",
+            agree_needs_fresh=True,
+            rule_key=RULE,
         ),
     )
 

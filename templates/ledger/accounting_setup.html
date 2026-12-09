@@ -3,7 +3,7 @@
 {% block title %}Accounting · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Accounting</h1><p class="subtitle">Which account in your accounting package each kind of entry goes to in the journal export, and the bank balance the books start from.</p></div></div>
+  <div class="page-head"><div><h1>Accounting</h1><p class="subtitle">Which account in your accounting package each type of entry goes to in the journal export, and the bank balance the books start from.</p></div></div>
   <nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}">Overview</a>{% if books_on %}<a href="{% url 'journal_entries' %}">Journal entries</a>{% endif %}<a href="{% url 'accounting' %}?tab=setup" aria-current="page">Setup</a><a href="{% url 'chart_of_accounts' %}" data-testid="chart-link">Chart of accounts</a><a href="{% url 'general_ledger' %}">General ledger</a></nav>
   <form method="post" action="{% url 'accounting' %}" class="accounting-setup" data-testid="accounting-setup">{% csrf_token %}<input type="hidden" name="section" value="setup">
     {% include "partials/form_errors.html" %}

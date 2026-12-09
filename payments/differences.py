@@ -10,7 +10,7 @@ test mode and live mode alike; there is no blanket dismiss or mute.
 * A board member or the manager proposes closing one difference with a
   required reason (plain text, 10 to 500 characters).
 * A **different** board member confirms it (two people at every security
-  level, a code floor in ``core.security_level.ALWAYS_TWO``), or refuses it
+  level, by default; its approval rule, ``core.approval_rules``, D181), or refuses it
   with a note; the proposer may withdraw it. The manager never confirms. In
   initial setup mode one board member with a fresh second factor proposes
   and confirms alone, recorded as approved alone (D112).
@@ -52,6 +52,7 @@ from payments.models import (
 
 PROPOSE = "payments.difference_propose"
 CONFIRM = "payments.difference_confirm"
+RULE = "stripe.difference_close"  # its approval rule (D181, core.approval_rules)
 REASON_MIN, REASON_MAX = 10, 500
 NOTE_MAX = 500
 OWN_WORDS = "This difference is about a payment for your own home: another board member handles it."
@@ -391,7 +392,6 @@ def propose(*, code: str, stripe_id: str, reason: str, actor, request=None):
     """Propose closing one open difference of the latest check, with the
     reason it is understood. In initial setup mode a board member with a
     fresh second factor completes it alone at once."""
-    from core import setup_mode
     from payments.providers import config
 
     require(actor, PROPOSE)
@@ -408,7 +408,11 @@ def propose(*, code: str, stripe_id: str, reason: str, actor, request=None):
     if not any(p.get("code") == code and p.get("id") == stripe_id for p in open_problems()):
         raise DifferenceError("That difference is not open in the latest check.")
     d = describe(code, stripe_id, livemode)
-    alone = setup_mode.may_act_alone(actor, request) and can(actor, CONFIRM)
+    from core import approval_rules
+
+    # Its approval rule (D181): confirmed at once when one board member may
+    # complete it (the rule, setup mode or the sole board member).
+    alone = can(actor, CONFIRM) and approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         # Append-only: an advisory lock on the difference, never a row lock.
         lock(StripeDifferenceClosure, f"{code}:{stripe_id}")
@@ -426,22 +430,22 @@ def propose(*, code: str, stripe_id: str, reason: str, actor, request=None):
         )
         _audit("payments.difference_close_proposed", closure, actor, request)
         if alone:
-            _decide(closure, ClosureOutcome.CONFIRMED, "", actor, request, alone=True)
+            _decide(closure, ClosureOutcome.CONFIRMED, "", actor, request, alone=alone)
     return closure
 
 
-def _decide(closure, outcome, note, actor, request, *, alone=False):
-    from core import setup_mode
+def _decide(closure, outcome, note, actor, request, *, alone=""):
+    from core import approval_rules
 
     with transaction.atomic():
         lock(StripeDifferenceClosure, closure.pk)
         if StripeDifferenceClosureDecision.objects.filter(closure_id=closure.pk).exists():
             raise DifferenceError("This closure is already decided.")
         decision = StripeDifferenceClosureDecision.objects.create(
-            closure=closure, outcome=outcome, note=note, alone=alone, decided_by=actor
+            closure=closure, outcome=outcome, note=note, alone=bool(alone), decided_by=actor
         )
         if alone:
-            setup_mode.record_alone(actor, request, CONFIRM, closure)
+            approval_rules.record_alone(RULE, actor, request, CONFIRM, closure, basis=alone)
         _audit(
             "payments.difference_close_decided",
             closure,

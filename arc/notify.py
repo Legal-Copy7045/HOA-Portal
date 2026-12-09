@@ -5,7 +5,7 @@ the worker emails the applicant that it is ready, with a link to the request
 (sign-in needed: the letter itself stays behind the sign-in). It is sent as
 an official notice (a bounce asks the board for a paper copy, D74) and
 tagged ``arc_decision:<id>``, so the board sees on the ARC request whether it
-was delivered, bounced or is still pending (SMTP2Go's delivery reports,
+was delivered, bounced or is still pending (SMTP2Go's or Amazon SES's delivery reports,
 comms/delivery.py). A retry never emails an address that already got it.
 
 An approval (D-ARC-ACK, owner 2026-12-04) also goes to every owner of the
@@ -251,9 +251,9 @@ def send_changes_requested_email(request_id: int) -> int:
     subject = f"[{short_name()}] Changes requested: \u201c{short_title}\u201d"[:200]
     body = (
         f"The architectural committee asked for changes to your request \u201c{title}\u201d{at} "
-        "before it decides.\n\nOutcome: not decided yet; the review period is paused until you "
-        "resubmit.\n\nWhat to do: sign in, read the committee's comments, revise the request "
-        f"and resubmit it:\n{link}\n\n-- \n{settings.SITE_NAME}"
+        "before it decides.\n\nNothing has been decided yet, and the review period is paused until "
+        "you resubmit.\n\nWhat to do: sign in, read the committee's comments, update the "
+        f"request and send it back:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
     sent = 0
     for address in addresses:

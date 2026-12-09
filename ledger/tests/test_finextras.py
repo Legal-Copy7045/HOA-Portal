@@ -308,9 +308,9 @@ def test_a_loan_needs_a_second_board_member_and_the_manager_never_decides(w):
     event = _events("interfund.decided")[0]
     assert event.metadata == {"loan_id": loan.pk, "outcome": "approved", "how": "second"}
     _no_names(event, w["board"], w["board2"])
-    from core.security_level import ALWAYS_TWO
+    from core.approval_rules import REGISTRY
 
-    assert any("A loan between funds" in text for text in ALWAYS_TWO)
+    assert REGISTRY["ledger.interfund"].was_always_two
 
 
 def test_withdrawn_and_refused_loans_stay_on_record(w):

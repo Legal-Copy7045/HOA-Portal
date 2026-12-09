@@ -27,7 +27,7 @@ The rules (owner's decisions, D-SUSPEND):
   never the board member who suspended or confirmed it (alone in setup mode).
 * **Remove**: one board member proposes with a reason, a different board
   member approves, both with a fresh check, at every security level
-  (``core.security_level.ALWAYS_TWO``); alone only in initial setup mode
+  (its approval rule, ``core.approval_rules``, D181; by default); alone only in initial setup mode
   (D112). A proposal lapses after 7 days.
 * Never one's own login, never someone in one's own household (own matters,
   D65); the manager never decides.
@@ -174,7 +174,7 @@ def _state_from(events, now=None) -> State:
                 state.confirmation = _completing(state.confirmations, e.suspender_unknown)
         elif e.kind == LoginEventKind.REMOVAL_PROPOSED:
             open_ = not any(f.kind in _ENDS_PROPOSAL for f in follow)
-            if open_ and e.at > now - timedelta(days=PROPOSAL_DAYS):
+            if open_ and e.at > now - lapse_after():
                 state.proposal = e
     if state.removed is not None:
         state.proposal = None
@@ -363,14 +363,23 @@ def last_approver_refusal(subject) -> str:
     )
 
 
-def _require_fresh(actor, request) -> None:
+# Their approval rules (D181, core.approval_rules).
+CONFIRM_RULE = "accounts.suspension_confirm"
+LIFT_RULE = "accounts.suspension_lift"
+REMOVE_RULE = "accounts.login_remove"
+
+
+def _require_fresh(actor, request, rule: str = CONFIRM_RULE) -> None:
     """Every step but declining a removal asks a fresh passkey or app check
-    (D168: a sign-in power taken or given back)."""
+    (D168: a sign-in power taken or given back), as its approval rule says."""
     if actor is SYSTEM:
         return
-    from core import fresh_mfa
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=SuspensionFreshCheckNeeded)
+    if approval_rules.fresh_on(rule):
+        fresh_mfa.require(
+            request, error=SuspensionFreshCheckNeeded, seconds=approval_rules.fresh_seconds(rule)
+        )
 
 
 def _reason(value: str) -> str:
@@ -383,16 +392,32 @@ def _is_board(actor) -> bool:
     return actor is SYSTEM or roles_for(actor).has(policy.BOARD)
 
 
-def _alone_ok(actor, request) -> bool:
-    from core import setup_mode
+def _alone_ok(actor, request, rule: str = CONFIRM_RULE, started_at=None) -> str:
+    """The step's approval rule lets ``actor`` complete it alone (its value,
+    setup mode or the sole board member): the basis, or ""."""
+    from core import approval_rules
 
-    return setup_mode.may_act_alone(actor, request)
+    return approval_rules.alone(rule, actor, request, started_at=started_at)
 
 
-def _alone_refusal(words: str) -> str:
-    from core import setup_mode
+def _alone_refusal(words: str, rule: str = CONFIRM_RULE) -> str:
+    from core import approval_rules
 
-    return setup_mode.refusal(words)
+    return approval_rules.refusal(rule, words)
+
+
+def approval_rules_fallback(rule, actor, request, started_at=None) -> str:
+    """Only the fallbacks (setup mode, the sole board member, the wait):
+    lifting's refusal already reflects the rule's value."""
+    from core import approval_rules
+
+    return approval_rules.fallback(rule, actor, request, started_at=started_at)
+
+
+def _record_alone(rule, actor, request, action, row, basis) -> None:
+    from core import approval_rules
+
+    approval_rules.record_alone(rule, actor, request, action, row, basis=basis)
 
 
 # --- The switch ----------------------------------------------------------------------------
@@ -510,9 +535,9 @@ def _notify_suspended(event: LoginStatusEvent, actor) -> None:
     _tell_person(
         subject,
         "Your login was suspended",
-        f"Your login to the {_site()} portal was suspended on {when}, and you were signed out. "
-        "You can't sign in until the suspension is lifted.\n\n"
-        "If you don't know why, contact the board.",
+        f"Your {_site()} account was suspended on {when}, and you were signed out. "
+        "You can't sign in until the board lifts the suspension.\n\n"
+        "If you don't know why, please contact the board.",
     )
 
 
@@ -602,17 +627,18 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
     event = _suspension(event.pk)
     subject = event.subject
     _refuse_party(actor, request, subject)
-    alone = False
+    alone = ""
     if actor is not SYSTEM and event.by_id == actor.pk:
-        if not _alone_ok(actor, request):
+        alone = _alone_ok(actor, request)
+        if not alone:
             raise SuspensionError(
                 _alone_refusal(
                     "A second board member, not the one who suspended it, must confirm it."
                 )
             )
-        alone = True
-    elif actor is not SYSTEM and event.suspender_unknown and _alone_ok(actor, request):
-        alone = True  # setup mode: one board member completes it (D112)
+    elif actor is not SYSTEM and event.suspender_unknown:
+        # setup mode: one board member completes it (D112), or the rule's value
+        alone = _alone_ok(actor, request)
     words = last_approver_refusal(subject)
     if words:
         raise SuspensionError(words)
@@ -632,7 +658,11 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
                 "from before the demo reset), so a second board member must confirm it too."
             )
         row = LoginStatusEvent.objects.create(
-            subject=user, kind=LoginEventKind.CONFIRMED, refers_to=event, by=_by(actor), alone=alone
+            subject=user,
+            kind=LoginEventKind.CONFIRMED,
+            refers_to=event,
+            by=_by(actor),
+            alone=bool(alone),
         )
         if state.needs_two and not alone and not state.confirmations:
             # The first of two (BUG-004): it still lifts by itself unless a
@@ -646,15 +676,13 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
             )
             return row
         if alone:
-            from core import setup_mode
-
-            setup_mode.record_alone(actor, request, CONFIRM, row)
+            _record_alone(CONFIRM_RULE, actor, request, CONFIRM, row, alone)
         _audit(
             "login.suspension_confirmed",
             actor=actor,
             request=request,
             event=row,
-            metadata={"suspension_id": event.pk, "alone": alone},
+            metadata={"suspension_id": event.pk, "alone": bool(alone)},
         )
         _tell_staff(
             "An emergency suspension was confirmed",
@@ -670,10 +698,10 @@ def lift_refusal(actor, event: LoginStatusEvent, state: State | None = None) -> 
     """Why ``actor`` may not lift this suspension (besides the permission
     and own matters), or "": at the High security level a board or staff
     login's suspension is lifted by someone who neither suspended nor
-    confirmed it."""
-    from core import security_level
+    confirmed it (its approval rule, D181: "one who did not start it")."""
+    from core import approval_rules
 
-    if actor is SYSTEM or not security_level.is_high():
+    if actor is SYSTEM or not approval_rules.needs_second(LIFT_RULE):
         return ""
     if not (event.emergency or is_staff_login(event.subject)):
         return ""
@@ -682,8 +710,8 @@ def lift_refusal(actor, event: LoginStatusEvent, state: State | None = None) -> 
     deciders |= {c.by_id for c in state.confirmations}
     if actor.pk in deciders:
         return (
-            "At the High security level, a board member who didn't suspend or confirm it lifts "
-            "a board or staff login's suspension."
+            "A board member who didn't suspend or confirm it lifts a board or staff login's "
+            "suspension."
         )
     if event.suspender_unknown and any(a.by_id == actor.pk for a in state.lift_agreements):
         return (
@@ -697,9 +725,9 @@ def lift_needs_a_second(actor, event: LoginStatusEvent, state: State | None = No
     """At the High level, a board or staff login's carried-over suspension
     whose suspender is unknown is lifted by two board members (BUG-004):
     True while ``actor``'s lift would only be the first of two."""
-    from core import security_level
+    from core import approval_rules
 
-    if actor is SYSTEM or not event.suspender_unknown or not security_level.is_high():
+    if actor is SYSTEM or not event.suspender_unknown or not approval_rules.needs_second(LIFT_RULE):
         return False
     if not (event.emergency or is_staff_login(event.subject)):
         return False
@@ -713,13 +741,13 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
     event = _suspension(event.pk)
     subject = event.subject
     _refuse_party(actor, request, subject)
-    alone = False
+    alone = ""
     words = lift_refusal(actor, event)
     if words:
-        if not _alone_ok(actor, request):
-            raise SuspensionError(_alone_refusal(words))
-        alone = True
-    _require_fresh(actor, request)
+        alone = approval_rules_fallback(LIFT_RULE, actor, request, started_at=event.at)
+        if not alone:
+            raise SuspensionError(_alone_refusal(words, LIFT_RULE))
+    _require_fresh(actor, request, LIFT_RULE)
     with transaction.atomic():
         user = _locked(subject.pk)
         state = state_of(user)
@@ -742,12 +770,14 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             )
             return row
         row = LoginStatusEvent.objects.create(
-            subject=user, kind=LoginEventKind.LIFTED, refers_to=event, by=_by(actor), alone=alone
+            subject=user,
+            kind=LoginEventKind.LIFTED,
+            refers_to=event,
+            by=_by(actor),
+            alone=bool(alone),
         )
         if alone:
-            from core import setup_mode
-
-            setup_mode.record_alone(actor, request, LIFT, row)
+            _record_alone(LIFT_RULE, actor, request, LIFT, row, alone)
         switched_on = not user.is_active and event.switched_off
         _switch_on(user, event)
         _audit(
@@ -755,7 +785,11 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             actor=actor,
             request=request,
             event=row,
-            metadata={"suspension_id": event.pk, "alone": alone, "switched_on": switched_on},
+            metadata={
+                "suspension_id": event.pk,
+                "alone": bool(alone),
+                "switched_on": switched_on,
+            },
         )
         if switched_on:
             _tell_staff(
@@ -767,8 +801,8 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             _tell_person(
                 user,
                 "Your login works again",
-                f"The suspension of your login to the {_site()} portal was lifted on "
-                f"{_when(row.at)}. You can sign in again as before.",
+                f"Good news: your {_site()} account is working again. The suspension was "
+                f"lifted on {_when(row.at)}, and you can sign in as before.",
             )
         else:
             _tell_staff(
@@ -793,7 +827,7 @@ def propose_removal(subject: User, *, actor, reason: str, note: str = "", reques
     words = last_approver_refusal(subject)
     if words:
         raise SuspensionError(words)
-    _require_fresh(actor, request)
+    _require_fresh(actor, request, REMOVE_RULE)
     with transaction.atomic():
         user = _locked(subject.pk)
         state = state_of(user)
@@ -817,12 +851,38 @@ def propose_removal(subject: User, *, actor, reason: str, note: str = "", reques
         )
         _tell_staff(
             "Removing a login was proposed",
-            f"{name_of(actor)} proposed removing the login of {name_of(user)} for good. A "
-            f"different board member approves or declines it within {PROPOSAL_DAYS} days on "
-            "Suspended logins.",
+            f"{name_of(actor)} proposed removing the login of {name_of(user)} for good. "
+            + removal_terms(row.at),
             subject=user,
         )
     return row
+
+
+def proposer_may_approve(proposal) -> bool:
+    """The proposer may approve their own removal proposal now: the rule
+    lets the starter approve and its notice has ended (no request: the
+    fresh check is asked when they press Approve)."""
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(REMOVE_RULE) and not approval_rules.notice_waiting(
+        REMOVE_RULE, proposal.at
+    )
+
+
+def removal_terms(at) -> str:
+    """Who may approve a removal, by its approval rule (D181)."""
+    from core import approval_rules
+
+    ends = approval_rules.notice_ends(REMOVE_RULE, at)
+    if approval_rules.starter_may_approve(REMOVE_RULE) and ends is not None:
+        return (
+            f"The proposer may approve it from {_when(ends)} unless a board member declines it "
+            "first on Suspended logins; another board member may approve it sooner."
+        )
+    return (
+        f"A different board member approves or declines it within {PROPOSAL_DAYS} days on "
+        "Suspended logins."
+    )
 
 
 def _proposal(event_pk: int):
@@ -842,18 +902,25 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
     proposal = _proposal(proposal.pk)
     subject = proposal.subject
     _refuse_party(actor, request, subject)
-    alone = False
+    alone = ""
     if approve:
         if actor is not SYSTEM and proposal.by_id == actor.pk:
-            if not _alone_ok(actor, request):
+            alone = _alone_ok(actor, request, REMOVE_RULE, started_at=proposal.at)
+            if not alone:
+                from core import approval_rules
+
                 raise SuspensionError(
-                    _alone_refusal("A different board member must approve your proposal.")
+                    approval_rules.refusal(
+                        REMOVE_RULE,
+                        "A different board member must approve your proposal.",
+                        request=request,
+                        started_at=proposal.at,
+                    )
                 )
-            alone = True
         words = last_approver_refusal(subject)
         if words:
             raise SuspensionError(words)
-        _require_fresh(actor, request)
+        _require_fresh(actor, request, REMOVE_RULE)
     with transaction.atomic():
         user = _locked(subject.pk)
         state = state_of(user)
@@ -861,12 +928,10 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
             raise SuspensionError("This proposal was decided already or has lapsed.")
         kind = LoginEventKind.REMOVAL_APPROVED if approve else LoginEventKind.REMOVAL_DECLINED
         row = LoginStatusEvent.objects.create(
-            subject=user, kind=kind, refers_to=proposal, by=_by(actor), alone=alone
+            subject=user, kind=kind, refers_to=proposal, by=_by(actor), alone=bool(alone)
         )
         if alone:
-            from core import setup_mode
-
-            setup_mode.record_alone(actor, request, APPROVE, row)
+            _record_alone(REMOVE_RULE, actor, request, APPROVE, row, alone)
         if approve:
             _switch_off(user)
         _audit(
@@ -890,9 +955,9 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
             _tell_person(
                 user,
                 "Your login was removed",
-                f"Your login to the {_site()} portal was switched off for good on "
-                f"{_when(row.at)}. Your records with the association stay as they are.\n\n"
-                "If you don't know why, contact the board.",
+                f"Your {_site()} account was closed on {_when(row.at)}, and you can no "
+                "longer sign in. Your records with the association stay as they are.\n\n"
+                "If you don't know why, please contact the board.",
             )
     return row
 
@@ -970,14 +1035,27 @@ def auto_lift_expired(now=None) -> int:
     return done
 
 
+def lapse_after() -> timedelta:
+    """A removal proposal lapses 7 days after it may first be approved: at
+    once by another board member, or by the proposer after the approval
+    rule's notice (D181; owner 2026-12-08: one board member + 7-day notice)."""
+    from core import approval_rules
+
+    return timedelta(days=PROPOSAL_DAYS) + timedelta(
+        hours=approval_rules.wait_hours(REMOVE_RULE)
+        if approval_rules.starter_may_approve(REMOVE_RULE)
+        else 0
+    )
+
+
 def lapse_proposals(now=None) -> int:
-    """Record the lapse of every removal proposal older than 7 days."""
+    """Record the lapse of every removal proposal past ``lapse_after``."""
     now = now or timezone.now()
     with system_access("login: lapsed removal proposals"):
         due = list(
             LoginStatusEvent.objects.filter(
                 kind=LoginEventKind.REMOVAL_PROPOSED,
-                at__lte=now - timedelta(days=PROPOSAL_DAYS),
+                at__lte=now - lapse_after(),
             )
             .filter(_open_q(_ENDS_PROPOSAL))
             .values_list("pk", "subject_id")

@@ -698,7 +698,7 @@ def _email(subject: str, lines: list[str]) -> None:
     body = (
         "\n".join(lines)
         + "\n\nNothing was repaired automatically. Follow the incident response procedure "
-        "(docs/incident-response.md); the details are on System status:\n"
+        "in the runbook. The details are on System status:\n"
         f"{settings.PORTAL_BASE_URL}{reverse('system_status')}#record-chain\n\n-- \n"
         f"{settings.SITE_NAME}"
     )

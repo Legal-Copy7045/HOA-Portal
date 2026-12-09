@@ -541,7 +541,9 @@ class Logo:
 def logo(kind: str = "lockup") -> Logo:
     """The logo in use: the uploaded one, else the default leaf mark."""
     if kind not in ("mark", "lockup"):
-        raise ValueError("kind is 'mark' or 'lockup'")
+        raise ValueError(
+            "kind is 'mark' or 'lockup'"  # us-english: keep (names the argument)
+        )
     cur = _current()
     return Logo(
         kind=kind,

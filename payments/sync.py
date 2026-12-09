@@ -570,8 +570,8 @@ def _email_board_and_sysadmins(count: int) -> None:
         set(board) | set(sysadmin_emails()),
         subject=f"[{short_name()}] Online payments: records do not match Stripe",
         body=(
-            f"The daily check found {count} difference(s) between online payments in the "
-            "portal and Stripe's records. Nothing was changed.\n\nSee Finance -> Online "
+            f"The daily check found {count} difference(s) between our online payment records "
+            "and Stripe's. Nothing was changed.\n\nPlease review them under Finance, Online "
             f"payments:\n{settings.PORTAL_BASE_URL}/finance/online-payments/\n\n-- \n"
             f"{settings.SITE_NAME}"
         ),

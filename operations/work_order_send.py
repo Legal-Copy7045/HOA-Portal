@@ -549,14 +549,14 @@ def _body(wo: WorkOrder, profile, plan: Plan, files: list) -> str:
             f"{amount} per your quote.",
             "",
             "The attached PDF says what to do, where, and by when. Please contact us before "
-            f"any work beyond {amount}, and put WO-{wo.pk} on your invoice.",
+            f"doing any work beyond {amount}, and put WO-{wo.pk} on your invoice. Thank you.",
         ]
     else:
         lines += [
             f"Please find attached a request for quote, WO-{wo.pk}: {wo.title}.",
             "",
-            "The attached PDF says what the work is and where. Please do not start work until "
-            "you receive an authorized work order.",
+            "The attached PDF says what the work is and where. Please do not start until "
+            "you receive an authorized work order from us. Thank you.",
         ]
     if files:
         lines += ["", "Also attached: " + ", ".join(_file_name(a) for a in files) + "."]

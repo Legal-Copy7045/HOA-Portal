@@ -48,7 +48,6 @@ import re  # noqa: E402
 from django.db import IntegrityError, transaction  # noqa: E402
 from django.db.models import Sum  # noqa: E402
 
-from community.rules import rule  # noqa: E402
 from core.policy import SYSTEM  # noqa: E402
 from core.workflow import (  # noqa: E402
     NotForYou,
@@ -285,9 +284,20 @@ def set_work_order_vendor(wo: WorkOrder, vendor: Vendor, *, actor, request=None)
 # above it (rule invoice.dual_approval_cents, default $500).
 
 
+INVOICE_RULE = "invoice.approve"  # approval rules (D181, core.approval_rules)
+CONTRACT_RULE = "contract.approve"
+
+
 def _approvals_by_rule(invoice: Invoice) -> int:
-    threshold = rule("invoice.dual_approval_cents")
-    return 2 if threshold is not None and invoice.amount_cents >= threshold else 1
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(INVOICE_RULE, invoice.amount_cents)
+
+
+def _starter_may_approve(key: str, amount_cents) -> bool:
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(key, amount_cents)
 
 
 def approvals_required(invoice: Invoice) -> int:
@@ -366,14 +376,20 @@ def approvers(invoice: Invoice) -> set[int]:
 
 
 def _alone(obj, action: str) -> bool:
-    """Approved by one board member alone in initial setup mode (D112)."""
-    from core import setup_mode
+    """Approved by one board member alone: in initial setup mode (D112), as
+    the sole board member, or as its approval rule allows (D181)."""
+    from core import approval_rules
 
-    return setup_mode.approved_alone(obj, action)
+    return approval_rules.approved_alone(obj, action)
 
 
 def _not_entrant(obj, actor):
-    if actor is not SYSTEM and obj.entered_by_id == actor.pk and not _alone(obj, "invoice.approve"):
+    if (
+        actor is not SYSTEM
+        and obj.entered_by_id == actor.pk
+        and not _starter_may_approve(INVOICE_RULE, obj.amount_cents)
+        and not _alone(obj, "invoice.approve")
+    ):
         return "You entered this invoice; other board members must approve it."
     return None
 
@@ -745,26 +761,44 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
     if problem:
         raise OperationsError(problem)
     with transaction.atomic():
-        from core import setup_mode
+        from core import approval_rules
 
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only invoices awaiting approval can be approved.")
-        entrant = invoice.entered_by_id == actor.pk
+        entrant = invoice.entered_by_id == actor.pk and not _starter_may_approve(
+            INVOICE_RULE, invoice.amount_cents
+        )
         short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
-        alone = short and setup_mode.may_act_alone(actor, request)
+        alone = short and approval_rules.fallback(
+            INVOICE_RULE, actor, request, started_at=invoice.created_at
+        )
         problem = None if alone else _not_entrant(invoice, actor)
         if problem:
-            raise OperationsError(setup_mode.refusal(problem))
+            raise OperationsError(approval_rules.refusal(INVOICE_RULE, problem))
         if actor.pk in approvers(invoice):
             raise OperationsError(
-                setup_mode.refusal(
+                approval_rules.refusal(
+                    INVOICE_RULE,
                     "You have already approved this invoice; a different board "
-                    "member must give the second approval."
+                    "member must give the second approval.",
                 )
             )
-        if alone:
-            setup_mode.record_alone(actor, request, "invoice.approve", invoice)
+        # The row set to one board member: its entrant approves alone, with a
+        # fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            INVOICE_RULE,
+            actor,
+            request,
+            is_starter=invoice.entered_by_id == actor.pk and not alone,
+            amount_cents=invoice.amount_cents,
+            error=OperationsError,
+            words="You entered this invoice; a different board member must approve it.",
+        )
+        if alone or by_rule:
+            approval_rules.record_alone(
+                INVOICE_RULE, actor, request, "invoice.approve", invoice, basis=alone or by_rule
+            )
         InvoiceApproval.objects.create(
             invoice=invoice,
             approver=actor,
@@ -914,13 +948,23 @@ def request_lots(actor):
 
 
 def submit_request(
-    *, lot, request_type: str, subject: str, description: str, common_area=None, actor, request=None
+    *,
+    lot,
+    request_type: str,
+    subject: str,
+    description: str,
+    common_area=None,
+    share_with_household: bool = False,
+    actor,
+    request=None,
 ) -> OwnerRequest:
     require(actor, "request.submit")
     if not _may_raise_for(actor, lot.pk):
         raise OperationsError("You can raise requests only for your own home.")
+    if share_with_household and not _may_share(actor, lot.pk):
+        raise OperationsError("Only owners and household members share a request with the home.")
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")
@@ -943,13 +987,18 @@ def submit_request(
             common_area=common_area,
             respond_by=add_business_days(today, days) if days else None,
             sla_citation=citation or "",
+            shared_with_household=bool(share_with_household),
         )
         record_event(
             "request.submitted",
             actor=actor,
             request=request,
             target=req,
-            metadata={"type": request_type, "lot_id": lot.pk},
+            metadata={
+                "type": request_type,
+                "lot_id": lot.pk,
+                "shared": bool(share_with_household),
+            },
         )
     from comms.threads import notify_staff
 
@@ -996,7 +1045,7 @@ def submit_request_for_person(
         raise OperationsError("That person cannot raise requests for this home.")
     _refuse_own_household(actor, person, OperationsError)
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")
@@ -1024,6 +1073,78 @@ def submit_request_for_person(
     return req
 
 
+def _may_share(actor, lot_id: int) -> bool:
+    """Only an owner or household member of the home shares with its
+    household (D184); a tenant's request stays theirs alone."""
+    from core.policy import roles_for
+
+    roles = roles_for(actor)
+    return lot_id in (roles.owned_lot_ids | roles.authorized_lot_ids)
+
+
+def asker_name(req: OwnerRequest) -> str:
+    """Who asked, for the board side (owner 2026-12-08), or "" while the
+    request's thread is in Anonymous mode: then the new places (staff
+    emails, the page header, the reply box) show what they showed before."""
+    from comms import thread_anonymity
+    from core.people import display_name
+
+    if thread_anonymity.is_on("request", req.pk):
+        return ""
+    return display_name(req.requested_by)
+
+
+def asker_names(requests) -> dict[int, str]:
+    """``asker_name`` for many requests at once (one query for the Anonymous
+    mode switches, one for the names): request id -> name, "" while its thread
+    is in Anonymous mode (0.86.0 release review, B6: the CSV export, My items
+    and the Inbox list hide the raiser exactly as the page does)."""
+    from comms import thread_anonymity
+    from community.models import Person
+    from core.scoping import system_access
+
+    requests = list(requests)
+    hidden = thread_anonymity.on_for("request", [r.pk for r in requests])
+    users = {r.requested_by_id for r in requests if r.pk not in hidden and r.requested_by_id}
+    with system_access("who asked"):
+        names = dict(
+            Person.objects.filter(user_id__in=users).values_list("user_id", "display_name")
+        )
+    return {r.pk: ("" if r.pk in hidden else names.get(r.requested_by_id, "")) for r in requests}
+
+
+def may_change_sharing(actor, req: OwnerRequest) -> bool:
+    """D184 follow-up (owner 2026-12-08): the person who raised it, while they
+    are still an owner or household member of that home, and nobody else
+    (never the board, never another household member)."""
+    if actor is SYSTEM or getattr(actor, "pk", None) != req.requested_by_id:
+        return False
+    return _may_share(actor, req.lot_id)
+
+
+def set_request_sharing(req: OwnerRequest, *, shared: bool, actor, request=None) -> OwnerRequest:
+    """Turn "Share with my household" on or off after sending, for a request
+    made on the portal or from the raiser's own email. Off hides it from the
+    household again (404) from then on; their earlier replies stay on it."""
+    if not may_change_sharing(actor, req):
+        raise OperationsError("Only the person who asked can change who sees this request.")
+    shared = bool(shared)
+    with transaction.atomic():
+        row = OwnerRequest.objects.unscoped("request sharing").select_for_update().get(pk=req.pk)
+        if row.shared_with_household == shared:
+            return row
+        row.shared_with_household = shared
+        row.save(update_fields=["shared_with_household"])
+        record_event(
+            "request.sharing_changed",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={"shared": shared},
+        )
+    return row
+
+
 OPEN_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
@@ -1049,37 +1170,51 @@ def _mark_responded(obj, actor) -> None:
     mark_request_responded(obj)
 
 
+def start_on_staff_reply(req: OwnerRequest, actor, request=None) -> None:
+    """Owner 2026-12-08: the moment a board or staff member's public reply is
+    on the thread (typed on the page, or an emailed staff reply posted under
+    D185), a Submitted request (or one left "waiting") moves to In progress,
+    recorded in its history and the audit log as the "start" step by that
+    person. In progress stays; a Resolved or Closed request is not reopened
+    by a reply (only its owner reopens it). An internal note never gets here."""
+    current = OwnerRequest.objects.unscoped("reply moves to in progress").get(pk=req.pk)
+    if current.state not in (RequestState.SUBMITTED, RequestState.WAITING):
+        return
+    try:
+        OWNER_REQUEST.apply(current, "start", actor=actor, request=request)
+    except WorkflowError:
+        return  # e.g. their own matter: the step is another board member's
+    req.state = current.state
+
+
 OWNER_REQUEST = Workflow(
     "request",
     [
+        # Owner 2026-12-08: one place for messages. A board or staff public
+        # reply on the thread moves a Submitted request here by itself
+        # (``start_on_staff_reply``); a work order does too. Not a button.
         Transition(
             "start",
             {RequestState.SUBMITTED, RequestState.WAITING},
             RequestState.IN_PROGRESS,
             "request.manage",
-            "Working on it",
+            "In progress",
             after=_mark_responded,
             sends="The owner sees it is in progress; no email.",
         ),
-        Transition(
-            "ask_owner",
-            {RequestState.SUBMITTED, RequestState.IN_PROGRESS},
-            RequestState.WAITING,
-            "request.manage",
-            "Ask the owner for more",
-            note_required=True,
-            after=_mark_responded,
-            sends="Emails the owner to answer on the request's page; they see your note.",
-        ),
+        # "Ask the owner for more" is gone (owner 2026-12-08): the board asks
+        # in the thread. Requests left "waiting" read as In progress.
         Transition(
             "resolve",
             set(OPEN_STATES),
             RequestState.RESOLVED,
             "request.manage",
-            "Resolved",
-            note_required=True,
+            "Mark as resolved",
             after=_mark_responded,
-            sends="Emails the owner that it is resolved; they see your note and can reopen it.",
+            sends=(
+                "Emails the owner that it is resolved, with a link to the conversation; "
+                "they can reopen it. To say something, reply in the thread first."
+            ),
         ),
         Transition(
             "reopen",
@@ -1111,14 +1246,16 @@ OWNER_REQUEST = Workflow(
     stages=Stages(
         "operations.ownerrequest",
         [
-            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: respond"),
+            # The board's turn for everyone: the owner is never told to act
+            # on a question they are waiting on (0.86.0 CI fix).
+            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: reply"),
+            # "waiting" (the old "Ask the owner for more") reads as In progress.
             stage(
-                "Waiting on the owner",
+                "In progress",
+                RequestState.IN_PROGRESS,
                 RequestState.WAITING,
-                branch=True,
-                who=you_or("request.manage", "The owner: reply", "You: reply"),
+                who="The board or manager: reply or mark it resolved",
             ),
-            stage("In progress", RequestState.IN_PROGRESS, who="The board or manager: resolve it"),
             stage(
                 "Resolved",
                 RequestState.RESOLVED,
@@ -1203,14 +1340,12 @@ def owner_statuses(reqs) -> dict[int, str]:
     who = answerer()
     out = {}
     for r in reqs:
-        if r.state == RequestState.WAITING:
-            text = "Waiting for you"
-        elif not r.is_open:
+        if not r.is_open:
             text = r.get_state_display()
         elif r.first_response_at and r.pk not in replied:
             answered = short_date(r.first_response_at)
             text = f"Answered {answered}, waiting for you"
-            if r.state == RequestState.IN_PROGRESS:
+            if r.state in (RequestState.IN_PROGRESS, RequestState.WAITING):
                 text = f"Answered {answered}, being worked on"
         else:
             text = f"Waiting for {who}"
@@ -1224,8 +1359,6 @@ def requester_next(req: OwnerRequest) -> str:
     from core.dates import short_date
 
     who = answerer()
-    if req.state == RequestState.WAITING:
-        return f"{who.capitalize()} asked you for more. Reply below."
     if req.state == RequestState.RESOLVED:
         return "Marked resolved. If it isn't, reopen it below."
     if not req.is_open:
@@ -1373,10 +1506,12 @@ from operations.models import Contract, ContractApproval, Schedule  # noqa: E402
 
 
 def _contract_approvals_by_rule(cap_cents: int) -> int:
-    """The invoice rule applied to a contract's cap: two different board
-    approvals at or above invoice.dual_approval_cents, otherwise one."""
-    threshold = rule("invoice.dual_approval_cents")
-    return 2 if threshold is not None and cap_cents >= threshold else 1
+    """The invoice amount applied to a contract's cap: its approval rule
+    (D181; by default two different board approvals at or above
+    invoice.dual_approval_cents, otherwise one)."""
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(CONTRACT_RULE, cap_cents)
 
 
 def contract_approvals_required(contract) -> int:
@@ -1386,18 +1521,19 @@ def contract_approvals_required(contract) -> int:
 
 
 def contract_approvers(contract) -> set[int]:
-    """Board members who approved it, never counting the person who entered it."""
-    return set(
-        ContractApproval.objects.filter(contract=contract)
-        .exclude(approver_id=contract.entered_by_id)
-        .values_list("approver_id", flat=True)
-    )
+    """Board members who approved it, never counting the person who entered
+    it (unless its approval rule lets the one who entered it approve)."""
+    rows = ContractApproval.objects.filter(contract=contract)
+    if not _starter_may_approve(CONTRACT_RULE, contract.amount_cap_cents):
+        rows = rows.exclude(approver_id=contract.entered_by_id)
+    return set(rows.values_list("approver_id", flat=True))
 
 
 def _not_contract_entrant(obj, actor):
     if (
         actor is not SYSTEM
         and obj.entered_by_id == actor.pk
+        and not _starter_may_approve(CONTRACT_RULE, obj.amount_cap_cents)
         and not _alone(obj, "contract.approve")
     ):
         return "You entered this contract; another board member must approve it."
@@ -1451,29 +1587,49 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
     )  # D170: the second approval may come from the rest of the board
     if not note.strip():
         raise OperationsError("Please add a note: the minutes or resolution that approve it.")
-    with transaction.atomic():
-        from core import setup_mode
+    from core import approval_rules
 
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    approval_rules.require_fresh(CONTRACT_RULE, request, error=OperationsError)
+    with transaction.atomic():
         contract = Contract.objects.select_for_update().get(pk=contract.pk)
         if contract.state != "draft":
             raise OperationsError("Only a contract waiting for approval can be approved.")
-        entrant = contract.entered_by_id == actor.pk
+        entrant = contract.entered_by_id == actor.pk and not _starter_may_approve(
+            CONTRACT_RULE, contract.amount_cap_cents
+        )
         short = entrant or len(contract_approvers(contract)) + 1 < contract_approvals_required(
             contract
         )
-        alone = short and setup_mode.may_act_alone(actor, request)
+        alone = short and approval_rules.fallback(
+            CONTRACT_RULE, actor, request, started_at=contract.created_at
+        )
         problem = None if alone else _not_contract_entrant(contract, actor)
         if problem:
-            raise OperationsError(setup_mode.refusal(problem))
+            raise OperationsError(approval_rules.refusal(CONTRACT_RULE, problem))
         if actor.pk in contract_approvers(contract):
             raise OperationsError(
-                setup_mode.refusal(
+                approval_rules.refusal(
+                    CONTRACT_RULE,
                     "You have already approved this contract; a different board "
-                    "member must give the second approval."
+                    "member must give the second approval.",
                 )
             )
-        if alone:
-            setup_mode.record_alone(actor, request, "contract.approve", contract)
+        # The row set to one board member: its entrant approves alone, with a
+        # fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            CONTRACT_RULE,
+            actor,
+            request,
+            is_starter=contract.entered_by_id == actor.pk and not alone,
+            amount_cents=contract.amount_cap_cents,
+            error=OperationsError,
+            words="You entered this contract; a different board member must approve it.",
+        )
+        if alone or by_rule:
+            approval_rules.record_alone(
+                CONTRACT_RULE, actor, request, "contract.approve", contract, basis=alone or by_rule
+            )
         ContractApproval.objects.create(
             contract=contract,
             approver=actor,
@@ -1695,8 +1851,8 @@ def send_compliance_reminders(on=None) -> int:
         for i in fresh
     )
     body = (
-        f"Coming up on the compliance calendar:\n\n{lines}\n\n"
-        "What to do: complete each item by its due date and mark it done on the compliance "
+        f"These items are coming up on the compliance calendar:\n\n{lines}\n\n"
+        "What to do: finish each one by its due date, then mark it done on the compliance "
         f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board

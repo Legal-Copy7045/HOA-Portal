@@ -5,6 +5,17 @@ import pytest
 from django.db import connection
 
 
+@pytest.fixture(autouse=True)
+def _forget_environment_color():
+    """The environment bar's per-process read (core.env_appearance) must not
+    outlive a test's rolled-back database."""
+    from core import env_appearance
+
+    env_appearance.clear_cache()
+    yield
+    env_appearance.clear_cache()
+
+
 @pytest.fixture
 def app_role_connection(settings):
     """A raw connection to the *test* database as the runtime app role.
@@ -146,6 +157,9 @@ def parse_now(value: str):
 
 def pytest_configure(config):
     global _session_clock
+    from core.tests import failfast
+
+    failfast.configure(config)
     value = config.getoption("--now", default="")
     if config.getoption("--now-after-collection", default="") and not value:
         raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
@@ -192,14 +206,19 @@ def parse_shard(value: str) -> tuple[int, int] | None:
 
 
 def pytest_collection_modifyitems(config, items):
+    from core.tests import failfast
+
     shard = parse_shard(config.getoption("--shard"))
-    if shard is None:
-        return
-    keep = shard_items(items, *shard)
-    deselected = [item for item in items if item not in keep]
-    if deselected:
-        config.hook.pytest_deselected(items=deselected)
-    items[:] = keep
+    if shard is not None:
+        keep = shard_items(items, *shard)
+        deselected = [item for item in items if item not in keep]
+        if deselected:
+            config.hook.pytest_deselected(items=deselected)
+        items[:] = keep
+    # The last run's failures first (0.87.0), after the shard was picked so
+    # each still runs in its own shard; nothing is left out
+    # (core/tests/failfast.py, HOA_TEST_FAILFAST_FILE).
+    failfast.reorder(config, items)
 
 
 @pytest.fixture(autouse=True)
@@ -285,3 +304,25 @@ def background_worker(django_capture_on_commit_callbacks):
             yield
 
     return run
+
+
+# --- A committed test leaves the seeded rows in place (0.86.0 CI fix) -------------------
+# core/tests/seeded_rows.py: Django's flush at the end
+# of a committed test empties the tables the data migrations seeded; under
+# xdist's worksteal other tests can still follow it on the same worker.
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    yield
+    from core.tests import seeded_rows
+
+    if not seeded_rows.committed(item):
+        return
+    from pytest_django.plugin import blocking_manager_key
+
+    blocker = item.config.stash.get(blocking_manager_key, None)
+    if blocker is None:
+        return
+    with blocker.unblock():
+        seeded_rows.restore_seeded_rows()

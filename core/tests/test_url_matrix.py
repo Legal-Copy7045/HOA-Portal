@@ -47,6 +47,8 @@ PUBLIC = {
     "login_background_image",
     "branding_logo",
     "branding_icon",
+    # D182: the tab icon in a color scheme (colors only).
+    "scheme_favicon",
     # Can't sign in? (D62): the guided help and its steps are sign-in steps.
     # They show no portal data and nothing about any account (tested below);
     # the setup-link form answers every address the same way.
@@ -132,6 +134,8 @@ OWN_ACCOUNT = {
     # signed-in login's own display choice, POST only, no id in the URL
     # (ledger/tests/test_finance_words.py).
     "explain_terms",
+    # D182: this login's own mode and colour scheme (no id in the URL).
+    "appearance_save",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -360,6 +364,8 @@ PROTECTED = {
     "document_move": ("POST", "board_document"),
     "request_detail": ("GET", "request_b"),
     "request_attach": ("POST", "request_b"),
+    # D184 follow-up: only its raiser changes who sees it (cross-owner: 404).
+    "request_sharing": ("POST", "request_b"),
     "request_file": ("GET", "request_b"),
     "request_action": ("POST", "request_b"),
     "request_assign": ("POST", "request_b"),
@@ -391,6 +397,8 @@ PROTECTED = {
     "branding_settings": ("GET", None),
     # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
     "clarity_settings": ("GET", None),
+    # D182: a sysadmin's site default color scheme.
+    "site_scheme": ("GET", None),
     "site_use": ("GET", None),
     "site_use_export": ("GET", None),
     "feature_settings": ("GET", None),
@@ -455,6 +463,8 @@ PROTECTED = {
     "server_tasks": ("GET", None),
     # D91: Restart the portal (sysadmins; then a fresh sign-in check).
     "system_restart": ("POST", None),
+    # The email usage counter's limits (0.87.0): board or sysadmin, POST only.
+    "email_limits": ("POST", None),
     # D116: the Homeowner / Board Mode switch (404 for owners) and Manage voting.
     "ui_mode": ("POST", None),
     "ui_mode_dismiss": ("POST", None),
@@ -954,6 +964,11 @@ PROTECTED = {
     "setup_mode_reenter": ("POST", None),
     # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
     "board_permissions": ("POST", None),
+    # Approval rules (D181): the board and the sysadmin see and change them
+    # (core/tests/test_approval_rules.py); owners, the manager, ARC
+    # reviewers and auditors are refused.
+    "approval_rules": ("POST", None),
+    "server_approval_rules": ("POST", None),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with
     # a fresh second factor (comms/tests/test_testmail.py).
     "testers": ("POST", None),
@@ -1031,6 +1046,15 @@ PROTECTED = {
     "inbox_email": ("GET", None),
     "inbox_add": ("POST", None),
     "inbox_new_item": ("GET", None),
+    # D179: turn an owner's email into an owner question in one step (board,
+    # manager; comms/tests/test_one_inbox.py).
+    "inbox_to_question": ("POST", None),
+    # 0.86.0: one's own emailed reply held for one to confirm (D185; only the
+    # staff member it was sent to, comms/tests/test_inbox_staff_replies_086.py)
+    # and Other email moved to its topic address (D186; board and manager,
+    # comms/tests/test_inbox_topic_move_086.py). Owners get 403.
+    "inbox_staff_reply": ("GET", None),
+    "inbox_move_topic": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1101,6 +1125,9 @@ PK_ONE = {
     "inbox_email",
     "inbox_add",
     "inbox_new_item",
+    "inbox_to_question",
+    "inbox_staff_reply",
+    "inbox_move_topic",
     "inbox_link",
     "inbox_file",
     "inbox_retag",
@@ -2201,6 +2228,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "approvals",
                 "board_permissions",
                 "suspended_logins",
+                "approval_rules",
+                "server_approval_rules",
             ],
         ),
         (
@@ -2214,6 +2243,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "suspended_logins",
                 "error_reports",
+                "approval_rules",
+                "server_approval_rules",
             ],
             [
                 "lot_list",
@@ -2250,6 +2281,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "suspended_logins",
                 "config_export",
                 "setup_import",
+                "approval_rules",
+                "server_approval_rules",
             ],
         ),
     ],
@@ -2302,6 +2335,8 @@ def test_board_pages_load(client, world):
         "backup_schedule",
         "board_permissions",
         "suspended_logins",
+        "approval_rules",
+        "server_approval_rules",
     ):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):

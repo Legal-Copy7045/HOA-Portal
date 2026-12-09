@@ -582,6 +582,8 @@ def _server_status():
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
         "relay": relay,
+        # SMTP2Go or Amazon SES (0.87.0): the one-line comparison, no prices.
+        "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
         "email_detail": email_detail,
         "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
@@ -1144,7 +1146,7 @@ def _render_step(
 def _security_status() -> dict:
     """D111/D112: the level in force, its presets, a lowering waiting, and
     initial setup mode."""
-    from core import security_level, setup_mode
+    from core import approval_rules, security_level, setup_mode
 
     level = security_level.current()
     return {
@@ -1152,7 +1154,7 @@ def _security_status() -> dict:
         "label": security_level.label(level),
         "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
         "presets": security_level.PRESET_WORDS,
-        "always_two": security_level.ALWAYS_TWO,
+        "rules": approval_rules.summary(),
         "pending": security_level.pending_lowering(),
         "setup_mode": setup_mode.status(),
     }
@@ -1320,6 +1322,13 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
 
         messages.info(request, str(features.FreshCheckNeeded()))
         return fresh_mfa.resume_prompt(request, reverse("setup_step", args=[s.key]))
+    # D184 follow-up: a privacy setting (who sees a household's private
+    # requests) needs the same fresh check before anything is saved.
+    if any(k in services.FRESH_CHECK_RULES for k in changed_rules):
+        from core import fresh_mfa
+
+        if not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request, reverse("setup_step", args=[s.key]))
 
     # Two-step confirmations, as on Community settings and Features.
     if request.POST.get("confirm") != "yes":
@@ -1856,3 +1865,9 @@ def _proposal_error(request, s, run, states, proposal, message):
         area_form,
         proposal_errors={proposal.pk: message},
     )
+
+
+def _email_api_comparison() -> str:
+    from core import credentials
+
+    return credentials.EMAIL_API_COMPARISON

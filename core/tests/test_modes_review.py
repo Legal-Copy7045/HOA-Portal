@@ -301,7 +301,13 @@ def test_board_strip_switch_link_is_readable_in_light_and_dark():
     css = Path("static/css/site.css").read_text()
     assert ".board-strip > form button.link, .board-strip > a { color: var(--board-ink);" in css
     light = re.search(r":root \{ --board: #\w+; --board-ink: (#\w{6}); --board-bg: (#\w{6});", css)
-    dark = re.search(r":root \{ --board-ink: (#\w{6}); --board-bg: (#\w{6}); \}", css)
+    # D182: the dark values are palette data (core/palettes.py -> schemes.css).
+    from core import palettes
+
+    dark_tokens = palettes.STATUS["dark"]
+    dark = re.match(
+        r"(#\w{6}) (#\w{6})", f"{dark_tokens['--board-ink']} {dark_tokens['--board-bg']}"
+    )
     assert light and dark
     for ink, bg in (light.groups(), dark.groups()):
         assert _ratio(ink, bg) >= 4.5, (ink, bg)

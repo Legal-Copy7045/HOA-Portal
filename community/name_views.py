@@ -15,6 +15,10 @@ from community import name_changes, services
 from community.models import AccountChangeAction, Ownership, Person
 from core import policy
 
+# Owner 2026-12-08: "Yes, start an ownership change" carries the home and the
+# new name to My home's deed-change request in the session (never the URL).
+OWNERSHIP_PREFILL = "ownership_change_prefill"
+
 
 class NameChangeForm(forms.Form):
     display_name = forms.CharField(
@@ -62,6 +66,40 @@ def owner_name_change(request, pk):
     form = _form(request, person)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
+        step = request.POST.get("different", "")
+        if not mine and step == "ownership":
+            # "Yes, start an ownership change": the existing deed-change
+            # request on My home, for this home only; nothing is sent yet.
+            _prompted(request, ownership, "ownership")
+            request.session[OWNERSHIP_PREFILL] = {
+                "account": ownership.account_id,
+                "name": data["display_name"],
+                "ownership": ownership.pk,
+            }
+            return redirect(reverse("my_lot") + f"#deed-change-{ownership.account_id}")
+        if (
+            not mine
+            and step != "same"
+            # The word rule only (release review E3): the prompt never says
+            # whether a name is someone else's in the portal.
+            and name_changes.shares_no_name(person, data["display_name"])
+        ):
+            # "Are you trying to change ownership?" before anything is sent.
+            return render(
+                request,
+                "community/name_change.html",
+                {
+                    "person": person,
+                    "lot": ownership.lot,
+                    "mine": False,
+                    "board_side": False,
+                    "form": form,
+                    "prompt": True,
+                    "back": reverse("my_lot"),
+                },
+            )
+        if not mine and step == "same":
+            _prompted(request, ownership, "rename")
         try:
             if mine:
                 name_changes.change_own_name(
@@ -105,6 +143,18 @@ def owner_name_change(request, pk):
             "history": name_changes.history(person, request.user) if mine else [],
             "back": reverse("my_lot"),
         },
+    )
+
+
+def _prompted(request, ownership, choice: str) -> None:
+    from audit.services import record_event
+
+    record_event(
+        "account.rename_prompted",
+        actor=request.user,
+        request=request,
+        target=ownership,
+        metadata={"choice": choice},
     )
 
 

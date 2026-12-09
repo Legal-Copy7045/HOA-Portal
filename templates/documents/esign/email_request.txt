@@ -1,10 +1,12 @@
-{% autoescape off %}The board of {{ site }} asks you to sign a document in the portal:
+{% autoescape off %}Hello,
 
-{{ envelope.title }} ({{ envelope.get_kind_display }})
-Signing {{ envelope.ref }}{% if due %}, due {{ due|date:"F j, Y" }}{% endif %}
-
-Open it, read it and sign (you confirm with your passkey or authenticator app):
+The board of {{ site }} asks you to sign a document: {{ envelope.title }} ({{ envelope.get_kind_display }}).
+{% if due %}Please sign by {{ due|date:"F j, Y" }}.
+{% endif %}
+To read and sign it, open this link and sign in. You will confirm it is you with your passkey or authenticator app:
 {{ link }}
 
-The link needs you to sign in. If you do not want to sign, you can decline on the same page and say why.
+If you would rather not sign, you can decline on the same page and tell us why.
+
+Signing reference: {{ envelope.ref }}
 {% endautoescape %}

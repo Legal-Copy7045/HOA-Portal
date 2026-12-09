@@ -409,7 +409,7 @@ def _check_fields(*, rating, work_kind, worked_on, cost_band, text, hire_again):
         raise ReviewError("Choose a rating from 1 to 5.")
     work_kind = _one_line(work_kind, 120)
     if not work_kind:
-        raise ReviewError("Say what kind of work was done.")
+        raise ReviewError("Say what type of work was done.")
     first = timezone.localdate().replace(day=1)
     if not isinstance(worked_on, datetime.date) or worked_on.replace(day=1) > first:
         raise ReviewError("The month of the work cannot be in the future.")
@@ -642,7 +642,9 @@ def notify_writer(review: VendorReview, subject: str, line: str) -> None:
     if not user.is_active or not user.email:
         return
     link = settings.PORTAL_BASE_URL + reverse("vendor_review_mine")
-    body = f"{line}\n\nYour reviews (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+    body = (
+        f"{line}\n\nSee your reviews (sign in to open them):\n{link}\n\n-- \n{settings.SITE_NAME}"
+    )
     send_update({user.email}, subject=f"[{short_name()}] {subject}", body=body, link=link)
 
 
@@ -690,14 +692,16 @@ def _decide(actor, review, approve, reason, request):
         notify_writer(
             review,
             f"Your review of {name} was approved",
-            f"Your review of {name} was approved and is shown to owners.\n\nWhat to do: nothing.",
+            f"Good news: your review of {name} was approved. Owners can now read "
+            "it.\n\nThere is nothing you need to do.",
         )
     else:
         notify_writer(
             review,
             f"Your review of {name} was declined",
-            f"Your review of {name} was not approved.\n\nThe board's reason: {reason}\n\n"
-            "What to do: nothing, or edit the review on My reviews and send it again.",
+            f"The board did not approve your review of {name}.\n\nTheir reason: {reason}\n\n"
+            "You do not need to do anything. If you like, you can edit the review on My "
+            "reviews and send it again.",
         )
     return review
 
@@ -755,8 +759,8 @@ def _decide_reports(actor, review, hide, reason, request):
         notify_writer(
             review,
             f"Your review of {review.vendor.name} was hidden",
-            f"Your review of {review.vendor.name} was hidden after a report.\n\n"
-            f"The board's reason: {reason}\n\nWhat to do: nothing.",
+            f"Your review of {review.vendor.name} was hidden after someone reported it.\n\n"
+            f"The board's reason: {reason}\n\nThere is nothing you need to do.",
         )
     record_event(
         "vendor_review.report_decided",

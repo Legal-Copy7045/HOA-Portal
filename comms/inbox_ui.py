@@ -57,6 +57,7 @@ from core import policy
 from core.scoping import system_access
 
 SAVE_ADDRESS_KIND = "inbox_save_address"
+SAVE_ADDRESS_RULE = "inbox.address"  # its approval rule (D181, core.approval_rules)
 PURGE_MONTHS_MIN, PURGE_MONTHS_MAX = 1, 120  # part 1 checks the same
 PAGE_SIZE = 50
 FIRST_LINE_CHARS = 140
@@ -142,13 +143,22 @@ def tab_rows(user, key: str):
         topic = next((t for t in topics_for(user) if t.local_part == key[2:]), None)
         if topic is None:
             return None
-        return waiting.filter(topic=topic)
+        # D186 (0.86.0): from an unknown sender it stays in Other email until
+        # a reviewer moves it here.
+        from django.db.models import Exists, OuterRef, Q
+
+        moved_here = InboxAction.objects.unscoped("topic move lookup").filter(
+            email=OuterRef("pk"), kind=InboxActionKind.MOVE_TOPIC, topic=topic
+        )
+        return waiting.filter((Q(topic=topic) & ~Q(hold=InboxHold.OTHER)) | Exists(moved_here))
     if key == "snoozed":
         return _snoozed(user)  # 0.74.0: everyone sees what is snoozed in their scope
     if not sees_all(user):
         return None  # ARC reviewers: the ARC tabs only
     if key == "other":
-        return waiting.filter(hold=InboxHold.OTHER)
+        from comms import inbox_topic_move
+
+        return inbox_topic_move.not_moved(waiting.filter(hold=InboxHold.OTHER))
     if key == "held":
         return waiting.filter(topic__isnull=True).exclude(hold=InboxHold.OTHER)
     if key == "filed":
@@ -417,9 +427,10 @@ def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAc
             sorted(before),
             subject="An email address was added to your account",
             body=(
-                f"The address {masked} was added to your account by {by}, from an email "
-                "sent to the association. Emails from it now go on your requests as you.\n\n"
-                "If it isn't yours, tell the board."
+                f"{by} added the email address {masked} to your account, after an email from it "
+                "reached the association. Emails from that address now count as coming "
+                "from you on your requests.\n\n"
+                "If this address isn't yours, please tell the board right away."
             ),
         )
         delayed.tell_board(
@@ -472,7 +483,7 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
     member agrees first (``core.delayed``; never the proposer; in initial
     setup mode one board member with a fresh second factor completes it)."""
     from comms.inbox import address_hash, known_addresses, normalize_address
-    from core import delayed
+    from core import approval_rules, delayed
 
     policy.require(actor, "inbox.save_address_propose")
     address = normalize_address(email.sender_address)
@@ -490,7 +501,8 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
         proposal = InboxAction.objects.create(
             email=email, kind=InboxActionKind.SAVE_ADDRESS_PROPOSE, actor=actor, person=person
         )
-        delayed.propose(
+        approval_rules.propose(
+            SAVE_ADDRESS_RULE,
             SAVE_ADDRESS_KIND,
             actor=actor,
             request=request,
@@ -498,7 +510,6 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
             payload={"person_id": person.pk, "proposal_id": proposal.pk},
             summary=f"Save an emailed address for {person.display_name} (Inbox email #{email.pk})",
             delay_hours=0,
-            approvals_needed=1,
         )
         record_event(
             "inbox.save_address_proposed",
@@ -733,7 +744,7 @@ def add_to_item(
 
     policy.require(actor, "inbox.act")
     if kind not in dict(ADD_KINDS):
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     obj = threads.subject_for(kind, subject_id, actor)
     conflicts.refuse(actor, obj, area="Inbox", action="add_to_item", request=request)
     if not threads.access(kind, obj, actor).post_internal:
@@ -796,7 +807,7 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     here; the form saves only when a person presses Save."""
     policy.require(actor, "inbox.act")
     if kind not in NEW_KINDS:
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     from comms.inbox_receive import may_write_as
 
     # Prefilled only with a person the email is confirmed to be from (never
@@ -884,7 +895,7 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
 
     policy.require(actor, "inbox.act")
     if kind not in NEW_KINDS:
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     policy.require(actor, NEW_KINDS[kind][1])
     if current_state(email) == InboxState.JUNK_DELETED:
         raise InboxUIError("This email was deleted.")
@@ -1375,7 +1386,11 @@ def register_delayed() -> None:
     delayed.register(
         SAVE_ADDRESS_KIND,
         delayed.Handler(
-            apply=_apply_save_address, url=_url_email, area="Inbox", agree_needs_fresh=True
+            apply=_apply_save_address,
+            url=_url_email,
+            area="Inbox",
+            agree_needs_fresh=True,
+            rule_key=SAVE_ADDRESS_RULE,
         ),
     )
     from comms import inbox_receive

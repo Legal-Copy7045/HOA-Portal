@@ -172,7 +172,13 @@ def store(
                         inbound_email_id=pk,
                         created_at=now,
                         outside_code=getattr(match, "outside_code", None),
-                        as_board=False if getattr(match, "outside_code", None) else None,
+                        # D185: a staff member's own reply is written with
+                        # their powers ("Sent as the board"); every other
+                        # emailed reply is the owner side's (never None, so
+                        # a board member on their own matter is never shown
+                        # as the board).
+                        as_board=bool(getattr(match, "staff_reply", False))
+                        and match.kind != "committee_mail",
                     )
                 email = InboundEmail(
                     pk=pk,
@@ -254,8 +260,67 @@ def store(
                 "internal": match.internal,
             },
         )
-        _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+        if getattr(match, "staff_reply", False):
+            _staff_reply_posted(email, match, message)
+        else:
+            _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+    elif hold == InboxHold.STAFF_CONFIRM:
+        record_event(
+            "inbox.staff_reply_held",
+            actor=None,
+            channel=Channel.WORKER,
+            metadata={
+                "email_id": email.pk,
+                "kind": match.kind,
+                "object_id": match.subject_id,
+                "reason": staff_hold_reason(email, match.person),
+            },
+        )
     return email, True
+
+
+def staff_hold_reason(email: InboundEmail, person) -> str:
+    """Why a staff member's emailed reply waits for them (D185), as a code:
+    ``not_checked`` (the mail server could not confirm the sender),
+    ``several_senders`` (more than one From), ``unknown_sender`` (an address
+    not known for them: a look-alike, a forwarded copy, a display-name
+    trick), ``shared_address`` (known for them, but shared with someone else
+    or not their own login address), else ``rate_limit``."""
+    from comms import inbox_match
+    from comms.inbox_parse import SEVERAL_SENDERS
+
+    if email.auth != InboxAuth.CHECKED:
+        return "several_senders" if email.auth_detail == SEVERAL_SENDERS else "not_checked"
+    address = inbox.normalize_address(email.sender_address)
+    if person is None or not address or address not in inbox.known_addresses(person):
+        return "unknown_sender"
+    if not inbox_match.own_staff_address(address, person):
+        return "shared_address"
+    return "rate_limit"
+
+
+def _staff_reply_posted(email: InboundEmail, match, message) -> None:
+    """A staff member's emailed reply landed as their public reply (D185):
+    audited (ids only), then what a reply typed on the page does: the
+    request's response clock, the owner side's "The board has replied"
+    email, and the people added to the thread."""
+    from comms import threads
+
+    record_event(
+        "inbox.staff_reply_posted",
+        actor=match.user,
+        channel=Channel.WORKER,
+        metadata={
+            "email_id": email.pk,
+            "kind": match.kind,
+            "object_id": match.subject_id,
+            "message_id": message.pk,
+        },
+    )
+    try:
+        threads._after_post(match.kind, match.subject, message, actor=match.user, staff=True)
+    except Exception as exc:  # the message is on the thread; only the email failed
+        logger.warning("inbox.notify_failed", extra={"exc_type": type(exc).__name__})
 
 
 def _forget(names: list[str]) -> None:
@@ -369,6 +434,15 @@ def add_to_thread(
     state = inbox.current_state(email)
     if state in (InboxState.ON_THREAD, InboxState.JUNK_DELETED):
         raise inbox.InboxError("This email is already on a thread or was deleted.")
+    from comms import inbox_staff_reply
+
+    if inbox_staff_reply.waits_for_its_staff_member(email):
+        # D185: nobody acts in another person's name: only the staff member
+        # it was sent to confirms it (My items), or says it is not theirs.
+        raise inbox.InboxError(
+            "This is a staff member's emailed reply waiting for them to confirm it. "
+            "Only they can post it; if they say it is not from them, it can be sorted here."
+        )
     # ``staff_only`` (bulk File under..., owner 2026-12-04, review F1): always the
     # actor's own internal note, never the sender's words, so mail the server
     # could not check needs no confirmation there.
@@ -409,8 +483,11 @@ def add_to_thread(
     writer = _person_user(person) if not staff_only and may_write_as(email, person, rows) else None
     if writer is not None:
         writer_access = threads.access(kind, obj, writer) if _may_see(kind, obj, writer) else None
-        if writer_access is not None and writer_access.post:
-            author, internal = writer, writer_access.post_internal
+        # D185: never in a staff member's name from the Inbox (an emailed
+        # reply is never an internal note, and nobody posts a staff member's
+        # reply for them): the actor's own internal note, marked staff-added.
+        if writer_access is not None and writer_access.post and not writer_access.post_internal:
+            author, internal = writer, False
     with transaction.atomic(), system_access("inbox add to thread"):
         message = ThreadMessage.objects.create(
             subject_kind=kind,
@@ -799,6 +876,7 @@ def _cutoff_for(months: int, now=None) -> datetime.datetime:
 
 
 PURGE_KIND = "inbox_purge"  # core.delayed
+PURGE_RULE = "inbox.purge"  # its approval rule (D181, core.approval_rules)
 PURGE_EXPIRES_HOURS = 7 * 24  # a purge nobody agreed to within 7 days lapses
 
 
@@ -809,18 +887,23 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
     their My items, it lapses after 7 days; the action returned is then the
     proposal); in initial setup mode one board member completes it alone
     (D112). What the portal shows is never touched."""
-    from core import delayed, fresh_mfa, security_level, setup_mode
+    from core import approval_rules, fresh_mfa
 
     policy.require(actor, "inbox.purge")
-    fresh_mfa.require(request, error=inbox.InboxError)
+    if approval_rules.fresh_on(PURGE_RULE):
+        fresh_mfa.require(
+            request, error=inbox.InboxError, seconds=approval_rules.fresh_seconds(PURGE_RULE)
+        )
     months = _check_months(months)
-    alone = setup_mode.may_act_alone(actor, request)
-    if security_level.is_high() and not alone:
+    # Its approval rule (D181): by default a second board member at High.
+    alone = approval_rules.fallback(PURGE_RULE, actor, request)
+    if approval_rules.needs_second(PURGE_RULE) and not alone:
         with transaction.atomic(), system_access("inbox purge proposal"):
             proposal = InboxAction.objects.create(
                 kind=InboxActionKind.PURGE_PROPOSE, actor=actor, months=months
             )
-            pending = delayed.propose(
+            pending = approval_rules.propose(
+                PURGE_RULE,
                 PURGE_KIND,
                 actor=actor,
                 request=request,
@@ -837,7 +920,10 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
             metadata={"action_id": proposal.pk, "months": months, "delayed_id": pending.pk},
         )
         return proposal
-    return _purge(months, actor, request=request, alone=alone)
+    done = _purge(months, actor, request=request, alone=bool(alone))
+    if alone:
+        approval_rules.record_alone(PURGE_RULE, actor, request, "inbox.purge", done, basis=alone)
+    return done
 
 
 def purge_pending_for(proposal: InboxAction):
@@ -854,10 +940,13 @@ def approve_purge(proposal: InboxAction, actor, *, request=None) -> InboxAction:
     """A second board member agrees to a purge proposed at High (never the
     proposer), with a fresh second factor; a proposal is answered once, and
     one that lapsed can no longer be agreed to."""
-    from core import delayed, fresh_mfa
+    from core import approval_rules, delayed, fresh_mfa
 
     policy.require(actor, "inbox.purge_approve")
-    fresh_mfa.require(request, error=inbox.InboxError)
+    if approval_rules.fresh_on(PURGE_RULE):
+        fresh_mfa.require(
+            request, error=inbox.InboxError, seconds=approval_rules.fresh_seconds(PURGE_RULE)
+        )
     with system_access("inbox purge approval"):
         proposal = InboxAction.objects.filter(
             pk=proposal.pk, kind=InboxActionKind.PURGE_PROPOSE
@@ -926,6 +1015,7 @@ def register_delayed() -> None:
             area="Inbox",
             agree_needs_fresh=True,
             expires_hours=PURGE_EXPIRES_HOURS,
+            rule_key=PURGE_RULE,
         ),
     )
 

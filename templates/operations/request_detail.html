@@ -3,9 +3,9 @@
 {% block title %}{{ obj.subject }} · Request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content_class %}wide{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'requests' %}">Owner questions and problems</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
+  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'inbox' %}?f=owners">Inbox</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
   <div class="page-head"><div><h1>{{ obj.subject }}</h1>
-    <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}
+    <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span>{% if asked_by %}<span data-testid="asked-by">{% icon "user" %}Asked by {{ asked_by }}</span>{% endif %}<span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% for src in sources %}<span class="status tone-neutral" data-testid="source-{{ forloop.counter }}">{{ src }}</span>{% endfor %}{% endif %}<span data-testid="request-sharing">{% if obj.shared_with_household %}{% icon "users" %}Shared with the household{% else %}{% icon "lock" %}Private to the person who asked{% endif %}</span>{% if may_share %}<form method="post" action="{% url 'request_sharing' obj.pk %}" class="inline" data-testid="request-sharing-form">{% csrf_token %}<input type="hidden" name="shared" value="{% if obj.shared_with_household %}0{% else %}1{% endif %}"><button type="submit" class="secondary small">{% if obj.shared_with_household %}Stop sharing with my household{% else %}Share with my household{% endif %}</button></form>{% endif %}
       {% if obj.first_response_at %}<span>{% icon "check" %}Answered {{ obj.first_response_at|date:"M j, Y" }}</span>{% elif obj.respond_by %}<span>{% icon "clock" %}{% if obj.is_overdue %}Response overdue since{% else %}Response expected by{% endif %} {{ obj.respond_by|date:"M j, Y" }}</span>{% endif %}</div></div></div>
   <div class="item-layout" data-testid="item-layout">
     <div class="item-top" data-testid="item-top">
@@ -18,7 +18,10 @@
       {% thread_panel "request" obj %}
     </div>
     <aside class="item-side" aria-label="Details">
-      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+      {% if staff_steps %}<section class="card" data-testid="request-status-steps"><h3>Status</h3>
+        {% for t in staff_steps %}<form method="post" action="{% url 'request_action' obj.pk t.action %}" data-testid="wf-step-{{ t.action }}">{% csrf_token %}<button type="submit"{% if t.action != "resolve" %} class="secondary"{% endif %}>{{ t.label }}</button>{% if t.sends %}<p class="help">{{ t.sends }}</p>{% endif %}</form>{% endfor %}
+      </section>
+      {% elif not actions and not own_matter and not staff %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% if withdraw %}<form method="post" action="{% url 'request_action' obj.pk 'withdraw' %}" class="item-withdraw" data-confirm="Withdraw this request? It is closed, and you can raise a new one any time." data-testid="withdraw-link">{% csrf_token %}<button type="submit" class="link small">Withdraw this request</button></form>{% endif %}
       {% if staff %}
         <section class="card" data-testid="request-assign"><h3>Assigned to</h3>

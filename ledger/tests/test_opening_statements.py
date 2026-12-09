@@ -107,9 +107,9 @@ def test_the_statement_says_what_was_carried_over_and_the_credit(w):
 
 def test_checks_paragraph_follows_the_setting(w):
     community.set_rule(key="payments.accept_checks", value="yes", citation=CITE, actor=SYSTEM)
-    assert "Paying by check" in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
+    assert "To pay, mail a check" in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
     community.set_rule(key="payments.accept_checks", value="no", citation=CITE, actor=SYSTEM)
-    assert "Paying by check" not in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
+    assert "mail a check" not in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
 
 
 def test_the_grace_line_when_one_is_set(w):

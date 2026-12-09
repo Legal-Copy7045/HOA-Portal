@@ -280,7 +280,8 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
     with mailhold.for_login(user):  # D173: judged by the login, its number not on file yet
         result = out.send(
             number,
-            f"{settings.SITE_NAME}: your code is {code}. It expires in 10 minutes. {STOP_NOTE}",
+            f"{settings.SITE_NAME}: your code is {code}. It expires in 10 minutes. Never share it. "
+            f"If you didn't ask for it, ignore this text. {STOP_NOTE}",
         )
     if not result.ok:
         raise SmsError("We couldn't text that number. Check it and try again.")
@@ -378,7 +379,9 @@ def check_message(message: str) -> str:
         raise SmsError(f"Keep the message to {MESSAGE_MAX} characters.")
     # Guard against pasting personal details: no email addresses or amounts.
     if "@" in message or "$" in message:
-        raise SmsError("Texts can't include email addresses or amounts. Put details on the portal.")
+        raise SmsError(
+            "Texts can't include email addresses or amounts. Put details on the website."
+        )
     return message
 
 

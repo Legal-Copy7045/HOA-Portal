@@ -289,6 +289,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "account_recovery.shorten_approve": "Approve shortening an account recovery's wait",
             "security.view": "See the security level",
             "security.change_level": "Raise or propose lowering the security level",
+            "approval_rules.view": "See the approval rules",
+            "approval_rules.change": "Make an approval rule stricter, or propose a looser one",
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
             "sole_board.view": "See the steps a sole board member completed alone",
@@ -463,6 +465,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "features.manage": "Switch optional features on and off",
             "branding.manage": "Change the sign-in page picture",
             "clarity.manage": "Switch Microsoft Clarity on or off",
+            "site_scheme.manage": "Choose this site's default color scheme",
+            "email.usage_limits": "Set the daily and monthly email limits the board is warned at",
             "mail_hold.view": "See the pre-launch mail hold and how many messages it held",
             "mail_hold.open": "Open mail to the community (switch the pre-launch mail hold off)",
             "mail_hold.close": "Switch the pre-launch mail hold back on",
@@ -602,23 +606,31 @@ ALWAYS_SECOND = {
     "initial setup mode)",
 }
 
-# Disposing of W-9s and records follows the security level (D111): two board
-# members at High; at Medium and Low one board member, taking effect after a
-# 7-day notice to the board (any board member may cancel).
+# Disposing of W-9s and records follows its approval rule (D181; by default
+# two board members at High; at Medium and Low one board member, taking
+# effect after a 7-day notice to the board, any board member may cancel).
 DISPOSAL_ACTIONS = {
     "records_retention.manage": "records",
     "vendor.w9_dispose": "W-9s",
 }
 
 
-def disposal_words(level: str | None = None) -> str:
-    from core import security_level
+def disposal_words() -> str:
+    """The records disposal approval rule in force (D181), in words."""
+    from core import approval_rules
 
-    if security_level.disposal_two_people(level):
-        return "two board members dispose of {what} (High security level)"
+    key = "records.dispose"
+    if approval_rules.needs_second(key):
+        return "two board members dispose of {what} (Approval rules)"
+    wait = approval_rules.show_value(
+        approval_rules.REGISTRY[key], approval_rules.WAIT, approval_rules.wait_hours(key)
+    )
+    if wait == "none":
+        return "one board member disposes of {what} (Approval rules)"
+    notice = wait + ("' notice" if wait.endswith("s") else "'s notice")
     return (
-        "one board member disposes of {what}, taking effect after 7 days' notice to the board "
-        "(any board member may cancel; two board members at High)"
+        "one board member disposes of {what}, taking effect after " + notice + " to the "
+        "board (any board member may cancel; Approval rules)"
     )
 
 

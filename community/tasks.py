@@ -6,22 +6,23 @@ from core import schedule
 
 # Deliberately vague: names stay inside the portal, behind sign-in.
 NOTICES = {
-    "sysadmin_nominated": "Someone has been nominated as a portal sysadmin. A different "
-    "board member must approve or decline the nomination in the portal.",
-    "sysadmin_granted": "A sysadmin nomination was approved. The new sysadmin now has "
-    "operations access to the portal.",
-    "sysadmin_revoked": "A portal sysadmin role was ended.",
+    "sysadmin_nominated": "Someone has been nominated as a sysadmin (the person who looks "
+    "after the site). A "
+    "different board member needs to approve or decline the nomination.",
+    "sysadmin_granted": "A sysadmin nomination was approved. The new sysadmin can now manage "
+    "the site.",
+    "sysadmin_revoked": "A sysadmin's access was ended.",
     "mfa_reset_started": "A board member started a sign-in reset for an account. A "
-    "different board member must approve it in the portal.",
-    "mfa_reset_approved": "A sign-in reset was approved. The account's authenticators were "
-    "removed and all its sessions signed out.",
-    "board_seat_recorded": "A board seat was recorded in the portal. If you did not expect "
+    "different board member needs to approve it.",
+    "mfa_reset_approved": "A sign-in reset was approved. The account's sign-in methods were "
+    "removed and the account was signed out everywhere.",
+    "board_seat_recorded": "A board seat was recorded. If you did not expect "
     "a new board member, check the People page and the audit log now: board members can "
     "approve invoices, resets and sysadmin nominations.",
-    "role_granted": "An ARC, auditor or manager role was granted in the portal. Check the "
+    "role_granted": "An ARC, auditor or manager role was granted. Check the "
     "People page if you did not expect it.",
-    "board_seat_proposed": "A new board seat was proposed in the portal. A different board "
-    "member must approve or decline it on the Approvals page.",
+    "board_seat_proposed": "A new board seat was proposed. A different board "
+    "member needs to approve or decline it on the Approvals page.",
     "account_change_requested": "An owner asked to add or remove someone on their account "
     "or on the deed. "
     "A board member (not the owner) can approve or decline it from My items.",
@@ -29,22 +30,28 @@ NOTICES = {
     "old name is kept in the name history). Open the person's page under People to see it.",
     "person_merge_proposed": "A board member proposed merging two records of the same person "
     "(or undoing a merge). A different board member approves or declines it from My items.",
-    "person_merged": "Two records of the same person were merged (or a merge was undone) in "
-    "the portal. Open People to see it; a merge can be undone from the merged record.",
-    "clarity_changed": "The Microsoft Clarity setting was changed in the portal (switched on "
+    "person_merged": "Two records of the same person were merged (or a merge was undone). "
+    "Open People to see it; a merge can be undone from the merged record.",
+    "clarity_changed": "The Microsoft Clarity setting was changed (switched on "
     "or off, or a new project ID). Open Microsoft Clarity under Settings to see it.",
-    "clarity_masking_changed": "The Microsoft Clarity masking setting was changed in the "
-    "portal (Strict, or Show the portal's own wording). Open Microsoft Clarity under "
+    "clarity_masking_changed": "The Microsoft Clarity masking setting was changed "
+    "(Strict, or Show the site's own wording). Open Microsoft Clarity under "
     "Settings to see it.",
-    "mail_hold_off": "Mail to the community was opened in the portal: the pre-launch mail "
+    "mail_hold_off": "Mail to the community was opened: the pre-launch mail "
     "hold is off. From now on owners get email, texts and paper mail. The board member "
     "who opened it chose which of the held messages to send (none, all or some); a "
     "summary by count follows. Open Pre-launch mail hold under Settings to see it.",
-    "mail_hold_on": "The pre-launch mail hold was switched back on in the portal: only the "
+    "mail_hold_on": "The pre-launch mail hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch mail hold under Settings to see it.",
-    "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed in the '
-    "portal. Open Community settings to see it.",
+    "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '
+    "Open Community settings to see it.",
+    "test_phone_changed": "The test phone of this test system (Server tasks, Testers) was "
+    "changed. Texts and sign-in codes that no tester should get go to it; it is never used "
+    "on the live portal.",
+    "household_private_changed": 'The setting "Board members and staff see their own '
+    "household's private requests\" was changed. Open Community settings to "
+    "see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -60,7 +67,7 @@ def notify_board(kind: str) -> int:
         f"{NOTICES[kind]}\n\nWhat to do: {todo}\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse(page)}\n\n"
         "If you did not expect this, check the Sysadmin activity log and talk to the other "
-        f"board members.\n\n-- \n{settings.SITE_NAME}"
+        f"board members right away.\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
 
@@ -117,6 +124,8 @@ NEXT = {
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
     "prorate_changed": ("community_settings", "nothing, if you expected it."),
+    "household_private_changed": ("community_settings", "nothing, if you expected it."),
+    "test_phone_changed": ("my_items", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -143,6 +152,8 @@ URGENT_KINDS = frozenset(
 # The subject of each notice, after "[Board] " (D64). As vague as the text.
 SUBJECTS = {
     "prorate_changed": "Monthly charge setting changed",
+    "household_private_changed": "Owner request privacy setting changed",
+    "test_phone_changed": "Test phone changed on a test system",
     "sysadmin_nominated": "Sysadmin nomination waiting for approval",
     "sysadmin_granted": "Sysadmin nomination approved",
     "sysadmin_revoked": "Sysadmin role ended",

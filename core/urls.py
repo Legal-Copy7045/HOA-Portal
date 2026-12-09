@@ -5,8 +5,9 @@ from django.urls import include, path, re_path
 from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile, prefer_email
-from core import activity_views, demo_mode, hub_views, preview, resume_views
+from core import activity_views, appearance_views, demo_mode, hub_views, preview, resume_views
 from core import browser_ops_views as ops_views
+from core.approval_rules_views import approval_rules_page, server_approval_rules_page
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
 from core.decisions_views import decisions_page
@@ -35,6 +36,7 @@ from core.server_task_views import (
 )
 from core.testcopy_views import paused_job_run, test_copy
 from core.views import (
+    email_limits,
     export_my_data,
     feature_settings,
     healthz,
@@ -60,6 +62,8 @@ urlpatterns = [
     path("ops/status/", system_status, name="system_status"),
     path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
+    # The email usage counter's limits (0.87.0): board or sysadmin, POST only.
+    path("ops/status/email-limits/", email_limits, name="email_limits"),
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
@@ -121,6 +125,9 @@ urlpatterns = [
     path("settings/sole-board/", sole_board_page, name="sole_board"),
     # Board permissions (D170): which offices may take each board action.
     path("settings/board-permissions/", board_permissions_page, name="board_permissions"),
+    # Approval rules (D181): the board's from Settings, a sysadmin's from Server.
+    path("settings/approval-rules/", approval_rules_page, name="approval_rules"),
+    path("ops/approval-rules/", server_approval_rules_page, name="server_approval_rules"),
     path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),
     # D107: automated provider tests, their history (sysadmins).
     path("ops/status/providers/", provider_checks_history, name="provider_checks"),
@@ -144,6 +151,11 @@ urlpatterns = [
     path("account/profile/", my_profile, name="my_profile"),
     # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): this login only.
     path("account/explain-words/", explain_terms, name="explain_terms"),
+    # Color scheme (D182): this login's own mode and palette; a sysadmin's site
+    # default; the tab icon in the viewer's scheme.
+    path("account/appearance/", appearance_views.appearance_save, name="appearance_save"),
+    path("system/site-color-scheme/", appearance_views.site_scheme, name="site_scheme"),
+    path("scheme-icon.svg", appearance_views.scheme_favicon, name="scheme_favicon"),
     # The short link printed on mailed letters (owner 2026-12-02): a redirect
     # to My profile's official notices choice, after sign-in.
     re_path(r"^email/?$", prefer_email, name="prefer_email"),

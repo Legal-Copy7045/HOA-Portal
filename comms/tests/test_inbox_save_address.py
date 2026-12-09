@@ -64,7 +64,7 @@ def test_one_board_member_saves_it_and_the_person_and_board_are_told(
 
     assert recipients == known_addresses(world["person_a"]) - {NEW}
     assert NEW not in to_person[0].body and "p***@e***.example" in to_person[0].body
-    assert "If it isn't yours, tell the board" in to_person[0].body
+    assert "please tell the board" in to_person[0].body
     # The board is told (every board member).
     board_mail = [m for m in django_mail.outbox if "emailed address was saved" in m.subject]
     told = {m.to[0] for m in board_mail}

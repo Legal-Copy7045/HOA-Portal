@@ -158,6 +158,29 @@ bounce mailbox is needed). In the SMTP2Go dashboard, once:
    back. Back to plain SMTP: `sudo bash infra/poc/set-smtp2go.sh --off`.
 4. Settings → Features (board) → Bounced email on, so addresses that bounce are flagged.
 
+## Email through Amazon SES
+
+The alternative to SMTP2Go (0.87.0): the portal sends through SES's API in one
+region and reads delivery and bounce reports from an SQS queue every five
+minutes (pull only: no webhook, no bounce mailbox). The AWS set-up (verified
+domain with Easy DKIM and a custom MAIL FROM, the configuration set, the SNS
+topic and the SQS queue, the least-privilege IAM user, production access) is
+in docs/manual/sysadmin-setup.md, 5.2. A sysadmin enters the values on System
+status -> Keys and connections -> Email through Amazon SES. Fallback when the
+portal is down, on the VM:
+
+```bash
+sudo bash infra/poc/set-ses.sh
+```
+
+It asks for the region, the access key ID, the configuration set, the queue
+URL, the sender and the secret access key (hidden), changes only
+`EMAIL_PROVIDER`, the `SES_*` keys and `DEFAULT_FROM_EMAIL` in `.env`,
+restarts web and worker, runs `manage.py check_ses --server` (GetAccount and
+the queue's attributes: nothing is sent or read) and sends a test email; a
+failure puts back only those keys. Back to plain SMTP:
+`sudo bash infra/poc/set-ses.sh --off`.
+
 Every set-*.sh script (the fallback for Keys and connections) edits `.env` through `lib.sh` (`env_update`): only
 its own keys change, every other line is kept, the file stays mode 600, and
 the `.env.before-*` copy is shredded when the script ends.

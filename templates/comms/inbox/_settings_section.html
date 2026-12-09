@@ -12,7 +12,7 @@
   {% else %}<dl class="kv"><dt>Management company name</dt><dd>{{ inbox.company|default:"(none: owners see The board)" }}</dd><dt>Keep full original emails for</dt><dd>{{ inbox.keep_months }} months</dd></dl>{% endif %}
 
   <h3>Topic addresses</h3>
-  <p class="small">Addresses the association publishes by topic. Mail to one waits in its own Inbox tab, tagged with its kind: a tag, never a decision. Owners see the list on the help page, in the welcome letter and in My requests.</p>
+  <p class="small">Addresses the association publishes by topic. Mail to one waits in its own Inbox tab, tagged with its type: a tag, never a decision. Owners see the list on the help page, in the welcome letter and in My requests.</p>
   {% if inbox.topics %}<ul class="list" data-testid="inbox-topics">{% for t in inbox.topics %}<li><div class="grow"><div class="title">{{ t.local_part }}@{{ inbox.domain }}</div><div class="small muted">{{ t.label|default:t.get_kind_display }}{% if t.arc_reviewers_see %} · ARC reviewers see it{% endif %}{% if not t.active %} · off{% endif %}</div></div>
     {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_topic_toggle' t.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if t.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small">{% if t.active %}Switch off{% else %}Switch on{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>
   {% else %}<p class="muted">None yet.</p>{% endif %}
@@ -40,7 +40,7 @@
     <div class="field"><label for="rule-value">This</label><input id="rule-value" name="value" maxlength="200" required aria-describedby="rule-value-help"><p class="help" id="rule-value-help">An address (billing@pool.example), a domain (pool.example) or up to 8 words.</p></div>
     <div class="field"><label for="rule-tag">Tag</label><select id="rule-tag" name="tag"><option value="">(none)</option>{% for t in inbox.active_tags %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
     <div class="field"><label class="choice"><input type="checkbox" name="precheck" value="1" checked> Check the tag in advance in File it (otherwise it is only suggested)</label></div>
-    <div class="field"><label for="rule-item">Suggest an item <span class="muted">(optional)</span></label><input id="rule-item" name="item" maxlength="40" aria-describedby="rule-item-help"><p class="help" id="rule-item-help">Its kind and number, like request:12. Kinds: {% for k, label in inbox.item_kinds %}{{ k }} ({{ label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p></div>
+    <div class="field"><label for="rule-item">Suggest an item <span class="muted">(optional)</span></label><input id="rule-item" name="item" maxlength="40" aria-describedby="rule-item-help"><p class="help" id="rule-item-help">Its type and number, like request:12. Types: {% for k, label in inbox.item_kinds %}{{ k }} ({{ label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p></div>
     <div class="form-actions"><button type="submit" class="secondary">Add the rule</button></div></form></div></details>{% endif %}
 
   <h3>Saved replies</h3>

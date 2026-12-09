@@ -25,6 +25,17 @@ from core.credential_checks import TestResult as Result
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path (the rows pinned below); the
+    owner's starting values (D181 addendum) are tested in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.service_change")
+
+
 GEMINI = "TESTONLY-gemini-key-000000000000"  # nosec B105 - fictional
 CHECK = {"check": "keys-confirmed"}
 PASSED = Result(True, "ok", "Fake provider accepted it.")
@@ -297,7 +308,7 @@ def test_a_model_change_follows_the_same_board_rule_as_the_key(level, admin):
     if level == security_level.HIGH:
         assert model_terms[:2] == (1, 0)
     else:
-        assert model_terms[:2] == (0, security_level.CREDENTIAL_DELAY_HOURS)
+        assert model_terms[:2] == (0, 24)
 
 
 # --- core/ai.py ----------------------------------------------------------------------------

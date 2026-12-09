@@ -85,13 +85,18 @@ FEATURE = "vendor_onboarding"
 APPROVALS_NEEDED = 2  # at the High security level (D111); see approvals_needed()
 
 
-def approvals_needed() -> int:
-    """Board approvals that activate a vendor (D111): two at High, one at
-    Medium and Low. Never the board member who sent the link, nor anyone
-    named in the conflict-of-interest disclosure, at any level."""
-    from core import security_level
+RULE = "vendor.activate"  # its approval rule (D181, core.approval_rules)
+W9_RULE = "vendor.w9_dispose"
 
-    return security_level.vendor_approvals_needed()
+
+def approvals_needed() -> int:
+    """Board approvals that activate a vendor, from its approval rule
+    (D181; by default two at High, one at Medium and Low). Never the board
+    member who sent the link (unless the rule is set to one board member),
+    nor anyone named in the conflict-of-interest disclosure."""
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(RULE)
 
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -614,7 +619,7 @@ def invite_vendor(
     if not name or not email:
         raise OnboardingError("A vendor needs a name and an email address for the link.")
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     with transaction.atomic():
         vendor = Vendor.objects.create(
             name=name[:200], email=email[:254], services=(services or "")[:200], active=False
@@ -793,7 +798,7 @@ def complete_onboarding(vendor, *, vendor_type: str, actor, request=None) -> Onb
     _require_key()
     vendor = _vendor(vendor)
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     if not vendor.email:
         raise OnboardingError("Add the vendor's email address first.")
     with transaction.atomic():
@@ -884,15 +889,15 @@ def send_link_email(link_id: int) -> bool:
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
     body = (
-        f"{name} asks you to {'update your documents on' if update else 'fill in'} its vendor "
-        f"information form.\n\n"
+        f"Hello,\n\n{name} asks you to {'update your documents on' if update else 'fill in'} its "
+        f"vendor information form.\n\n"
         f"Open the form here:\n{link_url(token)}\n\n"
         f"The link works until {expires} or until you submit the form, whichever comes "
-        f"first. You don't need an account. Please have your documents ready as PDF files "
+        f"first. You do not need an account. Please have your documents ready as PDF files "
         f"(for example your Form W-9 and your certificate of insurance).\n\n"
         f"Never send a tax ID number or bank details by email: upload your W-9 on the form. "
         f"The association pays vendors by check only.\n\n"
-        f"If you weren't expecting this, you can ignore it."
+        f"If you were not expecting this, you can ignore this email."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
     return True
@@ -1045,7 +1050,7 @@ def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
     if clean.get("entity_type") and clean["entity_type"] not in EntityType.values:
         raise OnboardingError("Choose how the business is taxed.")
     if clean.get("tin_type") and clean["tin_type"] not in TinType.values:
-        raise OnboardingError("Choose the kind of number on your W-9.")
+        raise OnboardingError("Choose the type of number on your W-9.")
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in VENDOR_EDITABLE_STATES:
@@ -1203,7 +1208,7 @@ def _missing(rnd: OnboardingRound) -> list[str]:
             if not a.get(key):
                 problems.append(f"Enter {label}.")
         if a.get("entity_type") == EntityType.OTHER and not a.get("entity_other"):
-            problems.append("Say what kind of entity the business is.")
+            problems.append("Say what type of entity the business is.")
         if a.get("conflict") not in ("yes", "no"):
             problems.append("Answer the conflict of interest question.")
         if a.get("conflict") == "yes" and not a.get("conflict_details"):
@@ -1328,12 +1333,12 @@ def _tell_board_submitted(rnd, submission) -> None:
     name = single_line(rnd.vendor.name)
     send_now(
         board_emails(),
-        subject=f"Vendor onboarding: {name} submitted its form for review"[:200],
+        subject=f"{name} sent in its vendor form for your review"[:200],
         body=(
-            f"{name} submitted its vendor onboarding form. It is not active yet: two board "
-            "members must approve it first.\n\n"
-            "What to do: review the form and approve it, return it to the vendor for changes "
-            f"or decline it:\n{url}\n"
+            f"{name} has sent in its vendor form. It is not active yet: two board "
+            "members need to approve it first.\n\n"
+            "What to do: review the form, then approve it, send it back to the vendor for "
+            f"changes, or decline it:\n{url}\n"
         ),
         board=True,
         area="Vendors",
@@ -1358,20 +1363,25 @@ def approvers(submission: OnboardingSubmission) -> set[int]:
 def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
     """Why ``actor`` may not approve (shown before any button), or None. In
     initial setup mode (D112) a board member with a fresh second factor
-    completes it alone, even after sending the link."""
-    from core import setup_mode
+    completes it alone, even after sending the link (its approval rule's
+    fallbacks, D181)."""
+    from core import approval_rules
 
     if actor is SYSTEM:
         return None
     if not policy.can(actor, "vendor.onboarding_approve"):
         return "Only board members approve vendors."
-    if rnd.created_by_id == actor.pk and not setup_mode.may_act_alone(actor, request):
+    if (
+        rnd.created_by_id == actor.pk
+        and approval_rules.needs_second(RULE)
+        and not approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+    ):
         who = (
             "two other board members approve"
             if approvals_needed() > 1
             else "another board member approves"
         )
-        return setup_mode.refusal(f"You sent this vendor its onboarding link; {who} it.")
+        return approval_rules.refusal(RULE, f"You sent this vendor its onboarding link; {who} it.")
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "
@@ -1379,8 +1389,10 @@ def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
         )
     submission = latest_submission(rnd)
     if submission is not None and actor.pk in approvers(submission):
-        return setup_mode.refusal(
-            "You have approved this submission; a different board member gives the second approval."
+        return approval_rules.refusal(
+            RULE,
+            "You have approved this submission; a different board member gives the second "
+            "approval.",
         )
     return None
 
@@ -1413,9 +1425,20 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
         problem = approval_refusal(rnd, actor, request)
         if problem:
             raise OnboardingError(problem)
-        from core import setup_mode
+        from core import approval_rules
 
-        alone = setup_mode.may_act_alone(actor, request)
+        alone = approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        # The row set to one board member: the one who sent the link approves
+        # alone, with a fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=rnd.created_by_id == actor.pk and not alone,
+            started_at=rnd.created_at,
+            error=OnboardingError,
+            words="You sent this vendor its onboarding link; another board member approves it.",
+        )
         submission = latest_submission(rnd)
         try:
             with transaction.atomic():
@@ -1441,8 +1464,16 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
             },
         )
         if have >= approvals_needed() or alone:
-            if have < approvals_needed() or rnd.created_by_id == actor.pk:
-                setup_mode.record_alone(actor, request, "vendor.onboarding_approve", rnd)
+            if have < approvals_needed() or (
+                rnd.created_by_id == actor.pk and approval_rules.needs_second(RULE)
+            ):
+                approval_rules.record_alone(
+                    RULE, actor, request, "vendor.onboarding_approve", rnd, basis=alone or None
+                )
+            elif by_rule:
+                approval_rules.record_alone(
+                    RULE, actor, request, "vendor.onboarding_approve", rnd, basis=by_rule
+                )
             _activate(rnd, submission, request=request)
             rnd.refresh_from_db()
     return rnd
@@ -1823,17 +1854,20 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
 
 def _require_fresh_dispose(request) -> None:
     """Disposing of a vendor document (proposing and confirming) needs a
-    fresh passkey or authenticator check (D168)."""
-    from core import fresh_mfa
+    fresh passkey or authenticator check (D168), as its approval rule says."""
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=OnboardingError)
+    if approval_rules.fresh_on(W9_RULE):
+        fresh_mfa.require(
+            request, error=OnboardingError, seconds=approval_rules.fresh_seconds(W9_RULE)
+        )
 
 
 def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> VendorFileDisposal:
     """Propose disposing of a vendor document past retention. At High a
     second board member confirms; at Medium and Low it takes effect after a
     7-day notice to the board, any of whom may cancel it (D111)."""
-    from core import delayed, security_level
+    from core import approval_rules
 
     require(actor, "vendor.w9_dispose")
     _require_fresh_dispose(request)
@@ -1854,14 +1888,15 @@ def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> Ven
                 target=vf.round.vendor,
                 metadata={"file_id": vf.pk, "step": "propose"},
             )
-            if not security_level.disposal_two_people():
-                delayed.propose(
+            if approval_rules.starter_may_approve(W9_RULE):
+                approval_rules.propose(
+                    W9_RULE,
                     W9_DELAYED_KIND,
                     actor=actor,
                     request=request,
                     target=vf,
                     summary="Dispose of a vendor document past its retention period",
-                    delay_hours=security_level.DISPOSAL_DELAY_HOURS,
+                    approvals_needed=0,
                 )
     except IntegrityError as exc:
         raise OnboardingError("Disposal is already proposed.") from exc
@@ -1910,7 +1945,9 @@ def register_delayed() -> None:
 
     delayed.register(
         W9_DELAYED_KIND,
-        delayed.Handler(apply=_apply_w9_delayed, url=_url_w9_delayed, area="Vendors"),
+        delayed.Handler(
+            apply=_apply_w9_delayed, url=_url_w9_delayed, area="Vendors", rule_key=W9_RULE
+        ),
     )
 
 
@@ -1918,16 +1955,17 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
     """A second board member confirms (at any level, sooner than a notice
     period); in initial setup mode the proposer alone with a fresh second
     factor (D112)."""
-    from core import delayed, setup_mode
+    from core import approval_rules, delayed
 
     require(actor, "vendor.w9_dispose")
     _require_fresh_dispose(request)
     proposal = vf.disposals.filter(step=DisposalStep.PROPOSE).first()
     if proposal is None:
         raise OnboardingError("Another board member must propose the disposal first.")
-    alone = False
+    alone = ""
     if proposal.by_id == actor.pk:
-        if not setup_mode.may_act_alone(actor, request):
+        alone = approval_rules.fallback(W9_RULE, actor, request, started_at=proposal.created_at)
+        if not alone:
             pending = delayed.open_for(vf, W9_DELAYED_KIND)
             if pending is not None:
                 raise OnboardingError(
@@ -1936,9 +1974,8 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
                     "cancels it; another board member may confirm it sooner."
                 )
             raise OnboardingError(
-                setup_mode.refusal("A different board member confirms the disposal.")
+                approval_rules.refusal(W9_RULE, "A different board member confirms the disposal.")
             )
-        alone = True
     if vf.pk not in {r["file"].pk for r in retention_due()}:
         raise OnboardingError("This document isn't past its retention period.")
     try:
@@ -1952,7 +1989,9 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
                     pending, actor=actor, request=request, note="Confirmed.", _system=True
                 )
             if alone:
-                setup_mode.record_alone(actor, request, "vendor.w9_dispose", vf)
+                approval_rules.record_alone(
+                    W9_RULE, actor, request, "vendor.w9_dispose", vf, basis=alone
+                )
     except IntegrityError as exc:
         raise OnboardingError("Already disposed of.") from exc
     vf.file.storage.delete(vf.file.name)
@@ -2053,7 +2092,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
     ]
     if profile is not None:
         lines += [
-            ("normal", f"Kind of work: {profile.get_vendor_type_display()}"),
+            ("normal", f"Work type: {profile.get_vendor_type_display()}"),
             ("normal", f"Legal name: {profile.legal_name or '-'}"),
             ("normal", f"Doing business as: {profile.dba or '-'}"),
             ("normal", f"Taxed as: {profile.get_entity_type_display() or '-'}"),

@@ -1,0 +1,31 @@
+# Sign-in codes by phone for anyone without an elevated role (D164 addendum, owner
+# 2026-12-08) and the test phone on Testers (D163 addendum). `match` runs over
+# "<stage>:<check>".
+- feature: "Codes by phone for anyone without an elevated role (policy.ELEVATED, an office or the staff flags, now or within 30 days), a login with no home or role included; every elevated role and each within 30 days is refused, and allowed again after"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(elevated_is_defined_once|a_login_with_no_home|a_login_with_no_person|every_elevated_role_is_refused|each_elevated_role_within_30_days)", "^manual:phone codes offered to an invited person with no home$"]
+- feature: "The elevation guard still holds back a board seat or staff role later given to a phone-code login with no home, until a passkey or app is set up and used"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_a_no_home_phone_user_later_given_a_role"]
+- feature: "The board sees why codes by phone are not offered (off, Twilio Verify not connected, elevated within 30 days, mail hold) on the person page and Invitations, never the number; board only"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(the_person_page_shows_no_note|the_board_note_shows_each_reason|invitations_marks_an_elevated|the_note_is_for_the_board_only)", "^manual:board sees why phone codes are not offered$"]
+- feature: "Mail hold (D173): on production while the hold is on, the option reads available after go-live and enrolment sends nothing; with the hold off, or off production, it sends"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(with_the_hold_on|with_the_hold_off|the_hold_only_applies)", "^manual:phone codes read available after go-live under the mail hold$"]
+- feature: "The catch-all test phone on Server tasks > Testers: sysadmin only, no fresh check, E.164, shown as ends 1234, audited by setting name; the portal's value wins over the server's setting, which stays the fallback; used for test-box texts, test-system texts and sign-in codes; System status shows set (ends 1234)"
+  since: "0.86.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:comms/tests/test_testphone.py::test_(a_sysadmin_saves|a_bad_number|another_country|only_a_sysadmin|removing_it_falls_back|the_test_box_sends|a_test_system_sends|with_neither|system_status_says)", "^unit:community/tests/test_setup_wizard_guard.py::test_the_server_step_shows_the_environment"]
+- feature: "The test phone is never read on the live portal (page 404, real numbers used); kept per server: another environment's row is ignored, it survives a refresh of the test box and comes back with a backup of the same server; the masker drops it and a reseed keeps it"
+  since: "0.86.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:comms/tests/test_testphone.py::test_(the_page_is_404_on_the_live|it_is_never_read_on_the_live|a_row_of_another_environment|it_survives_a_refresh|the_masker_drops|a_backup_of_the_same_server)", "^manual:test phone on Testers survives a refresh of the test box$"]
+- feature: "Persona walk (B087): committee members, owners of every shape, a former owner, tenant and contacts set up codes by phone (number usable from tomorrow, never in the audit); board, offices, manager, auditor, sysadmin and ARC reviewer get 404 and nothing sent; a role ended 10 days ago refuses, 31 days allows; the board note on an invited person; the feature switch and the mail hold as variants"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(anyone_without_an_elevated_role|board_and_staff_are_never_offered|an_elevated_role_ended_within|the_board_sees_why_codes|nobody_off_the_board_reads_the_note|the_switch_decides|under_the_mail_hold)"]

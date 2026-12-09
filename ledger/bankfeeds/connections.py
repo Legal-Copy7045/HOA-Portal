@@ -132,7 +132,7 @@ def _free_entry(provider: str) -> str:
     if fresh or free:
         return (fresh or free)[0]
     raise BankFeedError(
-        "Every connection of this kind is in use. Remove one you no longer need first."
+        "Every connection of this type is in use. Remove one you no longer need first."
     )
 
 

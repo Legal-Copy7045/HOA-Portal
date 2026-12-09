@@ -1,0 +1,6 @@
+{# D182: the color scheme chooser: one radio per palette with a light and a dark swatch. Pass `palettes`, `selected` (a key), `name`, and optionally `default_choice` (adds "Community default"). #}
+<div class="scheme-grid" role="radiogroup" aria-label="Color scheme" data-scheme-choices>
+  {% if default_choice %}<label class="scheme-opt" for="{{ name }}-default"><input id="{{ name }}-default" type="radio" name="{{ name }}" value="default" data-preview-scheme="{{ default_scheme }}"{% if not selected %} checked{% endif %}><span class="scheme-swatch swatch-{{ default_scheme }}" aria-hidden="true"><i></i><b></b></span><span class="scheme-name">Site default<small>This site's usual choice</small></span></label>{% endif %}
+  {% for p in palettes %}<label class="scheme-opt" for="{{ name }}-{{ p.key }}"><input id="{{ name }}-{{ p.key }}" type="radio" name="{{ name }}" value="{{ p.key }}" data-preview-scheme="{{ p.key }}"{% if selected == p.key %} checked{% endif %}><span class="scheme-swatch swatch-{{ p.key }}" aria-hidden="true"><i></i><b></b></span><span class="scheme-name">{{ p.name }}<small>{{ p.blurb }}</small></span></label>
+  {% endfor %}
+</div>

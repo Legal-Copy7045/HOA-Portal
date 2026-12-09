@@ -52,7 +52,7 @@ class Command(BaseCommand):
         recipients = sysadmin_emails()
         body = (
             f"{KINDS[kind]} on the portal server:\n\n{text}\n\n"
-            "If you did not expect this, see docs/runbook.md (Host security).\n\n"
+            "If you did not expect this, see the Host security section of the runbook.\n\n"
             f"-- \n{settings.SITE_NAME}"
         )
         sent = 0
@@ -67,7 +67,10 @@ class Command(BaseCommand):
                     [address],
                 )
             except Exception:  # counted below; no address or error text in the log
-                logger.warning("Host alert email could not be sent (kind %s).", kind)
+                logger.warning(
+                    "Host alert email could not be sent (kind %s).",  # us-english: keep (log)
+                    kind,
+                )
             sent += ok
             results.append(f"{mask(address)} {'sent' if ok else 'failed'}")
         from core import ops_timeline

@@ -53,26 +53,29 @@ def receipt_pdf(payment) -> bytes:
     lot = payment.lot
     paras = [
         *pdf.letterhead(profile.legal_name),
-        ("normal", ""),
+        ("gap", ""),  # compact (D180)
         ("heading", "PAYMENT RECEIPT"),
         ("normal", lot.label),
         ("normal", f"Paid on {timezone.localtime(payment.recorded_at):%B %-d, %Y}"),
         ("normal", f"Paid by: {_method_text(payment)} (online, through Stripe)"),
         ("normal", f"Receipt number: {payment.receipt_number}"),
-        ("normal", ""),
-        ("mono", f"{'PAID':<60}{'AMOUNT':>16}"),
+        ("gap", ""),
+        ("mono", pdf.label_values("PAID", "AMOUNT")),  # the shared grid (D180)
     ]
     for name, cents in lines(payment):
         paras.append(
-            ("mono", f"{name.replace(chr(0x2013), '-')[:58]:<60}{format_cents(cents):>16}")
+            ("mono", pdf.label_values(name.replace(chr(0x2013), "-"), format_cents(cents)))
         )
     if payment.surcharge_cents:
         paras.append(
-            ("mono", f"{'Credit card surcharge':<60}{format_cents(payment.surcharge_cents):>16}")
+            (
+                "mono",
+                pdf.label_values("Credit card surcharge", format_cents(payment.surcharge_cents)),
+            )
         )
     paras += [
-        ("mono", f"{'TOTAL CHARGED':<60}{format_cents(payment.total_cents):>16}"),
-        ("normal", ""),
+        ("mono", pdf.label_values("TOTAL CHARGED", format_cents(payment.total_cents))),
+        ("gap", ""),
         (
             "small",
             "The surcharge, if any, is a fee for paying by credit card. It is not part of the "
@@ -99,7 +102,7 @@ def email_receipt(payment) -> None:
         "",
         f"Receipt number: {payment.receipt_number}",
         "",
-        "What to do: nothing.",
+        "You do not need to do anything.",
         "",
         "Your receipt and account:",
         settings.PORTAL_BASE_URL + reverse("my_account"),

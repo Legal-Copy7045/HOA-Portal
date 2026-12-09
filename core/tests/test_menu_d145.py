@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 # Every sidebar entry of 0.53.0's work sections: (label, url name, permission).
 OLD_WORK_ENTRIES = [
-    ("Owner questions and problems", "requests", "request.manage"),
+    ("Inbox", "inbox", "request.manage"),  # D179: was Owner questions and problems
     ("Architectural review", "arc_list", "arc.view_all"),
     ("Violations", "violations", "violation.view_all"),
     ("Records requests", "records_requests", "records_request.manage"),
@@ -79,7 +79,7 @@ def test_the_board_sidebar_groups(client, board):
     }
     assert got == {
         "Association": [
-            "Owner questions and problems",
+            "Inbox",  # D179
             "ARC review queue",
             "Violations",
             "Tasks and deadlines",
@@ -162,7 +162,7 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
 
     items = [
         Item("People", "Seat ends", "x", "/p/", nav="people"),
-        Item("Requests", "Reply", "x", "/r/", nav="requests"),
+        Item("Requests", "Reply", "x", "/r/", nav="inbox"),
         Item("Paper mail", "Print", "x", "/m/", nav="paper_mail"),
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
@@ -170,18 +170,14 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
     association = next(s for s in nav["sections"] if s["title"] == "Association")
     overview = association["hub"]
     assert overview["name"] == "association_hub" and overview["count"] == 3
-    requests = next(i for i in association["items"] if i["name"] == "requests")
+    requests = next(i for i in association["items"] if i["name"] == "inbox")
     assert requests["count"] == 1
     assert association["count"] == 3  # each item once
     page = client.get(reverse("association_hub"))
     html = page.content.decode()
     assert "<h1>Association overview</h1>" in html
     tiles = {link["label"]: link["count"] for link in page.context["links"]}
-    assert (
-        tiles["People"] == 1
-        and tiles["Owner questions and problems"] == 1
-        and tiles["Paper mail"] == 1
-    )
+    assert tiles["People"] == 1 and tiles["Inbox"] == 1 and tiles["Paper mail"] == 1
     assert sum(tiles.values()) == overview["count"]
     assert html.count('data-testid="tile-count"') == 3
 
@@ -269,7 +265,7 @@ def test_phone_bar_per_role(client, board):
     assert labels["view_only"] == ["Dashboard", "My account", "Votes"]
     assert labels["arc_reviewer"] == ["Dashboard", "My items", "ARC"]
     # Everyone else keeps today's bar.
-    assert labels["manager"] == ["Dashboard", "My items", "Owner questions and problems"]
+    assert labels["manager"] == ["Dashboard", "My items", "Inbox"]  # D179
     assert labels["auditor"] == ["Dashboard", "Reports", "Accounting"]
     assert labels["tenant"][0] == "Dashboard"
     assert [t["label"] for t in _tabs(client, board, "board")] == [

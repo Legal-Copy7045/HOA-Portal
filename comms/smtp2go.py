@@ -48,11 +48,13 @@ from django.core.mail.backends.base import BaseEmailBackend
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from comms.email_api import DELIVERED, HARD, SOFT, SPAM, UNSUB, EmailApiError, Event
 from core.outbound import http_request
 
 logger = logging.getLogger("comms.smtp2go")
 
 PROVIDER = "smtp2go"
+LABEL = "SMTP2Go"
 REGIONS = {
     "global": "api.smtp2go.com",
     "us": "us-api.smtp2go.com",
@@ -93,22 +95,13 @@ FAILURE_WORDS = {
 TRANSIENT = {"rate_limited", "server", "network"}
 
 
-class Smtp2goError(Exception):
+class Smtp2goError(EmailApiError):
     """A request that did not work: a short code and the HTTP status (0 = none).
     Never carries the key, a body or an address."""
 
-    def __init__(self, code: str, status: int = 0):
-        super().__init__(f"SMTP2Go request failed ({code}, HTTP {status})")
-        self.code = code
-        self.status = status
-
-    @property
-    def transient(self) -> bool:
-        return self.code in TRANSIENT
-
-    @property
-    def words(self) -> str:
-        return FAILURE_WORDS.get(self.code, "the request to SMTP2Go failed")
+    FAILURE_WORDS = FAILURE_WORDS
+    TRANSIENT = frozenset(TRANSIENT)
+    NAME = "SMTP2Go"
 
 
 @dataclass(frozen=True)
@@ -393,7 +386,6 @@ class Smtp2goBackend(BaseEmailBackend):
 # --- Activity (delivery, bounces, complaints, unsubscribes) ----------------------------------
 
 
-DELIVERED, HARD, SOFT, SPAM, UNSUB = "delivered", "hard", "soft", "spam", "unsub"
 _EVENT_NAMES = {
     "delivered": DELIVERED,
     "delivery": DELIVERED,
@@ -409,18 +401,6 @@ _EVENT_NAMES = {
 }
 _STATUS_RE = re.compile(r"(?<![0-9.])([245])\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
 _SMTP_RE = re.compile(r"(?<![0-9])([245]\d\d)(?![0-9])")
-
-
-@dataclass(frozen=True)
-class Event:
-    email_id: str
-    kind: str  # delivered / hard / soft / spam / unsub
-    recipient: str  # hashed by the caller at once; never stored or logged
-    at: datetime.datetime
-    status: str  # e.g. "5.1.1" (from the SMTP answer; the answer itself is not kept)
-
-    def __repr__(self) -> str:  # never the address
-        return f"Event({self.email_id!r}, {self.kind!r}, {self.at.isoformat()})"
 
 
 def _when(value, now) -> datetime.datetime:

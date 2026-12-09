@@ -605,6 +605,22 @@ GUIDES["monitoring.disk_full_warn_days"] = Guide(
     "60 days: Board operations policy.",
 )
 
+GUIDES["email.daily_limit"] = Guide(
+    BOARD,
+    "Not covered by the Act; not a legal requirement. An operational warning: email past the "
+    "provider's own daily limit may be refused or held, and notices the association sends by "
+    "email could be late. Nothing is ever stopped by this setting.",
+    "0 (the email provider's own daily figure): Board operations policy.",
+)
+
+GUIDES["email.monthly_limit"] = Guide(
+    BOARD,
+    "Not covered by the Act; not a legal requirement. An operational warning: email past the "
+    "provider's own monthly limit may be refused or held. Nothing is ever stopped by this "
+    "setting.",
+    "0 (the email provider's own monthly figure): Board operations policy.",
+)
+
 GUIDES["monitoring.quarterly_dr_test"] = Guide(
     BOARD,
     "Not covered by the Act. Proving every quarter that the backups restore keeps the "
@@ -905,6 +921,14 @@ GUIDES["help.welcome_days"] = Guide(
     BOARD,
     "Not covered by the Act; a service choice of the board.",
     "90 days: Board decision adopting the owner portal's help pages (D73).",
+)
+
+GUIDES["requests.household_staff_see_private"] = Guide(
+    BOARD,
+    "Not covered by the Act; a privacy choice of the board about its own members and staff "
+    "(owner requests are private to whoever asked, D184).",
+    "Yes: Board decision keeping the board side as it was; No: board members and staff who "
+    "live at a home do not see its private requests (never with a board of one).",
 )
 
 # --- Finance options (D80-D85) --------------------------------------------------------

@@ -80,7 +80,7 @@ def test_server_tasks_turns_start_off_and_offers_the_one_fix(client, sysadmin):
     assert 'data-testid="backup-now-off"' in html and 'data-testid="backup-now-link"' not in html
     assert 'data-testid="task-start-off"' in html
     tasks = html.split('id="task-list"')[1].split("Send a test email")[0]
-    assert 'name="kind"' not in tasks and "Start…" not in tasks
+    assert 'name="kind"' not in tasks and ">Set up<" not in tasks
 
 
 def test_the_board_sees_the_notice_without_a_repair_button(client):
@@ -131,7 +131,12 @@ DECISION = re.compile(r"\bD(\d{2,3}|-[A-Z]+)\b")
 
 
 def test_security_level_lines_carry_no_code_names_or_decision_numbers():
-    for line in security_level.ALWAYS_TWO + security_level.UNCHANGED:
+    from core import approval_rules
+
+    shown = [approval_rules.OWN_MATTER]
+    for e in approval_rules.REGISTRY.values():
+        shown += [e.name, e.guards, e.note]
+    for line in shown + list(security_level.UNCHANGED):
         assert not CODE_NAME.search(line), line
         assert not DECISION.search(line), line
     # The legal citation people use stays.
@@ -141,9 +146,9 @@ def test_security_level_lines_carry_no_code_names_or_decision_numbers():
 def test_security_level_page_shows_plain_words(client):
     board = make_member(board=True, lots=[LotFactory()])
     html = _page(client, board, reverse("security_level"))
-    rules = html.split('data-testid="always-two"')[1].split("</section>")[0]
+    rules = html.split('data-testid="approval-rules-summary"')[1].split("</section>")[0]
     assert not CODE_NAME.search(rules) and not DECISION.search(rules)
-    assert "Granting the sysadmin role" in rules
+    assert "Approval rules" in rules and "their own matter" in rules
 
 
 def _visible(text: str) -> str:

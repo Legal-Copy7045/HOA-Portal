@@ -12,7 +12,7 @@
   match: ["^unit:core/tests/test_demo_review_045.py::test_(system_status_actions_are_refused|the_update_action_refuses)"]
 - feature: "Demo mode is deny by default for operations: every page under /ops/ is refused while switched, and no system.* or sysadmin-only permission holds for the persona, so every URL in the project (walked) that needs one is refused"
   since: "0.45"
-  match: ["^unit:core/tests/test_demo_review_045.py::test_(every_operations_url_is_refused|every_ops_path_is_refused|operations_permissions_answer_no)"]
+  match: ["^unit:core/tests/test_demo_review_045(_walk)?.py::test_(every_operations_url_is_refused|every_ops_path_is_refused|operations_permissions_answer_no)"]
 - feature: "A fresh second factor never counts while demo-switched: the session's factor is the real user's, and pages needing one refuse outright"
   since: "0.45"
   match: ["^unit:core/tests/test_demo_review_045.py::test_no_fresh_second_factor_while_switched"]

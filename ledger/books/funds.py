@@ -372,7 +372,7 @@ def save_category(
     if not name:
         raise BooksError("Name the category.")
     if kind not in CategoryKind.values:
-        raise BooksError("Choose what kind of category this is.")
+        raise BooksError("Choose what type of category this is.")
     if fund and fund not in FUND_LABELS:
         raise BooksError("Choose a fund, or leave it to the bank account's fund.")
     account = _clean_gl(account)
@@ -409,7 +409,7 @@ def save_category(
                     key, n = f"{base[:26]}_{n}", n + 1
             category = GLCategory(key=key)
         elif category.kind != kind and category.rules.exists():
-            raise BooksError("Coding rules use this category; its kind cannot change.")
+            raise BooksError("Coding rules use this category; its type cannot change.")
         category.name = name
         category.account = account
         category.kind = kind

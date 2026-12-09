@@ -123,6 +123,8 @@ DROPPED: frozenset[str] = frozenset(
         "comms.SmsVerification",
         # Testers (D163): a test system's own list, never copied.
         "comms.Tester",
+        # The test phone (b085): each server's own, never copied.
+        "comms.TestPhone",
         "governance.PendingSecretChoice",
         # D164: send and retry counters (keyed client-address hashes).
         "accounts.PhoneCodeEvent",
@@ -138,6 +140,10 @@ DROPPED: frozenset[str] = frozenset(
         # 0.78.0: search words (a searched name may be a person's): never
         # copied to the test box.
         "analytics.SearchWord",
+        # D182: each site keeps its own environment colour; production's rows
+        # never reach the test box (and a row is only read where its
+        # fingerprint matches the running server).
+        "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
     }
@@ -166,6 +172,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.PushSubscription",
     "comms.SmsVerification",
     "comms.Tester",
+    "comms.TestPhone",
     "governance.PendingSecretChoice",
     "accounts.PhoneCodeEvent",
     "core.ChainEpoch",
@@ -174,6 +181,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainAnchor",
     "core.ChainVerification",
     "analytics.SearchWord",
+    "core.EnvironmentAppearance",
     "comms.HeldPayload",
 )
 
@@ -262,7 +270,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "heartbeat_version": K,
     },
     # --- accounts ------------------------------------------------------------------------
-    "accounts.User": {"password": PASSWORD, "email": EMAIL},
+    "accounts.User": {
+        "password": PASSWORD,
+        "email": EMAIL,
+        "theme_mode": K,  # D182: a display choice
+        "color_scheme": K,
+    },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
@@ -539,6 +552,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "last_send_failure": K,
         "last_pull_failure": K,
     },
+    # 0.87.0: the email usage warnings sent (period and provider codes only).
+    "comms.EmailUsageNotice": {"period": K, "provider": K},
     # D173: what the pre-launch mail hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
     # D178: the board's decision and each held message's outcome (codes only).
@@ -1104,6 +1119,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
+    "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
+    "core.ApprovalRuleUse": {
+        "action": K,
+        "basis": K,
+        "key": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
     "core.SoloApproval": {
         "action": K,

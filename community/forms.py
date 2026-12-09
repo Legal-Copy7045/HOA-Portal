@@ -396,7 +396,7 @@ class TransferSaleForm(TransferForm):
     is settled (the same fields and rules as the home's transfer form)."""
 
     kind = forms.ChoiceField(
-        label="What kind of transfer is it?",
+        label="What type of transfer is it?",
         choices=[
             ("sale", "A sale"),
             ("other", "Another transfer (for example to a spouse, a trust or an estate)"),

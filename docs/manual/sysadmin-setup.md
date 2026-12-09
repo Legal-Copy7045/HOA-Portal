@@ -50,7 +50,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 **Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
 
 - **Cloudflare**: the domain's DNS, a tunnel for the portal, and (for a test portal) Zero Trust Access.
-- **An email sender**: SMTP2Go (recommended) or any mail provider with an SMTP login.
+- **An email sender**: SMTP2Go or Amazon SES (recommended) or any mail provider with an SMTP login.
 - Optional, when you use the feature: **Stripe** (online payments), **SimpleFIN Bridge** (bank feed), **Google AI Studio** (Gemini, for reading documents), **USPS Business Customer Gateway** (mail tracking), **Twilio** (texts), **Cloudflare R2** (off-site backups and, optionally, file storage), **Ubuntu Pro** (Livepatch).
 - **A password manager** for the association (the runbook calls it the HOA password manager). The recovery kit and its passphrase go there.
 
@@ -122,7 +122,7 @@ Rules to know (security.md has the full list):
 - Sign-in is never password-only, and an emailed code never counts as a second factor (D5).
 - You may add an authenticator only in the browser session that opened your invitation, within an hour (`MFA_ENROLLMENT_WINDOW_SECONDS`, default 3600). If the window passes, you are signed out; the board can send a new setup link (D59).
 - **My items** keeps asking for a backup sign-in method until you have two strong ones (for example a passkey and an authenticator app). Add the second now: **My profile → Sign-in and security**.
-- Because you are on the board, you can never use self-service account recovery. If you lose every authenticator, two other board members must do the assisted reset (D58). This is one reason to invite a second board member early (section 6).
+- Because you are on the board, you can never use self-service account recovery. If you lose every authenticator, another board member must do the assisted reset (D58; its approval rule says who: the starting value is one board member, never you). This is one reason to invite a second board member early (section 6).
 
 After this you see the **Welcome** page and then your dashboard. Your menu shows a switch at the top: **Homeowner** and **Board** (D116). The set-up pages are on the Board side.
 
@@ -156,12 +156,12 @@ A production portal also starts with the **pre-launch mail hold** on, so you can
 While it is on:
 
 - **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
-- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
+- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by type and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 
 **Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by kind, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. Messages the hold keeps are discarded automatically after 60 days (so personal details in them are not kept for months), and the page shows how old the oldest waiting message is. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
@@ -176,19 +176,19 @@ Three presets of the two-person rules: **High**, **Medium** (the default) and **
 | Reimbursements needing a second approval | $500 | $1,000 | $2,500 |
 | Capital projects and insurance settlements needing two approvals | $5,000 | $10,000 | $25,000 |
 | Automatic payments reviewed by the board above | $500 | $1,000 | $2,500 |
-| Activating a vendor | two board members | one board member (never the inviter or anyone in the conflict disclosure) | as Medium |
+| Activating a vendor (never the board member who sent the link, nor anyone in the conflict disclosure) | two other board members | one other board member | as Medium |
 | Disposing of W-9s and records past retention | two board members | one board member, after 7 days' notice any board member may cancel | as Medium |
 | Month-end close: a money difference explained | a different board member agrees | the closer's own note | as Medium |
-| Email, Gemini and seal certificate key changes | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
+| Other service key changes (email, AI, e-sign seal, paper mail, texts, phone codes, off-site backup, file store, Livepatch, test box, the inbox after its first connection) | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
 | A fresh passkey or app check lasts | 5 minutes | 15 minutes | 15 minutes |
 
-The money amounts are governing rules: the preset applies until the board records its own value on Community settings, which then shows "differs from the Medium preset".
+The money amounts are governing rules: the preset applies until the board records its own value (Approval rules or Community settings), which then shows "differs from the Medium preset".
 
-**Always two people, at every level** (code floors, never settings): granting sysadmin; seating a board member outside an election; resetting another person's two-step sign-in and any board-shortened account recovery; SimpleFIN key changes, a change of Stripe keys already in use, moving a pinned payment account (72-hour wait); any payment that benefits a board member or their home; reopening a closed accounting period; changing the official reporting basis; starting the books where the history ends; lowering the security level; keeping fewer backups than the defaults.
+**Approval rules (D181).** Every action that needs more than one person or a wait has its own rule on **Server → Approval rules** (the board's Settings → Approval rules is the same page): who approves (one board member, one who did not start it, or two), any wait or notice, the fallbacks (initial setup mode, the sole board member, the one who started it after a number of days) and the fresh check with its window. The level above is the preset each rule follows until a value is recorded. You may make a rule stricter at once. You may propose a looser one, but a board member must agree to it (then 7 days' notice any board member may cancel). Each rule starts at the owner's starting value (2026-12-08, marked "starting value", the same at every level); rules kept as before follow the level. Several that were "always two people" before now start at one board member (resetting someone's sign-in, a board-shortened recovery, bank and Stripe key changes, moving a pinned account with its 72-hour wait, server tasks) or one board member plus a notice (reopening a closed month, the reporting basis, removing a login, keeping fewer backups, lowering the level); the page marks each "Below the rule that applied before" with its risk. Granting sysadmin and a seat outside an election stay two people. Whenever one person completes a step alone, they confirm it's them first, it is recorded with their name and the board is emailed. The one rule nobody can change: nobody approves their own matter, payment or reset.
 
 **Never changed by the level:** own matters, the manager never decides, the account recovery waits, restore from a backup, the Declaration's owners' vote.
 
-**Changing it:** raising is one board member, at once. Lowering needs the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
+**Changing it:** raising is one board member, at once. Lowering follows its approval rule: by default the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
 
 **What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. The passkey or app check window applies to every step that asks for it (keys, server secrets, restoring a backup, granting a role, lowering the level); there is no shorter separate limit.
 
@@ -212,14 +212,14 @@ The money amounts are governing rules: the preset applies until the board record
 8. Limits: 10 saves and 30 tests an hour per sysadmin.
 9. A value saved here wins over the same setting in the server's `.env`; web and worker see a change within about 15 seconds, no restart needed.
 
-**Who must approve** depends on the service and the security level:
+**Who must approve** follows each key's rule on **Approval rules** (Server → Approval rules). The starting values (the owner's, 2026-12-08) are below; the board can make any of them stricter at once or propose a looser one:
 
 | Service | Approval |
 |---|---|
-| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | High: a board member who did not make the change, within 48 hours. Medium and Low: takes effect after a 24-hour notice any board member may refuse. At once while no other board member has a second factor, or in setup mode. |
-| Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: one other board member confirms in person within 48 hours (every board member is emailed at once). The Stripe account is pinned. |
-| SimpleFIN | Always a board member who did not make it, within 48 hours. The bank login is pinned. |
-| Moving a pin (another Stripe account, another bank login) | Two board members (not the requester) within 7 days, taking effect 72 hours after the request at the earliest. |
+| Email (SMTP2Go, Amazon SES, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | Takes effect after a 24-hour notice any board member may refuse (rule "Change other service keys": one board member). At once while no other board member has a second factor, or in setup mode. |
+| Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: rule "Change Stripe keys already in use", starting value one board member (the change takes effect with your fresh check; every board member is emailed at once). The Stripe account is pinned. |
+| SimpleFIN and other bank connections | Rule "Change a bank connection's key", starting value one board member. The bank login is pinned. |
+| Moving a pin (another Stripe account, another bank login) | Rule "Move the pinned payment account or bank login", starting value one board member, taking effect 72 hours after the request at the earliest. |
 | Allow live payments | One sysadmin with a fresh check, the board told; production only, never in setup mode. |
 | Vendor document key, push keys | Made in the portal; no approval. |
 | Off-site backups: read-only key, USPS, bounce mailbox | No board approval (the read-only key's test must pass). |
@@ -228,7 +228,7 @@ Open and recent changes show on System status and on the board's My items ("Keys
 
 **What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from Server tasks (section 8.6).
 
-### 5.2 Email: SMTP2Go (recommended) or an SMTP server
+### 5.2 Email: SMTP2Go or Amazon SES (recommended), or an SMTP server
 
 Do this first: invitations, sign-in links and every notice go by email. Until another board member has a second factor, your email change takes effect at once.
 
@@ -249,13 +249,47 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 4. **Test** checks the key against SMTP2Go's statistics (no email is sent).
 5. Check **Send the portal's email this way** (checked by default only when the method in use is not set up), then **Test and save**.
 
+**Amazon SES (Email through Amazon SES), the alternative to SMTP2Go.** The portal sends through SES's API in one AWS region and reads delivery and bounce reports from an SQS queue every five minutes (pull only: no webhook, no bounce mailbox). Only `email.<region>.amazonaws.com` and `sqs.<region>.amazonaws.com` are contacted. SES takes more set-up than SMTP2Go and suits higher volumes; compare their current pricing on their own sites.
+
+1. **Pick one region** (e.g. `us-east-1`) and do everything below in it.
+2. **Verify the domain**: SES → **Identities → Create identity → Domain**, with **Easy DKIM** (RSA 2048) and a **custom MAIL FROM domain** (e.g. `mail.<your domain>`). Add the records exactly as SES shows them at your DNS host. Generic shape:
+
+   | Purpose | Type | Name | Value |
+   |---|---|---|---|
+   | Easy DKIM (three records) | CNAME | `<token>._domainkey` | `<token>.dkim.amazonses.com` |
+   | MAIL FROM, mail exchange | MX | `mail` (the MAIL FROM subdomain) | `10 feedback-smtp.<region>.amazonses.com` |
+   | MAIL FROM, SPF | TXT | `mail` | `v=spf1 include:amazonses.com ~all` |
+   | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
+
+   Wait for "Verified". Leave open and click tracking off.
+3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic. Keep both access policies narrow: the SQS queue's access policy allows `sqs:SendMessage` only from that topic (principal `sns.amazonaws.com`, condition `aws:SourceArn` = the topic's ARN), and the topic's access policy allows `SNS:Publish` only to SES (principal `ses.amazonaws.com`, condition `aws:SourceAccount` = your account). Nothing else may write reports into the queue.
+4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
+
+   ```json
+   {"Version": "2012-10-17", "Statement": [
+     {"Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": ["arn:aws:ses:<region>:<account>:identity/<your domain>",
+                   "arn:aws:ses:<region>:<account>:configuration-set/portal-events"]},
+     {"Effect": "Allow", "Action": "ses:GetAccount", "Resource": "*"},
+     {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:<region>:<account>:portal-email-reports"}]}
+   ```
+
+   Store the secret access key in the password manager.
+5. **Production access**: a new SES account is in the **sandbox** (it sends only to verified addresses, 200 a day). SES → **Account dashboard → Request production access** (transactional mail for a homeowners association, no marketing). System status shows the sandbox state and SES's own daily quota until then and after.
+6. In the portal: **Keys and connections → Email through Amazon SES**: **Region**, **Access key ID**, **Secret access key**, **Configuration set**, **Report queue URL** (`https://sqs.<region>.amazonaws.com/<account>/portal-email-reports`) and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain). **Test** calls GetAccount and the queue's attributes (no email is sent, no report read). Check **Send the portal's email this way**, then **Test and save**. Changing the region, the key ID or the queue asks for the secret again.
+
+Switching between SMTP2Go and Amazon SES is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its keys stay saved: remove them only after that week.
+
+**Email limits.** System status → Email shows how many emails went today and this month (each recipient counts, community time) against the daily and monthly limits. At 80% and again at 100% the board is emailed once for that day or month and the Email usage check on your dashboard and System status fails while it lasts; nothing is ever stopped or delayed. A limit of 0 uses the provider's figure (SMTP2Go 200 a day and 1,000 a month; SES the quota it reports; none for an SMTP server). A sysadmin changes them on System status (**Save limits**), a board member in Community setup → Server warnings.
+
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
+**Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
 **Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
-**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
+**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go or Amazon SES, bounces come from their reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
 ### 5.3 Stripe (online payments and automatic payments)
 
@@ -300,7 +334,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
 2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
-3. A restore drill and one real end-to-end payment of each kind in test mode on a test portal with the production settings.
+3. A restore drill and one real end-to-end payment of each type in test mode on a test portal with the production settings.
 4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
 5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
@@ -311,9 +345,9 @@ Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% 
 
 Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 
-1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its kind (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
-2. Enter its key (below for each kind), **Test**, then **Test and save**.
-3. Another board member approves it.
+1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its type (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
+2. Enter its key (below for each type), **Test**, then **Test and save**.
+3. It takes effect as its approval rule says (starting value: one board member; at High, another board member approves it).
 4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
 Each connection's card on Keys and connections shows its key (set or not, never the value), the pin, the last test, how many bank accounts it feeds and its health. **Rename or remove**: a connection can be removed only once its key is removed (a board member approves that) and no association account is fed by it; its lines and matches are kept.
@@ -341,7 +375,7 @@ Reads a Stripe financial account (Stripe's money management, a storage account h
    Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. Stripe's restricted-key guide says only that a `GET` needs **Read** on its resource; it does not list the money management labels, so if one is named differently, grant read on the financial accounts, their addresses and their transactions only. If a read is missing, the key's **View request logs** in the Dashboard (and the portal's test) shows which: Stripe answers that call with a permission error naming the right to add.
 2. On the connection's key page paste the key: `rk_test_...` on the test server (also in setup mode), `rk_live_...` only in production and never in setup mode. A full secret key (`sk_...`) is refused.
 3. **Test** reads the account id (the pin) and lists the financial accounts with their balances; nothing is moved, created or changed.
-4. Another board member approves it. A key for another Stripe account is refused; moving the pin needs two board members and 72 hours.
+4. It takes effect as its approval rule says (starting value: one board member). A key for another Stripe account is refused; moving the pin follows its own rule (starting value: one board member and 72 hours).
 
 Only open US-dollar financial accounts are listed. Pending transactions are stored once Stripe posts them.
 
@@ -429,7 +463,7 @@ The pre-launch mail hold (section 4.3) keeps every message from the owners you i
 **Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once homes are loaded and at least one has a current owner (homes without an owner or an address yet are normal and only shown as information), and from the People and sign-in step). Board only.
 
 1. Download the Excel or CSV template.
-2. Fill one row per owner; delete the two EXAMPLE rows. **Joint owners** (a husband and wife, for example) are one row each with the same lot and address; small differences in the address ("Lane" or "Ln", capitals, a full stop) are fine and the first row's spelling is kept; if they share one email it goes to the first of them listed and the others can add their own later (the check page says so); the same owner typed twice is skipped. A **home with no owner yet** is one row with only the lot and address (or only the lot while it is still being built: it shows as "Lot 41 (no address yet)" until a later upload adds the address); it is charged nothing and not counted for quorum until it has an owner. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
+2. Fill one row per owner; delete the two EXAMPLE rows. **Joint owners** (a husband and wife, for example) are one row each with the same lot and address; small differences in the address ("Lane" or "Ln", capitals, a period) are fine and the first row's spelling is kept; if they share one email it goes to the first of them listed and the others can add their own later (the check page says so); the same owner typed twice is skipped. A **home with no owner yet** is one row with only the lot and address (or only the lot while it is still being built: it shows as "Lot 41 (no address yet)" until a later upload adds the address); it is charged nothing and not counted for quorum until it has an owner. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
 3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
 4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
 5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone.
@@ -439,7 +473,7 @@ The pre-launch mail hold (section 4.3) keeps every message from the owners you i
    - the owner has signed up (their email is theirs to change);
    - the email belongs to someone else in the portal, or the file gives it to two different owners.
    Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
-   **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address for post, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
+   **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
    **Download the current register** (on the same page, Excel or CSV) gives every home with its current owners in the template's format, to edit and upload again; uploading it unedited shows "Nothing to change". It holds owners' names, emails and phones: keep it private and delete your copy afterwards.
 7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
 
@@ -494,7 +528,7 @@ The association's identity and the lines printed on letters and statements.
 
 ### Step 2. Governing documents (D103)
 
-Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
+Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed type adds a version.
 
 **With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
 
@@ -569,7 +603,7 @@ The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Coll
 | Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
 | Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
 
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its type, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
 
 ### Step 13. Statements and notices (features: Push notifications, Urgent text messages)
 
@@ -641,7 +675,7 @@ Add the community's common areas (optional). An area is never deleted: removing 
 
 ### Step 24. Owner requests (feature: Help and getting started)
 
-First response target per kind of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
+First response target per type of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
 
 ### Step 25. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
 
@@ -653,7 +687,7 @@ Whether residents may review businesses they hired, new reviews per person per d
 
 ### Step 27. Renewals and records retention (features Renewals, Records retention)
 
-Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each kind of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
+Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each type of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
 
 ### Step 28. Privacy and retention
 
@@ -681,7 +715,7 @@ Tasks with their own page (marked "…") ask for a **fresh passkey or authentica
 
 | Task | What it does | Confirm |
 |---|---|---|
-| **Back up now…** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
+| **Back up now** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
 | **Backup schedule** | Daily time (default 02:30, community time; the page shows the server's UTC time too) or off; how many daily, weekly and monthly backups to keep on the server and off-site, separately (default 7 / 4 / 12). | Sysadmin saves |
 | **Remove old backups** | Runs by itself after each backup ("The portal's schedule"). Never the newest 7 backups, fewer than 7 daily, 4 weekly and 3 monthly, a safety backup, one made under a legal hold, or anything while a restore runs. | Confirm |
 | **Restore drill** | Loads the newest local backup into a throwaway copy and checks it; the live portal is untouched. | Confirm |
@@ -748,11 +782,11 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 | **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
 | **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
 | **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
-| **Restart the portal** (System status → Restart the portal…) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
-| **Restart the server…** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
+| **Restart the portal** (System status → Restart the portal) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the server** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
 | **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
 | **Repair the update agent** / **Repair the health check timer** (System status → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
-| **Reseed with demo data** (Settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
+| **Reseed with demo data** (Site settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
@@ -769,11 +803,13 @@ A **test box** is a second server running the same release on a **masked copy** 
 1. **On production**, Server tasks → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, Server tasks → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
 2. **On the test box**, Server tasks → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
 
-The test box sends email only to its test inbox and texts only to its test number, never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
+The test box sends email only to its test inbox and texts only to its test phone (set on **Server tasks → Testers**, or the server's `TEST_SMS_NUMBER`; see 8.10), never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
 
 ### 8.10 Testers: who a test system's mail reaches (D163)
 
 On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a cell number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+
+**Test phone** (owner 2026-12-08): on the same page, the one phone that gets the texts and sign-in codes no tester should get (on the test box, every text and code). Type the number and choose **Save test phone**; the portal first asks you to confirm it is you with your passkey or authenticator app, and the board is emailed that it changed (sign-in codes go to it). It is checked, then shown only as "Set (ends 1234)". A number saved here takes the place of the server's `TEST_SMS_NUMBER`, which stays the fallback; the page says which one is in effect without showing the server's number, and **Remove it** goes back to the fallback. Without either, no text or code is sent. Each environment (the live portal, the test box, a development site) keeps its own, by its name rather than by the machine: refreshing the test box keeps it, a copy of another environment's database never brings its number, and a backup of the same environment restored on a new machine brings it back. System status's Environment card shows "Test phone: set (ends 1234)". The live portal never uses it (texts and codes go to the real number there) and has no Testers page. Saving and removing are recorded in the audit log by name only, never the number.
 
 Where each email goes:
 
@@ -792,6 +828,8 @@ Every such email's subject starts **[TEST]**, and a red banner at the top lists 
 
 It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
 
+**Site color scheme.** **System status → Site color scheme** sets the color scheme people on this site see until they pick their own on My profile (and on the sign-in pages and the installed app's icon). The live portal usually shows Oak Green; the test box and the development site Creek Blue, so no one mistakes one for another, and they also tint the browser tab. Each site keeps its own choice. Copying the live data to the test box, or restoring a backup, never carries one site's choice to another: after a restore the site shows its usual scheme until you pick again. One sysadmin can change it; it is recorded by setting name. It is not a security change, so it is not on the Approval rules page.
+
 The health checks run every 10 minutes on the server; a change (failure or recovery) emails the sysadmins and goes on the **Incident timeline** (System status → See the whole timeline). **Clear** forgets a remembered failure for Outgoing email, Server errors and Background jobs once fixed.
 
 ### 9.1 What each check means and how to fix it
@@ -806,8 +844,9 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
-| **Outgoing email** | A send failed in the last day, or SMTP2Go is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
-| **Email delivery reports** (SMTP2Go only) | An hour of failed reads. | The SMTP2Go key needs the Activity permission. |
+| **Outgoing email** | A send failed in the last day, or SMTP2Go or Amazon SES is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Email delivery reports** (SMTP2Go or Amazon SES only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. SES: the IAM policy needs sqs:ReceiveMessage and sqs:DeleteMessage on the queue, and the queue URL must be in the SES region. |
+| **Email usage** (only with a limit) | Today's or this month's email is at 80% or more of its limit (the board was emailed). Nothing is stopped. | Check the provider's plan; raise the limit on System status → Email if the plan allows more. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
 | **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | Server tasks → Back up now; set up off-site (7.5); run a Restore drill. |
 | **Disaster recovery test** | The last test failed or is overdue. | Read the result on Server tasks; fix; run it again. |
@@ -859,7 +898,7 @@ Work through it with the board before real owners, real data or live payments.
 **Accounts the association owns** (at least two board members with two-step sign-in on each):
 
 - [ ] Cloudflare (domain, DNS, tunnel; remove any test Access rule from the live hostname).
-- [ ] Email sender (SMTP2Go or other), with SPF, DKIM and DMARC passing.
+- [ ] Email sender (SMTP2Go, Amazon SES or other), with SPF, DKIM and DMARC passing.
 - [ ] Stripe, SimpleFIN, Twilio (with A2P registration), Gemini on no-training terms, USPS BCG, Cloudflare R2: only those you use.
 - [ ] The password manager, with the recovery kit and its passphrase as separate items.
 

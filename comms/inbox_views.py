@@ -4,7 +4,8 @@ Every page checks its permission first, then reads through the scoped
 querysets (out of scope is 404). The auditor reads (``inbox.view``) and sees
 no forms; every POST asks for ``inbox.act`` (or the narrower permission of
 its step) in the service as well. Feature ``inbox`` off: 404 everywhere
-(core.features)."""
+(core.features), except the Inbox list itself, which is also the board's list
+of owner questions (D179, ``comms.inbox_one``)."""
 
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from comms import inbox as inbox_svc
-from comms import inbox_filing, inbox_phishing, inbox_speed, inbox_tags, inbox_ui
+from comms import inbox_filing, inbox_one, inbox_phishing, inbox_speed, inbox_tags, inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -119,6 +120,7 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         )
     return {
         "tabs": tabs,
+        "folders": tabs,  # D179: the email folders under the Inbox's filters
         "tab": key,
         "current": next((t for t in tabs if t.key == key), None),
         "items": items,
@@ -157,8 +159,78 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
 
 @login_required
 def inbox(request):
-    policy.require(request.user, "inbox.view")
-    return render(request, "comms/inbox.html", _list_context(request, request.GET))
+    """The one Inbox (D179): owner questions from the portal and email, by
+    filter (``?f=``), and the email folders (``?tab=``, as before). An ARC
+    reviewer who is nothing else keeps the ARC email tabs only."""
+    user = request.user
+    if not inbox_one.may_open(user, request):
+        if policy.can(user, "inbox.view"):
+            raise Http404  # email only, feature "inbox" off: as before D179
+        policy.require(user, "request.manage")
+    email_on = inbox_one.email_on(user, request)
+    unified = inbox_one.unified(user, request)
+    if email_on and (request.GET.get("tab") or not unified):
+        context = _list_context(request, request.GET)
+        context.update(_one_nav(request, current="email", unified=unified))
+        return render(request, "comms/inbox.html", context)
+    q = " ".join(request.GET.get("q", "").split())[: inbox_one.QUERY_MAX]
+    closed = request.GET.get("closed") == "1"
+    key, filters, rows = inbox_one.listing(
+        user, request, key=request.GET.get("f", "needs"), q=q, closed=closed
+    )
+    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {
+        **_one_nav(request, current=key, unified=True, filters=filters),
+        "f": key,
+        "current_filter": next((x for x in filters if x.key == key), None),
+        "rows": page,
+        "page": page,
+        "q": q,
+        "closed": closed and key == "owners",
+        "records_citation": inbox_one.RECORDS_CITATION,
+        "may_export": inbox_one.portal_on(user),
+        "email_on": email_on,
+        "pending": inbox_ui.pending_addresses(user) if email_on else [],
+        "digest": {"on": inbox_speed.digest_on(user)}
+        if email_on and policy.can(user, "inbox.digest")
+        else None,
+    }
+    return render(request, "comms/inbox_one.html", context)
+
+
+def _one_nav(request, *, current: str, unified: bool, filters=None) -> dict:
+    """The filters (with counts) and the email folders above both lists."""
+    user = request.user
+    if unified and filters is None:
+        _key, filters, _rows = inbox_one.listing(user, request)
+    folders = inbox_ui.tabs(user) if inbox_one.email_on(user, request) else []
+    return {
+        "one_filters": filters or [],
+        "one_current": current,
+        "folders": folders,
+    }
+
+
+@login_required
+@require_POST
+def inbox_to_question(request, pk):
+    """D179: turn a matched owner's email into an owner question in one step
+    (``comms.inbox_one.turn_into_question``)."""
+    email = _email_post(request, pk)
+    try:
+        item = inbox_one.turn_into_question(email, request.user, request=request)
+    except PermissionDenied as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(
+        request,
+        "Turned into an owner question. The email is part of it; reply here and the owner "
+        "is told their usual way.",
+    )
+    return redirect("request_detail", pk=item.pk)
 
 
 @login_required
@@ -468,6 +540,14 @@ def inbox_email(request, pk):
             "paper_application": _paper_application(email),
             "phishing": inbox_phishing.warnings_for([email]).get(email.pk, []),
             "phishing_note": inbox_phishing.WARNING_ONLY,
+            # D179: one step from a matched owner's email to an owner question.
+            "to_question": inbox_one.question_target(email, user) if may_act else None,
+            # D186: Other email to a topic address it was sent to (To or Cc).
+            "move_topics": _move_topics(email, user) if may_act else [],
+            "moved_to": _moved_to(email),
+            # D185: a staff member's emailed reply waiting for them.
+            "staff_wait": _staff_wait(email),
+            "waited_for": _waited_for(email),
         },
     )
 
@@ -1130,3 +1210,106 @@ def person_communication(request, pk):
             "may_open_person": policy.can(request.user, "person.manage"),
         },
     )
+
+
+# --- 0.86.0 (D185): one's own emailed reply, held for one to confirm ------------------------
+
+
+@login_required
+def inbox_staff_reply(request, pk):
+    """Only the staff member the thread email was sent to opens it (404 for
+    everyone else, the auditor included). GET shows the text, the item and
+    why it waits; POST ``do`` = ``reply`` | ``note`` | ``not_mine``."""
+    from comms import inbox_staff_reply as staff_reply
+
+    policy.require(request.user, "inbox.view")
+    email = staff_reply.held_email(pk, request.user)
+    found = staff_reply.thread_item(email, request.user)
+    if request.method == "POST":
+        do = request.POST.get("do", "")
+        try:
+            if do == "not_mine":
+                staff_reply.not_mine(email, request.user, request=request)
+                messages.success(
+                    request, "Marked as not from you. It stays in the Inbox for the board to sort."
+                )
+                return redirect(reverse("my_items"))
+            if do != "reply":
+                # D185 / review M1: no internal note from an email; write one
+                # in the item's own note box.
+                messages.error(request, "Choose what to do with it.")
+                return redirect(reverse("inbox_staff_reply", args=[email.pk]))
+            message = staff_reply.confirm(email, request.user, request=request)
+        except staff_reply.StaffReplyError as exc:
+            _error(request, exc)
+            return redirect(reverse("inbox_staff_reply", args=[email.pk]))
+        messages.success(request, "Posted as your reply.")
+        if found is None:
+            return redirect(reverse("my_items"))
+        return redirect(f"{_item_url(found)}#msg-{message.pk}")
+    kind_label = ""
+    if found:
+        from comms import threads
+
+        kind_label = threads.describe(found[0], found[1])[0]
+    return render(
+        request,
+        "comms/inbox_staff_reply.html",
+        {
+            "email": email,
+            "item": found[1] if found else None,
+            "item_name": kind_label,
+            "item_url": _item_url(found) if found else "",
+            "reason": staff_reply.REASON_WORDS.get(staff_reply.reason(email), ""),
+        },
+    )
+
+
+def _item_url(found) -> str:
+    from comms import threads
+
+    return reverse(threads.DETAIL_URLS[found[0]], args=[found[1].pk])
+
+
+def _move_topics(email, user) -> list:
+    from comms import inbox_topic_move
+
+    return inbox_topic_move.choices(email) if inbox_ui.sees_all(user) else []
+
+
+def _moved_to(email):
+    from comms import inbox_topic_move
+
+    return inbox_topic_move.moved_to(email) if inbox_ui.is_other(email) else None
+
+
+def _staff_wait(email) -> bool:
+    from comms import inbox_staff_reply
+
+    return inbox_staff_reply.waits_for_its_staff_member(email)
+
+
+def _waited_for(email) -> str:
+    from comms import inbox_staff_reply
+
+    return inbox_staff_reply.waited_for(email)
+
+
+# --- 0.86.0 (D186): Other email moved to its topic address ----------------------------------
+
+
+@login_required
+@require_POST
+def inbox_move_topic(request, pk):
+    from comms import inbox_topic_move
+
+    email = _email_post(request, pk)
+    try:
+        action = inbox_topic_move.move(
+            email, request.user, request.POST.get("topic"), request=request
+        )
+    except inbox_topic_move.TopicMoveError as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(request, f"Moved to {action.topic.local_part}@.")
+    return redirect(reverse("inbox") + f"?tab=t-{action.topic.local_part}")

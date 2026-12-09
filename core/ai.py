@@ -223,6 +223,7 @@ GOVERNING_PROMPT = (
     "You are helping the board of a homeowners association in Pennsylvania fill in its "
     "portal settings from its recorded governing documents (Declaration of covenants, "
     "Bylaws, Rules and Regulations and amendments). The documents follow, each introduced "
+    # us-english: keep (the reply format the AI is asked for)
     "by a line 'DOCUMENT <ref>: <kind>'. Text documents mark each page with '[Page N]'. "
     "Below is the list of settings. For each setting that a document clearly answers, "
     "return one item: key (exactly as listed), value (in the form the setting asks for), "

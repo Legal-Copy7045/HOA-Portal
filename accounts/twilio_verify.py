@@ -132,7 +132,9 @@ def target(number: str) -> str:
         return number
     if _is_tester(_FOR_USER.get()):
         return number
-    return (getattr(settings, "TEST_SMS_NUMBER", "") or "").strip()
+    from comms import testphone
+
+    return testphone.number()
 
 
 class TwilioVerify(Provider):

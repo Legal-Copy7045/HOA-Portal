@@ -60,20 +60,24 @@ def _letterhead():
 @pytest.fixture
 def w():
     _letterhead()
+    # The association mails statements, so a mail chooser gets paper only.
+    community.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+    )
     lot = LotFactory(street_address="7 Example Lane\nAnytown, PA 19380")
     other = LotFactory(street_address="9 Other Lane\nAnytown, PA 19380")
     # Emma: signs in, statement emails on, email notices -> email.
     emma = make_member(lots=[lot], email="emma@example.test")
     _profile(emma, electronic_notice_consent=True)
-    # Pat: signs in, unticked statement emails, chose post -> paper.
+    # Pat: signs in, chose mail for everything (0.86.0) -> paper.
     pat = make_member(lots=[lot], email="pat@example.test")
-    _profile(pat, statement_emails=False, electronic_notice_consent=False)
+    _profile(pat, electronic_notice_consent=False, consent_changed_at=timezone.now())
     # Nora: on the deed with no login -> paper.
     nora = PersonFactory(display_name="Nora Nologin")
     community.record_ownership(person=nora, lot=lot, start_date=days_ago(300), actor=SYSTEM)
-    # Neil: signs in, unticked statement emails, email notices -> neither.
+    # Neil: signs in, chose email for everything -> email (one choice, 0.86.0).
     neil = make_member(lots=[lot], email="neil@example.test")
-    _profile(neil, statement_emails=False, electronic_notice_consent=True)
+    _profile(neil, electronic_notice_consent=True, consent_changed_at=timezone.now())
     # Vera: a view-only contact with a login -> email (as the monthly email).
     vera = make_member(email="vera@example.test")
     with system_access("t"):
@@ -129,7 +133,7 @@ def test_recipients_match_the_monthly_runs(w):
 
     chosen = _plan(w, "chosen")
     assert _emails(chosen) == sorted(r.email for r in recipients(w["account"]))
-    assert _emails(chosen) == ["emma@example.test", "vera@example.test"]
+    assert _emails(chosen) == ["emma@example.test", "neil@example.test", "vera@example.test"]
     bulk = paper_statement_groups(lot_ids=[w["lot"].pk])
     assert _letter_names(chosen) == sorted(n for g in bulk for n in g["names"])
     assert [g["address"] for g in chosen.letters] == [g["address"] for g in bulk]
@@ -137,7 +141,12 @@ def test_recipients_match_the_monthly_runs(w):
 
 def test_each_channel_is_honored(w):
     email = _plan(w, "email")
-    assert _emails(email) == ["emma@example.test", "vera@example.test"] and not email.letters
+    assert _emails(email) == [
+        "emma@example.test",
+        "neil@example.test",
+        "vera@example.test",
+    ]
+    assert not email.letters
     post = _plan(w, "mail")
     assert not post.emails
     # Every owner on the deed, one letter per address; contacts never get letters.
@@ -155,8 +164,9 @@ def test_the_notice_choice_is_respected(w):
     letters = _letter_names(chosen)
     assert pat in letters and "Nora Nologin" in letters
     assert "emma@example.test" not in [g["address"] for g in chosen.letters]
-    assert neil not in letters and "neil@example.test" not in _emails(chosen)
-    assert neil in chosen.left_out
+    # One channel per person: Neil chose email, so no letter for him.
+    assert neil not in letters and "neil@example.test" in _emails(chosen)
+    assert chosen.left_out == []
 
 
 def test_former_owners_never_get_it(w):
@@ -185,20 +195,24 @@ def test_board_sends_by_email_with_the_statement_attached(w, client):
         {"channel": "email", "period": "current"},
     )
     assert reply.status_code == 302
-    assert sorted(m.to[0] for m in mail.outbox) == ["emma@example.test", "vera@example.test"]
+    assert sorted(m.to[0] for m in mail.outbox) == [
+        "emma@example.test",
+        "neil@example.test",
+        "vera@example.test",
+    ]
     _name, data, kind = mail.outbox[0].attachments[0]
     assert kind == "application/pdf" and "Account statement" in pdf_text(data)
     assert "7 Example Lane" in mail.outbox[0].body
     with system_access("t"):
         rec = StatementSend.objects.get()
-    assert rec.channel == "email" and rec.emailed == 2 and rec.letters == 0
+    assert rec.channel == "email" and rec.emailed == 3 and rec.letters == 0
     assert rec.sent_by == w["board"]
     ev = AuditEvent.objects.get(action="ledger.statement_sent")
-    assert ev.metadata["send_id"] == rec.pk and ev.metadata["emailed"] == 2
+    assert ev.metadata["send_id"] == rec.pk and ev.metadata["emailed"] == 3
     assert "@" not in str(ev.metadata)
     page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
     assert 'data-testid="statement-sends-log"' in page
-    assert "sent by email to 2 people" in page
+    assert "sent by email to 3 people" in page
 
 
 def test_a_past_month_is_that_months_statement(w):

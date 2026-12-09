@@ -90,6 +90,8 @@ MAX_OPEN_TOPIC_REQUESTS = 3
 OWNERS_FOLDER = "Board meeting agendas and minutes"
 BOARD_FOLDER = "Executive session minutes (board)"
 
+REPLY_RULE = "agenda.reply"  # its approval rule (D181, core.approval_rules)
+
 
 class AgendaError(ValueError):
     pass
@@ -344,7 +346,7 @@ def _check_meeting_open(meeting) -> None:
 
 
 OPEN_MEETING_WORDS = (
-    "{kind} is decided only at a meeting owners may attend (governing rule): put it on a "
+    "{what} is decided only at a meeting owners may attend (governing rule): put it on a "
     "board meeting, not an executive session."
 )
 
@@ -365,7 +367,7 @@ def refuse_closed_meeting(kind: str, meeting) -> None:
     """An open-meeting kind never goes on an executive session."""
     executive = meeting is not None and meeting.kind == MeetingKind.EXECUTIVE
     if executive and kind in open_meeting_kinds():
-        raise AgendaError(OPEN_MEETING_WORDS.format(kind=kind_label(kind)))
+        raise AgendaError(OPEN_MEETING_WORDS.format(what=kind_label(kind)))
 
 
 PUBLIC_ON_EXECUTIVE_WORDS = "A public item goes on an open board meeting, not an executive session."
@@ -404,7 +406,7 @@ def add_item(
     if not title:
         raise AgendaError("An agenda item needs a title.")
     if kind not in KIND_LABELS:
-        raise AgendaError("Choose what kind of item it is.")
+        raise AgendaError("Choose what type of item it is.")
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)
@@ -752,12 +754,20 @@ def pending_reply(item):
 def agree_reply(reply, *, actor, request=None):
     """A second board member agrees the reply: the topic is closed and the
     owner gets the reply (never the board's comments)."""
+    from core import approval_rules
     from governance.models import AgendaReplyAgreement
 
     require(actor, "agenda.decide")
+    approval_rules.require_fresh(REPLY_RULE, request, error=AgendaError)
     item = reply.item
+    alone = ""
     if reply.proposed_by_id == actor.pk:
-        raise AgendaError("A second board member must agree the reply.")
+        # Its approval rule (D181): by default a second board member.
+        alone = approval_rules.alone(REPLY_RULE, actor, request, started_at=reply.created_at)
+        if not alone:
+            raise AgendaError(
+                approval_rules.refusal(REPLY_RULE, "A second board member must agree the reply.")
+            )
     _refuse_own(actor, item, "reply", request)
     req = topic_request_for_item(item)
     with transaction.atomic():
@@ -767,6 +777,10 @@ def agree_reply(reply, *, actor, request=None):
         if AgendaReplyAgreement.objects.filter(reply=reply).exists():
             raise AgendaError("This reply has already been agreed.")
         AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
+        if alone:
+            approval_rules.record_alone(
+                REPLY_RULE, actor, request, "agenda.reply", reply, basis=alone
+            )
         TopicRequest.objects.unscoped("answer").filter(pk=req.pk).update(
             state=TopicRequestState.ANSWERED,
             board_reply=reply.text,
@@ -2627,7 +2641,7 @@ def decline_topic(req, *, reason: str, actor, request=None):
             req,
             subject=f"The board declined your topic {_quoted(req.title)}",
             happened=(
-                f"The board will not put your topic {_quoted(req.title)} on a meeting "
+                f"The board decided not to put your topic {_quoted(req.title)} on a meeting "
                 f"agenda.\n\nThe board's reason: {reason}"
             ),
             todo="Nothing to do.",

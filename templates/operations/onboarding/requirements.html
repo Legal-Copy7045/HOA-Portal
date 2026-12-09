@@ -4,12 +4,12 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / Vendor requirements and terms</div>
-  <div class="page-head"><div><h1>Vendor requirements and terms</h1><div class="meta"><span>What each kind of vendor provides on the onboarding form.</span></div></div></div>
+  <div class="page-head"><div><h1>Vendor requirements and terms</h1><div class="meta"><span>What each type of vendor provides on the onboarding form.</span></div></div></div>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ error }}</div></div>{% endif %}
   <p class="small muted">A W-9 is always required when the vendor's answers make it likely 1099-reportable ({{ citation_1099 }}). Vendors confirm they used the current IRS revision ({{ w9_revision }}). {{ preparer_caveat }} {{ counsel_caveat }}</p>
   <form method="post">{% csrf_token %}<input type="hidden" name="form" value="requirements">
     {# A grid on a desktop; on a phone each kind of work is a card, one line per document (0.47.0 simulation crawl: long citations made the page wider than a phone). #}
-    <div class="table-card"><div class="table-wrap"><table class="stack-sm req-grid" data-testid="requirements-grid"><thead><tr><th>Kind of work</th>{% for i in items %}<th>{{ i.label }}</th>{% endfor %}</tr></thead><tbody>
+    <div class="table-card"><div class="table-wrap"><table class="stack-sm req-grid" data-testid="requirements-grid"><thead><tr><th>Work type</th>{% for i in items %}<th>{{ i.label }}</th>{% endfor %}</tr></thead><tbody>
       {% for row in table %}<tr><td class="cell-title">{{ row.label }}</td>{% for c in row.items %}<td data-label="{{ c.label }}"><label class="check"><input type="checkbox" name="req__{{ row.type }}__{{ c.key }}"{% if c.required %} checked{% endif %}{% if not can_edit %} disabled{% endif %}><span class="sr-only">{{ c.label }}</span></label><div class="small muted req-cite">{{ c.citation }}{% if c.default %} (default){% endif %}</div></td>{% endfor %}</tr>{% endfor %}
     </tbody></table></div></div>
     {% if can_edit %}<label for="citation">Citation for these changes (board resolution or policy)</label><input id="citation" name="citation" maxlength="200" required>

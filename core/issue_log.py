@@ -540,7 +540,7 @@ def as_text(data: dict) -> str:
     def frames(text):
         return [f"      {f}" for f in (text or "").split("\n") if f]
 
-    lines.append(f"Server errors ({len(p['server_errors'])} kinds)")
+    lines.append(f"Server errors ({len(p['server_errors'])} types)")
     for r in p["server_errors"]:
         where = f" in {r['where']}" if r["where"] else ""
         lines.append(
@@ -550,7 +550,7 @@ def as_text(data: dict) -> str:
         )
         lines += frames(r.get("frames"))
     lines.append("")
-    lines.append(f"Logged problems ({len(p['logged_problems'])} kinds)")
+    lines.append(f"Logged problems ({len(p['logged_problems'])} types)")
     for r in p["logged_problems"]:
         exc = f" {r['exc_type']}" if r["exc_type"] else ""
         where = f" in {r['where']}" if r["where"] else ""
@@ -562,7 +562,7 @@ def as_text(data: dict) -> str:
         )
         lines += frames(r.get("frames"))
     lines.append("")
-    lines.append(f"Failed server tasks ({len(p['failed_server_tasks'])} kinds)")
+    lines.append(f"Failed server tasks ({len(p['failed_server_tasks'])} types)")
     for r in p["failed_server_tasks"]:
         lines.append(
             f"  {r['count']}x {r['kind']} ({r['label']}), last {r['last']}: {r['summary']}"

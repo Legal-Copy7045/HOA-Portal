@@ -34,7 +34,6 @@ from django.utils import timezone
 
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
-from community.rules import rule
 from core import conflicts
 from core.locks import lock
 from core.money import format_cents
@@ -65,9 +64,14 @@ def _clean(text: str, limit: int) -> str:
     return " ".join((text or "").split())[:limit]
 
 
+RULE = "reimbursement.approve"  # its approval rule (D181, core.approval_rules)
+
+
 def approvals_needed(amount_cents: int) -> int:
-    threshold = rule(SECOND_APPROVAL_RULE)
-    return 2 if threshold is not None and amount_cents >= threshold else 1
+    """Its approval rule (D181): by default one, two at or above the amount."""
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(RULE, amount_cents)
 
 
 # --- State -----------------------------------------------------------------------------
@@ -300,7 +304,7 @@ def _payee_vendor() -> Vendor:
 def approve(claim, *, note: str = "", actor, request=None) -> dict:
     """One approval; the last one needed turns the claim into an approved
     invoice ready to pay."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(
         actor,
@@ -310,10 +314,12 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         request=request,
     )
     _refuse_own(actor, claim, "approve", request)
-    alone = setup_mode.may_act_alone(actor, request)
+    alone = approval_rules.fallback(RULE, actor, request, started_at=claim.created_at)
     if claim.submitted_by_id == actor.pk and not alone:
         raise ReimbursementError(
-            setup_mode.refusal("You submitted this claim; other board members approve it.")
+            approval_rules.refusal(
+                RULE, "You submitted this claim; other board members approve it."
+            )
         )
     if not has_clean_receipt(claim):
         raise ReimbursementError(
@@ -328,9 +334,10 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
             raise ReimbursementError("Only a claim waiting for approval can be approved.")
         if actor.pk in st["approvers"]:
             raise ReimbursementError(
-                setup_mode.refusal(
+                approval_rules.refusal(
+                    RULE,
                     "You have already approved this claim; a different board member gives the "
-                    "second approval."
+                    "second approval.",
                 )
             )
         try:
@@ -354,7 +361,9 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
         )
         short = have < claim.required_approvals or claim.submitted_by_id == actor.pk
         if alone and short:
-            setup_mode.record_alone(actor, request, "reimbursement.approve", claim)
+            approval_rules.record_alone(
+                RULE, actor, request, "reimbursement.approve", claim, basis=alone
+            )
         if have >= claim.required_approvals or alone:
             invoice = Invoice.objects.create(
                 vendor=_payee_vendor(),

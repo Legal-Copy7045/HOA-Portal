@@ -216,8 +216,9 @@ def _project(board) -> None:
         actor=b1,
     )
     cp.ask_approval(project, resolution_ref="Resolution 2026-21 (demo)", actor=b1)
-    cp.approve(project, actor=b1)
-    cp.approve(project, actor=b2)
+    # D181: the board member who created it does not approve it.
+    for approver in [u for u in board if u != b1][:2]:
+        cp.approve(project, actor=approver)
     cp.change_state(project, "start", actor=b1)
     vendor = Vendor.objects.filter(name="Pond Pros (demo)").first()
     if vendor is not None:
@@ -236,7 +237,7 @@ def _claims(board) -> None:
     from community.models import CommonArea
     from operations import insurance_claims as ic
 
-    b1, b2 = board[0], board[1]
+    b1 = board[0]
     today = timezone.localdate()
     pond = CommonArea.objects.filter(name="North detention pond").first()
     ic.create(
@@ -267,8 +268,9 @@ def _claims(board) -> None:
     )
     ic.change_state(claim, "review", actor=b1)
     offer = ic.record_offer(claim, amount_cents=1300000, note="Less deductible (demo)", actor=b1)
-    ic.approve_offer(offer, actor=b1)
-    ic.approve_offer(offer, actor=b2)
+    # D181: the board member who recorded the offer does not accept it.
+    for approver in [u for u in board if u != b1][:2]:
+        ic.approve_offer(offer, actor=approver)
     ic.record_money(
         claim,
         kind="received",

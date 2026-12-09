@@ -70,6 +70,9 @@ class Handler:
     # A proposal nobody agreed to within this many hours ends by itself
     # (recorded as cancelled, the board told); 0: it waits until decided.
     expires_hours: int = 0
+    # The approval rule (D181, ``core.approval_rules``) whose fallbacks and
+    # fresh check govern this kind; "" keeps initial setup mode's own rule.
+    rule_key: str = ""
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -101,6 +104,9 @@ def _handlers() -> dict[str, Handler]:
         from comms import thread_anonymity
 
         thread_anonymity.register_delayed()
+        from core import approval_rules
+
+        approval_rules.register()
     return HANDLERS
 
 
@@ -110,8 +116,34 @@ def handler(kind: str) -> Handler:
 
 def _sensitive(kind: str) -> bool:
     """A kind whose agreement needs a fresh passkey or app check (lowering
-    the security level, keeping fewer backups; D168, one window)."""
-    return handler(kind).agree_needs_fresh
+    the security level, keeping fewer backups; D168, one window), or whose
+    approval rule (D181) asks for one."""
+    h = handler(kind)
+    if h.rule_key:
+        from core import approval_rules
+
+        return approval_rules.fresh_on(h.rule_key)
+    return h.agree_needs_fresh
+
+
+def _alone(kind: str, actor, request, started_at=None) -> bool:
+    """One board member completes it alone: the kind's approval rule's
+    fallbacks (D181), else initial setup mode (D112)."""
+    from core import approval_rules
+
+    key = handler(kind).rule_key or None
+    if key:
+        return bool(approval_rules.fallback(key, actor, request, started_at=started_at))
+    return bool(approval_rules.fallback_setup_only(actor, request))
+
+
+def _fresh(kind: str, request) -> bool:
+    from core import approval_rules, fresh_mfa
+
+    key = handler(kind).rule_key
+    if key:
+        return approval_rules.is_fresh(key, request)
+    return fresh_mfa.is_fresh(request)
 
 
 @dataclass
@@ -239,13 +271,17 @@ def propose(
     summary: str,
     delay_hours: int,
     approvals_needed: int = 0,
+    rule_key: str = "",
 ):
     """Record the action and tell the board. In setup mode, one board member
-    with a fresh second factor completes it at once."""
-    from core import setup_mode
+    with a fresh second factor completes it at once (the kind's approval
+    rule's fallbacks, D181). Callers go through ``approval_rules.propose``."""
+    from core import approval_rules
     from core.models import DelayedAction
 
-    handler(kind)  # unknown kinds are refused before anything is written
+    h = handler(kind)  # unknown kinds are refused before anything is written
+    if rule_key and h.rule_key and rule_key != h.rule_key:
+        raise DelayedError("This notice belongs to another approval rule.")
     with transaction.atomic():
         action = DelayedAction.objects.create(
             kind=kind,
@@ -266,11 +302,39 @@ def propose(
             delay_hours=action.delay_hours,
             approvals_needed=action.approvals_needed,
         )
-        if setup_mode.may_act_alone(actor, request):
+        key = rule_key or h.rule_key
+        basis = (
+            approval_rules.fallback(key, actor, request)
+            if key
+            else approval_rules.fallback_setup_only(actor, request)
+        )
+        if basis:
             if action.approvals_needed:
                 _event(action, "approved", actor, alone=True)
-            setup_mode.record_alone(actor, request, f"delayed.{kind}", action)
+            approval_rules.record_alone(
+                key or approval_rules.LOOSEN_KEY,
+                actor,
+                request,
+                f"delayed.{kind}",
+                action,
+                basis=basis,
+            )
             _apply(action, actor=actor, request=request, alone=True)
+            return action
+        if not action.approvals_needed and not action.delay_hours:
+            # Neither a second person nor a notice (an approval rule set to
+            # one board member and no wait): it takes effect at once, recorded
+            # by name and emailed to the board (0.87.0 security review B4).
+            if key and actor is not None and actor is not policy.SYSTEM:
+                approval_rules.record_alone(
+                    key,
+                    actor,
+                    request,
+                    f"delayed.{kind}",
+                    action,
+                    basis=approval_rules.BASIS_RULE,
+                )
+            _apply(action, actor=actor, request=request)
             return action
         st = state(action)
         if st.state == WAITING_AGREEMENT and not action.delay_hours:
@@ -312,31 +376,43 @@ def _event(action, kind, actor, *, note: str = "", alone: bool = False):
 def agree(action, *, actor, request=None):
     """A second board member (not the proposer) agrees; the notice period
     starts now."""
-    from core import fresh_mfa, setup_mode
+    from core import approval_rules, fresh_mfa, setup_mode
 
     policy.require(actor, "delayed.cancel")
     st = state(action)
     if st.state != WAITING_AGREEMENT:
         raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")
     alone = False
+    key = handler(action.kind).rule_key
     if action.proposed_by_id == getattr(actor, "pk", None):
-        if not setup_mode.may_act_alone(actor, request):
+        if not _alone(action.kind, actor, request, started_at=action.proposed_at):
+            words = "A different board member must agree to what you proposed."
             raise DelayedError(
-                setup_mode.refusal("A different board member must agree to what you proposed.")
+                approval_rules.refusal(key, words) if key else setup_mode.refusal(words)
             )
         alone = True
-    if handler(action.kind).agree_needs_fresh and (
-        request is None or not fresh_mfa.is_fresh(request)
-    ):
+    if _sensitive(action.kind) and (request is None or not _fresh(action.kind, request)):
         raise DelayedError(fresh_mfa.refusal(request))
-    alone = alone or setup_mode.may_act_alone(actor, request)
+    alone = alone or _alone(action.kind, actor, request)
     try:
         with transaction.atomic():
             _event(action, "approved", actor, alone=alone)
             _audit("delayed.agreed", actor, request, kind=action.kind, delayed_id=action.pk)
             st = state(action, list(action.events.all()))
             if alone:
-                setup_mode.record_alone(actor, request, f"delayed.{action.kind}", action)
+                approval_rules.record_alone(
+                    key or approval_rules.LOOSEN_KEY,
+                    actor,
+                    request,
+                    f"delayed.{action.kind}",
+                    action,
+                    basis=(
+                        approval_rules.fallback(key, actor, request, started_at=action.proposed_at)
+                        if key
+                        else approval_rules.BASIS_SETUP
+                    )
+                    or approval_rules.BASIS_SETUP,
+                )
                 _apply(action, actor=actor, request=request, alone=True)
             elif not action.delay_hours:
                 # No notice period (board permissions, D170): the second

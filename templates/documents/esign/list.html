@@ -31,7 +31,7 @@
     {% empty %}<li class="muted">None yet.</li>{% endfor %}</ul>
     {% if can_send %}<form method="post" action="{% url 'signature_standing' %}" class="inline-form">{% csrf_token %}
       <select name="document" aria-label="Library document" required><option value="">Choose a library PDF…</option>{% for d in pdfs %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select>
-      <select name="kind" aria-label="Kind">{% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+      <select name="kind" aria-label="Type">{% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
       <button type="submit" name="action" value="add" class="secondary">Add</button></form>{% endif %}
   </section>
 {% endblock %}

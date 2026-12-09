@@ -217,7 +217,8 @@ def notice_letter(v: Violation) -> bytes:
     body += [
         (
             "para",
-            f"You may respond in writing through the owner portal at {pdf.portal_address()}, "
+            f"You may respond in writing by signing in to the owner portal at "
+            f"{pdf.portal_address()}, "
             "and you may ask "
             "for a hearing before the board as provided in the governing documents"
             + (f" ({hearing_cite})" if hearing_cite else "")

@@ -291,7 +291,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "owner_request.submit",
         "Requests",
         "Owner request: owners, contacts and tenants file; board told; others 404",
-        ("homeowner_ux.yaml",),
+        (
+            "homeowner_ux.yaml",
+            "inbox_privacy_086.yaml",
+        ),
         (
             "sole_owner",
             "joint_a",
@@ -477,7 +480,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "statements.send",
         "Finance",
         "Send a home's statement: each owner exactly once (email or Paper mail), contacts/tenant/former owner no letter, never own home",
-        ("statement_send_064.yaml", "paper_statements_055.yaml"),
+        ("statement_send_064.yaml", "paper_statements_055.yaml", "delivery_choice_086.yaml"),
         (
             "sole_owner",
             "joint_a",
@@ -750,7 +753,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "signin.stronger",
         "Sign-in",
         "0.82.0: Encourage stronger sign-in: board switches it; text-code homeowner nudged, hides it, adds an app; nobody else",
-        ("mfa_debug_082.yaml",),
+        (
+            "mfa_debug_082.yaml",
+            "phone_codes_086.yaml",
+        ),
         (
             *_BOARD,
             "manager",
@@ -774,14 +780,23 @@ FUNCTIONS: tuple[Function, ...] = (
         "inbox.access",
         "Inbox",
         "Inbox tabs: board, manager and auditor every tab, ARC reviewer arc@ only, everyone else refused; feature off 404; Communication tab",
-        ("inbox_ui_070.yaml", "inbox_receiving_070.yaml"),
+        (
+            "inbox_ui_070.yaml",
+            "inbox_receiving_070.yaml",
+            "one_inbox_086.yaml",
+        ),
         (*_WITH_MFA, "anonymous"),
     ),
     F(
         "inbox.receive_reply",
         "Inbox",
         "Emailed replies read by the reader land on their thread (code, known address, provider check); faked, forwarded and other owners' codes held; contacts and former owners never post",
-        ("inbox_receiving_070.yaml", "inbox_auth_071.yaml", "inbox_threads_070.yaml"),
+        (
+            "inbox_receiving_070.yaml",
+            "inbox_auth_071.yaml",
+            "inbox_threads_070.yaml",
+            "inbox_privacy_086.yaml",
+        ),
         (
             *_BOARD,
             "manager",
@@ -889,6 +904,27 @@ FUNCTIONS: tuple[Function, ...] = (
         "Inbox",
         "D171: the first inbox connection is one sysadmin's with a fresh check and a passing test, live at once, the board emailed; later changes keep the email-key rule",
         ("inbox_first_d171.yaml",),
+        (*_WITH_MFA, "anonymous"),
+    ),
+    F(
+        "email.ses_key",
+        "Setup",
+        "0.87.0 Amazon SES as the email provider: only a sysadmin with a fresh check enters its keys on Keys and connections, tested first with harmless calls; the email row of the approval rules (High: another board member approves); the board told; audited by name",
+        ("email_ses_087.yaml",),
+        (*_WITH_MFA, "anonymous"),
+    ),
+    F(
+        "email.ses_delivery",
+        "Notices",
+        "0.87.0 Amazon SES's delivery reports from the SQS queue: a hard bounce SES reports for the portal's own notice marks that owner's address on their My profile only; a forged report for another message or recipient changes nothing; System status shows SES, its sandbox state and the count",
+        ("email_ses_087.yaml",),
+        ("sole_owner", "two_lots", "sysadmin"),
+    ),
+    F(
+        "email.usage_limits",
+        "Setup",
+        "0.87.0 email usage counter: a board member or the sysadmin sets the daily and monthly limits (audited, not elevated); at 80% and 100% the board is emailed once per period and the sysadmins' dashboard shows the Email usage check; sending never stops",
+        ("email_usage_087.yaml",),
         (*_WITH_MFA, "anonymous"),
     ),
     F(
@@ -1134,7 +1170,7 @@ FUNCTIONS += (
     F(
         "people.profile_home_address",
         "People",
-        "My profile: Same as my home's address with the town line, own home only",
+        "My profile: Same as my home's address with the town line, own homes only (each current home, D183)",
         ("ops_0650.yaml",),
         ALL,
     ),
@@ -1873,6 +1909,110 @@ FUNCTIONS += (
             not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
         ),
     ),
+    # B087 walks (test_walks_087.py): the 0.84.0/0.85.0 baseline, phone codes by role, schemes
+    F(
+        "arc.neighbor_import",
+        "ARC",
+        "D176: Import home neighbors: upload, check, import and download; board only",
+        ("arc_neighbor_import_084.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "sysadmin",
+            "auditor",
+            "arc_reviewer",
+            "committee_chair",
+            "sole_owner",
+            "tenant",
+            "anonymous",
+        ),
+    ),
+    F(
+        "server.make_production",
+        "Staff",
+        "D178: Make this the production site: sysadmin, fresh check, PRODUCTION; hold on; board told",
+        ("production_switch_178.yaml",),
+        ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+    F(
+        "mail_hold.held_review",
+        "Notices",
+        "D178: opening mail reviews what the hold kept: a board member sends the chosen, the rest discarded",
+        ("production_switch_178.yaml",),
+        (*_BOARD, "manager", "sysadmin", "auditor", "sole_owner"),
+    ),
+    F(
+        "board.sole_member",
+        "Board",
+        "D177: a sole board member completes own-matter steps alone with a fresh check, listed for the next member",
+        ("sole_board_084.yaml",),
+        ("president", "treasurer", "manager", "sysadmin", "auditor", "sole_owner"),
+    ),
+    F(
+        "invite.welcome_letter",
+        "People",
+        "B084: the emailed invitation is the welcome letter (owner, household, no home); board only",
+        ("welcome_invite_084.yaml",),
+        (
+            *_BOARD,
+            "paper_no_login",
+            "household_no_login",
+            "manager",
+            "sysadmin",
+            "auditor",
+            "sole_owner",
+            "tenant",
+        ),
+    ),
+    F(
+        "signin.phone_codes",
+        "Sign-in",
+        "D164 addendum: codes by phone for anyone without an elevated role (now or 30 days); the board's note",
+        ("phone_codes_086.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "paper_owner",
+            "arrears_owner",
+            "buyer",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+        ),
+    ),
+    F(
+        "appearance.own_scheme",
+        "Profile",
+        "D182: every login picks its own mode and color scheme, never another's; not audited",
+        ("color_schemes_086.yaml",),
+        (*_ACTORS,),
+    ),
+    F(
+        "appearance.site_scheme",
+        "Staff",
+        "D182: the site's default color scheme: sysadmin only, audited by setting name",
+        ("color_schemes_086.yaml",),
+        (
+            *_BOARD,
+            "sysadmin",
+            "manager",
+            "auditor",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "anonymous",
+        ),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -1902,13 +2042,20 @@ _CHECKS = A("rule:payments.accept_checks", why="how to pay by check: yes, no, au
 _ONLINE = A("feature:online_payments", why="online payments usable (feature and provider)")
 _ONLINE_ON = A("feature:online_payments", ("on",))
 _AUTOPAY = A("feature:autopay", why="the autopay line and button")
-_DELIVERY = A("delivery", why="the owner's own choice: notices by email or on paper")
+_DELIVERY = A(
+    "delivery",
+    why="the owner's one choice (D183): notices, statements and letters by email or paper",
+)
 _ONE_OWNER = A("rule:notices.one_owner_by_email_is_enough", why="D174 one-owner rule")
 _SETUP = A("setup_mode", why="D112: one board member completes two-person steps alone")
 _LEVEL = A("security_level", why="D111: approvals needed follow the level")
 _HOLD = A("mail_hold", why="D173: the pre-launch hold on the production stage")
 
 VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
+    "signin.phone_codes": (
+        (A("feature:phone_signin", why="the board's switch for codes by phone"),),
+        (A("mail_hold", why="D173: under the hold codes read available after go-live"),),
+    ),
     # Books and finance controls (B084)
     "books.close": ((_LEVEL,), (_SETUP,)),
     "books.basis": ((_LEVEL,), (_SETUP,)),
@@ -2111,6 +2258,7 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
 
 # The product modules on each declared function's path (the undeclared-setting check).
 MODULES: dict[str, tuple[str, ...]] = {
+    "signin.phone_codes": ("accounts/phone_signin.py", "accounts/phone_views.py"),
     # Books and finance controls (B084)
     "books.close": ("ledger/books/periods.py",),
     "books.basis": ("ledger/books/basis.py",),
@@ -3079,6 +3227,33 @@ DECISIONS: dict[str, Decision] = {
     "inbox.first_connection": D(
         _B084_PAGES_REFUSED("sysadmin"), _B084_NO_PAGE, ("system.manage_keys",)
     ),
+    "email.ses_key": D(
+        _B084_PAGES_REFUSED("sysadmin"),
+        _B084_NO_PAGE,
+        ("system.manage_keys", "system.approve_keys"),
+        targets=(
+            ("revoke", "system.manage_keys", "sysadmin"),
+            ("grant", "system.manage_keys", "president"),
+            ("revoke", "system.approve_keys", "president"),
+        ),
+    ),
+    "email.ses_delivery": D(
+        ("two_lots",),
+        "The reports are read by the worker, not a person; what a person sees is their own "
+        "My profile (walked: the bouncing owner, and another owner who sees nothing of it) and "
+        "System status (walked: the sysadmin, the only role with it)",
+        ("system.view_status",),
+    ),
+    "email.usage_limits": D(
+        _B084_PAGES_REFUSED(*_BOARD, "sysadmin"),
+        _B084_NO_PAGE,
+        ("email.usage_limits",),
+        targets=(
+            ("revoke", "email.usage_limits", "sysadmin"),
+            ("revoke", "email.usage_limits", "president"),
+            ("grant", "email.usage_limits", "manager"),
+        ),
+    ),
     "thread.several_people": D(
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "two_lots"),
         _B084_NO_PAGE,
@@ -4024,7 +4199,6 @@ DECISIONS.update(
                 "paper_no_login",
                 "former_owner",
                 "tenant",
-                "authorized",
                 "view_only",
                 "household_no_login",
                 "unenrolled",
@@ -4561,6 +4735,102 @@ DECISIONS_D = {
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
+
+_B087_NA = "Not a party to this function; their permissions are checked by access.permission_rules"
+DECISIONS.update(
+    {
+        "arc.neighbor_import": D(
+            (
+                "manager",
+                "sysadmin",
+                "auditor",
+                "arc_reviewer",
+                "committee_chair",
+                "sole_owner",
+                "tenant",
+                "anonymous",
+            ),
+            _B087_NA,
+            ("arc.configure",),
+            targets=(
+                ("grant", "arc.configure", "manager"),
+                ("revoke", "arc.configure", "president"),
+            ),
+        ),
+        "server.make_production": D(
+            ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+            _B087_NA,
+            ("system.run_task",),
+            targets=(
+                ("grant", "system.run_task", "president"),
+                ("revoke", "system.run_task", "sysadmin"),
+            ),
+        ),
+        "mail_hold.held_review": D(
+            ("manager", "sysadmin", "auditor", "sole_owner"),
+            _B087_NA,
+            ("mail_hold.open",),
+            equivalent=(
+                (
+                    "grant:mail_hold.open:manager",
+                    "the review page also requires a board seat (comms/mailhold_views."
+                    "_board_member, D173: only a board member opens mail): the permission "
+                    "alone still refuses (403)",
+                ),
+            ),
+            targets=(
+                ("grant", "mail_hold.open", "manager"),
+                ("revoke", "mail_hold.open", "president"),
+            ),
+        ),
+        "board.sole_member": D(
+            ("manager", "sysadmin", "auditor", "sole_owner"),
+            _B087_NA,
+            ("sole_board.view", "sole_board.acknowledge"),
+            targets=(
+                ("grant", "sole_board.view", "sole_owner"),
+                ("revoke", "sole_board.acknowledge", "treasurer"),
+            ),
+        ),
+        "invite.welcome_letter": D(
+            ("manager", "sysadmin", "auditor", "sole_owner", "tenant"),
+            "Recipients walked: an owner and a household member without a login (and a "
+            "person with no home, built in the scenario); everyone else: people.invitations",
+            ("invite.send",),
+            targets=(
+                ("grant", "invite.send", "manager"),
+                ("revoke", "invite.send", "president"),
+            ),
+        ),
+        "signin.phone_codes": D(
+            (*_BOARD, "manager", "auditor", "sysadmin", "arc_reviewer"),
+            "phone_only already has codes by phone (signin.stronger); the no-login personas "
+            "and the vendor have no login; unenrolled signs up (auth.unenrolled_only_enrolls); "
+            "the rest of the owners are walked by representatives of each shape",
+        ),
+        "appearance.own_scheme": D(
+            ("unenrolled", "anonymous"),
+            _NO_LOGIN,
+        ),
+        "appearance.site_scheme": D(
+            (
+                *_BOARD,
+                "manager",
+                "auditor",
+                "arc_reviewer",
+                "sole_owner",
+                "tenant",
+                "anonymous",
+            ),
+            _B087_NA,
+            ("site_scheme.manage",),
+            targets=(
+                ("grant", "site_scheme.manage", "president"),
+                ("revoke", "site_scheme.manage", "sysadmin"),
+            ),
+        ),
+    }
+)
 
 
 def decision(key: str) -> dict[str, str]:

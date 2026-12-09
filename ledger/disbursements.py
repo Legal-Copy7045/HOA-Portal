@@ -94,6 +94,7 @@ CASH_RULE = "disbursement.surplus_cash_allowed"
 # default) or the ownership account that paid it (a seller's old account).
 HOME_RULE = "disbursement.surplus_stays_with_home"
 SECOND_APPROVAL_RULE = "disbursement.second_approval_cents"
+RULE = "disbursement.approve"  # its approval rule (D181, core.approval_rules)
 STALE_DAYS = 90  # an uncashed check gets a board item after this long
 MAX_TOTAL_CENTS = 100_000_000_00  # $100 million: anything above is a typing mistake
 _BATCH_LOCK = 5_520_001  # pg advisory lock namespace: one batch's decisions and checks
@@ -409,9 +410,9 @@ def batch_state(batch: DisbursementBatch, decisions=None) -> BatchState:
 
 
 def _approved_alone(batch) -> bool:
-    from core import setup_mode
+    from core import approval_rules
 
-    return setup_mode.approved_alone(batch, "disbursement.approve")
+    return approval_rules.approved_alone(batch, "disbursement.approve")
 
 
 @internal("disbursement state")
@@ -505,9 +506,13 @@ def _clean_text(value: str, limit: int) -> str:
 
 
 def _required_approvals(total_cents: int) -> tuple[int, int, str]:
+    """Its approval rule (D181): by default one board member who did not
+    propose it, two at or above the amount."""
+    from core import approval_rules
+
     threshold, citation = rule_with_citation(SECOND_APPROVAL_RULE)
     threshold = int(threshold if threshold is not None else 50000)
-    return (2 if total_cents >= threshold else 1), threshold, citation or ""
+    return approval_rules.approvals_needed(RULE, total_cents), threshold, citation or ""
 
 
 def _check_total(total_cents) -> int:
@@ -857,25 +862,40 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
     person_id = roles_for(actor).person_id
     with transaction.atomic(), system_access("disbursement approval"):
         _lock(_BATCH_LOCK, batch.pk)
-        from core import setup_mode
+        from core import approval_rules
 
         state = batch_state(batch)
         if state.status != "awaiting":
             raise DisbursementError("This disbursement is not waiting for approval.")
-        proposer = batch.proposed_by_id == actor.pk
+        proposer = batch.proposed_by_id == actor.pk and approval_rules.needs_second(
+            RULE, batch.total_cents
+        )
         again = any(d.approver_id == actor.pk for d in state.approvals)
         short = proposer or again or state.have + 1 < state.needed
-        alone = short and setup_mode.may_act_alone(actor, request)
+        alone = short and approval_rules.fallback(RULE, actor, request, started_at=batch.created_at)
         if proposer and not alone:
             raise DisbursementError(
-                setup_mode.refusal(
-                    "You proposed this disbursement; a different board member must approve it."
+                approval_rules.refusal(
+                    RULE,
+                    "You proposed this disbursement; a different board member must approve it.",
                 )
             )
         if again and not alone:
             raise DisbursementError(
-                setup_mode.refusal("You have already approved this disbursement.")
+                approval_rules.refusal(RULE, "You have already approved this disbursement.")
             )
+        # The row set to one board member: its proposer approves alone, with a
+        # fresh check, recorded by name and emailed to the board (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=batch.proposed_by_id == actor.pk and not alone,
+            amount_cents=batch.total_cents,
+            started_at=batch.created_at,
+            error=DisbursementError,
+            words="You proposed this disbursement; a different board member must approve it.",
+        )
         recipient = person_id is not None and person_id in recipient_person_ids(batch)
         if recipient and batch.kind != DisbursementKind.SURPLUS:
             raise DisbursementError(
@@ -898,7 +918,13 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
                 note=_clean_text(note, 1000),
             )
         if alone:
-            setup_mode.record_alone(actor, request, "disbursement.approve", batch)
+            approval_rules.record_alone(
+                RULE, actor, request, "disbursement.approve", batch, basis=alone
+            )
+        elif by_rule:
+            approval_rules.record_alone(
+                RULE, actor, request, "disbursement.approve", batch, basis=by_rule
+            )
         state = batch_state(batch)
         record_event(
             "disbursement.approval_given",

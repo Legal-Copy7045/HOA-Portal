@@ -72,7 +72,7 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 .brand .brand-name { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .brand small { display: block; font-weight: 500; color: #9cc3ad; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { padding: .25rem .6rem 1rem; flex: 1; }
-.nav-section { margin-top: .9rem; }
+.nav-section { margin-top: 1.1rem; }
 .nav-heading { font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #a9cbb7; padding: 0 .55rem .3rem; }
 .nav a { display: flex; align-items: center; gap: .6rem; padding: .42rem .55rem; min-height: 44px; border-radius: 7px; color: #d4e5db; text-decoration: none; font-size: .95rem; }
 .nav a:focus-visible, .nav summary:focus-visible, .sidebar-foot a:focus-visible, .sidebar-foot button:focus-visible { outline-color: #f2c14e; }
@@ -83,10 +83,10 @@ details.nav-group[open] > summary::after { transform: rotate(45deg); }
 details.nav-group > summary:hover { color: #fff; background: rgba(255, 255, 255, .05); }
 details.nav-group > summary .badge-count { margin-left: 0; text-transform: none; letter-spacing: 0; }
 details.nav-group[open] > summary .group-count { display: none; }
-details.nav-group:not(.panel) { margin: .9rem 0 0; }
+details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 /* D-MENUS (owner 2026-12-02): a work section's heading links to its overview; the chevron beside it (the summary) opens and closes the section. Both are 44 px targets. */
-.nav-hub-group { position: relative; min-height: 44px; margin: .9rem 0 0; }
-.nav-work .nav-hub-group { margin-top: .5rem; }
+.nav-hub-group { position: relative; min-height: 44px; margin: 1.1rem 0 0; }
+.nav-work .nav-hub-group { margin-top: .9rem; }
 .nav-hub-group > details.nav-group:not(.panel) { margin: 0; }
 .nav .nav-hub-group > a.nav-hub-link { position: absolute; top: 0; left: 0; right: 48px; z-index: 1; min-height: 44px; padding: 0 .55rem; gap: .5rem; color: #a9cbb7; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .nav .nav-hub-group > a.nav-hub-link:hover, .nav .nav-hub-group > a.nav-hub-link[aria-current="page"] { color: #fff; }
@@ -421,6 +421,16 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 .inline-form input, .inline-form select { width: auto; }
 .inline-form > .grow input { width: 100%; }
 .inline-form label { margin-bottom: .2rem; }
+
+/* Approve / decline card: Approve, the reason box and Decline on one aligned row; same button size; wraps on a phone. */
+.decide-row { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin: .5rem 0; }
+.decide-row > form, .decide-row > .inline-form { margin: 0; min-width: 0; }
+.decide-row button, .decide-row .btn { min-height: 44px; padding: .3rem .75rem; font-size: .9rem; }
+.decide-row .inline-form { flex: 1 1 16rem; }
+.decide-row .inline-form > .grow, .decide-row .inline-form > div { flex: 1 1 10rem; }
+.decide-row .inline-form input:not([type=hidden]) { width: 100%; }
+@media (max-width: 640px) { .decide-row > form, .decide-row > .inline-form { flex: 1 1 100%; } .decide-row > form > button:only-child { width: 100%; } }
+
 .card-head .balance { text-align: right; }
 .balance.is-due .amount-big { color: var(--warning); }
 .balance.is-clear .amount-big { color: var(--green-700); }
@@ -772,7 +782,9 @@ input[type=file]::file-selector-button {
   border-radius: 8px; border: 1px solid #8a8f88; background: var(--surface); color: var(--ink); cursor: pointer; }
 input[type=file]::file-selector-button:hover { background: var(--surface-2); border-color: var(--ink-2); }
 input[type=file]:focus-visible { outline: 3px solid var(--green-700); outline-offset: 2px; }
-select { max-width: 100%; }
+select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* A long list of choices (the homes to ask, R-9) never widens its form: the control fills its field and cuts a long label with an ellipsis. */
+:where(.form-grid, .stack) > .field > select, .form-grid .field > select { width: 100%; min-width: 0; }
 /* Native date fields look like the portal's other inputs (owner feedback, D48);
    the browser's own date picker is left as it is. */
 input[type=date], input[type=datetime-local], input[type=time], input[type=month] { -webkit-appearance: none; appearance: none; display: block; line-height: 1.3; min-width: 10rem; text-align: left; }
@@ -1035,11 +1047,9 @@ details.row-more > p { margin: .4rem 0 .2rem; }
 /* Board Mode draws only the work side: no line is needed to set it apart. */
 .nav-work.nav-work-only { border-left: 0; padding-left: 0; }
 .nav-work-heading { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--board-nav); padding: 0 .55rem .1rem; }
-.nav-work details.nav-group:not(.panel) { margin-top: .5rem; }
+.nav-work details.nav-group:not(.panel) { margin-top: .9rem; }
 .board-note { border-left: 4px solid var(--board); background: var(--board-bg); color: var(--board-ink); padding: .4rem .7rem; border-radius: var(--radius-sm); font-size: .87rem; }
-@media (prefers-color-scheme: dark) {
-  :root { --board-ink: #e7defd; --board-bg: #2e2350; }
-}
+/* Dark board tokens: core/palettes.py (D182). */
 @media print { .board-strip, .board-badge-head { display: none; } .board-page { border-top: 0; } }
 /* My items: the groups as one line of jump links (WT-011). */
 .jump-links { margin: 0 0 1rem; color: var(--muted); }
@@ -1251,7 +1261,6 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
   .board-strip { padding: .25rem .6rem; font-size: .82rem; row-gap: 0; }
   .board-strip .cross-notice-inline button.link { min-height: 44px; }
 }
-@media (prefers-color-scheme: dark) { .board-strip .cross-notice-inline { color: #ffb4ab; } }
 .cross-notice button.link { min-height: 44px; color: inherit; font-weight: 700; }
 
 /* The dashboard's two zones (D116): Board (the board purple) and Your home (green), each with its band. */
@@ -1706,6 +1715,7 @@ label.tap-check { display: inline-flex; align-items: center; justify-content: ce
 .hub-rows { list-style: none; margin: 0; padding: 0; }
 .hub-rows > li { padding: .45rem 0; border-top: 1px solid var(--line); }
 .hub-rows > li:first-child { border-top: 0; }
+.hub-rows .detail.block { display: block; margin-top: .15rem; font-size: .92rem; color: var(--ink-2); }
 .hub-row { display: flex; align-items: center; gap: .6rem; }
 .hub-row > .grow { flex: 1 1 auto; min-width: 0; }
 .hub-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
@@ -2089,9 +2099,6 @@ details.rollout-recipients { margin-top: .75rem; }
 .explain-switch[aria-checked="true"] .explain-switch-track { background: var(--green-700); }
 .explain-switch[aria-checked="true"] .explain-switch-track::after { left: 21px; }
 .explain-toggle-note { color: var(--ink-2); font-size: .94rem; }
-@media (prefers-color-scheme: dark) {
-  .explain-term:hover, .explain-term:focus-visible, .explain.is-open .explain-term { color: inherit; background: rgba(255, 255, 255, .12); }
-}
 @media (prefers-reduced-motion: reduce) { .explain-switch-track, .explain-switch-track::after { transition: none; } }
 /* ---------- end Finance words explained ---------- */
 /* Community setup review (owner 2026-12-02): one card per step in order,
@@ -2463,13 +2470,39 @@ details.bring-change .change-body form { margin: 0; }
 @media (min-width: 821px) {
   .nav a { min-height: 32px; padding-top: .2rem; padding-bottom: .2rem; }
   details.nav-group > summary { min-height: 32px; }
-  .nav-section, details.nav-group:not(.panel) { margin-top: .6rem; }
-  .nav-hub-group { min-height: 32px; margin-top: .6rem; }
-  .nav-work .nav-hub-group { margin-top: .35rem; }
+  /* Owner 2026-12-08: the rows stay compact but sections need a clear gap (1.1-1.25rem above a heading, a little below it). */
+  .nav-section, details.nav-group:not(.panel) { margin-top: 1.25rem; }
+  .nav-heading { padding-bottom: .4rem; }
+  .nav-hub-group { min-height: 32px; margin-top: 1.25rem; }
+  .nav-work .nav-hub-group { margin-top: 1.1rem; }
   .nav .nav-hub-group > a.nav-hub-link { min-height: 32px; }
   .nav details.nav-group > summary.nav-toggle { width: 36px; min-width: 36px; }
   .nav .nav-hub-group > a.nav-hub-link { right: 40px; }
-  .nav-work { margin-top: .8rem; }
-  .nav-work details.nav-group:not(.panel) { margin-top: .35rem; }
+  .nav-work { margin-top: 1.25rem; }
+  .nav-work details.nav-group:not(.panel) { margin-top: 1.1rem; }
   .nav-own { margin-top: .3rem; }
+}
+/* ---------- Colour scheme chooser (D182) ---------- */
+.scheme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; margin: .25rem 0 .75rem; }
+.scheme-opt, label.scheme-opt:has(> input[type=radio]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .55rem .7rem; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.scheme-opt:has(input:checked) { border-color: var(--accent-text, var(--green-700)); box-shadow: 0 0 0 2px var(--accent-text, var(--green-700)); }
+.scheme-opt input { margin: 0; flex: none; }
+.scheme-name { display: block; flex: 1 1 0; min-width: 0; font-weight: 600; }
+.scheme-name small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+.scheme-swatch { flex: 0 0 100%; order: 3; display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.scheme-swatch i, .scheme-swatch b { flex: 1; display: block; }
+.scheme-swatch i { background: linear-gradient(90deg, var(--sw-bg) 60%, var(--sw-accent) 60%); }
+.scheme-swatch b { background: linear-gradient(90deg, var(--sw-dbg) 60%, var(--sw-daccent) 60%); }
+
+/* Server tasks: "Set up" (a link) and "Run" (a button) are the same size and line up in a column. */
+.task-rows > li > .btn.small, .task-rows > li button.small, .task-rows > li form button.small { min-width: 6rem; min-height: 44px; }
+
+/* Collections case: the "How to mail it" choice wraps under the buttons and never pushes the page wider (UI standards, page priority 2). */
+.inline-form select[name=mail_class] { flex: 1 1 14rem; width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+@media (max-width: 640px) { .inline-form select[name=mail_class] + button, .inline-form > button[data-testid="send-mail"] { flex: 1 1 100%; } }
+
+/* Date and month fields: a 44 px target and a picker button that is easy to hit on a touch screen (UI standards: Resolutions month and date navigation). */
+input[type=date], input[type=datetime-local], input[type=month], input[type=time] { min-height: 44px; }
+@media (pointer: coarse) {
+  input[type=date]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator, input[type=month]::-webkit-calendar-picker-indicator { padding: .6rem; margin: -.6rem; }
 }

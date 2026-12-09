@@ -64,7 +64,11 @@ def test_a_year_from_the_box_is_reviewed_then_sent(w, client):  # noqa: F811
     assert 'data-testid="statement-send-confirm"' in page
     reply = client.post(url, {"channel": "email", "period": f"y{year}"})
     assert reply.status_code == 302
-    assert sorted(m.to[0] for m in mail.outbox) == ["emma@example.test", "vera@example.test"]
+    assert sorted(m.to[0] for m in mail.outbox) == [
+        "emma@example.test",
+        "neil@example.test",
+        "vera@example.test",
+    ]
     _name, data, _kind = mail.outbox[0].attachments[0]
     assert "Summary for the period" in pdf_text(data)
     with system_access("t"):

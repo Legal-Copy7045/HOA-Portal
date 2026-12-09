@@ -15,7 +15,7 @@
         <dt>Insurance certificate</dt><dd>{% if coi_expires_on %}{% if coi_current %}Current{% else %}Expired{% endif %}, expires {{ coi_expires_on|date:"M j, Y" }}{% else %}None on file{% endif %}</dd>
         <dt>Form 1099</dt><dd>{% if eligible_1099 is None %}Not known yet{% elif eligible_1099 %}Likely reportable{% else %}Generally not reportable{% endif %}</dd>
         {% if tin_masked %}<dt>Taxpayer number (W-9)</dt><dd data-testid="tin-masked">{{ tin_masked }} <span class="small muted">(last 4 only; open the W-9 for the whole number)</span></dd>{% endif %}
-        {% if profile %}<dt>Kind of work</dt><dd>{{ profile.get_vendor_type_display }}</dd>
+        {% if profile %}<dt>Work type</dt><dd>{{ profile.get_vendor_type_display }}</dd>
         <dt>Taxed as</dt><dd>{{ profile.get_entity_type_display|default:"—" }}</dd>
         <dt>Remit-to address</dt><dd>{{ profile.remit_address|default:"—"|linebreaksbr }}</dd>
         {% if profile.hic_registration %}<dt>PA HIC registration</dt><dd>{{ profile.hic_registration }}</dd>{% endif %}
@@ -39,7 +39,7 @@
       {% endif %}</section>{% endif %}
     {% if can_invite and not open_round and key_ready %}
       {% if grandfathered %}<section class="card"><h3>Complete onboarding</h3>
-        <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}<label for="vt">Kind of work</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select><p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} the full form. The vendor stays active meanwhile.</p><div class="form-actions"><button type="submit">Send the form</button></div></form></section>{% endif %}
+        <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}<label for="vt">Work type</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select><p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} the full form. The vendor stays active meanwhile.</p><div class="form-actions"><button type="submit">Send the form</button></div></form></section>{% endif %}
       {% if profile.approved_at or grandfathered %}<section class="card"><h3>Ask for updated documents</h3>
         <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'update' %}">{% csrf_token %}<fieldset><legend class="sr-only">Documents</legend>{% for i in update_items %}<label class="check"><input type="checkbox" name="items" value="{{ i.key }}"> {{ i.label }}</label>{% endfor %}</fieldset><p class="small muted">The link shows only these items; two board members approve the update.</p><div class="form-actions"><button type="submit" class="secondary">Send update link</button></div></form></section>{% endif %}
     {% elif open_round %}<section class="card"><p class="small">An onboarding request is open: <a href="{% url 'vendor_onboarding_review' open_round.pk %}">see it</a>.</p></section>{% endif %}</aside>

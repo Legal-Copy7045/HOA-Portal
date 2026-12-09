@@ -140,7 +140,7 @@ def test_the_export_is_the_template_format_with_every_current_owner(client, boar
     assert set(by_name) >= {"Pat Imaginary", "Sam Madeup", "Alex Madeup", "Robin Newcomer"}
     assert "Lee Former" not in by_name  # former owners are left out
     # A home with no owner yet is one row with the owner columns empty.
-    assert [r for r in body if r[0] == "5"] == [["5", "108 Fictional Lane"] + [""] * 12]
+    assert [r for r in body if r[0] == "5"] == [["5", "108 Fictional Lane"] + [""] * 13]
     pat = by_name["Pat Imaginary"]
     assert pat[:6] == [
         "1",
@@ -152,7 +152,7 @@ def test_the_export_is_the_template_format_with_every_current_owner(client, boar
     ]
     assert pat[6] == "(215) 555-0100"
     assert pat[7:11] == ["PO Box 100", "Exampleton", "PA", "19000"]
-    assert pat[11:] == ["", "", ""]  # collection columns empty
+    assert pat[11:] == ["", "", "", ""]  # collection columns empty; never chose delivery
     assert by_name["Sam Madeup"][5] == by_name["Alex Madeup"][5] == "joint"
     assert by_name["Alex Madeup"][6] == "'+442079460000"  # formula-safe
     with system_access("t"):

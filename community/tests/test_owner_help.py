@@ -117,8 +117,8 @@ def test_steps_are_done_only_by_what_is_recorded(client, w):
     with mock.patch("community.tasks.notify_board.defer"):
         services.set_mailing_address(user=owner, to_home=True)
     assert _step(owner, "contact").done
-    # The statement email choice, saved on My profile.
-    services.update_my_profile(user=owner, statement_emails=True)
+    # The email choices, saved on My profile.
+    services.update_my_profile(user=owner, weekly_digest=False)
     assert _step(owner, "statements").done
     client.force_login(owner)
     # The board's page, opened from the checklist.
@@ -538,7 +538,7 @@ def test_view_only_contacts_and_staff_are_told_what_to_do(client, w):
     assert "<h1>Ask the board</h1>" in page and "household members can ask" in page
     client.force_login(w["board2"])
     page = client.get(reverse("ask_board")).content.decode()
-    assert ">Owner questions and problems</a>" in page  # the board's list (D144, b068)
+    assert ">Inbox</a>" in page  # the board's list (D179)
 
 
 def test_ask_the_board_is_in_every_menu(client, w):

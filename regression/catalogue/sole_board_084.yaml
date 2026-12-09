@@ -6,3 +6,7 @@
 - feature: "The sole board member's own-home steps and the next board member's acknowledgement work on the POC (a person checks)"
   since: "0.84.0"
   match: ["^manual:sole board member completes own-home steps alone$", "^manual:next board member acknowledges the done-alone list$"]
+- feature: "Persona walk (B087): with three seats resigned the president records a co-owner on their own home alone only with a fresh check (SoloApproval, audit, listed); four members or a removed colleague refuse it; a seat for oneself still refused; the next member acknowledges the list from My items; manager, sysadmin, auditor and owner gain nothing"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(the_sole_member_records|with_four_members|removing_the_last_colleague|a_board_seat_for_oneself|the_next_board_member_reads|nobody_off_the_board_gains)"]

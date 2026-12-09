@@ -43,6 +43,8 @@ EVIDENCE_TYPES = {"pdf", "png", "jpg", "jpeg", "csv", "xlsx"}
 EVIDENCE_LABEL = "Opening balance evidence"
 REASON_MIN = 10
 
+OPENING_RULE = "books.opening_correction"  # its approval rule (D181)
+
 
 def _user(actor):
     return None if actor is SYSTEM else actor
@@ -238,14 +240,37 @@ def propose_correction(
             "reverses_id": reverses.pk if reverses else None,
         },
     )
+    from core import approval_rules
+
+    approval_rules.announce_notice(
+        OPENING_RULE,
+        _user(actor),
+        what="correct an opening balance",
+        started_at=correction.recorded_at,
+    )
     return correction
 
 
 def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorrectionAgreement:
     """A different board member agrees: the correction is in the books."""
+    from core import approval_rules
+
     require(actor, "books.difference_agree")
+    alone = ""
     if correction.recorded_by_id == getattr(actor, "pk", None):
-        raise BooksError("Another board member agrees to a correction, not the one who made it.")
+        # Its approval rule (D181): by default a different board member.
+        alone = approval_rules.alone(
+            OPENING_RULE, actor, request, started_at=correction.recorded_at
+        )
+        if not alone:
+            raise BooksError(
+                approval_rules.refusal(
+                    OPENING_RULE,
+                    "Another board member agrees to a correction, not the one who made it.",
+                    request=request,
+                    started_at=correction.recorded_at,
+                )
+            )
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
         lock(OpeningCorrection, correction.pk)
@@ -256,6 +281,10 @@ def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorre
         agreement = OpeningCorrectionAgreement.objects.create(
             correction=correction, agreed_by=actor
         )
+        if alone:
+            approval_rules.record_alone(
+                OPENING_RULE, actor, request, "books.opening_correction", correction, basis=alone
+            )
     record_event(
         "books.opening_correction_agreed",
         actor=_user(actor),

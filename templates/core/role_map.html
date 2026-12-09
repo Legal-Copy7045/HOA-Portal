@@ -3,7 +3,7 @@
 {% block title %}Who can do what · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Who can do what</h1>
-    <p class="subtitle">{% if simple %}What each kind of access allows here. Board members and the manager do the rest on your behalf.{% else %}Who can do what in the portal, read live from the permission table: when a permission changes, this page changes with it.{% endif %}
+    <p class="subtitle">{% if simple %}What each type of access allows here. Board members and the manager do the rest on your behalf.{% else %}Who can do what in the portal, read live from the permission table: when a permission changes, this page changes with it.{% endif %}
       {% if not simple %}<a href="{% url 'who_can_do_what' %}?view=simple">The simplified page everyone sees</a>.{% elif user|can:"rolemap.view" %}<a href="{% url 'who_can_do_what' %}">The full role map</a>.{% endif %}</p></div></div>
 
   <div class="alert info">{% icon "info" %}<span>✓ means the role can do it; — means it cannot. A small note under a ✓ is an extra rule that still applies.

@@ -142,14 +142,17 @@ def _switched(request) -> bool:
     return demo_mode.switched(request)
 
 
-def is_fresh(request, now: float | None = None) -> bool:
+def is_fresh(request, now: float | None = None, seconds: int | None = None) -> bool:
+    """``seconds``: an approval rule's own window (D181), else the
+    community's one clock."""
     if request is None or _switched(request):
         return False
     at = last_factor_at(request)
     if at is None:
         return False
     now = time.time() if now is None else now
-    return 0 <= now - at < window_seconds(request)
+    window = window_seconds(request) if seconds is None else int(seconds)
+    return 0 <= now - at < window
 
 
 def fresh_type(request, now: float | None = None) -> str | None:
@@ -195,7 +198,7 @@ def required(view):
     return wrapper
 
 
-def require(request, *, error=PermissionDenied) -> None:
+def require(request, *, error=PermissionDenied, seconds: int | None = None) -> None:
     """A service's own check (so every route asks, D168): raise
     ``error`` with words that say how long the check lasts unless this
     session's second factor is fresh. ``request`` None is trusted server
@@ -208,7 +211,7 @@ def require(request, *, error=PermissionDenied) -> None:
         from core import demo_mode
 
         raise error(demo_mode.SWITCHED_MESSAGE)
-    if not is_fresh(request):
+    if not is_fresh(request, seconds=seconds):
         raise error(refusal(request))
 
 
@@ -309,11 +312,6 @@ REGISTRY: dict[str, str] = {
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",
-    "core.security_level:propose_window": "Propose a confirm window above the security "
-    "level's preset",
-    "core.delayed:agree": "Agree to lowering the security level, a longer confirm window, "
-    "keeping fewer backups, a change of the board permissions, or saving an address "
-    "from the Inbox",
     # Board permissions (D170): proposing a change (agreeing is delayed.agree).
     "core.board_matrix:propose": "Propose a change of the board permissions",
     "core.rule_guard:propose": "Propose loosening a control threshold",
@@ -324,10 +322,31 @@ REGISTRY: dict[str, str] = {
         "Transfer to new owner: keep a seller's forwarding address (asked at Confirm)"
     ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
+    # Approval rules (D181): a row's fresh check, its window, and the
+    # fallbacks that stand in for a second person.
+    "core.approval_rules:require_fresh": "Any step whose approval rule asks for a fresh check "
+    "(propose a looser approval rule, a longer confirm window, start the books from history, "
+    "and the rows marked so on Approval rules)",
+    "core.approval_rules:is_fresh": "Agree to a notice whose approval rule asks for a fresh check",
+    "core.approval_rules:_setup_alone": "Complete a step alone in initial setup mode (its "
+    "approval rule's fallback; the check stands in for the second person)",
+    "core.delayed:_fresh": "Agree to lowering the security level, a longer confirm window, "
+    "keeping fewer backups, a change of the board permissions, a looser approval rule, or "
+    "saving an address from the Inbox (as each approval rule asks)",
     "core.sole_board:may_act_alone": "Complete a board step alone as the sole board member (D177)",
+    "core.approval_rules:starter_alone": "Complete a step alone because its approval rule is set "
+    "to one board member (the one who started it; 0.87.0 security review B4)",
+    "core.approval_rules:_fresh_any": "Finish a step one started after the approval rule's "
+    "waiting days (the escalation fallback; 0.87.0 security review B5)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    "comms.testphone:save": "Set a test system's test phone (sign-in codes go to it)",
+    # D184 follow-up (0.86.0): who sees a household's private requests.
+    "community.views:community_rule_save": "Change who sees a household's private requests "
+    "(Community settings)",
+    "community.setup_views:_save": "Change who sees a household's private requests "
+    "(the setup guide's Owner requests step)",
     # Granting sysadmin or any role, seat or office.
     "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "
     "approve a board seat; record an office; grant a role",
@@ -359,8 +378,8 @@ REGISTRY: dict[str, str] = {
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",
-    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive kinds",
-    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
+    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive types",
+    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive type is "
     "chosen",
     # Someone else's sign-in methods.
     # D54 addendum (owner 2026-12-07): the register import's "Use the file's"
@@ -396,6 +415,7 @@ DISPLAY_ONLY: dict[str, str] = {
     "core.security_views:security_level_page": "Security level page (the link)",
     "core.security_views:setup_mode_page": "Setup mode page (the link)",
     "core.board_matrix_views:board_permissions_page": "Board permissions page (the link)",
+    "core.approval_rules_views:approval_rules_page": "Approval rules page (the link)",
     "core.setup_mode:banner": "The setup-mode banner",
     "core.sole_board:banner": "The sole board member banner",
 }

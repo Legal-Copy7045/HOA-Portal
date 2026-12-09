@@ -411,10 +411,14 @@ def release_hold(hold: LegalHold, *, reason: str, actor, request=None):
 
 def _require_fresh(request) -> None:
     """Disposing of records (proposing it, and confirming it) needs a fresh
-    passkey or authenticator check (D168)."""
-    from core import fresh_mfa
+    passkey or authenticator check (D168), as its approval rule says (D181)."""
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=RetentionError)
+    if approval_rules.fresh_on(RULE):
+        fresh_mfa.require(request, error=RetentionError, seconds=approval_rules.fresh_seconds(RULE))
+
+
+RULE = "records.dispose"  # its approval rule (D181, core.approval_rules)
 
 
 def propose(version_ids, *, reason: str, actor, request=None, today=None) -> DisposalRequest:
@@ -446,19 +450,20 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
             target=req,
             metadata={"request_id": req.pk, "files": len(wanted)},
         )
-        from core import security_level
+        from core import approval_rules
 
-        if not security_level.disposal_two_people():
-            from core import delayed
-
-            delayed.propose(
+        if approval_rules.starter_may_approve(RULE):
+            # One board member, taking effect after the rule's notice (any
+            # board member may cancel; another may confirm it sooner).
+            approval_rules.propose(
+                RULE,
                 DELAYED_KIND,
                 actor=actor,
                 request=request,
                 target=req,
                 summary=f"Dispose of {len(wanted)} file{'s' if len(wanted) != 1 else ''} past "
                 "the retention period",
-                delay_hours=security_level.DISPOSAL_DELAY_HOURS,
+                approvals_needed=0,
             )
     return req
 
@@ -467,17 +472,18 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     """Confirm (a board member other than the proposer) or decline (anyone
     on the board, the proposer included: a withdrawal). Returns the number
     of files disposed of."""
-    from core import delayed, setup_mode
+    from core import approval_rules, delayed
 
     require(actor, PERMISSION)
     if approve:
         _require_fresh(request)
     note = " ".join((note or "").split())[:300]
-    alone = False
+    alone = ""
     if approve and req.proposed_by_id == getattr(actor, "pk", None):
         pending = delayed.open_for(req, DELAYED_KIND)
-        if setup_mode.may_act_alone(actor, request):
-            alone = True
+        alone = approval_rules.fallback(RULE, actor, request, started_at=req.proposed_at)
+        if alone:
+            pass
         elif pending is not None:
             st = delayed.state(pending)
             raise RetentionError(
@@ -487,7 +493,9 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
             )
         else:
             raise RetentionError(
-                setup_mode.refusal("A different board member must confirm a disposal you proposed.")
+                approval_rules.refusal(
+                    RULE, "A different board member must confirm a disposal you proposed."
+                )
             )
     if approve and keep_forever():
         raise RetentionError(KEPT_FOREVER + " Decline this proposal instead.")
@@ -513,7 +521,9 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
                 )
             if approve:
                 if alone:
-                    setup_mode.record_alone(actor, request, "records.disposal", req)
+                    approval_rules.record_alone(
+                        RULE, actor, request, "records.disposal", req, basis=alone
+                    )
                 disposed, skipped = _carry_out(req, actor, today)
                 record_event(
                     "records.disposal_confirmed",
@@ -614,6 +624,7 @@ def register_delayed() -> None:
             url=_url_delayed,
             area="Records retention",
             on_cancel=_cancel_delayed,
+            rule_key=RULE,
         ),
     )
 
@@ -745,9 +756,9 @@ def scan(today=None) -> RetentionScan:
 
         body = (
             f"{ready} file{'s are' if ready != 1 else ' is'} past the retention period in the "
-            f"document library. Nothing has been removed.\n\nWhat to do: a board member "
-            "proposes disposal on the retention page and a second board member "
-            "confirms it.\n\n"
+            f"document library. Nothing has been removed.\n\nWhat to do: one board member "
+            "proposes removing them on the retention page, and a second board member "
+            "confirms.\n\n"
             f"{settings.PORTAL_BASE_URL}{reverse('records_retention')}\n\n-- \n{settings.SITE_NAME}"
         )
         mail_board(

@@ -126,18 +126,22 @@ def test_a_declined_purchase_posts_nothing(w):
 
 
 def test_reserve_purchases_are_an_always_two_floor():
-    from core import security_level
 
-    assert any("reserve money" in x for x in security_level.ALWAYS_TWO)
+    assert (
+        __import__("core.approval_rules")
+        .approval_rules.REGISTRY["ledger.investment"]
+        .was_always_two
+    )
     assert inv.needs_second(Fund.RESERVE, 1)
 
 
 def test_setup_mode_lets_the_recorder_approve_alone_with_a_fresh_check(w, rf, monkeypatch):
-    from core import setup_mode
     from core.models import SoloApproval
 
     holding = _buy(w)
-    monkeypatch.setattr(setup_mode, "may_act_alone", lambda actor, request, **k: True)
+    from core import approval_rules
+
+    monkeypatch.setattr(approval_rules, "_setup_alone", lambda actor, request, **k: True)
     inv.decide_purchase(holding, approve=True, actor=w["board"], request=rf.get("/"))
     assert inv.status(holding) == inv.ACTIVE
     assert SoloApproval.objects.filter(action="investments.approve").exists()

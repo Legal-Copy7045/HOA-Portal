@@ -206,7 +206,7 @@ class VendorInfoForm(forms.Form):
         choices=[("", "Choose…"), *EntityType.choices],
         required=False,
     )
-    entity_other = forms.CharField(label="If other, what kind", max_length=100, required=False)
+    entity_other = forms.CharField(label="If other, what type", max_length=100, required=False)
     contact_name = forms.CharField(label="Contact name", max_length=120, required=False)
     contact_email = forms.EmailField(label="Contact email", required=False)
     contact_phone = phones.form_field("Contact phone")
@@ -492,7 +492,7 @@ class InviteForm(forms.Form):
     name = forms.CharField(label="Vendor name", max_length=200)
     email = forms.EmailField(label="Vendor's email (the link goes here)")
     services = forms.CharField(label="Services", max_length=200, required=False)
-    vendor_type = forms.ChoiceField(label="Kind of work", choices=VendorType.choices)
+    vendor_type = forms.ChoiceField(label="Work type", choices=VendorType.choices)
 
 
 class ReasonForm(forms.Form):
@@ -761,7 +761,7 @@ class W9RecordForm(forms.Form):
     entity_type = forms.ChoiceField(
         label="Federal tax classification (line 3)", choices=[("", "Choose…"), *EntityType.choices]
     )
-    entity_other = forms.CharField(label="If other, what kind", max_length=100, required=False)
+    entity_other = forms.CharField(label="If other, what type", max_length=100, required=False)
     tin_type = forms.ChoiceField(
         label="Number in Part I", choices=[("", "Choose…"), *TinType.choices]
     )

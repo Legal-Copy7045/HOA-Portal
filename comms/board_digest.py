@@ -34,9 +34,9 @@ def build_body(user_items, *, mode: str) -> str:
     total = len(user_items)
     areas = len(by_area)
     lead = (
-        f"{total} board update{'s' if total != 1 else ''} in {areas} "
+        f"Here are {total} board update{'s' if total != 1 else ''} in {areas} "
         f"area{'s' if areas != 1 else ''} since your last {mode} digest. "
-        "Anything urgent was sent as it happened."
+        "Anything urgent was emailed to you when it happened."
     )
     parts = [lead]
     for area in sorted(by_area):
@@ -44,8 +44,8 @@ def build_body(user_items, *, mode: str) -> str:
         lines = "\n".join(f"- {r.subject}\n  {r.link}" for r in rows)
         parts.append(f"{area} ({len(rows)})\n\n{lines}")
     parts.append(
-        "You chose this digest in My profile (Board emails); you can switch back to "
-        "emails as they happen there."
+        "You chose this digest in My profile, under Board emails. You can switch back to "
+        "getting each email as it happens there."
     )
     return "\n\n".join(parts) + f"\n\n-- \n{settings.SITE_NAME}"
 

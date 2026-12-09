@@ -1,5 +1,5 @@
 {% autoescape off %}Everyone has signed "{{ envelope.title }}" (signing {{ envelope.ref }}).
 
-The signed PDF, with its certificate of completion, is filed in the portal's library. Your copy:
+The signed PDF, with its certificate of completion, is saved in the document library. You can open your copy here (sign in first):
 {{ link }}
 {% endautoescape %}

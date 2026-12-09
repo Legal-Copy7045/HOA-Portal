@@ -189,7 +189,7 @@ def rescan(kind: str, pk: int) -> str | None:
     scan row. Returns the result, or None when the file is not waiting any
     more (already scanned by another run) or does not exist."""
     if kind not in KINDS:
-        raise ValueError("unknown file kind")
+        raise ValueError("unknown file kind")  # us-english: keep (a code error naming the argument)
     with system_access("malware rescan of a waiting file"):
         queryset = _waiting_versions() if kind == VERSION else _waiting_attachments()
         obj = queryset.filter(pk=pk).first()

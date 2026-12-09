@@ -6,7 +6,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 | Role | Can |
 |---|---|
-| Owner on the deed | Draft, submit and follow their own requests (My home → **My requests**, the ARC chip); answer acknowledgment requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
+| Owner on the deed | Draft, submit and follow their own requests (My home → **Home change requests (ARC)**; also listed on **My requests**); answer acknowledgment requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
 | ARC reviewer | Read all requests, check completeness, record a position, **vote on the decision** (`arc.decide`: ARC reviewers only); two matching votes decide. |
 | Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`: two board members who took no part); decide at a board meeting a request too few reviewers may decide; configure request types and home neighbors. |
 | Manager | Read and do intake steps (completeness, sending acknowledgment requests); never decides. |
@@ -16,7 +16,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 ## Setting it up
 
-**Where:** the setup wizard's **Architectural review** step (board), and Settings → **ARC request types** and **Home neighbors** (board, `arc.configure`).
+**Where:** the setup wizard's **Architectural review** step (board), and Settings → **ARC request types**, **ARC approval wording** and **Home neighbors** (board, `arc.configure`).
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -24,19 +24,20 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Days to decide a complete ARC request | none | The review clock. |
 | Request is deemed approved if not decided in time | none | Only if the Declaration says so. |
 | Days an applicant has to appeal | none | |
-| Accept acknowledgments read from scanned forms without a person checking | No | Off: a board member or the manager confirms each signature Gemini read. |
+| Accept neighbor acknowledgments read from scanned forms without a person checking | No | Off: a board member or the manager confirms each signature Gemini read. |
 | Days neighbors are asked to respond within | 14 | 1 to 90. |
-| First / last reminder (days before the deadline) | 7 / 2 | 0 for none. By email to neighbors with a login, else a paper reminder on My items. |
-| At the deadline, if some neighbors have not answered | proceed | proceed: silent neighbors are recorded as "no response" and the request goes on; wait: it waits for every answer. |
+| First / last reminder to neighbors who have not answered (days before the deadline) | 7 / 2 | 0 for none. By email to neighbors with a login, else a paper reminder on My items. |
+| At the deadline, if some neighbors have not answered | proceed | Go to the committee without the missing answers: silent neighbors are recorded as "no response" and the request goes on; Wait for every neighbor's answer: it waits. |
 | Committee members who must agree to decide an ARC request | 2 | 1 to 9. Matching votes from members not recused. |
 | Board members who must agree to decide an ARC appeal | 2 | 1 to 9. Only board members who took no part in the original decision. |
 | When an owner resubmits after changes were requested, the review clock | restarts | restart: a full review period again; continue: the days that were left. |
 | Days an owner has to resubmit after changes were requested | 90 | After this the request closes as withdrawn (never denied). |
 
-1. **ARC request types**: the kinds of project and what each must include (required submittals).
-2. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request. To enter them all at once, **Import home neighbors** (on the Home neighbors page and the Setup guide's Architectural review step) takes a spreadsheet with four columns of lot numbers: `lot`, `left_neighbor`, `right_neighbor`, `also_affected` (several, separated by commas). A blank cell means no neighbor on that side; each row is that home's own neighbors. Get the template (Excel or CSV) or **Download the current neighbors** to edit and upload again (unedited, it changes nothing). The check page lists any problem by row (an unknown lot, a home as its own neighbor, the same home left and right, a home twice, a lot with two rows, something that is not a lot number) and shows homes to set, neighbors to add and unchanged. Where a home already has a neighbor on a side and the file differs, both are shown, starting at **Keep the portal's (recommended)**; **Use the file's** changes it. Requests already started keep the neighbors they were sent to; the new neighbors apply to new requests.
-3. Optional: the Gemini key on Keys and connections, so scanned acknowledgment forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
-4. The paper alteration form's return address and conditions: wizard step 1, Community details.
+1. **ARC request types**: the types of project and what each must include (required submittals).
+2. **ARC approval wording**: the "About this approval" wording owners acknowledge on every approval.
+3. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request. To enter them all at once, **Import home neighbors** (on the Home neighbors page and the Setup guide's Architectural review step) takes a spreadsheet with four columns of lot numbers: `lot`, `left_neighbor`, `right_neighbor`, `also_affected` (several, separated by commas). A blank cell means no neighbor on that side; each row is that home's own neighbors. Get the template (Excel or CSV) or **Download the current neighbors** to edit and upload again (unedited, it changes nothing). The check page lists any problem by row (an unknown lot, a home as its own neighbor, the same home left and right, a home twice, a lot with two rows, something that is not a lot number) and shows homes to set, neighbors to add and unchanged. Where a home already has a neighbor on a side and the file differs, both are shown, starting at **Keep the portal's (recommended)**; **Use the file's** changes it. Requests already started keep the neighbors they were sent to; the new neighbors apply to new requests.
+4. Optional: the Gemini key on Keys and connections, so scanned acknowledgment forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
+5. The paper alteration form's return address and conditions: wizard step 1, Community details.
 
 ## The stages
 
@@ -44,13 +45,13 @@ Draft → Neighbor acknowledgments → Submitted → In review (→ Changes requ
 
 ### 1. Draft (owner)
 
-My home → **My requests** → Start a home change request: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
+My home → **Home change requests (ARC)** → **Start a home change request**: the type of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
 
 ### 2. Neighbor acknowledgments (D22)
 
-**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other homes (the applicant up to 20).
+The owner's **Send to my neighbors** button (**Request neighbor acknowledgments** in the history) moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other homes (the applicant up to 20).
 
-- Neighbors with a login answer in the portal (the link needs sign-in).
+- Neighbors with a login answer in the portal (**Asked of me**; the link needs sign-in).
 - Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With Gemini set, the scan is read and a person confirms it (unless automatic confirmation is on).
 - Each acknowledgment records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
 - Reminders go out before the deadline. At the deadline the request proceeds (silent neighbors marked "No response after N reminders") or waits, as the rule says. A late answer is still recorded and shown as late.
@@ -60,7 +61,7 @@ When no acknowledgment is waiting, the request moves to the committee by itself.
 
 ### 3. Submitted and completeness check (ARC reviewer, board or manager)
 
-"The committee: check it is complete" within `arc.completeness_days`. An incomplete request goes back to the owner.
+"The committee: check it is complete" within `arc.completeness_days`: **Complete: start review**, or **Return as incomplete** (it goes back to the owner).
 
 ### 4. In review (ARC reviewers)
 
@@ -68,7 +69,7 @@ The review clock runs (`arc.review_days`). Each reviewer who is not recused reco
 
 ### 5. Decision (two ARC reviewers agree; owner 2026-12-01)
 
-Each reviewer not recused **votes**: Approve, Approve with conditions (state them), **Approve pending permit** (name the township permits, D119), Deny (give reasons), or **Send back for changes** (comments required). The decision takes effect when `arc.approvals_required` (default 2) members vote the same way; the vote that makes the second match decides. If they disagree, the request waits for another reviewer. Nobody votes on their own home, a neighboring or affected home, or a matter they are recused from; such a vote is refused and recorded. The page shows reviewers "1 of 2 agreed" and who voted; owners never see the votes.
+Each reviewer not recused **votes**: Approve, Approve with conditions (state them), **Approve pending township permit** (name the township permits, D119), Deny (give reasons), or **Send back for changes** (comments required). The decision takes effect when `arc.approvals_required` (default 2) members vote the same way; the vote that makes the second match decides. If they disagree, the request waits for another reviewer. Nobody votes on their own home, a neighboring or affected home, or a matter they are recused from; such a vote is refused and recorded. The page shows reviewers "1 of 2 agreed" and who voted; owners never see the votes.
 
 Every decision cites the governing section (for example "Declaration §9.3"); the default citation is the one on the review-days rule. The portal generates a **decision letter PDF** citing it and **naming the reviewers who agreed**, and emails it as an official notice; the request shows "Delivered / Bounced / Pending" per decision to reviewers who are not recused.
 
@@ -88,7 +89,7 @@ Within `arc.appeal_days` the applicant may appeal. **Two board members** (`arc.a
 
 ### 8. Completed
 
-"The committee: mark it complete once the work is done."
+**Mark project complete** once the work is done ("The committee: mark it complete once the work is done").
 
 ## Records
 

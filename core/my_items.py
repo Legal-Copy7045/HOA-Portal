@@ -139,7 +139,8 @@ AREA_NAV = {
     "People": "people",
     "Invitations": "rollout",
     "Voting": "voting",
-    "Owner requests": "requests",
+    # D179: owner questions count on the one Inbox entry.
+    "Owner requests": "inbox",
     "Architectural review": "arc_list",
     "Violations": "violations",
     "Collections": "collections",
@@ -280,14 +281,17 @@ def items_for(user) -> list[Item]:
         mine = Q(assignee__isnull=True)
         if roles.person_id:
             mine |= Q(assignee_id=roles.person_id)
-        for r in (
+        open_requests = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
             .filter(mine)
-            .exclude(state="waiting")
             .select_related("lot")
             .order_by("respond_by", "created_at")
-        ):
+        )
+        from operations.services import asker_names
+
+        names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)
+        for r in open_requests:
             if own(r):
                 continue
             if r.first_response_at is None and r.respond_by:
@@ -300,7 +304,8 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Owner requests",
-                    f"#{r.pk} {r.subject} ({r.lot.label})",
+                    # Owner 2026-12-08: who asked, and the home.
+                    f"#{r.pk} {r.subject} ({_asked(names.get(r.pk), r.lot.label)})",
                     f"{r.get_request_type_display()} · {who} · {detail}",
                     reverse("request_detail", args=[r.pk]),
                     tone,
@@ -1333,23 +1338,8 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Homeowner side: things waiting on them as an owner.
-    if g & policy.RESIDENTS:
-        from operations.models import OwnerRequest
-
-        for r in own_records(OwnerRequest.objects.for_user(user), user).filter(
-            state="waiting", requested_by=user
-        ):
-            out.append(
-                Item(
-                    "My home",
-                    f"#{r.pk} {r.subject}",
-                    "The board asked you for more information",
-                    reverse("request_detail", args=[r.pk]),
-                    "warning",
-                    nav="requests?mine=1",
-                )
-            )
+    # Homeowner side: "The board asked you for more information" is gone
+    # (owner 2026-12-08: the board asks in the thread; its reply email says so).
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
@@ -1641,6 +1631,10 @@ def items_for(user) -> list[Item]:
     from comms import inbox_speed
 
     out.extend(inbox_speed.my_items(user))
+    # D185 (0.86.0): one's own emailed replies held for one to confirm.
+    from comms import inbox_staff_reply
+
+    out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
     from core import browser_ops, recovery_kit
@@ -2123,12 +2117,13 @@ def _contact_items(user, roles) -> list[Item]:
 
     out = []
     profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
-    unanswered = not (profile and profile.consent_changed_at)
+    # Asked again after becoming an owner (D183, release review B7) counts too.
+    unanswered = not (profile and profile.consent_changed_at and not profile.delivery_reset_at)
     if roles.owned_lot_ids and unanswered and notice_choice_due(user):
         out.append(
             Item(
                 "My home",
-                "Choose how to get official notices",
+                "Choose how to get notices, statements and letters",
                 "By email or by mail: meeting, budget and other notices the association "
                 "must send you",
                 reverse("notice_choice"),
@@ -2348,8 +2343,11 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
-    # The association inbox (0.73.0): emails waiting to be sorted, on the Inbox
-    # menu entry and its hub tile only (never in My items or its total).
+    # The association inbox (0.73.0): email conversations waiting to be sorted,
+    # on the Inbox menu entry and its hub tile only (never in My items or its
+    # total). D179: the entry also counts owner questions (My items, area
+    # "Owner requests"); an email on a question's thread is no longer waiting,
+    # so nothing counts twice.
     waiting = inbox_waiting(user, request)
     if waiting:
         counts["inbox"] = counts.get("inbox", 0) + waiting
@@ -2357,9 +2355,10 @@ def nav_counts(user, request=None) -> dict[str, int]:
 
 
 def inbox_waiting(user, request=None) -> int:
-    """Emails in the Inbox state this person can see (one count query, kept on
-    the request). 0 without the feature, without ``inbox.act`` (the auditor
-    reads but does not sort) or in Homeowner Mode."""
+    """Email conversations in the Inbox state this person can see (each
+    conversation once, D179; kept on the request). 0 without the feature,
+    without ``inbox.act`` (the auditor reads but does not sort) or in
+    Homeowner Mode."""
     from core import features
 
     cached = getattr(request, "_inbox_waiting", None) if request is not None else None
@@ -2373,14 +2372,13 @@ def inbox_waiting(user, request=None) -> int:
     from comms import inbox_speed, inbox_ui
 
     waiting = inbox_ui._waiting(user)
-    if inbox_speed.may_see_claims(user):
-        # 0.74.0: who has them, for the chip's words (the same one query).
-        claims = inbox_speed.claim_counts(waiting, user)
-        n = claims["mine"] + claims["others"] + claims["nobody"]
-        if request is not None:
-            request._inbox_claims = claims
-    else:
-        n = waiting.count()
+    # D179 (owner 2026-12-08): each conversation once, never each email.
+    see = inbox_speed.may_see_claims(user)
+    claims = inbox_speed.conversation_counts(waiting, user, with_claims=see)
+    n = claims["total"]
+    if see and request is not None:
+        # 0.74.0: who has them, for the chip's words.
+        request._inbox_claims = claims
     if request is not None:
         request._inbox_waiting = n
     return n
@@ -2447,3 +2445,8 @@ def side_stats(request) -> dict[str, dict[str, int]]:
     for row in stats.values():
         row["urgent"] = row["overdue"] + row["soon"]
     return stats
+
+
+def _asked(name: str | None, home: str) -> str:
+    """ "name, home", or the home alone (Anonymous mode, release review B6)."""
+    return f"{name}, {home}" if name else home

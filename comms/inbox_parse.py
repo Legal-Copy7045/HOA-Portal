@@ -360,9 +360,13 @@ _NO_AUTHSERV_RE = re.compile(r"^(spf|dkim|dmarc|arc|compauth)\s*=", re.I)
 # auth_detail values that are not a provider's words (and their plain words).
 NO_RESULT = "no result"
 NOT_PROVIDER = "result not from the mail server"
+# 0.86.0 security review L3: more than one From header, or more than one
+# address in it: whose mail it is cannot be told, so it is never checked.
+SEVERAL_SENDERS = "more than one sender"
 REASON_NOT_FOUND = "Your mail provider's check was not found"
 REASON_NOT_PROVIDER = "The check was not from your mail provider"
 REASON_FAILED = "The sender's domain failed its check"
+REASON_SEVERAL = "It names more than one sender"
 
 
 def authserv_for(imap_host: str, configured: str = "") -> str:
@@ -381,6 +385,18 @@ def authserv_for(imap_host: str, configured: str = "") -> str:
     return host
 
 
+def several_senders(msg) -> bool:
+    """More than one From header, or more than one address in From."""
+    try:
+        values = msg.get_all("From") or []
+        if len(values) > 1:
+            return True
+        found = [a for _n, a in email.utils.getaddresses([str(v) for v in values]) if a]
+    except Exception:  # an unreadable From counts as several: never checked
+        return True
+    return len(found) > 1
+
+
 def auth_reason(detail: str) -> str:
     """Why an email was not checked, in plain words, from its auth_detail."""
     detail = (detail or "").strip().lower()
@@ -388,6 +404,8 @@ def auth_reason(detail: str) -> str:
         return REASON_NOT_FOUND
     if detail == NOT_PROVIDER:
         return REASON_NOT_PROVIDER
+    if detail == SEVERAL_SENDERS:
+        return REASON_SEVERAL
     return REASON_FAILED
 
 
@@ -664,6 +682,8 @@ def parse(
         trusted_authserv_id,
         provider_stamps=provider_stamps or bool(out.test_token),
     )
+    if several_senders(msg):
+        out.auth = Auth(False, SEVERAL_SENDERS)
     if headers_only:
         out.too_large = True
         out.text = TOO_LARGE

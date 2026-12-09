@@ -406,6 +406,10 @@ MEMBER_READS = {
                 "branding.manage",
                 # Microsoft Clarity (owner 2026-12-05)
                 "clarity.manage",
+                # D182: this site's default color scheme (a sysadmin of that site).
+                "site_scheme.manage",
+                # The email usage counter's limits (0.87.0), with the board.
+                "email.usage_limits",
                 # Server tasks (D35)
                 "system.run_task",
                 "system.view_tasks",
@@ -418,6 +422,10 @@ MEMBER_READS = {
                 # D111/D112: see the level; re-enter setup mode on the POC.
                 "security.view",
                 "setup_mode.reenter",
+                # D181: see the approval rules, tighten them or propose a
+                # looser one (a board member must agree).
+                "approval_rules.view",
+                "approval_rules.change",
                 # Testers (D163): the test-system Testers list.
                 "testers.manage",
                 # D173: see the pre-launch mail hold and switch it back on

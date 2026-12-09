@@ -35,6 +35,17 @@ from ledger.models import BankBalance, BankConnection, BankTransaction
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path (the rows pinned below); the
+    owner's starting values (D181 addendum) are tested in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.bank_connection", "keys.pin_move")
+
+
 HOST = "beta-bridge.simplefin.org"
 USER, PASSWORD = "TESTONLYuser", "TESTONLYsecretpass"  # fictional
 ACCESS = f"https://{USER}:{PASSWORD}@{HOST}/simplefin"

@@ -66,8 +66,75 @@ _SALT = b"oak-creek-portal service credentials"
 _INFO = b"oak-creek-portal service credentials aes-256-gcm v1"
 
 APPROVAL_HOURS = 48  # a Stripe or SimpleFIN change waits this long for a board member
-PIN_CHANGE_APPROVALS = 2
-PIN_CHANGE_WAIT_HOURS = 72
+PIN_CHANGE_APPROVALS = 2  # the default of its approval rule (D181)
+PIN_CHANGE_WAIT_HOURS = 72  # the default of its approval rule (D181)
+# Approval rules (D181, core.approval_rules).
+PIN_RULE = "keys.pin_move"
+STRIPE_RULE = "keys.stripe_change"
+BANK_RULE = "keys.bank_connection"
+SERVICE_RULE = "keys.service_change"
+
+
+def pin_wait_hours() -> int:
+    """The wait before a pin move takes effect (its approval rule, D181)."""
+    from core import approval_rules
+
+    return approval_rules.wait_hours(PIN_RULE)
+
+
+def pin_approvals() -> int:
+    """Board members who approve a pin move (its approval rule, D181)."""
+    from core import approval_rules
+
+    if not approval_rules.needs_second(PIN_RULE):
+        return 0
+    return approval_rules.approvals_needed(PIN_RULE)
+
+
+def pin_words() -> str:
+    """ "two board members and a 72-hour wait", as the rule stands."""
+    n = pin_approvals()
+    who = {0: "no other board member", 1: "a second board member"}.get(n, f"{n} board members")
+    hours = pin_wait_hours()
+    return who + (f" and a {hours}-hour wait" if hours else "")
+
+
+def change_rule_words(service) -> str:
+    """What a change of ``service``'s keys needs, from its approval rule
+    (D181): the wording fix of the inventory (every service that waits for
+    the board follows "Change other service keys", not only email and AI)."""
+    from core import approval_rules
+
+    rule = rule_for(service)
+    if approval_rules.needs_second(rule):
+        n = approval_rules.approvals_needed(rule)
+        who = "a board member who did not enter it" if n == 1 else f"{n} board members, not "
+        if n > 1:
+            who += "the one who entered it,"
+        return (
+            f"{who} approves the change (removing the values here too) within "
+            f"{APPROVAL_HOURS} hours"
+        )
+    hours = approval_rules.wait_hours(rule)
+    if hours:
+        return (
+            f"the change takes effect after a {hours}-hour notice to the board, and any board "
+            "member may refuse it"
+        )
+    return "the change takes effect at once, and the board is told"
+
+
+def rule_for(service, *, pin_change: bool = False) -> str:
+    """The approval rule a change of ``service`` follows."""
+    if pin_change:
+        return PIN_RULE
+    if service.key == "stripe":
+        return STRIPE_RULE
+    if service.pinned:
+        return BANK_RULE
+    return SERVICE_RULE
+
+
 PIN_CHANGE_EXPIRY_DAYS = 7
 SAVES_PER_HOUR = 10  # per sysadmin (tests count separately, TESTS_PER_HOUR)
 TESTS_PER_HOUR = 30
@@ -145,8 +212,21 @@ class Service:
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
-METHOD_SMTP, METHOD_SMTP2GO = "smtp", "smtp2go"
-METHOD_CHOICES = ((METHOD_SMTP, "SMTP relay (an SMTP server)"), (METHOD_SMTP2GO, "SMTP2Go API"))
+METHOD_SMTP, METHOD_SMTP2GO, METHOD_SES = "smtp", "smtp2go", "ses"
+METHOD_CHOICES = (
+    (METHOD_SMTP, "SMTP relay (an SMTP server)"),
+    (METHOD_SMTP2GO, "SMTP2Go API"),
+    (METHOD_SES, "Amazon SES API"),
+)
+# The one-line comparison of the two email APIs (0.87.0), shown on Keys and
+# connections and the set-up wizard. No prices: the providers change them.
+EMAIL_API_COMPARISON = (
+    "SMTP2Go and Amazon SES both send the portal's email over an HTTP API and report delivery "
+    "and bounces back, so no bounce mailbox is needed; choose one. SMTP2Go is quick to set "
+    "up; Amazon SES takes more set-up in AWS (a verified domain, production access, a queue "
+    "for the reports) and suits higher volumes (compare their current pricing on their own "
+    "sites)."
+)
 
 SERVICES: tuple[Service, ...] = (
     Service(
@@ -180,6 +260,65 @@ SERVICES: tuple[Service, ...] = (
         approval=True,
         endpoint=("SMTP2GO_REGION",),
         method=METHOD_SMTP2GO,
+    ),
+    # Amazon SES (owner 2026-12-08, 0.87.0): the alternative to SMTP2Go
+    # (comms/ses.py). The key change follows the email row of the approval
+    # rules, as SMTP2Go's does; the region, key ID and queue are where the
+    # secret goes, so changing one asks for the secret again.
+    Service(
+        "ses",
+        "Email through Amazon SES",
+        "SES's API sends the portal's email; delivery and bounce reports come back through "
+        "an SQS queue the portal reads.",
+        (
+            Field(
+                "SES_REGION",
+                "Region",
+                TEXT,
+                "The AWS region where SES and the queue are, e.g. us-east-1.",
+                max_length=20,
+            ),
+            Field(
+                "SES_ACCESS_KEY_ID",
+                "Access key ID",
+                TEXT,
+                "The IAM user's access key ID (AKIA...), for the least-privilege policy in the "
+                "Setup guide.",
+                max_length=20,
+            ),
+            Field(
+                "SES_SECRET_ACCESS_KEY",
+                "Secret access key",
+                SECRET,
+                "Shown once by AWS when the access key is made.",
+                max_length=40,
+            ),
+            Field(
+                "SES_CONFIGURATION_SET",
+                "Configuration set",
+                TEXT,
+                "The SES configuration set that publishes delivery events to the SNS topic.",
+                max_length=64,
+            ),
+            Field(
+                "SES_QUEUE_URL",
+                "Report queue URL",
+                TEXT,
+                "The SQS queue subscribed to that topic: https://sqs.<region>.amazonaws.com/"
+                "<account>/<queue>.",
+                max_length=200,
+            ),
+            Field(
+                "DEFAULT_FROM_EMAIL",
+                "Sender",
+                TEXT,
+                'Name and address on the domain verified in SES, e.g. "Oak Creek Farms '
+                'HOA <portal@example.org>".',
+            ),
+        ),
+        approval=True,
+        endpoint=("SES_REGION", "SES_ACCESS_KEY_ID", "SES_QUEUE_URL"),
+        method=METHOD_SES,
     ),
     Service(
         "smtp",
@@ -347,7 +486,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",
-        "Only for plain SMTP: with SMTP2Go, bounces come from its reports.",
+        "Only for plain SMTP: with SMTP2Go or Amazon SES, bounces come from their reports.",
         (
             Field("BOUNCE_IMAP_HOST", "IMAP server", TEXT, "IMAP over TLS.", max_length=253),
             Field("BOUNCE_IMAP_PORT", "Port", INT, "Usually 993."),
@@ -671,7 +810,9 @@ SERVICES: tuple[Service, ...] = (
                 max_length=120,
             ),
         ),
-        # Where the masked copy goes: a board member who did not make the change approves it.
+        # Where the masked copy goes: the "Change other service keys" approval
+        # rule (D181; by default a board member who did not make the change
+        # approves it at High, a 24-hour notice at Medium and Low).
         approval=True,
     ),
 )
@@ -1597,7 +1738,7 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
 
 
 def sending_method() -> str:
-    """The method the portal sends email with: "smtp" or "smtp2go"."""
+    """The method the portal sends email with: "smtp", "smtp2go" or "ses"."""
     method = str(get("EMAIL_PROVIDER") or METHOD_SMTP).strip().lower()
     return method if method in BY_METHOD else METHOD_SMTP
 
@@ -1607,12 +1748,23 @@ def _smtp_host_set(host) -> bool:
 
 
 def method_configured(method: str, *, server: bool = False) -> bool:
-    """Whether ``method`` has what it needs to send: an API key for SMTP2Go,
-    a mail server for SMTP. ``server``: the server's .env only (what applies
-    once the portal's values are removed)."""
+    """Whether ``method`` has what it needs to send: an API key for SMTP2Go
+    or the keys and queue for Amazon SES, a mail server for SMTP. ``server``:
+    the server's .env only (what applies once the portal's values are removed)."""
     read = _server_value if server else get
     if method == METHOD_SMTP2GO:
         return bool(str(read("SMTP2GO_API_KEY") or "").strip())
+    if method == METHOD_SES:
+        return all(
+            str(read(name) or "").strip()
+            for name in (
+                "SES_REGION",
+                "SES_ACCESS_KEY_ID",
+                "SES_SECRET_ACCESS_KEY",
+                "SES_CONFIGURATION_SET",
+                "SES_QUEUE_URL",
+            )
+        )
     if method == METHOD_SMTP:
         return _smtp_host_set(read("EMAIL_HOST"))
     return False
@@ -1621,7 +1773,7 @@ def method_configured(method: str, *, server: bool = False) -> bool:
 def method_problem(method: str) -> str:
     """Why ``method`` cannot be chosen yet ("" when it can)."""
     if method not in BY_METHOD:
-        return "Choose SMTP relay or SMTP2Go API."
+        return "Choose SMTP relay, SMTP2Go API or Amazon SES API."
     if not method_configured(method):
         return (
             f"{BY_METHOD[method].label} is not set up yet: enter its keys first (they can be "
@@ -1641,10 +1793,12 @@ def _check_method_removal(service: Service, actor, request) -> None:
     if service.method and sending_method() == service.method:
         if method_configured(service.method, server=True):
             return
-        other = next(m for m in BY_METHOD if m != service.method)
+        others = [m for m in BY_METHOD if m != service.method]
+        ready = [m for m in others if method_configured(m)]
+        named = " or ".join(BY_METHOD[m].label for m in (ready or others))
         words = (
             f"Email is sent through {service.label} now, so removing its keys would stop "
-            f'email. Set up {BY_METHOD[other].label} and choose "Use this for sending" '
+            f'email. Set up {named} and choose "Use this for sending" '
             "there first, then remove these. Nothing was removed."
         )
     else:
@@ -1791,8 +1945,8 @@ def save(
             )
             raise CredentialError(
                 f"This key belongs to a different {service.pinned.lower()} than the pinned one, "
-                "so it was refused. Changing the pinned account needs two board members and a "
-                f'{PIN_CHANGE_WAIT_HOURS}-hour wait: check "Change the pinned account".'
+                f"so it was refused. Changing the pinned account needs {pin_words()}: check "
+                '"Change the pinned account".'
             )
         elif not account:
             raise CredentialError(
@@ -1815,18 +1969,29 @@ def save(
     needed, wait, expires = board_terms(
         service, actor, pin_change=pin_change, now=now, values=clean, inbox_first=first_inbox
     )
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    from core import approval_rules
+
+    rule = rule_for(service, pin_change=pin_change)
+    alone = (needed > 0 or wait > 0) and approval_rules.fallback(rule, actor, request)
     # D135: a Stripe key change while no other board member has a second
     # factor follows the one-person rule of D112 (recorded as approved alone).
+    # D181: a bank connection's key the same way (the inventory found it
+    # waiting for ever), both as the row's "sole board member" fallback says.
     sole = (
-        step == STRIPE_CHANGE
+        (step == STRIPE_CHANGE or rule == BANK_RULE)
+        and not pin_change
         and needed > 0
         and not alone
+        and approval_rules.value(rule, approval_rules.FALLBACK_SOLE)
         and not _other_approver_exists(actor)
         and request is not None
         and fresh_mfa_ok(request)
     )
-    alone = alone or sole
+    if sole:
+        alone = approval_rules.BASIS_SOLE
+    by_rule = (
+        "" if (alone or first_inbox) else _by_rule(service, rule, actor, needed, pin_change, step)
+    )
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -1859,9 +2024,14 @@ def save(
             test_code=(test.code if test is not None else "")[:40],
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
-        if alone:
-            setup_mode.record_alone(
-                actor, request, "credentials.save_sole_mfa" if sole else "credentials.save", change
+        if alone or by_rule:
+            approval_rules.record_alone(
+                rule,
+                actor,
+                request,
+                "credentials.save_sole_mfa" if sole else "credentials.save",
+                change,
+                basis=alone or by_rule,
             )
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -2039,19 +2209,22 @@ def clean_reply_address(value) -> str:
 def inbox_rule_words(actor=None) -> str:
     """The Keys and connections page and the setup wizard (D171): what the
     first connection needs, and the rule for every later change at the
-    security level in force now."""
-    from core import security_level, setup_mode
+    approval rule in force now (D181, "Change other service keys")."""
+    from core import approval_rules, setup_mode
 
-    if security_level.credential_needs_second():
+    hours = approval_rules.wait_hours(SERVICE_RULE)
+    if approval_rules.needs_second(SERVICE_RULE):
         later = (
             "another board member, not the one who made the change, approves it within "
-            f"{APPROVAL_HOURS} hours ({security_level.label()} security level)"
+            f"{APPROVAL_HOURS} hours (Approval rules)"
+        )
+    elif hours:
+        later = (
+            f"it takes effect after a {hours}-hour notice to the board, and any board member "
+            "may refuse it (Approval rules)"
         )
     else:
-        later = (
-            f"it takes effect after a {security_level.CREDENTIAL_DELAY_HOURS}-hour notice to the "
-            f"board, and any board member may refuse it ({security_level.label()} security level)"
-        )
+        later = "it takes effect at once, the board told (Approval rules)"
     if setup_mode.on():
         later += (
             "; in initial setup mode a board member with a fresh passkey or app check "
@@ -2089,14 +2262,20 @@ def board_terms(
     (``inbox_first``, decided by ``save``: no inbox keys ever, a passing
     test, a fresh check) is one sysadmin's, live at once; later changes
     follow the email rule."""
-    from core import security_level
+    from core import approval_rules
 
     now = now or timezone.now()
     if pin_change:
+        # Its approval rule (D181): by default two board members and 72 hours.
+        needed = (
+            approval_rules.approvals_needed(PIN_RULE)
+            if approval_rules.needs_second(PIN_RULE)
+            else _one_means_a_board_member(actor)
+        )
         return (
-            PIN_CHANGE_APPROVALS,
-            PIN_CHANGE_WAIT_HOURS,
-            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
+            needed,
+            approval_rules.wait_hours(PIN_RULE),
+            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS) if needed else None,
         )
     if service.key == STRIPE and stripe_step(values) in (STRIPE_FIRST, STRIPE_LIVE_ON):
         return 0, 0, None
@@ -2104,9 +2283,49 @@ def board_terms(
         return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
-    if service.pinned or security_level.credential_needs_second():
-        return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
-    return 0, security_level.CREDENTIAL_DELAY_HOURS, None
+    rule = rule_for(service)
+    if approval_rules.needs_second(rule):
+        return (
+            approval_rules.approvals_needed(rule),
+            approval_rules.wait_hours(rule),
+            now + datetime.timedelta(hours=APPROVAL_HOURS),
+        )
+    if rule in BOARD_MEMBER_ROWS and _one_means_a_board_member(actor):
+        return 1, approval_rules.wait_hours(rule), now + datetime.timedelta(hours=APPROVAL_HOURS)
+    return 0, approval_rules.wait_hours(rule), None
+
+
+# "One board member" (the owner's word, 2026-12-08) means a board member
+# approves: on these rows a sysadmin who is not on the board never completes
+# the change alone; one board member approves it (0.87.0 security review B2).
+# Other service keys keep their notice instead (its row's note).
+BOARD_MEMBER_ROWS = frozenset({STRIPE_RULE, BANK_RULE, PIN_RULE})
+
+
+def _by_rule(service, rule, actor, needed, pin_change, step) -> str:
+    """A change one board member makes alone because its row is set to "one
+    board member" (not a fallback, not a one-sysadmin step such as Stripe's
+    first keys): recorded by name and emailed to the board (0.87.0 security
+    review B4). The page asked the fresh check (D93)."""
+    from core import approval_rules
+
+    if needed or not getattr(service, "approval", False):
+        return ""
+    if not pin_change and not needs_board(service, actor):
+        return ""
+    if step in (STRIPE_FIRST, STRIPE_LIVE_ON):
+        return ""
+    if approval_rules.needs_second(rule) or not approval_rules._board(actor):
+        return ""
+    return approval_rules.BASIS_RULE
+
+
+def _one_means_a_board_member(actor) -> int:
+    """1 when the actor is not on the board (one board member must approve),
+    else 0 (the board member who made it, with the page's fresh check)."""
+    from core import approval_rules
+
+    return 0 if approval_rules._board(actor) else 1
 
 
 def needs_board(service: Service, actor) -> bool:
@@ -2290,12 +2509,14 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
         _check_server_fallback(service, current_pin, actor, request)
     if not from_server:
         _check_method_removal(service, actor, request)
-    from core import setup_mode
+    from core import approval_rules
 
+    rule = rule_for(service)
     needed, wait, expires = 0, 0, None
     if not from_server:
         needed, wait, expires = board_terms(service, actor)
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    alone = (needed > 0 or wait > 0) and approval_rules.fallback(rule, actor, request)
+    by_rule = "" if (alone or from_server) else _by_rule(service, rule, actor, needed, False, "")
     if alone:
         needed, wait, expires = 0, 0, None
     with transaction.atomic():
@@ -2307,8 +2528,10 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             wait_hours=wait,
             expires_at=expires,
         )
-        if alone:
-            setup_mode.record_alone(actor, request, "credentials.clear", change)
+        if alone or by_rule:
+            approval_rules.record_alone(
+                rule, actor, request, "credentials.clear", change, basis=alone or by_rule
+            )
         for name in names:
             CredentialValue.objects.create(change=change, name=name, cleared=True)
         _audit(
@@ -2401,11 +2624,18 @@ def _check_server_fallback(service: Service, current_pin: str, actor, request) -
 def _alone_in_setup(actor, change, request) -> bool:
     """The requester approving their own change: only in initial setup mode,
     as a board member with a fresh second factor (D112)."""
-    from core import setup_mode
+    from core import approval_rules
 
-    return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
-        actor, request
+    return getattr(actor, "pk", None) == change.requested_by_id and bool(
+        approval_rules.fallback(_change_rule(change), actor, request)
     )
+
+
+def _change_rule(change) -> str:
+    service = BY_KEY.get(change.service)
+    if service is None:
+        return SERVICE_RULE
+    return rule_for(service, pin_change=change.kind == "pin_change")
 
 
 def change_state(change) -> ChangeState:
@@ -2488,13 +2718,16 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
                 raise CredentialError(fresh_mfa.confirm_words(request))
     else:
         raise CredentialError("Unknown decision.")
-    from core import setup_mode
+    from core import approval_rules
 
-    alone = decision == "approve" and setup_mode.may_act_alone(actor, request)
+    rule = _change_rule(change)
+    alone = decision == "approve" and approval_rules.fallback(rule, actor, request)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
         if alone:
-            setup_mode.record_alone(actor, request, "credentials.approve", change)
+            approval_rules.record_alone(
+                rule, actor, request, "credentials.approve", change, basis=alone
+            )
         _audit(
             "system.credential_decided",
             actor,
@@ -2604,10 +2837,10 @@ def _tell_board_saved(
         subject = f"Approval needed: change of the pinned {service.pinned.lower()}"
         body += (
             f" It moves the pinned {service.pinned.lower()} to one ending "
-            f"{change.account_ref[-4:]}. It needs {PIN_CHANGE_APPROVALS} board members' approval "
-            f"(not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then takes "
-            f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
-            "not expect this, refuse it."
+            f"{change.account_ref[-4:]}. It needs {change.approvals_needed} board members' "
+            f"approval (not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then "
+            f"takes effect {change.wait_hours} hours after it was made at the earliest. If you "
+            "did not expect this, refuse it."
         )
     elif step == STRIPE_CHANGE and change.approvals_needed:
         # D135: told at once, so a board member who did not expect it acts.

@@ -438,8 +438,9 @@ def _tell_taken_over(email: InboundEmail, actor, user_ids: set[int]) -> None:
         emails,
         subject="Someone took over an Inbox email you were handling",
         body=(
-            f"{delayed.name(actor)} took over Inbox email #{email.pk} from you, with a note "
-            f"you can read on the email's page in the portal: {link}"
+            f"{delayed.name(actor)} has taken over Inbox email #{email.pk} from you and left "
+            "a note. "
+            f"You can read it on the email's page (sign in first):\n{link}"
         ),
         board=True,
         area="Inbox",
@@ -498,6 +499,28 @@ def claim_counts(queryset, user) -> dict:
         "others": agg["held"] - agg["mine"],
         "nobody": agg["total"] - agg["held"],
     }
+
+
+def conversation_counts(queryset, user, *, with_claims: bool) -> dict:
+    """D179 (owner 2026-12-08): the waiting count is conversations, each
+    once (``group``), never emails. ``{"total", "mine", "others", "nobody"}``;
+    a conversation is someone's when any of its emails is held. Reads at most
+    ``GROUP_ROWS_MAX`` rows (two queries)."""
+    light = list(queryset.values(*LIGHT)[:GROUP_ROWS_MAX])
+    groups = group(light)
+    out = {"total": len(groups), "mine": 0, "others": 0, "nobody": 0}
+    if not with_claims:
+        return out
+    claims = claims_for([r["pk"] for r in light])
+    for g in groups:
+        holder = next((claims[i] for i in g.ids if i in claims), None)
+        if holder is None:
+            out["nobody"] += 1
+        elif holder.actor_id == user.pk:
+            out["mine"] += 1
+        else:
+            out["others"] += 1
+    return out
 
 
 # --- 6. Snooze and follow-up ------------------------------------------------------------------
@@ -849,7 +872,9 @@ def create_rule(
         try:
             kind, pk = inbox_filing.parse_choice(item.strip())
             if kind not in inbox_filing.THREAD_KINDS:
-                raise inbox_filing.FilingError("not a thread kind")  # never suggested (B5)
+                raise inbox_filing.FilingError(
+                    "not a thread kind"  # us-english: keep (code error, never suggested)
+                )
             inbox_filing.item_for(kind, pk, actor)
         except (Http404, inbox_filing.FilingError) as exc:  # a bad value, or out of scope
             raise SpeedError(
@@ -1189,7 +1214,7 @@ def digest_body(user, today=None) -> str | None:
             lines.append(f"- Email #{r['pk']}: {a.text}{handled}\n  {link}")
     lines.append(f"\nOpen the Inbox: {_absolute(reverse('inbox'))}")
     lines.append(
-        "You get this once a day as a board member. Turn it off for your own login on the "
+        "You get this once a day because you are on the board. You can turn it off on the "
         "Inbox page (Daily Inbox email)."
     )
     return "\n".join(lines) + f"\n\n-- \n{settings.SITE_NAME}"

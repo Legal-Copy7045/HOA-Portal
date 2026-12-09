@@ -51,8 +51,5 @@ def test_oak_creek_seeds_every_onboarding_state_with_fake_w9s(settings):
     assert b"000-00-0000 SAMPLE" in vendor_crypto.decrypt(stored, w9.storage_name)
 
 
-def test_without_a_key_the_demo_skips_onboarding(settings):
-    settings.SEED_DEMO_ALLOWED = True
-    settings.VENDOR_DOCUMENT_KEY = ""
-    call_command("seed_demo", stdout=io.StringIO())
-    assert not VendorProfile.objects.exists()
+# test_without_a_key_the_demo_skips_onboarding: in community/tests/test_demo_coverage.py,
+# on its one seed per module (0.86.0; the test settings have no vendor key).

@@ -71,6 +71,10 @@ def render_my_lot(request, bound=None):
 
     lots = Lot.objects.for_user(request.user).filter(pk__in=roles.account_lot_ids)
     owners = Ownership.objects.for_user(request.user).active().select_related("person")
+    # Owner 2026-12-08: "Yes, start an ownership change" from Change name.
+    from community.name_views import OWNERSHIP_PREFILL
+
+    prefill = request.session.pop(OWNERSHIP_PREFILL, None) if bound is None else None
     return render(
         request,
         "community/my_lot.html",
@@ -79,7 +83,7 @@ def render_my_lot(request, bound=None):
                 (
                     lot,
                     [o for o in owners if o.lot_id == lot.pk],
-                    owner_account_panel(request.user, lot.pk, bound),
+                    owner_account_panel(request.user, lot.pk, bound, prefill),
                 )
                 for lot in lots
             ],
@@ -470,6 +474,12 @@ def _merge_pairs(user, matches) -> list[tuple]:
     return [(p, keeper) for p in matches if p.pk != keeper.pk and not p.user_id]
 
 
+def _phone_note(person) -> list[str]:
+    from accounts import phone_signin
+
+    return phone_signin.board_note(person)
+
+
 @login_required
 def person_detail(request, pk):
     policy.require(request.user, "person.manage")
@@ -509,6 +519,9 @@ def person_detail(request, pk):
             and policy.can(user, "portal.preview_as_owner")
             and not preview_refusal(person, user),
             "has_mfa": has_mfa,
+            # Why codes by phone would not be offered (owner 2026-12-08), for
+            # someone not yet signed up with a passkey or app; never a number.
+            "phone_note": [] if has_mfa else _phone_note(person),
             "setup_again": setup_again,
             "summary": _person_summary(user, person),
             "ownerships": Ownership.objects.for_user(user)
@@ -1082,6 +1095,29 @@ def _waiting_changes(request) -> dict:
             "can_agree": st.state == delayed.WAITING_AGREEMENT
             and (action.proposed_by_id != request.user.pk or setup_mode.on()),
         }
+    # Approval amounts are approval rules (D181): a waiting loosening of one
+    # shows on its governing rule's row too.
+    from core import approval_rules
+
+    for action in approval_rules.pending():
+        for change in action.payload.get("changes", []):
+            if change.get("setting") != approval_rules.THRESHOLD:
+                continue
+            entry = approval_rules.REGISTRY.get(change.get("key"))
+            key = entry.threshold_rule if entry else ""
+            spec = REGISTRY.get(key)
+            if spec is None or key in found:
+                continue
+            value = approval_rules.decode(change.get("value"))
+            st = delayed.state(action)
+            found[key] = {
+                "state": st,
+                "shown": value_display(spec, str(value))
+                if value not in (None, "")
+                else "the default",
+                "can_agree": st.state == delayed.WAITING_AGREEMENT
+                and (action.proposed_by_id != request.user.pk or setup_mode.on()),
+            }
     return found
 
 
@@ -1136,6 +1172,12 @@ def community_rule_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    if form.cleaned_data.get("key") in services.FRESH_CHECK_RULES and not fresh_mfa.is_fresh(
+        request
+    ):
+        # D184 follow-up: a privacy setting; the POST is kept and finished
+        # after the check (core.fresh_resume).
+        return fresh_mfa.ask(request, back)
     starts = None
     if form.cleaned_data.get("key") == "dues.monthly_cents":
         # D149: the new amount starts next month unless the board picks this

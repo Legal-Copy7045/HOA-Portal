@@ -113,10 +113,17 @@ def pending(recovery: AccountRecovery) -> RecoveryShortening | None:
     return None
 
 
-def _check_fresh(request) -> None:
-    from core import fresh_mfa
+RULE = "accounts.recovery_shorten"  # its approval rule (D181, core.approval_rules)
 
-    if request is None or not fresh_mfa.is_fresh(request):
+
+def _check_fresh(request) -> None:
+    from core import approval_rules, fresh_mfa
+
+    if not approval_rules.fresh_on(RULE):
+        return
+    if request is None or not fresh_mfa.is_fresh(
+        request, seconds=approval_rules.fresh_seconds(RULE)
+    ):
         raise ShortenError(
             fresh_mfa.refusal(
                 request,
@@ -184,7 +191,9 @@ def decide_refusal(actor, row: RecoveryShortening) -> str:
         return "Only board members can approve a shorter wait."
     if status_of(row) != "pending":
         return "This proposal is not waiting for a decision."
-    if actor.pk == row.proposed_by_id:
+    from core import approval_rules
+
+    if actor.pk == row.proposed_by_id and approval_rules.needs_second(RULE):
         return "A different board member must approve a shorter wait you proposed."
     if _own(actor, row.recovery):
         return conflicts.note_for(row.recovery, actor)
@@ -277,14 +286,24 @@ def decide(row: RecoveryShortening, *, actor, decision: str, request) -> Recover
     policy.require(actor, permission)
     _refuse_real_login(row.recovery)
     _check_fresh(request)
-    if decision == "withdraw":
-        if actor.pk != row.proposed_by_id:
-            raise ShortenError("Only the board member who proposed it can withdraw it.")
-    else:
+    if decision == "withdraw" and actor.pk != row.proposed_by_id:
+        raise ShortenError("Only the board member who proposed it can withdraw it.")
+    alone = ""
+    if decision != "withdraw":
         if actor.pk == row.proposed_by_id:
-            raise ShortenError(
-                "A different board member must approve or decline a shorter wait you proposed."
-            )
+            # Its approval rule (D181): by default a different board member.
+            from core import approval_rules
+
+            if decision == "approve":
+                alone = approval_rules.alone(RULE, actor, request, started_at=row.proposed_at)
+            if not alone:
+                raise ShortenError(
+                    approval_rules.refusal(
+                        RULE,
+                        "A different board member must approve or decline a shorter wait you "
+                        "proposed.",
+                    )
+                )
         _refuse_own(actor, row.recovery, f"shorten_{decision}", request)
     with transaction.atomic(), system_access("decide shorter recovery wait"):
         recovery = AccountRecovery.objects.select_for_update().get(pk=row.recovery_id)
@@ -302,7 +321,14 @@ def decide(row: RecoveryShortening, *, actor, decision: str, request) -> Recover
             raise ShortenError("This proposal is not waiting for a decision.")
         now = timezone.now()
         if decision == "approve":
-            return _approve(recovery, proposal, actor, now, request)
+            out = _approve(recovery, proposal, actor, now, request)
+            if alone:
+                from core import approval_rules
+
+                approval_rules.record_alone(
+                    RULE, actor, request, "account_recovery.shorten", proposal, basis=alone
+                )
+            return out
         kind = (
             ShorteningDecisionKind.WITHDRAWN
             if decision == "withdraw"

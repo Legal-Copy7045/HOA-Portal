@@ -163,10 +163,11 @@ def test_an_svg_logo_gives_vector_operators_not_a_raster_image(board):
     assert f"({NAME}) Tj" in content
 
 
-def test_the_logo_is_left_of_the_name_on_one_line_about_14_mm_high(board):
+def test_the_logo_is_left_of_the_name_on_one_line_about_11_mm_high(board):
     (_style, block), *_ = pdf.letterhead(NAME)
     width, height = block.logo_size()
-    assert height == pytest.approx(14 / 25.4 * 72) and width == pytest.approx(height)
+    # 11 mm since the compact house style (D180; 14 mm before).
+    assert height == pytest.approx(11 / 25.4 * 72) and width == pytest.approx(height)
     ops = pdf._letterhead_ops(block, 54, 700, 504)
     cm = next(o for o in ops if o.endswith(" cm"))
     scale, _b, _c, _d, x, top = (float(v) for v in cm.split()[:6])

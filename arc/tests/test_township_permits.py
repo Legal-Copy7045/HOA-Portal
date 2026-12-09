@@ -268,7 +268,7 @@ def test_choice_groups_are_fieldsets_in_a_grid(client, w, kinds):
     client.force_login(w["owner"])
     page = client.get(reverse("arc_list"), {"mine": "1"}).content.decode()
     assert page.count('class="choice-grid"') == 2
-    for legend in ("Kind of project", "Where on your property"):
+    for legend in ("Project type", "Where on your property"):
         assert f"<legend>{legend}" in page
     # Each box is inside its label, and labels follow the options in order.
     assert page.index("Fence</span>") < page.index("Shed</span>")
@@ -280,4 +280,4 @@ def test_choice_groups_are_fieldsets_in_a_grid(client, w, kinds):
 def test_permit_fields_are_in_the_wizard_and_catalogue(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("setup_step", args=["arc"])).content.decode()
-    assert "Township permit rules by kind of project" in page
+    assert "Township permit rules by type of project" in page

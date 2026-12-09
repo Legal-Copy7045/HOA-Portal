@@ -411,6 +411,11 @@ _SPECS = [
         "via",
         "mailing",
     ),
+    # D183 (owner 2026-12-08): a choice made before owning a home does not
+    # carry over to ownership; ids and whether there was an answer only.
+    _spec(
+        "profile.delivery_reset", "Delivery choice reset on becoming an owner", "person_id", "had"
+    ),
     _spec("export.own_data", "Downloaded own data"),
     _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
     # View as a person (owner 2026-11-30): the person's id only, never a name.
@@ -460,8 +465,10 @@ _SPECS = [
         "to",
     ),
     _spec("contact.method_changed", "Contact detail changed", "kind", "notices"),
-    _spec("request.submitted", "Owner request submitted", "type", "lot_id"),
+    _spec("request.submitted", "Owner request submitted", "type", "lot_id", "shared"),
     _spec("request.assigned", "Owner request assigned", "person_id"),
+    # D184 follow-up: its raiser shared it with the household, or stopped.
+    _spec("request.sharing_changed", "Owner request sharing changed by its raiser", "shared"),
     _spec("request.work_order_created", "Work order created from a request", "work_order_id"),
     # 0.70.0: ``via_email`` (an emailed reply), ``added_from_inbox`` (added by
     # someone working the Inbox); flags only, never the text or an address.
@@ -547,7 +554,16 @@ _SPECS = [
         "action",
     ),
     _spec("followup.set", "Follow-up date set", "kind", "object_id", "on"),
-    _spec("account.change_requested", "Account change requested", "action", "kind"),
+    _spec(
+        "account.change_requested",
+        "Account change requested",
+        "action",
+        "kind",
+        "name_looks_different",  # owner 2026-12-08: a rename that looks like another person
+    ),
+    # Owner 2026-12-08: a rename that looked like another person; what the
+    # owner chose at "Are you trying to change ownership?" (ids only).
+    _spec("account.rename_prompted", "Rename looked like another person", "choice"),
     _spec("account.change_decided", "Account change decided", "action", "decision"),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.
@@ -1081,6 +1097,41 @@ _SPECS = [
         "internal",
         "bulk",
     ),
+    # 0.86.0 (D185): a staff member's emailed reply posted, held, confirmed
+    # or refused by them; (D186) Other email moved to its topic address.
+    _spec(
+        "inbox.staff_reply_posted",
+        "A staff member's emailed reply posted on its thread",
+        "email_id",
+        "kind",
+        "object_id",
+        "message_id",
+    ),
+    _spec(
+        "inbox.staff_reply_held",
+        "A staff member's emailed reply held for them to confirm",
+        "email_id",
+        "kind",
+        "object_id",
+        "reason",
+    ),
+    _spec(
+        "inbox.staff_reply_confirmed",
+        "A staff member confirmed their held emailed reply",
+        "email_id",
+        "kind",
+        "object_id",
+        "message_id",
+        "internal",
+    ),
+    _spec(
+        "inbox.staff_reply_not_mine",
+        "A staff member said a held emailed reply was not from them",
+        "email_id",
+        "kind",
+        "object_id",
+    ),
+    _spec("inbox.moved_to_topic", "Other email moved to a topic address", "email_id", "topic_id"),
     _spec("inbox.filed", "Inbound email filed", "email_id", "tag_ids"),
     _spec("inbox.retagged", "Tags changed on a filed email", "email_id", "tag_ids"),
     _spec("inbox.tag_created", "Inbox tag created", "tag_id"),
@@ -1127,10 +1178,21 @@ _SPECS = [
         "unmatched",
         "skipped",
     ),
-    # SMTP2Go delivery reports (0.43.0): counts only.
+    # The email usage counter warned the board (0.87.0): counts only.
+    _spec(
+        "comms.email_usage_warned",
+        "Email use reached 80% or 100% of a limit; the board was told",
+        "period",
+        "percent",
+        "count",
+        "limit",
+        "provider",
+    ),
+    # SMTP2Go delivery reports (0.43.0), Amazon SES's (0.87.0): counts and the provider only.
     _spec(
         "comms.delivery_read",
-        "Email delivery reports read from SMTP2Go",
+        "Email delivery reports read from SMTP2Go or Amazon SES",
+        "provider",
         "events",
         "stored",
         "bounces",
@@ -1213,6 +1275,14 @@ _SPECS = [
         "setting",
         "enabled",
         "masking",
+    ),
+    # Color schemes (D182): the setting's name, the environment and the palette key.
+    _spec(
+        "core.site_scheme_changed",
+        "Site default color scheme changed",
+        "setting",
+        "environment",
+        "scheme",
     ),
     # Site use (built-in analytics, owner 2026-12-05): counts only.
     _spec("analytics.exported", "Site use counts exported as CSV", "days"),
@@ -2613,11 +2683,36 @@ _SPECS = [
     ),
     _spec(
         "rules.loosening_proposed",
-        "Loosening a control threshold proposed (a second board member or a 24-hour notice)",
+        "Loosening a control threshold proposed (as its approval rule says, D181)",
         "key",
         "delayed_id",
         "level",
         "how",
+    ),
+    # Approval rules (D181): the rule's key and setting names only, never a
+    # person.
+    _spec(
+        "approval_rules.changed",
+        "An approval rule's setting changed (tightened at once, loosened after its notice)",
+        "key",
+        "setting",
+        "how",
+    ),
+    _spec(
+        "approval_rules.loosening_proposed",
+        "Loosening approval rules proposed",
+        "delayed_id",
+        "changes",
+        "keys",
+        "settings",
+    ),
+    _spec(
+        "approval_rules.completed_alone",
+        "A step completed by one person as its approval rule allows",
+        "key",
+        "basis",
+        "target_type",
+        "target_id",
     ),
     _spec(
         "security.window_lengthening_proposed",
@@ -2766,6 +2861,9 @@ _SPECS = [
     # D163: the Testers list of a test system, by count only (never an address).
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
+    # The test phone on Testers (b085): the setting's name only, never the number.
+    _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
+    _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
     # D173: the pre-launch mail hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(
@@ -2820,6 +2918,7 @@ _SPECS = [
         "The test box's own Keys and connections put back after a refresh",
         "services",
         "values",
+        "test_phone",
     ),
     _spec(
         "testcopy.operator_link",

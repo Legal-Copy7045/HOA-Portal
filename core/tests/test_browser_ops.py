@@ -27,6 +27,16 @@ from core.models import HostTask, HostTaskDecision, RecoveryKitDeferral, UpdateS
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "server.guarded_task")
+
+
 Kind = HostTask.Kind
 State = HostTask.State
 TOKEN = "eyJ" + "TESTONLYfictionaltunneltoken" * 6  # fictional, never a real token

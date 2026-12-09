@@ -73,20 +73,41 @@ def _other_approver_exists(actor) -> bool:
     return other(actor)
 
 
-def alone_in_setup_mode(actor, request) -> bool:
-    """Setup mode lets this person complete a guarded task alone (D112): a
-    current board member with a fresh second factor (the security level's
-    window, D168)."""
-    from core import setup_mode as mode
+RULE = "server.guarded_task"  # its approval rule (D181, core.approval_rules)
 
-    return mode.may_act_alone(actor, request)
+
+def alone_in_setup_mode(actor, request) -> str:
+    """The rule's fallbacks let this person complete a guarded task alone
+    (D112 setup mode, D177 the sole board member): the basis, or ""."""
+    from core import approval_rules
+
+    return approval_rules.fallback(RULE, actor, request)
+
+
+def _nobody_else(actor) -> bool:
+    """No other board member has signed up with a second factor (the D93
+    rule for email), as the row's "sole board member" fallback allows."""
+    from core import approval_rules
+
+    return bool(approval_rules.value(RULE, approval_rules.FALLBACK_SOLE)) and not (
+        _other_approver_exists(actor)
+    )
 
 
 def approves_alone(actor, request=None) -> bool:
-    """Taken without a second person: in setup mode by a board member with a
-    fresh second factor (D112), or while no other board member has signed up
-    with a second factor (the D93 rule for email)."""
-    return alone_in_setup_mode(actor, request) or not _other_approver_exists(actor)
+    """Taken without a second person: the rule set to one board member, in
+    setup mode by a board member with a fresh second factor (D112), or while
+    no other board member has signed up with a second factor (the D93 rule
+    for email)."""
+    from core import approval_rules
+
+    # "One board member" means a board member (0.87.0 security review B2): a
+    # sysadmin who is not on the board always needs one to approve.
+    return (
+        (not approval_rules.needs_second(RULE) and approval_rules._board(actor))
+        or bool(alone_in_setup_mode(actor, request))
+        or _nobody_else(actor)
+    )
 
 
 def _check_person(actor, request, spec: Guarded) -> None:
@@ -175,8 +196,20 @@ def request(
         raise HostTaskRefused("This is already waiting for a decision. Open it below.")
     if HostTask.objects.filter(kind=kind, state=State.SEALING).exists():
         raise HostTaskRefused("This is already being handed to the server. Open it below.")
-    in_setup_mode = spec.approval and alone_in_setup_mode(actor, request)
-    needs_board = spec.approval and not (in_setup_mode or not _other_approver_exists(actor))
+    from core import approval_rules
+
+    in_setup_mode = alone_in_setup_mode(actor, request) if spec.approval else ""
+    # The row set to "one board member": the requester alone only when on the
+    # board, with the page's fresh check (0.87.0 security review B2, B4).
+    by_rule = (
+        approval_rules.BASIS_RULE
+        if spec.approval
+        and not approval_rules.needs_second(RULE)
+        and approval_rules._board(actor)
+        and approval_rules.alone(RULE, actor, request) == approval_rules.BASIS_RULE
+        else ""
+    )
+    needs_board = spec.approval and not (by_rule or in_setup_mode or _nobody_else(actor))
     if needs_board:
         state = State.APPROVAL
     elif spec.input:
@@ -208,10 +241,14 @@ def request(
                 HostTaskDecision.objects.create(
                     task=task, decision=HostTaskDecision.Decision.APPROVE, by=actor, alone=True
                 )
-                if in_setup_mode:
-                    from core import setup_mode as mode
-
-                    mode.record_alone(actor, request, "server_task", task)
+                if by_rule and not in_setup_mode:
+                    approval_rules.record_alone(
+                        RULE, actor, request, "server_task", task, basis=by_rule
+                    )
+                elif in_setup_mode:
+                    approval_rules.record_alone(
+                        RULE, actor, request, "server_task", task, basis=in_setup_mode
+                    )
     except IntegrityError as exc:
         raise HostTaskRefused(
             "Another server task is already waiting or running. Try again once it has finished."

@@ -19,6 +19,17 @@ from core import host_tasks, testcopy, testcopy_tasks
 from core.models import HostTask, HostTaskDecision
 from core.policy import SYSTEM
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path (the rows pinned below); the
+    owner's starting values (D181 addendum) are tested in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "server.guarded_task")
+
+
 BOX_SEED = "11" * 32
 PROD_SEED = "22" * 32
 OTHER_SEED = "33" * 32

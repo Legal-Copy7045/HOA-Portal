@@ -114,15 +114,15 @@ def body(kind: str, owed_cents: int) -> str:
                 check_where="The notice says who to make it out to and where to send it.",
             ),
             "",
-            "See your account (sign in first):",
+            "See your account online:",
             base + reverse("my_account"),
             "",
             "If you have already paid, thank you. If you have a question or want to arrange "
-            "a payment plan, reply through the portal's Contact the board page or write to "
-            "the association at the address on the notice.",
+            "a payment plan, reply through the Contact the board page on our website or write "
+            "to the association at the address on the notice.",
             "",
-            "You get this copy because you chose to receive official notices by email on My "
-            "profile.",
+            "You are getting this copy because you chose to receive official notices by email "
+            "(you can change this on My profile).",
             "",
             f"-- \n{settings.SITE_NAME}",
         ]

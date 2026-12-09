@@ -207,11 +207,13 @@ def steps(user, request=None) -> list[Step]:
             out.append(
                 Step(
                     "notices",
-                    "Choose how to get official notices",
-                    "By email or by mail: meeting, budget and other notices the association "
-                    "must send you.",
+                    "Choose how to get notices, statements and letters",
+                    "By email or by mail, one choice for everything: meeting, budget and other "
+                    "notices the association must send you, your statements and letters.",
                     reverse("notice_choice") if due else reverse("my_profile") + "#notices",
-                    bool(profile and profile.consent_changed_at),
+                    # Asked again after becoming an owner (D183, release review B7):
+                    # open again even while an earlier mail answer stays in force.
+                    bool(profile and profile.consent_changed_at and not profile.delivery_reset_at),
                     "Choose",
                     in_my_items=due,
                 )
@@ -236,16 +238,21 @@ def steps(user, request=None) -> list[Step]:
     if autopay:
         out.append(autopay)
     if g & policy.ACCOUNT_VIEWERS:
-        on = profile is None or profile.statement_emails
+        from community.services import POST, delivery_choice, paper_statements_on
+
+        # The statement follows the one delivery choice (0.86.0), by email
+        # while the association mails no statements (owner 2026-12-08).
+        on = delivery_choice(profile) != POST or not paper_statements_on()
         out.append(
             Step(
                 "statements",
                 "Choose how the portal emails you",
                 term_text(
-                    "Updates one by one as they happen, or one weekly summary; and the "
-                    "monthly statement email when the month's {term} is posted (it is "
+                    "Updates one by one as they happen, or one weekly summary. The "
+                    "monthly statement when the month's {term} is posted follows how "
+                    "you get notices, statements and letters (now "
                 )
-                + ("on)." if on else "off)."),
+                + ("by email)." if on else "by mail)."),
                 reverse("my_profile") + "#choices",
                 (K.CONFIRMED, "statements") in marks
                 or not on

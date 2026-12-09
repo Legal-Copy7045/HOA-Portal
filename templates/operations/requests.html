@@ -23,6 +23,7 @@
       {{ form.subject.as_field_group }}
       {{ form.description.as_field_group }}
       {{ form.common_area.as_field_group }}
+      {% if form.can_share %}<div class="field" data-testid="share-with-household"><label class="choice"><input type="checkbox" name="share_with_household" id="{{ form.share_with_household.auto_id }}" aria-describedby="rq-share-help"{% if form.share_with_household.value %} checked{% endif %}><span>Share with my household</span></label><p class="help" id="rq-share-help">{{ form.share_with_household.help_text }}</p></div>{% endif %}
       <div class="field"><label for="rq-photos">Photos (optional)</label><input type="file" id="rq-photos" name="photos" accept="image/*,application/pdf" multiple aria-describedby="rq-photos-help"><p class="help" id="rq-photos-help">A photo helps if you're reporting a problem. You can pick several, or take one with your phone.</p></div>
       <div class="form-actions"><button type="submit">Send to the board</button></div></form>
   </div></details>{% endif %}
@@ -35,16 +36,16 @@
   </nav>
   {% if not mine %}{% include "partials/list_tools.html" %}{% endif %}
   {# D-MENUS: what kind of item, with counts under the Open / Closed / All tab above. #}
-  {% if combined.chips %}<nav class="filters" aria-label="Kind" data-swap data-testid="my-requests-kinds">{% for c in combined.chips %}<a href="?mine=1&amp;show={{ show }}{% if c.key != "all" %}&amp;kind={{ c.key }}{% endif %}#results"{% if combined.kind == c.key %} aria-current="true"{% endif %} data-kind="{{ c.key }}">{{ c.label }} <span class="badge">{{ c.count }}</span></a>{% endfor %}</nav>{% endif %}
+  {% if combined.chips %}<nav class="filters" aria-label="Type" data-swap data-testid="my-requests-kinds">{% for c in combined.chips %}<a href="?mine=1&amp;show={{ show }}{% if c.key != "all" %}&amp;kind={{ c.key }}{% endif %}#results"{% if combined.kind == c.key %} aria-current="true"{% endif %} data-kind="{{ c.key }}">{{ c.label }} <span class="badge">{{ c.count }}</span></a>{% endfor %}</nav>{% endif %}
   {% if asked_count %}<p class="small" data-testid="asked-of-me"><a href="{% url 'signoffs_mine' %}">{% icon "users" %} Neighbors' projects asked of you ({{ asked_count }})</a></p>{% endif %}
   <section class="card">
     {% if combined %}
       {% if page.object_list %}
       <div class="table-wrap"><table class="stack-sm" data-testid="my-requests-rows">
-        <thead><tr><th>Subject</th><th>Kind</th>{% if combined.homes %}<th>Home</th>{% endif %}<th>Date</th><th>Due</th><th>Status</th></tr></thead>
+        <thead><tr><th>Subject</th><th>Type</th>{% if combined.homes %}<th>Home</th>{% endif %}<th>Date</th><th>Due</th><th>Status</th></tr></thead>
         <tbody>{% for r in page.object_list %}<tr class="row-link" data-kind="{{ r.kind }}">
           <td class="cell-title"><a class="row-main" href="{{ r.url }}">{{ r.title }}</a>{% if r.detail %}<div class="small muted">{{ r.detail }}</div>{% endif %}</td>
-          <td class="muted-sm" data-label="Kind">{{ r.kind_label }}</td>
+          <td class="muted-sm" data-label="Type">{{ r.kind_label }}</td>
           {% if combined.homes %}<td data-label="Home">{{ r.home }}</td>{% endif %}
           <td class="nowrap" data-label="Date">{{ r.date|short_date|default:"—" }}</td>
           <td class="nowrap" data-label="{{ r.due_label }}">{% if r.due %}{{ r.due|short_date }}{% if r.overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>

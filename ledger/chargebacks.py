@@ -46,6 +46,8 @@ from ledger.models_adjustments import ChargeBack, ChargeBackDecision, CitationKi
 ACTION = "chargeback.approve"
 FILE_LABEL = "Charge-back"
 
+RULE = "ledger.chargeback"  # its approval rule (D181, core.approval_rules)
+
 
 class ChargeBackError(ValueError):
     """A refusal with a message safe to show."""
@@ -91,7 +93,7 @@ def propose(
     actor,
     request=None,
 ) -> ChargeBack:
-    from core import setup_mode
+    from core import approval_rules
     from ledger import accounts
     from ledger.books import periods
 
@@ -122,7 +124,7 @@ def propose(
     with system_access("own matter: charge-back account"):
         account = Account.objects.get(pk=account_id)
     _refuse_own(actor, account, "chargeback_propose", request)
-    alone = setup_mode.may_act_alone(actor, request) and can(actor, ACTION)
+    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         cb = ChargeBack.objects.create(
             lot=lot,
@@ -156,7 +158,7 @@ def propose(
             },
         )
         if alone:
-            _approve(cb, "", actor, request, alone=True)
+            _approve(cb, "", actor, request, alone=alone)
     return cb
 
 
@@ -179,8 +181,8 @@ def _audit_decision(cb, outcome, how, actor, request, entry_id=None):
     )
 
 
-def _approve(cb, note, actor, request, *, alone=False) -> ChargeBackDecision:
-    from core import setup_mode
+def _approve(cb, note, actor, request, *, alone="") -> ChargeBackDecision:
+    from core import approval_rules
     from ledger import services as ledger_services
     from ledger.books import periods
 
@@ -207,12 +209,12 @@ def _approve(cb, note, actor, request, *, alone=False) -> ChargeBackDecision:
             chargeback=cb,
             outcome=Outcome.APPROVED,
             note=(note or "").strip()[:500],
-            alone=alone,
+            alone=bool(alone),
             entry=entry,
             decided_by=actor,
         )
         if alone:
-            setup_mode.record_alone(actor, request, ACTION, cb)
+            approval_rules.record_alone(RULE, actor, request, ACTION, cb, basis=alone)
         _audit_decision(
             cb, Outcome.APPROVED, "alone" if alone else "second", actor, request, entry.pk
         )
@@ -307,7 +309,7 @@ def notice_text(cb: ChargeBack, entry) -> tuple[str, str]:
     lines = [
         "Hello,",
         "",
-        f"The board has charged a cost to the account for {cb.lot.label}:",
+        f"The board has added a charge to the account for {cb.lot.label}:",
         "",
         f"  {cb.description}",
         f"  Amount: {format_cents(cb.amount_cents)}",
@@ -362,7 +364,7 @@ def _tell_board_unsent(cb, *, actor=None, request=None) -> None:
     def go():
         mail_board(
             board_emails(),
-            subject="A charge-back notice could not be emailed",
+            subject="A charge notice could not be emailed to the owners",
             body=body,
             urgent=True,
             area="Finance",

@@ -372,5 +372,6 @@ def test_import_leaves_the_importers_own_home_for_another_board_member(w):
 
 
 def test_template_has_the_optional_columns():
-    assert ri.ALL_COLUMNS[-3:] == ["collection_stage", "last_notice_on", "collection_citation"]
+    assert ri.ALL_COLUMNS[-4:-1] == ["collection_stage", "last_notice_on", "collection_citation"]
+    assert ri.ALL_COLUMNS[-1] == "delivery"  # D183
     assert b"collection_stage" in ri.template_csv()

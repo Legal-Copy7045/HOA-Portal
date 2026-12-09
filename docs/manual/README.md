@@ -2,9 +2,11 @@
 
 The portal is a private website for a 44-home Pennsylvania planned community, run under the Pennsylvania Uniform Planned Community Act and the community's recorded Declaration. Owners see their home, their account, documents and news, pay, vote and ask the board for things. The board, the manager and the Architectural Review Committee (ARC) run reviews, records, meetings, votes and the association's books. Sysadmins keep the server and its connections running.
 
-Everyone is invited by the board; there is no open sign-up. Everyone signs in with a passkey, or a password plus an authenticator app or passkey. Everything a person does is recorded in an audit log, and money, decisions and votes are never edited or deleted, only corrected by new records.
+Everyone is invited by the board; there is no open sign-up. Everyone signs in with a passkey, or a password plus an authenticator app or passkey (owners, contacts and tenants may use a code by phone instead, once the portal is open; board members and staff never). Everything a person does is recorded in an audit log, and money, decisions and votes are never edited or deleted, only corrected by new records.
 
-This manual matches release 0.53.0. All names, addresses and emails in it are fictional.
+Everyone chooses how the portal looks (System, Light or Dark, and one of seven color schemes) on **My profile → Appearance**, and how they get notices, statements and letters (email or mail) in one choice on My profile.
+
+This manual matches release 0.86.0. All names, addresses and emails in it are fictional.
 
 ## How to use this manual
 
@@ -38,7 +40,7 @@ Menu paths are written **Section → Page → Part**, for example **Server → S
 | **Manager** | A dated role the board grants (management-company staff). | Data entry and workflow steps: requests, intake, notices, invoices, payments, bank lines, mailings, drafts and proposals. **Never approves or decides** ([manager.md](manager.md)). |
 | **ARC reviewer** | A dated role the board grants (records who appointed them). | Read all architectural requests, check them, record positions and **decide** them; recused from their own and neighboring homes' requests. |
 | **Auditor** | A dated role the board grants. | Read the books, statements, reports, the year-end package and audit export, sysadmin activity and incidents. Changes nothing. Never sees an executive session (its meeting page, minutes or packets), nor the executive-session minutes and private items' documents of an open board meeting (their board packet comes without them): the board shares a specific document if an audit needs it. |
-| **Sysadmin** | Nominated by one board member, approved by a different one (D4). | Operations only: System status, Keys and connections, Server tasks, invitations (re-send, revoke), branding, demo data. No owner data by virtue of the role (D9). Every action audited and visible to the board. |
+| **Sysadmin** | Nominated by one board member, approved by a different one (D4). | Operations only: System status, Keys and connections, Server tasks, Incidents, Error reports, invitations (re-send, revoke), branding, demo data. No owner data by virtue of the role (D9). Every action audited and visible to the board. |
 
 One person can hold several roles: for example the first officer is an owner, a board member, the president and the first sysadmin. Roles come from dated records and are checked at every request, so ending a seat or a role takes effect at once.
 
@@ -48,8 +50,8 @@ The full permission table is always on **Help → Who can do what** and the **Ro
 
 Board members and staff who also own a home see a switch at the top of the menu: **Homeowner** and **Board** (or **Staff**), each with its own count of waiting items (D116).
 
-- **Homeowner Mode** shows what an owner sees, grouped by task (D144): **My home** (My home, My account, My requests with one's ARC requests and violations, My history), **Vote and meetings** (Votes and surveys, Calendar, Meetings, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **Community**, collapsed (About the community, Community projects, Common area bookings, Vendor reviews), with Dashboard, My items and Help on top. Tenants keep the plain My home and Community sections; former owners see My history.
-- **Board Mode** shows the work sections (Association, Board tools, Maintenance, Finance, Admin) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Board tools** holds the create-and-manage side of community pages: Board agenda, Votes and surveys, Announcements, Calendar, Documents, Review moderation.
+- **Homeowner Mode** shows what an owner sees, grouped by task (D144): **My home** (My home, My account, My requests, Home change requests (ARC), Violation notices, My history), **Votes and meetings** (Votes and surveys, Calendar, Meetings, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **Community**, collapsed (Our community, About the community, My committees, Community projects, Common area bookings, Vendor reviews), with Dashboard, My items and Help on top. Tenants keep the plain My home and Community sections; former owners see My history.
+- **Board Mode** shows the work sections (Association, Publish and decide, Property and vendors, Finance, then Settings and Server) under a "Board" heading in the accent color, with "Board · " before the page title and a Board chip on the phone's top bar. **Publish and decide** holds the create-and-manage side of community pages: Board agenda, Votes and surveys, Announcements, Calendar, Documents, Resolutions and policies, Review moderation. **Association** starts with the one **Inbox**: owners' portal questions and email to the association in one list.
 - The portal remembers your mode. Opening a page that belongs to one side switches to it; your own matter opens in Homeowner Mode, someone else's in Board Mode.
 - The two counts add up to My items.
 - Staff with no home (for example a manager or sysadmin who does not live there) have no switch: they are always in Board (Staff) Mode.

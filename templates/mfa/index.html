@@ -15,7 +15,8 @@
     <p class="small muted">The app shows a new 6-digit code every 30 seconds.</p>
     {% phone_signin_state as phone %}{% if phone.offered %}
     <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">Get a code by text or phone call</a>
-    <p class="small muted">Simplest, but less safe: a phone number can be taken over.</p>{% endif %}
+    <p class="small muted">Simplest, but less safe: a phone number can be taken over.</p>{% elif phone.golive %}
+    <p class="small muted" data-testid="phone-signin-golive">{{ phone.golive_words }}</p>{% endif %}
   </div>
   <div class="setup-foot">
   <details>
@@ -50,7 +51,10 @@
       {% else %}<p class="muted small">Not set up. An app on your phone shows a new 6-digit code every 30 seconds.</p>
         <div class="form-actions"><a class="btn secondary" href="{% url 'mfa_activate_totp' %}">Set up an authenticator app</a></div>{% endif %}
     </section>
-    {% phone_signin_state as phone %}{% if phone.offered or phone.row %}
+    {% phone_signin_state as phone %}{% if phone.golive and not phone.row %}
+    <section class="card" data-testid="phone-signin-card"><h2>{% icon "send" %} Codes by phone</h2>
+      <p class="muted small" data-testid="phone-signin-golive">{{ phone.golive_words }}</p></section>
+    {% elif phone.offered or phone.row %}
     <section class="card" data-testid="phone-signin-card"><h2>{% icon "send" %} Codes by phone</h2>
       {% if phone.row %}<p class="muted small"><span class="badge tone-success">On</span> We text or call you with a code after your password{% if authenticators.webauthn or authenticators.totp %} (not used while you have a passkey or app){% endif %}.</p>
         <div class="form-actions">{% if phone.offered %}<a class="btn secondary" href="{% url 'mfa_phone_setup' %}">Change number</a>{% endif %}

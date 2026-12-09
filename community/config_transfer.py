@@ -153,6 +153,7 @@ NOT_EXPORTED_RULES = frozenset({"dues.monthly_cents"})
 # Keys and connections services whose keys may travel (see the module doc).
 KEY_SERVICES = (
     "smtp2go",
+    "ses",
     "smtp",
     "postgrid",
     "docupost",
@@ -232,7 +233,7 @@ def blank_problems(*, books: bool = True) -> list[str]:
         SetupStepRecord,
         WelcomeLetterVersion,
     )
-    from core.models import FeatureSetting, SecurityLevelChange
+    from core.models import ApprovalRuleChange, FeatureSetting, SecurityLevelChange
     from core.scoping import system_access
     from documents.models import Document
     from governance.models import Meeting, Survey, Vote
@@ -271,6 +272,7 @@ def blank_problems(*, books: bool = True) -> list[str]:
             GoverningRule,
             FeatureSetting,
             SecurityLevelChange,
+            ApprovalRuleChange,
             LetterTemplate,
             HelpText,
             WelcomeLetterVersion,
@@ -989,9 +991,9 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                 coding_rules=result.coding_rules,
             )
             _tell_board(
-                "A configuration was imported into the portal",
+                "A configuration was imported",
                 f"{_name(actor)} started the community's setup from a configuration exported "
-                f"from another portal (version {header['app_version']}) on "
+                f"from another site (version {header['app_version']}) on "
                 f"{timezone.localtime():%B %-d, %Y at %-I:%M %p}: the community's details, "
                 f"{result.rules} rule{'s' if result.rules != 1 else ''}, the features, the "
                 "security level and the wording of letters and help pages"

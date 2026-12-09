@@ -152,8 +152,8 @@ def strong_used_ever(user) -> bool:
 
 ROLE_NOTICE_SUBJECT = "Sign in to see your work"
 ROLE_NOTICE_TEXT = (
-    "You have work waiting for your new role. Sign in with a passkey or authenticator app "
-    "to see it."
+    "You have new work waiting for you in your new role. To see it, sign in with your "
+    "passkey or authenticator app."
 )
 ROLE_NOTICE_EVERY = 24 * 3600
 

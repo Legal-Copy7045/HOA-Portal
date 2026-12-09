@@ -1,0 +1,23 @@
+# Inbox privacy (owner 2026-12-08, 0.86.0): private owner requests (D184), a staff member's
+# emailed reply (D185), Other email moved to its topic address (D186), who asked, and one
+# place for messages. `match` runs over "<stage>:<check>".
+- feature: "Owner requests are private to the person who asked (D184): the home's other owners and household members see one only when its raiser shares it (Share with my household, off by default, never from email; the raiser can share or stop sharing later); out of scope is 404 on the page, thread, photos, search, My items and the dashboard; a shared request's emails reach the household who can see it, view-only contacts read but get no email; requests made before 0.86.0 are private to their raiser"
+  since: "0.86.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:operations/tests/test_request_privacy_086.py::", "^unit:operations/tests/test_requests.py::test_authorized_contact_sees_the_lots_shared_requests_only$", "^unit:core/tests/test_search.py::", "^scenarios: governance::test_(a_private_request_is|a_shared_request_is|the_raiser_shares)", "^scenarios: area_comms_inbox::test_a_(household_member_never_posts_by_email_on_a_private_request|private_requests_reply_reaches_only_its_raiser)", "^manual:(share with my household tick box on desktop and phone|joint owners do not see each other's private questions|raiser shares and stops sharing a request after sending)$"]
+- feature: "The board's setting Board members and staff see their own household's private requests (on by default; changed with a fresh second factor, audited, the board told; not applied while there is one board member): when off, a board-side reader who lives at the home gets 404 or no row for that home's private requests on every board-side read"
+  since: "0.86.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:operations/tests/test_request_privacy_settings_086.py::", "^scenarios: governance::test_the_board_can_hide_a_households_private_requests", "^manual:household private requests hidden from a board member at the home$"]
+- feature: "A staff member's emailed reply (D185): posted as their public reply only when the mail server checked a single sender, the address is their own login address and nobody else's, they are under the hourly limit, staff on that thread today and not on their own matter; otherwise held for them alone to confirm (Post as my reply, Not from me) from My items and hidden from every other reader; nobody else posts it; thread emails to the board side say a reply is seen by everyone; audit carries ids and reason codes only"
+  since: "0.86.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_staff_replies_086.py::", "^unit:comms/tests/test_inbox_receiving.py::test_a_board_member_replying_by_email_posts_a_public_reply$", "^unit:core/tests/test_url_matrix.py::test_.*\\[inbox_staff_reply\\]", "^scenarios: area_comms_inbox::test_(a_staff_members_checked_emailed_reply|a_staff_reply_failing_a_check|a_look_alike_address_never_posts|staff_answering_a_thread_email_by_email_post_a_reply)", "^manual:(staff emailed reply reaches the owner|held staff reply confirmed from my items)$"]
+- feature: "Other email to a topic address (D186): mail from an unknown sender stays in Other email; the board or manager moves it once, under a lock, only to an active topic address in its stored To or Cc (never Delivered-To; no original, no move), recorded and audited by ids; it then reaches that address's readers (an ARC reviewer only after a move to an ARC topic)"
+  since: "0.86.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_topic_move_086.py::", "^unit:core/tests/test_url_matrix.py::test_.*\\[inbox_move_topic\\]", "^manual:other email moved to its topic address$"]
+- feature: "Who asked and one place for messages: the board side sees Asked by <name> (never in Anonymous mode), replies say Replying to <name>, each owner-side email greets its one recipient; messages only in the thread, a first public staff reply moves a request to In progress, Mark as resolved has no note, Ask the owner for more is gone and older waiting requests read as In progress"
+  since: "0.86.0"
+  docs: docs/manual/board.md
+  match: ["^unit:operations/tests/test_request_names_086.py::", "^unit:operations/tests/test_request_one_thread_086.py::", "^unit:operations/tests/test_request_ux.py::test_staff_side_has_one_mark_as_resolved_and_no_note_box$", "^unit:operations/tests/test_requests.py::test_(board_replies_then_resolves|nothing_is_put_on_the_owner)", "^scenarios: governance::test_a_staff_reply_moves_a_request_to_in_progress", "^manual:(board sees who asked and replies to the person|one place for messages on an owner question)$"]

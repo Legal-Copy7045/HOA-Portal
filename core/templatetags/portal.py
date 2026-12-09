@@ -80,8 +80,25 @@ def _logo_size(logo, size: int) -> tuple[int, int]:
     return max(1, round(size * min(ratio, 6))), size
 
 
-@register.simple_tag
-def site_logo_img(size: int = 34, extra_class: str = ""):
+def _scheme_logo(context, logo):
+    """The default leaf in the viewer's color scheme (D182); an uploaded logo
+    is shown as it is."""
+    import dataclasses
+
+    from django.templatetags.static import static
+
+    from core import palettes, scheme_icons
+
+    scheme = context.get("ui_scheme")
+    if not logo.is_default or scheme not in palettes.BY_KEY:
+        return logo
+    return dataclasses.replace(
+        logo, url=static(scheme_icons.static_path(scheme, "logo.svg")), content_type="image/svg+xml"
+    )
+
+
+@register.simple_tag(takes_context=True)
+def site_logo_img(context, size: int = 34, extra_class: str = ""):
     """{% site_logo_img 34 %} -> the logo picture alone, ``size`` px high
     (the uploaded logo, else the default leaf mark; D126). The picture's text
     alternative is empty: the association's name is printed beside it."""
@@ -89,7 +106,7 @@ def site_logo_img(size: int = 34, extra_class: str = ""):
 
     from community import branding
 
-    logo = branding.logo("mark")
+    logo = _scheme_logo(context, branding.logo("mark"))
     width, height = _logo_size(logo, int(size))
     return format_html(
         '<img class="site-logo-img {}" src="{}" width="{}" height="{}" alt="">',
@@ -100,8 +117,8 @@ def site_logo_img(size: int = 34, extra_class: str = ""):
     )
 
 
-@register.simple_tag
-def site_logo(kind: str = "lockup", size: int = 34):
+@register.simple_tag(takes_context=True)
+def site_logo(context, kind: str = "lockup", size: int = 34):
     """{% site_logo %} -> the logo with the association's name as text beside
     it ("lockup", the default), or {% site_logo "mark" 32 %} for the picture
     alone. The name comes from settings, never from the picture, unless the
@@ -110,7 +127,7 @@ def site_logo(kind: str = "lockup", size: int = 34):
 
     from community import branding
 
-    logo = branding.logo(kind if kind in ("mark", "lockup") else "lockup")
+    logo = _scheme_logo(context, branding.logo(kind if kind in ("mark", "lockup") else "lockup"))
     width, height = _logo_size(logo, int(size))
     return render_to_string(
         "partials/site_logo.html", {"logo": logo, "width": width, "height": height}
@@ -489,12 +506,27 @@ def thread_panel(context, kind, obj, reply_hint=""):
         "messages_list": [m for m, _ in entries],
         # One board voice (0.70.0): how a staff reply is signed to the owner.
         "board_voice": threads.board_voice() if kind not in threads.COMMITTEE_KINDS else "",
+        # Owner 2026-12-08: the board side's reply is addressed to the person.
+        "replying_to": _replying_to(kind, obj, acc),
         # Emailed replies held in the Inbox for this thread (board side, 0.70.0).
         "held": threads.held_emails(kind, obj, user),
         "acc": acc,
         "csrf_token": context.get("csrf_token"),
         "user": user,
     }
+
+
+def _replying_to(kind, obj, acc) -> str:
+    if kind != "request" or not acc.post_internal:
+        return ""
+    from operations.services import asker_name
+
+    name = asker_name(obj)
+    if not name:
+        return ""
+    if obj.shared_with_household:
+        return f"{name} (their household follows it too)"
+    return name
 
 
 @register.inclusion_tag("partials/follow_up.html", takes_context=True)
@@ -955,3 +987,35 @@ def clarity_field(context, bound_field, part: str = "label") -> str:
     if part not in ("label", "help_text") or not _declared(bound_field, part):
         return ""
     return _unmask_attr()
+
+
+@register.simple_tag
+def starter_may_finish(key: str, started_at) -> bool:
+    """{% starter_may_finish "books.reopen" req.requested_at as ok %}: the
+    approval rule (D181) lets the one who started it finish it alone and its
+    notice, if any, has ended (the service still asks the fresh check)."""
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(key) and not approval_rules.notice_waiting(
+        key, started_at
+    )
+
+
+@register.simple_tag
+def notice_words(key: str, started_at) -> str:
+    """Who may finish a step under its approval rule (D181), for the one who
+    started it: "You can approve it yourself from <date> unless another
+    board member declines it first." or ""."""
+    from core import approval_rules, delayed
+
+    if not approval_rules.starter_may_approve(key):
+        return ""
+    ends = approval_rules.notice_ends(key, started_at)
+    if ends is None:
+        return "You can complete it yourself (a fresh passkey or app check is asked)."
+    if approval_rules.notice_waiting(key, started_at):
+        return (
+            f"You can complete it yourself from {delayed.when(ends)}, unless another board "
+            "member declines it first."
+        )
+    return "The notice has ended: you can complete it yourself."

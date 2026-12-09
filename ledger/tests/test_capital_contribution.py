@@ -291,7 +291,7 @@ def test_setup_mode_lets_one_board_member_decide_alone_with_a_fresh_factor(w, rf
     _old, new, _buyer = _exempt(w)
     c = _contribution(new)
     request = rf.post("/")
-    with mock.patch("core.setup_mode.may_act_alone", return_value=True):
+    with mock.patch("core.approval_rules._setup_alone", return_value=True):
         cc.decide(c, approve=True, actor=w["board"], request=request)
     from core import setup_mode
 

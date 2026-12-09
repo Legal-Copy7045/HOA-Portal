@@ -373,8 +373,8 @@ def email_saved(event: SavedBankEvent, *, replaced: bool) -> None:
         "",
         "Only you can pay from it. Each payment still asks you to confirm.",
         "",
-        "What to do: nothing. To remove it, open My account and choose Remove next to the "
-        "saved bank.",
+        "You do not need to do anything. To remove it, open My account and choose Remove "
+        "next to the saved bank.",
         "",
         settings.PORTAL_BASE_URL + reverse("my_account"),
         "",

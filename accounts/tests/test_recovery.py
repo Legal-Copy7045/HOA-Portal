@@ -655,7 +655,6 @@ def _locked_calls(user):
         "notice choice": lambda: community.record_notice_choice(user=user, consent=True),
         "old profile phone": lambda: community.update_my_profile(user=user, phone="215-555-0101"),
         # D87 (R2-005): what reaches the owner's inbox is locked too.
-        "statement emails": lambda: community.update_my_profile(user=user, statement_emails=False),
         "weekly digest": lambda: community.update_my_profile(user=user, weekly_digest=True),
         "text number": lambda: community.set_sms_number(user=user, number="+12155550100"),
         "texts start": lambda: sms.start_verification(user=user, number="215-555-0100"),
@@ -691,10 +690,8 @@ def test_directory_choice_stays_open_during_the_lock(locked):
     """The directory stays open; the email choices may be resent unchanged
     (the form always posts them) but not changed (D87)."""
     owner, _row = locked
-    profile = community.update_my_profile(
-        user=owner, in_directory=True, weekly_digest=False, statement_emails=True
-    )
-    assert profile.in_directory and profile.statement_emails and not profile.weekly_digest
+    profile = community.update_my_profile(user=owner, in_directory=True, weekly_digest=False)
+    assert profile.in_directory and not profile.weekly_digest
 
 
 def test_the_lock_ends_after_48_hours(locked):

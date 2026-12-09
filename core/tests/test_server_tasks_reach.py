@@ -42,6 +42,8 @@ def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
         "Incidents",
         # 0.82.0: Error reports (owner 2026-12-07).
         "Error reports",
+        # D181: Approval rules (owner 2026-12-08).
+        "Approval rules",
         # 0.77.0: Branding and Microsoft Clarity, so the hub's own name.
         "Site settings",
     ]

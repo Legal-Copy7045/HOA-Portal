@@ -169,6 +169,14 @@ HUBS = {
             "Former owners' contact details cleared after the retention period.",
         ),
         (
+            "Approval rules",
+            "approval_rules",
+            "lock",
+            "approval_rules.view",
+            "Who must approve each action that needs more than one person, waits and "
+            "fallbacks; stricter at once, looser after a second board member and a notice.",
+        ),
+        (
             "Board permissions",
             "board_permissions",
             "users",
@@ -218,6 +226,8 @@ TILE_GROUPS = {
     "config_export": frozenset({policy.BOARD}),
     # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
     "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
+    # D181: the sysadmin opens Approval rules from Server instead.
+    "approval_rules": frozenset({policy.BOARD}),
 }
 
 # Pages the board's Settings front (the Community setup steps, WT-004) already
@@ -241,7 +251,10 @@ SETTINGS_GROUPS = (
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
     ("Look and features", ("branding_settings", "feature_settings")),
-    ("Board rules and backup", ("board_permissions", "config_export", "demo_data")),
+    (
+        "Board rules and backup",
+        ("approval_rules", "board_permissions", "config_export", "demo_data"),
+    ),
 )
 
 # Hub pages that exist only on some deployments: listed only while the check
@@ -327,6 +340,9 @@ SUBPAGES = {
         "records_requests?mine=1",
         "my_topic_requests",
     ],
+    # D179: an owner question's page (/requests/<pk>/) marks the one Inbox;
+    # the old board list redirects there.
+    "inbox": ["requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
     # The Annual Board Letter (D128): a year's letter and its sign-off page.
@@ -362,7 +378,7 @@ SUBPAGES = {
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
-    "system_status": ["ops_timeline", "system_restart", "invitations"],
+    "system_status": ["ops_timeline", "system_restart", "invitations", "site_scheme"],
     "error_reports": ["error_reports_export"],
     # The board reads server task history on the Sysadmin activity log
     # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the
@@ -451,6 +467,21 @@ HUB = "hub"
 # D145: a work section's overview. Its entry shows while the person may open
 # two or more of its pages, or any page that is only on the overview.
 SECTION_HUB = "section_hub"
+# D179: the one Inbox opens for owner questions (request.manage) with the
+# email feature off; email alone (ARC reviewers, the auditor) needs feature
+# "inbox" on (FEATURE_PERMISSIONS).
+INBOX_PERMISSION = ("request.manage", "inbox.view")
+FEATURE_PERMISSIONS = {"inbox": ("inbox", "request.manage")}
+
+
+def entry_permission(request, name: str, permission):
+    """An entry's permission with its feature's fallback (FEATURE_PERMISSIONS)."""
+    fallback = FEATURE_PERMISSIONS.get(name)
+    if fallback and not features.enabled(fallback[0], request):
+        return fallback[1]
+    return permission
+
+
 # url name -> (section, heading's subtitle, [(label, url name, icon,
 # permission, description, in the sidebar)]). The pages not in the sidebar
 # are reached only from here (and mark the overview current, SUBPAGES).
@@ -460,20 +491,14 @@ SECTION_HUBS = {
         "The board's work on owners' requests, reviews, notices and homes, page by page,"
         " with what waits on you in each.",
         [
-            (
-                "Owner questions and problems",
-                "requests",
-                "mail",
-                "request.manage",
-                "Owners' questions and problems, and records requests.",
-                True,
-            ),
+            # D179 (owner 2026-12-08): one Inbox for owners' portal questions
+            # and email; records requests are its own tab with their deadline.
             (
                 "Inbox",
                 "inbox",
-                "inbox",
-                "inbox.view",
-                "Email to the association that waits to be sorted.",
+                "mail",
+                INBOX_PERMISSION,
+                "Owners' questions from the portal and email to the association, in one list.",
                 True,
             ),
             (
@@ -803,13 +828,10 @@ SECTIONS = [
         "Association",
         [
             ("Association overview", "association_hub", "building", SECTION_HUB),
-            # WD-007 (owner's decision 2026-11-30): one Requests entry with two
-            # tabs, Questions and problems (owner requests) and Records
-            # requests (SUBPAGES), one count for both.
-            ("Owner questions and problems", "requests", "mail", "request.manage"),
-            # The association inbox (0.70.0, feature "inbox"): email that did
-            # not land on a thread; ARC reviewers see the ARC tab only.
-            ("Inbox", "inbox", "inbox", "inbox.view"),
+            # D179 (owner 2026-12-08): one Inbox for owners' questions (the old
+            # "Owner questions and problems") and the association's email; ARC
+            # reviewers see the ARC email only.
+            ("Inbox", "inbox", "mail", INBOX_PERMISSION),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),
@@ -897,6 +919,10 @@ SECTIONS = [
             # Error reports (0.82.0, owner 2026-12-07): the last week of
             # problems and an export for support.
             ("Error reports", "error_reports", "terminal", "system.view_status"),
+            # D181: the same page as the board's Settings > Approval rules;
+            # system.run_task is a sysadmin's own, so the board's menu keeps
+            # its Settings entry only.
+            ("Approval rules", "server_approval_rules", "lock", "system.run_task"),
         ],
     ),
     (
@@ -951,7 +977,7 @@ def _section_pages(request, hub: str, groups: frozenset[str]) -> list[tuple]:
     """The rows of a section overview this person may open, features on."""
     out = []
     for row in SECTION_HUBS[hub][2]:
-        name, permission = row[1], row[3]
+        name, permission = row[1], entry_permission(request, row[1], row[3])
         if not allowed(groups, permission):
             continue
         if not features.url_name_enabled(name.partition("?")[0], request):
@@ -1177,7 +1203,9 @@ def shortcuts(request, names: list[str], groups: frozenset[str]) -> list[dict]:
     out = []
     for name in names:
         label, icon, permission = known[name]
-        if permission in (HUB, SECTION_HUB) or not allowed(groups, permission):
+        if permission in (HUB, SECTION_HUB) or not allowed(
+            groups, entry_permission(request, name, permission)
+        ):
             continue
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
@@ -1263,7 +1291,7 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
             return None
         children = [{"name": n, "url": u} for n in SUBPAGES.get(name, []) if (u := _url(n))]
     else:
-        if not allowed(groups, permission):
+        if not allowed(groups, entry_permission(request, name, permission)):
             return None
         children = [{"name": n, "url": u} for n in SUBPAGES.get(name, []) if (u := _url(n))]
     if not features.url_name_enabled(name.partition("?")[0], request):
@@ -1671,7 +1699,7 @@ def _build_side(request, groups, counts, side: str, staff: bool):
         for _title, items in drawn
         for _label, name, _icon, permission in items
         if permission not in (HUB, SECTION_HUB)
-        and allowed(groups, permission)
+        and allowed(groups, entry_permission(request, name, permission))
         and features.url_name_enabled(name.partition("?")[0], request)
         and not (name in SHOWN_WHILE_OFF and features.enabled(SHOWN_WHILE_OFF[name], request))
     }
@@ -1980,10 +2008,10 @@ def _fold_single_home(sections: list[dict], groups: frozenset[str]) -> None:
 # already sees, so it never shows a page the menu hides. Staff get their work
 # queue; owners and contacts get their account and Votes (and surveys).
 TABBAR_STAFF_GROUPS = frozenset({policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
-# Per role (WT-028): staff get their queue and their inbox (Owner requests,
+# Per role (WT-028): staff get their queue and their inbox (the Inbox, D179,
 # or Architectural review for an ARC reviewer; Search is in the top bar on
 # every page); an auditor, who never votes and has no queue, gets Reports.
-TABBAR_STAFF = ("home", "my_items", "requests", "arc_list")
+TABBAR_STAFF = ("home", "my_items", "inbox", "arc_list")
 TABBAR_AUDITOR = ("home", "reports", "accounting")
 TABBAR_OWNER = ("home", "my_account", "voting")
 TABBAR_FALLBACK = ("my_items", "search")

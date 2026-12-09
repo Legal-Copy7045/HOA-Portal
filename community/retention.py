@@ -142,6 +142,7 @@ def run(*, actor, request=None, on: datetime.date | None = None) -> RetentionRun
                     profile.mailing_address = ""
                     # The structured postal address (D44).
                     profile.mail_to_home = None
+                    profile.mail_lot = None
                     profile.mail_street = profile.mail_unit = profile.mail_city = ""
                     profile.mail_state = profile.mail_zip = ""
                     profile.in_directory = False
