@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-874
+# highest issued: MAN-880
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -472,6 +472,7 @@ MAN-784: "arc: a refused upload's error shows beside the upload when scrolled do
 MAN-785: "arc: the acknowledgments card's actions sit in one row and wrap neatly on a phone; no chip wraps"
 MAN-786: "arc: a neighbor added later and Send by email both leave no neighbor 'not asked yet'"
 MAN-787: "arc: the neighbor email reads warmly in a real inbox, with the Review the plans and respond button"
+MAN-788: "arc: a mailed neighbor form counts as asked once mailed"
 MAN-800: "change my name on my profile"
 MAN-801: "change my name asks about a sale"
 MAN-802: "my home household members and requests"
@@ -498,8 +499,10 @@ MAN-863: "nightly walkthrough: CI does not wait for the walk"
 MAN-864: "nightly walkthrough: a branch by hand"
 MAN-865: "nightly walkthrough: the NIGHTLY_WALK switch"
 MAN-866: "nightly walkthrough: the second runner"
+MAN-867: "nightly walkthrough: a non-main branch runs on GitHub's runner"
 MAN-870: "free disk: the update frees space"
 MAN-871: "free disk: one image back"
 MAN-872: "free disk: the server task"
 MAN-873: "free disk: data untouched"
 MAN-874: "free disk: the estimate settles"
+MAN-880: "records integrity: the 0.86.0 schema change and a new run"
