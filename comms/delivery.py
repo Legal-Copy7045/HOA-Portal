@@ -209,7 +209,7 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
     from comms.models import EmailDelivery, OutgoingEmail
 
     now = now or timezone.now()
-    stored = new_bounces = hard = skipped = 0
+    stored = new_bounces = hard = skipped = unknown = 0
     by_id: dict[str, OutgoingEmail | None] = {}
     known = None
     for event in events:
@@ -226,6 +226,7 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
         outgoing = by_id[event.email_id]
         if outgoing is None:
             skipped += 1  # not a message the portal sent through this provider
+            unknown += 1
             continue
         if address_hash and address_hash not in (outgoing.address_hashes or "").split():
             skipped += 1  # not one of that message's recipients
@@ -262,10 +263,21 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
         r, h = bounces.record([parsed], known=known, now=now)
         new_bounces += r
         hard += h
-    return {"stored": stored, "bounces": new_bounces, "hard": hard, "skipped": skipped}
+    return {
+        "stored": stored,
+        "bounces": new_bounces,
+        "hard": hard,
+        "skipped": skipped,
+        "unknown": unknown,  # of the skipped: a message id the portal has no record of (yet)
+    }
 
 
 QUEUE_BATCHES = 20  # SES: at most this many receives of ten reports per read
+# A report for a message id the portal has not recorded yet is kept in the
+# queue this long after the message was sent (review B3, 0.87.0): the send is
+# recorded after the relay accepts the batch, so an early bounce can arrive
+# first. It comes back after the visibility timeout; older ones are dropped.
+UNKNOWN_KEEP = datetime.timedelta(hours=1)
 ACCOUNT_EVERY = datetime.timedelta(hours=1)  # SES GetAccount for System status
 
 
@@ -400,8 +412,11 @@ def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
     """Amazon SES: the reports waiting in the queue, ten at a time. Each
     message is deleted only after its events are stored (or when it is not
     an SES report at all, so it cannot block the queue); one that fails to
-    store stays and comes back later, and the rest go on."""
-    totals = {"stored": 0, "bounces": 0, "hard": 0, "skipped": 0}
+    store stays and comes back later, and the rest go on. A report whose
+    every event names a message id the portal has not recorded yet stays
+    while the message is under an hour old (review B3: the send's record can
+    land after an early bounce); after that it is dropped."""
+    totals = {"stored": 0, "bounces": 0, "hard": 0, "skipped": 0, "kept": 0}
     events_seen = batches = 0
     for _ in range(QUEUE_BATCHES):
         items = api.receive()
@@ -421,8 +436,13 @@ def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
                         "delivery.report_not_stored", extra={"exc_type": type(exc).__name__}
                     )
                     continue
-                for key in totals:
+                for key in ("stored", "bounces", "hard", "skipped"):
                     totals[key] += counts[key]
+                if events and counts["unknown"] == len(events):
+                    sent_at = api.report_sent_at(item.body)
+                    if sent_at is not None and now - sent_at < UNKNOWN_KEEP:
+                        totals["kept"] += 1  # comes back after the visibility timeout
+                        continue
             try:
                 api.delete(item)
             except EmailApiError as exc:  # read again later; the dedupe keeps it harmless

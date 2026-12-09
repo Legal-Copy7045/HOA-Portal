@@ -234,6 +234,15 @@ A_RULES = "Approval rules and controls"
 AREAS = (A_ACCOUNTS, A_PEOPLE, A_KEYS, A_MONEY, A_BOOKS, A_COMMS, A_OPS, A_GOV, A_RULES)
 
 HML = (HIGH, MEDIUM, LOW)
+# Row notes (0.87.0 security review B2, C5).
+_ONE_IS_BOARD = (
+    " 'One board member' means a board member: a sysadmin who is not on the board needs "
+    "one board member to approve."
+)
+_SOLE_IS_NOBODY_ELSE = (
+    " 'Alone as the sole board member' here means: while no other board member has signed "
+    "up with a second factor, not only while the board has one member."
+)
 _ENTRIES: tuple[Entry, ...] = (
     # --- Accounts and sign-in ---------------------------------------------------------------
     _entry(
@@ -401,7 +410,9 @@ _ENTRIES: tuple[Entry, ...] = (
         high_before=True,
         start={APPROVERS: ONE},
         decision="D93, D148",
-        note="With no other board member able to approve, it completes alone (as Stripe).",
+        note="With no other board member able to approve, it completes alone (as Stripe)."
+        + _ONE_IS_BOARD
+        + _SOLE_IS_NOBODY_ELSE,
     ),
     _entry(
         "keys.stripe_change",
@@ -418,7 +429,7 @@ _ENTRIES: tuple[Entry, ...] = (
         start={APPROVERS: ONE},
         decision="D135",
         note="The second board member confirms in person. The first keys and switching live "
-        "payments on stay one sysadmin's, the board told.",
+        "payments on stay one sysadmin's, the board told." + _ONE_IS_BOARD + _SOLE_IS_NOBODY_ELSE,
     ),
     _entry(
         "keys.pin_move",
@@ -435,6 +446,7 @@ _ENTRIES: tuple[Entry, ...] = (
         high_before=True,
         start={APPROVERS: ONE},
         decision="D93, D135, D148",
+        note=_ONE_IS_BOARD.strip(),
     ),
     _entry(
         "keys.service_change",
@@ -464,6 +476,7 @@ _ENTRIES: tuple[Entry, ...] = (
         high_before=True,
         start={APPROVERS: ONE},
         decision="D136",
+        note=_ONE_IS_BOARD.strip() + _SOLE_IS_NOBODY_ELSE,
     ),
     _entry(
         "server.backups_fewer",
@@ -1119,6 +1132,12 @@ def _setup_alone(actor, request) -> bool:
     return setup_mode.on() and _board(actor) and fresh_mfa.is_fresh(request)
 
 
+def _fresh_any(request) -> bool:
+    from core import fresh_mfa
+
+    return fresh_mfa.is_fresh(request)
+
+
 def _sole_alone(actor, request) -> bool:
     """The sole board member (D177), when that rule is in this release."""
     try:
@@ -1142,7 +1161,15 @@ def fallback(key: str, actor, request, *, started_at=None) -> str:
         return BASIS_SETUP
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE) and _sole_alone(actor, request):
         return BASIS_SOLE
-    if ESCALATE in e.settings and started_at is not None and _board(actor):
+    if (
+        ESCALATE in e.settings
+        and started_at is not None
+        and _board(actor)
+        # Like setup mode and the sole board member: a fresh second factor in
+        # this request (0.87.0 security review B5).
+        and request is not None
+        and _fresh_any(request)
+    ):
         days = value(key, ESCALATE)
         if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
             return BASIS_ESCALATED
@@ -1204,6 +1231,42 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
     ):
         return BASIS_RULE
     return fallback(key, actor, request, started_at=started_at)
+
+
+def starter_alone(
+    key: str,
+    actor,
+    request,
+    *,
+    is_starter: bool,
+    amount_cents=None,
+    started_at=None,
+    error=ApprovalRuleError,
+    words: str = "Another board member must approve this.",
+) -> str:
+    """The one who started it completes it alone because its row is set to
+    "one board member" (0.87.0 security review B4). Returns ``BASIS_RULE``
+    (the caller records it with ``record_alone``, which audits it by name and
+    emails the board) or "" when this is not such a completion. The row's
+    notice must have ended and a fresh second factor is asked (the owner,
+    2026-12-08: every "one board member" step needs one; ``request`` None is
+    trusted server code); otherwise ``error`` with the refusal's words."""
+    if not is_starter or actor is None or actor is policy.SYSTEM:
+        return ""
+    if not starter_may_approve(key, amount_cents):
+        return ""
+    if request is not None:
+        from core import fresh_mfa
+
+        if not fresh_mfa.is_fresh(request, seconds=fresh_seconds(key, request)):
+            raise error(
+                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                "complete it alone."
+            )
+    basis = alone(key, actor, request, amount_cents=amount_cents, started_at=started_at)
+    if basis != BASIS_RULE:
+        raise error(refusal(key, words, request=request, started_at=started_at))
+    return basis
 
 
 def announce_notice(key: str, actor, *, what: str, url: str = "", started_at=None) -> None:
@@ -1583,9 +1646,40 @@ def _may_view(actor) -> bool:
     return policy.can(actor, "approval_rules.view")
 
 
-def change(*, changes: list[tuple[str, str, object]], actor, request=None, how: str = ""):
+# Rows whose notice or wait is never dropped together with a stricter
+# approver, not even by a preset (0.87.0 security review B1).
+NOTICE_ALWAYS_LOOSENS = frozenset({LOOSEN_KEY, "security.lower", "security.window_longer"})
+
+
+def _preset_drops_notice(key: str, level: str | None, cleaned) -> bool:
+    """Only ``apply_preset``: a row may drop its notice in the same change
+    that makes its approvers stricter when the resulting (approvers, wait)
+    pair is exactly the row's preset at the target level, the row's wait is
+    a notice (not a wait before the step) and the row is not one that guards
+    the rules themselves."""
+    e = REGISTRY[key]
+    if level is None or key in NOTICE_ALWAYS_LOOSENS or e.wait_words == "wait":
+        return False
+    if APPROVERS not in e.settings or WAIT not in e.settings:
+        return False
+    new = {s: v for k, s, v in cleaned if k == key}
+    approvers = new.get(APPROVERS, value(key, APPROVERS))
+    wait = new.get(WAIT, value(key, WAIT))
+    return approvers == preset(key, APPROVERS, level) and wait == preset(key, WAIT, level)
+
+
+def change(
+    *,
+    changes: list[tuple[str, str, object]],
+    actor,
+    request=None,
+    how: str = "",
+    _preset_level: str | None = None,
+):
     """Record what tightens at once; propose what loosens (one proposal for
-    all of them). Returns (applied rows, the proposal or None)."""
+    all of them). Returns (applied rows, the proposal or None). A shorter
+    wait or notice is always a loosening (0.87.0 security review B1), except
+    in a preset as ``_preset_drops_notice`` allows."""
     policy.require(actor, "approval_rules.change")
     cleaned = []
     for key, setting, raw in changes:
@@ -1595,14 +1689,15 @@ def change(*, changes: list[tuple[str, str, object]], actor, request=None, how: 
         cleaned.append((key, setting, new))
     if not cleaned:
         raise ApprovalRuleError("Nothing changed.")
-    # A row whose approvers become stricter in the same change may drop its
-    # notice with it (the High preset: a second board member instead of a
-    # notice): that wait is part of the tightening, not a loosening.
+    # Only a preset may drop a row's notice together with a stricter
+    # approver (the High preset: a second board member instead of a notice),
+    # and only to exactly that level's pair.
     stricter = {
         k
         for k, s, v in cleaned
-        if s in (APPROVERS, APPROVERS_OVER)
+        if s == APPROVERS
         and _strictness(k, s, v) > _strictness(k, s, value(k, s))
+        and _preset_drops_notice(k, _preset_level, cleaned)
     }
 
     def looser(k, s, v):
@@ -1741,6 +1836,7 @@ def apply_preset(level: str, *, actor, request=None):
         actor=actor,
         request=request,
         how=f"preset_{level}" if level in security_level.LEVELS else "preset",
+        _preset_level=level,
     )
 
 

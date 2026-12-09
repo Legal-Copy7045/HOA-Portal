@@ -25,3 +25,7 @@
   since: "0.86.0"
   docs: docs/claude/deployment.md
   match: ["^unit:comms/tests/test_testphone.py::test_(the_page_is_404_on_the_live|it_is_never_read_on_the_live|a_row_of_another_environment|it_survives_a_refresh|the_masker_drops|a_backup_of_the_same_server)", "^manual:test phone on Testers survives a refresh of the test box$"]
+- feature: "Persona walk (B087): committee members, owners of every shape, a former owner, tenant and contacts set up codes by phone (number usable from tomorrow, never in the audit); board, offices, manager, auditor, sysadmin and ARC reviewer get 404 and nothing sent; a role ended 10 days ago refuses, 31 days allows; the board note on an invited person; the feature switch and the mail hold as variants"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(anyone_without_an_elevated_role|board_and_staff_are_never_offered|an_elevated_role_ended_within|the_board_sees_why_codes|nobody_off_the_board_reads_the_note|the_switch_decides|under_the_mail_hold)"]

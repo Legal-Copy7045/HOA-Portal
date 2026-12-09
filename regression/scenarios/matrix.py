@@ -1967,6 +1967,110 @@ FUNCTIONS += (
         ("home_profile_088.yaml",),
         ("sole_owner", "joint_a", "authorized", "tenant", "former_owner"),
     ),
+    # B087 walks (test_walks_087.py): the 0.84.0/0.85.0 baseline, phone codes by role, schemes
+    F(
+        "arc.neighbor_import",
+        "ARC",
+        "D176: Import home neighbors: upload, check, import and download; board only",
+        ("arc_neighbor_import_084.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "sysadmin",
+            "auditor",
+            "arc_reviewer",
+            "committee_chair",
+            "sole_owner",
+            "tenant",
+            "anonymous",
+        ),
+    ),
+    F(
+        "server.make_production",
+        "Staff",
+        "D178: Make this the production site: sysadmin, fresh check, PRODUCTION; hold on; board told",
+        ("production_switch_178.yaml",),
+        ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+    F(
+        "mail_hold.held_review",
+        "Notices",
+        "D178: opening mail reviews what the hold kept: a board member sends the chosen, the rest discarded",
+        ("production_switch_178.yaml",),
+        (*_BOARD, "manager", "sysadmin", "auditor", "sole_owner"),
+    ),
+    F(
+        "board.sole_member",
+        "Board",
+        "D177: a sole board member completes own-matter steps alone with a fresh check, listed for the next member",
+        ("sole_board_084.yaml",),
+        ("president", "treasurer", "manager", "sysadmin", "auditor", "sole_owner"),
+    ),
+    F(
+        "invite.welcome_letter",
+        "People",
+        "B084: the emailed invitation is the welcome letter (owner, household, no home); board only",
+        ("welcome_invite_084.yaml",),
+        (
+            *_BOARD,
+            "paper_no_login",
+            "household_no_login",
+            "manager",
+            "sysadmin",
+            "auditor",
+            "sole_owner",
+            "tenant",
+        ),
+    ),
+    F(
+        "signin.phone_codes",
+        "Sign-in",
+        "D164 addendum: codes by phone for anyone without an elevated role (now or 30 days); the board's note",
+        ("phone_codes_086.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "paper_owner",
+            "arrears_owner",
+            "buyer",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+        ),
+    ),
+    F(
+        "appearance.own_scheme",
+        "Profile",
+        "D182: every login picks its own mode and color scheme, never another's; not audited",
+        ("color_schemes_086.yaml",),
+        (*_ACTORS,),
+    ),
+    F(
+        "appearance.site_scheme",
+        "Staff",
+        "D182: the site's default color scheme: sysadmin only, audited by setting name",
+        ("color_schemes_086.yaml",),
+        (
+            *_BOARD,
+            "sysadmin",
+            "manager",
+            "auditor",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "anonymous",
+        ),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -2006,6 +2110,10 @@ _LEVEL = A("security_level", why="D111: approvals needed follow the level")
 _HOLD = A("mail_hold", why="D173: the pre-launch hold on the production stage")
 
 VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
+    "signin.phone_codes": (
+        (A("feature:phone_signin", why="the board's switch for codes by phone"),),
+        (A("mail_hold", why="D173: under the hold codes read available after go-live"),),
+    ),
     # Books and finance controls (B084)
     "books.close": ((_LEVEL,), (_SETUP,)),
     "books.basis": ((_LEVEL,), (_SETUP,)),
@@ -2209,6 +2317,7 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
 
 # The product modules on each declared function's path (the undeclared-setting check).
 MODULES: dict[str, tuple[str, ...]] = {
+    "signin.phone_codes": ("accounts/phone_signin.py", "accounts/phone_views.py"),
     # Books and finance controls (B084)
     "books.close": ("ledger/books/periods.py",),
     "books.basis": ("ledger/books/basis.py",),
@@ -4747,6 +4856,102 @@ DECISIONS.update(
             na=_NOT_WALKED,
             permissions=("ledger.view_own",),
             targets=(("revoke", "ledger.view_own", "sole_owner"),),
+        ),
+    }
+)
+
+_B087_NA = "Not a party to this function; their permissions are checked by access.permission_rules"
+DECISIONS.update(
+    {
+        "arc.neighbor_import": D(
+            (
+                "manager",
+                "sysadmin",
+                "auditor",
+                "arc_reviewer",
+                "committee_chair",
+                "sole_owner",
+                "tenant",
+                "anonymous",
+            ),
+            _B087_NA,
+            ("arc.configure",),
+            targets=(
+                ("grant", "arc.configure", "manager"),
+                ("revoke", "arc.configure", "president"),
+            ),
+        ),
+        "server.make_production": D(
+            ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+            _B087_NA,
+            ("system.run_task",),
+            targets=(
+                ("grant", "system.run_task", "president"),
+                ("revoke", "system.run_task", "sysadmin"),
+            ),
+        ),
+        "mail_hold.held_review": D(
+            ("manager", "sysadmin", "auditor", "sole_owner"),
+            _B087_NA,
+            ("mail_hold.open",),
+            equivalent=(
+                (
+                    "grant:mail_hold.open:manager",
+                    "the review page also requires a board seat (comms/mailhold_views."
+                    "_board_member, D173: only a board member opens mail): the permission "
+                    "alone still refuses (403)",
+                ),
+            ),
+            targets=(
+                ("grant", "mail_hold.open", "manager"),
+                ("revoke", "mail_hold.open", "president"),
+            ),
+        ),
+        "board.sole_member": D(
+            ("manager", "sysadmin", "auditor", "sole_owner"),
+            _B087_NA,
+            ("sole_board.view", "sole_board.acknowledge"),
+            targets=(
+                ("grant", "sole_board.view", "sole_owner"),
+                ("revoke", "sole_board.acknowledge", "treasurer"),
+            ),
+        ),
+        "invite.welcome_letter": D(
+            ("manager", "sysadmin", "auditor", "sole_owner", "tenant"),
+            "Recipients walked: an owner and a household member without a login (and a "
+            "person with no home, built in the scenario); everyone else: people.invitations",
+            ("invite.send",),
+            targets=(
+                ("grant", "invite.send", "manager"),
+                ("revoke", "invite.send", "president"),
+            ),
+        ),
+        "signin.phone_codes": D(
+            (*_BOARD, "manager", "auditor", "sysadmin", "arc_reviewer"),
+            "phone_only already has codes by phone (signin.stronger); the no-login personas "
+            "and the vendor have no login; unenrolled signs up (auth.unenrolled_only_enrolls); "
+            "the rest of the owners are walked by representatives of each shape",
+        ),
+        "appearance.own_scheme": D(
+            ("unenrolled", "anonymous"),
+            _NO_LOGIN,
+        ),
+        "appearance.site_scheme": D(
+            (
+                *_BOARD,
+                "manager",
+                "auditor",
+                "arc_reviewer",
+                "sole_owner",
+                "tenant",
+                "anonymous",
+            ),
+            _B087_NA,
+            ("site_scheme.manage",),
+            targets=(
+                ("grant", "site_scheme.manage", "president"),
+                ("revoke", "site_scheme.manage", "sysadmin"),
+            ),
         ),
     }
 )

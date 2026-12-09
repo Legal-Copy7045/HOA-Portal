@@ -884,6 +884,18 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             raise DisbursementError(
                 approval_rules.refusal(RULE, "You have already approved this disbursement.")
             )
+        # The row set to one board member: its proposer approves alone, with a
+        # fresh check, recorded by name and emailed to the board (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=batch.proposed_by_id == actor.pk and not alone,
+            amount_cents=batch.total_cents,
+            started_at=batch.created_at,
+            error=DisbursementError,
+            words="You proposed this disbursement; a different board member must approve it.",
+        )
         recipient = person_id is not None and person_id in recipient_person_ids(batch)
         if recipient and batch.kind != DisbursementKind.SURPLUS:
             raise DisbursementError(
@@ -908,6 +920,10 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
         if alone:
             approval_rules.record_alone(
                 RULE, actor, request, "disbursement.approve", batch, basis=alone
+            )
+        elif by_rule:
+            approval_rules.record_alone(
+                RULE, actor, request, "disbursement.approve", batch, basis=by_rule
             )
         state = batch_state(batch)
         record_event(
