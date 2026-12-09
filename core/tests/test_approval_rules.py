@@ -170,7 +170,13 @@ def test_the_registry_covers_every_inventory_action():
     # Beyond the inventory: the loosening row itself and the post-recovery
     # lock the owner asked to make adjustable (2026-12-08).
     # and the 0.86.0 privacy setting (D184 follow-up).
-    assert extra == {ar.LOOSEN_KEY, "accounts.recovery_lock", "requests.household_private"}
+    # and the 0.89.0 reset after one's own contact change (D193, owner 2026-12-09).
+    assert extra == {
+        ar.LOOSEN_KEY,
+        "accounts.recovery_lock",
+        "requests.household_private",
+        "accounts.mfa_reset_contact",
+    }
 
 
 def test_every_row_is_complete():
@@ -329,6 +335,8 @@ def test_every_notice_kind_names_its_rule():
 # fresh check) at (High, Medium, Low). None: no such setting.
 OLD = {
     "accounts.mfa_reset": [(OTHER, None, None, True, True)] * 3,
+    # D193: before 0.89.0 nothing looked at a recent contact change (one board member).
+    "accounts.mfa_reset_contact": [(ONE, None, None, None, None)] * 3,
     "accounts.recovery_shorten": [(OTHER, None, None, False, True)] * 3,
     "accounts.recovery_lock": [(None, None, 24, None, None)] * 3,
     "accounts.new_method_confirm": [(OTHER, None, 24, False, True)] * 3,
@@ -407,6 +415,7 @@ FIXES = {
 # owner's table, not from the registry.
 START = {
     ("accounts.mfa_reset", ar.APPROVERS): ONE,  # 1
+    ("accounts.mfa_reset_contact", ar.APPROVERS): ONE,  # D193 addendum, owner 2026-12-09
     ("accounts.recovery_shorten", ar.APPROVERS): ONE,  # 2
     ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 7-day notice
     ("accounts.login_remove", ar.WAIT): 168,

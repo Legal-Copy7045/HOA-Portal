@@ -76,6 +76,7 @@ FALLBACK_SOLE = "fallback_sole"
 ESCALATE = "escalate_days"
 FRESH = "fresh"
 FRESH_MINUTES = "fresh_minutes"
+WINDOW = "window_days"  # 0.89.0: how far back a related change counts (days)
 SETTINGS = (
     APPROVERS,
     APPROVERS_OVER,
@@ -86,6 +87,7 @@ SETTINGS = (
     ESCALATE,
     FRESH,
     FRESH_MINUTES,
+    WINDOW,
 )
 SETTING_WORDS = {
     APPROVERS: "Who approves",
@@ -97,10 +99,12 @@ SETTING_WORDS = {
     ESCALATE: "Starter may finish it after",
     FRESH: "Fresh passkey or app check",
     FRESH_MINUTES: "Check lasts (minutes)",
+    WINDOW: "Counts a change made in the last (days)",
 }
 MAX_WAIT_HOURS = 30 * 24
 MAX_ESCALATE_DAYS = 90
 FRESH_MIN, FRESH_MAX = 1, 30
+MAX_WINDOW_DAYS = 90
 
 LOOSEN_KEY = "approval_rules.loosen"
 LOOSEN_KIND = "approval_rules.loosen"
@@ -167,6 +171,7 @@ def _entry(
     allowed=(ONE, OTHER),
     start=None,
     high_before=False,
+    window=None,
     **extra,
 ) -> Entry:
     """``start``: the owner's starting values (2026-12-08,
@@ -192,6 +197,8 @@ def _entry(
         # always ask, D93, D136)
         per[FRESH] = _vals(fresh)
         per[FRESH_MINUTES] = _vals(None)
+    if window is not None:
+        per[WINDOW] = _vals(window)
     before = {lvl: {s: per[s][lvl] for s in SETTINGS if s in per} for lvl in LEVELS}
     start_levels = (MEDIUM, LOW) if high_before else LEVELS
     for setting, v in (start or {}).items():
@@ -256,6 +263,26 @@ _ENTRIES: tuple[Entry, ...] = (
         high_before=True,
         start={APPROVERS: ONE},
         decision="D5, D111",
+    ),
+    # 0.89.0 (owner 2026-12-09, "Put it in the rules matrix. Start with accepting
+    # the risk."): the adversarial simulation's email-then-reset takeover.
+    _entry(
+        "accounts.mfa_reset_contact",
+        A_ACCOUNTS,
+        "Reset someone's two-step sign-in after you changed their email or contact details",
+        "One board member taking over an owner's login by adding their own email to the "
+        "owner's record and then resetting the owner's sign-in.",
+        approvers=ONE,
+        setup=None,
+        escalate=False,
+        fresh=None,
+        window=7,
+        start={APPROVERS: ONE},
+        decision="D193",
+        note="It applies when the board member approving the reset changed that person's "
+        "email, phone or mailing address within the days set here. 'One board member' "
+        "accepts the risk (the person is emailed about both steps and both are audited); "
+        "'a board member who did not start it' means a different board member must approve.",
     ),
     _entry(
         "accounts.recovery_shorten",
@@ -1078,6 +1105,13 @@ def needs_second(key: str, amount_cents: int | None = None) -> bool:
     return not starter_may_approve(key, amount_cents)
 
 
+def window_days(key: str) -> int:
+    """How many days back a related change counts for the row (0: never)."""
+    if WINDOW not in REGISTRY[key].settings:
+        return 0
+    return int(value(key, WINDOW) or 0)
+
+
 def wait_hours(key: str) -> int:
     if WAIT not in REGISTRY[key].settings:
         return 0
@@ -1466,6 +1500,8 @@ def _strictness(key: str, setting: str, v):
 
         minutes = fresh_mfa.window_seconds() // 60 if v in (None, "") else int(v)
         return -minutes
+    if setting == WINDOW:
+        return int(v or 0)  # a longer window catches more changes: stricter
     raise KeyError(setting)
 
 
@@ -1574,6 +1610,8 @@ def clean(key: str, setting: str, raw):
         if not 0 <= number <= MAX_ESCALATE_DAYS:
             raise ApprovalRuleError(f"{e.name}: from 1 to {MAX_ESCALATE_DAYS} days, or blank.")
         return number or None
+    if setting == WINDOW and not 0 <= number <= MAX_WINDOW_DAYS:
+        raise ApprovalRuleError(f"{e.name}: from 0 to {MAX_WINDOW_DAYS} days.")
     if setting == FRESH_MINUTES and not FRESH_MIN <= number <= FRESH_MAX:
         raise ApprovalRuleError(f"{e.name}: a check lasts {FRESH_MIN} to {FRESH_MAX} minutes.")
     return number
@@ -1895,6 +1933,9 @@ def show_value(e: Entry, setting: str, v) -> str:
         return "off" if not v else f"{v} day" + ("" if v == 1 else "s")
     if setting == FRESH_MINUTES:
         return "the community's window" if v in (None, "") else f"{v} minutes"
+    if setting == WINDOW:
+        days = int(v or 0)
+        return "off (never applies)" if not days else f"{days} day" + ("" if days == 1 else "s")
     return str(v)
 
 

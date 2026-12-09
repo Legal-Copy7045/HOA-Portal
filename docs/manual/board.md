@@ -174,6 +174,7 @@ Every action that needs more than one person or a waiting period is listed by ar
 - **Wait or notice:** hours during which any board member may cancel, or a wait before the step (moving a pinned account, a new sign-in method, the lock after a recovery).
 - **Fallbacks:** in initial setup mode, as the sole board member, or "the one who started it may finish it after N days" (off unless you set it).
 - **Fresh check:** whether a fresh passkey or app check is asked, and for how long it lasts.
+- **Counts a change made in the last (days)** (0.89.0, one rule): "Reset someone's two-step sign-in after you changed their email or contact details". If the board member approving a sign-in reset changed that person's email, phone or mailing address in the last 7 days (the default), this rule decides. It starts at **one board member**, so the reset goes through. The person is emailed about both the change and the reset, both are recorded, and the board is emailed that one person did it. Set it to **one board member who did not start it** and a different board member must approve. A longer window is stricter; 0 days turns the rule off.
 
 **Making a rule stricter** takes effect at once. **Making one looser** is proposed, like lowering the security level: you confirm it's you, then 7 days' notice during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
 

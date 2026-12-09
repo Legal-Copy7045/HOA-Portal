@@ -19,3 +19,7 @@
   since: "0.89.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_chain_new_run_089\\.py::"]
+- feature: "Approval rules: a sign-in reset after the approving board member changed that person's email or contact details within N days (default 7; D193, owner 2026-12-09): one board member at every level to start (recorded as done alone, the board emailed, the person told of both steps), adjustable to a different board member and the window on the page; a change by another board member or outside the window does not count; the adversarial email-then-reset attempt follows the rule"
+  since: "0.89.0"
+  docs: docs/manual/board.md
+  match: ["^unit:accounts/tests/test_mfa_reset_contact_089\\.py::", "^unit:core/tests/test_approval_rules\\.py::test_every_row", "^simulation:advsim: a board member adds an email to an owner's record, then resets their sign-in alone"]

@@ -63,3 +63,7 @@ The owner's answers on the private "Approval rules review" page, given in chat t
 | 57 | Settle a disputed phone vote | Keep as today |
 
 Consequences for 0.87.0: CLAUDE.md's Security bullet (D93, D135, D148 two-person key rules) and docs/claude/security.md change to "per the Approval rules page, starting values here"; every "one board member" row still needs a fresh second factor and is audited and shown to the board; own matters stay refused (D65).
+
+## Addendum (owner 2026-12-09, D193)
+
+Beyond the 57 numbered rows above: **Reset someone's two-step sign-in after you changed their email or contact details** (`accounts.mfa_reset_contact`), starting at **one board member** at every security level, High included ("Put it in the rules matrix. Start with accepting the risk."), with the window "Counts a change made in the last (days)" at 7. The board can tighten it to a different board member, or lengthen the window, on Approval rules.
