@@ -1104,7 +1104,7 @@ FUNCTIONS += (
         "Finance",
         "Expense claim end to end: claimed, approved, paid, the claimant told",
         _FLOW_FILES,
-        ("committee_chair",),
+        ("committee_member",),
     ),
     F(
         "flow.disbursement",
