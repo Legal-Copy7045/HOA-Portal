@@ -215,15 +215,15 @@
   last: ""
 - key: server tasks on the VM
   check: "On the POC VM, Admin > Server tasks > Back up now (BACKUP typed; no fresh check since D168) completes within a few minutes and the history row shows Done with a summary like 'Backup 2026-11-26T1830Z, 5.3M, copied off-site' whose stamp matches the newest folder in /var/backups/hoa-portal; a second request while it runs is refused; Restore drill finishes Done; a board member sees the history without Start buttons; the page fits a phone screen."
-  steps: "Sign in as a sysadmin; open Admin > Server tasks; press Back up now…, type BACKUP (no passkey prompt, D168); refresh after a minute or two; compare the stamp with `sudo ls /var/backups/hoa-portal`; press Start on Restore drill and wait; sign in as a demo board member and open Server tasks; repeat on a phone."
+  steps: "Sign in as a sysadmin; open Admin > Server tasks; press Back up now, type BACKUP (no passkey prompt, D168); refresh after a minute or two; compare the stamp with `sudo ls /var/backups/hoa-portal`; press Start on Restore drill and wait; sign in as a demo board member and open Server tasks; repeat on a phone."
   last: ""
 - key: homes named by address
   check: "Across the portal no page, email or menu names a home 'Lot N': My home and the Home account page show the address as the title with a small grey 'Lot N' line beneath; Homes and owners lists homes in address order; the resale certificate, a statement, a delinquency letter, an ARC decision letter, a violation notice and the printed neighbor acknowledgement form show '<address> (Lot N)'; the Stripe test checkout page shows 'Payment on account, <address>'; the pages fit a phone screen."
   steps: "On the POC with demo data, sign in as a demo owner: open the dashboard, My home, My account and pay online in test mode (stop at Stripe's page); sign in as a demo board member: open Homes and owners, a home, its Home account, download a statement and a first notice, a resale certificate, an ARC decision letter and a violation notice; search for a lot number; repeat My home and Homes and owners on a phone."
   last: ""
 - key: monthly statement email
-  check: "After the month's charge is posted (Finance > Owner accounts > Post the monthly assessment), each demo owner whose My profile has \"Email me a statement when the monthly assessment is charged\" ticked receives one email in the outgoing mailbox: subject \"Your <Month> assessment statement\", the home's address, the amount due now, a pay-by date or the prepaid/nothing-to-pay line, a link to My account, how to stop these emails, and statement-YYYY-MM.pdf attached that opens and shows that home's current account; posting the same month again sends nothing more; a tenant gets nothing; unticking stops the next month's email; changing Community settings > What the regular monthly charge is called to Dues changes the email, page labels and new charges."
-  steps: "Sign in as a demo board member; post the monthly charge for next month; open the mail viewer (Mailpit) and open one owner's email and its PDF; post again and check no new emails; sign in as that owner, untick the box on My profile, then post a later month; set the charge name to Dues and check My account and the next email."
+  check: "After the month's charge is posted (Finance > Owner accounts > Post the monthly assessment), each demo owner who chose email (or never chose) for notices, statements and letters on My profile receives one email in the outgoing mailbox: subject \"Your <Month> assessment statement\", the home's address, the amount due now, a pay-by date or the prepaid/nothing-to-pay line, a link to My account, how to stop these emails, and statement-YYYY-MM.pdf attached that opens and shows that home's current account; posting the same month again sends nothing more; a tenant gets nothing; choosing mail for notices, statements and letters stops the next month's email; changing Community settings > What the regular monthly charge is called to Dues changes the email, page labels and new charges."
+  steps: "Sign in as a demo board member; post the monthly charge for next month; open the mail viewer (Mailpit) and open one owner's email and its PDF; post again and check no new emails; sign in as that owner, choose mail under Notices, statements and letters on My profile, then post a later month; set the charge name to Dues and check My account and the next email."
   last: ""
 - key: statement pay online qr code
   check: "A printed account statement's \"Pay online\" QR code scans with an iPhone and an Android camera, opens the portal's sign-in, and after signing in goes straight to the ways to pay for that owner's own home with every open charge included; scanned by another owner it opens their own home instead. The statement is readable on paper (one page for a short history, the slip at the foot) and the attached statement of a delinquency notice carries the same code."
@@ -1661,4 +1661,112 @@
 - key: auditor sees no executive content of an open meeting
   check: "After publishing a regular board meeting with one private item: the auditor finds nothing of it in Documents, the board folder, search, the board packet (their copy has the generic line) or the .zip; a board member reads it all (MAN-650, 0.85.0)."
   steps: "Test box, fictional meeting, auditor and board logins, desktop."
+  last: "not done yet"
+- key: one inbox on desktop and phone
+  check: "As a board member and as the manager, on desktop and phone: Association shows one Inbox entry (no Owner questions and problems); its filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests read clearly, each row shows Portal form or Email, records requests show their deadline, and the email folders sit below the filters (MAN-690, D179)."
+  steps: "Test system with the association inbox on and a few fictional questions, emails and records requests; open Board Mode, Association, Inbox; try each filter and search; repeat as an ARC reviewer (ARC email only)."
+  last: "not done yet"
+- key: owner email turned into a question reaches the owner
+  check: "An email from a fictional owner's known address shows Turn into an owner question; pressing it opens the new question, the owner sees it under My requests with the email's words, and the board's reply reaches them on the portal and their usual way (MAN-691, D179)."
+  steps: "Test system with the inbox connected to the test mailbox; send from a tester address saved for a fictional owner; reply from the question page; check the owner's portal and the test inbox."
+  last: "not done yet"
+- key: compact letter in a double-window envelope
+  check: "A compact letter printed here (single and double window settings) shows the whole recipient block in a #10 window envelope, the date and references beside the window stay hidden behind the envelope, and the letter's first line sits just below the window fold (MAN-692, D180)."
+  steps: "Paper mail settings: Test letter (PDF) at actual size, then a real statement and a Paper mail letter with Print on both sides on; fold in thirds into a #10 single-window and a #10 double-window envelope; check the address, the return address (double window) and that nothing else shows through either window; check the back sides start each letter on a front side."
+  last: "not done yet"
+- key: phone codes offered to an invited person with no home
+  check: "With Sign-in codes by phone on and Twilio Verify connected (test mode), a person invited with no home recorded sees 'Get a code by text or phone call instead' on the setup step, sets it up with a test number and signs in with the code; once the board gives them a seat, board pages stay closed until they add and use a passkey or app (MAN-693, b085)."
+  steps: "POC: board member adds a person with no home and invites them; the invitee sets up on a phone with the test phone set on Server tasks, Testers; then a board member records a seat for them."
+  last: "not done yet"
+- key: board sees why phone codes are not offered
+  check: "On a not-yet-signed-up person's page (Login card) and on Invitations, the board reads in plain words why codes by phone are not offered: switched off, Twilio Verify not connected, an elevated role within 30 days, or the mail hold; never a phone number, never a script or command; nothing shown when codes would be offered (MAN-694, b085)."
+  steps: "POC, board login, desktop and phone: Association > People > a person without a passkey; Invitations > Who has signed up; switch the feature and the Twilio key to see each reason."
+  last: "not done yet"
+- key: phone codes read available after go-live under the mail hold
+  check: "On the production portal with the pre-launch mail hold on, an invited owner sees 'Codes by text or phone call: available after go-live' (not a link) on the setup step and on Sign-in and security; no text arrives; after a board member opens mail to the community the option is a link and a code arrives (MAN-695, b085)."
+  steps: "Production VM before go-live, with a fictional test owner and the board's own test phone; then Settings > Pre-launch mail hold > Open mail to the community."
+  last: "not done yet"
+- key: test phone on Testers survives a refresh of the test box
+  check: "On the test box, a sysadmin saves a test phone on Server tasks > Testers; the page and System status show only 'set (ends 1234)'; a text and a sign-in code reach that phone; after Refresh from production copy the same test phone is still set and used; removing it falls back to the server's setting (MAN-696, b085)."
+  steps: "Test box: Server tasks > Testers > Test phone; System status; Server tasks > Test box > Refresh from production copy; a texted notice and a phone sign-in code to a fictional tester."
+  last: "not done yet"
+- key: color schemes on a phone and a desktop
+  check: "On My profile, Appearance, each scheme in Light and Dark looks right on the dashboard, a form page and the menu on a phone and a desktop; text is easy to read, buttons are clearly buttons, warnings amber, errors red, successes green, the focus ring visible; the leaf logo and tab icon change with the scheme (MAN-697, D182)."
+  steps: "Development site, an owner login: choose each scheme and mode, Save, look at the dashboard, My account and a form; repeat on a phone with its dark mode on and off."
+  last: "not done yet"
+- key: tell production and test apart
+  check: "With no choice made, the live portal is Oak Green, the test box and the development site Creek Blue; the test box shows its red banner and a red-tinted tab; the development site an amber-tinted tab; an installed app on the test box has the blue icon (MAN-698, D182)."
+  steps: "Open the live portal, the development site and the test box in a desktop and a phone browser; install the test box as an app."
+  last: "not done yet"
+- key: site default survives a copy and a restore
+  check: "After sending the production copy to the test box, and after a backup restore on the test box, the test box shows its own usual scheme (Creek Blue unless a sysadmin there picked another after the restore), never production's (MAN-699, D182)."
+  steps: "Test box: note the scheme, load a fresh production copy, reload; System status, Site color scheme shows the test box's own value."
+  last: "not done yet"
+- key: one delivery choice
+  check: "As a demo owner, choose mail for notices, statements and letters on My profile; post the month's charge with paper statements on: no statement email arrives and the home is in the paper batch; choose email: the next month's statement email arrives and the home is not in the batch; the board's person page shows the choice and offers no way to change it; on a phone the section reads well (MAN-670, D183)."
+  steps: "Test system with demo data and paper statements switched on; sign in as a demo owner, then as a board member; post the monthly charge twice, a month apart; check the mail viewer and the paper batch."
+  last: "not done yet"
+- key: same as my home for two homes
+  check: "As a demo owner of two homes, My profile > Mailing address offers one Same as my home's address option per home, each with its address; after picking the second home, a paper letter about the first home prints the second home's address (MAN-671, D183)."
+  steps: "Test system with a fictional owner of two homes; pick the second home; print a paper letter about the first home and read its address block."
+  last: "not done yet"
+- key: approve and decline cards line up on a phone and a desktop
+  check: "On a phone and a desktop, the home page card Changes requested by the owners and the capital-contribution, payment-plan, write-off, reimbursement, Stripe-difference and reversal cards show Approve, the reason box and Decline on one row (wrapping on a phone), the buttons the same size and their bottoms aligned; an owner's reason shows once, on the Asked line (MAN-720, 0.86.0)."
+  steps: "Test system with demo data; sign in as a board member; open each card on a desktop and on a phone."
+  last: "not done yet"
+- key: "Server tasks: Set up and Run look the same size"
+  check: "On Server tasks, Set up (opens a page) and Run (runs after one confirm) are the same size and line up, on a desktop and a phone; Back up now, Restart, Open and Key and test have no ellipsis (MAN-721, 0.86.0)."
+  steps: "Test system; sign in as a sysadmin; Admin > Server tasks on a desktop and a phone."
+  last: "not done yet"
+- key: "no 'kind' in screens, emails and PDFs"
+  check: "Walking the owner, board and sysadmin pages, one email and one letter PDF, no screen, email or PDF uses the word kind where a person reads it; Type is used instead (MAN-722, 0.86.0)."
+  steps: "Test system with demo data; sign in as an owner, a board member and a sysadmin; open the main pages, one email in the test inbox and one letter PDF."
+  last: "not done yet"
+- key: "collections case: How to mail it does not widen the page"
+  check: "On a phone, a collections case's How to mail it choice stays inside its card and the page never scrolls sideways; date and month fields are easy to tap (MAN-723, 0.86.0)."
+  steps: "Test system with demo data; sign in as a board member on a phone; open a collections case and a page with a date field."
+  last: "not done yet"
+- key: share with my household tick box on desktop and phone
+  check: "As an owner on desktop and phone, Ask the board shows the Share with my household check box, off by default, with its help text readable and the check box target easy to hit; a sent question's page says Private to the person who asked or Shared with the household (MAN-651, D184)."
+  steps: "Test system; sign in as a fictional joint owner; My requests, Ask the board; send one question without checking the box and one with it checked; open each."
+  last: "not done yet"
+- key: joint owners do not see each other's private questions
+  check: "Signed in as the other joint owner and as a household member of the same home, the private question is absent from My requests, search and the dashboard, and its address is Page not found; the shared one is listed, can be replied to, and its reply email arrives (MAN-652, D184)."
+  steps: "Continue from MAN-651; reply to both as a board member; check each household member's list and the test inbox."
+  last: "not done yet"
+- key: staff emailed reply reaches the owner
+  check: "A board member replies from their own mail program to a thread email from the portal; within a few minutes the reply shows on the question for the owner (signed as the board), the owner gets The board has replied, and the thread email itself said that a reply is seen by everyone and internal notes are portal-only (MAN-653, D185)."
+  steps: "Test system with the association inbox connected and a fictional owner question; post as the owner, answer the board email by replying from the board member's known address."
+  last: "not done yet"
+- key: held staff reply confirmed from my items
+  check: "A reply to the same kind of email sent from a different address of the board member is not posted; My items shows Your emailed reply waits for you to confirm; the page explains why and posts it only after Post as my reply; Not from me leaves it in the Inbox Held replies; another board member cannot open the page (MAN-654, D185)."
+  steps: "As MAN-653, but reply from another mailbox; then confirm, and repeat with Not from me."
+  last: "not done yet"
+- key: other email moved to its topic address
+  check: "Mail to a topic address (e.g. finance@) from an address the portal does not know shows only in Other email; its page offers Move to finance@ (only addresses in its To or Cc); one click moves it to the finance@ tab and the audit log records it; an ARC reviewer never sees it (MAN-655, D186)."
+  steps: "Test system with topic addresses; send a fictional message from an unknown mailbox to finance@ with arc@ in Cc; open it as a board member and as an ARC reviewer."
+  last: "not done yet"
+- key: household private requests hidden from a board member at the home
+  check: "On Community settings (Owner requests) and the setup guide, Board members and staff see their own household's private requests reads clearly; turning it off asks for a fresh passkey or app check and the board gets an email; a board member who lives at a home then cannot find a co-owner's private question in the Inbox, search or its address (Page not found) while another board member can; with only one board member it still shows (MAN-656)."
+  steps: "Test system with two fictional board members, one also an owner of a home with a co-owner; the co-owner asks a private question; switch the setting off and back on."
+  last: "not done yet"
+- key: raiser shares and stops sharing a request after sending
+  check: "On their own question's page the person who asked sees Share with my household or Stop sharing with my household, on desktop and phone; after sharing the co-owner can open it, after stopping they get Page not found; nobody else sees the button (MAN-657)."
+  steps: "Test system; a fictional joint owner asks a private question, shares it, checks as the co-owner, stops sharing."
+  last: "not done yet"
+- key: board sees who asked and replies to the person
+  check: "As a board member and as the manager, a question's page shows Asked by <name> beside the home, the message box says Replying to <name>, My items and the CSV name the person; the owner's email starts Hello <name>, a household member of a shared question gets their own email greeting them, and an owner never sees another owner's name (MAN-658)."
+  steps: "Test system; a fictional owner asks a question (shared with the household); reply as the board; open the test inbox."
+  last: "not done yet"
+- key: one place for messages on an owner question
+  check: "As a board member and the manager, on desktop and phone, an owner question's page has the Messages thread and a Status card with Mark as resolved only (no note box, no Ask the owner for more); a first reply moves it to In progress (stepper and history), an internal note does not; Mark as resolved emails the owner a link and they can reopen it (MAN-659)."
+  steps: "Test system; a fictional owner asks; post an internal note, then a reply; resolve; reopen as the owner."
+  last: "not done yet"
+- key: rename that looks like another person
+  check: "As a demo owner, Change name for a co-owner to a completely different name: the question Are you trying to change ownership? appears; Yes opens the deed-change panel prefilled; No sends it and the board's home page shows Name looks like a different person; a spelling fix goes straight through; on a phone the two buttons fit (MAN-672, D183)."
+  steps: "Test system with demo data; sign in as a demo joint owner on a desktop and a phone; My home, Change name for the co-owner; then sign in as a board member."
+  last: "not done yet"
+- key: delivery choice asked again on becoming an owner
+  check: "Record a household member as an owner of another home; at their next sign-in they land once on How would you like to get notices, statements and letters?; skipping does not ask again at once, and Getting started's step is open again (MAN-673, D183)."
+  steps: "Test system with demo data; as a board member record the ownership; sign in as that person twice."
   last: "not done yet"

@@ -1,5 +1,5 @@
-# Sign-in codes by phone for homeowners and the elevation guard (owner 2026-12-01, D164).
-- feature: "Codes by phone are off by default and only for homeowner-side logins: board members (also those who own a home), officers, ARC reviewers, the manager, the auditor and the sysadmin can never enrol, nor anyone within 30 days of a seat; a planted number never replaces a board member's app at sign-in"
+# Sign-in codes by phone for logins without an elevated role and the elevation guard (owner 2026-12-01, D164).
+- feature: "Codes by phone are off by default and only for logins without an elevated role (since 0.86.0, D164 addendum; a login with no home included): board members (also those who own a home), officers, ARC reviewers, the manager, the auditor and the sysadmin can never enrol, nor anyone within 30 days of a seat; a planted number never replaces a board member's app at sign-in"
   since: "0.57.0"
   match: ["^unit:accounts/tests/test_phone_signin.py::test_(off_by_default|board_and_staff_can_never_enrol|a_board_member_who_left_recently|contacts_are_eligible|a_board_member_with_a_planted_number)"]
 - feature: "An owner sets up a number in the setup window (passkey first, app second, phone third) and signs in with the password and a texted or called code; the password alone never signs in; the step opens only during a sign-in and shows no number; a passkey or app replaces the phone at sign-in"

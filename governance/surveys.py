@@ -350,7 +350,7 @@ def update_survey(
 def _clean_question(kind, prompt, choices, max_picks):
     prompt = single_line(prompt or "")[:300]
     if kind not in QuestionKind.values:
-        raise SurveyError("Choose the kind of question.")
+        raise SurveyError("Choose the type of question.")
     if not prompt:
         raise SurveyError("Write the question.")
     labels = []

@@ -68,7 +68,7 @@ def test_form_needs_at_least_one_place_and_one_kind(w):
         user=w["owner"],
     )
     assert not form.is_valid()
-    assert "Check at least one kind of project." in form.errors["project_types"]
+    assert "Check at least one type of project." in form.errors["project_types"]
     assert "Check at least one place on your property." in form.errors["locations"]
 
 
@@ -114,7 +114,7 @@ def test_new_request_form_is_tick_boxes_with_big_targets(client, w):
     assert page.count('type="checkbox" name="locations"') == 4
     assert 'class="choice tap-choice"' in page
     assert 'data-show-if="locations=other"' in page
-    assert "<legend>Kind of project" in page and "<legend>Where on your property" in page
+    assert "<legend>Project type" in page and "<legend>Where on your property" in page
 
 
 def test_create_show_and_edit_with_several_choices(client, w):
@@ -152,7 +152,7 @@ def test_form_without_a_choice_shows_the_errors_and_keeps_input(client, w):
     response = _post(client, w, project_types=[], locations=[], title="Typed 7731")
     page = response.content.decode()
     assert response.status_code == 200 and "Typed 7731" in page
-    assert "Check at least one kind of project." in page
+    assert "Check at least one type of project." in page
     assert "Check at least one place on your property." in page
     with system_access("t"):
         assert not ArcRequest.objects.filter(title="Typed 7731").exists()

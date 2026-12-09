@@ -797,6 +797,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
     from payments.services import (
         ONLINE_METHODS,
         autopay_on,
+        check_lead,
         checks_accepted,
         online_payments_enabled,
     )
@@ -873,7 +874,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
             out.append(
                 (
                     "para",
-                    f"Paying by check? Make it payable to **{pdf.plain(details['payable_to'])}**, "
+                    f"{check_lead()}Make it payable to **{pdf.plain(details['payable_to'])}**, "
                     f"mail it to {pdf.plain(', '.join(details['remit_lines']))} and write your "
                     f"account number **{pdf.plain(details['account_number'])}** in the memo.",
                 )

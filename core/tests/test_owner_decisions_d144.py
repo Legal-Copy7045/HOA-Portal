@@ -35,16 +35,18 @@ def test_one_requests_entry_with_one_combined_count(client, role, monkeypatch):
 
     def counts(u, request=None):
         out = dict(real(u, request))
-        out.update({"requests": 2, "records_requests": 3})
+        out.update({"inbox": 2, "records_requests": 3})
         return out
 
     monkeypatch.setattr(my_items, "nav_counts", counts)
     if role == "board":
         client.force_login(user)
         client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
-    item = _entry(client, user, "Owner questions and problems")
-    assert item is not None and item["url"] == reverse("requests")
+    # D179 (owner 2026-12-08): owner questions are part of the one Inbox.
+    item = _entry(client, user, "Inbox")
+    assert item is not None and item["url"] == reverse("inbox")
     assert item["count"] == 2  # 0.69.0: Records requests has its own entry (and count)
+    assert _entry(client, user, "Owner questions and problems") is None
     records = _entry(client, user, "Records requests")
     assert records is None or records["count"] == 3
     assert _entry(client, user, "Owner requests") is None
@@ -53,20 +55,13 @@ def test_one_requests_entry_with_one_combined_count(client, role, monkeypatch):
 def test_the_two_tabs_and_each_list_keeps_its_page(client):
     board = make_member(board=True)
     client.force_login(board)
-    for name, current in (
-        ("requests", "Questions and problems"),
-        ("records_requests", "Records requests"),
-    ):
-        page = client.get(reverse(name)).content.decode()
-        tabs = page.split('data-testid="requests-tabs"', 1)[1].split("</nav>", 1)[0]
-        assert (
-            f'href="{reverse("requests")}"' in tabs
-            and f'href="{reverse("records_requests")}"' in tabs
-        )
-        assert f'aria-current="page">{current}</a>' in tabs, name
-    assert (
-        "<h1>Owner questions and problems</h1>" in client.get(reverse("requests")).content.decode()
-    )
+    # D179: the board's list of owner questions is the one Inbox; Records
+    # requests keeps its own page, linked to the Inbox.
+    page = client.get(reverse("records_requests")).content.decode()
+    tabs = page.split('data-testid="requests-tabs"', 1)[1].split("</nav>", 1)[0]
+    assert f'href="{reverse("inbox")}"' in tabs
+    assert 'aria-current="page">Records requests</a>' in tabs
+    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?f=owners"
     assert "<h1>Records requests</h1>" in client.get(reverse("records_requests")).content.decode()
     # The Records requests page marks the Requests entry current.
     response = client.get(reverse("records_requests"))

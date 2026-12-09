@@ -220,6 +220,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.site",
                 "core.context_processors.branding",
+                "core.context_processors.appearance",
                 "core.context_processors.navigation",
                 "core.context_processors.login_background",
                 "core.context_processors.demo_mode",

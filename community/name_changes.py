@@ -60,6 +60,75 @@ def clean(display_name: str, legal_name: str, reason: str) -> tuple[str, str, st
     return display, legal, why
 
 
+# Words a name may carry that say nothing about who it is.
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "mr", "mrs", "ms", "dr"})
+
+
+def _words(name: str) -> list[str]:
+    from community.services import name_key
+
+    return [w for w in name_key(name).split() if w not in _SUFFIXES]
+
+
+def _similar(a: str, b: str) -> bool:
+    """The same word, or a spelling of it (Jon/John, Ann/Anne, Smyth/Smith)."""
+    import difflib
+
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 3:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+
+
+def _same_person_words(old: list[str], new: list[str]) -> bool:
+    """A correction or a new last name keeps the first or the last name (or
+    a spelling of it): "Jon Smith" to "John Smith", "Jane Doe" to "Jane Roe"."""
+    if not old or not new:
+        return False
+    return _similar(old[0], new[0]) or _similar(old[-1], new[-1])
+
+
+def shares_no_name(person: Person, display_name: str) -> bool:
+    """The word rule alone: the new name shares neither the first nor the last
+    name (nor a spelling of them) with any name the person has now. What the
+    owner-side prompt uses (0.86.0 release review, E3): it never reveals
+    whether a name belongs to someone else in the portal."""
+    new = _words(display_name)
+    if not new:
+        return False
+    olds = [_words(n) for n in (person.display_name, person.legal_name or "") if _words(n)]
+    return not any(_same_person_words(old, new) for old in olds)
+
+
+def looks_like_another_person(person: Person, display_name: str, legal_name: str = "") -> bool:
+    """Owner 2026-12-08: a requested rename that reads as a different person
+    rather than a correction: the new name is already another person's in the
+    portal, or it shares neither the first nor the last name (nor a spelling
+    of them) with any name the person has now. Spelling fixes and married
+    last names stay ordinary renames. For the board's flag only (it reads
+    other people's names); the owner-side prompt uses ``shares_no_name``
+    (release review E3). Internal: the caller checked the requester may
+    change this name."""
+    from community.services import name_key
+
+    wanted = {name_key(n) for n in (display_name, legal_name) if name_key(n)}
+    if not wanted:
+        return False
+    with system_access("rename: is this another person"):
+        others = (
+            Person.objects.filter(merged_into__isnull=True)
+            .exclude(pk=person.pk)
+            .values_list("display_name", "legal_name")
+        )
+        for display, legal in others:
+            if wanted & {name_key(display), name_key(legal or "")}:
+                return True
+    new = _words(display_name)
+    olds = [_words(n) for n in (person.display_name, person.legal_name or "") if _words(n)]
+    return not any(_same_person_words(old, new) for old in olds)
+
+
 def history(person: Person, user) -> list[PersonNameChange]:
     """The person's name changes, newest first, as ``user`` may see them."""
     return list(

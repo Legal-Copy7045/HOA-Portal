@@ -251,13 +251,20 @@ def test_the_server_step_shows_the_environment(client, board, settings):
     settings.TEST_EMAIL_INBOX = ""
     page = _page(client, "server")
     assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page
+    # The test phone (owner 2026-12-08): set on Server tasks, Testers.
+    settings.TEST_SMS_NUMBER = ""
+    page = _page(client, "server")
+    assert "the test phone (not set" in page and "Server tasks, Testers" in page
+    settings.TEST_SMS_NUMBER = "+15555550142"
+    page = _page(client, "server")
+    assert "(set, ends 0142)" in page and "+15555550142" not in page
 
 
 def test_the_arc_step_lists_the_permit_rules(client, board):
     """0.73.0: the township permit rule per kind of project is set on ARC
     request types; the Architectural review step links to it and says so."""
     page = _page(client, "arc")
-    assert "Township permit rules by kind of project" in page
+    assert "Township permit rules by type of project" in page
     assert reverse("arc_project_types") in page
     assert "needed above a size" in page
 
@@ -285,6 +292,16 @@ def test_the_mail_hold_is_on_the_notices_step(client, board):
     links = {name for _label, name, _perm in setup.BY_KEY["notices"].links}
     assert "mail_hold" in links
     assert reverse("mail_hold") in _page(client, "notices")
+
+
+def test_the_color_schemes_and_the_site_default_are_in_the_wizard(client, board):
+    """D182: the Branding step names the personal choice and each site's
+    default scheme (no script or command, D117)."""
+    page = _page(client, "branding")
+    assert "My profile, Appearance" in page
+    assert "Oak Green on the live portal" in page and "Creek Blue" in page
+    assert "Site color scheme" in page
+    assert "sudo" not in page and "infra/poc" not in page
 
 
 def test_the_production_switch_is_on_the_server_step(client, settings):

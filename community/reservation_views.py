@@ -100,7 +100,7 @@ class AreaForm(AreaRulesForm):
     the area itself (name, kind, notes, in use) above its rules."""
 
     name = forms.CharField(label="Name", max_length=120)
-    kind = forms.ChoiceField(label="Kind", choices=CommonAreaKind.choices)
+    kind = forms.ChoiceField(label="Type", choices=CommonAreaKind.choices)
     notes = forms.CharField(
         label="Notes (board only)", required=False, widget=forms.Textarea(attrs={"rows": 2})
     )

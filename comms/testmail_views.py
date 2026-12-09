@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from comms import testmail
+from comms import testmail, testphone
 from core import policy
 
 
@@ -41,6 +41,16 @@ def _page(request):
                     phone=request.POST.get("phone", ""),
                 )
                 messages.success(request, "Tester added.")
+            elif action == "test_phone":
+                last4 = testphone.save(
+                    actor=request.user, request=request, raw=request.POST.get("number", "")
+                )
+                messages.success(request, f"Test phone saved (ends {last4}).")
+                return redirect(reverse("testers") + "#test-phone")
+            elif action == "test_phone_clear":
+                testphone.clear(actor=request.user, request=request)
+                messages.success(request, "Test phone removed.")
+                return redirect(reverse("testers") + "#test-phone")
             elif action == "remove":
                 testmail.remove(
                     actor=request.user, request=request, tester_id=request.POST.get("tester", "")
@@ -48,6 +58,9 @@ def _page(request):
                 messages.success(request, "Tester removed.")
             else:
                 messages.error(request, "Unknown action.")
+        except testphone.TestPhoneError as exc:
+            messages.error(request, str(exc))
+            return redirect(reverse("testers") + "#test-phone")
         except (testmail.TesterError, ValueError) as exc:
             messages.error(
                 request, str(exc) if isinstance(exc, testmail.TesterError) else "Unknown tester."
@@ -60,6 +73,10 @@ def _page(request):
             "testers": list(Tester.objects.all()),
             "fallback": testmail.fallback(),
             "max_testers": testmail.MAX_TESTERS,
+            # The test phone (owner 2026-12-08): set or not, its last four
+            # digits and which one is in effect; never the number.
+            "test_phone": testphone.status(),
+            "server_fallback": bool(testphone.server_number()),
         },
     )
 

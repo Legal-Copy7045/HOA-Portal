@@ -217,7 +217,7 @@ FEATURES: list[Feature] = [
     _f(
         "records_retention",
         "Records retention",
-        "Each kind of document kept for its retention period, then listed for two board "
+        "Each type of document kept for its retention period, then listed for two board "
         "members to dispose of; legal holds stop disposal.",
         {
             "records_retention",
@@ -520,7 +520,10 @@ FEATURES: list[Feature] = [
     # association's IMAP mailbox every 2 minutes; replies land on their
     # thread, everything else waits in the Inbox. Off until the board turns
     # it on; also needs the "Association inbox" card on Keys and connections.
-    # The Inbox pages (part 3) add their URL names here.
+    # The Inbox pages (part 3) add their URL names here. D179 (owner
+    # 2026-12-08): the Inbox list itself ("inbox") is also the board's list of
+    # owner questions, so it stays open with this off; its email parts follow
+    # the feature in the view (comms.inbox_one).
     _f(
         "inbox",
         "Association inbox",
@@ -531,8 +534,10 @@ FEATURES: list[Feature] = [
         "inbox's login on Keys and connections).",
         {
             "thread_email_confirm",
-            "inbox",
             "inbox_email",
+            "inbox_staff_reply",
+            "inbox_move_topic",
+            "inbox_to_question",
             "inbox_add",
             "inbox_new_item",
             "inbox_link",
@@ -586,11 +591,14 @@ FEATURES: list[Feature] = [
     # names here.
     _f(
         "phone_signin",
-        "Sign-in codes by phone (homeowners only)",
-        "Homeowners and their account contacts who find passkeys and authenticator apps "
-        "hard may instead get a one-time code by text or phone call after their password "
-        "(Twilio Verify, set up on Keys and connections). Board members and staff always "
-        "use a passkey or an app. Trade-off: a phone number can be taken over by someone "
+        "Sign-in codes by phone (not for the board or staff)",
+        "Homeowners, their account contacts and anyone else without a board seat, office "
+        "or staff role (now or in the last 30 days), a newly invited person with no home "
+        "yet included, who find passkeys and authenticator apps hard may instead get a "
+        "one-time code by text or phone call after their password (Twilio Verify, set up "
+        "on Keys and connections). Board members and staff always use a passkey or an app. "
+        "On the production portal, while the pre-launch mail hold is on, the option shows "
+        "as available after go-live. Trade-off: a phone number can be taken over by someone "
         "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
         "is weaker than a passkey or an app; each text or call costs a few cents. The "
         "portal limits codes per person and per address, checks the number with the phone "
@@ -913,7 +921,7 @@ def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
             if count
             else "Nobody uses it to sign in yet."
         )
-        + f"\n\nSign in to {settings.PORTAL_BASE_URL} to see the details. If you did not "
+        + f"\n\nTo see the details, sign in at {settings.PORTAL_BASE_URL}. If you did not "
         "expect this, check the audit log and talk to the other board members."
         + f"\n\n-- \n{settings.SITE_NAME}"
     )

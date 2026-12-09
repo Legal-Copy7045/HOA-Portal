@@ -151,9 +151,27 @@ def _letterhead(profile) -> list[tuple[str, str]]:
 
 
 STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
-_MADE_OF = "{:<11}{:<32}{:<14}{:>12}{:>13}"
-_ACTIVITY = "{:<13}{:<41}{:>14}{:>14}{:>14}"
-_SLIP = "{:<50}{:<18}{:>16}"
+# The statement's tables on one grid (D180, owner 2026-12-08: the tables
+# "space out so they align properly"): every table spans the text width, the
+# amounts end at the same right edge, money columns are the same width, the
+# description takes what is left and wraps or ends with an ellipsis.
+_M = (pdf.MONEY_W, ">")
+_MADE_OF = [(11, "<"), (pdf.FLEX, "<"), (12, "<"), _M, _M]
+_ACTIVITY = [(12, "<"), (pdf.FLEX, "<"), _M, _M, _M]
+_SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
+_AHEAD = [(30, "<"), (16, "<"), _M, (pdf.FLEX, "<")]
+_COMING = [(11, "<"), (pdf.FLEX, "<"), (16, "<"), _M]
+_OPEN = [(11, "<"), (pdf.FLEX, "<"), (10, "<"), _M, _M]
+_WHOLE = [(12, "<"), (pdf.FLEX, "<")]  # a note under a table row
+
+
+def _g(cols, *cells) -> str:
+    return pdf.grid(list(cells), cols)
+
+
+def _rows(style: str, cols, *cells) -> list[tuple[str, str]]:
+    """One table row, its description wrapped onto further rows."""
+    return [(style, line) for line in pdf.grid_rows(list(cells), cols)]
 
 
 def _long(d: datetime.date) -> str:
@@ -227,7 +245,7 @@ def _no_check_how_to_pay(profile) -> str:
 
     if online_payments_enabled():
         return (
-            f"**Pay online:** sign in to the owner portal at {pdf.portal_address()} and open "
+            f"**Pay online:** go to {pdf.portal_address()}, sign in and open "
             f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()
@@ -307,11 +325,18 @@ def statement_paragraphs(
 
     # House style (0.58.0): the title between the letterhead and the window,
     # then the owners at the envelope window.
-    paras: list = [*_statement_letterhead(profile)]
+    # Compact (D180): the account number and the home beside the window.
     title = "Opening statement" if opening is not None else "Account statement"
-    paras += [("title", f"{title} as of {_long(as_of)}")]
-    paras += pdf.address_block(
-        [pdf.plain(names), *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()]]
+    paras: list = pdf.letter_top(
+        recipient=[
+            pdf.plain(names),
+            *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
+        ],
+        above=[("title", f"{title} as of {_long(as_of)}")],
+        side=[
+            f"Account number **{pdf.plain(account_number)}**",
+            f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+        ],
     )
     # The opening statement (D169): what was carried over first.
     paras += list(opening or [])
@@ -335,13 +360,6 @@ def statement_paragraphs(
         paras.append(("normal", f"Your credit pays your next charges automatically{see}."))
     else:
         paras.append(("big", "Nothing to pay. Thank you."))
-    paras.append(
-        (
-            "normal",
-            f"Account number **{pdf.plain(account_number)}**     "
-            f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
-        )
-    )
     if dues_cents:
         nxt = upcoming_charges(0, lot_id=lot.pk, months=1, on=as_of)
         text = term_text(
@@ -365,30 +383,31 @@ def statement_paragraphs(
     if due_rows or before or balance > 0:
         paras += [
             ("subheading", "What this amount is made of"),
-            ("rowhead", _MADE_OF.format("Charge", "What for", "Was due", "Charged", "Left to pay")),
+            ("rowhead", _g(_MADE_OF, "Charge", "What for", "Was due", "Charged", "Left to pay")),
         ]
         if before:
             paras.append(
                 (
                     "row",
-                    _MADE_OF.format("", "From before your ownership", "", "", format_cents(before)),
+                    _g(_MADE_OF, "", "From before your ownership", "", "", format_cents(before)),
                 )
             )
         for c in due_rows:
-            row = _MADE_OF.format(
+            paras += _rows(
+                "row",
+                _MADE_OF,
                 c.number,
-                _one_line(c.title)[:31],
+                _one_line(c.title) + ("  partly paid" if c.status == "partial" else ""),
                 _short(c.due_on),
                 format_cents(c.original_cents),
                 format_cents(c.open_cents),
             )
-            paras.append(("row", row + ("  partly paid" if c.status == "partial" else "")))
         rest = balance - before - sum(c.open_cents for c in due_rows)
         if rest:
             label = "Paid ahead on charges not due yet" if rest < 0 else "Other balance"
-            paras.append(("row", _MADE_OF.format("", label, "", "", format_cents(rest))))
+            paras.append(("row", _g(_MADE_OF, "", label, "", "", format_cents(rest))))
         paras += [
-            ("rowhead", _MADE_OF.format("", "Amount due", "", "", format_cents(balance))),
+            ("rowhead", _g(_MADE_OF, "", "Amount due", "", "", format_cents(balance))),
             (
                 "note",
                 "Charged is each charge's full amount; Left to pay is what is still open on it.",
@@ -421,8 +440,13 @@ def statement_paragraphs(
             paras.append(
                 (
                     "row",
-                    f"{_one_line(c.title)[:31]:<32}{'due ' + _short(c.due_on):<18}"
-                    f"{format_cents(c.original_cents):>12}  {state}",
+                    _g(
+                        _AHEAD,
+                        _one_line(c.title),
+                        "due " + _short(c.due_on),
+                        format_cents(c.original_cents),
+                        state,
+                    ),
                 )
             )
         used = 0
@@ -434,8 +458,13 @@ def statement_paragraphs(
             paras.append(
                 (
                     "row",
-                    f"{title:<32}{'due ' + _short(u.due_on):<18}"
-                    f"{format_cents(u.amount_cents):>12}  covered by your credit",
+                    _g(
+                        _AHEAD,
+                        title,
+                        "due " + _short(u.due_on),
+                        format_cents(u.amount_cents),
+                        "covered by your credit",
+                    ),
                 )
             )
         left = credit_left - used
@@ -458,15 +487,20 @@ def statement_paragraphs(
             paras.append(
                 (
                     "row",
-                    f"{c.number:<11}{_one_line(c.title)[:31]:<32}{'due ' + _short(c.due_on):<18}"
-                    f"{format_cents(c.open_cents):>12}",
+                    _g(
+                        _COMING,
+                        c.number,
+                        _one_line(c.title),
+                        "due " + _short(c.due_on),
+                        format_cents(c.open_cents),
+                    ),
                 )
             )
 
     # 4. How to pay (owner 2026-12-04, "push people towards online
     # payments"): online first (the QR code), then autopay; a check only as a
     # short last line, and only while checks are accepted.
-    from payments.services import AUTOPAY_LINE, autopay_on, online_payments_enabled
+    from payments.services import AUTOPAY_LINE, autopay_on, check_lead, online_payments_enabled
 
     remit = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()] or [
         profile.legal_name
@@ -474,6 +508,9 @@ def statement_paragraphs(
     paras.append(("subheading", "How to pay"))
     qr = _pay_online(lot)
     online = qr is not None or online_payments_enabled()
+    # The tear-off slip's head follows online payments (friendly wording 0.86.0);
+    # kept here because `online` is reused for the activity table below.
+    slip_head = "Paying by check?" if online else "Pay by check:"
     if qr is not None:
         paras.append(("qr", qr))
     elif online:
@@ -485,7 +522,7 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                f"Paying by check? Make it payable to **{pdf.plain(profile.legal_name)}**, "
+                f"{check_lead(online)}Make it payable to **{pdf.plain(profile.legal_name)}**, "
                 f"write account **{pdf.plain(account_number)}** on it and mail it with the slip "
                 f"below to {pdf.plain(', '.join(remit))}. Allow 10 to 15 business days.",
             )
@@ -503,7 +540,7 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                "Questions about this statement? Sign in to the owner portal at "
+                "Questions about this statement? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -528,14 +565,19 @@ def statement_paragraphs(
             "Charges add to what you owe; payments and credits take it down. Balance is the "
             "total after each line (a minus sign is a credit).",
         ),
-        ("rowhead", _ACTIVITY.format("Date", "What happened", "Charges", "Payments", "Balance")),
+        ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance")),
     ]
     start = owner_since or (entries[0].posted_on if entries else as_of)
     activity.append(
         (
             "row",
-            _ACTIVITY.format(
-                "", f"Balance brought forward on {_short(start)}", "", "", format_cents(forward)
+            _g(
+                _ACTIVITY,
+                "",
+                f"Balance brought forward on {_short(start)}",
+                "",
+                "",
+                format_cents(forward),
             ),
         )
     )
@@ -546,23 +588,22 @@ def statement_paragraphs(
         running += e.amount_cents
         charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
         payment = format_cents(-e.amount_cents) if e.amount_cents < 0 else ""
-        activity.append(
-            (
-                "row",
-                _ACTIVITY.format(
-                    _short(e.posted_on),
-                    _activity_text(e, online)[:40],
-                    charge,
-                    payment,
-                    format_cents(running),
-                ),
-            )
+        activity += _rows(
+            "row",
+            _ACTIVITY,
+            _short(e.posted_on),
+            _activity_text(e, online),
+            charge,
+            payment,
+            format_cents(running),
         )
         if e.pk in notes:
             note = notes[e.pk]
-            activity.append(("row", f"{'':<13}Note: this line was {note[:1].lower()}{note[1:]}."))
+            activity += _rows(
+                "row", _WHOLE, "", f"Note: this line was {note[:1].lower()}{note[1:]}."
+            )
     if not entries:
-        activity.append(("row", f"{'':<13}No activity in this period."))
+        activity.append(("row", _g(_WHOLE, "", "No activity in this period.")))
 
     # 6. The tear-off slip, at the foot of the last page: for mailing a
     # check, so none while checks are not accepted (owner, 2026-12-01), and
@@ -571,10 +612,10 @@ def statement_paragraphs(
     slip = [
         ("bottom", ""),
         ("cut", ""),
-        ("rowhead", _SLIP.format("Paying by check?", "Account number:", account_number[:16])),
-        ("row", _SLIP.format(names[:48], due_label, format_cents(amount))),
-        ("row", _SLIP.format(street[:48], "Amount enclosed:", "$__________")),
-        ("row", f"Send this slip with your check to: {', '.join(remit)}"[:84]),
+        ("rowhead", _g(_SLIP, slip_head, "Account number:", account_number)),
+        ("row", _g(_SLIP, names, due_label, format_cents(amount))),
+        ("row", _g(_SLIP, street, "Amount enclosed:", "$__________")),
+        *_rows("row", [(pdf.FLEX, "<")], f"Send this slip with your check to: {', '.join(remit)}"),
     ]
     if not checks:
         slip = []
@@ -605,27 +646,28 @@ def open_charges_paragraphs(lot: Lot, *, since=None, account=None) -> list[tuple
     paras = [
         ("normal", ""),
         ("mono", "OPEN CHARGES"),
-        ("mono", f"{'NUMBER':<11}{'DESCRIPTION':<31}{'DUE':<12}{'ORIGINAL':>12}{'OPEN':>12}"),
+        ("mono", _g(_OPEN, "NUMBER", "DESCRIPTION", "DUE", "ORIGINAL", "OPEN")),
     ]
     if before:
         paras.append(
             (
                 "mono",
-                f"{'':<11}{'From before your ownership':<31}{'':<12}{'':>12}"
-                f"{format_cents(before):>12}",
+                _g(_OPEN, "", "From before your ownership", "", "", format_cents(before)),
             )
         )
     for c in rows:
-        title = c.title.replace(allocation.DASH, "-")[:30]
-        paras.append(
-            (
-                "mono",
-                f"{c.number:<11}{title:<31}{c.due_on:%Y-%m-%d}  "
-                f"{format_cents(c.original_cents):>12}{format_cents(c.open_cents):>12}",
-            )
+        title = c.title.replace(allocation.DASH, "-")
+        paras += _rows(
+            "mono",
+            _OPEN,
+            c.number,
+            title,
+            f"{c.due_on:%Y-%m-%d}",
+            format_cents(c.original_cents),
+            format_cents(c.open_cents),
         )
     if not rows and not before:
-        paras.append(("mono", f"{'':<11}None"))
+        paras.append(("mono", _g(_OPEN, "", "None", "", "", "")))
     return paras
 
 
@@ -660,8 +702,11 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
 
 
 def statement_pdf(lot: Lot, *, since=None, mailed: bool = False) -> bytes:
-    """``mailed``: printed to go by post (the prefer-email box)."""
-    paras, _balance = statement_paragraphs(lot, since=since, mailed=mailed)
+    """``mailed``: printed to go by post (the prefer-email box, and the
+    window layout). A copy that is not mailed (emailed, downloaded) is
+    plain, with no window gap (D180), unless the caller chose a layout."""
+    with pdf.default_layout(pdf.WINDOW if mailed else pdf.PLAIN):
+        paras, _balance = statement_paragraphs(lot, since=since, mailed=mailed)
     return pdf.render(
         paras,
         title=f"Account statement {lot.legal_label}",
@@ -730,7 +775,7 @@ def period_totals(statement) -> list[tuple[str, int]]:
     return out
 
 
-_TOTAL = "{:<56}{:>16}"
+_TOTAL = [(pdf.FLEX, "<"), _M]
 
 
 def period_statement_pdf(**kwargs) -> bytes:
@@ -781,22 +826,20 @@ def period_statement_paragraphs(
         paras += [
             ("gap", ""),
             ("subheading", "Summary for the period"),
-            ("rowhead", _TOTAL.format("", "Amount")),
+            ("rowhead", _g(_TOTAL, "", "Amount")),
             (
                 "row",
-                _TOTAL.format(
-                    f"Balance on {_short(start)}", format_cents(statement.brought_forward)
-                ),
+                _g(_TOTAL, f"Balance on {_short(start)}", format_cents(statement.brought_forward)),
             ),
         ]
         for label, cents in period_totals(statement):
             shown = format_cents(-cents) if cents < 0 else format_cents(cents)
             label = f"{label} (taken off)" if cents < 0 else f"{label} (added)"
-            paras.append(("row", _TOTAL.format(label[:55], shown)))
+            paras.append(("row", _g(_TOTAL, label, shown)))
         paras += [
             (
                 "rowhead",
-                _TOTAL.format(f"Balance on {_short(end)}", format_cents(statement.balance)),
+                _g(_TOTAL, f"Balance on {_short(end)}", format_cents(statement.balance)),
             ),
             (
                 "note",
@@ -812,10 +855,11 @@ def period_statement_paragraphs(
             "Charges add to what you owe; payments and credits take it down. Balance is the "
             "total after each line (a minus sign is a credit).",
         ),
-        ("rowhead", _ACTIVITY.format("Date", "What happened", "Charges", "Payments", "Balance")),
+        ("rowhead", _g(_ACTIVITY, "Date", "What happened", "Charges", "Payments", "Balance")),
         (
             "row",
-            _ACTIVITY.format(
+            _g(
+                _ACTIVITY,
                 "",
                 f"Balance brought forward on {_short(start)}",
                 "",
@@ -830,21 +874,20 @@ def period_statement_paragraphs(
     running = statement.brought_forward
     for e in statement.entries:
         running += e.amount_cents
-        paras.append(
-            (
-                "row",
-                _ACTIVITY.format(
-                    _short(e.posted_on),
-                    _activity_text(e, online)[:40],
-                    format_cents(e.amount_cents) if e.amount_cents > 0 else "",
-                    format_cents(-e.amount_cents) if e.amount_cents < 0 else "",
-                    format_cents(running),
-                ),
-            )
+        paras += _rows(
+            "row",
+            _ACTIVITY,
+            _short(e.posted_on),
+            _activity_text(e, online),
+            format_cents(e.amount_cents) if e.amount_cents > 0 else "",
+            format_cents(-e.amount_cents) if e.amount_cents < 0 else "",
+            format_cents(running),
         )
     if not statement.entries:
-        paras.append(("row", f"{'':<13}No activity in this period."))
+        paras.append(("row", _g(_WHOLE, "", "No activity in this period.")))
     paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+    from payments.services import check_lead, online_payments_enabled
+
     ask = balance_questions(profile)
     if portal:
         # The copy downloaded from the portal: no phone number (owner
@@ -852,7 +895,7 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                "Questions about this balance? Sign in to the owner portal at "
+                "Questions about this balance? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -862,7 +905,8 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                f"Paying by check? Make it payable to {pdf.plain(ask['payable_to'])} and mail "
+                check_lead(online_payments_enabled())
+                + f"Make it payable to {pdf.plain(ask['payable_to'])} and mail "
                 "it to " + pdf.plain(", ".join(line.strip() for line in ask["remit_lines"])) + ".",
             )
         )
@@ -874,7 +918,9 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
     if kind not in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
         raise ValueError("Unknown notice.")
     profile = CommunityProfile.get()
-    statement, _balance = statement_paragraphs(lot)
+    # The statement behind the letter never sits in the window: plain (D180).
+    with pdf.plain_layout():
+        statement, _balance = statement_paragraphs(lot)
     values = _values(lot, _past_due(lot))
     tpl = template(kind)
     names, salutation, address, _account = _recipients(lot)
@@ -956,7 +1002,7 @@ def payment_plan_pdf(plan) -> bytes:
     letter += [
         (
             "para",
-            "You can also record your agreement on My account in the owner portal at "
+            "You can also record your agreement on My account at "
             f"{pdf.portal_address()}. If you "
             "have questions, please contact us.",
         ),

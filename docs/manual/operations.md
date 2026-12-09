@@ -8,7 +8,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 - Health checks run every 10 minutes; a failure or recovery emails the sysadmins and goes on the **Incident timeline** (D74). The meaning and fix of each check: [sysadmin-setup.md §9.1](sysadmin-setup.md#91-what-each-check-means-and-how-to-fix-it).
 - **Provider tests** (D107): each configured provider (mail, delivery reports, bounce mailbox, Stripe, bank feed, file store, malware scanner, Gemini, USPS, off-site bucket) is tested hourly; **Test providers now**; history on the Provider tests page (kept 90 days). An optional daily canary email goes to `PROVIDER_CANARY_EMAIL` if set on the server.
-- **Server errors** are recorded as signatures (kind, page, our code line, hour; never the URL, message or user), described in plain words (D45).
+- **Server errors** are recorded as signatures (type, page, our code line, hour; never the URL, message or user), described in plain words (D45).
 - **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
 - **Send a test alert** proves the server's alert path reaches every sysadmin.
 
@@ -18,20 +18,20 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Where:** Board Mode → Server → **Error reports** (sysadmins only).
 
-When something goes wrong and you want the portal's maintainer to look at it, open Error reports and press **Download (JSON)** (or **Download as text** to paste into a message), then send the file. The page lists the last **7 days** of problems, grouped by kind with how often each happened:
+When something goes wrong and you want the portal's maintainer to look at it, open Error reports and press **Download (JSON)** (or **Download as text** to paste into a message), then send the file. The page lists the last **7 days** of problems, grouped by type with how often each happened:
 
-- **Server errors**: pages that failed, with the kind of error, the page's name, the release and a short list of where in the code it happened (file, line and function).
+- **Server errors**: pages that failed, with the type of error, the page's name, the release and a short list of where in the code it happened (file, line and function).
 - **Warnings, failed sends and failed jobs**: problems the portal's own code noted, such as an email the mail service refused or a background job that stopped with an error.
 - **Failed server tasks**: backups, restores and other server tasks that failed, with the server's short summary.
 - **Failed background jobs**: from the job list, by task.
 
-The file holds no names, addresses, email addresses, phone numbers, IP addresses, messages, keys or anything a person typed: only what failed and where. Every download is recorded in the audit log (its format and how many kinds of problem). Entries older than 7 days are removed every night; System status keeps its own 30-day count of server errors.
+The file holds no names, addresses, email addresses, phone numbers, IP addresses, messages, keys or anything a person typed: only what failed and where. Every download is recorded in the audit log (its format and how many types of problem). Entries older than 7 days are removed every night; System status keeps its own 30-day count of server errors.
 
 ## Incidents (D108)
 
 **Where:** **Incidents** (linked from System status, the Sysadmin activity log and My items). Board members and sysadmins manage; the auditor reads.
 
-1. **Declare** it: a short title, kind, severity (1 critical to 4 low) and what was noticed. Operations words only: no names, addresses, account numbers or keys. The board and sysadmins are emailed.
+1. **Declare** it: a short title, type, severity (1 critical to 4 low) and what was noticed. Operations words only: no names, addresses, account numbers or keys. The board and sysadmins are emailed.
 2. Add timeline entries: lead and board contact, containment steps with times, severity changes, notices sent.
 3. **Contain** with the portal's own tools: rotate a key on Keys and connections (revoke it at the provider first); rotate a server secret on Server tasks; switch a feature off; restore from a backup; Re-apply host security.
 4. **Close** with the cause, the review, follow-ups and the breach assessment (whether personal information was involved; the board contact consults counsel under 73 P.S. § 2301 et seq.).
@@ -44,7 +44,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 |---|---|---|
 | Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backup schedule | Daily at 02:30 community time by default |
 | Clean-up of old backups | automatic after each backup | Keeps 7 daily, 4 weekly, 12 monthly by default (never fewer than 7 / 4 / 3) |
-| A backup now | Server tasks → Back up now… (fresh check, type BACKUP) | Before a planned change or a move |
+| A backup now | Server tasks → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
 | Restore drill (local) | Server tasks → Restore drill | Monthly is a good habit; production needs one every 90 days |
 | Restore drill from the off-site copy | Server tasks | Quarterly |
 | Off-site lock check | Server tasks → Check the off-site lock | After setting up the bucket, then yearly |
@@ -76,7 +76,7 @@ Type RESEED. With "After reseeding, make me a board member and the owner of a de
 
 ## Records retention and legal holds
 
-**Where:** Settings → **Records retention** (board, feature on). Each kind of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
+**Where:** Settings → **Records retention** (board, feature on). Each type of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
 
 ## Contact retention
 

@@ -173,9 +173,17 @@ STEPS: list[Step] = [
         "branding",
         "Branding",
         "The logo (a default leaf is used until you upload one) and the picture behind the "
-        "sign-in page. They are uploaded on the Branding page; this step only shows what is set.",
+        "sign-in page. They are uploaded on the Branding page; this step only shows what is set. "
+        "Colors: each person can choose a light or dark mode and a color scheme under My "
+        "profile, Appearance. The scheme people see until they choose their own, and on the "
+        "sign-in pages, is a setting of each site: Oak Green on the live portal, Creek Blue on "
+        "the test box and the development site, so no one mistakes one for another. The "
+        "sysadmin of a site can change it (Site color scheme, on System status).",
         kind=BRANDING,
-        links=(("Open Branding", "branding_settings", "branding.manage"),),
+        links=(
+            ("Open Branding", "branding_settings", "branding.manage"),
+            ("Site color scheme", "site_scheme", "site_scheme.manage"),
+        ),
     ),
     Step(
         "features",
@@ -204,9 +212,10 @@ STEPS: list[Step] = [
         "pages. The roll-out settings say how many invitation emails go out a day, when a "
         "reminder is offered and when the board is told someone hasn't signed up; printed "
         "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
+        "feature. So are sign-in codes by phone for people who find passkeys and apps "
         "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
-        "cents a code, never for the board or staff, and off until you switch them on. "
+        "cents a code, never for the board or staff (anyone else, a person with no home "
+        "yet included), and off until you switch them on. "
         "Encourage stronger sign-in nudges people who use phone codes to add a passkey or an "
         "app instead.",
         kind=PEOPLE,
@@ -293,16 +302,22 @@ STEPS: list[Step] = [
     Step(
         "notices",
         "Statements and notices",
-        "How official notices reach owners, the monthly statement email, paper statements "
-        "by mail for owners who get no statement email (how often, and which homes), the "
+        "How notices, statements and letters reach each owner (one choice per person, email "
+        "or mail), paper statements for owners who chose mail (how often, and which homes), the "
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
-        "the estimates.",
+        "the estimates. Paper mail settings: printing on both sides (on by default).",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
             ("Paper mail (paper statements)", "paper_mail", "mail.print"),
+            # D180: printing on both sides.
+            (
+                "Paper mail settings (printing on both sides)",
+                "paper_mail_settings",
+                "mail.print",
+            ),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
             # D173: nothing reaches owners until a board member opens mail.
@@ -441,7 +456,7 @@ STEPS: list[Step] = [
         "vendors",
         "Vendors",
         "How vendors are onboarded: the emailed form's link life, the insurance the "
-        "board expects, how long W-9s are kept, which documents each kind of vendor provides "
+        "board expects, how long W-9s are kept, which documents each type of vendor provides "
         "and the association's vendor terms. Two board members approve every new vendor. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
@@ -463,13 +478,13 @@ STEPS: list[Step] = [
         "Review deadlines from the Declaration, deemed approval, appeals and neighbor "
         "acknowledgments. Required submittals and the township permit rule (not needed, "
         "always needed, sometimes needed as advice only, or needed above a size) are set per "
-        "kind of project. The approval wording owners acknowledge, and how often they are "
+        "type of project. The approval wording owners acknowledge, and how often they are "
         "reminded. Each home's neighbors from the development plan: one home at a time, or "
         "all at once from a spreadsheet (Import home neighbors, with a template).",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),
-            ("Township permit rules by kind of project", "arc_project_types", "arc.configure"),
+            ("Township permit rules by type of project", "arc_project_types", "arc.configure"),
             ("ARC approval wording (owners acknowledge)", "arc_approval_wording", "arc.configure"),
             ("Home neighbors", "arc_neighbors", "arc.configure"),
             ("Import home neighbors", "arc_neighbor_import", "arc.configure"),
@@ -495,7 +510,7 @@ STEPS: list[Step] = [
     Step(
         "requests",
         "Owner requests",
-        "How quickly the board aims to answer each kind of owner request, and how long new "
+        "How quickly the board aims to answer each type of owner request, and how long new "
         "owners, contacts and tenants see their getting-started checklist.",
         groups=("Owner requests",),
         features=("owner_help",),
@@ -546,7 +561,7 @@ STEPS: list[Step] = [
         "records",
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
-        "and contract notice deadlines, and how long each kind of document is kept before "
+        "and contract notice deadlines, and how long each type of document is kept before "
         "two board members may dispose of it.",
         groups=("Renewals", "Document retention"),
         features=("renewals", "records_retention"),
@@ -569,7 +584,7 @@ STEPS: list[Step] = [
         "committees",
         "Committees and the social committee",
         "On each committee's page (Change settings) the board chooses its "
-        "kind (a social committee runs its own community events: it adds them to everyone's "
+        "type (a social committee runs its own community events: it adds them to everyone's "
         "calendar, takes RSVPs, keeps a bring list and announces them without board sign-off), "
         'the sender name on its emails (for example "Oak Creek Social Committee"; the '
         "sending address stays the association's, the name may not contain Board or Manager "

@@ -33,4 +33,16 @@ regexes = [
   # as a key (0.85.0, the persona scenario test_found_bugs_ops_vendors.py). Kept to the
   # part after the dot so the entry holds no regex characters.
   '''1099_misc_categories''',
+  # Fictional redaction-test values the full-history scan flags (0.86.0): the 32-hex TOKEN in
+  # core/tests/test_error_reports.py, and the fake Stripe test key and two hex strings in
+  # core/tests/test_update_log_task.py. Each is an exact value, never a pattern.
+  '''0123456789abcdef0123456789abcdef''',
+  '''sk_test_51FictionalOnlyKey000''',
+  '''abcdefABCDEF0123456789xyzXYZ0987''',
+  '''abcdef0123456789abcdef0123456789''',
+  # AWS's published SigV4 documentation example secret (the IAM ListUsers example, 2015-08-30),
+  # quoted in comms/tests/test_ses.py to check the signer against AWS's own vector (0.87.0).
+  # The test splits it so the scan only ever sees its first part; the entry is that part up
+  # to the "+", an exact value without regex characters (core/tests/test_image_pins.py).
+  '''wJalrXUtnFEMI/K7MDENG''',
 ]

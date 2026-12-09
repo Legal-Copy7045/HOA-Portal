@@ -121,8 +121,9 @@ def test_board_colour_has_light_and_dark_values():
 
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
     assert "--board: #5b3fa0" in css and ".nav-work-heading" in css
-    dark = css.split("/* ---------- Board cues (D64)")[1]
-    assert "@media (prefers-color-scheme: dark)" in dark and "--board-bg: #2e2350" in dark
+    # D182: the dark values moved into the generated palettes stylesheet.
+    schemes = (Path(__file__).resolve().parents[2] / "static/css/schemes.css").read_text()
+    assert "--board-bg: #2e2350" in schemes and "prefers-color-scheme: dark" in schemes
 
 
 # --- 3. Decisions say who is acting, and own-home decisions say so first --------------------

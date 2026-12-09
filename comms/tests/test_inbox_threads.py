@@ -169,7 +169,10 @@ def test_manager_reply_reaches_the_owner_as_the_board(client, w):
     threads.post("request", w["req"], body="On it.", actor=manager)
     page = _page(client, w["owner"], w["req"])
     assert "The board" in page and manager.person.display_name not in page
-    assert "the management company" not in page
+    # The thread signs it as the board (the history's step line, "In progress",
+    # names the role, as every step has since 0.68.0).
+    thread = page.split('id="thread"')[-1].split("</section>")[0]
+    assert "the management company" not in thread
 
 
 def test_message_is_stored_with_its_writer_and_voice(w):
@@ -186,8 +189,8 @@ def test_owner_never_sees_a_board_members_name_in_any_email(
 
     with django_capture_on_commit_callbacks(execute=True):
         threads.post("request", w["req"], body="Reply one.", actor=w["board"])
-        OWNER_REQUEST.apply(w["req"], "ask_owner", actor=w["board"], note="Photo please")
-        threads.notify_owner_side("request", w["req"], exclude=w["board"], event="ask_owner")
+        OWNER_REQUEST.apply(w["req"], "resolve", actor=w["board"])
+        threads.notify_owner_side("request", w["req"], exclude=w["board"], event="resolved")
     owner_mail = [m for m in mail.outbox if w["owner"].email in m.to]
     assert len(owner_mail) >= 2
     for m in owner_mail:

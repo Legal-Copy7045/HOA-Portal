@@ -1,7 +1,8 @@
-"""Paper statements (0.55): who gets paper and who gets email (never both
-unless asked), the period batch (frequency, only homes with an amount due
-or activity, once per period), the printable batch with its cover list, the
-paper mail log per home, My items, My profile and access. Synthetic data."""
+"""Paper statements (0.55): who gets paper and who gets email (one delivery
+choice per person since 0.86.0, never both), the period batch (frequency,
+only homes with an amount due or activity, once per period), the printable
+batch with its cover list, the paper mail log per home, My items, My profile and
+access. Synthetic data."""
 
 import datetime
 
@@ -65,15 +66,20 @@ def w():
     community.record_ownership(person=nologin, lot=lots[0], start_date=days_ago(100), actor=SYSTEM)
     # 2: signs in, gets the email -> email only.
     emailed = make_member(lots=[lots[1]])
-    # 3: signs in, unticked the email and chose post for notices -> paper.
+    # 3: signs in, chose mail for notices, statements and letters -> paper only.
     post = make_member(lots=[lots[2]])
-    _profile(_person(post), statement_emails=False, electronic_notice_consent=False)
-    # 4: signs in, gets the email and asked for paper too -> both.
-    both = make_member(lots=[lots[3]])
-    _profile(_person(both), statement_paper=True)
-    # 5: signs in, unticked the email but agreed to email notices -> neither.
-    neither = make_member(lots=[lots[4]])
-    _profile(_person(neither), statement_emails=False, electronic_notice_consent=True)
+    _profile(_person(post), electronic_notice_consent=False, consent_changed_at=timezone.now())
+    # 4: signs in, chose email for everything -> email only.
+    chose_email = make_member(lots=[lots[3]])
+    _profile(
+        _person(chose_email), electronic_notice_consent=True, consent_changed_at=timezone.now()
+    )
+    # 5: chose email but has no login -> paper (the statement email needs a login).
+    no_login_email = PersonFactory(display_name="Ed Email")
+    community.record_ownership(
+        person=no_login_email, lot=lots[4], start_date=days_ago(100), actor=SYSTEM
+    )
+    _profile(no_login_email, electronic_notice_consent=True, consent_changed_at=timezone.now())
     for lot in lots:
         _charge(lot, 2500, board)
     return {
@@ -82,7 +88,7 @@ def w():
         "lots": lots,
         "emailed": emailed,
         "post": post,
-        "both": both,
+        "chose_email": chose_email,
     }
 
 
@@ -94,9 +100,10 @@ def test_who_gets_paper_and_who_gets_email(w):
     from community.services import paper_statement_groups
     from ledger.statement_email import recipients
 
+    _rule("statements.paper_frequency", "monthly")
     lots = w["lots"]
-    assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[3].pk}
-    # The email is unchanged: home 2 and home 4 (both asked) get it.
+    assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[4].pk}
+    # The email: home 2 (never answered, has a login) and home 4 (chose email).
     from ledger.accounts import current_account_id
 
     def emailed(lot):
@@ -106,9 +113,9 @@ def test_who_gets_paper_and_who_gets_email(w):
             return bool(recipients(Account.objects.get(pk=current_account_id(lot.pk))))
 
     assert [emailed(lot) for lot in lots] == [False, True, False, True, False]
-    # Never both unless asked: only home 4 is in both lists.
+    # One channel per person: no home is in both lists.
     both = {lot.pk for lot in lots if emailed(lot)} & _homes(paper_statement_groups())
-    assert both == {lots[3].pk}
+    assert both == set()
 
 
 def test_tenants_contacts_and_former_owners_never_get_paper(w):
@@ -150,7 +157,7 @@ def test_batch_only_homes_with_a_balance_owed(w):
     mailing = paper_statements.prepare(actor=w["manager"])
     assert mailing.kind == MailingKind.STATEMENT
     assert mailing.statement_period == f"{TODAY:%Y-%m}"
-    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[3].pk}
+    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[4].pk}
     assert AuditEvent.objects.filter(action="mailing.created", target_id=str(mailing.pk)).exists()
 
 
@@ -224,7 +231,7 @@ def test_batch_pdf_has_cover_list_and_each_statement(w, client):
     assert text.count("Account statement as of") == 3
     assert f"Statements for {TODAY:%B %Y}" in text and "do not mail it" in text
     assert "Nora Nologin" in text and "1 Example Lane" in text
-    assert "How to pay" in text and "PO Box 77" in text and "Paying by check?" in text
+    assert "How to pay" in text and "PO Box 77" in text and "To pay, mail a check." in text
     # Home 2 gets the email only: no paper statement for it.
     assert "2 Example Lane" not in text
     assert AuditEvent.objects.filter(action="mailing.printed").exists()
@@ -288,23 +295,14 @@ def test_my_item_waits_for_the_months_charge(w):
     assert paper_statements.due_item() is not None
 
 
-def test_my_profile_also_paper_for_owners_only(w, client):
+def test_my_profile_has_one_delivery_choice_and_no_separate_statement_boxes(w, client):
     client.force_login(w["emailed"])
     page = client.get(reverse("my_profile")).content.decode()
-    assert "Also mail me a paper statement" in page
-    client.post(
-        reverse("my_profile"),
-        {
-            "section": "prefs",
-            "weekly_digest": "now",
-            "statement_emails": "on",
-            "statement_paper": "on",
-        },
-    )
-    with system_access("t"):
-        assert ContactProfile.objects.get(person=_person(w["emailed"])).statement_paper is True
-    not_owner = make_member()
-    client.force_login(not_owner)
-    assert (
-        "Also mail me a paper statement" not in client.get(reverse("my_profile")).content.decode()
-    )
+    assert "Also mail me a paper statement" not in page
+    assert 'name="statement_paper"' not in page and 'name="statement_emails"' not in page
+    assert 'data-testid="statement-follows-choice"' in page
+    client.post(reverse("my_profile"), {"section": "notices", "choice": "post"})
+    from community.services import paper_statement_groups
+
+    _rule("statements.paper_frequency", "monthly")
+    assert w["lots"][1].pk in _homes(paper_statement_groups())

@@ -37,8 +37,8 @@
     {% if user|can:"statements.opening_send" %}<p class="small" data-testid="opening-statements-link">Go-live: <a href="{% url 'opening_statements' %}">Send opening statements</a> (email and paper, previewed first).</p>{% endif %}
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>
-    {% if mailings %}<table class="stack-sm"><thead><tr><th>Subject</th><th>Kind</th><th>Prepared</th><th>Letters</th><th>Status</th></tr></thead><tbody>
-      {% for m in mailings %}<tr class="row-link"><td class="cell-title" data-label="Subject"><a class="row-main" href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a></td><td data-label="Kind">{{ m.get_kind_display }}</td><td data-label="Prepared">{{ m.created_at|short_date }}</td><td data-label="Letters">{{ m.letters_count }}</td>
+    {% if mailings %}<table class="stack-sm"><thead><tr><th>Subject</th><th>Type</th><th>Prepared</th><th>Letters</th><th>Status</th></tr></thead><tbody>
+      {% for m in mailings %}<tr class="row-link"><td class="cell-title" data-label="Subject"><a class="row-main" href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a></td><td data-label="Type">{{ m.get_kind_display }}</td><td data-label="Prepared">{{ m.created_at|short_date }}</td><td data-label="Letters">{{ m.letters_count }}</td>
         <td data-label="Status">{% if m.closing.kind == "mailed" %}<span class="badge tone-success">Mailed {{ m.closing.mailed_on|short_date }}</span>{% elif m.closing %}<span class="badge">Not sent</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table>{% else %}<p class="muted small">No mailings yet.</p>{% endif %}
   </section>

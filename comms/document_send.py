@@ -227,18 +227,20 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     """(sent, failed): the PDF attached, one message per person."""
     from django.conf import settings
 
+    from core import pdf
     from core.email import KIND_HEADER, NOTICE
     from core.site_name import short_name
 
-    with system_access("document send: the emailed copy"):
+    # The emailed copy is never folded into an envelope: plain (D180).
+    with system_access("document send: the emailed copy"), pdf.plain_layout():
         data = doc.render(final=True)
     subject = f"[{short_name()}] {doc.title}"
     body = "\n".join(
         [
-            f"The association sent you this document: {doc.title}.",
+            f"{settings.SITE_NAME} is sending you this document: {doc.title}.",
             "",
-            "It is attached (PDF). You can also see your home's records on the owner portal "
-            "(sign in first):",
+            "It is attached to this email as a PDF. You can also find it with your home's "
+            "records online (sign in first):",
             settings.PORTAL_BASE_URL + doc.page_url,
             "",
             f"-- \n{settings.SITE_NAME}",

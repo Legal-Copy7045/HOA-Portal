@@ -151,13 +151,14 @@ OUTCOMES: dict[str, dict[str, str]] = {
     # Ask the board: a new request for those who may raise one; a page that says what to
     # do for the others (both allowed, different outcomes).
     "help.ask_board": _decide(SIGNED_IN),
-    # My profile offers the person's own home as the mailing address.
+    # My profile offers the person's own homes as the mailing address: every
+    # current home, a household member's household home too (D183, 0.86.0).
     "people.profile_home_address": _decide(
-        OWNER_LOGINS,
+        (*OWNER_LOGINS, "authorized"),
         na={
-            k: "not on a deed: no home address to offer (asserted absent)"
+            k: "no current home of theirs: no home address to offer (asserted absent)"
             for k in SIGNED_IN
-            if k not in OWNER_LOGINS
+            if k not in (*OWNER_LOGINS, "authorized")
         },
     ),
 }
@@ -1537,12 +1538,14 @@ def test_no_owner_balance_for_people_without_a_home_on_their_account(world, as_,
 def test_for_you_to_do_never_shows_another_homes_request(world, as_, who):
     from operations import services
 
-    # Set-up: joint owner A reports something on the joint home.
+    # Set-up: joint owner A reports something on the joint home, shared with
+    # the household (D184: a private one is joint A's alone).
     services.submit_request(
         lot=world["joint_a"].lot,
         request_type="maintenance",
         subject="Joint home only (persona)",
         description="x",
+        share_with_household=True,
         actor=world.user("joint_a"),
     )
     html = _dashboard(as_(who))
@@ -1806,9 +1809,10 @@ def _mailing(client) -> str:
 @pytest.mark.parametrize("who", allowed("people.profile_home_address"))
 def test_owner_is_offered_their_own_home_with_the_town_line(world, as_, town_line, who):
     section = _mailing(as_(who))
-    offered = [lot for lot in world[who].lots if f"({lot.street_address}, {TOWN})" in section]
-    # One home is offered: an owner of two homes gets their first.
-    assert offered == world[who].lots[:1], [lot.street_address for lot in world[who].lots]
+    offered = [lot for lot in world[who].lots if f"{lot.street_address}, {TOWN}" in section]
+    # Every current home is offered (D183, 0.86.0): an owner of two homes gets one
+    # option each, with its address; a household member their household's home.
+    assert offered == world[who].lots, [lot.street_address for lot in world[who].lots]
     owned = {lot.street_address for lot in world[who].lots}
     for address in _addresses_not_of(world, who):
         assert address not in section or address in owned, address

@@ -17,7 +17,7 @@
   </ul>
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
   {% if proposer and status == "proposed" %}<p class="small muted">You proposed this write-off; another board member approves it.</p>{% endif %}
-  {% if can_decide %}<div class="actions">
+  {% if can_decide %}<div class="actions decide-row">
     <form method="post" action="{% url 'writeoff_action' write_off.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve this write-off? What is still open on these charges is written off to bad debt; collections on them stop. The charges stay on the record." %}">{% csrf_token %}<button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>
     <form method="post" action="{% url 'writeoff_action' write_off.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this write-off? The charges stay open." %}">{% csrf_token %}<div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="500" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
   </div>{% endif %}</section>

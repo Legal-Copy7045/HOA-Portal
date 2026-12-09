@@ -675,7 +675,9 @@ class PaperMailSettings(models.Model):
     envelope_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_x_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
-    duplex = models.BooleanField(default=False)
+    # Print on both sides (D180: on by default, it saves paper): a letter
+    # printed here starts on a front side; a service prints both sides.
+    duplex = models.BooleanField(default=True)
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)
@@ -1539,6 +1541,30 @@ class Tester(models.Model):
         return f"tester #{self.pk}"
 
 
+class TestPhone(models.Model):
+    """The catch-all test phone of a test system (owner 2026-12-08, b085):
+    texts and sign-in codes nobody on the Testers list should get go here.
+    Set by a sysadmin on Server tasks -> Testers; the server's
+    ``TEST_SMS_NUMBER`` stays the fallback. One row per environment
+    (``core.environment.current()``), read only for this server's own, so a
+    database copied from another environment never brings its number along;
+    the test box carries its row through "Refresh the test copy"
+    (``core.testcopy_credentials``). Never read on the live portal
+    (``comms/testphone.py``). A setting, not a record."""
+
+    environment = models.CharField(max_length=20, unique=True)
+    number = models.CharField(max_length=20)
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    set_at = models.DateTimeField(default=timezone.now)
+
+    __test__ = False  # not a pytest test class, whatever its name
+
+    def __str__(self) -> str:  # never the number
+        return f"test phone ({self.environment})"
+
+
 # --- Association inbox (0.70.0, docs/claude/inbox.md) ------------------------------------
 #
 # The portal reads the association's one IMAP mailbox (comms/inbox_reader.py):
@@ -1583,6 +1609,9 @@ class InboxHold(models.TextChoices):
     RATE_LIMIT = "rate_limit", "More than 20 emails in an hour from this sender"
     TOPIC = "topic", "New email to a topic address"
     OTHER = "other", "Other email"
+    # D185 (0.86.0): a staff member's emailed reply that did not pass every
+    # check waits for that staff member to confirm it in the portal.
+    STAFF_CONFIRM = "staff_confirm", "A staff member's emailed reply waits for them to confirm"
 
 
 class InboxNoise(models.TextChoices):
@@ -1598,12 +1627,25 @@ def _inbox_scope(queryset, roles, path: str = ""):
     from core import policy
 
     if roles.has(policy.ARC_REVIEWER):
-        # The ARC topic's tab only: never "Other email" (unknown senders).
+        # The ARC topic's tab only: never "Other email" (unknown senders),
+        # unless the board or the manager moved it to an ARC topic address
+        # (D186, owner 2026-12-08): then exactly as if it had arrived there.
+        from django.db.models import Exists, OuterRef, Q
+
         kind_key = f"{path}topic_kind" if path else "topic_kind"
         hold_key = f"{path}hold" if path else "hold"
-        return queryset.filter(**{kind_key: InboxTopicKind.ARC}).exclude(
-            **{hold_key: InboxHold.OTHER}
+        moved_to_arc = InboxAction.objects.unscoped("inbox scope: moved to ARC").filter(
+            email_id=OuterRef(f"{path}pk" if path else "pk"),
+            kind=InboxActionKind.MOVE_TOPIC,
+            topic__kind=InboxTopicKind.ARC,
         )
+        # The same as the board side (release review C1): a held staff reply
+        # waiting for its staff member, and email that became an internal
+        # note the reviewer may not read, stay hidden.
+        return queryset.filter(
+            (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
+            | Exists(moved_to_arc)
+        ).exclude(_staff_hidden(roles, None, path))
     return queryset.none()
 
 
@@ -1786,6 +1828,58 @@ class InboundEmail(ScopedAppendOnlyModel):
     def scope_for_owner(cls, queryset, roles):
         return _inbox_scope(queryset, roles, "")
 
+    @classmethod
+    def scope_for_staff(cls, queryset, roles, user=None):
+        return _inbox_staff_scope(queryset, roles, user)
+
+
+def _inbox_staff_scope(queryset, roles, user):
+    """The board side (``lot.view_all``: board, manager, auditor) of the Inbox,
+    narrowed for one viewer (0.86.0 security review, M1):
+
+    * a staff member's emailed reply held for them to confirm (D185) is
+      theirs alone while it waits: nobody else (the auditor included) sees
+      it, its text or its files until they confirm it or say "Not from me",
+      or it is released (three days, or they can no longer post there:
+      ``inbox_staff_reply.still_waiting_ids``, release review B3);
+    * an email whose words became an internal note on a thread is hidden
+      from anyone who may not read that thread's internal notes (the
+      auditor never sees internal notes)."""
+    return queryset.exclude(_staff_hidden(roles, user, ""))
+
+
+def _staff_hidden(roles, user, path: str = ""):
+    """What a viewer never sees of the Inbox (see ``_inbox_staff_scope``), as a
+    filter on rows reached through ``path`` (e.g. ``"email__"``); used for the
+    board side and for ARC reviewers alike (release review C1)."""
+    from django.db.models import Exists, OuterRef, Q
+
+    from comms import threads
+    from comms.inbox_staff_reply import still_waiting_ids
+    from core import policy
+
+    person_id = roles.person_id
+    mine = (
+        Q(**{f"{path}reply_code__person_id": person_id})
+        | Q(**{f"{path}reply_code__isnull": True, f"{path}outgoing__person_id": person_id})
+        if person_id
+        else Q(pk__in=[])
+    )
+    hidden = (
+        Q(**{f"{path}hold": InboxHold.STAFF_CONFIRM, f"{path}pk__in": still_waiting_ids()}) & ~mine
+    )
+    for kind, (read_internal, _post) in threads.STAFF.items():
+        if user is not None:
+            if policy.can(user, read_internal):
+                continue
+        elif policy.PERMISSIONS[read_internal] & roles.groups:
+            continue
+        noted = ThreadMessage.objects.filter(
+            inbound_email_id=OuterRef(f"{path}pk"), internal=True, subject_kind=kind
+        )
+        hidden |= Exists(noted)
+    return hidden
+
 
 class InboundEmailPerson(ScopedAppendOnlyModel):
     """A person the email's sender address matched (the email on their login
@@ -1929,6 +2023,13 @@ class InboxActionKind(models.TextChoices):
     SNOOZE_END = "snooze_end", "Back from snooze"
     FOLLOW_UP = "follow_up", "Follow-up reminder set"
     FOLLOW_UP_DONE = "follow_up_done", "Follow-up done"
+    # 0.86.0 (D185): a staff member's held emailed reply, confirmed in the
+    # portal by that staff member (posted), or "Not from me" (left in the
+    # Inbox for others to sort; never posted in their name).
+    STAFF_REPLY = "staff_reply", "Confirmed by its staff member and posted"
+    STAFF_NOT_MINE = "staff_not_mine", "Not sent by the staff member it was for"
+    # 0.86.0 (D186): Other email moved to the topic address in its To or Cc.
+    MOVE_TOPIC = "move_topic", "Moved to a topic address"
 
 
 class InboxAction(ScopedAppendOnlyModel):
@@ -1953,6 +2054,14 @@ class InboxAction(ScopedAppendOnlyModel):
     )
     thread_message = models.ForeignKey(
         ThreadMessage, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # 0.86.0 (D186): the topic address an Other email was moved to.
+    topic = models.ForeignKey(
+        "comms.InboxTopicAddress",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     # The action this one answers (a save-address or purge approval).
     answers = models.ForeignKey(

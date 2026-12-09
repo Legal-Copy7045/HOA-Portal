@@ -10,7 +10,7 @@
   {% elif onboarding.can_invite and onboarding.may_send %}
     {% if onboarding.key_ready %}
       {% if vendor.email %}<form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}
-        <label for="vo-type">Kind of work</label>
+        <label for="vo-type">Work type</label>
         <select id="vo-type" name="vendor_type">{% for v, l in onboarding.vendor_types %}<option value="{{ v }}"{% if v == onboarding.current_type %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
         <p class="small muted">Emails {{ vendor.email }} a link to the vendor information form.</p>
         <div class="form-actions"><button type="submit">Send the onboarding form</button></div></form>

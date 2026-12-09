@@ -287,7 +287,9 @@ def test_waiting_on_others_names_roles_never_people_and_follows_permissions(boar
     by_role = {r["role"]: r for r in rows}
     arc = by_role[zones.ROLE_ARC]
     assert arc["text"] == "is reviewing 1 request" and arc["detail"] == "Day 6 of 45; on time"
-    assert by_role[zones.ROLE_OWNER]["text"] == "has not yet replied to a question from the board"
+    # Owner 2026-12-08: nothing waits on the owner any more ("waiting" reads
+    # as In progress), so no "has not yet replied" line.
+    assert zones.ROLE_OWNER not in by_role
     text = " ".join(f"{r['role']} {r['text']} {r['detail']}" for r in rows)
     assert "Pretend Meadow" not in text and "Pat" not in text and "Fence" not in text
     # Already in this person's own Needs you: not repeated here.

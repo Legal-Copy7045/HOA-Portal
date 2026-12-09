@@ -201,7 +201,7 @@ def test_alert_lists_the_top_five_kinds_in_site_time_and_how_many_more():
     )
     counts = [line.split("\u00d7")[0].strip(" •") for line in listed[0:10:2]]
     assert counts == ["18", "7", "5", "4", "3"]
-    assert listed[10] == "  • and 2 more kinds (see System status)"
+    assert listed[10] == "  • and 2 more types (see System status)"
     assert "Details: " in body and "/ops/status/" in body
 
 

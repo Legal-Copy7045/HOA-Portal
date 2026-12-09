@@ -156,12 +156,12 @@ A production portal also starts with the **pre-launch mail hold** on, so you can
 While it is on:
 
 - **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
-- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
+- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by type and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 
 **Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by kind, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
@@ -300,7 +300,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
 2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
-3. A restore drill and one real end-to-end payment of each kind in test mode on a test portal with the production settings.
+3. A restore drill and one real end-to-end payment of each type in test mode on a test portal with the production settings.
 4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
 5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
@@ -311,8 +311,8 @@ Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% 
 
 Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 
-1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its kind (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
-2. Enter its key (below for each kind), **Test**, then **Test and save**.
+1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its type (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
+2. Enter its key (below for each type), **Test**, then **Test and save**.
 3. Another board member approves it.
 4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
@@ -494,7 +494,7 @@ The association's identity and the lines printed on letters and statements.
 
 ### Step 2. Governing documents (D103)
 
-Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
+Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed type adds a version.
 
 **With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
 
@@ -569,7 +569,7 @@ The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Coll
 | Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
 | Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
 
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its type, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
 
 ### Step 13. Statements and notices (features: Push notifications, Urgent text messages)
 
@@ -641,7 +641,7 @@ Add the community's common areas (optional). An area is never deleted: removing 
 
 ### Step 24. Owner requests (feature: Help and getting started)
 
-First response target per kind of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
+First response target per type of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
 
 ### Step 25. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
 
@@ -653,7 +653,7 @@ Whether residents may review businesses they hired, new reviews per person per d
 
 ### Step 27. Renewals and records retention (features Renewals, Records retention)
 
-Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each kind of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
+Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each type of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
 
 ### Step 28. Privacy and retention
 
@@ -681,7 +681,7 @@ Tasks with their own page (marked "…") ask for a **fresh passkey or authentica
 
 | Task | What it does | Confirm |
 |---|---|---|
-| **Back up now…** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
+| **Back up now** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
 | **Backup schedule** | Daily time (default 02:30, community time; the page shows the server's UTC time too) or off; how many daily, weekly and monthly backups to keep on the server and off-site, separately (default 7 / 4 / 12). | Sysadmin saves |
 | **Remove old backups** | Runs by itself after each backup ("The portal's schedule"). Never the newest 7 backups, fewer than 7 daily, 4 weekly and 3 monthly, a safety backup, one made under a legal hold, or anything while a restore runs. | Confirm |
 | **Restore drill** | Loads the newest local backup into a throwaway copy and checks it; the live portal is untouched. | Confirm |
@@ -769,11 +769,13 @@ A **test box** is a second server running the same release on a **masked copy** 
 1. **On production**, Server tasks → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, Server tasks → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
 2. **On the test box**, Server tasks → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
 
-The test box sends email only to its test inbox and texts only to its test number, never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
+The test box sends email only to its test inbox and texts only to its test phone (set on **Server tasks → Testers**, or the server's `TEST_SMS_NUMBER`; see 8.10), never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
 
 ### 8.10 Testers: who a test system's mail reaches (D163)
 
 On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a cell number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+
+**Test phone** (owner 2026-12-08): on the same page, the one phone that gets the texts and sign-in codes no tester should get (on the test box, every text and code). Type the number and choose **Save test phone**; the portal first asks you to confirm it is you with your passkey or authenticator app, and the board is emailed that it changed (sign-in codes go to it). It is checked, then shown only as "Set (ends 1234)". A number saved here takes the place of the server's `TEST_SMS_NUMBER`, which stays the fallback; the page says which one is in effect without showing the server's number, and **Remove it** goes back to the fallback. Without either, no text or code is sent. Each environment (the live portal, the test box, a development site) keeps its own, by its name rather than by the machine: refreshing the test box keeps it, a copy of another environment's database never brings its number, and a backup of the same environment restored on a new machine brings it back. System status's Environment card shows "Test phone: set (ends 1234)". The live portal never uses it (texts and codes go to the real number there) and has no Testers page. Saving and removing are recorded in the audit log by name only, never the number.
 
 Where each email goes:
 
@@ -791,6 +793,8 @@ Every such email's subject starts **[TEST]**, and a red banner at the top lists 
 **Where:** Board Mode → Server → **System status**. Sysadmins only. System health only: no owner data (D9).
 
 It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
+
+**Site color scheme.** **System status → Site color scheme** sets the color scheme people on this site see until they pick their own on My profile (and on the sign-in pages and the installed app's icon). The live portal usually shows Oak Green; the test box and the development site Creek Blue, so no one mistakes one for another, and they also tint the browser tab. Each site keeps its own choice. Copying the live data to the test box, or restoring a backup, never carries one site's choice to another: after a restore the site shows its usual scheme until you pick again. One sysadmin can change it; it is recorded by setting name. It is not a security change, so it is not on the Approval rules page.
 
 The health checks run every 10 minutes on the server; a change (failure or recovery) emails the sysadmins and goes on the **Incident timeline** (System status → See the whole timeline). **Clear** forgets a remembered failure for Outgoing email, Server errors and Background jobs once fixed.
 

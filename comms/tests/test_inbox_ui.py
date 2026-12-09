@@ -235,8 +235,13 @@ def test_feature_off_every_page_is_404(client, world):
     FeatureSetting.objects.filter(key="inbox").update(enabled=False)
     email = mail()
     client.force_login(world["board"])
-    assert client.get(reverse("inbox")).status_code == 404
+    # D179: the Inbox list is also the board's owner questions, so it stays;
+    # no email is shown and every email page is 404.
+    page = client.get(reverse("inbox"))
+    assert page.status_code == 200 and 'data-testid="inbox-tabs"' not in page.content.decode()
     assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
+    client.force_login(world["arc"])
+    assert client.get(reverse("inbox")).status_code == 404  # email only
     assert reverse("inbox") not in client.get(reverse("my_items")).content.decode()
 
 

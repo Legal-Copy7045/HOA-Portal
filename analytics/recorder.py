@@ -288,9 +288,10 @@ def _opened_events(request, events: Counter) -> None:
 # --- Writing --------------------------------------------------------------------------------
 
 UPSERT = (
+    # us-english: keep (SQL column)
     "INSERT INTO analytics_dailycount (day, kind, name, to_name, role, device, count) "
     "VALUES (%s, %s, %s, %s, %s, %s, %s) "
-    "ON CONFLICT (day, kind, name, to_name, role, device) "
+    "ON CONFLICT (day, kind, name, to_name, role, device) "  # us-english: keep (SQL column)
     "DO UPDATE SET count = analytics_dailycount.count + EXCLUDED.count"
 )
 

@@ -156,6 +156,29 @@ class FeatureSetting(models.Model):
         return f"{self.key}: {'on' if self.enabled else 'off'}"
 
 
+class EnvironmentAppearance(models.Model):
+    """The default color scheme of one site: the live portal, the development
+    site or the test box (D182).
+
+    A copy of production's database or a backup restore must never carry
+    production's choice into the test box, so a row is read only where its
+    ``instance`` matches this running server (``core.env_appearance.
+    fingerprint``: a keyed hash of the server's own secret and its
+    environment). A row that came in with a copy belongs to another server and
+    is ignored; the masker also drops the table. No personal data."""
+
+    instance = models.CharField(max_length=16, unique=True)
+    environment = models.CharField(max_length=12)
+    scheme = models.CharField(max_length=20, blank=True, default="")  # "" = the site's usual
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"{self.environment}: {self.scheme or 'default'}"
+
+
 class BackupSchedule(models.Model):
     """When the portal asks for a backup and how many to keep (D118). One row
     (pk 1), changed on Server tasks -> Backup schedule by a sysadmin, audited.

@@ -614,7 +614,7 @@ def invite_vendor(
     if not name or not email:
         raise OnboardingError("A vendor needs a name and an email address for the link.")
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     with transaction.atomic():
         vendor = Vendor.objects.create(
             name=name[:200], email=email[:254], services=(services or "")[:200], active=False
@@ -793,7 +793,7 @@ def complete_onboarding(vendor, *, vendor_type: str, actor, request=None) -> Onb
     _require_key()
     vendor = _vendor(vendor)
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     if not vendor.email:
         raise OnboardingError("Add the vendor's email address first.")
     with transaction.atomic():
@@ -884,15 +884,15 @@ def send_link_email(link_id: int) -> bool:
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
     body = (
-        f"{name} asks you to {'update your documents on' if update else 'fill in'} its vendor "
-        f"information form.\n\n"
+        f"Hello,\n\n{name} asks you to {'update your documents on' if update else 'fill in'} its "
+        f"vendor information form.\n\n"
         f"Open the form here:\n{link_url(token)}\n\n"
         f"The link works until {expires} or until you submit the form, whichever comes "
-        f"first. You don't need an account. Please have your documents ready as PDF files "
+        f"first. You do not need an account. Please have your documents ready as PDF files "
         f"(for example your Form W-9 and your certificate of insurance).\n\n"
         f"Never send a tax ID number or bank details by email: upload your W-9 on the form. "
         f"The association pays vendors by check only.\n\n"
-        f"If you weren't expecting this, you can ignore it."
+        f"If you were not expecting this, you can ignore this email."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
     return True
@@ -1045,7 +1045,7 @@ def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
     if clean.get("entity_type") and clean["entity_type"] not in EntityType.values:
         raise OnboardingError("Choose how the business is taxed.")
     if clean.get("tin_type") and clean["tin_type"] not in TinType.values:
-        raise OnboardingError("Choose the kind of number on your W-9.")
+        raise OnboardingError("Choose the type of number on your W-9.")
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in VENDOR_EDITABLE_STATES:
@@ -1203,7 +1203,7 @@ def _missing(rnd: OnboardingRound) -> list[str]:
             if not a.get(key):
                 problems.append(f"Enter {label}.")
         if a.get("entity_type") == EntityType.OTHER and not a.get("entity_other"):
-            problems.append("Say what kind of entity the business is.")
+            problems.append("Say what type of entity the business is.")
         if a.get("conflict") not in ("yes", "no"):
             problems.append("Answer the conflict of interest question.")
         if a.get("conflict") == "yes" and not a.get("conflict_details"):
@@ -1328,12 +1328,12 @@ def _tell_board_submitted(rnd, submission) -> None:
     name = single_line(rnd.vendor.name)
     send_now(
         board_emails(),
-        subject=f"Vendor onboarding: {name} submitted its form for review"[:200],
+        subject=f"{name} sent in its vendor form for your review"[:200],
         body=(
-            f"{name} submitted its vendor onboarding form. It is not active yet: two board "
-            "members must approve it first.\n\n"
-            "What to do: review the form and approve it, return it to the vendor for changes "
-            f"or decline it:\n{url}\n"
+            f"{name} has sent in its vendor form. It is not active yet: two board "
+            "members need to approve it first.\n\n"
+            "What to do: review the form, then approve it, send it back to the vendor for "
+            f"changes, or decline it:\n{url}\n"
         ),
         board=True,
         area="Vendors",
@@ -2053,7 +2053,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
     ]
     if profile is not None:
         lines += [
-            ("normal", f"Kind of work: {profile.get_vendor_type_display()}"),
+            ("normal", f"Work type: {profile.get_vendor_type_display()}"),
             ("normal", f"Legal name: {profile.legal_name or '-'}"),
             ("normal", f"Doing business as: {profile.dba or '-'}"),
             ("normal", f"Taxed as: {profile.get_entity_type_display() or '-'}"),

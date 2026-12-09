@@ -51,6 +51,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     # "Explain finance words" (owner 2026-12-02, D-TERMS): a display choice
     # of this login, remembered on every device; never a permission.
     explain_finance_terms = models.BooleanField(default=True, db_default=True)
+    # Appearance (D182): this login's light / dark / system mode and colour
+    # scheme, remembered on every device; never a permission. An empty scheme
+    # means the community default (Settings -> Look and features).
+    theme_mode = models.CharField(max_length=6, default="system", db_default="system")
+    color_scheme = models.CharField(max_length=20, blank=True, default="", db_default="")
 
     objects = UserManager()
 

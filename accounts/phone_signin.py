@@ -6,10 +6,11 @@ sent by Twilio Verify, by text or by voice call, as their second factor
 after the password (or the emailed sign-in code, which stays a first factor
 only).
 
-* WHO: logins whose only roles are homeowner-side (owners, account
-  contacts, tenants, committee members, former owners), with no board seat,
-  office or staff role now or in the last 30 days. Board members, officers,
-  ARC reviewers, the manager, the auditor and the sysadmin never enrol, a
+* WHO: any login without an elevated role (``policy.ELEVATED``: board
+  seat, manager, ARC reviewer, auditor, sysadmin; an office; the staff
+  flags) now or in the last 30 days: owners, contacts, tenants, committee
+  members, former owners, and a login with no home yet (owner 2026-12-08).
+  Board members, officers, ARC reviewers, the manager, the auditor and the sysadmin never enrol, a
   board member who owns a home included. An emailed code is never a second
   factor.
 * OFF by default: the board switches the ``phone_signin`` feature on in the
@@ -90,9 +91,10 @@ WORDS = {
     "off": "Sign-in codes by phone are switched off for this community.",
     "not_configured": "Sign-in codes by phone are not set up yet. Please ask the board.",
     "not_eligible": (
-        "Codes by phone are for homeowners and their contacts only. Board members and "
-        "staff use a passkey or an authenticator app."
+        "Codes by phone are not for board members, officers or staff (now or in the last "
+        "30 days). Use a passkey or an authenticator app."
     ),
+    "golive": "Codes by text or phone call: available after go-live.",
     "has_strong": "You have a passkey or an authenticator app: sign in with that instead.",
     "cooldown": "A code was just sent. Wait a minute before asking for another one.",
     "limit": (
@@ -171,20 +173,37 @@ def _lookup(user, number, last_verified):
         return provider().lookup(number, last_verified=last_verified)
 
 
-def eligible(user) -> bool:
-    """Homeowner-side only (the records, before the elevation guard), no
-    staff flags, and no board seat, office or role in the last 30 days."""
-    from accounts.recovery import _staff_recently
-    from core import policy
+ELEVATED_LOOKBACK = datetime.timedelta(days=30)
 
+
+def _elevated_person(person) -> bool:
+    """A board seat, an office or an elevated role (``policy.ELEVATED``) now,
+    or one that ended within ``ELEVATED_LOOKBACK``. From the records, before
+    the elevation guard."""
+    return person.pk in _elevated_ids([person.pk])
+
+
+def elevated(user) -> bool:
+    """The login holds an elevated role, now or in the last 30 days, or a
+    staff or superuser flag (D164 addendum 2026-12-08)."""
+    from community.models import Person
+
+    if user.is_staff or user.is_superuser:
+        return True
+    with system_access("phone sign-in eligibility"):
+        person = Person.objects.filter(user=user).first()
+    return person is not None and _elevated_person(person)
+
+
+def eligible(user) -> bool:
+    """Owner 2026-12-08 (D164 addendum): anyone without an elevated role,
+    now or in the last 30 days: owners, contacts, tenants, committee
+    members, former owners, and a login with no home or role yet. The
+    elevation guard (core/elevation.py) still holds back any role given
+    later until a passkey or app is set up and used."""
     if user is None or not getattr(user, "is_active", False):
         return False
-    if user.is_staff or user.is_superuser:
-        return False
-    groups = policy.held_roles(user).groups
-    if not groups or not groups <= policy.SELF_SERVICE | {policy.COMMITTEE_MEMBER}:
-        return False
-    return not _staff_recently(user)
+    return not elevated(user)
 
 
 def method_of(user) -> PhoneSignIn | None:
@@ -497,6 +516,15 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
 # --- Setting it up ----------------------------------------------------------------------
 
 
+def held_until_golive(user) -> bool:
+    """D173: on the production stage while the pre-launch mail hold is on, a
+    code for this login (not a board seat, not a sysadmin) would be held, so
+    none is offered (nothing is counted here)."""
+    from comms import mailhold
+
+    return mailhold.active() and not mailhold.user_allowed(user)
+
+
 def enrol_refusal(user) -> str:
     if not feature_on():
         return "off"
@@ -504,7 +532,101 @@ def enrol_refusal(user) -> str:
         return "not_eligible"
     if not provider().available:
         return "not_configured"
+    if held_until_golive(user):
+        return "golive"
     return ""
+
+
+# Why codes by phone are not offered to a person, for the board (owner
+# 2026-12-08). Plain words; never a number, never a script or command (D117).
+BOARD_REASONS = {
+    "off": "Sign-in codes by phone are switched off for the community.",
+    "not_configured": "The text-message service (Twilio Verify) is not connected yet.",
+    "elevated": (
+        "They have a board seat, an office or a staff role, now or within the last "
+        "30 days: they use a passkey or an authenticator app."
+    ),
+    "golive": (
+        "The pre-launch mail hold is on: codes by phone are held until go-live, so the "
+        "option shows as available after go-live."
+    ),
+}
+
+
+def _elevated_ids(person_ids) -> set[int]:
+    """Of these people, those with an elevated role now or within 30 days
+    (three queries, whatever the number of people)."""
+    from community.models import BoardSeat, OfficeHolding, RoleAssignment
+    from core import policy
+
+    ids = [pk for pk in person_ids if pk]
+    if not ids:
+        return set()
+    cutoff = timezone.localdate() - ELEVATED_LOOKBACK
+    roles = [r for r in policy.ELEVATED if r != policy.BOARD]
+    found: set[int] = set()
+    with system_access("phone sign-in eligibility"):
+        for qs, end in (
+            (BoardSeat.objects.filter(person_id__in=ids), "ended_on"),
+            (OfficeHolding.objects.filter(person_id__in=ids), "end_date"),
+            (RoleAssignment.objects.filter(person_id__in=ids, role__in=roles), "end_date"),
+        ):
+            found.update(
+                qs.exclude(**{f"{end}__isnull": False, f"{end}__lte": cutoff}).values_list(
+                    "person_id", flat=True
+                )
+            )
+    return found
+
+
+def community_reasons() -> list[str]:
+    """The reasons that apply to everyone without an elevated role: the
+    feature, the Twilio Verify connection and the pre-launch mail hold."""
+    from comms import mailhold
+
+    reasons = []
+    if not feature_on():
+        reasons.append("off")
+    if not provider().available:
+        reasons.append("not_configured")
+    if mailhold.active():
+        reasons.append("golive")
+    return reasons
+
+
+def board_reasons_for(people) -> dict[int, list[str]]:
+    """{person id: each reason codes by phone would not be offered to them
+    now (keys of ``BOARD_REASONS``)}; an empty list when they would be."""
+    from comms import mailhold
+
+    people = list(people)
+    common = []
+    if not feature_on():
+        common.append("off")
+    if not provider().available:
+        common.append("not_configured")
+    elevated_ids = _elevated_ids([p.pk for p in people])
+    hold = mailhold.active()
+    allowed = mailhold.allowed_user_ids() if hold else set()
+    out = {}
+    for person in people:
+        reasons = list(common)
+        user = person.user if person.user_id else None
+        if person.pk in elevated_ids or (user is not None and (user.is_staff or user.is_superuser)):
+            reasons.append("elevated")
+        elif hold and person.user_id not in allowed:
+            reasons.append("golive")
+        out[person.pk] = reasons
+    return out
+
+
+def board_reasons(person) -> list[str]:
+    return board_reasons_for([person])[person.pk]
+
+
+def board_note(person) -> list[str]:
+    """The reasons in plain words, for the person's page."""
+    return [BOARD_REASONS[r] for r in board_reasons(person)]
 
 
 def _first_number_or_fresh(user, request) -> bool:
@@ -686,8 +808,8 @@ def notify_change(
                 f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
                 f"{extra_text}"
                 "If this was you, there is nothing to do.\n\n"
-                "If it wasn't you, contact the board right away and check your sign-in "
-                "settings:\n"
+                "If it wasn't you, contact the board right away, then check your sign-in "
+                "settings here:\n"
                 f"{link}\n\n-- \n{settings.SITE_NAME}"
             ),
         )

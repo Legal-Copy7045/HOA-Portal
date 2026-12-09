@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal static %}
+{% block title %}Site color scheme · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% url 'system_status' as ss %}<a href="{{ ss }}">System status</a> › Site color scheme</nav>
+  <div class="page-head"><div><h1>Site color scheme</h1><p class="subtitle">The color scheme people see on this site until they pick their own under My profile, Appearance. It is also used on the sign-in pages and for the installed app's icon.</p></div></div>
+  <section class="card" data-testid="site-scheme-card">
+    <h2>{% icon "server" %} This is the {{ view.name }}</h2>
+    <p class="small muted">Each site keeps its own choice: the live portal usually shows Oak Green, the test box and the development site Creek Blue, so no one mistakes one for another. Copying the live data to the test box, or restoring a backup, never carries one site's choice to another: after a restore the site shows its usual scheme until you pick again.</p>
+    <form method="post" data-appearance-form>{% csrf_token %}
+      {% include "partials/scheme_picker.html" with palettes=palettes selected=view.current name="color_scheme" %}
+      <p class="help">The usual choice here is {% for p in palettes %}{% if p.key == view.default %}{{ p.name }}{% endif %}{% endfor %}. Every scheme meets the accessibility contrast standard in light and dark. One sysadmin can change this; the change is recorded in the audit log.</p>
+      <div class="form-actions"><button type="submit">Save</button></div>
+    </form>
+  </section>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/appearance.js' %}"></script>{% endblock %}

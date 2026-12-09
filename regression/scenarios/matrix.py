@@ -291,7 +291,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "owner_request.submit",
         "Requests",
         "Owner request: owners, contacts and tenants file; board told; others 404",
-        ("homeowner_ux.yaml",),
+        (
+            "homeowner_ux.yaml",
+            "inbox_privacy_086.yaml",
+        ),
         (
             "sole_owner",
             "joint_a",
@@ -477,7 +480,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "statements.send",
         "Finance",
         "Send a home's statement: each owner exactly once (email or Paper mail), contacts/tenant/former owner no letter, never own home",
-        ("statement_send_064.yaml", "paper_statements_055.yaml"),
+        ("statement_send_064.yaml", "paper_statements_055.yaml", "delivery_choice_086.yaml"),
         (
             "sole_owner",
             "joint_a",
@@ -750,7 +753,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "signin.stronger",
         "Sign-in",
         "0.82.0: Encourage stronger sign-in: board switches it; text-code homeowner nudged, hides it, adds an app; nobody else",
-        ("mfa_debug_082.yaml",),
+        (
+            "mfa_debug_082.yaml",
+            "phone_codes_086.yaml",
+        ),
         (
             *_BOARD,
             "manager",
@@ -774,14 +780,23 @@ FUNCTIONS: tuple[Function, ...] = (
         "inbox.access",
         "Inbox",
         "Inbox tabs: board, manager and auditor every tab, ARC reviewer arc@ only, everyone else refused; feature off 404; Communication tab",
-        ("inbox_ui_070.yaml", "inbox_receiving_070.yaml"),
+        (
+            "inbox_ui_070.yaml",
+            "inbox_receiving_070.yaml",
+            "one_inbox_086.yaml",
+        ),
         (*_WITH_MFA, "anonymous"),
     ),
     F(
         "inbox.receive_reply",
         "Inbox",
         "Emailed replies read by the reader land on their thread (code, known address, provider check); faked, forwarded and other owners' codes held; contacts and former owners never post",
-        ("inbox_receiving_070.yaml", "inbox_auth_071.yaml", "inbox_threads_070.yaml"),
+        (
+            "inbox_receiving_070.yaml",
+            "inbox_auth_071.yaml",
+            "inbox_threads_070.yaml",
+            "inbox_privacy_086.yaml",
+        ),
         (
             *_BOARD,
             "manager",
@@ -1134,7 +1149,7 @@ FUNCTIONS += (
     F(
         "people.profile_home_address",
         "People",
-        "My profile: Same as my home's address with the town line, own home only",
+        "My profile: Same as my home's address with the town line, own homes only (each current home, D183)",
         ("ops_0650.yaml",),
         ALL,
     ),
@@ -1902,7 +1917,10 @@ _CHECKS = A("rule:payments.accept_checks", why="how to pay by check: yes, no, au
 _ONLINE = A("feature:online_payments", why="online payments usable (feature and provider)")
 _ONLINE_ON = A("feature:online_payments", ("on",))
 _AUTOPAY = A("feature:autopay", why="the autopay line and button")
-_DELIVERY = A("delivery", why="the owner's own choice: notices by email or on paper")
+_DELIVERY = A(
+    "delivery",
+    why="the owner's one choice (D183): notices, statements and letters by email or paper",
+)
 _ONE_OWNER = A("rule:notices.one_owner_by_email_is_enough", why="D174 one-owner rule")
 _SETUP = A("setup_mode", why="D112: one board member completes two-person steps alone")
 _LEVEL = A("security_level", why="D111: approvals needed follow the level")
@@ -4024,7 +4042,6 @@ DECISIONS.update(
                 "paper_no_login",
                 "former_owner",
                 "tenant",
-                "authorized",
                 "view_only",
                 "household_no_login",
                 "unenrolled",

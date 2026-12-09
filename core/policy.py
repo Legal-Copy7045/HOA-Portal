@@ -61,6 +61,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Microsoft Clarity on the site (owner 2026-12-05: "it doesn't need all the
     # sign-offs"): one board member or the sysadmin, like Branding.
     "clarity.manage": frozenset({BOARD, SYSADMIN}),
+    # D182: this site's default color scheme (a sysadmin of that site). Not an
+    # elevated action, so not on the Approval rules page.
+    "site_scheme.manage": frozenset({SYSADMIN}),
     # Site use (built-in analytics, owner 2026-12-05): counts only, board only.
     "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),
@@ -716,6 +719,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
 # Role groups that require MFA... every account requires it (decision D5);
 # kept explicit for the coverage check below.
 PRIVILEGED_GROUPS = frozenset({BOARD, ARC_REVIEWER, AUDITOR, SYSADMIN, MANAGER})
+# Elevated roles (D164 addendum, owner 2026-12-08): a board seat, the manager,
+# an ARC reviewer, the auditor and the sysadmin (an office, and the
+# is_staff / is_superuser flags, count too; see accounts.phone_signin).
+# Everything else, a login with no role at all included, is homeowner-side.
+ELEVATED = PRIVILEGED_GROUPS
 
 
 class _System:

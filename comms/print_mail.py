@@ -182,6 +182,42 @@ def active() -> bool:
     )
 
 
+# --- Layout of the letters a service prints (D180) ---------------------------------------
+#
+# The service puts its own address sheet in front of our letter (PostGrid
+# insert_blank_page, Click2Mail "Address on Separate Page"), so the letter is
+# laid out plain: no window gap (owner 2026-12-08: "tighten it up the same way
+# as the email / download version"). DocuPost is sent the letter as HTML and
+# lays out its own page.
+
+
+def letter_layout():
+    """The layout a service's copy of a letter is made in: plain."""
+    from core import pdf
+
+    return pdf.layout(pdf.PLAIN)
+
+
+def double_sided_default() -> bool:
+    """Print on both sides unless the board switched it off (Paper mail
+    settings; on by default since D180: it saves paper)."""
+    return bool(papermail.settings().duplex)
+
+
+def service_pdf(mailing: Mailing, letter: dict, *, final=False):
+    """(PDF, pages) of one letter as the service prints it (plain)."""
+    with letter_layout():
+        return papermail.one_letter_pdf(mailing, letter, final=final)
+
+
+def sheets(pages: int, *, double_sided: bool, address_page: bool = True) -> int:
+    """Sheets of paper in one piece: the letter's pages (two to a sheet on
+    both sides) and the service's address sheet, a sheet of its own."""
+    pages = max(pages, 1)
+    letter = (pages + 1) // 2 if double_sided else pages
+    return letter + (1 if address_page else 0)
+
+
 # --- Prices -------------------------------------------------------------------------------
 
 
@@ -321,7 +357,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
                 {"index": letter["index"], "lot": letter["lot"], "reason": _address_problem(letter)}
             )
             continue
-        pages = papermail.one_letter_pdf(mailing, letter)[1] if render else 1
+        pages = service_pdf(mailing, letter)[1] if render else 1
         for copy, mailing_class in _copies(certified, receipt):
             out.pieces.append(
                 PlannedPiece(
@@ -484,17 +520,20 @@ def send(
     actor,
     category=None,
     receipt: bool = True,
-    double_sided: bool = False,
+    double_sided: bool | None = None,
     quoted_cents: int | None = None,
     request=None,
     job=None,
 ) -> Result:
-    """Send ``mailing`` through the service the board chose. For DocuPost,
+    """Send ``mailing`` through the service the board chose (``double_sided``:
+    default the Paper mail setting, on unless switched off, D180). For DocuPost,
     ``quoted_cents`` is the total the person saw on the confirmation; the
     letters are sent only if DocuPost still quotes exactly that. ``job``: the
     background worker's ``comms.service_send.Progress`` (owner 2026-12-04):
     each letter recorded as it goes, a resumed send skipping the letters the
     service already accepted and asking again with the same idempotency key."""
+    if double_sided is None:
+        double_sided = double_sided_default()
     if provider() == SELF:
         raise PrintMailError(
             "The board chose to print paper mail itself (Print and mail service): print this "
@@ -671,7 +710,7 @@ def _send_postgrid(
                     sent.append(prior)
                     continue
                 job.starting(piece)
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
+            pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
@@ -921,7 +960,7 @@ def _send_click2mail(
                     sent.append(prior)
                     continue
                 job.starting(piece)
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
+            pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
@@ -1114,9 +1153,11 @@ class Quote:
     skipped: list = field(default_factory=list)
 
 
-def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False) -> Quote:
+def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool | None = None) -> Quote:
     """Ask DocuPost what sending ``mailing`` costs (sends nothing). Raises
     PrintMailError in plain words when it cannot be quoted."""
+    if double_sided is None:
+        double_sided = double_sided_default()
     the_plan = plan(mailing, receipt=receipt, render=True)
     _refuse_plan(the_plan)
     counts: dict[tuple[int, str], int] = {}

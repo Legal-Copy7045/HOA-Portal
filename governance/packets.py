@@ -295,8 +295,9 @@ def _day(d) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
-def _row(label: str, *values: str, width: int = 34) -> str:
-    return label[:width].ljust(width) + "".join(v.rjust(14) for v in values)
+def _row(label: str, *values: str) -> str:
+    """A label and its amounts on the shared table grid (D180)."""
+    return pdf.label_values(label, *values)
 
 
 def _size(n: int) -> str:
@@ -502,7 +503,7 @@ def _minutes_note(meeting, variant, minutes_doc) -> str:
     if minutes_doc is None:
         if variant == PacketVariant.BOARD:
             return "No draft minutes were chosen for approval."
-        return "No approved minutes from a previous meeting of this kind are on file."
+        return "No approved minutes from a previous meeting of this type are on file."
     of = (
         f" of {pdf.plain(previous.title)} on {_day(timezone.localdate(previous.starts_at))}"
         if previous

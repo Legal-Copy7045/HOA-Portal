@@ -240,7 +240,7 @@ def test_request_for_quote_send_records_its_mode(w):
     assert sent.mode == wos.RFQ and sent.estimate is None
     message = mail.outbox[-1]
     assert "Request for quote WO-" in message.subject
-    assert "do not start work" in message.body
+    assert "do not start" in message.body
     assert [a[0] for a in message.attachments] == [f"request-for-quote-WO-{w['wo'].pk}.pdf"]
     meta = max(_audit("work_order.sent_to_vendor"), key=lambda e: e.pk).metadata
     assert meta["mode"] == "rfq" and meta["estimate_id"] is None

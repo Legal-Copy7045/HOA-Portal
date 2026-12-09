@@ -481,9 +481,10 @@ def send_reminders(today: datetime.date | None = None) -> int:
         for r, _t in fresh
     )
     body = (
-        f"Renewals that need the board:\n\n{lines}\n\n"
-        "What to do: renew each one (or record that it is not renewed) before its date, on "
-        f"the Renewals page:\n{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n"
+        f"These renewals need the board:\n\n{lines}\n\n"
+        "What to do: renew each one (or record that it is not being renewed) before its date. "
+        f"You can do that on the Renewals "
+        f"page:\n{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n"
         f"{settings.SITE_NAME}"
     )
     with transaction.atomic():
@@ -551,7 +552,7 @@ POLICY_FIELDS = (
 
 def _check_policy(fields: dict) -> None:
     if fields["kind"] not in PolicyKind.values:
-        raise RenewalError("Choose the kind of policy.")
+        raise RenewalError("Choose the type of policy.")
     if not (fields.get("carrier") or "").strip():
         raise RenewalError("Enter the insurance company.")
     if not fields.get("coverage_cents") or fields["coverage_cents"] <= 0:

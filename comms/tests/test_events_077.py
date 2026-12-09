@@ -177,7 +177,7 @@ def test_one_adult_answers_for_both_and_the_other_is_emailed(
     # Jamie is told who changed it and to what; Pat (who did it) is not.
     (message,) = [m for m in mail.outbox if "Your RSVP" in m.subject]
     assert message.to == ["jamie@example.com"]
-    assert "Pat Fictional changed your RSVP for Winter Social to Going." in message.body
+    assert "Pat from your household changed your RSVP for Winter Social to Going." in message.body
     # Jamie sees it, who changed it last, and changes Pat's answer back.
     client.force_login(h["jamie"])
     page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())

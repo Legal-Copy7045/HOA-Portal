@@ -87,7 +87,7 @@ def test_statement_running_total_and_stub(w):
     text = "\n".join(paragraph_text(t) for _s, t in paras)  # letterhead: its name
     # D43 wording: brought forward, the slip's amount due, past due since the date.
     assert "Balance brought forward on" in text and "Amount due:" in text
-    assert "Paying by check?" in text and "Past due since" in text
+    assert "To pay, mail a check." in text and "Past due since" in text
 
 
 def test_only_the_board_edits_wording_and_settings(w):

@@ -79,7 +79,19 @@ def sms_target() -> str | None:
     (send no text) when none is set."""
     if not is_test():
         return None
-    return (getattr(settings, "TEST_SMS_NUMBER", "") or "").strip()
+    from comms import testphone
+
+    return testphone.number()
+
+
+def _live_portal() -> bool:
+    return is_production() and getattr(settings, "DEPLOYMENT_STAGE", "") == "production"
+
+
+def _test_phone() -> dict:
+    from comms import testphone
+
+    return testphone.status()
 
 
 def push_allowed() -> bool:
@@ -262,6 +274,8 @@ def summary() -> dict:
         "dev": dev,
         "label": "Test box" if test else ("Development site" if dev else "Production"),
         "email_inbox": (getattr(settings, "TEST_EMAIL_INBOX", "") or "") if test else "",
-        "sms_number": (getattr(settings, "TEST_SMS_NUMBER", "") or "") if test else "",
+        # The test phone (owner 2026-12-08): set or not and its last four
+        # digits only, never the whole number (comms/testphone.py).
+        "test_phone": _test_phone() if not _live_portal() else None,
         "paused_jobs": [j.label for j in PEOPLE_FACING_JOBS] if test else [],
     }

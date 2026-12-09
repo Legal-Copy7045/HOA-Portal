@@ -328,6 +328,12 @@ REGISTRY: dict[str, str] = {
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    "comms.testphone:save": "Set a test system's test phone (sign-in codes go to it)",
+    # D184 follow-up (0.86.0): who sees a household's private requests.
+    "community.views:community_rule_save": "Change who sees a household's private requests "
+    "(Community settings)",
+    "community.setup_views:_save": "Change who sees a household's private requests "
+    "(the setup guide's Owner requests step)",
     # Granting sysadmin or any role, seat or office.
     "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "
     "approve a board seat; record an office; grant a role",
@@ -359,8 +365,8 @@ REGISTRY: dict[str, str] = {
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",
-    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive kinds",
-    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
+    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive types",
+    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive type is "
     "chosen",
     # Someone else's sign-in methods.
     # D54 addendum (owner 2026-12-07): the register import's "Use the file's"

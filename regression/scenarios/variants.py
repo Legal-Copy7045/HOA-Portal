@@ -23,7 +23,7 @@ Setting names:
   ``feature:online_payments`` on also configures a test Stripe provider in
   the server's settings (a fake restricted test key), so online payments are
   really usable (``payments.services.online_payments_enabled``).
-- ``delivery``: the persona's own notice choice, email/paper
+- ``delivery``: the persona's one delivery choice (D183), email/paper
   (``community.services.record_notice_choice``).
 - ``mail_hold``: not_production / held / open (D173: production stage; open
   is the president's Open mail review, D178: a fresh check, Send none and

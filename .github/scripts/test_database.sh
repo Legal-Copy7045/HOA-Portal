@@ -11,6 +11,15 @@
 # container of the same name is removed first; the workflow removes it at the
 # end (also when the run is canceled). Then the two roles. Needs PG_IMAGE (the docker-compose.yml pin),
 # PG_NAME, PGHOST, PGPORT, PGPASSWORD and the HOA_* role variables.
+#
+# The migrated test template kept between runs (0.86.0, core/tests/template_db.py):
+# on a self-hosted runner (the owner's PC) the later steps get HOA_TEST_TEMPLATE_STORE,
+# a folder beside the runner's checkouts that outlives the job, where the
+# template is kept as a pg_dump named by a fingerprint of the migrations, the
+# packages, the server's version and this image; HOA_TEST_PG_CONTAINER, so the
+# dump and restore run with the container's own tools; and HOA_TEST_PG_IMAGE.
+# A different fingerprint, a missing or broken dump: the template is migrated
+# afresh. GitHub's runners start empty every time, so nothing is set there.
 set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
 docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
@@ -32,3 +41,25 @@ pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
 psql -U postgres -tAc "SHOW max_locks_per_transaction" | grep -qx 512
 psql -U postgres -tAc "SHOW fsync" | grep -qx off
 bash docker/postgres/init-roles.sh
+if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
+  store="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_template"
+  mkdir -p "$store" && chmod 700 "$store"
+  # Only runs on main started by the schedule, by hand or by a push write the
+  # store (0.86.0 review, E1); a pull request's run may read a dump but never
+  # writes one, so a branch's code cannot plant a template for later runs. A
+  # restored template is still checked (fully migrated, every append-only
+  # trigger, the grants applied again) and built afresh otherwise.
+  write=0
+  if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+    case "${GITHUB_EVENT_NAME:-}" in
+      schedule | workflow_dispatch | push) write=1 ;;
+    esac
+  fi
+  {
+    echo "HOA_TEST_TEMPLATE_STORE=$store"
+    echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"
+    echo "HOA_TEST_PG_CONTAINER=$PG_NAME"
+    echo "HOA_TEST_PG_IMAGE=$PG_IMAGE"
+  } >>"$GITHUB_ENV"
+  echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept; write=$write)"
+fi

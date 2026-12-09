@@ -262,8 +262,9 @@ def test_request_status_for_the_requester(w):
     assert ops.owner_statuses([req])[req.pk] == "Waiting for the manager"
     threads.post("request", req, body="We will check it.", actor=w["manager"])
     req = OwnerRequest.objects.unscoped("t").get(pk=req.pk)
+    assert req.state == "in_progress"  # 0.86.0: the first staff reply starts it
     status = ops.owner_statuses([req])[req.pk]
-    assert status.startswith("Answered ") and status.endswith(", waiting for you")
+    assert status.startswith("Answered ") and status.endswith(", being worked on")
     assert "answered answered" not in status.lower()
     threads.post("request", req, body="Thanks, still off.", actor=w["owner"])
     assert ops.owner_statuses([req])[req.pk] == "Waiting for the manager"
@@ -276,7 +277,8 @@ def test_my_requests_shows_one_status_and_no_due_once_answered(client, w):
     threads.post("request", req, body="Fixed Friday.", actor=w["manager"])
     client.force_login(w["owner"])
     html = client.get(reverse("requests") + "?mine=1").content.decode()
-    assert "waiting for you" in html
+    # 0.86.0: the first staff reply moves it to In progress.
+    assert "being worked on" in html
     assert ">answered<" not in html and "Answered answered" not in html
 
 

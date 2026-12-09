@@ -69,7 +69,9 @@ class ArcRequest(ScopedModel):
     # ``project_types``. Read both through ``type_names``.
     project_type = models.CharField(max_length=60, blank=True)
     project_types = models.JSONField(
-        default=list, blank=True, help_text="The kinds of project chosen (names), one or more."
+        default=list,
+        blank=True,
+        help_text="The kinds of project chosen (names), one or more.",  # us-english: keep
     )
     # Size the owner gave for a kind that has a size rule: {"Shed": "150"}.
     project_sizes = models.JSONField(default=dict, blank=True)
@@ -344,6 +346,7 @@ class ArcProjectType(models.Model):
         max_length=12,
         blank=True,
         choices=permits.RULE_CHOICES[1:],
+        # us-english: keep (stored in migration state)
         help_text="Does the township ask for a permit for this kind of project?",
     )
     permit_threshold = models.DecimalField(

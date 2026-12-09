@@ -69,7 +69,8 @@ DEFAULT_BODY = (
     "of each month. It pays for upkeep, insurance and our savings for future repairs. "
     "{how_to_pay}\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
-    "always in the owner portal at {portal_address}. If you ever have a question, {contact} "
+    "always online, in the owner portal at {portal_address}. If you ever have a question, "
+    "{contact} "
     "is happy to help.\n\n"
     f"{SIGNUP_LEAD}\n\n"
     "{signup}\n\n"
@@ -243,12 +244,12 @@ def how_to_pay() -> str:
     from payments.services import autopay_on, online_payments_enabled
 
     if online_payments_enabled():
-        return "The quickest way to pay is online in the owner portal" + (
+        return "The quickest way to pay is online" + (
             ", where you can also set up autopay so it is paid automatically."
             if autopay_on()
             else "."
         )
-    return "My account in the owner portal shows how to pay."
+    return "Your account page online shows how to pay."
 
 
 def pdf_portal_address() -> str:
@@ -472,13 +473,15 @@ def _owner_pdf(person, lot) -> bytes:
 
     address, _source = postal_address(person, lot)
     lines = [x for x in (address or lot.street_address).splitlines() if x.strip()]
-    paras = letter_pdf_paragraphs(
-        names=person.display_name,
-        address_lines=lines,
-        salutation=person.display_name,
-        person=person,
-        lot=lot,
-    )
+    # Emailed as an attachment, never mailed: plain (D180).
+    with pdf.default_layout(pdf.PLAIN):
+        paras = letter_pdf_paragraphs(
+            names=person.display_name,
+            address_lines=lines,
+            salutation=person.display_name,
+            person=person,
+            lot=lot,
+        )
     # Emailed as an attachment, never mailed: no prefer-email box (core.pdf).
     box = pdf.prefer_email_box("welcome_after_sale")
     return pdf.render([*paras, *pdf.letter_closing(), *box], title="Welcome letter")

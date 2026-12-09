@@ -348,7 +348,14 @@ def test_recused_reviewer_does_not_find_internal_notes(w):
 
 
 def test_view_only_contact_sees_the_account_but_no_internal_notes(w):
+    from operations.models import OwnerRequest
+
     viewer = _contact_user(_account(w["lot_b"]), "view_only")
+    # D184: a request is private to its raiser until shared with the household.
+    assert _found(viewer, "lemur", "requests") == []
+    OwnerRequest.objects.unscoped("test").filter(subject="Lot B gutter lemur").update(
+        shared_with_household=True
+    )
     assert _found(viewer, "lemur", "requests")
     assert _found(viewer, "heron", "requests")
     assert _found(viewer, "mongoose", "requests") == []

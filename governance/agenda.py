@@ -344,7 +344,7 @@ def _check_meeting_open(meeting) -> None:
 
 
 OPEN_MEETING_WORDS = (
-    "{kind} is decided only at a meeting owners may attend (governing rule): put it on a "
+    "{what} is decided only at a meeting owners may attend (governing rule): put it on a "
     "board meeting, not an executive session."
 )
 
@@ -365,7 +365,7 @@ def refuse_closed_meeting(kind: str, meeting) -> None:
     """An open-meeting kind never goes on an executive session."""
     executive = meeting is not None and meeting.kind == MeetingKind.EXECUTIVE
     if executive and kind in open_meeting_kinds():
-        raise AgendaError(OPEN_MEETING_WORDS.format(kind=kind_label(kind)))
+        raise AgendaError(OPEN_MEETING_WORDS.format(what=kind_label(kind)))
 
 
 PUBLIC_ON_EXECUTIVE_WORDS = "A public item goes on an open board meeting, not an executive session."
@@ -404,7 +404,7 @@ def add_item(
     if not title:
         raise AgendaError("An agenda item needs a title.")
     if kind not in KIND_LABELS:
-        raise AgendaError("Choose what kind of item it is.")
+        raise AgendaError("Choose what type of item it is.")
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)
@@ -2627,7 +2627,7 @@ def decline_topic(req, *, reason: str, actor, request=None):
             req,
             subject=f"The board declined your topic {_quoted(req.title)}",
             happened=(
-                f"The board will not put your topic {_quoted(req.title)} on a meeting "
+                f"The board decided not to put your topic {_quoted(req.title)} on a meeting "
                 f"agenda.\n\nThe board's reason: {reason}"
             ),
             todo="Nothing to do.",

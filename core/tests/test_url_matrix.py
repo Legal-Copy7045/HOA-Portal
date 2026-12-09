@@ -47,6 +47,8 @@ PUBLIC = {
     "login_background_image",
     "branding_logo",
     "branding_icon",
+    # D182: the tab icon in a color scheme (colors only).
+    "scheme_favicon",
     # Can't sign in? (D62): the guided help and its steps are sign-in steps.
     # They show no portal data and nothing about any account (tested below);
     # the setup-link form answers every address the same way.
@@ -132,6 +134,8 @@ OWN_ACCOUNT = {
     # signed-in login's own display choice, POST only, no id in the URL
     # (ledger/tests/test_finance_words.py).
     "explain_terms",
+    # D182: this login's own mode and colour scheme (no id in the URL).
+    "appearance_save",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -360,6 +364,8 @@ PROTECTED = {
     "document_move": ("POST", "board_document"),
     "request_detail": ("GET", "request_b"),
     "request_attach": ("POST", "request_b"),
+    # D184 follow-up: only its raiser changes who sees it (cross-owner: 404).
+    "request_sharing": ("POST", "request_b"),
     "request_file": ("GET", "request_b"),
     "request_action": ("POST", "request_b"),
     "request_assign": ("POST", "request_b"),
@@ -391,6 +397,8 @@ PROTECTED = {
     "branding_settings": ("GET", None),
     # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
     "clarity_settings": ("GET", None),
+    # D182: a sysadmin's site default color scheme.
+    "site_scheme": ("GET", None),
     "site_use": ("GET", None),
     "site_use_export": ("GET", None),
     "feature_settings": ("GET", None),
@@ -1031,6 +1039,15 @@ PROTECTED = {
     "inbox_email": ("GET", None),
     "inbox_add": ("POST", None),
     "inbox_new_item": ("GET", None),
+    # D179: turn an owner's email into an owner question in one step (board,
+    # manager; comms/tests/test_one_inbox.py).
+    "inbox_to_question": ("POST", None),
+    # 0.86.0: one's own emailed reply held for one to confirm (D185; only the
+    # staff member it was sent to, comms/tests/test_inbox_staff_replies_086.py)
+    # and Other email moved to its topic address (D186; board and manager,
+    # comms/tests/test_inbox_topic_move_086.py). Owners get 403.
+    "inbox_staff_reply": ("GET", None),
+    "inbox_move_topic": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1101,6 +1118,9 @@ PK_ONE = {
     "inbox_email",
     "inbox_add",
     "inbox_new_item",
+    "inbox_to_question",
+    "inbox_staff_reply",
+    "inbox_move_topic",
     "inbox_link",
     "inbox_file",
     "inbox_retag",

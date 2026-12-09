@@ -85,11 +85,13 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
+    ("core.EnvironmentAppearance", "server_settings"),  # D182: read only on its own server
     ("core.UpdateStatus", "server_settings"),
     ("core.FileStoreSwitch", "server_settings"),
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
     ("comms.Tester", "testers"),
+    ("comms.TestPhone", "testers"),
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
     ("comms.InboxTopicAddress", "community_settings"),
     ("comms.InboxBlockedSender", "community_settings"),
@@ -153,7 +155,7 @@ ACTIVITY_FIELDS = {
 GROUPS = tuple(dict.fromkeys(group for _, group in CONFIG_MODELS))
 # The kept logins' own notification choices on their contact details (the
 # rest of a contact profile is community data, like the person).
-CONTACT_PREFERENCES = ("weekly_digest", "board_email_mode", "statement_emails", "statement_paper")
+CONTACT_PREFERENCES = ("weekly_digest", "board_email_mode")
 
 # Carried by accounts.keep_logins (the real logins, D53).
 KEPT_WITH_LOGINS = frozenset(

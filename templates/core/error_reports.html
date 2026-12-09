@@ -2,10 +2,10 @@
 {% load portal %}
 {% block title %}Error reports · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Error reports</h1><p class="subtitle">Problems the portal recorded in the last {{ window_days }} days, grouped by kind with how often each happened. Send the export to the portal's maintainer when you ask for help. It holds no names, addresses, messages, keys or IP addresses: only what failed and where in the code.</p></div></div>
+  <div class="page-head"><div><h1>Error reports</h1><p class="subtitle">Problems the portal recorded in the last {{ window_days }} days, grouped by type with how often each happened. Send the export to the portal's maintainer when you ask for help. It holds no names, addresses, messages, keys or IP addresses: only what failed and where in the code.</p></div></div>
   <section class="card" id="export">
     <div class="card-head"><h2>{% icon "download" %} Export for support</h2></div>
-    <p class="small muted">{{ data.groups }} kind{{ data.groups|pluralize }} of problem since {{ data.since|date:"M j, g:i A" }}. Older entries are removed every night.</p>
+    <p class="small muted">{{ data.groups }} type{{ data.groups|pluralize }} of problem since {{ data.since|date:"M j, g:i A" }}. Older entries are removed every night.</p>
     <form method="post" action="{% url 'error_reports_export' %}" class="inline-form" data-testid="error-report-export">{% csrf_token %}
       <button type="submit" name="format" value="json">Download (JSON)</button>
       <button type="submit" name="format" value="text" class="secondary">Download as text</button>

@@ -5,6 +5,17 @@ import pytest
 from django.db import connection
 
 
+@pytest.fixture(autouse=True)
+def _forget_environment_color():
+    """The environment bar's per-process read (core.env_appearance) must not
+    outlive a test's rolled-back database."""
+    from core import env_appearance
+
+    env_appearance.clear_cache()
+    yield
+    env_appearance.clear_cache()
+
+
 @pytest.fixture
 def app_role_connection(settings):
     """A raw connection to the *test* database as the runtime app role.
@@ -285,3 +296,25 @@ def background_worker(django_capture_on_commit_callbacks):
             yield
 
     return run
+
+
+# --- A committed test leaves the seeded rows in place (0.86.0 CI fix) -------------------
+# core/tests/seeded_rows.py: Django's flush at the end
+# of a committed test empties the tables the data migrations seeded; under
+# xdist's worksteal other tests can still follow it on the same worker.
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    yield
+    from core.tests import seeded_rows
+
+    if not seeded_rows.committed(item):
+        return
+    from pytest_django.plugin import blocking_manager_key
+
+    blocker = item.config.stash.get(blocking_manager_key, None)
+    if blocker is None:
+        return
+    with blocker.unblock():
+        seeded_rows.restore_seeded_rows()

@@ -400,8 +400,10 @@ def send_digests() -> int:
                 lines = "\n".join(f"- {i.subject}\n  {i.link}" for i in visible)
                 count = f"{len(visible)} update{'s' if len(visible) != 1 else ''}"
                 body = (
-                    f"Your weekly summary from {settings.SITE_NAME} ({count}):\n\n{lines}\n\n"
-                    "You can switch to one email per update in My profile.\n\n"
+                    f"Here is what happened this week at {settings.SITE_NAME} "
+                    f"({count}):\n\n{lines}\n\n"
+                    "If you would rather get one email for each update, change it in My "
+                    "profile.\n\n"
                     f"-- \n{settings.SITE_NAME}"
                 )
                 from core.email import DIGEST, mail_kind

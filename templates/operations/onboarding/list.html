@@ -9,12 +9,12 @@
   <div class="split">
     <div>
       <h2>Waiting</h2>
-      <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th>Kind</th><th>Status</th><th>Since</th></tr></thead><tbody>
-        {% for r in open_rounds %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_onboarding_review' r.pk %}">{{ r.vendor.name }}</a></td><td data-label="Kind">{{ r.get_mode_display }}</td><td data-label="Status">{{ r.get_status_display }}</td><td data-label="Since">{{ r.status_changed_at|date:"M j, Y" }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">Nothing waiting.</td></tr>{% endfor %}
+      <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th>Type</th><th>Status</th><th>Since</th></tr></thead><tbody>
+        {% for r in open_rounds %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_onboarding_review' r.pk %}">{{ r.vendor.name }}</a></td><td data-label="Type">{{ r.get_mode_display }}</td><td data-label="Status">{{ r.get_status_display }}</td><td data-label="Since">{{ r.status_changed_at|date:"M j, Y" }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">Nothing waiting.</td></tr>{% endfor %}
       </tbody></table></div></div>
       <h2>Closed</h2>
-      <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th>Kind</th><th>Outcome</th><th>When</th></tr></thead><tbody>
-        {% for r in closed_rounds %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_onboarding_review' r.pk %}">{{ r.vendor.name }}</a></td><td data-label="Kind">{{ r.get_mode_display }}</td><td data-label="Outcome">{{ r.get_status_display }}</td><td data-label="When">{{ r.status_changed_at|date:"M j, Y" }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
+      <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th>Type</th><th>Outcome</th><th>When</th></tr></thead><tbody>
+        {% for r in closed_rounds %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_onboarding_review' r.pk %}">{{ r.vendor.name }}</a></td><td data-label="Type">{{ r.get_mode_display }}</td><td data-label="Outcome">{{ r.get_status_display }}</td><td data-label="When">{{ r.status_changed_at|date:"M j, Y" }}</td></tr>{% empty %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
       </tbody></table></div></div>
       <ul class="setup-links"><li><a href="{% url 'vendor_requirements' %}">Vendor requirements and terms</a></li></ul>
     </div>

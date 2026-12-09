@@ -281,8 +281,8 @@ def _decide_photo(actor, photo, approve, reason, request):
         notify_writer(
             photo.review,
             "A photo on your review was declined",
-            f"A photo on your review of {photo.review.vendor.name} was not approved. "
-            "Open My reviews to see the board's reason.",
+            f"The board did not approve a photo on your review of {photo.review.vendor.name}. "
+            "Open My reviews to see why.",
         )
     return photo
 
