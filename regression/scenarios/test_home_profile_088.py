@@ -49,8 +49,12 @@ def _requests(**filters) -> list:
 
 
 def _name(world, key) -> str:
-    world[key].person.refresh_from_db()
-    return world[key].person.display_name
+    """Read the name afresh: never refresh the world's shared Person object,
+    whose in-memory name would outlive this scenario's rollback."""
+    from community.models import Person
+
+    with system_access("persona name"):
+        return Person.objects.get(pk=world[key].person.pk).display_name
 
 
 # --- names.own_only ---------------------------------------------------------------------------
