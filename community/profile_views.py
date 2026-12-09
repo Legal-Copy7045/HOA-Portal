@@ -30,7 +30,7 @@ class ProfileForm(djforms.Form):
 
     in_directory = djforms.BooleanField(
         required=False,
-        label="List me in the owner directory (name and address)",
+        label="List me in the neighbor directory (name and address)",
         widget=djforms.CheckboxInput(attrs=_described("in_directory")),
         help_text="Leave this unchecked to stay out of the directory.",
     )
@@ -83,7 +83,7 @@ DIRECTORY_FIELDS += ("directory_show_photo",)
 
 
 class DirectoryForm(ProfileForm):
-    """My profile's Owner directory card (0.88.0): the listing alone."""
+    """My profile's Neighbor directory card (0.88.0; renamed 0.89.0): the listing alone."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, owner=True, **kwargs)
@@ -355,7 +355,7 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
         return "Mailing address saved.", "#mailing"
     if section == "directory":
         if not _is_owner(person):
-            raise services.CommunityError("The owner directory lists current owners only.")
+            raise services.CommunityError("The neighbor directory lists current owners only.")
         services.update_my_profile(user=user, request=request, **data)
         return "Directory listing saved.", "#directory"
     if section == "updates":

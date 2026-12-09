@@ -1994,3 +1994,7 @@
   check: "On a site upgraded from 0.86.0 or 0.87.0, System status names the 0.86.0 schema change; Start a new records integrity run, approved by a second board member, clears it at the next nightly check (MAN-880, 0.88.0)."
   steps: "Dev VM after installing 0.88.0; System status; Server tasks; a second board member approves; check System status the next morning."
   last: "not done yet"
+- key: our community and board members on a phone
+  check: "As an owner and as a tenant on a 390 px phone and a desktop: Our community has no sideways scroll; Board and committees lists the Board then each committee as links, one short line each, no members or message button; the old About the community bookmark opens Our community. On Board and committees, a board member who shares email and photo in the Neighbor directory shows them to the owner, not to the tenant; one who shares nothing shows initials and office only (0.89.0)."
+  steps: "Owner login, then a tenant login: open /community-info/, then the Board and committees card and its footer link; on a board login, set My profile > Neighbor directory choices between checks."
+  last: "not done yet"

@@ -62,8 +62,10 @@ def w():
 def test_owner_menu_merges_voting_and_community_info(client, w):
     client.force_login(w["owner"])
     found = labels(client.get(reverse("home")))
-    for label in ("Votes and surveys", "About the community", "My requests"):
+    for label in ("Votes and surveys", "Our community", "My requests"):
         assert label in found
+    # 0.89.0: About the community is part of Our community.
+    assert "About the community" not in found
     assert "My violations" not in found  # part of My requests (D-MENUS)
     for label in (
         "Votes and polls",
@@ -191,13 +193,12 @@ def test_feature_switches_still_gate_hubs_and_voting(client, w):
     features.set_feature("faq", False, actor=w["board"])
     features.set_feature("directory", False, actor=w["board"])
     features.set_feature("reserves", False, actor=w["board"])
-    # Board and committees has no switch (every resident sees who serves), so
-    # Community info keeps one page and the menu links straight to it.
+    # 0.89.0: Board and committees and the directory are cards on Our
+    # community (one entry); the directory's card follows its switch.
     menu = labels(client.get(reverse("home")))
-    assert "About the community" not in menu and "Board and committees" in menu
-    assert (
-        "Owner directory" not in client.get(reverse("community_info"), follow=True).content.decode()
-    )
+    assert "About the community" not in menu and "Our community" in menu
+    page = client.get(reverse("community_info"), follow=True).content.decode()
+    assert "Neighbor directory" not in page and "Board and committees" in page
 
 
 def test_permissions_unchanged_owner_still_refused_board_pages(client, w):
@@ -237,7 +238,7 @@ def test_nav_labels_match_page_headings(client, w):
                     if item["label"] == "Dashboard":  # the greeting
                         continue
                     pairs = [(item["label"], item["url"])]
-                    for hub in ("settings_hub", "community_info", "finance_more"):
+                    for hub in ("settings_hub", "finance_more"):
                         if item["url"] == reverse(hub):
                             links = navigation.hub_links(response.wsgi_request, hub)
                             # The board's Settings front shows the setup steps

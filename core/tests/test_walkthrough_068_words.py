@@ -109,7 +109,7 @@ def test_a_tenants_dashboard_says_whose_home_it_is(client):
 
 def test_profile_for_a_tenant_has_no_directory_statement_notices_or_finance_words(client):
     page = _page(client, contact_of("tenant"), reverse("my_profile"))
-    assert "owner directory" not in page and 'name="in_directory"' not in page
+    assert "neighbor directory" not in page.lower() and 'name="in_directory"' not in page
     assert 'data-testid="statement-follows-choice"' not in page
     assert 'id="notices"' not in page
     assert 'data-testid="explain-words-card"' not in page
@@ -130,7 +130,7 @@ def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(cli
 
 def test_profile_for_an_owner_keeps_the_directory(client):
     page = _page(client, make_member(lots=[LotFactory()]), reverse("my_profile"))
-    assert 'name="in_directory"' in page and "<h2>Owner directory</h2>" in page
+    assert 'name="in_directory"' in page and "<h2>Neighbor directory</h2>" in page
     assert 'data-testid="explain-words-card"' in page
 
 

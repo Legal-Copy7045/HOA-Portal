@@ -798,6 +798,8 @@ tr.below-zero th, tr.below-zero td { background: var(--danger-bg); }
 .scheme-circles .scheme-opt:has(input:focus-visible) { outline: 3px solid var(--focus, #1f6b45); outline-offset: 2px; }
 .scheme-circles .scheme-swatch { flex: none; order: 0; width: 30px; height: 30px; border-radius: 50%; }
 .person-card-head { display: flex; align-items: center; gap: .75rem; }
+/* 0.89.0: Board and committees lists each board member with a photo or initials; a long email wraps on a phone. */
+.board-members .grow { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 820px) {
   .profile-grid { grid-template-columns: minmax(0, 1fr); }
   .scheme-grid.scheme-circles { justify-content: center; }
@@ -1789,6 +1791,9 @@ label.tap-check { display: inline-flex; align-items: center; justify-content: ce
 .hub-rows > li { padding: .45rem 0; border-top: 1px solid var(--line); }
 .hub-rows > li:first-child { border-top: 0; }
 .hub-rows .detail.block { display: block; margin-top: .15rem; font-size: .92rem; color: var(--ink-2); }
+/* 0.89.0: Board and committees on Our community: one short purpose line per row. */
+.hub-rows .detail.one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hub-rows > li > .grow { min-width: 0; }
 .hub-row { display: flex; align-items: center; gap: .6rem; }
 .hub-row > .grow { flex: 1 1 auto; min-width: 0; }
 .hub-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }

@@ -1,0 +1,23 @@
+# 0.89.0: Our community and About the community are one page (owner request 2026-12-09).
+# `match` runs over "<stage>:<check>".
+- feature: "One page, one address: /community/our-community/ stays; /community-info/ redirects permanently keeping its query string (sign-in first; a former owner refused as on the page); one menu entry (Our community), no About the community for any role"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_our_community_089.py::test_(the_old_address|one_menu_entry)", "^unit:core/tests/test_url_matrix.py::.*community_info", "^scenario:regression/scenarios/test_community_089.py::test_(the_old_address|a_former_owner_is_not)"]
+- feature: "Our community holds the hub's tiles as cards, each only for roles that may open its page: Board and committees (every community role) and Neighbor directory (owners, the board, the manager; follows the directory switch); their pages mark Our community current and their crumbs lead back"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_our_community_089.py::test_(each_card_only_for_roles|the_directory_card_follows|the_neighbor_directory_card|the_cards_pages_mark|the_crumbs_lead)"]
+- feature: "Board and committees card: the Board first, then every active committee, each a link to its page (its space for members and the board, its part of Board and committees otherwise), one short purpose line, no members and no Message the committee button; the footer opens Board and committees"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_our_community_089.py::test_(board_and_committees_card_lists|no_message_button|with_committees_off|the_purpose_is_one)"]
+- feature: "Board and committees page: each current board member with their office; the photo only where profile_photo.can_view allows it (else initials); address, email and phone only as shared in the neighbor directory and only to directory viewers; unshared phone and email, a photo not shown in the directory and the directory switched off show nothing; a board seat grants no extra disclosure; former members are not listed"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_our_community_089.py::test_(each_board_member_shows|shared_contacts_and_photo|unshared_email_and_phone|nothing_shows_for_a_board|the_photo_not_shown|directory_switched_off|viewers_who_may_not|a_board_seat_grants|former_board_members|owner_a_never_sees|a_tenant_sees_the_board)", "^unit:core/tests/test_url_matrix.py::test_board_and_committees_shows_names", "^scenario:regression/scenarios/test_community_089.py::test_board_members_are_listed"]
+- feature: "Owner directory renamed Neighbor directory (page heading and title, search, feature name, role map, My profile card and wording)"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_long_pages_068.py::", "^unit:core/tests/test_walkthrough_068_words.py::", "^unit:community/tests/test_profile_and_approvals_ux.py::"]
+- feature: "Our community and Board and committees stay within their query budgets"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_query_budget.py::test_pages_stay_within_their_query_budget"]
+- feature: "Our community and Board and committees fit a 390 px phone with no sideways scroll"
+  since: "0.89.0"
+  match: ["^page:.*/community/our-community/ fits a phone screen", "^page:.*/community/board-and-committees/ fits a phone screen", "^manual:our community and board members on a phone"]

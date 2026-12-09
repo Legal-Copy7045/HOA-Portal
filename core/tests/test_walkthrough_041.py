@@ -349,9 +349,10 @@ def test_owner_accounts_list_first_and_forms_in_closed_panels(client, w):
         ("ledger/reserve_plan.html", '{% hub_crumb "finance_overview" %}Reserve plan'),
         ("ledger/disbursements.html", '{% hub_crumb "finance_overview" %}Disbursements'),
         ("payments/board.html", '{% hub_crumb "finance_overview" %}Online payments'),
-        ("comms/faq.html", '{% hub_crumb "community_info" %}Frequently asked questions'),
-        ("community/directory.html", '{% hub_crumb "community_info" %}Owner directory'),
-        ("community/board_and_committees.html", '{% hub_crumb "community_info" %}Board and'),
+        # 0.89.0: About the community is part of Our community; the FAQ is Help's.
+        ("comms/faq.html", '{% hub_crumb "help" %}Frequently asked questions'),
+        ("community/directory.html", '{% hub_crumb "our_community" %}Neighbor directory'),
+        ("community/board_and_committees.html", '{% hub_crumb "our_community" %}Board and'),
         ("ledger/resales.html", "Resale certificates</nav>"),
         ("community/register_import.html", "Homes and owners</a> / Import</nav>"),
     ],
