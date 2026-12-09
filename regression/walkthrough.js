@@ -109,7 +109,8 @@ function readMenu() {
     };
   });
   const foot = [...document.querySelectorAll('#sidebar .foot-links a')].map((a) => ({ label: clean(a), href: a.getAttribute('href') }));
-  return { sections, foot, roles: txt(document.querySelector('#sidebar .who-sub')), mode: document.body.getAttribute('data-ui-mode') || '' };
+  // name: the persona's display name (fictional demo person), for the nightly report.
+  return { sections, foot, name: txt(document.querySelector('#sidebar .who')), roles: txt(document.querySelector('#sidebar .who-sub')), mode: document.body.getAttribute('data-ui-mode') || '' };
 }
 
 function readPage() {
