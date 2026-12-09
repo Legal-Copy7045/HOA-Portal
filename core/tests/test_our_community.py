@@ -452,7 +452,7 @@ def test_with_every_card_off_the_page_says_so(client, owner, monkeypatch):
 def test_a_committee_reads_as_name_purpose_then_who_is_on_it(client, board, owner, monkeypatch):
     """Owner 2026-12-08: the card read as one run-on sentence ("Social Committee
     To organize ... Jackie Melody (chair)"). The purpose and the members are
-    each their own line, and the chair reads "Chair: <name>"."""
+    each their own line; the chair is not called out ("Members: <names>")."""
     from governance import services as governance
     from governance.models import CommitteeRole
 
@@ -467,5 +467,5 @@ def test_a_committee_reads_as_name_purpose_then_who_is_on_it(client, board, owne
     purpose = card.split('data-testid="oc-committee-purpose"', 1)[1].split("</span>", 1)[0]
     members = card.split('data-testid="oc-committee-members"', 1)[1].split("</span>", 1)[0]
     assert "Keeps the entrance beds planted." in purpose
-    assert f"Chair: {_person(chair).display_name}" in members
-    assert "(chair)" not in card
+    assert f"Members: {_person(chair).display_name}" in members
+    assert "(chair)" not in card and "Chair:" not in card
