@@ -126,8 +126,13 @@ def test_the_sysadmin_has_help(client):
 
 
 def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
+    # 0.89.0 (W1): any page may land on the fresh-check prompt, not only a fixed
+    # list of server pages; the rule lives in regression/walk_rules.js and its
+    # cases in regression/tests/test_walk_progress.py.
     walk = Path("regression/walkthrough.js").read_text()
-    assert "const REAUTH_EXPECTED = [" in walk and "/accounts\\/2fa\\/reauthenticate" in walk
+    rules = Path("regression/walk_rules.js").read_text()
+    assert "require('./walk_rules.js')" in walk and "isReauthLanding(d.final)" in walk
+    assert "/accounts\\/2fa\\/reauthenticate" in rules
     assert "&& !reauth;" in walk
 
 
