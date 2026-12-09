@@ -158,7 +158,7 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 
 ## 0.90.0 queue (owner 2026-12-09, from a Gemini review)
 - system_access()/unscoped() audit: a guard test listing every use with a one-line reason (new uses fail until justified); convert reads with a real actor back to for_user(actor), starting with community/vendor_reviews.py, governance/agenda.py, community/services.py.
-- static/js/upload-progress.js: replace document.open/write/close with navigation on redirect or a targeted form swap (DOMParser); test.
+- static/js/upload-progress.js: replace document.open/write/close with navigation on redirect or a targeted form swap (DOMParser); test. After a #main swap, re-initialize handlers and scripts inside it (including the upload form handler itself, so a retry after a failed upload still works); test a retry.
 - Parked (coordinator to raise when a quiet release allows): split the largest services modules into packages that re-export the same names, one per release, no behavior change, starting with community/services.py.
 - Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
 
