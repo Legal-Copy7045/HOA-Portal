@@ -48,17 +48,39 @@ def test_heartbeat_every_interval_and_finish_line():
     assert lines[-1] == "rc=0"
 
 
+# phase_run polls the command every HEARTBEAT_TICK and counts whole seconds
+# ($SECONDS), so the time a quick command "took" depends on the machine's
+# speed and load (0.89.0: 2 s on a busy GitHub runner). What these tests own
+# is the threshold: a command that ends before HEARTBEAT_SECONDS gets no
+# heartbeat line, and the time is reported in whole seconds below it.
+QUICK_LIMIT = 30
+
+
+def _took(done: subprocess.CompletedProcess, pattern: str) -> int:
+    found = re.search(pattern, done.stdout)
+    assert found, done.stdout
+    return int(found.group(1))
+
+
 def test_no_heartbeat_for_a_quick_command():
-    done = _run('phase_run "x" "Starting..." "" true', HEARTBEAT_SECONDS="30")
+    done = _run(
+        'phase_run "x" "Starting..." "" true',
+        HEARTBEAT_SECONDS=str(QUICK_LIMIT),
+        HEARTBEAT_TICK="0.1",
+    )
     assert "Still working" not in done.stdout
     assert done.stdout.splitlines()[0] == "Starting..."
-    assert re.search(r"Finished: x \(took [01] s\)", done.stdout)
+    assert _took(done, r"Finished: x \(took (\d+) s\)") < QUICK_LIMIT
 
 
 def test_exit_status_is_kept_and_failure_is_reported():
-    done = _run('phase_run "x" "Starting..." "" bash -c "exit 7"\necho rc=$?')
+    done = _run(
+        'phase_run "x" "Starting..." "" bash -c "exit 7"\necho rc=$?',
+        HEARTBEAT_SECONDS=str(QUICK_LIMIT),
+        HEARTBEAT_TICK="0.1",
+    )
     assert done.stdout.splitlines()[-1] == "rc=7"
-    assert re.search(r"Stopped: x \(after [01] s; see the messages above\)", done.stdout)
+    assert _took(done, r"Stopped: x \(after (\d+) s; see the messages above\)") < QUICK_LIMIT
     assert "Finished" not in done.stdout
 
 
