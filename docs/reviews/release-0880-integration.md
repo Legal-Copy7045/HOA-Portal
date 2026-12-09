@@ -9,8 +9,8 @@ Every builder branched from the 0.87.0 integration branch, which was squashed in
 | 1 | `claude/b088-arc` | `f0030ba` | Opus | ARC owner feedback: votes kept on referral, another reviewer asked first, Who can vote and Remind, neighbors asked by email or mail, draft file removal, upload errors in place |
 | 2 | `claude/b088-home-profile` | `98b45e7` | Opus | My home, My profile and My account owner feedback: own name only, transfer request, profile redesign and photo, everything by mail without email consent, upcoming charges |
 | 5 | `claude/b088-nightly-walk` | `3cd77c0` | Opus | Nightly walkthrough on the owner's PC with its own runner and report |
-| 3 | `claude/b088-manager-records` | (pending) | Opus | |
-| 4 | `claude/b088-polish` | (pending) | Sonnet | |
+| 3 | `claude/b088-manager-records` | `ae9b080` | Opus | Whoever must act sees it (resale certificates, topic requests), no manager means the board, records requests, no seat types, end-to-end hand-off flows |
+| 4 | `claude/b088-polish` | `d872494` | Sonnet | Menu title and groups, bring list "something else", chips, radios, event titles, statement title, invitation wording; page-crawl layout checks |
 
 ## 1. ARC (`claude/b088-arc`, Opus)
 
@@ -34,6 +34,22 @@ Every builder branched from the 0.87.0 integration branch, which was squashed in
 - Catalogue: the first entry still said hoa-local and port 55435 (superseded by the branch's update 2: its own runner hoa-walk, Postgres in the job's container); corrected; `since` written as 0.88.0; a manual-only entry for MAN-860..866 added.
 - IDs: UNIT-20829..20855. Manual checks MAN-860..866 with short keys ("nightly walkthrough: ..."), the handback's sentences as their checks.
 - Action needed (optional, after installing): the owner's second runner (hoa-walk) and the repository variable NIGHTLY_WALK=on (in the changelog). The handback's two report screenshots (`HANDBACK_nightly_walk_088/*.png`) are not kept in the repository.
+
+## 3. Manager records (`claude/b088-manager-records`, Opus)
+
+- Head `ae9b080` (it had merged main; the 3-way merge took only its own changes). Migration `documents/0015_records_request_documents` (after `documents/0014`; `arc/0024` also follows `0014`, no clash). No core migration.
+- Decisions D187-D191 keep their numbers (next free after D186; no other branch took any). Coordinator's overnight choices, recorded for the owner: records-request sharing stays limited to documents the requester can already open; the ARC completeness check goes manager, then the board, then the committee, as built; the new emails as built; D66 unchanged.
+- Conflicts: `community/services.py` (home/profile's `close_transfer_requests` and this branch's `_tell_change_requester` were both added at the same place; both kept) and `docs/decisions.md` (home/profile's addenda to D183 and D41/D167 stay under D186, then D187-D191).
+- Overlap with home/profile: this branch's flow `test_flow_a_co_owner_rename_through_the_ownership_prompt_to_a_declined_decision` used the co-owner rename page (`owner_name_change`) that home/profile removed (owners ask only for their own name). Rewritten as `test_flow_an_own_rename_through_the_ownership_prompt_to_a_transfer_and_a_declined_rename`: the owner's own rename on My profile asks about a sale, "Yes, the home is being sold" opens home/profile's transfer request, which reaches the board with Start the transfer and no Approve, is declined with a note (the owner emailed, by this branch's new email), and then "No, it's my name" sends the flagged rename, declined as before. The name is read afresh, never by refreshing the world's shared Person.
+- Overlap with ARC: the handback says no reviewer-vote reminder exists; `claude/b088-arc` built Remind on the decision panel. Nothing duplicated.
+- IDs (with polish's): UNIT-20856..20925, SCN-6336..6384. Manual checks MAN-820..825. Catalogue `manager_records_088.yaml`: `since` written as 0.88.0, and a manual-only entry for MAN-820..825.
+
+## 4. Polish (`claude/b088-polish`, Sonnet)
+
+- Head `d872494` (main merged). No migration.
+- Conflicts with ARC on chips: both made status chips never wrap. ARC replaced the per-place `white-space: normal` rules with one global rule (`.status, .badge { max-width: 100%; white-space: nowrap; flex-shrink: 0; }`); polish changed each per-place rule to `nowrap`. Kept ARC's global rule and its tests (`test_phone_overflow_071.py`, `test_walkthrough_067_phone.py`), dropped polish's now-duplicate older block, and kept polish's own block at the end of `site.css` (radios, chip classes, event titles) beside manager-records' records-request block (both had appended there). `docs/claude/governance.md`: both new lines kept.
+- MAN-639's wording updated for the new invitation text, as the handback proposed. Manual checks MAN-840..844 with short keys. Catalogue `polish_088.yaml` added for its new tests (the branch added none); `welcome_invite_084.yaml` as the branch updated it.
+- The handback's note on `test_the_masked_copy_masks_sign_in_numbers` (EmailUsageNotice fields): see Tests.
 
 ## Integrator's fixes (0.87.0 review lows)
 
@@ -464,3 +480,256 @@ Short walk (`WALK_MAX_PAGES=12`): 12.1 min in this container, 11 roles, 167 page
 - Tests: 135 pass (nightly, image pins, full-check, mutation, local-runner, CLAUDE.md, standard contract).
 - Proposed manual check MAN-866: after installing the hoa-walk runner and setting NIGHTLY_WALK=on, the first
   Run workflow on main goes green on bruce-walk while a CI test job on hoa-local runs at the same time.
+
+## Appendix D: HANDBACK_manager_records_088.md (verbatim)
+
+### Hand-back: claude/b088-manager-records (0.88.0, owner feedback 2026-12-08)
+
+Branch `claude/b088-manager-records` from `origin/claude/integ-0870` (570c4c6), with its newer head a4e478d merged in (as asked). No PR, no VERSION,
+CHANGELOG, `regression/ids/`, `regression/manual.yaml` or `RUNS.md` edits: the IDs and manual checks
+to issue are in `HANDBACK_manager_records_088_ids.yaml`. Migration: **documents 0015** only
+(operations 0025 and core 0042 unused). Decisions written as **D187-D191** in
+`docs/decisions.md` (renumber at integration if another 0.88.0 branch took them).
+
+#### 1. Resale certificate missing from the board's and manager's to-do (bug)
+
+**Cause.** `core/my_items.py` had no provider for `ResaleRequest` at all, and `request_resale`
+told nobody. The Finance overview's Resale certificates card counted the open requests, but only on a
+page nobody was sent to.
+
+**Fix.**
+- My items area **Resale certificates** for everyone with `resale.manage` (board, manager), never on
+  their own home (D65): "Resale certificate #N (seller name, home)", "Start preparing it" / "Issue the
+  certificate" with the § 5407 deadline (`resale.deadline_days`), red when overdue. A legal area
+  (`LEGAL_AREAS`: never left off a shortened list such as the dashboard). `nav="resales"`, so it counts
+  on the Finance overview's Resale certificates card and that menu bubble.
+- `request_resale` emails a `[Board]` notice to whoever must act (`core.manager_routing.tell_who_must_act`:
+  permission holders less own matters, digests respected, never the asker; no names in the subject).
+
+**Audit of every owner-initiated request type** (who must act, and do they see it):
+
+| Request | Who must act | My items before | Now |
+|---|---|---|---|
+| Resale certificate | board + manager | **missing** | added |
+| Records request | board + manager | yes (title "#N" only) | + who asked, home, step |
+| Question / problem | board + manager | yes | unchanged |
+| ARC application | manager (else board, D188) | yes | routing change only |
+| Account change (contacts, owners, rename) | board | yes | unchanged |
+| Common-area booking | board + manager | yes (feature on) | unchanged |
+| **Meeting topic request** | board | **missing** | added (Board agenda area) |
+| Can't sign in (setup link) | board | yes | unchanged |
+| Vendor onboarding form | board, not the link's sender | yes | unchanged |
+| Expense claim (committee) | board | yes | unchanged |
+| Vendor review / report | moderators | yes (existing tests) | reasoned in the guard |
+| Delivery choice, consent, texts, RSVP, survey, ballot, payment | nobody approves | n/a | reasoned in the guard |
+
+**The persona check that would have caught it** (`regression/scenarios/test_who_must_act_088.py`,
+function `routing.who_must_act`, 25 tests): each case makes its matter the way its page does, then
+reads **every** persona's My items: present (once, on the board side, and counted in the badge total)
+exactly for those who must act, absent for everyone else; the My items page lists it for one of them.
+Run with a manager and with no manager. A guard (`test_every_owner_side_permission_is_routed_or_reasoned`)
+classifies every permission held by an owner, household member, tenant, former owner or committee
+member: each is a case or carries a reason in `NOTHING_WAITS`, so a new kind of request fails until it
+is checked. Run against the old `core/my_items.py` it fails on exactly the resale certificate (both
+cases, both manager variants) and the topic request.
+
+**Why the existing suite missed it.** The resale scenario
+(`test_area_bank_payments.py::test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_reserve`)
+walked the owner's request and the manager issuing the PDF, asserting the certificate's figures; the
+manager reached the page by its address, not from a to-do. My items assertions in the suite were
+written function by function, only where the author thought of the to-do, and nothing asked, for
+every request type, "who must act, and do they see it?". The matrix decided each persona per function
+(allowed/refused/n.a.), which checks permissions, not routing: a request nobody is told about passes
+every permission check.
+
+#### 2. No manager: the manager's work goes to every board member
+
+`core/manager_routing.py` (D188): `manager_serving()` (an open manager role with an active login;
+`operations.services.manager_serving` now delegates to it), `who_words()` and `who_must_act()`.
+- **My items and emails**: every manager step is a permission the board also holds, and staff items and
+  notices are addressed by permission, so they already reach the board; with no manager they reach
+  only the board (recused members left out). Checked per case in the persona file's no-manager run.
+- **The one single-role to-do**, the ARC completeness check (WD-BOARD-029): manager, else **the
+  board** (it was the committee), else the committee when every board member is recused.
+  **Owner to confirm** (listed below).
+- **"Next:" lines** on every stage tracker: "The manager: …" reads "The board: …", "The board or
+  manager" reads "The board", "The manager or a board member" reads "A board member", "The treasurer
+  or manager" reads "The treasurer or another board member" (core/workflow.py `_who_words`).
+- The manager-never-decides rule is untouched; nothing is granted.
+
+#### 3. Records requests
+
+- **Who it comes from**: the staff side shows the requester's name and the homes they own today
+  (`governance.services.requester_homes`), in the page header and in My items; never on the
+  requester's own view.
+- **Aligned steps**: one row of equal-width buttons (`.rr-actions`, a grid; a step that needs a box
+  opens it below the row). Acknowledge is one click; Deny… opens a required reason; Mark fulfilled is
+  one click when documents are shared, else Mark fulfilled… asks "How were the records provided?".
+  The generic shared note box is gone from this page (0.86.0's request-page pattern: no box where none
+  is needed). `RECORDS.fulfil` no longer requires a note in the workflow; `take_records_step` requires
+  one only when nothing is shared.
+- **Documents from the portal**: Documents shared with … card (board, manager; open requests only;
+  never on one's own household's request, D65, refusal audited). Only documents the requester can
+  already open are offered and accepted (`Document.objects.for_user(requester)`; without a login, the
+  owner-wide documents). Append-only `documents.RecordsRequestDocument` (linked / removed rows; model,
+  trigger, runtime grants; migration documents 0015); audited `records_request.document_shared` and
+  `_unshared` (ids only). The requester sees them on their request; the fulfilled email lists each
+  title and link.
+- **Emails to the requester** at Acknowledge (received, due date), Fulfilled (documents and any
+  note) and Denied (the reason); staff emailed when a request arrives. § 5316 clock unchanged.
+
+#### 4. No seat type or "appointed by" (coordinator follow-up, owner 2026-12-08)
+
+"Remove the Appointed by and Seat Types - the declarant isn't a factor anymore." (D190)
+- The person page's Record a board seat asks only the term and citation; new seats are stored
+  `owner_elected` (`record_board_seat` / `propose_board_seat` default; elections already owner-elected).
+- Grant ARC, auditor or manager role no longer asks "Appointed by"; an ARC member is stored
+  `appointed_by=board` (`grant_role`).
+- Not shown anywhere: person page seat list, the merged-person page, the merge preview note, the
+  setup wizard's people step, the directory's board cards, a person's data export.
+- Stored values kept (fields and choices kept, unused in the UI; no data changed, no migration).
+- Kept on purpose: the D66 "seat without a home" My item still reads owner-elected seats (all new
+  seats). Widening it to every seat would have flooded the fresh-start demo, whose first board owns no
+  homes; its seats stay stored declarant-appointed as history and the demo's words say "a first board".
+- No governing rule, wizard step or help text treated the declarant as live beyond these labels
+  ("turnover" in ledger/signers.py is board turnover, unrelated).
+- Persona scenarios: `test_no_declarant_088.py` (function `people.no_declarant`); docs: board.md,
+  README.md, operations.md manuals, docs/claude authorization.md and operations.md.
+
+#### 5. End-to-end hand-off flows (coordinator follow-up, owner 2026-12-08)
+
+`regression/scenarios/flows.py` and three files, each flow walked through the pages actor by actor
+and run twice (manager serving / none). After every step `flows.handed_to` checks that exactly the
+next actors have it waiting in My items (board side, listed on the My items page) and open it, and
+that no other persona with a login does; emails and Paper mail letters are asserted where sent.
+- `test_flow_requests_088.py`: owner question (ask, reply, owner reply, resolve, reopen), resale
+  certificate (request, prepare, issue, the owner told and downloading the PDF), records request
+  (ask, acknowledge, share a document, fulfil, the owner opens it; a board-only document never offered).
+- `test_flow_arc_accounts_088.py`: ARC (draft, submit, completeness check: manager or with none the
+  whole board, reviewers, neighbors emailed and the paper neighbor's printed form, two matching
+  votes, the applicant's decision email and letter); account change (added contact approved; a
+  co-owner rename through "Are you trying to change ownership?", Yes opening the deed-change request,
+  Same person sending it flagged, declined with a note).
+- `test_flow_vendor_comms_money_088.py`: vendor onboarding (invite, form, board approvals per the
+  approval rule, active), owner notice (draft, another board member approves, emails plus queued
+  paper letters, Paper mail waiting until marked mailed), expense claim (claim, approvals, paid by
+  transfer), refund disbursement (proposed, approved, check written).
+
+**Hand-off gaps the flows found, fixed with unit tests:**
+- Resale certificate: the requester and the form's "Email for updates" were never told it was issued
+  or canceled (`ledger.services._tell_resale_requester`; no PDF attached, as comms.md says).
+- Account change: the owner who asked was never told the board's decision, only shown it on My home
+  (`community.services._tell_change_requester`, with the board's note).
+- Vendor onboarding: nobody was told a vendor became active (the inviter is now emailed); the board's
+  "form submitted" email always said two approvals, now the approval rule's count.
+- Expense claims: the claimant was never emailed; now at final approval, decline (with the reason)
+  and payment by transfer (`operations.reimbursements.tell_claimant`).
+
+**Not covered, for the coordinator to decide:** a claim paid by check from the Checks page does not
+email the claimant (transfer path only); the vendor itself gets no activation email (the inviter
+does); a refund's former owner is never notified; no reviewer-vote reminder exists in the product
+(only neighbor reminders); there is no separate owner page named "Request a transfer to a new owner"
+(the rename prompt's "Yes, start an ownership change" is the route, walked).
+
+#### Questions for the owner
+
+1. **Board-only documents** (asked in the brief): not offered. Sharing one with a single requester
+   would widen that document's access for one person; today the board publishes it to owners (or to
+   that home) first. Want a deliberate "share this board-only document with this requester" (a second
+   board member? recorded and audited)?
+2. **ARC completeness check with no manager**: now the board, per "all Manager activities should
+   default to all board members"; before it was the ARC committee. Keep, or committee first?
+3. **New emails**: staff get a `[Board]` email when a resale certificate or records request arrives;
+   requesters get an email at each records step, at a resale certificate's issue or cancel, at an
+   account change decision and at an expense claim's approval, decline and payment; a vendor's
+   inviter when it is active. Board notices follow the digest settings. OK?
+4. **D66 seat-without-a-home check** still reads owner-elected seats only (see item 4). Widen to
+   every seat (the fresh-start demo's first board would then show "End the seat" items)?
+
+#### Tests (this session, local Postgres 16, 4 cores; the gate on commit before the main merge, which changed no file)
+
+- Persona suite in CI's form on databases migrated from zero (`pytest regression/scenarios --shard K/2
+  -n auto --dist worksteal`): shard 0/2 3,181 passed + 1 quality-bar failure (the vendor flow's refusal
+  lacked a nothing-changed assertion; fixed and rerun green with the quality guard), shard 1/2 3,182
+  passed.
+- Changed areas: every test file the affected-tests tool selected plus every file naming the changed
+  code, templates or strings (389 files, `SIM_SMOKE=0` as CI's pull-request jobs): 13,522 passed,
+  4 skipped, 0 failed.
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail. ruff check and format clean.
+- `test_who_must_act_088.py` against the old `core/my_items.py`: fails on exactly the resale
+  certificate (both cases, both manager variants) and the topic request.
+- origin/main (v0.87.0) merged last: its tree equals the integration head already merged and tested,
+  so the merge commit changes no file.
+
+#### Files
+
+- New: `core/manager_routing.py`, `documents/migrations/0015_records_request_documents.py`,
+  `regression/catalogue/manager_records_088.yaml`, `regression/scenarios/test_who_must_act_088.py`,
+  `core/tests/test_manager_routing_088.py`, `ledger/tests/test_resale_items_088.py`,
+  `governance/tests/test_records_request_088.py`.
+- Changed: `core/my_items.py`, `core/workflow.py`, `arc/services.py`, `operations/services.py`,
+  `ledger/services.py`, `governance/services.py`, `governance/views.py`, `governance/urls.py`,
+  `documents/models.py`, `audit/actions.py`, `templates/governance/records_request_detail.html`,
+  `static/css/site.css`, `core/tests/test_url_matrix.py`, `core/tests/test_stages.py` (a manager
+  serves in its wording checks), `governance/tests/test_governance.py`, `regression/scenarios/matrix.py`.
+- Docs: `docs/decisions.md` (D187-D189), `docs/claude/ui-navigation.md`, `authorization.md`,
+  `governance.md`, `finance.md`; manuals `board.md`, `manager.md`, `owners.md`, `finance.md`.
+
+#### Lines for the integrator
+
+- CHANGELOG (0.88.0): resale certificate requests in My items for the board and the manager with the
+  deadline, and emailed; owners' meeting-topic requests in the board's My items; a persona check that
+  every request reaches whoever must act; no manager: the manager's work goes to every board member;
+  records requests show who asked and their home, one row of steps, documents shared from the portal,
+  emails to the requester.
+- IDs and MAN- checks: `HANDBACK_manager_records_088_ids.yaml`.
+
+## Appendix E: HANDBACK_polish_088.md (verbatim)
+
+### Handback: 0.88.0 polish (owner feedback 2026-12-08)
+
+Branch `claude/b088-polish` (from `origin/claude/integ-0870`). No VERSION, CHANGELOG, ids, manual.yaml, RUNS.md or catalogue edits; no migration needed (comms 0052 not used). Not pushed to any other branch; no PR.
+
+#### What changed
+1. **Menu title**: the sidebar brand is the site's short name alone (`templates/base.html`, branding preview). Page `<title>` and emails unchanged.
+2. **Menu groups start expanded**: `navigation._open_by_default` is always true (the staff "closed" rule and the Community fold are gone). A click folds a group; `static/js/app.js` already stored each person's choice per group in the browser, and a group holding the current page always opens. Without JavaScript every group stays open. Desktop and phone share the same menu.
+3. **Events, "something else"**: example is "Folding chairs" (form help text). An owner's line is on the list at once; same name (case and spacing ignored) combines into one entry ("Folding chairs ×3", "2 homes bringing"; two people of one home count once). Other owners see the item and the count but never which home. The committee running the event and the board (`can_see_names`) see each line's home and "Added by" / "Changed by". Wanted-item sign-up rows (the sheet) are unchanged (owner 2026-12-05 shows signers' names there). Code: `comms/social.py` (`group_others`), `comms/rsvp_views.py`, `templates/comms/event_detail.html`.
+4. **Coming up titles**: no underline until hover or keyboard focus (Our community; dashboards' todo links also underline on focus).
+5. **Radios**: every radio is a fixed 18 px (22 px on a phone) circle, never shrinks (`site.css`, last rules; `.choice input { width: auto }` was the oval).
+6. **Chips never wrap**: the later `.status { white-space: normal }` and five other `normal` overrides are now `nowrap`.
+7. **Statement PDF**: more room between "Account statement as of ..." and the names (`ledger/letters.py`).
+8. **Invitation wording** (`accounts/invite_email.py`): the no-home / new-owner invitation is now a warm welcome ("welcome to your new home" when an ownership is recorded but not started), says what the portal is for, the button, who to contact. "Not sure this email is real?" and every "you can ignore this email" line are gone from the invitation, reminder, paper letter's code box and footer, and the vendor form email. Replaced by "You were sent this email because you have been added as a member of <association> [for <home>]. Our portal is at <address>. If you have any questions, email <contact>. We never ask for your password by email." The expiry line stays under the button. New subject for the no-home version: "Welcome to <site>: set up your portal account".
+
+#### Tests
+New: `core/tests/test_polish_088.py`; five new tests in `governance/tests/test_social_committee.py` (combining, same-home counts once, other owners vs committee/board visibility, no approval step, no "Beer"). Updated for the new behaviour: invite email tests, short-name, nav-open tests (layout_046, ux_nav, menus_069, menus_d_menus, owner_decisions_d144, walkthrough_flow/052_nav/068_words), the two social-committee page tests.
+
+#### Gate results
+See the end of this file.
+
+#### For the integrator
+- Catalogue/manual text still mentions the old wording: `regression/catalogue/welcome_invite_084.yaml` ("Not sure this email is real?") and `regression/manual.yaml` MAN-639. Not edited (rules). Suggested manual checks are in `HANDBACK_polish_088_ids.yaml` (MAN-840..844).
+- Pre-existing on the base, not from this branch: `accounts/tests/test_phone_signin.py::test_the_masked_copy_masks_sign_in_numbers` fails because `comms.EmailUsageNotice.period` and `.provider` are not classified in `core/maskcopy_fields.py` (0.87.0 SES model).
+- No screenshots (the container's CPU went to the full-suite shards and crawls).
+
+#### Automated layout checks (coordinator's addition)
+`regression/walkthrough.js` (the page crawl, run by `--stage walkthrough`) now FAILS, on desktop and phone, for every page it visits, naming page and element: every 50%-radius circle (radio, avatar, swatch, dot) is as wide as tall; status chips/badges stay one line; buttons on one line of an action row share top and height (within 2 px); event/calendar title links are not underlined at rest; and the existing no-sideways-scroll check covers the viewport. New check names (need WALK ids): `every circle is round (width equals height)`, `status chips stay on one line`, `buttons in a row share height and top`, `event titles are not underlined at rest`. Unit guards: `core/tests/test_polish_088.py` (CSS rules and the crawl's check names).
+The crawl (capped at WALK_MAX_PAGES=60 per role locally, 10,642 checks) found, and I fixed: radios 18x22 on a phone (a `flex` rule beat the size; now `!important`), the calendar card spilling 402px into 356px on a phone (chips and buttons now wrap by line), "Expired" chip stretched to 40px in a stacked table cell (`td .status { align-self: flex-start }`, fixed after the last crawl, not re-crawled). Final crawl: 31 failing checks, none of the four new kinds except that "Expired" one (since fixed).
+Still failing in the crawl, not from this work or not verified against the base (not fixed, outside scope): phone tap target "2026-01" 58x23 on /resolutions/; board phone menu entry "Settings pages" 0x0; owner "first-time homeowner" task `balance` not found on the home page; arc_reviewer phone top bar `nameFits: false`; the board effort pass (approve an invoice, reply to a request, close the month, send the budget: click timeouts, and "nothing waiting"). The effort failures may come from menu groups now starting open (`regression/effort.js` `t.menu` clicks a group's summary only when its link is hidden) or from timeouts on a loaded machine; I did not run the crawl on the base to tell.
+
+#### Whole-suite run (CI form: --shard 0/2 and 1/2, -n auto --dist worksteal, database migrated from zero)
+11,506 + 11,501 passed; 25 failed. After fixes, my 3 (chip wrap tests, invitation HTML test, dark-form focus rule) pass. The rest fail identically on the base branch (checked): `core/tests/test_maskcopy.py` (many), `core/tests/test_keep_config.py::test_every_delayed_action_kind_is_classified`, `community/tests/test_pa_law.py` (email.monthly_limit/daily_limit), `accounts/tests/test_phone_signin.py::test_the_masked_copy_masks_sign_in_numbers`, `core/tests/test_query_budget.py` (sysadmin home 60 > 58): all from the 0.87.0 SES additions (`comms.EmailUsageNotice` not classified in `core/maskcopy_fields.py`, new delayed-action kind, new settings). Not re-run in full after the last fixes; the files I touched were re-run. `regression/run.py --stage ci`: 14 pass, 0 fail.
+
+#### Follow-ups (coordinator, after the first handback)
+- Merged `origin/main` (0.87.0, 1e98586) into the branch (one conflict, the catalogue's `match` line: kept `test_the_why_line`). After the merge: 243 passed in the files I touched; ruff clean. The 0.87.0 failures I saw earlier were from the integration branch lacking fixes that main has; I did not re-run the whole suite after the merge.
+- Effort pass: I ran the crawl's effort pass (`WALK_MAX_PAGES=1`, `EFFORT_TRACE=1`) on my branch and on the unmodified integration head (a4e478d). The same effort tasks fail on both: approve an invoice (the Approve button never appears after opening the invoice), approve two decisions ("nothing waiting"), close the month and send the budget on a phone (a card link not found), reply to a request (the board's sidebar has no `/requests/` link at all, whatever the groups' state). So menus starting open did not break them; they are not from this branch. `t.menu` in `regression/effort.js` already pressed a group heading only when the link was hidden; it now also skips a heading that is hidden, so it works with groups open or folded.
+- Other crawl findings, identical on the base (not from this work, not fixed): phone tap target "2026-01" 58x23 on /resolutions/; board and officer phone menu entry "Settings pages" 0x0 (WALK-982, WALK-1808); owner first-time homeowner: five tasks expected but `balance` is missing from the home page (WALK-13135/13136/13151/13152); arc_reviewer phone top bar `nameFits: false` (WALK-11892).
+- Catalogue: `regression/catalogue/welcome_invite_084.yaml` updated for the new invitation wording (feature text and test match). MAN-639's new wording is in `HANDBACK_polish_088_ids.yaml` (`manual_wording_notes`); `manual.yaml` not edited.
+- `regression/ids/walkthrough.yaml` is untouched (my local crawls renumbered it; restored to main's).
+
+#### Last round (coordinator): effort pass, crawl findings
+- Effort pass (`regression/effort.js`, `effort.yaml`) now follows today's portal: reply goes through the one Inbox (`/board/inbox/`, the thread's own Send button); the invoice's button reads "Approve $180.00" and the product asks "Approve this invoice for payment?" first (desktop target 5 clicks, phone 6); Decisions: one card per decision with Skip / Approve / Decline, the step approves two invoices (skips when none is left); Close the month and Send the budget on a phone first open the folded finance group (`t.reveal`). Result (WALK_MAX_PAGES=1 run, desktop and phone): every task runs to the end or skips with a reason; the skips are decide-ARC (the one request left is the reviewer's own neighbor, recused) and, on the phone, approve-invoice and decisions (the desktop pass used the demo's invoices). I did not change the demo seed.
+- /resolutions/ "Replaces 2026-01" link: now 58x44 px on a phone (checked on a running demo site; rule `.meta.small a` in site.css).
+- "Settings pages" 0x0: a hidden heading (a hub group with no pages under it, `<summary hidden>`), not a visible entry; the crawl's tap-size check now skips hidden elements.
+- Owner "balance" task: not a product regression. Since 0.67.0 (WP-HOME-004) the home drops the balance button when the balance card shows; the crawl now treats the card as the task and follows its button, or the first "For you to do" button (Pay by check) where online payment is off.
+- arc_reviewer phone top bar: the ARC reviewer's long "Committee work | My home" pill left room for only "Oak Cree..."; the name now wraps (owner 2026-12-04: wrap, no ellipsis) in the top bar too.
+- Crawl result after these (effort pass and the home pages of every role, desktop and phone): the only failing checks are the 11 "walkthrough reached every page type" ones, which come from capping the run at one page. Touched tests: 141 passed, ruff clean. Not re-crawled in full (60 pages per role) after this round.
