@@ -1,7 +1,8 @@
 ### Handback: b088-review-fixes (0.88.0 security review of 7692f55, decided overnight 2026-12-09)
 
-Branch `claude/b088-review-fixes` from `origin/claude/integ-0880` at `7692f55`. **No migration** (the
-arc 0025 / community 0048 slots are unused). No VERSION, CHANGELOG, ids, manual.yaml or RUNS.md edits:
+Branch `claude/b088-review-fixes` from `origin/claude/integ-0880` at `7692f55`. **One migration:
+`core 0042_record_chain_restart_task`** (the coordinator's later records-integrity item). The arc 0025
+and community 0048 slots are unused. No VERSION, CHANGELOG, ids, manual.yaml or RUNS.md edits:
 proposed IDs in `HANDBACK_review_fixes_088_ids.yaml`.
 
 #### Decisions to show the owner
@@ -21,6 +22,50 @@ proposed IDs in `HANDBACK_review_fixes_088_ids.yaml`.
   that branch's copy of the workflow and target the `hoa-walk` label, so write access must stay
   with the owner. Two optional owner steps are recommended there: a WSL distribution of its own for
   the walk runner, and an ephemeral runner.
+
+#### Records integrity (coordinator's later item, higher priority)
+
+- **The cause is confirmed.** `community 0046` (0.86.0) does `RemoveField` x2 on `historicalcontactprofile`,
+  a simple-history table in `append_only_tables()`. That gives "2 sealed column(s) no longer exist".
+- **Guard.** `core/chain_restarts.py` `scan()` walks every migration of every app with its project
+  state. It flags:
+  - RemoveField and RenameField;
+  - AlterField to another base type (a varchar length change or FK to OneToOne is not flagged:
+    stored values are unchanged);
+  - RunSQL that does UPDATE, DELETE, TRUNCATE, DROP COLUMN, RENAME or ALTER ... TYPE on an
+    append-only table (trigger DDL is not flagged);
+  - RunPython that saves, updates or deletes rows of an append-only model, or of a loop variable
+    over one (`.objects.create` is fine).
+
+  `core/tests/test_migration_chain_guard.py` fails unless a hit is in `KNOWN` (release, tables, why)
+  and declares `CHAIN_RESTART = "<reason>"`. 0046 is in `SHIPPED_WITHOUT_MARKER`: it is listed only,
+  never edited. The detector is tested on each kind of change.
+- **The scan result.** 0046 is the only hit in the whole repository. Every 0.87/0.88 migration is
+  clean. community 0047's `off_to_monthly` saves `GoverningRule`, which is mutable, and only
+  *creates* the `HistoricalGoverningRule` row: an append, confirmed.
+- **The server task "Start a new records integrity run"**:
+  - `HostTask.Kind.RESTART_RECORD_CHAIN` and `HostTask.reason` (max 300), in core 0042;
+  - a `Guarded` entry (fresh check, `approval=True`, i.e. `server.guarded_task`'s rule, word RESTART,
+    `reason=True`), on the generic `server_secret` page with a reason field and the known-change hint;
+  - `browser_ops.request(reason=)`: at least 5 characters, whitespace collapsed, kept on the row;
+  - the board's approval email and a separate email to the sysadmins carry the reason; the audit
+    `system.task_requested` carries only `reason_chars` (spec updated);
+  - the agent case is `exec -T worker python manage.py start_record_chain --reason restart`
+    with `TASK_NEEDS_APPROVAL=1`; the reason never reaches the server;
+  - it sits in the "Checks and tests" group;
+  - the `server.guarded_task` title and its variant wording name it;
+  - maskcopy classifies `HostTask.reason` as TEXT;
+  - the setup guide's server step mentions it.
+- **System status.** `record_chain.overview()["expected"]` (`expected_mismatch`) is set only when every
+  problem is "sealed column(s) no longer exist" on a `KNOWN` table. The card then says it is the
+  expected schema change and that no records were changed, and (for `system.run_task`) links to the
+  task. Nothing is repaired automatically.
+- **Release line for 0.88.0** (your wording): "Action needed (after installing, sites that installed
+  0.86.0 or later): run Server tasks → Start a new records integrity run, reason 'schema change in
+  0.86.0'. 0.86.0 removed two old statement-choice columns from contact history, which the nightly
+  records check reports as a mismatch. No records were changed."
+- Docs: `docs/claude/architecture.md` (the guard), `docs/claude/security.md` (the task and the card),
+  `docs/manual/sysadmin-setup.md` (for the owner).
 
 #### Bugs
 
