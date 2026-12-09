@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-20666
+# highest issued: UNIT-20673
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8073,7 +8073,14 @@ UNIT-20663: "regression/tests/test_affected_tests.py::test_a_changed_module_sele
 UNIT-20664: "regression/tests/test_affected_tests.py::test_a_changed_template_url_name_or_test_file_selects_those_tests"
 UNIT-20665: "regression/tests/test_affected_tests.py::test_the_cap_is_respected_strongest_first"
 UNIT-20666: "regression/tests/test_affected_tests.py::test_the_command_prints_one_argument_per_line"
+UNIT-20667: "core/tests/test_failfast.py::test_each_shard_of_several_has_its_own_file"
+UNIT-20668: "core/tests/test_failfast.py::test_two_shards_never_replace_each_others_list"
+UNIT-20669: "core/tests/test_failfast.py::test_the_affected_tests_tool_reads_its_shards_list"
 UNIT-2067: "governance/tests/test_streamline.py::test_cancelling_a_meeting_cancels_its_event"
+UNIT-20670: "comms/tests/test_ses.py::test_a_report_that_arrives_before_the_send_is_recorded_is_kept_then_ingested"
+UNIT-20671: "comms/tests/test_ses.py::test_an_unknown_report_older_than_an_hour_is_dropped"
+UNIT-20672: "comms/tests/test_ses.py::test_a_not_spam_complaint_is_not_marked_as_spam"
+UNIT-20673: "comms/tests/test_ses.py::test_the_secret_never_appears_in_a_django_error_report"
 UNIT-2068: "governance/tests/test_streamline.py::test_calendar_sends_meeting_events_to_the_meeting_page"
 UNIT-2069: "governance/tests/test_streamline.py::test_only_meeting_managers_create_meetings_and_their_events"
 UNIT-207: "community/tests/test_authorization.py::test_transfer_moves_access_to_buyer_immediately"

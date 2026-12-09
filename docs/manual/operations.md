@@ -10,6 +10,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 - **Provider tests** (D107): each configured provider (mail, delivery reports, bounce mailbox, Stripe, bank feed, file store, malware scanner, Gemini, USPS, off-site bucket) is tested hourly; **Test providers now**; history on the Provider tests page (kept 90 days). An optional daily canary email goes to `PROVIDER_CANARY_EMAIL` if set on the server.
 - **Server errors** are recorded as signatures (type, page, our code line, hour; never the URL, message or user), described in plain words (D45).
 - **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
+- **Site color scheme** (System status; sysadmin only, D182): the scheme everyone here sees until they pick their own on My profile → Appearance. A live portal defaults to Oak Green, the development site and the test box to Creek Blue, so they are easy to tell apart; the test box keeps its red banner. There is no colored bar at the top any more; the browser tab is still tinted.
 - **Send a test alert** proves the server's alert path reaches every sysadmin.
 
 **Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
@@ -42,19 +43,25 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 | What | Where | How often |
 |---|---|---|
-| Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backup schedule | Daily at 02:30 community time by default |
+| Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backups → Backup schedule | Daily at 02:30 community time by default |
 | Clean-up of old backups | automatic after each backup | Keeps 7 daily, 4 weekly, 12 monthly by default (never fewer than 7 / 4 / 3) |
-| A backup now | Server tasks → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
+| A backup now | Server tasks → Backups → Back up now (fresh check, type BACKUP) | Before a planned change or a move |
 | Restore drill (local) | Server tasks → Restore drill | Monthly is a good habit; production needs one every 90 days |
 | Restore drill from the off-site copy | Server tasks | Quarterly |
 | Off-site lock check | Server tasks → Check the off-site lock | After setting up the bucket, then yearly |
-| Disaster recovery test | Server tasks → Disaster recovery test… | Automatic, quarterly |
-| Recovery kit | Server tasks → Recovery kit | After set-up and every rotation |
+| Disaster recovery test | Server tasks → Backups → Disaster recovery test… | Automatic, quarterly |
+| Recovery kit | Server tasks → Make a recovery kit | After set-up and every rotation |
 | Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
 
-**Restoring the live portal** (Server tasks → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
+**Restoring the live portal** (Server tasks → Backups → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
 
-**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** on Server tasks (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+
+## Making this the production site, and held mail
+
+**Where:** Server tasks → **Make this the production site** (sysadmin; the page shows what changes and what to fix first). A fresh passkey or authenticator check, then type PRODUCTION. It checks first for demo data and test keys, switches the site from the test system to production, and **keeps the pre-launch mail hold on**: nothing reaches owners until a board member opens mail to the community. The board is emailed before and after, and if the portal does not come back healthy the earlier settings are put back. There is no way back from the portal.
+
+**Held mail.** While the hold is on, only the board and the sysadmins get email, texts and push. When a board member opens mail to the community (Settings → **Pre-launch mail hold**), the page lists what the hold kept back (grouped, with recipient, age and subject); the board member checks what to send after a fresh check and the rest is discarded. Sign-in codes and links are never kept, because they expire. If more mail arrived after the review, the opening is refused until it is reviewed again. Held messages are discarded automatically after 60 days, and the page shows the age of the oldest one.
 
 ## Updates
 
@@ -64,13 +71,13 @@ System status → **Check now** → **Install now** or **Install tonight**, afte
 
 Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAGE=poc`); elsewhere these pages answer "not found" and the portal refuses to start if the gate is open in production.
 
-**Demo data** (Settings → **Demo data**, sysadmin, D53): reseed the portal with a fictional dataset after a backup; real logins are kept.
+**Demo data** (Site settings → **Demo data** for a sysadmin; Settings for the board, D53): reseed the portal with a fictional dataset after a backup; real logins are kept.
 
 - **Oak Creek Farms (full demo)**: three years of history; every record in every state; test personas.
-- **Fresh start**: 44 homes and owners and a declarant board, nothing else.
-- **Blank**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
+- **Fresh start (just handed over)**: 44 homes and owners and a declarant board, nothing else.
+- **Blank (empty portal)**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
 
-Type RESEED. With "After reseeding, make me a board member and the owner of a demo home" checked, your login gets a board seat and a share of a demo home.
+Type RESEED, then **Reseed with this dataset**. With "After reseeding, make me a board member and the owner of a demo home" checked, your login gets a board seat and a share of a demo home.
 
 **Demo mode** (D97): on a portal seeded with personas, a banner on every page reads "Demo — you are viewing as: ...". A board member or sysadmin chooses a persona and **View as**: the portal is exactly that persona's (menu, scope, recusals, own matters), with your own login underneath; **Back to me** returns. While viewing as a persona, every operations page, sign-in and security pages, Preview as owner, payment and bank-feed set-up and texts are refused ("Choose Back to me first"); a persona never changes a real login. Every switch is audited under your login. The tester's guide is [docs/demo-test-guide.md](../demo-test-guide.md).
 
