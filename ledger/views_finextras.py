@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from community.models import Lot
-from core import policy
+from core import approval_rules, policy
 from core.money import parse_cents
 from ledger import interfund, payment_slips, petty_cash, reserve_import
 from ledger.books.models import Fund
@@ -158,7 +158,14 @@ def interfund_loan(request, pk):
             "decision": loan.decision if status not in ("waiting",) else None,
             "can_decide": status == "waiting"
             and policy.can(user, "interfund.approve")
-            and loan.proposed_by_id != user.pk,
+            and (
+                loan.proposed_by_id != user.pk
+                # Its approval rule (D181): the proposer alone after the notice.
+                or (
+                    approval_rules.starter_may_approve(interfund.RULE)
+                    and not approval_rules.notice_waiting(interfund.RULE, loan.proposed_at)
+                )
+            ),
             "can_withdraw": status == "waiting" and loan.proposed_by_id == user.pk,
             "can_move": can_move,
             "kind": kind,

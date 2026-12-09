@@ -31,6 +31,16 @@ from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "accounts.login_remove")
+
+
 FRESH = {"method": "mfa", "type": "totp"}
 
 
@@ -342,7 +352,7 @@ def test_the_board_lifts_a_homeowner_suspension_and_the_login_works_again(
 def test_at_high_the_suspender_does_not_lift_a_staff_login(rf, w):
     security_level.set_initial("high")
     event = _suspend(rf, w["a"], w["auditor"])
-    with pytest.raises(suspension.SuspensionError, match="High security level"):
+    with pytest.raises(suspension.SuspensionError, match="didn't suspend or confirm"):
         suspension.lift(event, actor=w["a"], request=_req(rf, w["a"]))
     suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
     assert _reload(w["auditor"]).is_active
@@ -352,7 +362,7 @@ def test_at_high_the_confirmer_does_not_lift_either(rf, w):
     security_level.set_initial("high")
     event = _suspend(rf, w["a"], w["auditor"])
     suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
-    with pytest.raises(suspension.SuspensionError, match="High security level"):
+    with pytest.raises(suspension.SuspensionError, match="didn't suspend or confirm"):
         suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
     suspension.lift(event, actor=w["c"], request=_req(rf, w["c"]))
 

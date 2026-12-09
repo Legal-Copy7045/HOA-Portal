@@ -86,10 +86,14 @@ VARIANTS = {
     "person.merge": {
         "setup_mode": ("on", "off"),
         "security_level": ("high", "medium", "low"),
+        # Its approval rule (D181; the owner's starting value is "one").
+        "approval:community.person_merge.approvers": ("one", "other"),
     },
     "recovery.shorten": {
         "setup_mode": ("on", "off"),
         "security_level": ("high", "medium", "low"),
+        # Its approval rule (D181; the owner's starting value is "one").
+        "approval:accounts.recovery_shorten.approvers": ("one", "other"),
     },
     "settings.page": {"security_level": ("high", "medium", "low")},
     "setup.wizard": {
@@ -509,7 +513,11 @@ def test_a_sign_in_reset_is_approved_by_a_different_board_member_with_a_fresh_ch
     world, as_, effects
 ):
     from accounts.models import MfaReset, VerificationMethod
+    from core import approval_rules as ar
 
+    # The rule set to "one who did not start it" (the owner's starting value,
+    # one board member, is walked in core/tests/test_approval_rules_start.py).
+    ar._record("accounts.mfa_reset", ar.APPROVERS, ar.OTHER, actor=None, how="persona")
     owner = world["sole_owner"]
     secretary = as_("secretary")
     secretary.post(
@@ -920,15 +928,19 @@ def test_the_second_board_member_approves_and_the_ownership_moves_with_its_deed_
 
 
 @covers("person.merge", "setup_mode", "on", "off")
+@covers("person.merge", "approval:community.person_merge.approvers", "other")
 @pytest.mark.scenario("person.merge", persona="treasurer")
 @pytest.mark.parametrize("mode", ["on", "off"])
 def test_the_proposer_approves_alone_only_in_initial_setup_mode(world, as_, effects, mode):
-    """D112: in initial setup mode one board member with a fresh check
-    completes the merge alone (recorded as approved alone); outside it a
-    different board member must."""
+    """With its approval rule (D181) at "one who did not start it": in
+    initial setup mode (D112) one board member with a fresh check completes
+    the merge alone (recorded as approved alone); outside it a different
+    board member must."""
     from community.models import MergeHow, PersonMerge
+    from core import approval_rules as ar
     from core.models import SoloApproval
 
+    ar._record("community.person_merge", ar.APPROVERS, ar.OTHER, actor=None, how="persona")
     _setup_mode(mode)
     dup, _lot = _twin_with_history(612)
     client = as_("treasurer")
@@ -946,6 +958,32 @@ def test_the_proposer_approves_alone_only_in_initial_setup_mode(world, as_, effe
         assert "different board member" in " ".join(_messages(response))
         assert proposal.outcome == "" and _person(dup.pk).merged_into_id is None
         assert _count(SoloApproval, action="person.merge") == 0
+
+
+@covers("person.merge", "approval:community.person_merge.approvers", "one")
+@pytest.mark.scenario("person.merge", persona="treasurer")
+def test_with_its_starting_value_the_proposer_completes_the_merge(world, as_, effects):
+    """The owner's starting value (2026-12-08): one board member, with a
+    fresh check, recorded by name (not as setup mode) and emailed to the
+    board."""
+    from core.models import ApprovalRuleUse, SoloApproval
+
+    dup, _lot = _twin_with_history(613)
+    client = as_("treasurer")
+    effects.mark()
+    _confirm(client, dup, world["paper_owner"].person)
+    if _person(dup.pk).merged_into_id is None:  # proposed first, then approved by its proposer
+        proposal = _proposal_for(dup)
+        response = client.post(
+            reverse("person_merge_decide", args=[proposal.pk]), {"decision": "approve"}
+        )
+        assert response.status_code in (200, 302), response
+    assert _person(dup.pk).merged_into_id == world["paper_owner"].person.pk
+    assert _count(ApprovalRuleUse, key="community.person_merge") == 1
+    assert _count(SoloApproval, action="person.merge") == 0
+    assert effects.audit("approval_rules.completed_alone")[-1].actor_id == (
+        world.user("treasurer").pk
+    )
 
 
 @pytest.mark.scenario("person.merge", persona="treasurer")
@@ -1157,7 +1195,12 @@ def test_the_president_proposes_a_shorter_wait_and_the_owner_and_board_are_told(
     assert "@" not in str(event.metadata) and "clubhouse" not in str(event.metadata)
     title = "Approve or decline a shorter recovery wait"
     assert any(i.title.startswith(title) for i in items_for(world.user("treasurer")))
-    assert not any(i.title.startswith(title) for i in items_for(world.user("president")))
+    # The proposer has it too only when its approval rule (D181) lets them
+    # finish it (the owner's starting value: one board member).
+    from core import approval_rules
+
+    own = any(i.title.startswith(title) for i in items_for(world.user("president")))
+    assert own is approval_rules.starter_may_approve("accounts.recovery_shorten")
 
 
 @pytest.mark.scenario("recovery.shorten", persona="treasurer")
@@ -1244,15 +1287,20 @@ def test_a_board_member_cannot_shorten_their_own_recovery(world, as_, effects):
 
 @covers("recovery.shorten", "setup_mode", "on", "off")
 @covers("recovery.shorten", "security_level", "high", "medium", "low")
+@covers("recovery.shorten", "approval:accounts.recovery_shorten.approvers", "other")
 @pytest.mark.scenario("recovery.shorten", persona="treasurer")
 @pytest.mark.parametrize("mode", ["on", "off"])
 @pytest.mark.parametrize("level", ["high", "medium", "low"])
 def test_the_proposer_can_never_approve_their_own_shorter_wait(world, as_, mode, level):
-    """A board-accelerated recovery is an always-two floor (D111 ALWAYS_TWO):
-    no security level and not initial setup mode (D112) lets one board member
+    """With its approval rule (D181) at "one who did not start it" (the rule
+    before the owner's starting value), no security level and not initial
+    setup mode (D112; the row's setup fallback is off) lets one board member
     finish it."""
+    from core import approval_rules as ar
+
     _set_level(level)
     _setup_mode(mode)
+    ar._record("accounts.recovery_shorten", ar.APPROVERS, ar.OTHER, actor=None, how="persona")
     row = _recovery(world.user("paper_owner"))
     client = as_("treasurer")
     _propose_shorter(client, row)
@@ -1264,6 +1312,32 @@ def test_the_proposer_can_never_approve_their_own_shorter_wait(world, as_, mode,
     assert "different board member" in response.content.decode()
     row.refresh_from_db()
     assert not row.shortened
+
+
+@covers("recovery.shorten", "approval:accounts.recovery_shorten.approvers", "one")
+@pytest.mark.scenario("recovery.shorten", persona="treasurer")
+def test_with_its_starting_value_the_proposer_finishes_a_shorter_wait(world, as_, effects):
+    """The owner's starting value (2026-12-08): one board member. The
+    proposer finishes it with a fresh check (the persona's sign-in is one),
+    recorded by name and emailed to the board."""
+    from core import approval_rules as ar
+
+    assert ar.value("accounts.recovery_shorten", ar.APPROVERS) == ar.ONE
+    row = _recovery(world.user("paper_owner"))
+    client = as_("treasurer")
+    _propose_shorter(client, row)
+    proposal = _shortening(row)
+    effects.mark()
+    response = client.post(
+        reverse("recovery_shorten_decide", args=[row.pk, proposal.pk]), {"decision": "approve"}
+    )
+    assert response.status_code == 302, response
+    row.refresh_from_db()
+    assert row.shortened
+    [alone] = effects.audit("approval_rules.completed_alone")
+    assert alone.actor_id == world.user("treasurer").pk
+    assert alone.metadata["key"] == "accounts.recovery_shorten"
+    assert any(m.subject.endswith("Shorten an account recovery's wait") for m in effects.emails)
 
 
 @pytest.mark.scenario("recovery.shorten")
@@ -1908,8 +1982,13 @@ def test_nobody_else_opens_community_settings(world, as_, effects, who):
 @pytest.mark.scenario("settings.page", persona="treasurer")
 @pytest.mark.parametrize("level", ["high", "medium", "low"])
 def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(world, as_, level):
+    """(Name kept for its stable ID.) An approval amount raised on Community
+    settings is a loosening of its approval rule (D181): it waits on the row
+    "Loosen an approval rule"
+    (starting value, owner 2026-12-08: one board member and a 7-day notice
+    any board member may cancel, at every level), shown on the setting's row."""
     from community.rules import rule
-    from core import delayed, rule_guard
+    from core import approval_rules, delayed
 
     _set_level(level)
     before = rule(LIMIT)
@@ -1920,14 +1999,15 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
     )
     assert response.status_code == 302 and response["Location"].endswith(f"#rule-{LIMIT}")
     assert rule(LIMIT) == before, "a loosening waits"
-    (action,) = delayed.open_actions(rule_guard.KIND)
+    (action,) = delayed.open_actions(approval_rules.LOOSEN_KIND)
+    assert action.delay_hours == 168 and action.approvals_needed == 0
     agree = reverse("delayed_action", args=[action.pk, "agree"])
     assert agree not in _row(
         as_("treasurer").get(reverse("community_settings")).content.decode(), LIMIT
     )
     other = _row(as_("president").get(reverse("community_settings")).content.decode(), LIMIT)
     assert 'data-testid="rule-waiting"' in other
-    assert (agree in other) is (level == "high")
+    assert agree not in other  # nothing to agree: a notice any board member may cancel
 
 
 # =============================================================================================

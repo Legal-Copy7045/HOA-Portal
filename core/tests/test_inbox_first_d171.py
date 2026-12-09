@@ -30,6 +30,17 @@ from core.tests.test_security_level import fresh, stale
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path (the rows pinned below); the
+    owner's starting values (D181 addendum) are tested in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.service_change")
+
+
 PASSWORD = "app-" + "pass-TESTONLY-d171"  # nosec B105 - fictional
 VALUES = {
     "INBOX_IMAP_HOST": "imap.oakcreek-test.example",
@@ -106,8 +117,8 @@ def test_the_first_connection_is_live_at_once_at_every_level(
     ("level", "needed", "wait"),
     [
         (security_level.HIGH, 1, 0),
-        (security_level.MEDIUM, 0, security_level.CREDENTIAL_DELAY_HOURS),
-        (security_level.LOW, 0, security_level.CREDENTIAL_DELAY_HOURS),
+        (security_level.MEDIUM, 0, 24),
+        (security_level.LOW, 0, 24),
     ],
 )
 def test_a_later_change_keeps_the_email_key_rule(level, needed, wait, admin, board):
@@ -168,14 +179,14 @@ def test_without_a_fresh_check_there_is_no_exemption(admin, board):
 def test_a_failing_test_saved_anyway_is_no_first_connection(admin, board):
     security_level.set_initial(security_level.LOW)
     change = _save(admin, test=Result(False, "auth", "refused"), saved_anyway=True)
-    assert change.wait_hours == security_level.CREDENTIAL_DELAY_HOURS
+    assert change.wait_hours == 24
     assert not _live()
 
 
 def test_without_a_test_there_is_no_exemption(admin, board):
     security_level.set_initial(security_level.MEDIUM)
     change = _save(admin, test=None)
-    assert change.wait_hours == security_level.CREDENTIAL_DELAY_HOURS
+    assert change.wait_hours == 24
 
 
 def test_a_non_sysadmin_cannot(board):
@@ -229,7 +240,7 @@ def test_the_rule_words_follow_the_level(level, words, admin, board):
     security_level.set_initial(level)
     text = credentials.inbox_rule_words(admin)
     assert text.startswith("First connection: live once the test passes; the board is told.")
-    assert words in text and security_level.label(level) in text
+    assert words in text and "Approval rules" in text
 
 
 def test_the_setup_wizard_step_says_both_rules(client, admin, board):

@@ -4,14 +4,14 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Security level</nav>
   <div class="page-head"><div><h1>Security level: {{ label }}</h1>
-    <p class="subtitle">How strict the portal's two-person rules are. Each level is a preset of the approval amounts and of who must agree; amounts the board records on Community settings still apply and are marked "differs from the {{ label }} preset".</p></div></div>
+    <p class="subtitle">How strict the portal's two-person rules are. Each level is a preset of the approval amounts and of who must agree; a value the board records on <a href="{% url 'approval_rules' %}">Approval rules</a> (or an amount on Community settings) still applies and is marked "differs from the {{ label }} preset".</p></div></div>
 
   {% if setup_mode.on %}<div class="alert warning" role="status" data-testid="security-setup-mode">{% icon "alert" %}<span>Initial setup mode is on: one board member can complete everything below that needs two people, with a fresh passkey or app check. <a href="{% url 'setup_mode' %}">Setup mode</a></span></div>{% endif %}
 
   {% if can_change %}<section class="card" data-testid="security-level-change"><h2>Change the level</h2>
     <form method="post" class="form-grid">{% csrf_token %}
       <fieldset><legend>Level</legend>{% for key, name in levels %}<label class="choice" for="lvl-{{ key }}"><input type="radio" id="lvl-{{ key }}" name="level" value="{{ key }}"{% if key == level %} checked{% endif %}> {{ name }}{% if key == "medium" %} (default){% endif %}</label>{% endfor %}</fieldset>
-      <p class="small muted">Raising takes effect at once. Lowering needs a fresh passkey or app check, a different board member's agreement (also with a fresh check), then 7 days' notice to every board member, any of whom may cancel it.{% if not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> before lowering (the check lasts {{ window_minutes }} minutes).{% endif %}</p>
+      <p class="small muted">Raising takes effect at once. Lowering follows its approval rule (by default a fresh passkey or app check, a different board member's agreement, also with a fresh check, then 7 days' notice to every board member, any of whom may cancel it).{% if not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> before lowering (the check lasts {{ window_minutes }} minutes).{% endif %}</p>
       <div class="form-actions"><button type="submit">Save the level</button></div>
     </form>
   </section>{% endif %}
@@ -29,8 +29,9 @@
     <table class="table stack-sm"><thead><tr><th scope="col">Rule</th><th scope="col">High</th><th scope="col">Medium</th><th scope="col">Low</th></tr></thead>
       <tbody>{% for what, by in presets %}<tr><td data-label="Rule">{{ what }}</td><td data-label="High">{{ by.high }}</td><td data-label="Medium">{{ by.medium }}</td><td data-label="Low">{{ by.low }}</td></tr>{% endfor %}</tbody></table>
   </section>
-  <section class="card" data-testid="always-two"><h2>Always two people, at every level</h2>
-    <ul>{% for line in always_two %}<li>{{ line }}</li>{% endfor %}</ul>
+  <section class="card" data-testid="approval-rules-summary"><h2>Approval rules</h2>
+    <p>Each of the {{ rules.total }} actions that need more than one person has its own rule on <a href="{% url 'approval_rules' %}">Approval rules</a>: who approves, any wait, fallbacks and the fresh check. The level is the preset each rule follows until the board records its own value. {{ rules.was_always_two }} rules were always two people before; they keep that unless the board changes them, with a warning.{% if rules.differs %} <strong>{{ rules.differs }}</strong> differ{{ rules.differs|pluralize:"s," }} from this level's preset{% if rules.looser %}, {{ rules.looser }} looser{% endif %}.{% endif %}</p>
+    <p><strong>Always:</strong> {{ rules.own_matter }}</p>
     <h3>Never changed by the level</h3>
     <ul>{% for line in unchanged %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>

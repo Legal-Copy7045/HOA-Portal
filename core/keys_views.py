@@ -223,8 +223,7 @@ def _service_form(service: credentials.Service, data=None, files=None):
         )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
-            label=f"Change the pinned {service.pinned.lower()} (two board members, "
-            f"{credentials.PIN_CHANGE_WAIT_HOURS} hours)",
+            label=f"Change the pinned {service.pinned.lower()} ({credentials.pin_words()})",
             required=False,
         )
     form_class = type("ServiceKeysForm", (forms.Form,), fields)
@@ -398,7 +397,9 @@ def _keys_service(request, svc):
             "kek": credentials.can_save(),
             "has_passkey": fresh_mfa.has_passkey(request.user),
             "approval_hours": credentials.APPROVAL_HOURS,
-            "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
+            "pin_wait": credentials.pin_wait_hours(),
+            "pin_words": credentials.pin_words(),
+            "change_rule": credentials.change_rule_words(svc),
             "needs_board": credentials.needs_board(svc, request.user)
             and (
                 svc.key != credentials.STRIPE

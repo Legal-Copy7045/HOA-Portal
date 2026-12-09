@@ -61,7 +61,7 @@ Only destructive or security steps ask you to **Confirm it's you** again with a 
 
 - **Every action must be performable by at least two people with two-step sign-in.** My items and the wizard's People step warn when it is not ("Only you can act on ... — another board member is needed").
 - **No self-grants.** Nobody grants themselves a role or approves their own nomination. Granting sysadmin: one board member nominates, a different one approves (People → the person → Nominate as sysadmin; approved on Decisions waiting for you; lapses after 7 days). Revoking needs one.
-- **The security level** (D111) sets the approval amounts and who must agree: [sysadmin-setup.md](sysadmin-setup.md#42-the-security-level-d111). Its "always two" floors never relax.
+- **The security level** (D111) sets the approval amounts and who must agree: [sysadmin-setup.md](sysadmin-setup.md#42-the-security-level-d111). Each action's own rule (who approves, waits, fallbacks) is on Settings → Approval rules (D181); the rules that were "always two" keep that unless the board changes them, with a warning.
 - **Initial setup mode** (D112) lets one board member complete two-person steps alone with a fresh check until setup is complete; each is recorded as "approved alone in setup mode".
 
 ## Own matters (D65)

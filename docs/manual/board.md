@@ -160,6 +160,23 @@ Every step done alone is recorded (date, area, action and lot number) and audite
 
 The rule does not apply for 90 days to a board member who ended another board member's seat themselves (a resignation does not count). It ends by itself as soon as a second board member is seated: the new member then sees **Done alone by the sole board member** on My items, reads the list on **Settings → Sole board member** and presses **I have read the list**.
 
+## Approval rules (D181)
+
+**Where:** Settings → Approval rules (a sysadmin opens the same page from Server).
+
+Every action that needs more than one person or a waiting period is listed by area, with what it guards against. For each you see today's value, whether it is the security level's preset or the board's own, "differs from Medium" (or your level), and a warning when it is looser than the preset or than the rule that applied before.
+
+**Starting values.** Each rule starts at the value the owner chose on 2026-12-08 (marked "starting value") at the Medium and Low security levels; at High, the rules about money, keys and server tasks go back to two people. Rules the owner kept as they were follow the level. Changing the level changes every rule the board has not set itself; a rule the board set on this page keeps its value. Many start at **one board member**: the MFA reset, shortening a recovery, merging records, key changes, server tasks and others. Some add a notice: removing a login, keeping fewer backups, lowering the security level and changing the reporting basis wait 7 days; reopening a closed month, an opening-balance correction and a loan between funds wait 24 hours. During a notice the board is emailed, any other board member may decline it or decide it at once, and the one who started it can finish it themselves once it ends (the page shows the date). Whenever one board member completes a step alone, they confirm it's them with a passkey or authenticator app first, it is recorded with their name and the board gets an email. A rule looser than the one that applied before shows a warning with the risk; nothing stops you from changing it back.
+
+- **Who approves:** one board member (the one who started it may finish it), one board member who did not start it, or two board members. For money, a second setting applies at or above an amount.
+- **Wait or notice:** hours during which any board member may cancel, or a wait before the step (moving a pinned account, a new sign-in method, the lock after a recovery).
+- **Fallbacks:** in initial setup mode, as the sole board member, or "the one who started it may finish it after N days" (off unless you set it).
+- **Fresh check:** whether a fresh passkey or app check is asked, and for how long it lasts.
+
+**Making a rule stricter** takes effect at once. **Making one looser** is proposed, like lowering the security level: you confirm it's you, then 7 days' notice during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
+
+The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted).
+
 ## People, seats and roles
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.

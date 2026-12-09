@@ -1716,17 +1716,24 @@ def test_a_capital_project_at_the_threshold_takes_two_different_board_members(
     url = reverse("capital_project_detail", args=[p.pk])
     # The default threshold ($5,000.00) or a stricter one ($1,000.00).
     two = int(variant["rule:capital.second_approval_cents"]) <= 300_000
+    # Its approval rule (D181; owner 2026-12-08, row 29): one board member
+    # who did not start it, two at or above the threshold. The proposer's
+    # own approval is refused.
     as_(who).post(url, {"do": "approve"})
     p.refresh_from_db()
+    assert p.state == "planned", "the proposer never approves their own project"
+    first, second = [b for b in BOARD if b != who][:2]
+    as_(first).post(url, {"do": "approve"})
+    p.refresh_from_db()
     if not two:
-        assert p.state == "approved", "below the threshold one board member approves"
+        assert p.state == "approved", "below the threshold one other board member approves"
         assert effects.audit("capital.approved")[-1].metadata["required"] == 1
         return
     assert p.state == "planned", "one approval is not enough at the threshold"
-    as_(who).post(url, {"do": "approve"})
+    as_(first).post(url, {"do": "approve"})
     p.refresh_from_db()
     assert p.state == "planned", "the same member counted twice"
-    as_(_other_board(who)).post(url, {"do": "approve"})
+    as_(second).post(url, {"do": "approve"})
     p.refresh_from_db()
     assert p.state == "approved"
     approved = effects.audit("capital.approved")

@@ -41,7 +41,17 @@ from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
 
-WAIT = datetime.timedelta(hours=24)
+WAIT = datetime.timedelta(hours=24)  # the default of its approval rule
+RULE = "accounts.new_method_confirm"  # its approval rule (D181, core.approval_rules)
+
+
+def wait() -> datetime.timedelta:
+    """The wait before a new method counts (its approval rule, default 24 hours)."""
+    from core import approval_rules
+
+    return datetime.timedelta(hours=approval_rules.wait_hours(RULE))
+
+
 STRONG_TYPES = ("totp", "webauthn")
 SESSION_KEY = "account_authentication_methods"
 
@@ -169,7 +179,7 @@ def hold(user, authenticator, *, request=None):
                 "user_id": user.pk,
                 "kind": str(authenticator.type)[:20],
                 "created_at": now,
-                "active_from": now + WAIT,
+                "active_from": now + wait(),
             },
         )
         record_event(
@@ -177,7 +187,11 @@ def hold(user, authenticator, *, request=None):
             request=request,
             actor=user,
             target=user,
-            metadata={"type": row.kind, "hold_id": row.pk, "wait_hours": 24},
+            metadata={
+                "type": row.kind,
+                "hold_id": row.pk,
+                "wait_hours": int(wait().total_seconds() // 3600),
+            },
         )
     request_cache.forget_all()
     notify(user, row)
@@ -290,10 +304,12 @@ def confirm(actor, hold_id: int, *, request) -> None:
     """A second board member (not the person, not their own matter, with a
     fresh passkey or app) confirms the person really added this method."""
     from accounts.models import AuthenticatorHold
-    from core import conflicts, fresh_mfa, policy
+    from core import approval_rules, conflicts, fresh_mfa, policy
 
     policy.require(actor, "new_method.confirm")
-    if not fresh_mfa.is_fresh(request):
+    if approval_rules.fresh_on(RULE) and not fresh_mfa.is_fresh(
+        request, seconds=approval_rules.fresh_seconds(RULE)
+    ):
         raise NewMethodError(
             fresh_mfa.refusal(
                 request,

@@ -94,7 +94,11 @@ def test_a_second_board_member_approves_at_every_level(
     (entry,) = _entries(w.lot_a)
     assert entry.kind == EntryKind.OTHER_CHARGE and entry.amount_cents == 12500
     assert CITE in entry.description and entry.description.startswith("Charge-back:")
-    assert "charge-back" in " ".join(security_level.ALWAYS_TWO)
+    assert (
+        __import__("core.approval_rules")
+        .approval_rules.REGISTRY["ledger.chargeback"]
+        .was_always_two
+    )
 
 
 def test_the_manager_and_owners_cannot_propose_or_approve(w):

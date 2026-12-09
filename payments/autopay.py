@@ -102,6 +102,7 @@ RECHECK_HOURS = 6  # a bank payment still processing is asked about this often
 AMBIGUOUS_MINUTES = 10  # Stripe did not answer: ask again after this long
 REPOST_HOURS = 20  # Stripe keeps idempotency keys at least 24 hours
 REVIEW_RULE = "payments.autopay_review_cents"
+REVIEW_APPROVAL_RULE = "autopay.review"  # its approval rule (D181, core.approval_rules)
 MONTHLY, ANNUAL = AutopaySchedule.MONTHLY.value, AutopaySchedule.ANNUAL.value
 ANNUAL_MONTHS = 12
 
@@ -903,9 +904,9 @@ def _period(day: datetime.date) -> str:
 def review_cents() -> int:
     """Automatic charges above this (surcharge included) wait for the board
     (rule payments.autopay_review_cents, D47)."""
-    from community.rules import rule
+    from core import approval_rules
 
-    value = rule(REVIEW_RULE)
+    value = approval_rules.threshold(REVIEW_APPROVAL_RULE)  # the same governing rule (D181)
     return 50_000 if value is None else value
 
 

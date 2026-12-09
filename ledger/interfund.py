@@ -70,6 +70,8 @@ for _name, _text, _fields in (
 ):
     audit_actions.register(audit_actions.ActionSpec(_name, _text, frozenset(_fields)))
 
+RULE = "ledger.interfund"  # its approval rule (D181, core.approval_rules)
+
 
 class LoanError(ValueError):
     """A refusal with a message safe to show."""
@@ -252,7 +254,7 @@ def propose(
     actor,
     request=None,
 ) -> InterfundLoan:
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "interfund.propose")
     if lender_fund not in funds.FUNDS or borrower_fund not in funds.FUNDS:
@@ -283,7 +285,7 @@ def propose(
             f"The repayments add up to {format_cents(sum(c for _d, c in schedule))}, "
             f"not the {format_cents(principal_cents)} lent."
         )
-    alone = setup_mode.may_act_alone(actor, request) and can(actor, ACTION)
+    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         loan = InterfundLoan.objects.create(
             lender_fund=lender_fund,
@@ -310,12 +312,19 @@ def propose(
             },
         )
         if alone:
-            _decide(loan, InterfundLoanDecision.APPROVED, "", actor, request, alone=True)
+            _decide(loan, InterfundLoanDecision.APPROVED, "", actor, request, alone=alone)
+    if not alone:
+        approval_rules.announce_notice(
+            RULE,
+            actor,
+            what=f"lend {format_cents(principal_cents)} between funds",
+            started_at=loan.proposed_at,
+        )
     return loan
 
 
-def _decide(loan, outcome, note, actor, request, *, alone=False) -> InterfundLoanDecision:
-    from core import setup_mode
+def _decide(loan, outcome, note, actor, request, *, alone="") -> InterfundLoanDecision:
+    from core import approval_rules
 
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
@@ -326,11 +335,11 @@ def _decide(loan, outcome, note, actor, request, *, alone=False) -> InterfundLoa
             loan=loan,
             outcome=outcome,
             note=(note or "").strip()[:500],
-            alone=alone,
+            alone=bool(alone),
             decided_by=actor,
         )
         if alone:
-            setup_mode.record_alone(actor, request, ACTION, loan)
+            approval_rules.record_alone(RULE, actor, request, ACTION, loan, basis=alone)
         record_event(
             "interfund.decided",
             actor=actor,
@@ -349,13 +358,27 @@ def _decide(loan, outcome, note, actor, request, *, alone=False) -> InterfundLoa
 
 def approve(loan: InterfundLoan, *, note: str = "", actor, request=None) -> InterfundLoanDecision:
     """A board member other than the one who proposed it approves."""
+    from core import approval_rules
+
     require(actor, ACTION)
+    alone = ""
     if loan.proposed_by_id == getattr(actor, "pk", None):
-        raise LoanError("A different board member must approve a loan you proposed.")
+        # Its approval rule (D181): by default the proposer alone after a
+        # 24-hour notice any board member may decline, with a fresh check.
+        alone = approval_rules.alone(RULE, actor, request, started_at=loan.proposed_at)
+        if not alone:
+            raise LoanError(
+                approval_rules.refusal(
+                    RULE,
+                    "A different board member must approve a loan you proposed.",
+                    request=request,
+                    started_at=loan.proposed_at,
+                )
+            )
     conflicts.refuse(
         actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
     )
-    return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request)
+    return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request, alone=alone)
 
 
 def refuse(loan: InterfundLoan, *, note: str, actor, request=None) -> InterfundLoanDecision:

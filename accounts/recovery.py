@@ -105,9 +105,25 @@ def wait_hours() -> int:
     return _hours("recovery.wait_hours", MIN_WAIT_HOURS)
 
 
+LOCK_RULE = "accounts.recovery_lock"  # its approval rule (D181, core.approval_rules)
+
+
+def lock_floor() -> int:
+    """The least the lock lasts: its approval rule (default 24 hours; the
+    owner, 2026-12-08: adjustable with a risk warning, 0 switches it off)."""
+    from core import approval_rules
+
+    return approval_rules.wait_hours(LOCK_RULE)
+
+
 def lock_hours() -> int:
-    """The lock after completion for a request starting now (rule recovery.lock_hours)."""
-    return _hours("recovery.lock_hours", MIN_LOCK_HOURS)
+    """The lock after completion for a request starting now (rule
+    recovery.lock_hours, never under the approval rule's hours; none when
+    that rule is 0)."""
+    floor = lock_floor()
+    if not floor:
+        return 0
+    return _hours("recovery.lock_hours", floor)
 
 
 def when(value: datetime.datetime) -> str:
@@ -643,7 +659,7 @@ def locked_until(user) -> datetime.datetime | None:
     )
     until = None
     for completed_at, hours in rows:
-        end = completed_at + datetime.timedelta(hours=max(hours, MIN_LOCK_HOURS))
+        end = completed_at + datetime.timedelta(hours=hours)
         if end > now and (until is None or end > until):
             until = end
     return until
@@ -664,6 +680,8 @@ def refuse_if_locked(actor, what: str, error: type[Exception] = RecoveryLocked) 
 
     if actor is SYSTEM or actor is None:
         return
+    if not lock_floor():
+        return  # the approval rule switched the lock off (D181)
     until = locked_until(actor)
     if until is not None:
         raise error(lock_message(until))

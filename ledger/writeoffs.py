@@ -84,6 +84,8 @@ STATUS_LABELS = {
 }
 _LOT_LOCK = "ledger_writeoff_lot"
 
+RULE = "ledger.writeoff"  # its approval rule (D181, core.approval_rules)
+
 
 class WriteOffError(ValueError):
     """A step the service refuses (the page shows it)."""
@@ -492,7 +494,7 @@ def _fresh(wo: WriteOff) -> WriteOff:
 def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteOffPosting]:
     """A board member other than the proposer approves: each charge's open
     amount is closed by a ``write_off`` entry; collections on them stop."""
-    from core import setup_mode
+    from core import approval_rules
     from ledger import allocation
     from ledger.books.periods import open_date
 
@@ -500,13 +502,16 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
     wo = _fresh(wo)
     _refuse_own(actor, wo, "approve", request)
     _refuse_own_account(actor, wo.account_id, "approve", request)
-    alone = wo.proposed_by_id == actor.pk
-    if alone and not setup_mode.may_act_alone(actor, request):
-        raise WriteOffError(
-            setup_mode.refusal(
-                "You proposed this write-off; another board member approves it (two people)."
+    alone = ""
+    if wo.proposed_by_id == actor.pk:
+        alone = approval_rules.alone(RULE, actor, request, started_at=wo.created_at)
+        if not alone:
+            raise WriteOffError(
+                approval_rules.refusal(
+                    RULE,
+                    "You proposed this write-off; another board member approves it (two people).",
+                )
             )
-        )
     today = open_date(timezone.localdate())
     with transaction.atomic():
         lock(WriteOff, wo.pk)
@@ -516,7 +521,7 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
         if status(wo) != PROPOSED:
             raise WriteOffError("Only a write-off waiting for approval can be approved.")
         if alone:
-            setup_mode.record_alone(actor, request, "writeoff.approve", wo)
+            approval_rules.record_alone(RULE, actor, request, "writeoff.approve", wo, basis=alone)
         with system_access("write-off approval"):
             book = allocation.load_book(wo.lot_id)
             lines = list(WriteOffCharge.objects.filter(write_off=wo).select_related("charge"))

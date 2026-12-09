@@ -1861,7 +1861,7 @@ def record_board_seat(
         raise CommunityError("A term cannot end before it starts.")
     _refuse_self_grant(actor, person, "a board seat")
     if not _elected:  # an owners' election is its own authority
-        _require_fresh(actor, request)
+        _require_fresh(actor, request, SEAT_RULE)
     if seat_needs_second_approval(actor, elected=_elected) and not _second_approval:
         raise CommunityError(
             "A new board seat needs a second board member's approval: propose it instead."
@@ -2325,23 +2325,34 @@ def _board_notice(kind: str) -> None:
     transaction.on_commit(lambda: notify_board.defer(kind=kind))
 
 
-def _require_fresh(actor, request) -> None:
+SYSADMIN_RULE = "community.sysadmin_grant"  # approval rules (D181, core.approval_rules)
+SEAT_RULE = "community.board_seat"
+
+
+def _require_fresh(actor, request, rule: str = "") -> None:
     """Granting sysadmin or any role, seat or office (nominations and their
     approval included) needs a fresh passkey or authenticator check
     (D168), asked here so every route asks (the direct approve pages, the
-    Decisions waiting page, the person pages)."""
+    Decisions waiting page, the person pages). Sysadmin and seat steps
+    follow their approval rule (D181)."""
     if actor is SYSTEM:
         return
-    from core import fresh_mfa
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=CommunityError)
+    if rule and not approval_rules.fresh_on(rule):
+        return
+    fresh_mfa.require(
+        request,
+        error=CommunityError,
+        seconds=approval_rules.fresh_seconds(rule) if rule else None,
+    )
 
 
 def nominate_sysadmin(*, person: Person, actor, request: HttpRequest | None = None):
     from community.models import SysadminNomination
 
     _authorize(actor, "role.sysadmin.nominate")
-    _require_fresh(actor, request)
+    _require_fresh(actor, request, SYSADMIN_RULE)
     _refuse_real_login(person.pk)
     if person.user_id is not None and person.user_id == getattr(actor, "pk", None):
         raise CommunityError("You cannot nominate yourself.")
@@ -2377,21 +2388,25 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination = SysadminNomination.objects.select_for_update().get(pk=nomination.pk)
         if not nomination.is_open:
             raise CommunityError("This nomination is no longer open.")
-        from core import setup_mode
+        from core import approval_rules
 
-        alone = False
+        alone = ""
         if nomination.nominated_by_id == actor.pk:
-            # Always two people at every security level (D111); in initial
-            # setup mode (D112) one board member with a fresh second factor.
-            if not setup_mode.may_act_alone(actor, request):
+            # Its approval rule (D181): by default a different board member;
+            # alone in initial setup mode (D112) or as the sole board member.
+            alone = approval_rules.alone(
+                SYSADMIN_RULE, actor, request, started_at=nomination.nominated_at
+            )
+            if not alone:
                 raise CommunityError(
-                    setup_mode.refusal("A different board member must approve your nomination.")
+                    approval_rules.refusal(
+                        SYSADMIN_RULE, "A different board member must approve your nomination."
+                    )
                 )
-            alone = True
         _refuse_own_proposal(nomination.nominated_by_id)
         if nomination.person.user_id == actor.pk:
             raise CommunityError("You cannot approve your own nomination.")
-        _require_fresh(actor, request)
+        _require_fresh(actor, request, SYSADMIN_RULE)
         assignment = _record_role(
             person=nomination.person,
             role=Role.SYSADMIN,
@@ -2407,7 +2422,9 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination.assignment = assignment
         nomination.save(update_fields=["outcome", "decided_by", "decided_at", "assignment"])
         if alone:
-            setup_mode.record_alone(actor, request, "role.sysadmin_approve", nomination)
+            approval_rules.record_alone(
+                SYSADMIN_RULE, actor, request, "role.sysadmin_approve", nomination, basis=alone
+            )
         _audit(
             "role.sysadmin_approved",
             actor=actor,
@@ -2493,8 +2510,9 @@ def set_rule(
         raise CommunityError("Unknown rule.")
     if key in FRESH_CHECK_RULES:
         # D184 follow-up: who sees a household's private requests is a
-        # privacy setting: a fresh passkey or app check, and the board told.
-        _require_fresh(actor, request)
+        # privacy setting: a fresh passkey or app check (as its approval rule
+        # "requests.household_private" says, D181), and the board told.
+        _require_fresh(actor, request, "requests.household_private")
     try:
         value = validate_value(key, value)
     except ValueError as exc:
@@ -3147,11 +3165,22 @@ def _refuse_own_owner_change(change, actor) -> None:
             raise CommunityError("Another board member must decide a change that adds you.")
 
 
+ACCOUNT_CHANGE_RULE = "community.account_change"  # its approval rule (D181)
+
+
 def own_change_refusal(change, actor) -> str:
     """Why this board member may not decide this account change (they asked
     for it, or it adds or removes them), or "": shown on the page before any
     button (D64). decide_account_change refuses the same cases itself."""
-    if actor is not SYSTEM and change.requested_by_id == getattr(actor, "pk", None):
+    from core import approval_rules
+
+    if (
+        actor is not SYSTEM
+        and change.requested_by_id == getattr(actor, "pk", None)
+        and approval_rules.needs_second(ACCOUNT_CHANGE_RULE)
+    ):
+        # Its approval rule (D181): by default a board member other than the
+        # requester. A change to one's own home stays refused (D65, below).
         return "You asked for this change, so another board member must decide it."
     try:
         _refuse_own_owner_change(change, actor)
@@ -3474,7 +3503,7 @@ def propose_board_seat(
 
     _authorize(actor, "seat.manage")
     if not elected:  # an owners' election is its own authority
-        _require_fresh(actor, request)
+        _require_fresh(actor, request, SEAT_RULE)
     if not seat_needs_second_approval(actor, elected=elected):
         return "recorded", record_board_seat(
             _elected=elected,
@@ -3526,18 +3555,25 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
             raise CommunityError("This proposal has already been decided.")
         if approve:
             if nomination.nominated_by_id == _user(actor).pk:
-                # Always two people at every security level (D111); in
-                # initial setup mode (D112) one board member with a fresh
-                # second factor.
-                from core import setup_mode
+                # Its approval rule (D181): by default a different board
+                # member; alone in initial setup mode (D112) or as the sole
+                # board member.
+                from core import approval_rules
 
-                if not setup_mode.may_act_alone(actor, request):
+                alone = approval_rules.alone(
+                    SEAT_RULE, actor, request, started_at=nomination.nominated_at
+                )
+                if not alone:
                     raise CommunityError(
-                        setup_mode.refusal("A different board member must approve your proposal.")
+                        approval_rules.refusal(
+                            SEAT_RULE, "A different board member must approve your proposal."
+                        )
                     )
-                setup_mode.record_alone(actor, request, "seat.approve", nomination)
+                approval_rules.record_alone(
+                    SEAT_RULE, actor, request, "seat.approve", nomination, basis=alone
+                )
             _refuse_own_proposal(nomination.nominated_by_id)
-            _require_fresh(actor, request)
+            _require_fresh(actor, request, SEAT_RULE)
             seat = record_board_seat(
                 person=nomination.person,
                 seat_type=nomination.seat_type,

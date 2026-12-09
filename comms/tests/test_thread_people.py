@@ -501,7 +501,11 @@ def test_at_high_a_second_board_member_agrees_to_switch_off(w, high_security_lev
     assert thread_anonymity.is_on("request", w["req"].pk)
     with pytest.raises(delayed.DelayedError):
         delayed.agree(proposal, actor=w["board"])
-    delayed.agree(proposal, actor=w["board2"])
+    with pytest.raises(delayed.DelayedError, match="fresh check"):
+        delayed.agree(proposal, actor=w["board2"])  # D181: agreeing asks a fresh check
+    from core.tests.test_security_level import fresh
+
+    delayed.agree(proposal, actor=w["board2"], request=fresh(w["board2"]))
     assert not thread_anonymity.is_on("request", w["req"].pk)
     row = ThreadAnonymity.objects.unscoped("test").order_by("-id").first()
     assert row.agreed_by == w["board2"] and row.actor == w["board"]

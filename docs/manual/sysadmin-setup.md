@@ -122,7 +122,7 @@ Rules to know (security.md has the full list):
 - Sign-in is never password-only, and an emailed code never counts as a second factor (D5).
 - You may add an authenticator only in the browser session that opened your invitation, within an hour (`MFA_ENROLLMENT_WINDOW_SECONDS`, default 3600). If the window passes, you are signed out; the board can send a new setup link (D59).
 - **My items** keeps asking for a backup sign-in method until you have two strong ones (for example a passkey and an authenticator app). Add the second now: **My profile → Sign-in and security**.
-- Because you are on the board, you can never use self-service account recovery. If you lose every authenticator, two other board members must do the assisted reset (D58). This is one reason to invite a second board member early (section 6).
+- Because you are on the board, you can never use self-service account recovery. If you lose every authenticator, another board member must do the assisted reset (D58; its approval rule says who: the starting value is one board member, never you). This is one reason to invite a second board member early (section 6).
 
 After this you see the **Welcome** page and then your dashboard. Your menu shows a switch at the top: **Homeowner** and **Board** (D116). The set-up pages are on the Board side.
 
@@ -176,19 +176,19 @@ Three presets of the two-person rules: **High**, **Medium** (the default) and **
 | Reimbursements needing a second approval | $500 | $1,000 | $2,500 |
 | Capital projects and insurance settlements needing two approvals | $5,000 | $10,000 | $25,000 |
 | Automatic payments reviewed by the board above | $500 | $1,000 | $2,500 |
-| Activating a vendor | two board members | one board member (never the inviter or anyone in the conflict disclosure) | as Medium |
+| Activating a vendor (never the board member who sent the link, nor anyone in the conflict disclosure) | two other board members | one other board member | as Medium |
 | Disposing of W-9s and records past retention | two board members | one board member, after 7 days' notice any board member may cancel | as Medium |
 | Month-end close: a money difference explained | a different board member agrees | the closer's own note | as Medium |
-| Email, Gemini and seal certificate key changes | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
+| Other service key changes (email, AI, e-sign seal, paper mail, texts, phone codes, off-site backup, file store, Livepatch, test box, the inbox after its first connection) | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
 | A fresh passkey or app check lasts | 5 minutes | 15 minutes | 15 minutes |
 
-The money amounts are governing rules: the preset applies until the board records its own value on Community settings, which then shows "differs from the Medium preset".
+The money amounts are governing rules: the preset applies until the board records its own value (Approval rules or Community settings), which then shows "differs from the Medium preset".
 
-**Always two people, at every level** (code floors, never settings): granting sysadmin; seating a board member outside an election; resetting another person's two-step sign-in and any board-shortened account recovery; SimpleFIN key changes, a change of Stripe keys already in use, moving a pinned payment account (72-hour wait); any payment that benefits a board member or their home; reopening a closed accounting period; changing the official reporting basis; starting the books where the history ends; lowering the security level; keeping fewer backups than the defaults.
+**Approval rules (D181).** Every action that needs more than one person or a wait has its own rule on **Server → Approval rules** (the board's Settings → Approval rules is the same page): who approves (one board member, one who did not start it, or two), any wait or notice, the fallbacks (initial setup mode, the sole board member, the one who started it after a number of days) and the fresh check with its window. The level above is the preset each rule follows until a value is recorded. You may make a rule stricter at once. You may propose a looser one, but a board member must agree to it (then 7 days' notice any board member may cancel). Each rule starts at the owner's starting value (2026-12-08, marked "starting value", the same at every level); rules kept as before follow the level. Several that were "always two people" before now start at one board member (resetting someone's sign-in, a board-shortened recovery, bank and Stripe key changes, moving a pinned account with its 72-hour wait, server tasks) or one board member plus a notice (reopening a closed month, the reporting basis, removing a login, keeping fewer backups, lowering the level); the page marks each "Below the rule that applied before" with its risk. Granting sysadmin and a seat outside an election stay two people. Whenever one person completes a step alone, they confirm it's them first, it is recorded with their name and the board is emailed. The one rule nobody can change: nobody approves their own matter, payment or reset.
 
 **Never changed by the level:** own matters, the manager never decides, the account recovery waits, restore from a backup, the Declaration's owners' vote.
 
-**Changing it:** raising is one board member, at once. Lowering needs the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
+**Changing it:** raising is one board member, at once. Lowering follows its approval rule: by default the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
 
 **What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. The passkey or app check window applies to every step that asks for it (keys, server secrets, restoring a backup, granting a role, lowering the level); there is no shorter separate limit.
 
@@ -212,14 +212,14 @@ The money amounts are governing rules: the preset applies until the board record
 8. Limits: 10 saves and 30 tests an hour per sysadmin.
 9. A value saved here wins over the same setting in the server's `.env`; web and worker see a change within about 15 seconds, no restart needed.
 
-**Who must approve** depends on the service and the security level:
+**Who must approve** follows each key's rule on **Approval rules** (Server → Approval rules). The starting values (the owner's, 2026-12-08) are below; the board can make any of them stricter at once or propose a looser one:
 
 | Service | Approval |
 |---|---|
-| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | High: a board member who did not make the change, within 48 hours. Medium and Low: takes effect after a 24-hour notice any board member may refuse. At once while no other board member has a second factor, or in setup mode. |
-| Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: one other board member confirms in person within 48 hours (every board member is emailed at once). The Stripe account is pinned. |
-| SimpleFIN | Always a board member who did not make it, within 48 hours. The bank login is pinned. |
-| Moving a pin (another Stripe account, another bank login) | Two board members (not the requester) within 7 days, taking effect 72 hours after the request at the earliest. |
+| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | Takes effect after a 24-hour notice any board member may refuse (rule "Change other service keys": one board member). At once while no other board member has a second factor, or in setup mode. |
+| Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: rule "Change Stripe keys already in use", starting value one board member (the change takes effect with your fresh check; every board member is emailed at once). The Stripe account is pinned. |
+| SimpleFIN and other bank connections | Rule "Change a bank connection's key", starting value one board member. The bank login is pinned. |
+| Moving a pin (another Stripe account, another bank login) | Rule "Move the pinned payment account or bank login", starting value one board member, taking effect 72 hours after the request at the earliest. |
 | Allow live payments | One sysadmin with a fresh check, the board told; production only, never in setup mode. |
 | Vendor document key, push keys | Made in the portal; no approval. |
 | Off-site backups: read-only key, USPS, bounce mailbox | No board approval (the read-only key's test must pass). |
@@ -313,7 +313,7 @@ Read-only: nothing is paid or moved. The portal keeps an account's name and last
 
 1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its type (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
 2. Enter its key (below for each type), **Test**, then **Test and save**.
-3. Another board member approves it.
+3. It takes effect as its approval rule says (starting value: one board member; at High, another board member approves it).
 4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
 Each connection's card on Keys and connections shows its key (set or not, never the value), the pin, the last test, how many bank accounts it feeds and its health. **Rename or remove**: a connection can be removed only once its key is removed (a board member approves that) and no association account is fed by it; its lines and matches are kept.
@@ -341,7 +341,7 @@ Reads a Stripe financial account (Stripe's money management, a storage account h
    Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. Stripe's restricted-key guide says only that a `GET` needs **Read** on its resource; it does not list the money management labels, so if one is named differently, grant read on the financial accounts, their addresses and their transactions only. If a read is missing, the key's **View request logs** in the Dashboard (and the portal's test) shows which: Stripe answers that call with a permission error naming the right to add.
 2. On the connection's key page paste the key: `rk_test_...` on the test server (also in setup mode), `rk_live_...` only in production and never in setup mode. A full secret key (`sk_...`) is refused.
 3. **Test** reads the account id (the pin) and lists the financial accounts with their balances; nothing is moved, created or changed.
-4. Another board member approves it. A key for another Stripe account is refused; moving the pin needs two board members and 72 hours.
+4. It takes effect as its approval rule says (starting value: one board member). A key for another Stripe account is refused; moving the pin follows its own rule (starting value: one board member and 72 hours).
 
 Only open US-dollar financial accounts are listed. Pending transactions are stored once Stripe posts them.
 

@@ -79,6 +79,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.DelayedAction", "security_and_setup_mode"),
     ("core.DelayedActionEvent", "security_and_setup_mode"),
     ("core.SecurityLevelChange", "security_and_setup_mode"),
+    ("core.ApprovalRuleChange", "security_and_setup_mode"),
+    ("core.ApprovalRuleUse", "security_and_setup_mode"),
     ("core.BoardPermissionMatrix", "security_and_setup_mode"),
     ("core.SetupModeEvent", "security_and_setup_mode"),
     ("core.SoloApproval", "security_and_setup_mode"),
@@ -311,6 +313,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "board.permissions",
         "backup.retention_lower",
         "rules.loosen",
+        "approval_rules.loosen",
     }
 )
 DATA_DELAYED_KINDS = frozenset(

@@ -66,8 +66,75 @@ _SALT = b"oak-creek-portal service credentials"
 _INFO = b"oak-creek-portal service credentials aes-256-gcm v1"
 
 APPROVAL_HOURS = 48  # a Stripe or SimpleFIN change waits this long for a board member
-PIN_CHANGE_APPROVALS = 2
-PIN_CHANGE_WAIT_HOURS = 72
+PIN_CHANGE_APPROVALS = 2  # the default of its approval rule (D181)
+PIN_CHANGE_WAIT_HOURS = 72  # the default of its approval rule (D181)
+# Approval rules (D181, core.approval_rules).
+PIN_RULE = "keys.pin_move"
+STRIPE_RULE = "keys.stripe_change"
+BANK_RULE = "keys.bank_connection"
+SERVICE_RULE = "keys.service_change"
+
+
+def pin_wait_hours() -> int:
+    """The wait before a pin move takes effect (its approval rule, D181)."""
+    from core import approval_rules
+
+    return approval_rules.wait_hours(PIN_RULE)
+
+
+def pin_approvals() -> int:
+    """Board members who approve a pin move (its approval rule, D181)."""
+    from core import approval_rules
+
+    if not approval_rules.needs_second(PIN_RULE):
+        return 0
+    return approval_rules.approvals_needed(PIN_RULE)
+
+
+def pin_words() -> str:
+    """ "two board members and a 72-hour wait", as the rule stands."""
+    n = pin_approvals()
+    who = {0: "no other board member", 1: "a second board member"}.get(n, f"{n} board members")
+    hours = pin_wait_hours()
+    return who + (f" and a {hours}-hour wait" if hours else "")
+
+
+def change_rule_words(service) -> str:
+    """What a change of ``service``'s keys needs, from its approval rule
+    (D181): the wording fix of the inventory (every service that waits for
+    the board follows "Change other service keys", not only email and AI)."""
+    from core import approval_rules
+
+    rule = rule_for(service)
+    if approval_rules.needs_second(rule):
+        n = approval_rules.approvals_needed(rule)
+        who = "a board member who did not enter it" if n == 1 else f"{n} board members, not "
+        if n > 1:
+            who += "the one who entered it,"
+        return (
+            f"{who} approves the change (removing the values here too) within "
+            f"{APPROVAL_HOURS} hours"
+        )
+    hours = approval_rules.wait_hours(rule)
+    if hours:
+        return (
+            f"the change takes effect after a {hours}-hour notice to the board, and any board "
+            "member may refuse it"
+        )
+    return "the change takes effect at once, and the board is told"
+
+
+def rule_for(service, *, pin_change: bool = False) -> str:
+    """The approval rule a change of ``service`` follows."""
+    if pin_change:
+        return PIN_RULE
+    if service.key == "stripe":
+        return STRIPE_RULE
+    if service.pinned:
+        return BANK_RULE
+    return SERVICE_RULE
+
+
 PIN_CHANGE_EXPIRY_DAYS = 7
 SAVES_PER_HOUR = 10  # per sysadmin (tests count separately, TESTS_PER_HOUR)
 TESTS_PER_HOUR = 30
@@ -671,7 +738,9 @@ SERVICES: tuple[Service, ...] = (
                 max_length=120,
             ),
         ),
-        # Where the masked copy goes: a board member who did not make the change approves it.
+        # Where the masked copy goes: the "Change other service keys" approval
+        # rule (D181; by default a board member who did not make the change
+        # approves it at High, a 24-hour notice at Medium and Low).
         approval=True,
     ),
 )
@@ -1791,8 +1860,8 @@ def save(
             )
             raise CredentialError(
                 f"This key belongs to a different {service.pinned.lower()} than the pinned one, "
-                "so it was refused. Changing the pinned account needs two board members and a "
-                f'{PIN_CHANGE_WAIT_HOURS}-hour wait: check "Change the pinned account".'
+                f"so it was refused. Changing the pinned account needs {pin_words()}: check "
+                '"Change the pinned account".'
             )
         elif not account:
             raise CredentialError(
@@ -1815,18 +1884,26 @@ def save(
     needed, wait, expires = board_terms(
         service, actor, pin_change=pin_change, now=now, values=clean, inbox_first=first_inbox
     )
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    from core import approval_rules
+
+    rule = rule_for(service, pin_change=pin_change)
+    alone = (needed > 0 or wait > 0) and approval_rules.fallback(rule, actor, request)
     # D135: a Stripe key change while no other board member has a second
     # factor follows the one-person rule of D112 (recorded as approved alone).
+    # D181: a bank connection's key the same way (the inventory found it
+    # waiting for ever), both as the row's "sole board member" fallback says.
     sole = (
-        step == STRIPE_CHANGE
+        (step == STRIPE_CHANGE or rule == BANK_RULE)
+        and not pin_change
         and needed > 0
         and not alone
+        and approval_rules.value(rule, approval_rules.FALLBACK_SOLE)
         and not _other_approver_exists(actor)
         and request is not None
         and fresh_mfa_ok(request)
     )
-    alone = alone or sole
+    if sole:
+        alone = approval_rules.BASIS_SOLE
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -1860,8 +1937,13 @@ def save(
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
         if alone:
-            setup_mode.record_alone(
-                actor, request, "credentials.save_sole_mfa" if sole else "credentials.save", change
+            approval_rules.record_alone(
+                rule,
+                actor,
+                request,
+                "credentials.save_sole_mfa" if sole else "credentials.save",
+                change,
+                basis=alone,
             )
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -2039,19 +2121,22 @@ def clean_reply_address(value) -> str:
 def inbox_rule_words(actor=None) -> str:
     """The Keys and connections page and the setup wizard (D171): what the
     first connection needs, and the rule for every later change at the
-    security level in force now."""
-    from core import security_level, setup_mode
+    approval rule in force now (D181, "Change other service keys")."""
+    from core import approval_rules, setup_mode
 
-    if security_level.credential_needs_second():
+    hours = approval_rules.wait_hours(SERVICE_RULE)
+    if approval_rules.needs_second(SERVICE_RULE):
         later = (
             "another board member, not the one who made the change, approves it within "
-            f"{APPROVAL_HOURS} hours ({security_level.label()} security level)"
+            f"{APPROVAL_HOURS} hours (Approval rules)"
+        )
+    elif hours:
+        later = (
+            f"it takes effect after a {hours}-hour notice to the board, and any board member "
+            "may refuse it (Approval rules)"
         )
     else:
-        later = (
-            f"it takes effect after a {security_level.CREDENTIAL_DELAY_HOURS}-hour notice to the "
-            f"board, and any board member may refuse it ({security_level.label()} security level)"
-        )
+        later = "it takes effect at once, the board told (Approval rules)"
     if setup_mode.on():
         later += (
             "; in initial setup mode a board member with a fresh passkey or app check "
@@ -2089,14 +2174,20 @@ def board_terms(
     (``inbox_first``, decided by ``save``: no inbox keys ever, a passing
     test, a fresh check) is one sysadmin's, live at once; later changes
     follow the email rule."""
-    from core import security_level
+    from core import approval_rules
 
     now = now or timezone.now()
     if pin_change:
+        # Its approval rule (D181): by default two board members and 72 hours.
+        needed = (
+            approval_rules.approvals_needed(PIN_RULE)
+            if approval_rules.needs_second(PIN_RULE)
+            else 0
+        )
         return (
-            PIN_CHANGE_APPROVALS,
-            PIN_CHANGE_WAIT_HOURS,
-            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
+            needed,
+            approval_rules.wait_hours(PIN_RULE),
+            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS) if needed else None,
         )
     if service.key == STRIPE and stripe_step(values) in (STRIPE_FIRST, STRIPE_LIVE_ON):
         return 0, 0, None
@@ -2104,9 +2195,14 @@ def board_terms(
         return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
-    if service.pinned or security_level.credential_needs_second():
-        return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
-    return 0, security_level.CREDENTIAL_DELAY_HOURS, None
+    rule = rule_for(service)
+    if approval_rules.needs_second(rule):
+        return (
+            approval_rules.approvals_needed(rule),
+            approval_rules.wait_hours(rule),
+            now + datetime.timedelta(hours=APPROVAL_HOURS),
+        )
+    return 0, approval_rules.wait_hours(rule), None
 
 
 def needs_board(service: Service, actor) -> bool:
@@ -2290,12 +2386,13 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
         _check_server_fallback(service, current_pin, actor, request)
     if not from_server:
         _check_method_removal(service, actor, request)
-    from core import setup_mode
+    from core import approval_rules
 
+    rule = rule_for(service)
     needed, wait, expires = 0, 0, None
     if not from_server:
         needed, wait, expires = board_terms(service, actor)
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    alone = (needed > 0 or wait > 0) and approval_rules.fallback(rule, actor, request)
     if alone:
         needed, wait, expires = 0, 0, None
     with transaction.atomic():
@@ -2308,7 +2405,9 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             expires_at=expires,
         )
         if alone:
-            setup_mode.record_alone(actor, request, "credentials.clear", change)
+            approval_rules.record_alone(
+                rule, actor, request, "credentials.clear", change, basis=alone
+            )
         for name in names:
             CredentialValue.objects.create(change=change, name=name, cleared=True)
         _audit(
@@ -2401,11 +2500,18 @@ def _check_server_fallback(service: Service, current_pin: str, actor, request) -
 def _alone_in_setup(actor, change, request) -> bool:
     """The requester approving their own change: only in initial setup mode,
     as a board member with a fresh second factor (D112)."""
-    from core import setup_mode
+    from core import approval_rules
 
-    return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
-        actor, request
+    return getattr(actor, "pk", None) == change.requested_by_id and bool(
+        approval_rules.fallback(_change_rule(change), actor, request)
     )
+
+
+def _change_rule(change) -> str:
+    service = BY_KEY.get(change.service)
+    if service is None:
+        return SERVICE_RULE
+    return rule_for(service, pin_change=change.kind == "pin_change")
 
 
 def change_state(change) -> ChangeState:
@@ -2488,13 +2594,16 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
                 raise CredentialError(fresh_mfa.confirm_words(request))
     else:
         raise CredentialError("Unknown decision.")
-    from core import setup_mode
+    from core import approval_rules
 
-    alone = decision == "approve" and setup_mode.may_act_alone(actor, request)
+    rule = _change_rule(change)
+    alone = decision == "approve" and approval_rules.fallback(rule, actor, request)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
         if alone:
-            setup_mode.record_alone(actor, request, "credentials.approve", change)
+            approval_rules.record_alone(
+                rule, actor, request, "credentials.approve", change, basis=alone
+            )
         _audit(
             "system.credential_decided",
             actor,
@@ -2604,10 +2713,10 @@ def _tell_board_saved(
         subject = f"Approval needed: change of the pinned {service.pinned.lower()}"
         body += (
             f" It moves the pinned {service.pinned.lower()} to one ending "
-            f"{change.account_ref[-4:]}. It needs {PIN_CHANGE_APPROVALS} board members' approval "
-            f"(not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then takes "
-            f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
-            "not expect this, refuse it."
+            f"{change.account_ref[-4:]}. It needs {change.approvals_needed} board members' "
+            f"approval (not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then "
+            f"takes effect {change.wait_hours} hours after it was made at the earliest. If you "
+            "did not expect this, refuse it."
         )
     elif step == STRIPE_CHANGE and change.approvals_needed:
         # D135: told at once, so a board member who did not expect it acts.

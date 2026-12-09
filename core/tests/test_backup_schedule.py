@@ -22,6 +22,15 @@ from core.models import BackupSchedule, HostTask, UpdateStatus
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "server.backups_fewer")
+
+
 def stamp(day: datetime.date, hhmm="0230") -> str:
     return f"{day:%Y-%m-%d}T{hhmm}Z"
 

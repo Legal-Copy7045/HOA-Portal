@@ -229,14 +229,20 @@ STEPS: list[Step] = [
         "security",
         "Security level",
         "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
-        "Each level is a preset of the approval amounts and of who must agree; the board can "
-        "still record its own amounts on Community settings. Some steps always need two "
-        "people at every level. Raising the level takes effect at once; lowering it needs a "
-        "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
-        "every step of this setup (all but the optional last one) is complete.",
+        "Every action that needs more than one person has its own rule on Approval rules: "
+        "who must approve, any waiting period, the fallbacks and the fresh check. Each starts "
+        "at the owner's starting value (2026-12-08) or, where none was chosen, the level's "
+        "preset. The board can change any one rule there (stricter at once; looser after a "
+        "7-day notice), and record its own amounts. Nobody ever approves their own matter. "
+        "Raising the level takes effect at once; lowering it follows its approval rule "
+        "(starting value: one board member and 7 days' notice). Initial setup mode, shown here, "
+        "ends when every step of this setup (all but the optional last one) is complete.",
         kind=SECURITY,
         groups=("Security",),
-        links=(("Security level", "security_level", "security.view"),),
+        links=(
+            ("Security level", "security_level", "security.view"),
+            ("Approval rules", "approval_rules", "approval_rules.view"),
+        ),
     ),
     Step(
         "signin",
@@ -695,7 +701,12 @@ SKIP_NOTES: dict[str, str] = {
         "service is set up."
     ),
     "money_extra": "Special assessments and payment plans use default splits and late-fee rules.",
-    "reimbursements": "Reimbursements need no second approval and budgets round to defaults.",
+    # D181 (the inventory's finding): skipping keeps the approval rule's
+    # amount (the security level's preset), so a second approval is still needed.
+    "reimbursements": (
+        "Reimbursements keep the security level's amount for a second approval (Approval "
+        "rules) and budgets round to defaults."
+    ),
     "surplus": "A year's surplus has no recorded rule; the board decides each year.",
     "finance_options": "No interest is charged on overdue balances and there is no forecast.",
     "projects_claims": "Collection costs are not charged; projects and claims use default limits.",

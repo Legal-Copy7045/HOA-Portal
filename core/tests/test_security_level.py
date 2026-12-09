@@ -25,6 +25,26 @@ from core.policy import SYSTEM
 from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(
+        monkeypatch,
+        "accounts.mfa_reset",
+        "security.lower",
+        "security.window_longer",
+        "keys.service_change",
+        "keys.pin_move",
+        "keys.stripe_change",
+        "keys.bank_connection",
+    )
+
+
 LEVELS = security_level.LEVELS
 
 
@@ -109,13 +129,15 @@ def test_the_owner_approved_table(level, invoice, disbursement, capital):
     ],
 )
 def test_the_other_presets(level, vendor, two_disposal, close, cred, mfa):
-    at(level)
+    """Since D181 the approval rules' defaults at each level."""
+    from core import approval_rules
     from operations import vendor_onboarding
 
+    at(level)
     assert vendor_onboarding.approvals_needed() == vendor
-    assert security_level.disposal_two_people() is two_disposal
-    assert security_level.close_note_needs_agreement() is close
-    assert security_level.credential_needs_second() is cred
+    assert approval_rules.needs_second("records.dispose") is two_disposal
+    assert approval_rules.needs_second("books.close_note") is close
+    assert approval_rules.needs_second("keys.service_change") is cred
     assert fresh_mfa.window_seconds() == mfa
 
 
@@ -339,7 +361,7 @@ def test_the_page_is_for_staff(client, who, status):
     response = client.get(reverse("security_level"))
     assert response.status_code == status
     if status == 200:
-        assert b"Always two people" in response.content
+        assert b"Approval rules" in response.content
 
 
 def test_the_manager_cannot_post_a_change(client):
@@ -449,7 +471,7 @@ def test_email_keys_follow_the_level(level, b1, b2):
     if level == "high":
         assert terms[:2] == (1, 0)
     else:
-        assert terms[:2] == (0, security_level.CREDENTIAL_DELAY_HOURS)
+        assert terms[:2] == (0, 24)
 
 
 @pytest.mark.parametrize("level", LEVELS)

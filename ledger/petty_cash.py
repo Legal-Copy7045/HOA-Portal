@@ -70,6 +70,8 @@ for _name, _text, _fields in (
 ):
     audit_actions.register(audit_actions.ActionSpec(_name, _text, frozenset(_fields)))
 
+COUNT_RULE = "ledger.petty_cash_count"  # its approval rule (D181)
+
 
 class PettyCashError(ValueError):
     """A refusal with a message safe to show."""
@@ -349,7 +351,9 @@ def count(
     setup = current_setup()
     if setup is None:
         raise PettyCashError("Set up the petty cash fund first.")
-    if setup.custodian_id == actor.pk:
+    from core import approval_rules
+
+    if setup.custodian_id == actor.pk and approval_rules.needs_second(COUNT_RULE):
         raise PettyCashError("Someone other than the custodian counts the box.")
     if cash_cents is None or cash_cents < 0:
         raise PettyCashError("Enter the cash counted.")
