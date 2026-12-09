@@ -175,8 +175,10 @@ jobs:
       # for it, runs it.
       SIM_SMOKE: ${{ (github.event_name == 'schedule' || inputs.simulation) && '1' || '0' }}
     steps:
+      # Depth 2 (0.87.0): a pull request's merge commit and its base (HEAD^1),
+      # for the affected tests below.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 2}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
@@ -192,6 +194,30 @@ jobs:
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
+      # Affected tests first (0.87.0, owner 2026-12-08): the last run's failures,
+      # the changed test files, the tests importing a changed module and those
+      # naming a changed template, URL name or text (regression/tools/affected_tests.py,
+      # at most 2,000 tests), this shard's part, every one run (no -x). A failure
+      # ends the job here, red, without the full run; otherwise the full run
+      # below is the gate, the affected tests included again. Exit 4 or 5 (a
+      # stale id, nothing in this shard) is not a failure: the full run follows.
+      - name: Affected tests first
+        id: affected
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |
+          set -o pipefail
+          python regression/tools/affected_tests.py --base "$BASE" > affected.txt
+          echo "Affected tests: $(wc -l < affected.txt) arguments (base: ${BASE:-none})"
+          [ -s affected.txt ] || { echo "Nothing selected: the full run follows."; exit 0; }
+          set +e
+          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal @affected.txt 2>&1 | tee affected-output.txt
+          code=$?
+          echo "Affected tests took ${SECONDS} s (exit $code)."
+          case "$code" in 4 | 5) echo "Nothing usable in this shard: the full run follows."; exit 0 ;; esac
+          exit "$code"
       # -rfE: the short summary lists only failures and errors; the next step
       # repeats it (and the final counts) at the end of the log and in the
       # run summary, so a failing test is readable without scrolling.
@@ -228,7 +254,17 @@ jobs:
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
+          AFFECTED: ${{ steps.affected.outcome }}
         run: |
+          if [ "$AFFECTED" = "failure" ] && [ -f affected-output.txt ]; then
+            {
+              echo "### Test shard $SHARD: affected tests failed"
+              echo "The full suite did not run because affected tests failed."
+              echo '```'
+              sed -n '/short test summary info/,$p' affected-output.txt | tail -n 300
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           [ -f pytest-output.txt ] || exit 0
           {
             echo "### Test shard $SHARD"

@@ -138,6 +138,14 @@
   since: "0.57.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_template_db\\.py::test_"]
+- feature: "The last run's failures first (0.87.0): CI's test job on the owner's PC keeps the previous run's failed test ids per pull request or branch (HOA_TEST_FAILFAST_FILE, under the runner's work directory) and runs them first in the same full run, after the shard is picked, at the start of each xdist worker's slice; a line reports them as soon as they have run; a missing, corrupt or foreign list gives the normal order; at most 500 ids"
+  since: "0.87.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_failfast\\.py::test_"]
+- feature: "Affected tests first (0.87.0): before the full run each CI test job runs the last run's failures, the changed test files, the tests importing a changed module (through services.py and models.py one level up) and those naming a changed template, URL name or text, at most 2,000 tests, in its shard, every one; a failure ends the job there; otherwise the full run is the gate; regression/tools/affected_tests.py prints the selection locally"
+  since: "0.87.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_affected_tests\\.py::test_"]
 - feature: "A committed test (transaction=True) leaves the rows the data migrations seeded in place: after its flush the root conftest restores them from the worker's serialized copy, so a test xdist's worksteal runs after it on the same worker finds them; every committed test uses serialized_rollback (0.86.0 CI fix)"
   since: "0.86.0"
   docs: docs/claude/development.md
