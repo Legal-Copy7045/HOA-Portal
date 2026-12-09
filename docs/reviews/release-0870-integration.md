@@ -92,7 +92,22 @@ Local Postgres 16 (UTF-8, CI's settings: fsync off, 512 locks per transaction), 
 
 - SES review fixes, `claude/b087-brevo` head `5e2704ff` (B3: a report for a message the portal has not recorded yet stays in the queue for an hour after the send; E3: narrower SQS and SNS policies in the manual; signing secrets hidden from error reports; not-spam complaints ignored). Merged cleanly; `test_ses.py`, `test_email_usage.py`, `test_keys_ses.py` 101 passed; 4 new tests UNIT-20670..20673. Nit, left: a report whose `mail.timestamp` is in the future is kept until SQS's own retention drops it (only the association's configured queue feeds this).
 
-(The whole-suite readiness run follows below once item 4 is in.)
+- docs-walks `efdd12ba`: `test_pa_law.py` (with the new email-limit guidance) and `test_us_english.py` pass.
+- Approval rules review fixes (`576930e3`, `56973b4d`): approval rules, keys, browser operations, security level, rule guard, disbursements, vendor onboarding, owner communications, capital and insurance tests, 791 passed.
+
+### Release readiness run (owner 2026-12-08 rules)
+
+On the final integration head `fc9b8b3`, every branch in, in CI's form: `pytest -p no:cacheprovider -rfE --shard K/2 -n auto --dist worksteal`, each shard on a database migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, fresh names `hoa_rr0`, `hoa_rr1`), CI's Postgres settings, nothing cut short.
+
+| Shard | Result | Time |
+|---|---|---|
+| 0/2 | 11,605 passed, 4 skipped, 0 failed | 27 min 27 s |
+| 1/2 | 11,605 passed, 4 skipped, 0 failed | 27 min 45 s |
+
+- `run.py --stage ci` on `fc9b8b3`: 14/14.
+- The earlier runs that found the gaps fixed above: on `314be98d` (shard 0/2 here: 10 failed; GitHub's manual CI run, shard 1/2: 9 failed, 8 of them the same masked-copy gap and one `test_pa_law`).
+- The persona suite once shuffled: see below.
+- Local runs were as root (git refuses this checkout to another user without a safe-directory setting); the gate's tests ran as a non-root user, as CI does.
 
 ## Appendix: HANDBACK_ci_failfast.md (verbatim)
 
