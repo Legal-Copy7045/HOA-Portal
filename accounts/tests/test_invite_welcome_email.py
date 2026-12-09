@@ -320,7 +320,8 @@ def test_the_rollout_preview_is_the_letter_with_sample_details():
     assert "You can now set up your account on our portal:" in household
     assert "$40.00" not in household
     assert (
-        rollout.preview(version="no_home")["subject"] == "Welcome to Oak Creek Farms HOA: set up your portal account"
+        rollout.preview(version="no_home")["subject"]
+        == "Welcome to Oak Creek Farms HOA: set up your portal account"
     )
 
 

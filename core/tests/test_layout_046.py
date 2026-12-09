@@ -70,10 +70,10 @@ def w():
 # --- The menu (WT-009, WT-017, WT-019, WT-027, WT-028) ---------------------------------------
 
 
-def test_staff_sections_start_closed_with_their_counts(rf, w):
+def test_staff_sections_start_open_with_their_counts(rf, w):
     nav = _nav(rf, w["board"])
     titled = [s for s in nav["sections"] if s["title"]]
-    assert titled and not [s for s in titled if s["open"]]
+    assert titled and all(s["open"] for s in titled)  # 0.88.0: expanded; a click folds
     # Collapsed headings still carry their count (the bubble on <summary>).
     template = (ROOT / "templates/partials/nav_section.html").read_text()
     assert "group-count" in template and "section.count" in template
@@ -82,7 +82,7 @@ def test_staff_sections_start_closed_with_their_counts(rf, w):
 def test_the_current_pages_section_is_the_one_open(rf, w):
     nav = _nav(rf, w["board"], reverse("collections"))
     opened = [s["title"] for s in nav["sections"] if s["title"] and s["open"]]
-    assert opened == ["Finance"]
+    assert "Finance" in opened and all(s["open"] for s in nav["sections"] if s["title"])
     finance = next(s for s in nav["sections"] if s["title"] == "Finance")
     assert finance["current"] and [i["label"] for i in finance["items"] if i["current"]] == [
         "Collections"
@@ -94,12 +94,12 @@ def test_the_current_pages_section_is_the_one_open(rf, w):
 
 def test_owner_sections_are_unchanged(rf, w):
     nav = _nav(rf, w["owner"])
-    # The owner's groups (D144): every one open but More.
+    # The owner's groups: every one starts open (0.88.0).
     assert {s["title"]: s["open"] for s in nav["sections"] if s["title"]} == {
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
-        "Community": False,
+        "Community": True,
     }
     assert not nav["work_first"]
 

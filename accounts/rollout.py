@@ -883,7 +883,11 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
             out.append(("para", "To pay, please contact the board to arrange payment."))
     out += [
         ("gap", ""),
-        ("small", "You were sent this letter because you have been added as a member of the association. If you have any questions, please ask the board."),
+        (
+            "small",
+            "You were sent this letter because you have been added as a member of "
+            "the association. If you have any questions, please ask the board.",
+        ),
     ]
     return out
 

@@ -1156,7 +1156,6 @@ def test_same_name_combines_and_shows_how_many_homes(w):
 
 def test_two_people_in_one_home_count_as_one_home(w):
     from community.models import Ownership
-
     from core.scoping import system_access
 
     with system_access("test"):
@@ -1175,7 +1174,7 @@ def test_other_owners_never_see_which_home_but_the_committee_and_board_do(client
         page = _page(client, w, who)
         assert "Folding chairs" in page and "2 homes bringing" in page
         assert "5 Heron Lane" not in page and "Bob Fictional" not in page
-        assert "data-testid=\"bring-home-list\"" not in page
+        assert 'data-testid="bring-home-list"' not in page
     for who in ("ben", "board"):
         page = _page(client, w, who)
         assert "2 homes bringing" in page

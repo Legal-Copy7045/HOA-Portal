@@ -111,7 +111,7 @@ def test_the_owner_menu_is_grouped_by_task(client):
     assert got == OWNER
 
 
-def test_more_is_collapsed_and_the_others_open(client):
+def test_every_group_starts_open(client):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     sections = client.get(reverse("home")).context["nav"]["sections"]
@@ -120,7 +120,7 @@ def test_more_is_collapsed_and_the_others_open(client):
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
-        "Community": False,
+        "Community": True,  # 0.88.0 (owner 2026-12-08): every group starts expanded
     }
 
 

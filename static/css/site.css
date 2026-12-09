@@ -2297,7 +2297,7 @@ label.tap-choice input { flex: none; }
    screen instead of running off it, and long words (web addresses in
    emails, messages and subjects) break rather than widen the page. */
 .status, .badge { max-width: 100%; }
-.status { white-space: normal; text-align: left; }
+.status { white-space: nowrap; text-align: left; } /* 0.88.0: chips never wrap (owner 2026-12-08) */
 .status::before { flex: none; }
 .prose, .page-head h1, .list .grow, .meta > * { overflow-wrap: anywhere; min-width: 0; }
 

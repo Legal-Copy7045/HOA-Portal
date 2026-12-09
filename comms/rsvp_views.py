@@ -209,7 +209,9 @@ def _social_context(request, event, *, bring_form=None, assign=None) -> dict:
             "bring": bring,
             # Lines for no wanted item ("I'll bring something else"): the
             # wanted items' sign-ups are rows of the sheet itself.
-            "others": social.group_others([r for r in bring if r.line.want_id is None], user, event),
+            "others": social.group_others(
+                [r for r in bring if r.line.want_id is None], user, event
+            ),
             "sees_homes": social.can_see_names(user, event),
             "wants": wants,
             "still_needed": sum(1 for w in wants if w.left),

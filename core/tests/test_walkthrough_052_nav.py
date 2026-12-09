@@ -66,7 +66,9 @@ def test_open_wide_is_set_for_staff_sections_with_counts(rf):
     wide = {s["title"]: s["open_wide"] for s in sections if s["title"]}
     assert wide.get("Association") is True
     assert not any(v for t, v in wide.items() if t != "Association")
-    assert not next(s for s in sections if s["title"] == "Association")["open"]  # phone: closed
+    assert next(s for s in sections if s["title"] == "Association")[
+        "open"
+    ]  # 0.88.0: starts expanded
 
 
 def test_settings_puts_the_tiles_first_and_folds_the_steps(client):
