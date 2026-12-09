@@ -58,6 +58,14 @@ Local Postgres 16 (UTF-8, CI's settings: fsync off, 512 locks per transaction), 
 - `run.py --stage ci`: first run 13/14, bandit B607 on test-speed's new `regression/tests/test_affected_tests.py` (a `git` call by name); `# nosec B603 B607` as the other git helpers; then 14/14.
 - Note for local runs: a Postgres cluster created with SQL_ASCII encoding makes psycopg return names as bytes, so the template's append-only-trigger check never matches and every worker rebuilds the template in turn (about 26 minutes lost on the first gate). CI's image is UTF-8; the local cluster was recreated as UTF-8.
 
+- Early whole-suite run on `314be98d` (before item 4, CI's form, from zero), shard 0/2: 11,497 passed, 10 failed, three integration gaps between the branches, fixed here:
+  - `core/maskcopy_fields.py` did not classify SES's new `comms.EmailUsageNotice.period` and `.provider` (codes): the masked copy refused, 8 tests (`test_maskcopy.py`, `test_phone_signin.py::test_the_masked_copy_masks_sign_in_numbers`).
+  - `core/keep_config.py` did not classify approval rules' delayed kind `rules.household_private` (the 0.86.0 privacy setting's notice): a configuration kind, kept like `rules.loosen`.
+  - `core/tests/test_query_budget.py`: the sysadmin's home page needs 60 queries, 2 more than its budget: SES's Email usage health check counts the day's and the month's email. Budget 58 -> 60, with the reason.
+  - The four files rerun: 110 passed.
+- Review finding B6 (the integrator's): `core/tests/failfast.py` gives each shard of a split run its own last-failures file (`<name>.shard-K-of-N.json`); the affected-tests step reads its shard's list through `SHARD`. Three new tests; `test_failfast.py` and `test_affected_tests.py` 26 passed.
+- Committee card head `dda12fa2`: `test_our_community.py` and `governance/tests/test_committees.py` 52 passed. A person's name quoted in the new test's docstring (from the owner's screen) was replaced with "<a member>"; it remains in that branch's commit history.
+
 (The whole-suite readiness run follows below once item 4 is in.)
 
 ## Appendix: HANDBACK_ci_failfast.md (verbatim)
