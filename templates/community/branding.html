@@ -7,7 +7,7 @@
   <section class="card" id="logo" data-testid="logo-card"><h2>{% icon "leaf" %} Logo</h2>
     <p class="muted">Shown in the menu, on the sign-in page, as the browser tab and home-screen icon, in emails and at the top of letters, statements and reports.</p>
     <div class="logo-current">
-      <div><p class="small muted">Menu</p><div class="logo-preview on-dark"><a class="brand" href="#logo" tabindex="-1">{% site_logo_img 34 %}<span>{% if not logo.includes_name %}{{ SHORT_NAME }} portal{% endif %}<small>{% if logo.includes_name %}Portal · {% endif %}Owner</small></span></a></div></div>
+      <div><p class="small muted">Menu</p><div class="logo-preview on-dark"><a class="brand" href="#logo" tabindex="-1">{% site_logo_img 34 %}<span>{% if not logo.includes_name %}{{ SHORT_NAME }}{% endif %}<small>{% if logo.includes_name %}Portal · {% endif %}Owner</small></span></a></div></div>
       <div><p class="small muted">Letters and emails</p><div class="logo-preview">{% site_logo "lockup" 40 %}</div></div>
     </div>
     <p class="small muted" data-testid="logo-state">{% if logo.is_default %}The default logo is in use: a leaf in the brand green, with the association's name from the community settings.{% else %}Your uploaded logo is in use ({{ logo_row.width }} × {{ logo_row.height }}, {% if logo_row.content_type == "image/svg+xml" %}SVG{% else %}PNG{% endif %}, uploaded {{ logo_row.uploaded_at|date:"M j, Y" }}){% if logo_row.content_type == "image/svg+xml" and not logo_row.raster %}. Letters, PDFs and emails show the association's name only: upload a PNG version below to put the logo on them{% endif %}.{% endif %}</p>

@@ -1245,6 +1245,83 @@ def _bring_rows(lines: list, user, event: Event) -> list[BringRow]:
     return rows
 
 
+@dataclass
+class OtherGroup:
+    """Lines for "I'll bring something else" that share a name (owner
+    2026-12-08): one item, how many homes bring it, and, for the committee
+    running the event and the board only, which home wrote each line."""
+
+    item: str
+    rows: list  # BringRow, oldest first
+    homes: int
+    quantity: int
+    notes: list
+    mine: bool
+    # (BringRow, home label) for each line: filled for the committee and the
+    # board, empty for everyone else (who do not see which home added what).
+    detail: list
+
+    @property
+    def many_homes(self) -> bool:
+        return self.homes > 1
+
+
+def other_key(item: str) -> str:
+    """Same name whatever the case or spacing."""
+    return " ".join((item or "").split()).casefold()
+
+
+def _home_keys(person_ids) -> dict:
+    """person id -> (lot id, label) of their first current home."""
+    from community.models import Ownership
+
+    out: dict = {}
+    with system_access("bring list: homes"):
+        rows = (
+            Ownership.objects.active()
+            .filter(person_id__in=list(person_ids))
+            .select_related("lot")
+            .order_by("lot__number", "pk")
+        )
+        for o in rows:
+            out.setdefault(o.person_id, (o.lot_id, _lot_label(o.lot)))
+    return out
+
+
+def group_others(rows: list, user, event: Event) -> list[OtherGroup]:
+    """Combine same-named lines (no wanted item) into one entry each. Other
+    owners see the item and how many homes bring it, never which; the
+    committee running the event and the board also see each line's home."""
+    names = can_see_names(user, event)
+    homes = _home_keys({r.line.person_id for r in rows}) if rows else {}
+    groups: dict = {}
+    for r in rows:
+        groups.setdefault(other_key(r.line.item), []).append(r)
+    out = []
+    for lines in groups.values():
+        keys = set()
+        detail = []
+        for r in lines:
+            lot_id, label = homes.get(r.line.person_id, (None, r.who))
+            if r.line.assigned_lot_id:
+                lot_id, label = r.line.assigned_lot_id, label if lot_id else r.who
+            keys.add(("lot", lot_id) if lot_id else ("person", r.line.person_id))
+            # Lines a committee member wrote already read "Added by <name>".
+            detail.append((r, label))
+        out.append(
+            OtherGroup(
+                item=lines[0].line.item.strip(),
+                rows=lines,
+                homes=len(keys),
+                quantity=sum(r.line.quantity for r in lines),
+                notes=sorted({r.line.note for r in lines if r.line.note}),
+                mine=any(r.mine for r in lines),
+                detail=detail if names else [],
+            )
+        )
+    return out
+
+
 def line_for_user(pk: int, user) -> BringItem:
     """A bring-list line on an event this person can see; else 404."""
     with system_access("bring list: line"):

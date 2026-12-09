@@ -137,7 +137,7 @@ def test_the_account_invitation_renders_to_html():
         "account",
         buttons={"https://portal.example/x/": parts["button"]},
     )
-    assert "https://portal.example/x/" in html and "owner portal" in html
+    assert "https://portal.example/x/" in html and "Welcome to" in html
     assert ">Create your account</a>" in html
 
 

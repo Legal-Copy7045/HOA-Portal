@@ -141,16 +141,16 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     assert admin["open"] and admin["hub"]["current"] and admin["hub"]["label"] == "Settings"
     response = client.get(reverse("home"))
     admin = section(response, "Settings")
-    # Collapsed unless the page is inside (staff, D100).
+    # 0.88.0 (owner 2026-12-08): every group starts expanded; a click folds it.
     work = [s for s in nav(response) if s["work"]]
-    assert not [s for s in work if s["open"]]
-    assert not admin["open"]
+    assert all(s["open"] for s in work if s["items"] or s["hub"])
+    assert admin["open"]
     # Homeowner Mode draws what an owner sees, the owner's groups open but
     # More (D116, D144).
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     mine = client.get(reverse("home"))
     assert section(mine, "My home")["open"] and section(mine, "Documents")["open"]
-    assert not section(mine, "Community")["open"]
+    assert section(mine, "Community")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
     assert section(owner, "My home")["open"] and section(owner, "Votes and meetings")["open"]

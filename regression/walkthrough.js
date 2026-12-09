@@ -15,6 +15,9 @@
 //   - a menu entry or hub tile has the same label as its page's <h1>;
 //   - no sideways scroll; nothing (button, input, card, table cell...) wider
 //     than its container or running off the screen;
+//   - (0.88.0, owner 2026-12-08) every 50%-radius circle is square, status chips and badges
+//     are one line, buttons on one line of an action row share top and height, event and
+//     calendar title links are not underlined at rest;
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
@@ -253,7 +256,61 @@ function layoutChecks(args) {
     const widths = all('.split.dash .card').filter(visible).map((el) => Math.round(el.getBoundingClientRect().width));
     if (widths.length > 1 && Math.max(...widths) - Math.min(...widths) > 2) touch.push(`dashboard cards differ in width (${widths.join(', ')}px)`);
   }
-  return { scroll, overflow, small, touch };
+  // 0.88.0 (owner 2026-12-08): the layout faults the owner found by eye fail the
+  // stage. (1) A circle (radio, avatar, initials, swatch, dot: anything with a
+  // 50% radius) is as wide as it is tall; (2) a status chip or badge is one
+  // line; (3) buttons on one line of an action row share top and height;
+  // (4) an event or calendar title link has no underline until hovered or
+  // focused. (5) no sideways scroll is `scroll` above.
+  const round = [];
+  for (const el of all('*')) {
+    const cs = getComputedStyle(el);
+    if (cs.borderTopLeftRadius !== '50%' || !visible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (Math.abs(r.width - r.height) > 1) round.push(describe(el, `is ${Math.round(r.width)}x${Math.round(r.height)}px, not round`));
+  }
+  const wrapped = [];
+  // A chip is one line: its box is no taller than about one line of its text
+  // (a stacked calendar date chip, month over day, is two lines by design).
+  for (const el of all('.status, .badge, .badge-count, .chip')) {
+    if (!visible(el) || el.closest('.sr-only')) continue;
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize) || 14;
+    const lh = parseFloat(cs.lineHeight) || fs * 1.3;
+    const inner = el.getBoundingClientRect().height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+      - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.borderBottomWidth) || 0);
+    if (inner > lh * 1.6) wrapped.push(describe(el, `wraps onto more than one line (${Math.round(inner)}px tall, line ${Math.round(lh)}px)`));
+  }
+  const misaligned = [];
+  for (const row of all('.form-actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row')) {
+    if (!visible(row)) continue;
+    const btns = [...row.querySelectorAll('button, a.btn, input[type=submit]')].filter(visible);
+    const lines = [];
+    for (const b of btns) {
+      const r = b.getBoundingClientRect();
+      const line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
+      if (line) line.items.push([b, r]); else lines.push({ top: r.top, items: [[b, r]] });
+    }
+    for (const line of lines) {
+      const [first, fr] = line.items[0];
+      for (const [b, r] of line.items.slice(1)) {
+        if (Math.abs(r.height - fr.height) > 2 || Math.abs(r.top - fr.top) > 2) {
+          misaligned.push(describe(b, `is ${Math.round(r.height)}px tall at ${Math.round(r.top)}, beside ${describe(first, '')} ${Math.round(fr.height)}px at ${Math.round(fr.top)}`));
+        }
+      }
+    }
+  }
+  const underlined = [];
+  for (const a of all('a.todo-link, .hub-dates .grow > a:first-child, .card a.title[href*="/calendar/"], .list a.title[href*="/calendar/"]')) {
+    if (!visible(a)) continue;
+    if (a.matches(':hover, :focus-visible')) continue;
+    if (a.closest('nav, .crumbs, .filters, .subnav, .page-actions')) continue;
+    const t = a.querySelector('.title');
+    if (getComputedStyle(a).textDecorationLine.includes('underline') || (t && getComputedStyle(t).textDecorationLine.includes('underline'))) {
+      underlined.push(describe(a, 'is underlined at rest'));
+    }
+  }
+  return { scroll, overflow, small, touch, round, wrapped, misaligned, underlined };
 }
 
 // --- Crawl ---------------------------------------------------------------------------
@@ -291,7 +348,8 @@ async function menuFor(view, role, width, add) {
   // Open every group, then measure the entries (tap size on a phone).
   const sizes = await page.evaluate((tap) => {
     document.querySelectorAll('#sidebar details').forEach((d) => { d.open = true; });
-    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].map((a) => {
+    // A hidden heading (a hub group with no pages under it) is not an entry anyone taps.
+    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].filter((a) => !a.closest('[hidden]') && getComputedStyle(a).display !== 'none').map((a) => {
       const r = a.getBoundingClientRect();
       return { label: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), ok: r.width >= tap && r.height >= tap };
     });
@@ -330,7 +388,7 @@ async function visit(view, role, width, p) {
   const u = new URL(page.url());
   const final = u.pathname + u.search;
   let info = {};
-  let layout = { scroll: 0, overflow: [], small: [], touch: [] };
+  let layout = { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] };
   try {
     info = await page.evaluate(readPage);
     layout = await page.evaluate(layoutChecks, { phone: width === 'phone', tap: TAP });
@@ -381,13 +439,17 @@ async function firstTimeOwner(views, role, add) {
     const { page } = views[width];
     const label = `${role} ${width}: first-time homeowner`;
     await page.goto(base + '/', { waitUntil: 'load' });
+    // 0.67.0 (WP-HOME-004): the balance card is the one route to the amount owed, so the
+    // "balance" task is the card's own button ("Pay now" or "See my account") or, where online payment is off and
+    // the card has none, the first button of "For you to do" (Pay by check), not a fifth button.
     const present = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="owner-task-"]')]
-      .map((a) => a.getAttribute('data-testid').replace('owner-task-', '')));
+      .map((a) => a.getAttribute('data-testid').replace('owner-task-', ''))
+      .concat(document.querySelector('[data-testid="owner-balance"]') ? ['balance'] : []));
     add(`${label}: the home page has the five tasks`, FIRST_TIME_TASKS.every((t) => present.includes(t)),
       `found: ${present.join(', ') || '(none)'}`);
     for (const task of FIRST_TIME_TASKS) {
       await page.goto(base + '/', { waitUntil: 'load' });
-      const link = page.locator(`[data-testid="owner-task-${task}"]`).first();
+      const link = page.locator(task === 'balance' ? '[data-testid="owner-pay-now"], [data-testid="owner-see-account"], #todos a.btn' : `[data-testid="owner-task-${task}"]`).first();
       const there = (await link.count()) > 0 && (await link.isVisible());
       add(`${label} task "${task}" is on the home page`, there, there ? '' : 'no visible button on the home page');
       if (!there) continue;
@@ -546,6 +608,11 @@ async function walkRole(browser, role) {
         rec.layout.overflow.slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} buttons and boxes do not overlap or touch`, (rec.layout.touch || []).length === 0,
         (rec.layout.touch || []).slice(0, 6).join('; '), ev);
+      const list = (k) => (rec.layout[k] || []);
+      add(`${role} ${width}: ${key} every circle is round (width equals height)`, list('round').length === 0, list('round').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
       if (width === 'phone') {
         add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
           `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);

@@ -100,10 +100,10 @@ def test_the_sysadmin_has_no_invitations_entry_but_a_link_on_system_status(clien
 
 
 @pytest.mark.parametrize("role", ["manager", "auditor"])
-def test_manager_and_auditor_community_group_is_folded(client, users, role):
+def test_manager_and_auditor_community_group_starts_open(client, users, role):
     nav = _nav(client, users[role])
     community = next(s for s in nav["sections"] if s["title"] == "Community")
-    assert not community["open"] and not community["open_wide"]
+    assert community["open"]  # 0.88.0: every group starts expanded (owner 2026-12-08)
 
 
 def test_only_roles_that_may_invite_see_the_entry(client, users):

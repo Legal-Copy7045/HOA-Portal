@@ -155,7 +155,8 @@ def test_the_menu_names_the_community_portal_and_the_role(client, kind):
     page = _page(client, user, reverse("help"))
     assert "Owner portal" not in page
     brand = re.search(r'data-testid="brand-text">(.*?)</span></a>', page, re.S).group(1)
-    assert " portal</span>" in brand
+    assert " portal</span>" not in brand  # 0.88.0: "Portal" is redundant in the menu title
+    assert '<span class="brand-name"' in brand
     role = re.search(r'data-testid="brand-role">([^<]*)<', brand).group(1)
     assert (
         role

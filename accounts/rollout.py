@@ -831,8 +831,8 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
                     f"**The code works once and expires on {_long(inv.expires_at)}.**",
                     "Keep this letter private: the code is for you only. It is not a "
                     "password, and nobody from the association will ask you for it.",
-                    "Not sure this letter is real? Type the portal's address yourself "
-                    "rather than scanning, or ask the board.",
+                    "You were sent this letter because you have been added as a member "
+                    "of the association. Questions? Ask the board.",
                 ),
             ),
         ),
@@ -883,7 +883,11 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
             out.append(("para", "To pay, please contact the board to arrange payment."))
     out += [
         ("gap", ""),
-        ("small", "If you weren't expecting this letter, please tell the board."),
+        (
+            "small",
+            "You were sent this letter because you have been added as a member of "
+            "the association. If you have any questions, please ask the board.",
+        ),
     ]
     return out
 
