@@ -64,7 +64,7 @@ def test_the_board_is_asked_for_a_third_reviewer(c, state):
         assert item.area == "Setup" and item.tone == "warning"
         assert item.url == reverse("arc_detail", args=[req.pk])
         assert item.action_url == reverse("people")
-        assert "0 reviewers not recused, 2 matching decisions required" in item.detail
+        assert "(0 of 2 eligible)" in item.title and "Appoint another ARC reviewer" in item.detail
 
 
 def test_the_warning_goes_once_a_third_eligible_reviewer_is_appointed(c):
@@ -74,7 +74,7 @@ def test_the_warning_goes_once_a_third_eligible_reviewer_is_appointed(c):
     make_member(roles=[Role.ARC_REVIEWER])
     assert services.reviewer_shortfalls() == [(req, 1, 2)]
     (item,) = _warnings(c["b1"], req)
-    assert "1 reviewer not recused" in item.detail
+    assert "(1 of 2 eligible)" in item.title
     # A reviewer who lives next door is recused too, so does not help.
     make_member(lots=[c["next_door"]], roles=[Role.ARC_REVIEWER])
     assert services.reviewer_shortfalls() == [(req, 1, 2)]
