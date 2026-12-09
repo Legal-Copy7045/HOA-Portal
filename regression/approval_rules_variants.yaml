@@ -53,7 +53,7 @@ variants:
     variant: "Change other service keys (email, AI, seal, paper mail, texts, backups, file store): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   server.guarded_task:
     persona: "sysadmin"
-    variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro or removing local file copies: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+    variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro, removing local file copies or a new records integrity run: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   server.backups_fewer:
     persona: "sysadmin"
     variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

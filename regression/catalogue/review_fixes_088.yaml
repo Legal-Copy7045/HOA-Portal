@@ -16,3 +16,7 @@
   since: "0.88.0"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(where_is_decided|only_main_from_main|the_ref_must|the_ref_reaches|python_packages_in|the_private_terms)", "^unit:core/tests/test_ci_local_runner\\.py::test_the_pins_group_covers"]
+- feature: "Records integrity after a schema change: a guard fails for any migration that drops, renames or retypes a sealed column or rewrites rows of an append-only table unless it is known (release, tables) and marked; System status names a known schema change and links to Server tasks, Start a new records integrity run (sysadmin, fresh check, RESTART and a reason, the board's approval rule, the board and sysadmins emailed, one fixed agent command)"
+  since: "0.88.0"
+  docs: docs/claude/architecture.md
+  match: ["^unit:core/tests/test_migration_chain_guard\\.py::test_", "^unit:core/tests/test_chain_restart_task\\.py::test_", "^unit:core/tests/test_browser_ops_agent\\.py::test_guarded_kinds_need_an_approval_on_record"]

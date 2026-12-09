@@ -252,6 +252,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "summary": K,
         "output_tail": K,
         "progress": K,
+        "reason": TEXT,  # 0.88.0: typed by the sysadmin (Start a new records integrity run)
         # Sealed for production's agent (a token, a passphrase, a kit): never copied.
         "payload": CLEAR,
         "sealed_input": CLEAR,

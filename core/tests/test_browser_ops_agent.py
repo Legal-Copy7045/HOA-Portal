@@ -155,6 +155,7 @@ def _read(root: Path, name: str) -> str:
         "recovery_kit",
         "restore_kit",
         "send_test_copy",  # D132: the masked copy to the test box
+        "restart_record_chain",  # 0.88.0: a new records integrity run
     ],
 )
 def test_guarded_kinds_need_an_approval_on_record(vm, kind):

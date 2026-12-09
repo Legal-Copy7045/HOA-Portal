@@ -59,6 +59,7 @@ def _server_secret(request, spec):
                 spec.kind,
                 request=request,
                 confirmation=request.POST.get("confirm", "").strip(),
+                reason=request.POST.get("reason", "") if spec.reason else "",
             )
         except host_tasks.HostTaskRefused as exc:
             messages.error(request, str(exc))
@@ -66,6 +67,9 @@ def _server_secret(request, spec):
             messages.success(request, _requested_words(task, spec))
             return redirect("host_task_detail", pk=task.pk)
         return redirect("server_secret", kind=spec.kind)
+    from core import record_chain
+
+    expected = record_chain.overview()["expected"] if spec.reason else []
     return render(
         request,
         "core/server_secret.html",
@@ -77,6 +81,7 @@ def _server_secret(request, spec):
             "setup_mode": browser_ops.setup_mode(),
             "agent_warning": _agent_warning(),
             "orphans": browser_ops.server_channels()["orphans"],
+            "expected": expected,
         },
     )
 
