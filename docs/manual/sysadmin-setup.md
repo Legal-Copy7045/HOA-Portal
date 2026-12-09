@@ -882,7 +882,7 @@ When neither the update agent nor the health check timer has reported, System st
 
 **What the warning means.** *Storage and database growth* on System status fits a line through the last 90 days of disk use and says when, at that rate, the disk is full. Each update builds a new copy of the portal's program on the server. Before 0.88.0 the older copies and Docker's build cache were never removed, so a week with many releases could add gigabytes while the database grew by megabytes (measured: about 50 MB per release that changes only code, about 360 MB when a Python package changes, more on the weekly base-image refresh). The estimate then read "Disk full in about 27 days" on a server holding 71 MB of data.
 
-**Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous`, are always kept; the previous one is kept so a sysadmin can go back to it by hand on the server, as there is no Server task for going back yet) and the build cache beyond 2 GB. It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. Days when an update or a clean-up freed space are left out of the estimate (the card says how many), so freed space does not hide growth; growth on update days still counts, so an update that leaves more behind shows.
+**Since 0.88.0** every update, once the new version is running and healthy, removes what earlier updates left: older portal images (the one running and the one before it, tagged `oak-creek-portal:previous`, are always kept; the previous one is kept so a sysadmin can go back to it by hand on the server, as there is no Server task for going back yet) and the build cache beyond 2 GB (a cap: the clean-up asks this server's Docker for it with `--max-used-space`, or `--keep-storage` on an older Docker, and never `--reserved-space`, which in newer Docker means "always keep at least this much"). **The build-cache trim is server-wide:** Docker's build cache is shared by everything that builds on the server, so it can remove unused build cache of other projects too. It is only a cache and is rebuilt when needed, and image removal is limited to the portal's own labeled images. If the server hosts other projects, know this before running it. It never touches the database, uploaded files, backups, the pinned images of Postgres, ClamAV, the tunnel or the file store, or anything another project put on the server. Days when an update or a clean-up freed space are left out of the estimate (the card says how many), so freed space does not hide growth; growth on update days still counts, so an update that leaves more behind shows.
 
 **On demand:** Server tasks → **Free disk space** (sysadmins; under *Updates, restarts and repairs*). It runs the same clean-up through the update agent and shows how much space it freed. No fresh sign-in check: it removes only things the next update rebuilds, and the portal keeps running. Audited like every server task.
 
@@ -890,10 +890,10 @@ When neither the update agent nor the health check timer has reported, System st
 
 ```
 sudo docker image prune -f
-sudo docker builder prune -af --keep-storage 2GB
+sudo docker builder prune -af --keep-storage 2GB   # newer Docker: --max-used-space 2GB
 ```
 
-The first removes untagged images (on this server, earlier portal images); the second trims Docker's build cache to 2 GB, keeping the newest. Neither touches data: volumes and running containers are never pruned by these commands. After 0.88.0 there is no need: the update does it.
+The first removes untagged images (on this server, earlier portal images); the second trims Docker's build cache to 2 GB, keeping the newest (server-wide, as above; on a newer Docker, `docker builder prune --help` lists `--max-used-space`: use it in place of `--keep-storage`). Neither touches data: volumes and running containers are never pruned by these commands. After 0.88.0 there is no need: the update does it.
 
 ---
 

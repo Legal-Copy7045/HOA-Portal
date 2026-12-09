@@ -24,8 +24,10 @@
 #    never --force, so Docker itself refuses an image still in use.
 #  - Docker's build cache beyond 2 GB (unused entries, oldest first: the
 #    newest stay, so the next update still builds quickly). The build cache
-#    is Docker's own, shared by everything that builds on this server; it is
-#    only a cache and is rebuilt when needed.
+#    is Docker's own, shared by everything that builds on this server, so
+#    this trim is server-wide: it can remove unused build cache of other
+#    projects too. It is only a cache and is rebuilt when needed; image
+#    removal above is limited to this portal's own labeled images.
 # Never: volumes (database, files, backups), containers, networks, the base
 # images pinned in the compose files (postgres, clamav, cloudflared, the file
 # store: they carry no compose project label), or another project's images.
@@ -39,7 +41,7 @@ DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -108,12 +110,16 @@ for id in "${OURS[@]}"; do
   fi
 done
 
-# The build cache: unused entries beyond CACHE_KEEP, oldest first. Docker 29
-# calls the limit --reserved-space (--keep-storage before).
+# The build cache: a cap of CACHE_KEEP on what stays (unused entries go, oldest
+# first). The option is chosen from this Docker's own help text, matching the
+# flag as a whole word: --max-used-space (a maximum) where it exists, else
+# --keep-storage (older Docker: the same cap). Never --reserved-space: in newer
+# Docker that is the renamed --keep-storage, "always keep at least this much",
+# which is not a cap.
 CACHE_LINE="$(docker system df --format '{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)' 2>/dev/null \
   | grep '^Build Cache' || true)"
-if docker builder prune --help 2>/dev/null | grep -q -- '--reserved-space'; then
-  KEEP_FLAG=--reserved-space
+if docker builder prune --help 2>/dev/null | grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)'; then
+  KEEP_FLAG=--max-used-space
 else
   KEEP_FLAG=--keep-storage
 fi
