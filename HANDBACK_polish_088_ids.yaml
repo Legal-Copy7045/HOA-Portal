@@ -1,0 +1,23 @@
+# New checks for 0.88.0 polish; the integrator assigns UNIT ids and adds manual checks.
+unit:
+  - core/tests/test_polish_088.py::test_radio_buttons_are_true_circles_everywhere
+  - core/tests/test_polish_088.py::test_chips_never_wrap
+  - core/tests/test_polish_088.py::test_event_titles_in_coming_up_have_no_underline_until_hover_or_focus
+  - core/tests/test_polish_088.py::test_menu_groups_remember_each_persons_choice_per_group
+  - core/tests/test_polish_088.py::test_the_menu_title_drops_the_redundant_portal
+  - core/tests/test_polish_088.py::test_the_statement_title_has_room_above_the_names
+  - core/tests/test_polish_088.py::test_no_invitation_tells_people_to_ignore_it
+  - governance/tests/test_social_committee.py::test_same_name_combines_and_shows_how_many_homes
+  - governance/tests/test_social_committee.py::test_two_people_in_one_home_count_as_one_home
+  - governance/tests/test_social_committee.py::test_other_owners_never_see_which_home_but_the_committee_and_board_do
+  - governance/tests/test_social_committee.py::test_something_else_needs_no_approval_and_is_listed_at_once
+  - governance/tests/test_social_committee.py::test_the_something_else_example_is_not_beer
+  - core/tests/test_owner_decisions_d144.py::test_every_group_starts_open
+  - core/tests/test_layout_046.py::test_staff_sections_start_open_with_their_counts
+  - core/tests/test_menus_069.py::test_manager_and_auditor_community_group_starts_open
+manual:
+  MAN-840: "On a desktop and a phone, sign in as an owner and as a board member: the menu title is the community's short name on one line (no 'portal'); every group is open; fold one, reload, and it stays folded; the group holding the current page is open."
+  MAN-841: "On an event with a bring list, two homes add 'Folding chairs' and 'folding  chairs' under 'I'll bring something else': another owner sees one entry '2 homes bringing' and no names; a committee member and a board member see each home beside it."
+  MAN-842: "On a phone: status chips such as 'Not yet' stay on one line, radio buttons (the 'Same as' choices) are round, and event titles under Coming up are not underlined (underline on tap-hold/hover and keyboard focus)."
+  MAN-843: "Open a mailed Account statement PDF: there is clear space between 'Account statement as of ...' and the owner names."
+  MAN-844: "Transfer a home to a fictional new owner and read the invitation in a phone and a desktop mail app: it reads as a warm welcome, the button works, and the 'why you got this' line says they were added as a member (no 'ignore this email')."
