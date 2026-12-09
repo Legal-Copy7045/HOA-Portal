@@ -1555,16 +1555,25 @@ def old_address(person_id: int, profile=None) -> str:
     return (value or "").strip()
 
 
-def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
+_UNREAD = object()
+
+
+def postal_address(
+    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None
+) -> tuple[str, str]:
     """(address, source) for paper notices and letters to this person.
 
     The structured address they entered first; if they chose their home's
     address, that; otherwise an address typed before D44; otherwise the
-    home's address. ``source`` is "structured", "home", "old" or "none"."""
+    home's address. ``source`` is "structured", "home", "old" or "none".
+    A caller listing many people passes what it read for all of them at once
+    (``profile``, ``old`` the address typed before D44, ``left`` whether they
+    left ``lot``), so the list costs no query per person (0.88.0)."""
     from community.models import ContactProfile
 
     with system_access("postal address"):
-        profile = ContactProfile.objects.filter(person=person).first()
+        if profile is _UNREAD:
+            profile = ContactProfile.objects.filter(person=person).first()
         if lot is None:
             own = Ownership.objects.active().filter(person=person).select_related("lot").first()
             lot = own.lot if own else None
@@ -1579,20 +1588,26 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
     home = home_mailing_address(lot) if lot else ""
     if profile and profile.mail_to_home is False and profile.mail_street:
         return structured_address(profile), "structured"
+
+    def gone() -> bool:
+        return _left_home(person, lot) if left is None else left
+
     if not (profile and profile.mail_to_home):
-        old = old_address(person.pk, profile)
+        if old is _UNREAD or (profile is not None and profile.mailing_address.strip()):
+            old = old_address(person.pk, profile)
+        old = (old or "").strip()
         same_street = (
             old
             and lot is not None
             and " ".join(old.split()) == " ".join((lot.street_address or "").split())
         )
-        if same_street and home and home != old and not _left_home(person, lot):
+        if same_street and home and home != old and not gone():
             # The home's street typed as their address: mail it as the home's,
             # with the homes' town, state and ZIP (Community settings).
             return home, "home"
         if old:
             return old, "old"
-    if home and _left_home(person, lot):
+    if home and gone():
         # Never post to a home they sold or left (D167, 0.58 addendum): a
         # former owner with no address of their own has none.
         return "", "none"
@@ -3889,6 +3904,17 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
                 "person_id", flat=True
             )
         )
+        # Each letter's address read for everyone at once (0.88.0): no query
+        # per person (postal_address's ``profile``, ``old`` and ``left``).
+        people = {o.person_id for o in ownerships}
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=people)}
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=people, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -3899,7 +3925,9 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
         email = person.user.email if person.user_id else person.email
         if not everyone and person.pk in consent and email:
             continue
-        address, _source = postal_address(person, lot)
+        address, _source = postal_address(
+            person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
+        )
         key = (lot.pk, _address_key(address))
         group = groups.setdefault(
             key, {"lot": lot, "people": [], "names": [], "address": address.strip()}
@@ -4073,10 +4101,16 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         if lot_ids is not None:
             ownerships = ownerships.filter(lot_id__in=list(lot_ids))
         ownerships = list(ownerships.order_by("lot_id", "start_date", "pk"))
-        profiles = {
-            p.person_id: p
-            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
-        }
+        people = {o.person_id for o in ownerships}
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=people)}
+        # The address each typed before D44 (the first, as old_address reads it).
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=people, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -4086,7 +4120,10 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         seen.add((lot.pk, person.pk))
         if not statement_by_post(person, profiles.get(person.pk)):
             continue
-        address, _source = postal_address(person, lot)
+        # Read for everyone above; a current owner of ``lot`` has not left it.
+        address, _source = postal_address(
+            person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
+        )
         key = (lot.pk, _address_key(address))
         group = groups.setdefault(
             key, {"lot": lot, "people": [], "names": [], "address": address.strip()}

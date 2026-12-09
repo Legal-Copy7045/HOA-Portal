@@ -828,6 +828,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "counts": K,
     },
     "arc.NeighborImportScan": {"result": K, "scanner": K},
+    "arc.VoteReminder": {"stage": K},  # 0.88.0: who was reminded is by foreign key
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,
