@@ -262,7 +262,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
    | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
 
    Wait for "Verified". Leave open and click tracking off.
-3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic.
+3. **Reports**: SNS → **Create topic** (Standard, e.g. `portal-email-events`); SQS → **Create queue** (Standard, e.g. `portal-email-reports`, retention 4 days) and **Subscribe to Amazon SNS topic** (that topic). SES → **Configuration sets → Create** (e.g. `portal-events`) → **Event destinations → Add**: event types **Deliveries, Hard bounces (Bounces), Complaints, Rejects** → destination **Amazon SNS**, that topic. Keep both access policies narrow: the SQS queue's access policy allows `sqs:SendMessage` only from that topic (principal `sns.amazonaws.com`, condition `aws:SourceArn` = the topic's ARN), and the topic's access policy allows `SNS:Publish` only to SES (principal `ses.amazonaws.com`, condition `aws:SourceAccount` = your account). Nothing else may write reports into the queue.
 4. **IAM user** for the portal (no console access) with this policy only (fill in your region, account number and names) and one access key:
 
    ```json

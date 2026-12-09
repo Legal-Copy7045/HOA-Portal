@@ -55,6 +55,7 @@ from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.views.decorators.debug import sensitive_variables
 
 from comms import aws_sigv4
 from comms.email_api import DELIVERED, HARD, REJECTED, SOFT, SPAM, EmailApiError, Event
@@ -165,6 +166,7 @@ def queue_problem(url: str, region: str) -> str:
     return ""
 
 
+@sensitive_variables("secret", "key_id")
 def config() -> Config:
     from core import credentials
 
@@ -298,6 +300,7 @@ def _code_for(status: int, headers: dict, answer) -> str:
     return ""
 
 
+@sensitive_variables("cfg", "signed", "headers")
 def call(method: str, url: str, *, service: str, payload=None, target: str = "",
          what: str) -> dict:  # fmt: skip
     """One signed request; the answer's JSON (``{}`` when empty). Raises
@@ -505,18 +508,36 @@ def _address(value) -> str:
     return str(value or "").strip().rpartition("<")[2].strip(" <>").lower()[:254]
 
 
-def parse_report(body: str, *, now=None) -> list[Event] | None:
-    """One queue message -> its events ([] for kinds the portal ignores), or
-    None when it is not an SES event at all (malformed). Accepts the SNS
-    envelope and raw message delivery, and both ``eventType`` (configuration
-    set events) and ``notificationType`` (identity notifications)."""
-    now = now or timezone.now()
+def _report_data(body: str):
     try:
         data = json.loads(body)
         if isinstance(data, dict) and data.get("Type") == "Notification" and "Message" in data:
             data = json.loads(data["Message"])
     except (ValueError, TypeError):
         return None
+    return data if isinstance(data, dict) else None
+
+
+def report_sent_at(body: str) -> datetime.datetime | None:
+    """When SES accepted the message a report is about (``mail.timestamp``),
+    or None when the report does not say."""
+    data = _report_data(body)
+    mail = data.get("mail") if data else None
+    if not isinstance(mail, dict) or not isinstance(mail.get("timestamp"), str):
+        return None
+    parsed = parse_datetime(mail["timestamp"].strip())
+    if parsed is None:
+        return None
+    return parsed if timezone.is_aware(parsed) else parsed.replace(tzinfo=datetime.UTC)
+
+
+def parse_report(body: str, *, now=None) -> list[Event] | None:
+    """One queue message -> its events ([] for kinds the portal ignores), or
+    None when it is not an SES event at all (malformed). Accepts the SNS
+    envelope and raw message delivery, and both ``eventType`` (configuration
+    set events) and ``notificationType`` (identity notifications)."""
+    now = now or timezone.now()
+    data = _report_data(body)
     if not isinstance(data, dict) or not isinstance(data.get("mail"), dict):
         return None
     kind = str(data.get("eventType") or data.get("notificationType") or "")
@@ -542,6 +563,8 @@ def parse_report(body: str, *, now=None) -> list[Event] | None:
                              _address(rcpt.get("emailAddress")), at, status[:12]))  # fmt: skip
     elif kind == "Complaint":
         part = data.get("complaint") if isinstance(data.get("complaint"), dict) else {}
+        if str(part.get("complaintFeedbackType") or "").lower() == "not-spam":
+            return []  # the recipient's provider says it is not spam (review nit, 0.87.0)
         at = _when(part.get("timestamp"), now)
         for rcpt in part.get("complainedRecipients") or []:
             if isinstance(rcpt, dict):

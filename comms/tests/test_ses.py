@@ -126,10 +126,11 @@ def _no_network(*args, **kwargs):  # pragma: no cover - fails the test if reache
     raise AssertionError("SMTP2Go must not be called")
 
 
-def _bounce(n, address, *, permanent=True, status="5.1.1"):
+def _bounce(n, address, *, permanent=True, status="5.1.1", sent=None):
+    sent = sent or timezone.now()
     return {
         "eventType": "Bounce",
-        "mail": {"messageId": FakeAws.mid(n), "timestamp": timezone.now().isoformat()},
+        "mail": {"messageId": FakeAws.mid(n), "timestamp": sent.isoformat()},
         "bounce": {
             "bounceType": "Permanent" if permanent else "Transient",
             "timestamp": timezone.now().isoformat(),
@@ -517,7 +518,8 @@ def test_forged_reports_for_another_message_or_recipient_change_nothing(fake, ow
     and only for one of that message's recipients, count."""
     n = _send(fake)
     victim = make_member(lots=[LotFactory()], email="victim@example.com")
-    fake.report(_bounce(999, OWNER_EMAIL))  # not a message the portal sent
+    old = timezone.now() - datetime.timedelta(hours=2)  # past the B3 wait for unknown ids
+    fake.report(_bounce(999, OWNER_EMAIL, sent=old))  # not a message the portal sent
     fake.report(_bounce(n, "victim@example.com"))  # not its recipient
     with system_access("test"):
         OutgoingEmail.objects.create(
@@ -528,7 +530,7 @@ def test_forged_reports_for_another_message_or_recipient_change_nothing(fake, ow
             address_hash=bounces.address_hash(OWNER_EMAIL),
             address_hashes=bounces.address_hash(OWNER_EMAIL),
         )
-    fake.report(_bounce(777, OWNER_EMAIL))  # an SMTP2Go send's id: not an SES message
+    fake.report(_bounce(777, OWNER_EMAIL, sent=old))  # an SMTP2Go send's id: not SES's
     result = delivery.pull()
     assert result["skipped"] == 3 and result["stored"] == 0
     assert fake.queue == []  # read and dropped, so they never block the queue
@@ -679,3 +681,67 @@ def test_setup_wizard_names_ses_and_its_sandbox_and_never_a_key(fake, client, se
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
     line = page.split('data-testid="setup-smtp2go"', 1)[1].split("</li>", 1)[0]
     assert "Not configured" in line and "SMTP2Go or Amazon SES" in line
+
+
+# --- Security review fixes (0.87.0) -------------------------------------------------------
+
+
+def test_a_report_that_arrives_before_the_send_is_recorded_is_kept_then_ingested(
+    fake, owner, monkeypatch
+):
+    """B3: the send is recorded after SES accepted the batch, so an early hard
+    bounce can be read first. It stays in the queue (it comes back after the
+    visibility timeout) and is stored once the send is recorded."""
+    monkeypatch.setattr(delivery, "QUEUE_BATCHES", 1)  # the fake has no visibility timeout
+    early = _bounce(1, OWNER_EMAIL)
+    fake.report(early)
+    first = delivery.pull()
+    assert first["kept"] == 1 and first["stored"] == 0 and len(fake.queue) == 1
+    assert not [c for c in fake.calls if c["op"] == "DeleteMessage"]
+    _send(fake)  # now recorded: MessageId 1, as the report names
+    second = delivery.pull()
+    assert second["stored"] == 1 and second["hard"] == 1 and fake.queue == []
+    assert [r["address"] for r in bounces.bouncing(owner.person)] == [OWNER_EMAIL]
+
+
+def test_an_unknown_report_older_than_an_hour_is_dropped(fake, owner, monkeypatch):
+    monkeypatch.setattr(delivery, "QUEUE_BATCHES", 1)
+    old = timezone.now() - datetime.timedelta(minutes=61)
+    fake.report(_bounce(4242, OWNER_EMAIL, sent=old))
+    result = delivery.pull()
+    assert result["kept"] == 0 and result["skipped"] == 1 and fake.queue == []
+    # A report that does not say when the message went is dropped too.
+    no_time = _bounce(4243, OWNER_EMAIL)
+    del no_time["mail"]["timestamp"]
+    fake.report(no_time)
+    assert delivery.pull()["kept"] == 0 and fake.queue == []
+
+
+def test_a_not_spam_complaint_is_not_marked_as_spam(fake, owner):
+    n = _send(fake)
+    complaint = _complaint(n, OWNER_EMAIL)
+    complaint["complaint"]["complaintFeedbackType"] = "not-spam"
+    assert ses.parse_report(json.dumps(complaint)) == []
+    fake.report(complaint)
+    result = delivery.pull()
+    assert result["stored"] == 0 and fake.queue == []
+    assert bounces.bouncing(owner.person) == []
+
+
+def test_the_secret_never_appears_in_a_django_error_report(fake, monkeypatch):
+    """A crash while signing shows no secret in Django's error report
+    (sensitive_variables on the signer and the config)."""
+    import sys
+
+    from django.views.debug import ExceptionReporter
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("signing failed")
+
+    monkeypatch.setattr(aws_sigv4.hmac, "new", boom)
+    try:
+        ses.account()
+    except RuntimeError:
+        info = sys.exc_info()
+    text = ExceptionReporter(None, *info).get_traceback_text()
+    assert "signing failed" in text and SECRET not in text and KEY_ID not in text
