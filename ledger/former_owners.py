@@ -647,42 +647,29 @@ def refund_words(account: Account, check, names: str) -> tuple[str, str]:
 
 def tell_refund(account: Account, check, *, request=None) -> dict:
     """0.89.0: a refund check to a dormant account's former owners
-    (``ledger.disbursements.issue_checks``) is told to each of them by their
-    one delivery choice (D183, as ``standing``): an email to those who chose
-    email for notices and have an address (``notice_emails``), otherwise a
-    Paper mail letter to the address the check itself was mailed to
-    (``check.mail_to``: their own mailing address or the forwarding address
-    typed on the refund, never the sold home), prepared as the system and
-    printed or sent like any other. Called inside the check's transaction;
+    (``ledger.disbursements.issue_checks``) is emailed to those who chose
+    email for notices and have an address (``notice_emails``, D183). The
+    others get no separate letter (owner 2026-12-09): the check itself is
+    mailed to them and its memo and stub say what it is
+    (``disbursements.refund_memo``). Called inside the check's transaction;
     the email goes after it commits."""
-    from comms import papermail
     from comms.notify import send_now
-    from community.services import _address_key, _names
+    from community.services import _names
     from core.site_name import short_name
 
     people = former_owners(account)
-    out = {"emailed": 0, "letters": 0, "not_reached": 0, "mailing_id": None}
+    out = {"emailed": 0, "by_check_only": 0}
     if not people:
         return out
     names = _names([p.display_name for p in people])
     subject, body = refund_words(account, check, names)
     emails: list[str] = []
-    groups: dict[tuple, dict] = {}
-    address = (check.mail_to or "").strip()
     for person in people:
         addresses = notice_emails(person)
         if addresses:
             emails.extend(a for a in addresses if a not in emails)
-            continue
-        if not address:
-            out["not_reached"] += 1
-            continue
-        g = groups.setdefault(
-            _address_key(address),
-            {"lot": account.lot, "people": [], "names": [], "address": address, "fixed": True},
-        )
-        g["people"].append(person.pk)
-        g["names"].append(person.display_name)
+        else:
+            out["by_check_only"] += 1
     if emails:
         send_now(
             emails,
@@ -690,24 +677,6 @@ def tell_refund(account: Account, check, *, request=None) -> dict:
             body=f"Dear {names},\n\n{body}\n\n-- \n{settings.SITE_NAME}",
         )
         out["emailed"] = len(emails)
-    if groups:
-        for g in groups.values():
-            g["owner_names"] = _names(g["names"])
-        try:
-            with transaction.atomic():
-                mailing = papermail.create_mailing(
-                    actor=SYSTEM,
-                    defaults=papermail.source_defaults(),
-                    subject=subject,
-                    body=body,
-                    lot_id=account.lot_id,
-                    groups=list(groups.values()),
-                    request=request,
-                )
-            out["mailing_id"], out["letters"] = mailing.pk, len(groups)
-        except papermail.PaperMailError:
-            logger.warning("ledger.former_refund_letter_failed", extra={"count": len(groups)})
-            out["not_reached"] += sum(len(g["people"]) for g in groups.values())
     record_event(
         "ledger.former_owner_refund_told",
         request=request,
@@ -716,8 +685,7 @@ def tell_refund(account: Account, check, *, request=None) -> dict:
             "account_id": account.pk,
             "check_id": check.pk,
             "emailed": out["emailed"],
-            "letters": out["letters"],
-            "not_reached": out["not_reached"],
+            "by_check_only": out["by_check_only"],
         },
     )
     return out

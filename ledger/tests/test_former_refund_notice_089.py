@@ -1,7 +1,8 @@
 """0.89.0: a refund check for the credit left on a dormant account tells its
-former owners, by their one delivery choice (D183): an email to those who
-chose email for notices, otherwise a Paper mail letter to the address the
-check was mailed to. Never a card or bank number; the buyer hears nothing.
+former owners: an email to those who chose email for notices (D183); the
+others get no separate letter (owner 2026-12-09): the check is mailed to them
+and its memo and stub say "Refund of your account credit, <home>". Never a
+card, bank or account number; the buyer hears nothing.
 Dates are frozen."""
 
 import datetime
@@ -16,7 +17,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditEvent
-from comms import papermail
 from comms.models import Mailing
 from community import services as community
 from community.models import Account, ContactProfile, Person, Role
@@ -25,6 +25,7 @@ from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import disbursements as disb
 from ledger import services
+from ledger.models import DisbursementLine
 
 pytestmark = pytest.mark.django_db
 NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
@@ -114,7 +115,7 @@ def test_a_former_owner_who_chose_email_is_emailed(w, django_capture_on_commit_c
     # Never a card or bank number, never the address it was mailed to.
     for words in ("routing", "account number", "card", "Elsewhere Road"):
         assert words not in message.body
-    # The buyer hears nothing; no paper letter as well (one channel, D183).
+    # The buyer hears nothing; no paper letter (the check is mailed anyway).
     assert all("buyer089@example.com" not in m.to for m in mail.outbox)
     with system_access("test"):
         assert not Mailing.objects.exists()
@@ -123,26 +124,50 @@ def test_a_former_owner_who_chose_email_is_emailed(w, django_capture_on_commit_c
         "account_id": w["closed"].pk,
         "check_id": check.pk,
         "emailed": 1,
-        "letters": 0,
-        "not_reached": 0,
+        "by_check_only": 0,
     }
     assert "seller089" not in caplog.text and "Juniper" not in str(event.metadata)
 
 
-def test_without_email_consent_a_letter_goes_where_the_check_went(
+def test_without_email_consent_the_check_itself_says_what_it_is(
     w, django_capture_on_commit_callbacks
 ):
     _consent(w["seller_person"], yes=False)
     mail.outbox = []
-    _issue(w, django_capture_on_commit_callbacks)
+    check = _issue(w, django_capture_on_commit_callbacks)
     assert _refund_mail() == []
     with system_access("test"):
-        mailing = Mailing.objects.get()
-    (letter,) = papermail.letters(mailing)
-    assert "Elsewhere Road" in letter["address"] and "Juniper" not in letter["address"]
-    assert "check #2201" in mailing.body and "$123.45" in mailing.body
+        assert not Mailing.objects.exists()  # no separate letter
+        (line,) = DisbursementLine.objects.filter(batch=w["batch"]).select_related(
+            "batch", "lot", "account"
+        )
+    memo = disb.memo_for(line)
+    assert memo == "Refund of your account credit, 14 Juniper Court"
+    assert w["closed"].number not in memo
+    assert "Elsewhere Road" in check.mail_to  # the check goes where the refund said
     event = AuditEvent.objects.get(action="ledger.former_owner_refund_told")
-    assert event.metadata["letters"] == 1 and event.metadata["emailed"] == 0
+    assert event.metadata["emailed"] == 0 and event.metadata["by_check_only"] == 1
+
+
+def test_the_printed_refund_check_carries_the_memo_and_no_account_number(w):
+    with system_access("test"):
+        (line,) = DisbursementLine.objects.filter(batch=w["batch"]).select_related(
+            "batch", "lot", "account"
+        )
+    captured = {}
+
+    def fake_page(settings, **kw):
+        captured.update(kw)
+        return []
+
+    with (
+        mock.patch.object(disb, "check_page", fake_page),
+        mock.patch("core.pdf.render_positioned", return_value=b"%PDF"),
+    ):
+        disb.checks_pdf(w["batch"], on=timezone.localdate(), actor=w["manager"])
+    assert captured["memo"] == "Refund of your account credit, 14 Juniper Court"
+    assert w["closed"].number not in captured["stub"]
+    assert line.lot.label in captured["stub"]
 
 
 def test_a_refund_to_a_current_owner_tells_no_former_owner(django_capture_on_commit_callbacks):

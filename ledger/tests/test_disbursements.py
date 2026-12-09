@@ -888,7 +888,8 @@ def test_check_pdf_escapes_hostile_payee_names(w):
     data = disb.checks_pdf(batch, on=TODAY, actor=w["manager"])
     assert data.startswith(b"%PDF-1.4")
     assert b"Evil\\) Tj ET BT /F1 99 Tf \\(pwn" in data
-    assert b"Evil) Tj" not in data and b"Way) Tj" not in data
+    # "1 Way" is the hostile address; the memo legitimately ends with "3 Bravo Way" (0.89.0).
+    assert b"Evil) Tj" not in data and b"1 Way) Tj" not in data
     register = disb.register_pdf(batch, actor=w["board"])
     assert b"Evil) Tj" not in register
 
