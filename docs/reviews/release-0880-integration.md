@@ -51,6 +51,11 @@ Every builder branched from the 0.87.0 integration branch, which was squashed in
 - MAN-639's wording updated for the new invitation text, as the handback proposed. Manual checks MAN-840..844 with short keys. Catalogue `polish_088.yaml` added for its new tests (the branch added none); `welcome_invite_084.yaml` as the branch updated it.
 - The handback's note on `test_the_masked_copy_masks_sign_in_numbers` (EmailUsageNotice fields): see Tests.
 
+- Found at the gate after items 3 and 4 and fixed here:
+  - ARC's two new models were not classified: `arc.VoteReminder` (its `stage` kept in the masked copy) and `arc.ArcFileRemoval` in `core/keep_config.py` and `core/maskcopy_fields.py` (13 masked-copy tests, the config-export test, and `test_the_masked_copy_masks_sign_in_numbers`, which the polish handback had put down to the base).
+  - Page query budgets: paper statements are always on since home/profile, so My items' "Prepare the paper statements" check runs past its old early exit on every board and manager page (+4, constant, never per owner; with manager records' resale query). Budgets raised with that note. The Paper mail page grew per owner (each letter's address: profile, address typed before D44, two ownership checks). `postal_address` now takes what a list read for everyone at once, and `paper_statement_groups` and `paper_mail_groups` read it in two queries; the page is +5 over 0.87.0 on the fixture. Left for later: the statement batch still reads each home's balance (two queries per home) on that page.
+  - `comms/tests/test_papermail.py::test_meeting_page_and_my_items_until_marked` asserted no Paper mail item at all after the meeting's notices were marked; with paper statements always on, the statements item may remain. Narrowed to the meeting's item.
+
 ## Integrator's fixes (0.87.0 review lows)
 
 - `comms/delivery.py`: an Amazon SES queue report whose `mail.timestamp` is more than five minutes in the future (`FUTURE_SKEW`) is deleted unread and stores nothing, for a known message or not; a smaller clock difference is still read. Test `comms/tests/test_ses.py::test_a_report_dated_in_the_future_is_dropped_unread`.
