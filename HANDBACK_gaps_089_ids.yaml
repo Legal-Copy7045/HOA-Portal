@@ -1,28 +1,6 @@
-# Proposed by b089-gaps (0.89.0 hand-off gaps). Unit IDs start after a gap above the highest
-# issued (UNIT-21007, SCN-6418); renumber if taken. No new manual checks: every step is checked
-# by the tests (emails in the outbox, the Paper mail letter, query counts).
+# Proposed by b089-gaps, items 6 (D193) and 7. Items 1-5 were reconciled at integration (53a45447).
+# Renumber if taken.
 unit:
-  UNIT-21100: "operations/tests/test_notices_089.py::test_a_claim_paid_by_check_emails_the_claimant_with_the_number"
-  UNIT-21101: "operations/tests/test_notices_089.py::test_a_refused_check_emails_nobody"
-  UNIT-21102: "operations/tests/test_notices_089.py::test_a_claim_paid_by_transfer_still_says_paid_without_a_number"
-  UNIT-21103: "operations/tests/test_notices_089.py::test_the_emailed_link_opens_only_for_the_claimant"
-  UNIT-21104: "operations/tests/test_notices_089.py::test_the_vendor_is_emailed_once_it_is_active"
-  UNIT-21105: "operations/tests/test_notices_089.py::test_an_approved_update_says_the_documents_were_approved"
-  UNIT-21106: "operations/tests/test_notices_089.py::test_a_refused_approval_emails_no_vendor"
-  UNIT-21107: "operations/tests/test_notices_089.py::test_the_review_page_is_closed_to_owners"
-  UNIT-21108: "ledger/tests/test_former_refund_notice_089.py::test_a_former_owner_who_chose_email_is_emailed"
-  UNIT-21109: "ledger/tests/test_former_refund_notice_089.py::test_without_email_consent_the_check_itself_says_what_it_is"
-  UNIT-21110: "ledger/tests/test_former_refund_notice_089.py::test_a_refund_to_a_current_owner_tells_no_former_owner"
-  UNIT-21111: "ledger/tests/test_former_refund_notice_089.py::test_only_those_allowed_issue_the_check_and_a_refusal_tells_nobody"
-  UNIT-21112: "ledger/tests/test_former_refund_notice_089.py::test_the_dormant_account_stays_out_of_reach_of_other_owners"
-  UNIT-21113: "comms/tests/test_paper_mail_queries_089.py::test_a_mailings_page_does_not_grow_with_the_homes[board]"
-  UNIT-21114: "comms/tests/test_paper_mail_queries_089.py::test_a_mailings_page_does_not_grow_with_the_homes[manager]"
-  UNIT-21115: "comms/tests/test_paper_mail_queries_089.py::test_the_batched_addresses_match_one_by_one"
-  UNIT-21116: "core/tests/test_chain_new_run_089.py::test_the_restart_clears_the_old_mismatch_at_once"
-  UNIT-21117: "core/tests/test_chain_new_run_089.py::test_a_real_mismatch_in_the_new_run_still_shows"
-  UNIT-21118: "core/tests/test_chain_new_run_089.py::test_without_a_check_the_card_says_the_new_run_started"
-  UNIT-21119: "core/tests/test_chain_new_run_089.py::test_system_status_stays_closed_to_owners"
-  UNIT-21120: "ledger/tests/test_former_refund_notice_089.py::test_the_printed_refund_check_carries_the_memo_and_no_account_number"
   UNIT-21121: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[high]"
   UNIT-21122: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[medium]"
   UNIT-21123: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[low]"
@@ -38,10 +16,5 @@ unit:
   UNIT-21133: "accounts/tests/test_mfa_reset_contact_089.py::test_a_window_of_zero_days_never_applies"
   UNIT-21134: "accounts/tests/test_mfa_reset_contact_089.py::test_a_name_change_is_not_a_contact_change"
   UNIT-21135: "accounts/tests/test_mfa_reset_contact_089.py::test_at_high_the_resets_own_row_still_refuses_the_starter_first"
-scenarios:
-  SCN-6500: "scenarios: flow_notices_089::test_flow_an_expense_claim_paid_by_check_tells_the_claimant[manager]"
-  SCN-6501: "scenarios: flow_notices_089::test_flow_an_expense_claim_paid_by_check_tells_the_claimant[no_manager]"
-  SCN-6502: "scenarios: flow_notices_089::test_flow_a_refund_to_a_former_owner_tells_them[manager]"
-  SCN-6503: "scenarios: flow_notices_089::test_flow_a_refund_to_a_former_owner_tells_them[no_manager]"
-# Item 6 (D193): the existing simulation check SIM-159 keeps its ID; its expected outcome is now
+# Item 6 (D193): the simulation check SIM-159 keeps its ID; its expected outcome is now
 # "recorded" (refused when the row is tightened, walked in the same attempt).

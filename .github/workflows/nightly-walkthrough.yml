@@ -3,7 +3,7 @@
 # read"). Every role, every menu and hub page, desktop and phone, with the automated UX and layout checks
 # (regression/run.py --stage walkthrough, the fictional demo community), turned into one report folder
 # (regression/nightly_report.py: report.html, walkthrough.json and the screenshots) uploaded as the artifact
-# walkthrough-<date>-<shortsha>, kept 7 days. The owner reviews it; nothing is fixed or published here.
+# walkthrough-<date>-<shortsha>, kept 2 days. The owner reviews it; nothing is fixed or published here.
 #
 # Where (owner 2026-12-09; 0.88.0 review E1, decided): a SECOND self-hosted runner on Bruce with its own label,
 # hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. Only main runs there: the
@@ -207,7 +207,8 @@ jobs:
         with:
           name: ${{ steps.due.outputs.name }}
           path: regression/out/nightly/${{ steps.due.outputs.name }}
-          retention-days: 7
+          # Owner 2026-12-09: 2 days, because a night's artifact is about 240 MB.
+          retention-days: 2
           if-no-files-found: error
       - name: Record the commit as walked
         if: steps.upload.outcome == 'success'

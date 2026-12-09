@@ -30,6 +30,7 @@
 // The inventory (role -> width -> menu + pages) is what the reviewers read.
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { isReauthLanding, isDownloadError, isDownloadOk } = require('./walk_rules.js');
 const path = require('path');
 
 const [base, sessionsFile, inventoryFile, shotsDir, checksFile] = process.argv.slice(2);
@@ -50,14 +51,23 @@ const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\
 // Downloads checked as downloads (expect a file, not a page): the meeting
 // packet .zip (WT-003, WT-042).
 const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'application/zip' }];
-// Pages that ask for a fresh second factor before they open (server tasks,
-// Keys and connections, the recovery kit): their expected landing is
-// /accounts/2fa/reauthenticate/ (WD-010), so it is not counted as a redirect.
-const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
-const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
+// Pages that ask for a fresh second factor before they open (server tasks, Keys and
+// connections, Mail hold, the recovery kit): landing on /accounts/2fa/reauthenticate/ is
+// expected (WD-010), so it is a pass ("asks for a fresh check"), not a redirect
+// (walk_rules.js). A link that sends a file is a download pass, not HTTP 0 (0.89.0).
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
 const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 1000);
+// Progress (0.89.0): short lines on stderr that run.py shows as they arrive (walk_progress.py
+// rebuilds each one from checked parts). Only the role name, counts and elapsed seconds.
+const T0 = Date.now();
+const PROGRESS_EVERY = Math.max(1, Number(process.env.WALK_PROGRESS_EVERY || 10));
+function progress(event, role, extra = {}) {
+  const n = roles.indexOf(role) + 1;
+  if (n < 1) return;
+  const line = { event, role, n, of: roles.length, s: Math.round((Date.now() - T0) / 1000), ...extra };
+  process.stderr.write(`WALK-PROGRESS ${JSON.stringify(line)}\n`);
+}
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
 const TAP = 40;
 
@@ -383,7 +393,20 @@ async function visit(view, role, width, p) {
     const resp = await page.goto(base + p, { waitUntil: 'load' });
     status = resp ? resp.status() : 0;
     for (let r = resp && resp.request().redirectedFrom(); r; r = r.redirectedFrom()) redirects += 1;
-  } catch (e) { errors.push(String(e).slice(0, 200)); }
+  } catch (e) {
+    if (isDownloadError(e)) {
+      // A download, not a page: fetch it the way the browser would and record what came back.
+      let type = '';
+      try {
+        const resp = await page.request.get(base + p);
+        status = resp.status();
+        type = (resp.headers()['content-type'] || '').split(';')[0];
+        await resp.body();
+      } catch (err) { type = String(err).slice(0, 120); }
+      return { key: pattern(p), path: p, final: p, status, redirects: 0, download: { type }, layout: { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] }, console: [], screenshot: '' };
+    }
+    errors.push(String(e).slice(0, 200));
+  }
   await page.waitForTimeout(50);
   const u = new URL(page.url());
   const final = u.pathname + u.search;
@@ -566,6 +589,7 @@ async function modePass(views, role, add, inv) {
 }
 
 async function walkRole(browser, role) {
+  progress('start', role);
   const results = [];
   const add = (check, ok, detail = '', evidence = '') => results.push({ check, status: ok ? 'pass' : 'fail', detail, evidence });
   const views = {};
@@ -595,6 +619,7 @@ async function walkRole(browser, role) {
   while (queue.length && count < MAX_PAGES) {
     const p = queue.shift();
     count += 1;
+    if (count % PROGRESS_EVERY === 0) progress('page', role, { page: count, pages: count + queue.length });
     const key = pattern(p);
     for (const width of Object.keys(WIDTHS)) {
       const rec = await visit(views[width], role, width, p);
@@ -627,10 +652,15 @@ async function walkRole(browser, role) {
     // A sensitive server-task page first asks to confirm it's you (a fresh
     // passkey or authenticator check, D136): landing on the re-authentication
     // step is the expected result there, not a dead end (WD-010).
-    const reauth = REAUTH_EXPECTED.some((re) => re.test(key)) && REAUTH_LANDING.test(d.final || '');
+    const reauth = isReauthLanding(d.final);
     const redirected = p !== '/' && pattern(d.final) !== key && !reauth;
-    add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, d.status === 200 && !redirected,
-      `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
+    if (d.download) {
+      add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, isDownloadOk(d.status, d.download.type),
+        `download, HTTP ${d.status} ${d.download.type}`, d.screenshot);
+    } else {
+      add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, d.status === 200 && !redirected,
+        reauth ? 'asks for a fresh check' : `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
+    }
     for (const href of d.hrefs || []) push(href, 'link', key);
     for (const href of (pages[key].phone && pages[key].phone.hrefs) || []) push(href, 'link', key);
   }
@@ -705,6 +735,7 @@ async function walkRole(browser, role) {
     try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, String(e).slice(0, 300)); }
   }
   for (const v of Object.values(views)) await v.ctx.close();
+  progress('done', role, { page: count, pages: count });
   console.log(`${role}: ${count} page types, ${results.filter((r) => r.status === 'fail').length} failing checks`);
   return { role, inv, results };
 }
