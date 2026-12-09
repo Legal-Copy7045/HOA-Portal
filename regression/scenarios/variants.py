@@ -19,7 +19,9 @@ Setting names:
 
 - ``rule:<key>``: a governing rule (``community.services.set_rule``);
   values are the rule's choices, or the ones the axis lists.
-- ``feature:<key>``: a feature switch (``core.features.set_feature``), off/on.
+- ``feature:<key>``: a feature switch (``core.features.set_feature``), off/on; a
+  security feature (``features.SECURITY_FEATURES``) is switched with the president's
+  own signed-in session, whose second factor is fresh, as its page asks.
   ``feature:online_payments`` on also configures a test Stripe provider in
   the server's settings (a fake restricted test key), so online payments are
   really usable (``payments.services.online_payments_enabled``).
@@ -245,7 +247,21 @@ def apply(variant: Variant, world, settings, persona: str | None = None, as_=Non
         elif k == "feature":
             from core import features
 
-            features.set_feature(short(name), value == "on", actor=actor)
+            # A security feature (phone codes...) asks for a fresh second factor, as its
+            # page does: the president's own signed-in session gives it (B087).
+            request = None
+            if short(name) in features.SECURITY_FEATURES:
+                assert as_ is not None, f"{name} needs the president's signed-in session"
+                from types import SimpleNamespace
+
+                request = SimpleNamespace(
+                    user=actor,
+                    session=as_("president").session,
+                    method="POST",
+                    META={},
+                    path="/",
+                )
+            features.set_feature(short(name), value == "on", actor=actor, request=request)
         elif k == "delivery":
             from community import services
 

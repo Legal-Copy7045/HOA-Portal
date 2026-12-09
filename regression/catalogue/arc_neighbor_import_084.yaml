@@ -3,3 +3,7 @@
   since: "0.84.0"
   docs: docs/decisions.md
   match: ["^unit:arc/tests/test_neighbor_import\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[arc_neighbor_"]
+- feature: "Persona walk (B087): each board member uploads, checks and imports the neighbors and downloads them (counts-only audit); manager, sysadmin, auditor, ARC reviewer, committee chair, owner and tenant refused every step with nothing changed; a visitor sent to sign in"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(a_board_member_uploads_checks|nobody_off_the_board_imports|a_visitor_is_sent_to_sign_in)"]

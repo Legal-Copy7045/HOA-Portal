@@ -8,7 +8,7 @@ You are invited by the board; there is no open sign-up. The invitation email is 
 
 After the first sign-in, owners on the deed choose once how to get **notices, statements and letters**: by email or by mail, one choice for everything (nothing is pre-selected; D44, D183). You can change it later on My profile.
 
-**Codes by text or phone call.** When the board allows them, anyone who has not held a board, office, manager, committee, auditor or sysadmin role in the last 30 days, including someone invited before their home is recorded, can choose **Get a code by text or phone call** while setting up, or **Set up codes by phone** on Sign-in and security; the last step is **Confirm the code**. Board members and staff always use a passkey or an authenticator app. A passkey or an authenticator app is safer and is offered first. Before the portal opens to the community, the option reads "Codes by text or phone call: available after go-live" and sends nothing: use a passkey or an app for now, or come back after the board opens the portal. If the option is not offered to you, the page says why, and the board can see the reason too.
+**Codes by text or phone call.** When the board allows them, anyone who has not held a board, office, manager, ARC reviewer, auditor or sysadmin role in the last 30 days, including someone invited before their home is recorded, can choose **Get a code by text or phone call** while setting up, or **Set up codes by phone** on Sign-in and security; the last step is **Confirm the code**. Board members and staff always use a passkey or an authenticator app. A passkey or an authenticator app is safer and is offered first. Before the portal opens to the community, the option reads "Codes by text or phone call: available after go-live" and sends nothing: use a passkey or an app for now, or come back after the board opens the portal. If the option is not offered to you, the page says why, and the board can see the reason too.
 
 **Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now (hide for 30 days)** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
 
@@ -22,7 +22,7 @@ Owners, household members and view-only contacts see the menu grouped by what pe
 |---|---|
 | (top) | Dashboard, My items, Help |
 | My home | My home, My account, My requests, Home change requests (ARC), Violation notices, My history |
-| Vote and meetings | Votes and surveys, Calendar, Meetings, Announcements |
+| Votes and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
 | Community (collapsed) | Our community, About the community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
 

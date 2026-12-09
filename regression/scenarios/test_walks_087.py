@@ -381,6 +381,7 @@ def test_a_board_member_sends_the_chosen_held_message_and_discards_the_rest(
     effects.mark()
     variants.open_mail(client, "selected", [held["sole_owner"].pk])
     assert mailhold.active() is False
+    effects.flush()  # the release runs once the choice commits, as the worker would
     outcomes = _outcomes()
     assert outcomes[held["sole_owner"].pk] == "released"
     assert outcomes[held["joint_a"].pk] == "discarded"
@@ -865,16 +866,29 @@ def test_an_elevated_role_ended_within_30_days_still_refuses_then_allows(
 
 @pytest.mark.scenario("signin.phone_codes", persona="president")
 def test_the_board_sees_why_codes_are_not_offered_and_never_the_number(world, as_, effects, verify):
+    """The note is on the page of someone not yet set up (invited, no second factor)."""
+    from community import services
+    from community.models import AppointedBy, Role
+    from core import policy
+
     client = as_("president")
-    page = html.unescape(
-        client.get(reverse("person_detail", args=[world["manager"].person.pk])).content.decode()
+    invited = world["unenrolled"].person
+    page = client.get(reverse("person_detail", args=[invited.pk])).content
+    assert b"person-phone-note" not in page  # codes would be offered to them
+    effects.mark()
+    services.grant_role(
+        person=invited,
+        role=Role.ARC_REVIEWER,
+        start_date=timezone.localdate(),
+        appointed_by=AppointedBy.BOARD,
+        actor=world.user("president"),
     )
+    policy.invalidate_roles()
+    page = html.unescape(client.get(reverse("person_detail", args=[invited.pk])).content.decode())
     assert "person-phone-note" in page and "a board seat, an office or a staff role" in page
-    page = client.get(reverse("person_detail", args=[world["sole_owner"].person.pk])).content
-    assert b"person-phone-note" not in page
     page = client.get(reverse("person_detail", args=[world["phone_only"].person.pk])).content
     assert P.PHONE_NUMBER.encode() not in page and b"555-0199" not in page
-    assert effects.nothing_changed()
+    assert any(e.actor_id == world.user("president").pk for e in effects.audit())
 
 
 @pytest.mark.scenario("signin.phone_codes")
@@ -916,10 +930,10 @@ def test_under_the_mail_hold_the_option_reads_available_after_golive(
     if held:
         assert GOLIVE in setup.content.decode() and GOLIVE in sent.content.decode()
         assert verify.sent == [] and _phone_rows(user) == []
-        # The board's note on the person's page says why.
+        # The board's note on the page of an owner not yet signed up says why.
         note = html.unescape(
             as_("president")
-            .get(reverse("person_detail", args=[world["sole_owner"].person.pk]))
+            .get(reverse("person_detail", args=[world["paper_no_login"].person.pk]))
             .content.decode()
         )
         assert "pre-launch mail hold is on" in note
@@ -990,7 +1004,8 @@ def test_a_visitor_or_an_unenrolled_login_saves_nothing(world, as_, effects, sch
 
     for who in ("anonymous", "unenrolled"):
         response = as_(who).post(reverse("appearance_save"), {"theme_mode": "dark"})
-        assert response.status_code == 302 and "appearance" not in response["Location"]
+        assert response.status_code == 302
+        assert not response["Location"].startswith(reverse("my_profile"))
     assert not User.objects.filter(theme_mode="dark").exists()
     assert effects.nothing_changed(), effects.changes()
 

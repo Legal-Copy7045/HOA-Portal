@@ -1,6 +1,6 @@
 # Feature index
 
-Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Vote and meetings, Documents and More (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.86.0.
+Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Votes and meetings, Documents and Community (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.86.0.
 
 ## Optional features
 
@@ -74,24 +74,24 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
 | My requests, Ask the board (private to you unless you check Share with my household), Ask for records, board meeting topics; the conversation is the one place for messages | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
-| My profile: How we reach you, one delivery choice ("Notices, statements and letters": email or mail, for everything the association sends), texts, push, sign-in codes by phone (anyone without a board, office, manager, committee, auditor or sysadmin role now or in the last 30 days) | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
+| My profile: How we reach you, one delivery choice ("Notices, statements and letters": email or mail, for everything the association sends), texts, push, sign-in codes by phone (anyone without a board, office, manager, ARC reviewer, auditor or sysadmin role now or in the last 30 days) | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
-| Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
-| Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
+| Announcements | HM → Votes and meetings → Announcements; BM → Publish and decide → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
+| Calendar, events, RSVPs | HM → Votes and meetings → Calendar; BM → Publish and decide → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
 | Meetings, packets, minutes | Calendar → a meeting | core | community read; board, manager | [board](board.md#meetings) |
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
-| Board agenda, Send for board approval (meeting picker) | BM → Board tools → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
+| Board agenda, Send for board approval (meeting picker) | BM → Publish and decide → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
-| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| Votes and surveys (votes, elections, surveys) | HM → Votes and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
-| Documents | HM → Documents → Documents; BM → Board tools → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
+| Documents | HM → Documents → Documents; BM → Publish and decide → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
 | Our community (coming up, have your say, committees, neighbors count, places to book, projects, announcements; home button) | Home → Our community; HM → Community → Our community | core (each card follows its page's feature) | community (cards by each page's permission) | [owners](owners.md#our-community) |
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
-| Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
+| Vendor reviews | HM → Community → Vendor reviews; BM → Publish and decide → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
 | Inbox: owners' questions and email in one list (D179). Each row is marked Portal form or Email; filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests (with each deadline); Turn into an owner question; Other email can be moved to the topic address it was sent to; email replies from the board are posted on the thread or wait in My items to confirm | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |

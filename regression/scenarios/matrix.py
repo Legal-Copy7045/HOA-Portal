@@ -4722,6 +4722,14 @@ DECISIONS.update(
             ("manager", "sysadmin", "auditor", "sole_owner"),
             _B087_NA,
             ("mail_hold.open",),
+            equivalent=(
+                (
+                    "grant:mail_hold.open:manager",
+                    "the review page also requires a board seat (comms/mailhold_views."
+                    "_board_member, D173: only a board member opens mail): the permission "
+                    "alone still refuses (403)",
+                ),
+            ),
             targets=(
                 ("grant", "mail_hold.open", "manager"),
                 ("revoke", "mail_hold.open", "president"),

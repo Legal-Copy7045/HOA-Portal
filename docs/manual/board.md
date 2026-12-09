@@ -48,7 +48,7 @@ ARC requests are decided by two matching votes of committee members not recused 
 
 ## Meetings
 
-**Where:** Board Mode → Publish and decide → **Calendar** (meetings live on the Calendar, D49). Owners: Community → Calendar. With the Calendar feature off, Community → Meetings returns.
+**Where:** Board Mode → Publish and decide → **Calendar** (meetings live on the Calendar, D49). Owners: Votes and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
 
 1. **New meeting**: a place and/or an https join link (never put in emails), date and time, type. An executive session never appears on owners' calendar.
 2. **Notice**: the meeting page's notice step **Draft the notice** (a board member or the manager). A board member other than the one who drafted it approves it on its page (see Owner notices below); then owners who chose email get it by email and everyone else by letter, with the same words. Delivered / bounced / pending counts show to the board. Rule: `meeting.owner_notice_days`: mail the paper letters by the date shown (the board is warned the day before).
@@ -63,11 +63,11 @@ ARC requests are decided by two matching votes of committee members not recused 
 
 **Social events, asking a home to bring something** (committee members running the event): on the event's page, What to bring → **Ask a home to bring something**: choose the home and owner (homes invited to the event only; for a committee-only event, its members), an item from the sheet (up to what is still wanted) or something else, how many and a note. The owner is emailed and sees it in My items; anyone in that home accepts, changes or declines it; a decline takes it off the list and emails the committee's members. The committee sees "Asked by the committee · waiting for an answer" or "accepted" on the line; other homes see it like any other line. Audited with ids only. The board as such does not ask homes; that is the committee's.
 
-Owners read the archive at Community → Resolutions and policies → **Board meetings** (search over published text, year and topic filters).
+Owners read the archive at Documents → Resolutions and policies → **Board meetings** (search over published text, year and topic filters; tenants and staff use Community → Resolutions and policies).
 
 ## Votes, elections and surveys
 
-**Where:** Board Mode → Publish and decide → **Votes and surveys** (create, draft, tally). Owners vote at Community → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
+**Where:** Board Mode → Publish and decide → **Votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
 
 **Formal votes** (binding, D21):
 
@@ -86,7 +86,7 @@ Owners read the archive at Community → Resolutions and policies → **Board me
 
 ## Resolutions and policies
 
-**Where:** Community → **Resolutions and policies** (everyone reads); the board records them from Publish and decide → **Resolutions and policies** (`resolution.record`). Adopted agenda items become resolutions automatically. Written consents proposed from here go through the Board agenda. The resolutions index and the meeting archive open from this page.
+**Where:** Documents → **Resolutions and policies** in the owners' menu, Community → Resolutions and policies for others (everyone reads); the board records them from Publish and decide → **Resolutions and policies** (`resolution.record`). Adopted agenda items become resolutions automatically. Written consents proposed from here go through the Board agenda. The resolutions index and the meeting archive open from this page.
 
 ## Records requests
 
@@ -94,7 +94,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 
 ## Communications
 
-- **Announcements**: Publish and decide → **Announcements** (board and manager publish). Owners read Community → Announcements.
+- **Announcements**: Publish and decide → **Announcements** (board and manager publish). Owners read Votes and meetings → Announcements.
 - **Urgent texts** (feature Urgent text messages, needs Twilio): from the announcement form; board only (`sms.send_urgent`). Only owners who opted in with a texted code receive them.
 - **Push notifications** (feature, needs the push keys): owners turn them on per device.
 - **Official notices** go by email only to owners who agreed (D44); everyone else gets paper. Since 0.86.0 each person has one choice for **notices, statements and letters** (D183): email for everything or mail for everything. A person's page shows it under How we reach them; only they can change it, on My profile. The register download has a **delivery** column (email, post or blank); uploading it never changes anyone's choice. A co-owner rename request marked **Name looks like a different person** is one where the owner was asked "Are you trying to change ownership?" and said it is the same person: check before approving; a change of owners needs the recorded deed or a transfer. A bounced official notice puts "Send a paper copy to <address>" on My items.
