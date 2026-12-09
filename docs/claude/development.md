@@ -52,6 +52,14 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 - Snapshots at months 6, 12, 18 in `regression/out/simulation/` (`pg_dump` and the stored files); `run.py --stage page --from-snapshot <dump>` (or walkthrough) crawls one. Report `run.py report --simulation` (`regression/out/simulation.html`), log `run.py log --simulation` (`regression/SIMULATIONS.md`). A new feature with a schedule, a money path or a workflow adds its events to `regression/simulation/scenario/` and, where it has one, its invariant
 - Board effort (D133, `regression/effort.yaml`, `regression/effort.js`): the walkthrough stage also does a normal month of board tasks by clicking from the dashboard (approve an invoice, decide an ARC request as the committee member, approve two items in Decisions waiting for you with the fresh authenticator code, the month's close check, send the budget for approval, reply to an owner request), on desktop and phone, counting clicks, page loads and seconds against the targets in `effort.yaml` (change targets there). Checks `board effort: <task> (<width>) is done within its target` are informational: over target says so in the detail and fails only when the task cannot be finished or a figure is more than 50% over (`over_limit`). The walkthrough report has a "Board effort" table. It changes demo data, so it runs after the crawl.
 
+## Release readiness (owner 2026-12-08, after 0.86.0's first CI run failed)
+
+- **No skipped whole-suite run.** Before a release PR is opened, the integrator runs the whole suite once on the final integration head, in CI's form (`pytest --shard 0/2` and `--shard 1/2`, `-n auto --dist worksteal`, CI's Postgres settings), not only the ci stage, the gate and changed areas. The coordinator never cuts this short to save time.
+- **From scratch.** That run uses a database migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, fresh database names), never a reused template, so a missing seeded row or a migration gap shows before CI.
+- **CI early.** As soon as every branch is merged, the coordinator starts a `workflow_dispatch` CI run on the integration branch, in parallel with the release security review, so CI-only failures surface while the review runs.
+- **Where CI runs.** Before promising a time, check `.github/changes.yaml`'s `pins` group against the release's changed files: anything under `requirements/`, a Dockerfile, a package file, `.github/workflows/` or `.github/scripts/` moves the tests to GitHub's runners (two shards, slower, Actions minutes). Keep such changes out of feature releases where possible.
+- **Shared test worlds.** A guard fails when any module in a package-scoped world (the persona suite) uses `transaction=True`, `transactional_db`, `live_server` or a flush, and the persona suite is run split into CI's two shards (and once shuffled) before the PR.
+
 ## Builder gate and release flow (D143)
 
 Owner, 2026-11-29: fewer failures, releases that land when estimated.
