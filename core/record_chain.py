@@ -885,7 +885,12 @@ def health():
     from core.models import ChainVerification
 
     last = ChainVerification.objects.order_by("-ran_at", "-id").first()
-    epoch = current_epoch()
+    stale_or_failed = last is not None and (
+        not last.ok or timezone.now() - last.ran_at > datetime.timedelta(hours=STALE_HOURS)
+    )
+    # The run is read only when it can change the answer (a failed or stale
+    # result), so a healthy dashboard pays no extra query.
+    epoch = current_epoch() if stale_or_failed else None
     if _superseded(last, epoch):
         started = timezone.localtime(epoch.started_at).strftime("%b %-d, %-I:%M %p")
         return True, f"A new records integrity run started {started}; the next check confirms it."
