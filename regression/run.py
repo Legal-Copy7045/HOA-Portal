@@ -80,6 +80,7 @@ PARALLEL = ("ci", "unit", "scenarios", "page", "walkthrough", "simulation")
 # Ports can be moved (REGRESSION_PAGE_PORT, REGRESSION_WALK_PORT) so two checkouts can run at once.
 PAGE_PORT = int(os.environ.get("REGRESSION_PAGE_PORT", "8011"))
 WALK_PORT = int(os.environ.get("REGRESSION_WALK_PORT", "8012"))
+PG_PORT = int(os.environ.get("REGRESSION_PG_PORT", "5432"))
 # The simulation stage's crawl of its last snapshot (REGRESSION_SIM_CRAWL_PORT, _DB).
 SIM_CRAWL_PORT = int(os.environ.get("REGRESSION_SIM_CRAWL_PORT", "8013"))
 # Stage results go to out/<stage>.json, except where that name is taken:
@@ -558,7 +559,9 @@ def _demo_site(
     env = {
         "DJANGO_SETTINGS_MODULE": PAGE_SETTINGS,
         "PYTHONPATH": str(ROOT),
-        "DATABASE_URL": f"postgres://hoa_owner:hoa_owner@localhost:5432/{db}",
+        # REGRESSION_PG_PORT: the nightly walkthrough on the owner's PC uses its own
+        # throwaway Postgres on 55435 (.github/workflows/nightly-walkthrough.yml).
+        "DATABASE_URL": f"postgres://hoa_owner:hoa_owner@localhost:{PG_PORT}/{db}",
     }
     steps = [
         ("fresh database", [PY, "regression/page_setup.py", "reset-db", db]),
