@@ -11,7 +11,11 @@
   since: "0.89.0"
   docs: docs/manual/finance.md
   match: ["^unit:ledger/tests/test_former_refund_notice_089\\.py::", "^scenarios:scenarios: flow_notices_089::test_flow_a_refund_to_a_former_owner"]
-- feature: "The Paper mail page reads every home's balance in a fixed number of queries: its query count does not grow with the number of homes"
+- feature: "A mailing's Paper mail page reads every letter's address in a fixed number of queries (it was four per letter); the Paper mail page reads no balance per home; both query budgets lowered or set"
   since: "0.89.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_paper_mail_queries_089\\.py::"]
+- feature: "Start a new records integrity run (or a restore) checks the new run at once: System status and the health check show its result instead of the old mismatch, the board and the sysadmins are told of the new run, a real mismatch in the new run still shows and is emailed; a result older than the current run says the new run started and the next check confirms it"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_chain_new_run_089\\.py::"]

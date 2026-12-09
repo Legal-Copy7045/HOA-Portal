@@ -18,6 +18,10 @@ unit:
   UNIT-21113: "comms/tests/test_paper_mail_queries_089.py::test_a_mailings_page_does_not_grow_with_the_homes[board]"
   UNIT-21114: "comms/tests/test_paper_mail_queries_089.py::test_a_mailings_page_does_not_grow_with_the_homes[manager]"
   UNIT-21115: "comms/tests/test_paper_mail_queries_089.py::test_the_batched_addresses_match_one_by_one"
+  UNIT-21116: "core/tests/test_chain_new_run_089.py::test_the_restart_clears_the_old_mismatch_at_once"
+  UNIT-21117: "core/tests/test_chain_new_run_089.py::test_a_real_mismatch_in_the_new_run_still_shows"
+  UNIT-21118: "core/tests/test_chain_new_run_089.py::test_without_a_check_the_card_says_the_new_run_started"
+  UNIT-21119: "core/tests/test_chain_new_run_089.py::test_system_status_stays_closed_to_owners"
 scenarios:
   SCN-6500: "scenarios: flow_notices_089::test_flow_an_expense_claim_paid_by_check_tells_the_claimant[manager]"
   SCN-6501: "scenarios: flow_notices_089::test_flow_an_expense_claim_paid_by_check_tells_the_claimant[no_manager]"
