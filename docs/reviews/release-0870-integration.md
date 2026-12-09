@@ -66,6 +66,8 @@ Local Postgres 16 (UTF-8, CI's settings: fsync off, 512 locks per transaction), 
 - Review finding B6 (the integrator's): `core/tests/failfast.py` gives each shard of a split run its own last-failures file (`<name>.shard-K-of-N.json`); the affected-tests step reads its shard's list through `SHARD`. Three new tests; `test_failfast.py` and `test_affected_tests.py` 26 passed.
 - Committee card head `dda12fa2`: `test_our_community.py` and `governance/tests/test_committees.py` 52 passed. A person's name quoted in the new test's docstring (from the owner's screen) was replaced with "<a member>"; it remains in that branch's commit history.
 
+- SES review fixes, `claude/b087-brevo` head `5e2704ff` (B3: a report for a message the portal has not recorded yet stays in the queue for an hour after the send; E3: narrower SQS and SNS policies in the manual; signing secrets hidden from error reports; not-spam complaints ignored). Merged cleanly; `test_ses.py`, `test_email_usage.py`, `test_keys_ses.py` 101 passed; 4 new tests UNIT-20670..20673. Nit, left: a report whose `mail.timestamp` is in the future is kept until SQS's own retention drops it (only the association's configured queue feeds this).
+
 (The whole-suite readiness run follows below once item 4 is in.)
 
 ## Appendix: HANDBACK_ci_failfast.md (verbatim)
