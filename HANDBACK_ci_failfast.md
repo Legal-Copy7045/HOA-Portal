@@ -1,10 +1,14 @@
 # Handback: 0.87.0 CI runs the last run's failures first (branch `claude/b087-ci-failfast`)
 
 Owner 2026-12-08 ("Yes, do that"), via the coordinator. Base: `origin/claude/integ-0860` (3949446).
-Tests, conftest and `.github/scripts/test_database.sh` only. **No workflow file changed**, so this
-pull request still runs on Bruce (EXP-001). Nothing is skipped or deselected: the whole suite runs in
-the same job, only the order changes. No new limit; the helper test's subprocess has the 3-hour
-timeout.
+Part 1, last run's failures first: tests, conftest and `.github/scripts/test_database.sh`; no workflow change.
+
+Part 2, widened by the coordinator: an "Affected tests first" step. This **changes
+`.github/workflows/ci.yml`** (the test-shard job only: one new step, checkout `fetch-depth: 2`, and
+the summary step reads the new step), so this pull request's tests run on GitHub's runners
+(EXP-001). No action was added or re-pinned. Nothing is skipped: when the affected tests pass, the
+whole suite runs as before. Every limit is unchanged (180 min jobs); the new subprocesses have
+3-hour timeouts.
 
 ## Design
 
@@ -63,6 +67,40 @@ timeout.
   `HOA_TEST_FAILFAST_FILE=$GITHUB_WORKSPACE/.failfast/last-failed.json`. One cache per shard: a
   failure that moves to the other shard after tests are added is just not put first.
 
+## Part 2: Affected tests first
+
+- `regression/tools/affected_tests.py` (local: `python3 regression/tools/affected_tests.py [--base origin/main] [--cap N]`)
+  prints pytest arguments, strongest first, each only once:
+  1. the last run's failures;
+  2. changed test files that still exist;
+  3. test files importing a changed module, or importing a `services.py`/`models.py` that imports
+     one (from an `ast` import map built at run time, about 5 s for the repository);
+  4. test files naming a changed template (`app/page.html`), a URL name added or removed in a
+     `urls.py`, or a string literal added or removed in the diff (12 to 200 characters, at most 300
+     literals), ordered by number of matches.
+  - The cap is 2,000 tests (each file counted by its `def test_` lines), taken by kind in that order.
+  - No git, or an unknown base: only the last failures. An empty diff: the same.
+  - Not done yet: `run.py gate` does not call it (optional in the brief).
+- In `ci.yml`, step "Affected tests first", before the full run in each test job:
+  - Selection: a pull request compares with `HEAD^1` (the merge commit's base, hence checkout depth
+    2); other events (dispatch, schedule) select only the last failures.
+  - The run: `pytest -rfE --shard "$SHARD" -n auto --dist worksteal @affected.txt`, with no `-x`, on
+    the job's same throwaway database. On Bruce the template is restored or reused, so the full run
+    then reuses it.
+  - If it fails, the job ends red there. The summary step writes "The full suite did not run because
+    affected tests failed" and that step's failures; `test` and `ci-result` see a failed shard.
+  - If it passes, the full run follows unchanged, **the affected tests included again** (not
+    deselected: simpler, and the full run stays the complete gate).
+  - Exit 4 or 5 (a stale id in the last-failed list, or nothing of the selection in this shard) does
+    not fail the step; the full run follows.
+  - The step's failures also replace the last-failed list (the recorder runs in both pytest calls).
+- Measured locally (4 cores, template reused): for this branch's own change (16 files, 252 tests),
+  selection about 5 s plus 31 s of tests, **37 s** in all. **Not measured on GitHub's runners**: that
+  needs this branch pushed and a pull request, which this session is not cleared to do (see the
+  message).
+- Policy note: when an affected test fails, that run no longer reports the rest of the suite.
+  Failures elsewhere show only after the fix is pushed.
+
 ## Checked
 
 - `core/tests/test_failfast.py` has 17 tests:
@@ -85,11 +123,26 @@ timeout.
   emptied.
 - Gate: see the coordinator message.
 
+- `regression/tests/test_affected_tests.py` has 6 tests, on a throwaway git repository:
+  - An empty diff selects only the failures.
+  - No git or no base selects nothing but the failures.
+  - A changed module selects its importers and the importers of the `services.py` that imports it,
+    plus a test naming a removed literal.
+  - A changed template, URL name or test file selects exactly those tests.
+  - The cap holds, strongest first.
+  - The command prints one argument per line.
+- The CI-config tests (`test_image_pins`, `test_ci_shards`, `test_ci_local_runner`,
+  `test_mutation_workflow` and the other workflow tests: 172) pass with the new step.
+
 ## Proposed IDs and changelog
 
-New: `core/tests/test_failfast.py::*` (17 tests; catalogue `platform.yaml` entry added).
-CHANGELOG (0.87.0): "CI on the owner's PC runs the tests that failed in the previous run of the same
-pull request first, in the same full run, and says within minutes whether they failed again."
+New: `core/tests/test_failfast.py::*` (17) and `regression/tests/test_affected_tests.py::*` (6);
+catalogue entries added in `platform.yaml`.
+CHANGELOG (0.87.0): "CI runs the tests a change affects first (the last run's failures, the changed
+tests, the tests importing a changed module or naming a changed template, URL or text) and stops
+there when one fails; otherwise the whole suite runs as before. On the owner's PC the previous run's
+failures also run first inside the full run, and a line says within minutes whether they failed
+again."
 
 ## Risks
 
