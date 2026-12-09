@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## Unreleased: 0.86.0 (draft; the coordinator sets the number and date at freeze)
+## 0.86.0 — 2026-12-08
 
 Owners' questions and the association's email now share one Inbox and owners' questions are private to whoever asked, letters use far less paper, everyone can pick a color scheme and dark mode, one choice of email or mail covers everything the association sends, more people can sign in with a code by phone, and outgoing messages read more warmly.
 

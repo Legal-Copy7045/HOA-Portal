@@ -288,7 +288,9 @@ def items_for(user) -> list[Item]:
             .select_related("lot")
             .order_by("respond_by", "created_at")
         )
-        names = _names_by_user({r.requested_by_id for r in open_requests})
+        from operations.services import asker_names
+
+        names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)
         for r in open_requests:
             if own(r):
                 continue
@@ -303,7 +305,7 @@ def items_for(user) -> list[Item]:
                 Item(
                     "Owner requests",
                     # Owner 2026-12-08: who asked, and the home.
-                    f"#{r.pk} {r.subject} ({names.get(r.requested_by_id, '')}, {r.lot.label})",
+                    f"#{r.pk} {r.subject} ({_asked(names.get(r.pk), r.lot.label)})",
                     f"{r.get_request_type_display()} · {who} · {detail}",
                     reverse("request_detail", args=[r.pk]),
                     tone,
@@ -2115,7 +2117,8 @@ def _contact_items(user, roles) -> list[Item]:
 
     out = []
     profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
-    unanswered = not (profile and profile.consent_changed_at)
+    # Asked again after becoming an owner (D183, release review B7) counts too.
+    unanswered = not (profile and profile.consent_changed_at and not profile.delivery_reset_at)
     if roles.owned_lot_ids and unanswered and notice_choice_due(user):
         out.append(
             Item(
@@ -2444,16 +2447,6 @@ def side_stats(request) -> dict[str, dict[str, int]]:
     return stats
 
 
-def _names_by_user(user_ids) -> dict[int, str]:
-    """Display names of these logins in one query (owner 2026-12-08: staff
-    see who asked)."""
-    if not user_ids:
-        return {}
-    from community.models import Person
-    from core.scoping import system_access
-
-    with system_access("my items: who asked"):
-        rows = Person.objects.filter(user_id__in=list(user_ids)).values_list(
-            "user_id", "display_name"
-        )
-        return dict(rows)
+def _asked(name: str | None, home: str) -> str:
+    """ "name, home", or the home alone (Anonymous mode, release review B6)."""
+    return f"{name}, {home}" if name else home

@@ -29,7 +29,8 @@ from ledger import services as ledger
 
 pytestmark = pytest.mark.django_db
 
-PASSPHRASE = "maple willow harbor lantern quiet"  # five words, fictional  # nosec B105 B106 - fictional test value
+# Five words, fictional.
+PASSPHRASE = "maple willow harbor lantern quiet"  # nosec B105 B106 - fictional test value
 SMTP2GO_KEY = "api-TESTONLYconfigexport0000111"  # fictional, never a real key
 SENDER = "Maple Run Test <portal@example.org>"
 FRESH = {"method": "mfa", "type": "totp", "reauthenticated": True}

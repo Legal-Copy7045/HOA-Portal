@@ -1639,10 +1639,13 @@ def _inbox_scope(queryset, roles, path: str = ""):
             kind=InboxActionKind.MOVE_TOPIC,
             topic__kind=InboxTopicKind.ARC,
         )
+        # The same as the board side (release review C1): a held staff reply
+        # waiting for its staff member, and email that became an internal
+        # note the reviewer may not read, stay hidden.
         return queryset.filter(
             (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
             | Exists(moved_to_arc)
-        )
+        ).exclude(_staff_hidden(roles, None, path))
     return queryset.none()
 
 
@@ -1836,36 +1839,46 @@ def _inbox_staff_scope(queryset, roles, user):
 
     * a staff member's emailed reply held for them to confirm (D185) is
       theirs alone while it waits: nobody else (the auditor included) sees
-      it, its text or its files until they confirm it or say "Not from me";
+      it, its text or its files until they confirm it or say "Not from me",
+      or it is released (three days, or they can no longer post there:
+      ``inbox_staff_reply.still_waiting_ids``, release review B3);
     * an email whose words became an internal note on a thread is hidden
       from anyone who may not read that thread's internal notes (the
       auditor never sees internal notes)."""
+    return queryset.exclude(_staff_hidden(roles, user, ""))
+
+
+def _staff_hidden(roles, user, path: str = ""):
+    """What a viewer never sees of the Inbox (see ``_inbox_staff_scope``), as a
+    filter on rows reached through ``path`` (e.g. ``"email__"``); used for the
+    board side and for ARC reviewers alike (release review C1)."""
     from django.db.models import Exists, OuterRef, Q
 
+    from comms import threads
+    from comms.inbox_staff_reply import still_waiting_ids
     from core import policy
 
-    answered = InboxAction.objects.unscoped("inbox staff scope").filter(
-        email_id=OuterRef("pk"),
-        kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE],
-    )
     person_id = roles.person_id
     mine = (
-        Q(reply_code__person_id=person_id)
-        | Q(reply_code__isnull=True, outgoing__person_id=person_id)
+        Q(**{f"{path}reply_code__person_id": person_id})
+        | Q(**{f"{path}reply_code__isnull": True, f"{path}outgoing__person_id": person_id})
         if person_id
         else Q(pk__in=[])
     )
-    hidden = Q(hold=InboxHold.STAFF_CONFIRM) & ~Exists(answered) & ~mine
-    from comms import threads
-
+    hidden = (
+        Q(**{f"{path}hold": InboxHold.STAFF_CONFIRM, f"{path}pk__in": still_waiting_ids()}) & ~mine
+    )
     for kind, (read_internal, _post) in threads.STAFF.items():
-        if user is not None and policy.can(user, read_internal):
+        if user is not None:
+            if policy.can(user, read_internal):
+                continue
+        elif policy.PERMISSIONS[read_internal] & roles.groups:
             continue
         noted = ThreadMessage.objects.filter(
-            inbound_email_id=OuterRef("pk"), internal=True, subject_kind=kind
+            inbound_email_id=OuterRef(f"{path}pk"), internal=True, subject_kind=kind
         )
         hidden |= Exists(noted)
-    return queryset.exclude(hidden)
+    return hidden
 
 
 class InboundEmailPerson(ScopedAppendOnlyModel):

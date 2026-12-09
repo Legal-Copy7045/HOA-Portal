@@ -357,9 +357,11 @@ def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) ->
     contact) does not carry over to ownership (D183, owner 2026-12-08): when
     someone who owns no home today becomes an owner (a deed, a transfer, an
     approved add-owner request, a register import, all through
-    ``record_ownership``), their choice is "never answered" again: notices go
-    by mail until they choose, and they are asked at their next sign-in.
-    Inside the caller's transaction; audited with ids only."""
+    ``record_ownership``), they are asked again at their next sign-in. An
+    email choice becomes "never answered" (notices by mail until they choose);
+    a mail choice stays mail meanwhile (release review B7: never mail to email
+    without their choice). Inside the caller's transaction; audited with ids
+    only."""
     from community.models import ContactProfile
 
     if Ownership.objects.active().filter(person=person).exists():
@@ -370,17 +372,23 @@ def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) ->
     had = delivery_choice(profile)
     if not had:
         return
-    profile.electronic_notice_consent = False
-    profile.consent_changed_at = None
-    profile.delivery_reset_at = timezone.now()
-    profile.save(
-        update_fields=[
-            "electronic_notice_consent",
-            "consent_changed_at",
-            "delivery_reset_at",
-            "updated_at",
-        ]
-    )
+    if had == POST:
+        # 0.86.0 release review (B7): mail stays the interim choice while they
+        # are asked again; never moved from mail to email without choosing.
+        profile.delivery_reset_at = timezone.now()
+        profile.save(update_fields=["delivery_reset_at", "updated_at"])
+    else:
+        profile.electronic_notice_consent = False
+        profile.consent_changed_at = None
+        profile.delivery_reset_at = timezone.now()
+        profile.save(
+            update_fields=[
+                "electronic_notice_consent",
+                "consent_changed_at",
+                "delivery_reset_at",
+                "updated_at",
+            ]
+        )
     _audit(
         "profile.delivery_reset",
         actor=actor,
@@ -1686,8 +1694,12 @@ def notice_choice_due(user) -> bool:
         with system_access("notice choice due"):
             if not Ownership.objects.active().filter(person_id=roles.person_id).exists():
                 return False
+            # An answer made before becoming an owner is asked again (D183,
+            # ``delivery_reset_at``; a mail answer stays in force meanwhile).
             answered = ContactProfile.objects.filter(
-                person_id=roles.person_id, consent_changed_at__isnull=False
+                person_id=roles.person_id,
+                consent_changed_at__isnull=False,
+                delivery_reset_at__isnull=True,
             ).exists()
         return not answered
 
@@ -1709,7 +1721,6 @@ def delivery_reset_due(user) -> bool:
         return ContactProfile.objects.filter(
             person__user=user,
             delivery_reset_at__isnull=False,
-            consent_changed_at__isnull=True,
         ).exists() and notice_choice_due(user)
 
 

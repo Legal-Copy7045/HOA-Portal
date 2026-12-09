@@ -71,7 +71,13 @@ def test_every_scenario_module_runs_in_savepoints():
         r"^def test_\w+\([^)]*\b(world|as_|effects|variant|approve_communication|run_tasks)\b",
         re.M,
     )
-    unmarked, guards_using_fixtures = [], []
+    # 0.86.0 release review (B8): a test that commits (a transactional database,
+    # a live server) leaves its rows behind for the next module too.
+    committing = re.compile(
+        r"django_db\([^)]*transaction\s*=\s*True|\btransactional_db\b|\blive_server\b"
+        r"|\bdjango_db_serialized_rollback\b|TransactionTestCase|LiveServerTestCase"
+    )
+    unmarked, guards_using_fixtures, commits = [], [], []
     for path in sorted(Path(__file__).resolve().parent.glob("test_*.py")):
         text = path.read_text(encoding="utf-8")
         if path.name in no_database:
@@ -79,4 +85,28 @@ def test_every_scenario_module_runs_in_savepoints():
                 guards_using_fixtures.append(path.name)
         elif "django_db" not in text:
             unmarked.append(path.name)
-    assert unmarked == [] and guards_using_fixtures == [], (unmarked, guards_using_fixtures)
+        if path.name != Path(__file__).name and committing.search(text):
+            commits.append(path.name)
+    assert unmarked == [] and guards_using_fixtures == [] and commits == [], (
+        unmarked,
+        guards_using_fixtures,
+        commits,
+    )
+
+
+def test_the_savepoint_guard_catches_tests_that_commit():
+    """The patterns the guard above refuses (B8)."""
+    import re
+
+    committing = re.compile(
+        r"django_db\([^)]*transaction\s*=\s*True|\btransactional_db\b|\blive_server\b"
+        r"|\bdjango_db_serialized_rollback\b|TransactionTestCase|LiveServerTestCase"
+    )
+    for text in (
+        "pytestmark = pytest.mark.django_db(transaction=True)",
+        "def test_x(transactional_db, world):",
+        "def test_y(live_server):",
+        "class T(TransactionTestCase):",
+    ):
+        assert committing.search(text), text
+    assert not committing.search("pytestmark = pytest.mark.django_db")

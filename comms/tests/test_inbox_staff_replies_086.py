@@ -473,3 +473,89 @@ def test_bounce_times_are_the_portals_clock_never_the_senders_date(w):
     with system_access("test"):
         row = EmailBounce.objects.get(dedupe="review-l4")
     assert row.received_at >= before and row.sent_at == old
+
+
+# --- 0.86.0 release review B3: a held reply is released, never stuck ---------------------
+
+
+def _later(monkeypatch, days: float):
+    import datetime
+
+    from django.utils import timezone
+
+    now = timezone.now() + datetime.timedelta(days=days)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+
+
+def test_a_held_reply_is_released_to_the_board_after_three_days(w, client, monkeypatch):
+    email = _reply(w, auth="fail", message_id="<late@mail.example>")
+    assert not _visible(w["board"], email)
+    _later(monkeypatch, 2.9)
+    assert not _visible(w["board"], email) and inbox_staff_reply.my_items(w["staff"])
+    _later(monkeypatch, 3.1)
+    # Released: the board's Held replies, marked as having waited for them.
+    assert _visible(w["board"], email)
+    assert not inbox_staff_reply.waits_for_its_staff_member(email)
+    assert inbox_staff_reply.waited_for(email) == w["staff"].person.display_name
+    assert inbox_staff_reply.my_items(w["staff"]) == []
+    client.force_login(w["board"])
+    page = client.get(reverse("inbox_email", args=[email.pk])).content.decode()
+    assert 'data-testid="staff-waited"' in page
+    assert f"Waited for {w['staff'].person.display_name}" in page
+    # Sorted by another board member: their own internal note, never posted
+    # as the staff member's reply.
+    message = inbox_receive.add_to_thread(email, w["board"], confirmed=True)
+    assert message.author == w["board"] and message.internal
+
+
+def test_a_held_reply_is_released_once_its_staff_member_is_no_longer_staff(w):
+    email = _reply(w, auth="fail", message_id="<gone@mail.example>")
+    assert not _visible(w["board"], email)
+    with system_access("test"):
+        seat = BoardSeat.objects.get(person=w["staff"].person, term_end__isnull=True)
+    community.end_board_seat(seat, reason="resigned", ended_on=days_ago(1), actor=SYSTEM)
+    assert _visible(w["board"], email)
+    assert inbox_staff_reply.waited_for(email) == w["staff"].person.display_name
+    assert _messages(w["req"]) == []  # never posted by itself
+
+
+def test_an_answered_held_reply_is_not_marked_as_waiting():
+    """A reply its staff member said is not theirs is an ordinary held reply."""
+    from comms.models import InboundEmail
+
+    assert inbox_staff_reply.waited_for(InboundEmail(hold=InboxHold.NONE)) == ""
+
+
+def test_an_arc_reviewer_never_sees_an_arc_email_that_became_a_request_note(w):
+    """0.86.0 release review (C1): the ARC reviewer's Inbox scope applies the
+    board side's filters: email to the ARC topic whose words became an internal
+    note on an owner request (which a reviewer may not read) is hidden."""
+    from django.utils import timezone
+
+    from comms.models import InboundEmail, InboxTopicKind
+
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    with system_access("test"):
+        email = InboundEmail.objects.create(
+            dedupe="dedupe-arc-note",
+            message_id="<arc-note@mail.example>",
+            sender_address="neighbor@mail.example",
+            sender_name="",
+            sender_hash="h-arc-note",
+            to_address=f"arc@{DOMAIN}",
+            text="About the fence",
+            received_at=timezone.now(),
+            topic_kind=InboxTopicKind.ARC,
+        )
+    assert InboundEmail.objects.for_user(reviewer).filter(pk=email.pk).exists()
+    with system_access("test"):
+        ThreadMessage.objects.create(
+            subject_kind="request",
+            subject_id=w["req"].pk,
+            author=w["board"],
+            body="Note from the email",
+            internal=True,
+            inbound_email=email,
+        )
+    assert not InboundEmail.objects.for_user(reviewer).filter(pk=email.pk).exists()
+    assert InboundEmail.objects.for_user(w["board2"]).filter(pk=email.pk).exists()

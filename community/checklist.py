@@ -211,7 +211,9 @@ def steps(user, request=None) -> list[Step]:
                     "By email or by mail, one choice for everything: meeting, budget and other "
                     "notices the association must send you, your statements and letters.",
                     reverse("notice_choice") if due else reverse("my_profile") + "#notices",
-                    bool(profile and profile.consent_changed_at),
+                    # Asked again after becoming an owner (D183, release review B7):
+                    # open again even while an earlier mail answer stays in force.
+                    bool(profile and profile.consent_changed_at and not profile.delivery_reset_at),
                     "Choose",
                     in_my_items=due,
                 )

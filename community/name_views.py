@@ -80,9 +80,9 @@ def owner_name_change(request, pk):
         if (
             not mine
             and step != "same"
-            and name_changes.looks_like_another_person(
-                person, data["display_name"], data["legal_name"]
-            )
+            # The word rule only (release review E3): the prompt never says
+            # whether a name is someone else's in the portal.
+            and name_changes.shares_no_name(person, data["display_name"])
         ):
             # "Are you trying to change ownership?" before anything is sent.
             return render(

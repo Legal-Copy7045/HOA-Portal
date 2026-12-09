@@ -432,7 +432,9 @@ def test_a_transfer_to_a_contact_resets_their_choice_and_they_are_asked_at_sign_
     contact = _contact("view_only", lot)
     services.record_notice_choice(user=contact, consent=False)
     services.transfer_lot(lot=lot, new_owners=[_person(contact)], transfer_date=TODAY, actor=SYSTEM)
-    assert services.delivery_choice(_profile(contact)) == ""
+    # A mail choice stays mail meanwhile (release review B7); they are asked again.
+    assert services.delivery_choice(_profile(contact)) == "post"
+    assert _profile(contact).delivery_reset_at is not None
     # Asked once at the next sign-in, then never forced again.
     client.force_login(contact)
     response = client.get(reverse("home"))
@@ -595,3 +597,43 @@ def test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs(client)
     page = client.get(reverse("my_lot")).content.decode()
     assert 'data-testid="ownership-change-prefilled"' not in page
     assert "Mark Twain" not in page
+
+
+def test_a_mail_choice_stays_mail_while_a_new_owner_is_asked_again():
+    """0.86.0 release review (B7): someone who chose mail as a household member
+    keeps mail (notices and statements by mail) when they become an owner, and
+    is still asked again; never moved from mail to email without choosing."""
+    from core import my_items
+
+    home = LotFactory()
+    make_member(lots=[home])
+    member = _contact("authorized", home)
+    services.record_notice_choice(user=member, consent=False)
+    person = _person(member)
+    services.record_ownership(person=person, lot=LotFactory(), start_date=days_ago(1), actor=SYSTEM)
+    profile = _profile(person)
+    assert services.delivery_choice(profile) == "post" and profile.delivery_reset_at
+    assert services.notice_choice_due(member) and services.delivery_reset_due(member)
+    titles = [i.title for i in my_items.items_for(member)]
+    assert "Choose how to get notices, statements and letters" in titles
+    event = AuditEvent.objects.filter(action="profile.delivery_reset").latest("id")
+    assert event.metadata == {"person_id": person.pk, "had": "post"}
+    services.record_notice_choice(user=member, consent=False)
+    profile = _profile(person)
+    assert profile.delivery_reset_at is None and not services.notice_choice_due(member)
+
+
+def test_the_owner_prompt_never_reveals_another_persons_name_but_the_board_flag_does(client):
+    """0.86.0 release review (E3): a rename to a name someone else in the portal
+    has, that shares a name with the co-owner (a married name), goes straight
+    through for the owner (no prompt, so nothing reveals the other person);
+    the board's card still flags it."""
+    _lot, owner, co, ownership = _co_owned()
+    first = co.display_name.split()[0]
+    PersonFactory(display_name=f"{first} Someone-Else")
+    client.force_login(owner)
+    response = _post_rename(client, ownership, f"{first} Someone-Else")
+    page = response.content.decode() if response.status_code == 200 else ""
+    assert "Are you trying to change ownership?" not in page
+    [change] = _changes(ownership)
+    assert change.name_looks_different is True

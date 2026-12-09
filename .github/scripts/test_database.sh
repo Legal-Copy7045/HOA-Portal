@@ -44,10 +44,22 @@ bash docker/postgres/init-roles.sh
 if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
   store="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_template"
   mkdir -p "$store" && chmod 700 "$store"
+  # Only runs on main started by the schedule, by hand or by a push write the
+  # store (0.86.0 review, E1); a pull request's run may read a dump but never
+  # writes one, so a branch's code cannot plant a template for later runs. A
+  # restored template is still checked (fully migrated, every append-only
+  # trigger, the grants applied again) and built afresh otherwise.
+  write=0
+  if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
+    case "${GITHUB_EVENT_NAME:-}" in
+      schedule | workflow_dispatch | push) write=1 ;;
+    esac
+  fi
   {
     echo "HOA_TEST_TEMPLATE_STORE=$store"
+    echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"
     echo "HOA_TEST_PG_CONTAINER=$PG_NAME"
     echo "HOA_TEST_PG_IMAGE=$PG_IMAGE"
   } >>"$GITHUB_ENV"
-  echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept)"
+  echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept; write=$write)"
 fi

@@ -642,11 +642,10 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "off",
             "Notices",
-            "Owners on the deed with no portal login, or who chose mail for official notices "
-            "and do not get the statement email, get their statement on paper; so does an owner "
-            'who checked "Also mail me a paper statement" on My profile. The board or manager '
-            "prepares the batch on Paper mail (My items says when), prints and mails it. Owners "
-            "who get the email never also get paper unless they asked for both.",
+            "Owners on the deed with no portal login, or who chose mail for notices, statements "
+            "and letters, get their statement on paper. The board or manager prepares the batch "
+            "on Paper mail (My items says when), prints and mails it. Each person gets one or "
+            "the other, never both.",
             choices=(
                 ("off", "Off: no paper statements"),
                 ("monthly", "Every month"),

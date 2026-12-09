@@ -1083,6 +1083,25 @@ def asker_name(req: OwnerRequest) -> str:
     return display_name(req.requested_by)
 
 
+def asker_names(requests) -> dict[int, str]:
+    """``asker_name`` for many requests at once (one query for the Anonymous
+    mode switches, one for the names): request id -> name, "" while its thread
+    is in Anonymous mode (0.86.0 release review, B6: the CSV export, My items
+    and the Inbox list hide the raiser exactly as the page does)."""
+    from comms import thread_anonymity
+    from community.models import Person
+    from core.scoping import system_access
+
+    requests = list(requests)
+    hidden = thread_anonymity.on_for("request", [r.pk for r in requests])
+    users = {r.requested_by_id for r in requests if r.pk not in hidden and r.requested_by_id}
+    with system_access("who asked"):
+        names = dict(
+            Person.objects.filter(user_id__in=users).values_list("user_id", "display_name")
+        )
+    return {r.pk: ("" if r.pk in hidden else names.get(r.requested_by_id, "")) for r in requests}
+
+
 def may_change_sharing(actor, req: OwnerRequest) -> bool:
     """D184 follow-up (owner 2026-12-08): the person who raised it, while they
     are still an owner or household member of that home, and nobody else
@@ -1216,13 +1235,9 @@ OWNER_REQUEST = Workflow(
     stages=Stages(
         "operations.ownerrequest",
         [
-            stage(
-                "Submitted",
-                RequestState.SUBMITTED,
-                who=you_or(
-                    "request.manage", "The board or manager: reply", "You: reply in the thread"
-                ),
-            ),
+            # The board's turn for everyone: the owner is never told to act
+            # on a question they are waiting on (0.86.0 CI fix).
+            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: reply"),
             # "waiting" (the old "Ask the owner for more") reads as In progress.
             stage(
                 "In progress",

@@ -9,13 +9,14 @@ the server."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg
 import pytest
 from django.db import connection
 
-from core.tests import template_db
+from core.tests import seeded_rows, template_db
 
 
 def test_the_template_is_named_after_the_test_database_without_the_worker():
@@ -207,3 +208,131 @@ def test_a_stored_template_restores_fully_migrated_and_a_broken_one_is_refused(t
             assert cursor.fetchone() is None  # dropped again, for a fresh build
         finally:
             cursor.execute(f"DROP DATABASE IF EXISTS {quote(copy)} WITH (FORCE)")
+
+
+# --- 0.86.0 release review B2/E1 --------------------------------------------------------
+
+
+def test_the_fingerprint_covers_the_models_and_the_grant_hooks():
+    """The runtime grants, the append-only and no-delete registration and the
+    post_migrate hook come from the models, core/db_roles.py and core/apps.py:
+    all of them (and what they import, relative imports too) are fingerprinted."""
+    models = {str(p.relative_to(template_db.ROOT)) for p in template_db._model_files()}
+    assert {"community/models.py", "audit/models.py", "comms/models_owner_comms.py"} <= models
+    imported = {
+        str(p.relative_to(template_db.ROOT))
+        for p in template_db._imported_project_files(
+            [template_db.ROOT / "core" / "db_roles.py", template_db.ROOT / "core" / "apps.py"]
+        )
+    }
+    assert "core/db_roles.py" in imported  # core/apps.py imports it
+
+
+def test_a_relative_import_and_a_models_change_are_new_fingerprints(monkeypatch, tmp_path):
+    app = tmp_path / "app"
+    (app / "migrations").mkdir(parents=True)
+    (app / "migrations" / "0001_initial.py").write_text("x = 1\n")
+    (app / "models.py").write_text("from .helpers import RULE\n")
+    (app / "helpers.py").write_text("RULE = 1\n")
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    monkeypatch.setattr(template_db, "__file__", str(app / "migrations" / "0001_initial.py"))
+    found = template_db._imported_project_files([app / "models.py"])
+    assert (app / "helpers.py").resolve() in found
+    first = template_db.fingerprint("PostgreSQL 16.16")
+    (app / "helpers.py").write_text("RULE = 2\n")
+    second = template_db.fingerprint("PostgreSQL 16.16")
+    (app / "models.py").write_text("from .helpers import RULE  # changed\n")
+    assert len({first, second, template_db.fingerprint("PostgreSQL 16.16")}) == 3
+
+
+def test_every_append_only_model_has_its_two_triggers_listed():
+    triggers = template_db.append_only_triggers()
+    assert ("audit_auditevent", "audit_auditevent_append_only_row") in triggers
+    assert ("audit_auditevent", "audit_auditevent_append_only_truncate") in triggers
+
+
+@pytest.mark.django_db
+def test_a_template_missing_an_append_only_trigger_is_not_used():
+    """This worker's migrated copy carries every append-only trigger; a database
+    without them (here an empty one) or one that cannot be opened is refused,
+    so it is built afresh instead (0.86.0 review, B2/E1)."""
+    own = connection.settings_dict["NAME"]
+    assert template_db._protected(connection, own)
+    empty = f"{own}_unprotected"[:60]
+    quote = connection.ops.quote_name
+    with connection.creation._nodb_cursor() as cursor:
+        try:
+            cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)}")
+            cursor.execute(f"CREATE DATABASE {quote(empty)}")
+            assert not template_db._protected(connection, empty)
+        finally:
+            cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)} WITH (FORCE)")
+    assert not template_db._protected(connection, f"{own}_missing"[:60])
+
+
+def test_only_mains_own_runs_write_the_store(monkeypatch, tmp_path):
+    """E1 (0.86.0 review): a pull request's run may read a stored template but
+    never writes one; the CI script says which runs may write."""
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store"))
+    monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", "0")
+    fake = SimpleNamespace(settings_dict={"USER": "hoa_owner"})
+    store = template_db.Store.from_environment(fake, "PostgreSQL 16.16")
+    assert store is not None and not store.writable
+    with pytest.raises(RuntimeError):
+        store.save("test_hoa_template", "hoa-test-template/3:abc")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", "1")
+    assert template_db.Store.from_environment(fake, "PostgreSQL 16.16").writable
+    script = (template_db.ROOT / ".github" / "scripts" / "test_database.sh").read_text()
+    assert 'if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then' in script
+    assert "schedule | workflow_dispatch | push) write=1 ;;" in script
+    assert 'echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"' in script
+
+
+class _Item:
+    def __init__(self, mark=None, fixturenames=()):
+        self._mark = mark
+        self.fixturenames = list(fixturenames)
+
+    def get_closest_marker(self, name):
+        return self._mark if name == "django_db" else None
+
+
+def test_committed_tests_are_the_ones_flushed_at_their_end():
+    """The root conftest puts the seeded rows back after these (0.86.0 CI fix)."""
+    assert seeded_rows.committed(_Item(pytest.mark.django_db(transaction=True).mark))
+    assert seeded_rows.committed(_Item(pytest.mark.django_db(reset_sequences=True).mark))
+    assert seeded_rows.committed(_Item(fixturenames=["transactional_db"]))
+    assert seeded_rows.committed(_Item(fixturenames=["live_server"]))
+    assert not seeded_rows.committed(_Item(pytest.mark.django_db.mark))
+    assert not seeded_rows.committed(_Item(fixturenames=["db"]))
+    assert not seeded_rows.committed(_Item())
+
+
+def test_every_committed_test_rolls_back_from_the_serialized_copy():
+    """The seeded rows are put back from the copy serialized when the
+    worker's database was made, and only a ``serialized_rollback`` flush
+    leaves the tables empty for it (without it Django's flush re-creates the
+    content types, which the copy would clash with). So every committed
+    test in the suite asks for it."""
+    import re
+
+    root = Path(__file__).resolve().parents[2]
+    # A marker or a mark kept in a name, at the start of a line (not a
+    # quoted example, as in regression/scenarios/test_scenario_quality.py).
+    pattern = re.compile(r"^[ \t]*(?:\w+\s*=\s*|@)pytest\.mark\.django_db\(([^)]*)\)", re.M)
+    uses_fixture = re.compile(r"^[ \t]*def \w+\([^)]*\btransactional_db\b", re.M)
+    missing = []
+    for path in root.rglob("test_*.py"):
+        if ".venv" in path.parts or "node_modules" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for m in pattern.finditer(text):
+            args = m.group(1)
+            if re.search(r"\btransaction\s*=\s*True", args) and not re.search(
+                r"\bserialized_rollback\s*=\s*True", args
+            ):
+                missing.append(f"{path.relative_to(root)}: django_db({args})")
+        if uses_fixture.search(text):
+            missing.append(f"{path.relative_to(root)}: transactional_db")
+    assert not missing, missing
