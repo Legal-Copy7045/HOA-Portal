@@ -1229,6 +1229,20 @@ def _a_rule(key, value, cite="Decl. 9 (persona)"):
     community.set_rule(key=key, value=str(value), citation=cite, actor=SYSTEM)
 
 
+def _a_near_deadline(req, days_left=2):
+    """Setup: the review started ten days ago and is due in ``days_left`` days,
+    so a request still short of reviewers is due for the board meeting (owner
+    2026-12-08, 0.88.0: the board is asked for another reviewer first)."""
+    from arc.models import ArcRequest
+
+    ArcRequest.objects.unscoped("persona").filter(pk=req.pk).update(
+        complete_at=timezone.now() - datetime.timedelta(days=10),
+        review_due_on=timezone.localdate() + datetime.timedelta(days=days_left),
+    )
+    req.refresh_from_db()
+    return req
+
+
 def _a_vote(client, req, kind="decision", **data):
     data.setdefault("outcome", "approved")
     data.setdefault("citation", CITE)
@@ -1374,6 +1388,7 @@ def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
     from governance.models_agenda import AgendaItem
 
     reviewer, board = as_("arc_reviewer"), as_(who)
+    _a_near_deadline(a_review)  # still short near the deadline (0.88.0)
     effects.mark()
     # The reviewer's panel asks for no minutes reference; the vote counts.
     page = reviewer.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
@@ -1406,6 +1421,48 @@ def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
     decision = a_review.decisions.get()
     assert decision.at_board_meeting == MINUTES
     assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user("arc_reviewer").pk])
+
+
+@pytest.mark.scenario("arc.two_votes")
+@pytest.mark.parametrize("who", BOARD)
+def test_a_too_few_reviewers_asks_the_board_for_another_reviewer_first(
+    world, as_, effects, a_review, who
+):
+    """Owner 2026-12-08 (0.88.0): with one reviewer and two needed, the
+    board is asked to appoint another; the lone reviewer's vote waits and
+    nothing goes to the board meeting until the deadline is near. Appointing
+    the chair cancels the pending referral."""
+    from arc import services as arc
+    from community import services as community
+    from community.models import AppointedBy, Role
+    from core.my_items import items_for
+    from core.policy import SYSTEM
+
+    effects.mark()
+    response = _a_vote(as_("arc_reviewer"), a_review, citation="")
+    assert "Your vote is recorded (1 of 2)" in _a_messages(response)
+    a_review.refresh_from_db()
+    assert not a_review.referred_stage and effects.audit("arc.referred_to_meeting") == []
+    assert len(effects.audit("arc.reviewer_shortfall")) == 1
+    assert any(
+        i.title == f"ARC request #{a_review.pk} needs another reviewer (1 of 2 eligible)"
+        for i in items_for(world.user(who))
+    )
+    response = _a_vote(as_(who), a_review, at_meeting=MINUTES)
+    assert response.status_code == 403 and len(_a_votes(a_review)) == 1
+    community.grant_role(  # setup: the board appoints the chair (People)
+        person=world["committee_chair"].person,
+        role=Role.ARC_REVIEWER,
+        start_date=timezone.localdate(),
+        appointed_by=AppointedBy.BOARD,
+        actor=SYSTEM,
+    )
+    _a_near_deadline(a_review)
+    assert arc.refer_short_requests() == 0
+    assert len(effects.audit("arc.referral_cancelled")) == 1
+    _a_vote(as_("committee_chair"), a_review)
+    a_review.refresh_from_db()
+    assert a_review.state == "approved" and not a_review.referred_stage
 
 
 @pytest.mark.scenario("arc.two_votes")
@@ -1596,6 +1653,7 @@ def test_a_variant_the_approvals_required_decide_when_the_committee_decides_alon
 
     need = int(variant["rule:arc.approvals_required"])
     reviewer, chair = as_("arc_reviewer"), as_("committee_chair")
+    _a_near_deadline(a_review)
     _a_vote(reviewer, a_review)
     a_review.refresh_from_db()
     if need == 3:
@@ -1629,6 +1687,7 @@ def test_a_lowering_the_approvals_required_to_one_waits_for_the_board(
     assert effects.audit("rules.loosening_proposed")
     assert effects.audit("community.rule_changed") == []
     assert int(rule("arc.approvals_required") or 2) == 2
+    _a_near_deadline(a_review)
     _a_vote(as_("arc_reviewer"), a_review)
     a_review.refresh_from_db()
     assert a_review.referred_stage == arc.VoteStage.REVIEW and a_review.state == "in_review"

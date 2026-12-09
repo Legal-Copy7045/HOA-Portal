@@ -104,6 +104,10 @@ class ArcRequest(ScopedModel):
     submitted_at = models.DateTimeField(null=True, blank=True)
     complete_at = models.DateTimeField(null=True, blank=True)
     review_due_on = models.DateField(null=True, blank=True)
+    # Owner 2026-12-08 (0.88.0): when the daily check first found too few ARC
+    # reviewers not recused to decide this round (the board is asked to
+    # appoint another); cleared when enough are back before any referral.
+    reviewer_short_since = models.DateTimeField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
     appeal_due_on = models.DateField(null=True, blank=True)
     # Owner 2026-12-01: decisions need matching votes (DecisionVote); a send

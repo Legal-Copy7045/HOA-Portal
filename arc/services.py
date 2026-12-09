@@ -109,6 +109,25 @@ def owns_lot(user, req: ArcRequest) -> bool:
     return user is not SYSTEM and req.lot_id in roles_for(user).owned_lot_ids
 
 
+def recusal_reason(user, req: ArcRequest) -> str:
+    """Why ``user`` may not vote on ``req``, in the decision panel's words
+    (owner 2026-12-08, 0.88.0; board and committee side only), or "" when
+    they are not recused."""
+    if not is_recused(user, req):
+        return ""
+    if _person_id(user) == req.applicant_id:
+        return "Recused: the applicant"
+    from core import conflicts
+
+    with system_access("recusal reason"):
+        lot_id = req.lot_id
+    if conflicts.party_to_lots(user, {lot_id}, conflicts.matter_date(req)) or conflicts.own_matter(
+        user, req, hooks=False
+    ):
+        return "Recused: owns or lives at the home"
+    return "Recused: a neighboring or affected home"
+
+
 def _refuse_recused(actor, req: ArcRequest, action: str, request=None, error=None) -> None:
     """Own matters (D65): a recused person's staff step, refused and audited
     before the step's transaction opens."""
@@ -1382,13 +1401,102 @@ def needs_meeting_reference(req: ArcRequest, stage: str, user) -> bool:
     return not (stage == VoteStage.REVIEW and user.pk in committee_ids(req))
 
 
-def would_refer(req: ArcRequest, stage: str) -> bool:
-    """True when the request is, or on the next vote would be, referred to a
-    board meeting (too few people not recused may decide it)."""
-    if req.referred_stage == stage:
-        return True
+def _is_short(req: ArcRequest, stage: str) -> bool:
     key = "arc.approvals_required" if stage == VoteStage.REVIEW else "arc.appeal_approvals_required"
     return len(eligible_ids(req, stage)) < max(int(rule(key) or 2), 1)
+
+
+def _business_days_between(start: datetime.date, end: datetime.date) -> int:
+    """Weekdays after ``start`` up to and including ``end`` (0 when end <= start)."""
+    days, day = 0, start
+    while day < end:
+        day += datetime.timedelta(days=1)
+        if day.weekday() < 5:
+            days += 1
+    return days
+
+
+def referral_date(req: ArcRequest) -> datetime.date | None:
+    """The day a review still short of reviewers goes to the board meeting
+    (owner 2026-12-08, 0.88.0): ``arc.refer_days_before_deadline`` business
+    days (default 5) before the review deadline, never the day the review
+    started. None without a deadline (then never on the first day only)."""
+    if not req.review_due_on:
+        return None
+    n = int(rule("arc.refer_days_before_deadline") or 5)
+    day = req.review_due_on
+    while n > 0:
+        day -= datetime.timedelta(days=1)
+        if day.weekday() < 5:
+            n -= 1
+    started = timezone.localtime(req.complete_at).date() if req.complete_at else None
+    if started is not None and day <= started:
+        day = started + datetime.timedelta(days=1)
+    return day
+
+
+def referral_due(req: ArcRequest, stage: str, today: datetime.date | None = None) -> bool:
+    """Whether a request too few may decide goes to the board meeting now.
+    An appeal: at once (the board decides appeals anyway). A review: only
+    near its deadline (``referral_date``); before then the board is asked
+    to appoint another reviewer (``reviewer_shortfalls``, My items)."""
+    if stage == VoteStage.APPEAL:
+        return True
+    today = today or timezone.localdate()
+    when = referral_date(req)
+    if when is None:
+        started = timezone.localtime(req.complete_at).date() if req.complete_at else today
+        return today > started
+    return today >= when
+
+
+def would_refer(req: ArcRequest, stage: str) -> bool:
+    """True when the request is, or on the next vote would be, referred to a
+    board meeting (too few people not recused may decide it, and the
+    referral is due)."""
+    if req.referred_stage == stage:
+        return True
+    return _is_short(req, stage) and referral_due(req, stage)
+
+
+def track_shortfall(req: ArcRequest, stage: str) -> None:
+    """Owner 2026-12-08 (0.88.0): note when a review first runs short of
+    reviewers (audit ``arc.reviewer_shortfall``) and, when enough reviewers
+    are back (one appointed, or no longer recused) before it was referred,
+    cancel the pending referral (audit ``arc.referral_cancelled``)."""
+    if stage != VoteStage.REVIEW or req.referred_stage == stage:
+        return
+    short = _is_short(req, stage)
+    if short and req.reviewer_short_since is None:
+        now = timezone.now()
+        ArcRequest.objects.unscoped("arc shortfall").filter(pk=req.pk).update(
+            reviewer_short_since=now
+        )
+        req.reviewer_short_since = now
+        when = referral_date(req)
+        record_event(
+            "arc.reviewer_shortfall",
+            actor=None,
+            target=req,
+            metadata={"refer_on": when.isoformat() if when else ""},
+        )
+    elif not short and req.reviewer_short_since is not None:
+        ArcRequest.objects.unscoped("arc shortfall").filter(pk=req.pk).update(
+            reviewer_short_since=None
+        )
+        req.reviewer_short_since = None
+        record_event("arc.referral_cancelled", actor=None, target=req, metadata={"stage": stage})
+
+
+def refer_when_due(req: ArcRequest, stage: str) -> bool:
+    """The automatic path (a vote, the daily sweep): track the shortfall and
+    refer only when the referral is due. Returns True when referred."""
+    if req.referred_stage == stage:
+        return True
+    track_shortfall(req, stage)
+    if not referral_due(req, stage):
+        return False
+    return refer_if_short(req, stage)
 
 
 def required_votes(req: ArcRequest, stage: str) -> int:
@@ -1459,8 +1567,6 @@ def voters(req: ArcRequest, stage: str, *, viewer=None) -> list[dict]:
     from arc.models import VoteReminder
 
     eligible = eligible_ids(req, stage)
-    if not eligible:
-        return []
     committee = committee_ids(req) if stage == VoteStage.REVIEW else set()
     voted = {v.voter_id: v for v in votes_now(req, stage)}
     since = timezone.now() - REMIND_GAP
@@ -1490,6 +1596,30 @@ def voters(req: ArcRequest, stage: str, *, viewer=None) -> list[dict]:
             }
         )
     rows.sort(key=lambda r: (r["voted"], not r["as_committee"], r["user"].pk))
+    # Owner 2026-12-08 (0.88.0): and who cannot vote, and why (never reminded).
+    from core import policy
+
+    group = _user_ids_with(policy.ARC_REVIEWER) if stage == VoteStage.REVIEW else set()
+    if req.referred_stage == stage or stage == VoteStage.APPEAL:
+        group |= _user_ids_with(policy.BOARD)
+    with system_access("arc voters"):
+        others = list(get_user_model().objects.filter(pk__in=group - eligible).order_by("pk"))
+    for user in others:
+        why = recusal_reason(user, req)
+        if not why and stage == VoteStage.APPEAL:
+            why = "Took part in the original decision"
+        if why:
+            rows.append(
+                {
+                    "user": user,
+                    "voted": False,
+                    "vote": None,
+                    "as_committee": stage == VoteStage.REVIEW and user.pk in group,
+                    "reminded_at": None,
+                    "can_remind": False,
+                    "cannot": why,
+                }
+            )
     return rows
 
 
@@ -1735,7 +1865,7 @@ def _vote(
         wanted = ArcState.APPEAL if stage == VoteStage.APPEAL else ArcState.IN_REVIEW
         if locked.state != wanted:
             raise ArcError("This request is not waiting for that decision.")
-        refer_if_short(locked, stage)
+        refer_when_due(locked, stage)
         if actor.pk not in eligible_ids(locked, stage):
             if stage == VoteStage.APPEAL:
                 raise ArcError(
@@ -1990,13 +2120,16 @@ def reviewer_shortfalls() -> list[tuple[ArcRequest, int, int]]:
 
 def refer_short_requests() -> int:
     """Requests in review or under appeal that too few people may decide go
-    onto the next board meeting's agenda (once)."""
+    onto the next board meeting's agenda (once); a review only near its
+    deadline, the board asked to appoint another reviewer first, and a
+    pending referral cancelled when enough reviewers are back (owner
+    2026-12-08, 0.88.0)."""
     with system_access("arc referral sweep"):
         open_reqs = list(ArcRequest.objects.filter(state__in=[ArcState.IN_REVIEW, ArcState.APPEAL]))
     count = 0
     for req in open_reqs:
         stage = VoteStage.APPEAL if req.state == ArcState.APPEAL else VoteStage.REVIEW
-        if req.referred_stage != stage and refer_if_short(req, stage):
+        if req.referred_stage != stage and refer_when_due(req, stage):
             count += 1
     return count
 

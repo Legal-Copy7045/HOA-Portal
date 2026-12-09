@@ -55,14 +55,17 @@ def _panel(page):
     return page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
 
 
-def _short_committee(w):  # noqa: F811
-    """Two committee members must agree, but only r1 may: r2 and r3 leave."""
+def _short_committee(w, near=True):  # noqa: F811
+    """Two committee members must agree, but only r1 may: r2 and r3 leave.
+    ``near``: the review deadline is close, so the referral is due."""
+    from arc.tests.test_two_votes_send_back import near_deadline
     from community.models import RoleAssignment
 
     with system_access("t"):
         for who in (w["r2"], w["r3"]):
             RoleAssignment.objects.filter(person__user=who).delete()
-    return in_review(w)
+    req = in_review(w)
+    return near_deadline(req) if near else req
 
 
 def _vote_items(user, req):
@@ -192,9 +195,12 @@ def test_the_panel_lists_who_can_vote_and_who_has(client, w):  # noqa: F811
     services.decide(req, outcome=ArcState.APPROVED, actor=w["r1"])
     panel = _panel(_page(client, w["b1"], req))
     who = panel.split('data-testid="who-votes"')[1].split("</ul>")[0]
-    assert who.count('data-testid="voter-row"') == 3  # r1, r2, r3; never the recused neighbor
+    # r1, r2, r3 may vote; the recused neighbor is listed with why, never reminded.
+    assert who.count('data-testid="voter-row"') == 4
     assert who.count('data-testid="voter-voted"') == 1
     assert who.count('data-testid="voter-remind"') == 2
+    assert who.count('data-testid="voter-cannot"') == 1
+    assert "Recused: a neighboring or affected home" in who
     assert w["neighbor_reviewer"].email not in panel
 
 
@@ -493,3 +499,121 @@ def single(req):
 
 def link_url(body):
     return next(line for line in body.splitlines() if line.startswith("http"))
+
+
+# --- Coordinator, owner 2026-12-08: ask for a reviewer first; 1 allowed; why not ------------------
+
+
+def test_a_short_review_asks_for_a_reviewer_first_then_refers_near_the_deadline(w):  # noqa: F811
+    from django.core.exceptions import PermissionDenied
+
+    from arc.tests.test_two_votes_send_back import near_deadline
+
+    req = _short_committee(w, near=False)
+    # Early: the lone reviewer's vote waits; nothing goes to the board meeting.
+    pending = services.decide(req, outcome=ArcState.APPROVED, actor=w["r1"])
+    assert not pending and (pending.have, pending.need) == (1, 2)
+    req.refresh_from_db()
+    assert not req.referred_stage and req.reviewer_short_since is not None
+    assert services.refer_short_requests() == 0
+    assert AuditEvent.objects.filter(action="arc.reviewer_shortfall").count() == 1
+    titles = [i.title for i in items_for(w["b1"])]
+    assert f"ARC request #{req.pk} needs another reviewer (1 of 2 eligible)" in titles
+    with pytest.raises(PermissionDenied):  # the board does not vote yet
+        services.decide(req, outcome=ArcState.APPROVED, at_meeting="Minutes", actor=w["b1"])
+    # Near the deadline and still short: the board meeting, once.
+    near_deadline(req)
+    assert services.refer_short_requests() == 1
+    req.refresh_from_db()
+    assert req.referred_stage == REVIEW
+    assert AuditEvent.objects.filter(action="arc.referred_to_meeting").count() == 1
+    # The reviewer's vote stands, without a citation; a board vote at the meeting decides.
+    decision = services.decide(
+        req, outcome=ArcState.APPROVED, at_meeting="Minutes item 2", actor=w["b1"]
+    )
+    assert decision and sorted(decision.agreed_by) == sorted([w["r1"].pk, w["b1"].pk])
+
+
+def test_never_referred_on_the_day_the_review_starts(w):  # noqa: F811
+    import datetime
+
+    from django.utils import timezone
+
+    community.set_rule(key="arc.review_days", value="1", citation="Decl §9.3", actor=w["b1"])
+    req = _short_committee(w, near=False)
+    today = timezone.localdate()
+    assert req.review_due_on == today + datetime.timedelta(days=1)
+    assert services.referral_date(req) == today + datetime.timedelta(days=1)
+    assert services.refer_short_requests() == 0
+    req.refresh_from_db()
+    assert not req.referred_stage
+
+
+def test_the_referral_day_counts_business_days(w):  # noqa: F811
+    import datetime
+
+    req = in_review(w)
+    req.review_due_on = datetime.date(2027, 3, 15)  # a Monday
+    req.complete_at = None
+    assert services.referral_date(req) == datetime.date(2027, 3, 8)  # five weekdays before
+    community.set_rule(
+        key="arc.refer_days_before_deadline", value="2", citation="Board 2026-12", actor=w["b1"]
+    )
+    assert services.referral_date(req) == datetime.date(2027, 3, 11)
+
+
+def test_an_appointed_reviewer_cancels_the_pending_referral(w):  # noqa: F811
+    from django.utils import timezone
+
+    from arc.tests.test_two_votes_send_back import near_deadline
+    from community.models import AppointedBy
+    from core.policy import SYSTEM
+
+    req = _short_committee(w, near=False)
+    assert services.refer_short_requests() == 0
+    req.refresh_from_db()
+    assert req.reviewer_short_since is not None
+    newcomer = make_member()
+    community.grant_role(
+        person=newcomer.person,
+        role=Role.ARC_REVIEWER,
+        start_date=timezone.localdate(),
+        appointed_by=AppointedBy.BOARD,
+        actor=SYSTEM,
+    )
+    near_deadline(req)
+    assert services.refer_short_requests() == 0  # enough again: nothing goes to the board
+    req.refresh_from_db()
+    assert req.reviewer_short_since is None and not req.referred_stage
+    assert AuditEvent.objects.filter(action="arc.referral_cancelled").count() == 1
+    assert not [i for i in items_for(w["b1"]) if "needs another reviewer" in i.title]
+
+
+def test_one_approval_required_lets_one_member_decide_with_a_warning(w):  # noqa: F811
+    from community.models import GoverningRule
+    from community.rules import REGISTRY
+    from core.scoping import system_access
+
+    assert REGISTRY["arc.approvals_required"].minimum == 1
+    assert "decides alone" in REGISTRY["arc.approvals_required"].help
+    with system_access("t"):  # the agreed state (lowering is a loosening, core.rule_guard)
+        GoverningRule.objects.update_or_create(
+            key="arc.approvals_required", defaults={"value": "1", "citation": "ARC charter §3"}
+        )
+    req = _short_committee(w, near=False)
+    decision = services.decide(req, outcome=ArcState.APPROVED, actor=w["r1"])
+    assert decision and decision.agreed_by == [w["r1"].pk]
+    req.refresh_from_db()
+    assert not req.referred_stage
+
+
+def test_the_panel_says_why_the_applicant_cannot_vote(client, w):  # noqa: F811
+    from community.tests.factories import LotFactory
+
+    own_lot = LotFactory()
+    member = make_member(lots=[own_lot], roles=[Role.ARC_REVIEWER])
+    req = in_review(w, lot=own_lot, owner=member)
+    panel = _panel(_page(client, w["b1"], req))
+    who = panel.split('data-testid="who-votes"')[1].split("</ul>")[0]
+    assert "Recused: the applicant" in who
+    assert services.recusal_reason(w["r1"], req) == ""

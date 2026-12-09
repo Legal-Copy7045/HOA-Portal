@@ -305,6 +305,12 @@ GUIDES: dict[str, Guide] = {
         "comes from the Declaration and the committee's charter.",
         "2 committee members must agree: ARC charter §3 (Board resolution).",
     ),
+    "arc.refer_days_before_deadline": Guide(
+        BOARD,
+        "Not set by the Act. When a request goes to the board because too few committee "
+        "members may decide it is the board's procedure.",
+        "5 business days before the review deadline: Board resolution 2026-12 (ARC procedure).",
+    ),
     "arc.appeal_approvals_required": Guide(
         DECLARATION,
         "Not set by the Act. Appeals go to the board as the Declaration or Bylaws provide; "

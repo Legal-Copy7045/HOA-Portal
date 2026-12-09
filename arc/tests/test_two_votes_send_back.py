@@ -63,6 +63,21 @@ def in_review(w, lot=None, owner=None):
     return services.ARC.apply(req, "accept", actor=w["manager"])
 
 
+def near_deadline(req, days_left=2):
+    """Setup: the review started ten days ago and is due in ``days_left``
+    days, so a request still short of reviewers is due for the board
+    meeting (owner 2026-12-08, 0.88.0: never earlier)."""
+    import datetime
+
+    today = timezone.localdate()
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(
+        complete_at=timezone.now() - timedelta(days=10),
+        review_due_on=today + datetime.timedelta(days=days_left),
+    )
+    req.refresh_from_db()
+    return req
+
+
 def _approve(req, who, **kw):
     return services.decide(req, outcome=ArcState.APPROVED, citation="Decl §9.3", actor=who, **kw)
 
@@ -200,6 +215,8 @@ def test_too_few_eligible_goes_on_the_board_agenda(w):
     # Four must agree, but only three committee members are not recused.
     community.set_rule(key="arc.approvals_required", value="4", citation="Decl §9.3", actor=w["b1"])
     req = in_review(w)
+    assert services.refer_short_requests() == 0  # the board is asked for a reviewer first
+    near_deadline(req)
     assert services.refer_short_requests() == 1
     req.refresh_from_db()
     assert req.referred_stage == REVIEW
