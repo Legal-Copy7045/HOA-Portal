@@ -27,6 +27,13 @@ unit:
   UNIT-21144: "documents/tests/test_lot_documents_era_089.py::test_existing_home_documents_default_to_the_owners_of_their_period"
   UNIT-21145: "documents/tests/test_lot_documents_era_089.py::test_a_records_request_never_offers_the_buyer_the_sellers_document"
   UNIT-21146: "documents/tests/test_lot_documents_era_089.py::test_a_seller_with_no_home_left_reads_no_documents_as_before"
+  UNIT-21147: "documents/tests/test_home_documents_at_a_sale_089.py::test_the_transfer_review_lists_this_homes_documents_to_choose"
+  UNIT-21148: "documents/tests/test_home_documents_at_a_sale_089.py::test_the_save_never_touches_another_homes_documents"
+  UNIT-21149: "documents/tests/test_home_documents_at_a_sale_089.py::test_owners_cannot_save_and_the_redirect_stays_on_the_home"
+  UNIT-21150: "documents/tests/test_home_documents_at_a_sale_089.py::test_beside_the_owners_transfer_request_for_the_board_not_the_manager"
+  UNIT-21151: "documents/tests/test_home_documents_at_a_sale_089.py::test_no_list_on_the_home_page_without_a_transfer_request"
+  UNIT-21152: "documents/tests/test_home_documents_at_a_sale_089.py::test_the_library_filters_this_home_only_with_each_state"
+  UNIT-21153: "documents/tests/test_home_documents_at_a_sale_089.py::test_owners_get_no_filter_and_no_state"
 scenarios:
   SCN-6510: "scenarios: people_governance_more::test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home"
 # Item 6 (D193): the simulation check SIM-159 keeps its ID; its expected outcome is now

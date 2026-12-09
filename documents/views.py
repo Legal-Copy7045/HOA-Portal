@@ -88,6 +88,11 @@ def library(request):
         if current is None:
             raise Http404
         documents = documents.filter(folder=current)
+    # D194 follow-up: "This home only" (board and manager), to review in bulk
+    # which home documents go with the home.
+    home_only = can_manage and request.GET.get("home") == "1"
+    if home_only:
+        documents = documents.filter(visibility=Visibility.LOT)
     q = (request.GET.get("q") or "").strip()
     documents = services.search_documents(documents, q)
     # Governing documents (Declaration, bylaws) first, then rules and
@@ -119,6 +124,7 @@ def library(request):
             "current": current,
             "subfolders": current.children.all() if current else [],
             "q": q,
+            "home_only": home_only,
             "folder_visibilities": [c for c in Visibility.choices if c[0] in ("owners", "board")],
             "pinned_group": Category.GOVERNING.label,
             "can_ask_records": policy.can(request.user, "records_request.submit")
@@ -275,6 +281,36 @@ def set_transfers_with_lot(request, pk):
             else "Saved: only the owners of the home when it was added see this document.",
         )
     return redirect("document_detail", pk=document.pk)
+
+
+@login_required
+@require_POST
+def home_documents_save(request, pk):
+    """D194 follow-up: "Home documents: choose which go to the new owner" on
+    the transfer pages. Board and manager (``document.manage``), this home
+    only (read through the person's scoping)."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from community.models import Lot
+
+    policy.require(request.user, "document.manage")
+    lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    changed = services.set_home_documents(
+        lot, going_ids=request.POST.getlist("goes"), actor=request.user, request=request
+    )
+    messages.success(
+        request,
+        f"Saved: {changed} document{'s' if changed != 1 else ''} changed."
+        if changed
+        else "Nothing changed.",
+    )
+    target = request.POST.get("next", "")
+    if not (
+        target.startswith(f"/lots/{lot.pk}/")
+        and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()})
+    ):
+        target = reverse("lot_detail", args=[lot.pk])
+    return redirect(target)
 
 
 ACCESS_ACTIONS = ("document.viewed", "document.downloaded")
