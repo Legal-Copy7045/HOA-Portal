@@ -1,9 +1,9 @@
 # Hand-back: claude/b088-manager-records (0.88.0, owner feedback 2026-12-08)
 
-Branch `claude/b088-manager-records` from `origin/claude/integ-0870` (570c4c6). No PR, no VERSION,
+Branch `claude/b088-manager-records` from `origin/claude/integ-0870` (570c4c6), with its newer head a4e478d merged in (as asked). No PR, no VERSION,
 CHANGELOG, `regression/ids/`, `regression/manual.yaml` or `RUNS.md` edits: the IDs and manual checks
 to issue are in `HANDBACK_manager_records_088_ids.yaml`. Migration: **documents 0015** only
-(operations 0025 and core 0042 unused). Decisions written as **D187, D188, D189** in
+(operations 0025 and core 0042 unused). Decisions written as **D187-D191** in
 `docs/decisions.md` (renumber at integration if another 0.88.0 branch took them).
 
 ## 1. Resale certificate missing from the board's and manager's to-do (bug)
@@ -93,6 +93,59 @@ every permission check.
 - **Emails to the requester** at Acknowledge (received, due date), Fulfilled (documents and any
   note) and Denied (the reason); staff emailed when a request arrives. § 5316 clock unchanged.
 
+## 4. No seat type or "appointed by" (coordinator follow-up, owner 2026-12-08)
+
+"Remove the Appointed by and Seat Types - the declarant isn't a factor anymore." (D190)
+- The person page's Record a board seat asks only the term and citation; new seats are stored
+  `owner_elected` (`record_board_seat` / `propose_board_seat` default; elections already owner-elected).
+- Grant ARC, auditor or manager role no longer asks "Appointed by"; an ARC member is stored
+  `appointed_by=board` (`grant_role`).
+- Not shown anywhere: person page seat list, the merged-person page, the merge preview note, the
+  setup wizard's people step, the directory's board cards, a person's data export.
+- Stored values kept (fields and choices kept, unused in the UI; no data changed, no migration).
+- Kept on purpose: the D66 "seat without a home" My item still reads owner-elected seats (all new
+  seats). Widening it to every seat would have flooded the fresh-start demo, whose first board owns no
+  homes; its seats stay stored declarant-appointed as history and the demo's words say "a first board".
+- No governing rule, wizard step or help text treated the declarant as live beyond these labels
+  ("turnover" in ledger/signers.py is board turnover, unrelated).
+- Persona scenarios: `test_no_declarant_088.py` (function `people.no_declarant`); docs: board.md,
+  README.md, operations.md manuals, docs/claude authorization.md and operations.md.
+
+## 5. End-to-end hand-off flows (coordinator follow-up, owner 2026-12-08)
+
+`regression/scenarios/flows.py` and three files, each flow walked through the pages actor by actor
+and run twice (manager serving / none). After every step `flows.handed_to` checks that exactly the
+next actors have it waiting in My items (board side, listed on the My items page) and open it, and
+that no other persona with a login does; emails and Paper mail letters are asserted where sent.
+- `test_flow_requests_088.py`: owner question (ask, reply, owner reply, resolve, reopen), resale
+  certificate (request, prepare, issue, the owner told and downloading the PDF), records request
+  (ask, acknowledge, share a document, fulfil, the owner opens it; a board-only document never offered).
+- `test_flow_arc_accounts_088.py`: ARC (draft, submit, completeness check: manager or with none the
+  whole board, reviewers, neighbors emailed and the paper neighbor's printed form, two matching
+  votes, the applicant's decision email and letter); account change (added contact approved; a
+  co-owner rename through "Are you trying to change ownership?", Yes opening the deed-change request,
+  Same person sending it flagged, declined with a note).
+- `test_flow_vendor_comms_money_088.py`: vendor onboarding (invite, form, board approvals per the
+  approval rule, active), owner notice (draft, another board member approves, emails plus queued
+  paper letters, Paper mail waiting until marked mailed), expense claim (claim, approvals, paid by
+  transfer), refund disbursement (proposed, approved, check written).
+
+**Hand-off gaps the flows found, fixed with unit tests:**
+- Resale certificate: the requester and the form's "Email for updates" were never told it was issued
+  or canceled (`ledger.services._tell_resale_requester`; no PDF attached, as comms.md says).
+- Account change: the owner who asked was never told the board's decision, only shown it on My home
+  (`community.services._tell_change_requester`, with the board's note).
+- Vendor onboarding: nobody was told a vendor became active (the inviter is now emailed); the board's
+  "form submitted" email always said two approvals, now the approval rule's count.
+- Expense claims: the claimant was never emailed; now at final approval, decline (with the reason)
+  and payment by transfer (`operations.reimbursements.tell_claimant`).
+
+**Not covered, for the coordinator to decide:** a claim paid by check from the Checks page does not
+email the claimant (transfer path only); the vendor itself gets no activation email (the inviter
+does); a refund's former owner is never notified; no reviewer-vote reminder exists in the product
+(only neighbor reminders); there is no separate owner page named "Request a transfer to a new owner"
+(the rename prompt's "Yes, start an ownership change" is the route, walked).
+
 ## Questions for the owner
 
 1. **Board-only documents** (asked in the brief): not offered. Sharing one with a single requester
@@ -101,8 +154,12 @@ every permission check.
    board member? recorded and audited)?
 2. **ARC completeness check with no manager**: now the board, per "all Manager activities should
    default to all board members"; before it was the ARC committee. Keep, or committee first?
-3. **New emails**: staff get a `[Board]` email when a resale certificate or records request arrives,
-   and requesters get an email at each records step. Both follow the digest settings. OK?
+3. **New emails**: staff get a `[Board]` email when a resale certificate or records request arrives;
+   requesters get an email at each records step, at a resale certificate's issue or cancel, at an
+   account change decision and at an expense claim's approval, decline and payment; a vendor's
+   inviter when it is active. Board notices follow the digest settings. OK?
+4. **D66 seat-without-a-home check** still reads owner-elected seats only (see item 4). Widen to
+   every seat (the fresh-start demo's first board would then show "End the seat" items)?
 
 ## Tests (this session, local Postgres 16, 4 cores)
 
