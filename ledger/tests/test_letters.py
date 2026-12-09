@@ -149,11 +149,10 @@ def test_letters_page_saves_settings_and_wording(client, w):
 def test_resale_certificate_shows_application_data_in_bold(w):
     community.set_rule(key="resale.fee_cents", value="15000", citation="Demo", actor=w["board"])
     community.set_rule(key="resale.deadline_days", value="10", citation="Demo", actor=w["board"])
-    community.update_letter_settings(
-        resale_insurance_company="Example Mutual",
-        resale_insurance_cents=100000000,
-        actor=w["board"],
-    )
+    # Item 9 describes the policy in force under Renewals (D192).
+    from ledger import demo_resale
+
+    demo_resale._insurance(w["board"])
     req = services.request_resale(lot=w["lot"], requester_name="Seller", actor=w["owner"])
     data = services.resale_certificate(req)
     assert b"/F2" in data  # bold font used for the filled-in data

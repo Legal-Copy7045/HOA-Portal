@@ -209,6 +209,35 @@ def set_dated_on(document: Document, *, dated_on, actor, request=None) -> Docume
     return document
 
 
+# The Declaration and Bylaws are filed as governing documents; the Rules and
+# Regulations as rules and policies (community.docread.CATEGORY).
+GOVERNING_CATEGORIES = ("governing", "policies")
+
+
+def set_governing_details(
+    document: Document, *, amended_through, recording_reference: str, actor, request=None
+) -> Document:
+    """A governing document's "amended through" date and recording reference
+    (0.89.0): what the resale certificate lists for the Declaration, Bylaws
+    and Rules and Regulations."""
+    require(actor, "document.manage")
+    if document.category not in GOVERNING_CATEGORIES:
+        raise ValueError("Only governing documents have these details.")
+    reference = " ".join((recording_reference or "").split())[:200]
+    Document.objects.unscoped("set governing details").filter(pk=document.pk).update(
+        amended_through=amended_through, recording_reference=reference
+    )
+    document.amended_through, document.recording_reference = amended_through, reference
+    record_event(
+        "document.governing_details",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"document_id": document.pk},
+    )
+    return document
+
+
 # --- Folders and search (Milestone 3) --------------------------------------------------
 
 from documents.models import Folder  # noqa: E402

@@ -36,6 +36,7 @@
       </fieldset>
       <fieldset class="card setup-group"><legend><h2>Letters and statements</h2></legend>
         {% include "community/setup/_field.html" with f=profile_form.letterhead %}
+        {% if profile_form.legal_name_note %}<p class="small muted" data-testid="legal-name-note">{{ profile_form.legal_name_note }}</p>{% endif %}
         {% include "community/setup/_field.html" with f=profile_form.remit_to %}
         {% include "community/setup/_field.html" with f=profile_form.home_town_line %}
         {% include "community/setup/_field.html" with f=profile_form.letter_contact %}

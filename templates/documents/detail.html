@@ -27,6 +27,14 @@
     <details class="panel"><summary>Document date{% if document.dated_on %} (now: {{ document.dated_on|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
       <form method="post" action="{% url 'document_set_date' document.pk %}" class="inline-form">{% csrf_token %}<input type="date" name="dated_on" value="{{ document.dated_on|date:'Y-m-d' }}" aria-label="Document date"><button type="submit" class="secondary">Save</button></form>
       <p class="small muted">Its own date (a statement's period end, a signing date). Retention periods "after the document's date" count from it; blank means the day it was added.</p></div></details>
+    {% if document.category == "governing" or document.category == "policies" %}
+    <details class="panel"{% if not document.amended_through or not document.recording_reference %} open{% endif %} data-testid="governing-details"><summary>Amended through and recording{% if document.amended_through %} (amended through {{ document.amended_through|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_set_date' document.pk %}">{% csrf_token %}<input type="hidden" name="section" value="governing">
+        <label for="gov-through">Amended through</label><input id="gov-through" type="date" name="amended_through" value="{{ document.amended_through|date:'Y-m-d' }}">
+        <label for="gov-rec">Recording reference</label><input id="gov-rec" name="recording_reference" maxlength="200" value="{{ document.recording_reference }}" placeholder="e.g. Recorder of Deeds, Instrument No. 2005-000123">
+        <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
+      <p class="small muted">The date of the last amendment this copy includes, and where it is recorded. A resale certificate lists both for the Declaration, the Bylaws and the Rules and Regulations, and cannot be issued without them.</p></div></details>
+    {% endif %}
   {% endif %}
   {% if can_hold %}
     <details class="panel"><summary>Place a legal hold</summary><div class="panel-body">

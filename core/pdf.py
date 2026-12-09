@@ -35,7 +35,7 @@ TOP_EDGE = 0.45 * 72  # the top of the first line (the letterhead's top)
 FOOTER_Y = 0.4 * 72  # the footer's baseline
 BOTTOM_FLOOR = FOOTER_Y + 22  # the lowest baseline of the content
 BODY_MIN, SMALL_MIN = 9.5, 7.5  # the smallest sizes the house style allows
-FORM_SIZE, FORM_LEADING = 10, 12  # the "form" style (a dense one-page form)
+FORM_SIZE, FORM_LEADING = SIZE, LEADING  # the "form" style: the house body size
 CHARS_PER_LINE = 88
 MONO_CHARS = 78  # Courier at 9pt across the text width
 _FOOT = 18  # kept for callers that still add it to a margin (placed layouts)
@@ -57,26 +57,24 @@ _TEXT = {
     # with space after) and a letter's bold subject line.
     "para": ("/F1", SIZE, LEADING),
     "subject": ("/F2", SIZE, LEADING),
-    # A dense one-page form (0.89.0, the resale certificate: owner 2026-12-09
-    # "the whole certificate fits on page 1"): body text at 10 pt, the
-    # house minimum plus half a point, wrapped by real widths, no space
-    # after (the form adds "gap" where it wants one).
-    # "form_tight": the same at the house minimum, for a form that would
-    # otherwise run onto a second page.
+    # A form of numbered items (0.89.0, the resale certificate; owner
+    # 2026-12-09: the house body size with comfortable spacing): wrapped by
+    # real widths, no space after (the form adds "gap" between items).
     "form": ("/F1", FORM_SIZE, FORM_LEADING),
-    "form_tight": ("/F1", BODY_MIN, 11.25),
+    "form_note": ("/F1", 9, 11.5),  # a form's small print (a notice, the seal line)
     "formhead": ("/F2", 12, 15),
 }
-_BOLD_MARKERS = {"normal", "small", "note", "para", "form", "form_tight"}  # **bold** allowed
+_FORM = {"form", "form_note"}
+_BOLD_MARKERS = {"normal", "small", "note", "para"} | _FORM  # **bold** spans allowed
 # Wrapped by the font's real widths (the value: every line bold).
-_MEASURED = {"para": False, "subject": True, "form": False, "form_tight": False}
-_NO_SPACE_AFTER = {"form", "form_tight"}  # measured styles with no space after themselves
+_MEASURED = {"para": False, "subject": True} | dict.fromkeys(_FORM, False)
+_NO_SPACE_AFTER = _FORM  # measured styles with no space after themselves
 PARA_SPACE = 5  # the space after a "para" or "subject"
 _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
 _SHAPES = {
     "gap": 4, "rule": 8, "cut": 14, "box_start": 8, "box_end": 6, "bottom": 0,
-    "space": PARA_SPACE, "thin": 2.5,
+    "space": PARA_SPACE, "itemgap": 6,
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 
@@ -405,6 +403,20 @@ def house_lines() -> tuple[str, list[str]]:
     lines = [x.strip() for x in (profile.letterhead or "").splitlines() if x.strip()]
     name = lines[0] if lines else (profile.legal_name or settings.SITE_NAME)
     return _HOUSE_NAME.get() or name, lines[1:]
+
+
+def legal_name_note(profile=None) -> str:
+    """The note on Letters and certificates and the setup wizard (0.89.0)
+    when the letterhead's first line is not the legal name: legal documents
+    head every page with the legal name (``house_name``)."""
+    from community.models import CommunityProfile
+
+    profile = profile or CommunityProfile.get()
+    legal = " ".join((profile.legal_name or "").split())
+    lines = [x.strip() for x in (profile.letterhead or "").splitlines() if x.strip()]
+    if not legal or not lines or " ".join(lines[0].split()) == legal:
+        return ""
+    return f"Legal documents such as resale certificates use the legal name: {legal}."
 
 
 _HOUSE_NAME: contextvars.ContextVar = contextvars.ContextVar("pdf_house_name", default=None)

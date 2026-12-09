@@ -140,6 +140,10 @@ def seed(c) -> None:
     R.apply(resale, "start", actor=manager)
     resale = ledger.request_resale(lot=lots[3], requester_name="Casey (demo)", actor=c.u("owner"))
     ledger.save_disclosures(resale, "No pending litigation (demo).", actor=manager)
+    # 0.89.0 (D192): every § 5407(a) answer, a policy and the documents first.
+    from ledger import demo_resale
+
+    demo_resale.ready(treas, resale, preparer=manager)
     R.apply(resale, "issue", actor=manager)
     resale = ledger.request_resale(
         lot=lots[15], requester_name="Seller (demo)", actor=c.u("owner_arc")

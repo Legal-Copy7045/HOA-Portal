@@ -11,9 +11,23 @@
   </div>
   {% workflow_stages obj %}
   {% if capital_contribution %}<p class="small" data-testid="capital-contribution-due">{{ capital_contribution }}</p>{% endif %}
+  {% if obj.state == "issued" and obj.issuer_name %}
+    <p class="small" data-testid="resale-signed">Issued and signed electronically by {{ obj.issuer_name }}, {{ obj.issuer_capacity }}, on {{ obj.issued_at|date:"M j, Y g:i A" }}. {% if obj.sealed %}Sealed with the association's document seal: check a copy with <a href="{% url 'signature_verify' %}">Verify a signed document</a>.{% else %}Not sealed (no document seal was set up when it was issued): a signature in ink may be added on a printed copy.{% endif %}</p>
+  {% endif %}
   {% if can_manage and obj.state != "issued" and obj.state != "cancelled" %}
-    <div class="alert warning">{% icon "alert" %}<span>Before issuing, confirm with counsel that the certificate covers everything 68 Pa.C.S. § 5407 requires.</span></div>
-    <section class="card"><form method="post">{% csrf_token %}<label for="d">Other disclosures</label><p class="help">Statements the law requires that the portal does not hold.</p><textarea id="d" name="other_disclosures" rows="5">{{ obj.other_disclosures }}</textarea><div class="form-actions"><button type="submit">Save</button></div></form></section>
+    {% if issue_needs %}
+      <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before it can be issued</strong><ul>{% for need in issue_needs %}<li>{{ need }}</li>{% endfor %}</ul></div></div>
+    {% endif %}
+    {% if signs_as and not signs_as.problem %}
+      <p class="small" data-testid="resale-signs-as">Issuing signs the certificate as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, Document seal).{% endif %}</p>
+    {% endif %}
+    <p class="small muted">Counsel confirms the certificate against the official text of 68 Pa.C.S. § 5407 before the association relies on it.</p>
+    <section class="card"><form method="post">{% csrf_token %}
+      <fieldset><legend>Item 11 for this home</legend><p class="help">Does the board know of any violation of governmental requirements, or of any hazardous condition (68 Pa.C.S. § 5402(a)(27)), on this home or its limited common elements?</p>
+        <label><input type="radio" name="unit_conditions_answer" value="none_known"{% if obj.unit_conditions_answer == "none_known" %} checked{% endif %}> None known</label>
+        <label><input type="radio" name="unit_conditions_answer" value="stated"{% if obj.unit_conditions_answer == "stated" %} checked{% endif %}> Known: described below</label>
+        <textarea id="u" name="unit_conditions" rows="3" aria-label="What the board knows">{{ obj.unit_conditions }}</textarea></fieldset>
+      <label for="d">Other disclosures (item 10)</label><p class="help">Alterations or improvements that violate the Declaration and are not already open violations.</p><textarea id="d" name="other_disclosures" rows="5">{{ obj.other_disclosures }}</textarea><div class="form-actions"><button type="submit">Save</button></div></form></section>
   {% endif %}
   {% include "partials/workflow.html" with obj=obj %}
 {% endblock %}

@@ -1,11 +1,11 @@
-"""The resale certificate PDF (0.89.0, owner review 2026-12-09).
+"""The resale certificate PDF's layout and branding (0.89.0, owner review 2026-12-09).
 
-The certificate (letterhead, items 1-13, Requested by, signature and date
-lines, the note) fits on page 1 with typical data and flows onto page 2
-cleanly with long data; the account attached is the owner's own statement
-document; every attachment carries the house letterhead; the letterhead and
-the body name the association by its legal name; the reserve's source reads
-as one plain clause. Fictional data only."""
+The certificate keeps its signature block whole on the page it ends on and
+flows cleanly when typed text is long; the account attached is the owner's
+own statement document; every attachment carries the house letterhead; the
+letterhead and the body name the association by its legal name; the
+reserve's source reads as one plain clause. Items 1 to 17, Issue and the
+seal: test_resale_issue.py. Fictional data only."""
 
 import datetime
 import io
@@ -22,64 +22,27 @@ from community.tests.factories import LotFactory, make_member
 from core import pdf
 from core.policy import SYSTEM
 from core.tests.pdftext import pdf_text
-from ledger import letters, money, services
+from ledger import letters, money, resale, services
 from ledger.models import EntryKind
+from ledger.tests.test_resale_issue import _answer_all, _governing, _insurance
 
 pytestmark = pytest.mark.django_db
 
 LEGAL = "Oak Creek Farms Homeowners Association (test)"
 SHORT = "Oak Creek Homeowners Association (test)"
 
-# Every statutory sentence of the certificate, word for word (68 Pa.C.S. § 5407):
-# the layout may change, the wording may not.
-STATUTORY = [
-    "This certificate is provided pursuant to the provisions of Section 5407 of the "
-    "Pennsylvania Uniform Planned Community Act.",
-    "1. The sale of the Unit is not subject to any right of first refusal or any other "
-    "restraint on the free alienability of the Unit known to the Association unless "
-    "otherwise stated here:",
-    "2. The regular monthly common expense assessment of the Unit is",
-    "As of the date of this certificate, there are no unpaid common expenses or special "
-    "assessments currently due and payable by the Unit owner except as otherwise stated here:",
-    "As of the date of this certificate, there are no surplus fund credits applicable to the "
-    "Unit except as otherwise stated here:",
-    "3. No other fees are presently due to the Association by the Unit owner(s) except as "
-    "otherwise stated here:",
-    "The Unit owner is personally responsible for all County, Township and School real estate "
-    "taxes on the Unit as well as all utilities furnished to the individual unit.",
-    "4. As of the date of this certificate no capital expenditures are proposed by the "
-    "Association for the current or the two next succeeding fiscal years unless otherwise "
-    "stated here:",
-    "reserved for capital expenditures. Those reserves have not been specifically designated "
-    "by the Association for specified projects unless otherwise stated here:",
-    "6. The most recent regularly prepared balance sheet and income and expense statement, if "
-    "any, of the Association",
-    "is attached hereto and incorporated herein by reference.",
-    "7. The current operating budget of the Association",
-    "8. At present, there exist no judgments against the Association known to it, nor are "
-    "there any pending lawsuits known to the Association to which it is a party unless "
-    "otherwise stated here:",
-    "9. Pursuant to the requirements of the Uniform Planned Community Act, the Association "
-    "maintains public liability insurance of the common facilities in the amount of",
-    "10. The Executive Board of the Association has no knowledge of any alterations or "
-    "improvements to the above referenced Unit or the limited common facilities assigned "
-    "thereto that are in violation of any provision of the Declaration unless otherwise "
-    "stated here:",
-    "11. The Executive Board has received no notice from a governmental agency of any "
-    "violation of environmental, health or building codes with respect to the Unit, the "
-    "limited common facilities assigned thereto or any other portion of the planned "
-    "community which has not been corrected unless otherwise stated here:",
-    "12. No leasehold estate affects the planned community unless otherwise stated here "
-    "(with its remaining term and the provisions governing any extension or renewal):",
-    "13. A copy of the Declaration (other than the plats and plans), the Bylaws and the Rules "
-    "and Regulations of the Association is furnished with this certificate:",
-]
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.service_change")
 
 
 @pytest.fixture
 def w(monkeypatch):
     # Typical data, on the heavy side: three capital items from the reserve
-    # plan and capital projects, and five governing documents on file.
+    # plan and capital projects; every answer given, a policy, the documents.
     monkeypatch.setattr(
         services,
         "resale_capital_expenditures",
@@ -88,14 +51,6 @@ def w(monkeypatch):
             ("Clubhouse roof (reserve plan, FY2028) (test)", 3_100_000),
             ("Entrance sign (capital project, approved) (test)", 650_000),
         ],
-    )
-    monkeypatch.setattr(
-        services,
-        "_governing_titles",
-        lambda: (
-            "Declaration (test); Bylaws (test); Rules and Regulations (test); "
-            "Architectural Guidelines (test); Collection Policy (test)"
-        ),
     )
     board = make_member(board=True)
     community.set_rule(
@@ -125,6 +80,9 @@ def w(monkeypatch):
         posted_on=timezone.localdate() - datetime.timedelta(days=40),
         actor=SYSTEM,
     )
+    _answer_all(board)
+    _insurance(board)
+    _governing(board)
     return {
         "board": board,
         "lot": lot,
@@ -157,31 +115,19 @@ def _certificate_text(data: bytes) -> str:
     return _flat(" ".join(_certificate_pages(data)))
 
 
-def test_typical_certificate_is_one_page_with_everything_on_it(w):
-    data = services.resale_certificate(_request(w))
-    pages = _certificate_pages(data)
-    assert len(pages) == 1, [len(p) for p in pages]
-    page = pages[0]
-    for heading in (
-        LEGAL,
-        "HOMEOWNER ASSOCIATION RESALE CERTIFICATE",
-        "Requested by: Pat Buyer (test)",
-        f"For {LEGAL}",
-        "Date",
-        "68 Pa.C.S. § 5407 requires before it is relied upon.",
-    ):
-        assert heading in page, heading
-    for n in range(1, 14):
-        assert f"{n}. " in page, n
+BLOCK = ["Requested by: Pat Buyer (test)", "Draft for review: not issued."]
 
 
-def test_every_statutory_sentence_is_word_for_word(w):
-    text = pdf_text(services.resale_certificate(_request(w)))
-    for sentence in STATUTORY:
-        assert sentence in text, sentence
+def test_certificate_with_typical_data_keeps_its_signature_block_whole(w):
+    """Items 1 to 17, the notice and the signature block at the house body
+    size (owner 2026-12-09: no page limit), the signature block never split."""
+    pages = _certificate_pages(services.resale_certificate(_request(w)))
+    assert pages[0].startswith(LEGAL)
+    assert "HOMEOWNER ASSOCIATION RESALE CERTIFICATE" in pages[0]
+    assert all(b in pages[-1] for b in BLOCK)
 
 
-def test_long_typed_text_flows_onto_page_two_with_the_signature_kept_whole(w):
+def test_long_typed_text_flows_onto_the_next_page_with_the_signature_kept_whole(w):
     profile = CommunityProfile.get()
     long = " ".join(
         f"Clause {n}: the association holds a right of first offer on resale of this "
@@ -193,19 +139,13 @@ def test_long_typed_text_flows_onto_page_two_with_the_signature_kept_whole(w):
     profile.save()
     data = services.resale_certificate(_request(w))
     pages = _certificate_pages(data)
-    assert len(pages) == 2
-    first, second = pages
-    assert first.startswith(LEGAL) and "HOMEOWNER ASSOCIATION RESALE CERTIFICATE" in first
-    assert "Page 1 of 2" in first and "Page 2 of 2" in second
-    # The signature block is whole on the page it lands on.
-    block = ["Requested by: Pat Buyer (test)", f"For {LEGAL}", "relied upon."]
-    assert all(b in second for b in block) or all(b in first for b in block)
-    assert not any(b in first for b in block) or not any(b in second for b in block)
-    # Nothing statutory is lost in the flow.
-    text = _flat(pdf_text(data))
-    for sentence in STATUTORY:
-        assert sentence in text, sentence
-    assert "Clause 15:" in _certificate_text(data)
+    assert len(pages) >= 2
+    assert pages[0].startswith(LEGAL)
+    assert f"Page 1 of {len(pages)}" in pages[0]
+    assert all(b in pages[-1] for b in BLOCK)
+    assert not any(b in " ".join(pages[:-1]) for b in BLOCK)
+    text = _certificate_text(data)
+    assert "Clause 15:" in text and "17. " in text
 
 
 def test_signature_block_moves_whole_to_the_next_page_when_it_would_split():
@@ -214,7 +154,7 @@ def test_signature_block_moves_whole_to_the_next_page_when_it_would_split():
     # Pad until the block would straddle the page edge, then check it moves whole.
     for extra in range(0, 12):
         filled = body + [("form", "More.")] * extra
-        kept = services._keep_together(filled, block)
+        kept = resale.keep_together(filled, block)
         pages = pdf.page_count([*filled, *kept])
         if kept[0][0] == "pagebreak":
             assert pages == pdf.page_count(filled) + 1
@@ -232,7 +172,15 @@ def test_attached_account_is_the_owner_statement_document(w):
         owner_copy = letters.statement_pdf(w["lot"], as_of=timezone.localdate())
     statement = pdf_text(owner_copy)
     assert "Account statement as of" in statement and "Gate repair share (test)" in statement
-    assert statement in pdf_text(data)
+    # Word for word, once the one line naming the certificate it is attached to is set aside.
+    day = timezone.localdate()
+    note = (
+        f"Attachment A to the resale certificate for {w['lot'].legal_label} as of "
+        f"{day:%B} {day.day}, {day.year}. "
+    )
+    attached = pdf_text(data)
+    assert note in attached
+    assert statement in attached.replace(note, "")
 
 
 def test_attached_account_follows_any_change_to_the_statement_builder(w, monkeypatch):
@@ -256,15 +204,15 @@ def test_every_attachment_is_branded_with_the_legal_name(w):
     data = services.resale_certificate(_request(w))
     pages = _pages(data)
     statement = next(i for i, t in enumerate(pages) if "Account statement as of" in t)
-    item6 = next(i for i, t in enumerate(pages) if "item 6." in t)
-    for i in (0, statement, item6):
+    branded = [0, statement] + [
+        i for i, t in enumerate(pages) if re.search(r"Attachment [BDE]: ", t)
+    ]
+    assert len(branded) == 5
+    for i in branded:
         assert pages[i].startswith(LEGAL), (i, pages[i][:80])
         assert "Example Management Co. (test)" in pages[i]  # the house footer
-    assert "Financial statements: typed figures" in pages[item6]
-    assert (
-        f"Attachment to the resale certificate for {w['lot'].legal_label}, item 6."
-        in (pages[item6])
-    )
+    home = w["lot"].legal_label
+    assert f"Attachment A to the resale certificate for {home}" in pages[statement]
     # One name everywhere: the letterhead's shorter first line never prints.
     assert SHORT not in " ".join(pages)
     # The board report's table rows, not the old bare OPEN CHARGES table.
@@ -288,11 +236,10 @@ def test_budget_attachment_is_branded(w, monkeypatch):
             return "FY2026 operating budget (test)"
 
     monkeypatch.setattr(money, "current_budget", lambda on=None: Budget())
-    monkeypatch.setattr(services, "budget_vs_actual", lambda b: {"rows": []})
     pages = _pages(services.resale_certificate(_request(w)))
-    item7 = next(i for i, t in enumerate(pages) if "item 7." in t)
+    item7 = next(i for i, t in enumerate(pages) if "Attachment C: Current operating budget" in t)
     assert pages[item7].startswith(LEGAL)
-    assert "Current operating budget" in pages[item7] and "Assessments (test)" in pages[item7]
+    assert "Assessments (test)" in pages[item7]
 
 
 def test_reserve_source_is_one_plain_clause(w, monkeypatch):
@@ -308,7 +255,7 @@ def test_reserve_source_is_one_plain_clause(w, monkeypatch):
         "per the books as of the end of October 2026, the last month closed"
     )
     text = _certificate_text(services.resale_certificate(_request(w)))
-    found = re.search(r"5\. The Association has (.*?) reserved for capital", text)
+    found = re.search(r"5\. The Association has (.*?) in reserves for capital", text)
     assert found, text[:400]
     # One pair of brackets at most, and no lowercased month.
     assert found.group(1).count("(") <= 1

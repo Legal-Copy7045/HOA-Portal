@@ -245,6 +245,27 @@ def detail(request, pk):
 def set_date(request, pk):
     policy.require(request.user, "document.manage")
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
+    if (
+        request.POST.get("section") == "governing"
+        and document.category in services.GOVERNING_CATEGORIES
+    ):
+        # 0.89.0: a governing document's "amended through" date and recording
+        # reference (the resale certificate lists both).
+        raw = request.POST.get("amended_through", "")
+        try:
+            through = datetime.date.fromisoformat(raw) if raw else None
+        except ValueError:
+            messages.error(request, "Enter a date.")
+            return redirect("document_detail", pk=document.pk)
+        services.set_governing_details(
+            document,
+            amended_through=through,
+            recording_reference=request.POST.get("recording_reference", ""),
+            actor=request.user,
+            request=request,
+        )
+        messages.success(request, "Saved.")
+        return redirect("document_detail", pk=document.pk)
     raw = request.POST.get("dated_on", "")
     try:
         dated_on = datetime.date.fromisoformat(raw) if raw else None
