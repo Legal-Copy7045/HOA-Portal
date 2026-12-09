@@ -418,6 +418,15 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
                     RULE, "You recorded this offer; a different board member accepts it."
                 )
             )
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=offer.recorded_by_id == actor.pk and not fallback,
+            amount_cents=offer.amount_cents if threshold else None,
+            error=ClaimError,
+            words="You recorded this offer; a different board member accepts it.",
+        )
         try:
             with transaction.atomic():
                 SettlementApproval.objects.create(offer=offer, approver=actor)
@@ -430,6 +439,10 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
         if alone:
             approval_rules.record_alone(
                 RULE, actor, request, "insurance.accept", offer, basis=alone
+            )
+        elif by_rule and count >= offer.required_approvals:
+            approval_rules.record_alone(
+                RULE, actor, request, "insurance.accept", offer, basis=by_rule
             )
         if count >= offer.required_approvals or alone:
             InsuranceClaim.objects.filter(pk=claim.pk).update(

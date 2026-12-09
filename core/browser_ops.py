@@ -101,8 +101,10 @@ def approves_alone(actor, request=None) -> bool:
     for email)."""
     from core import approval_rules
 
+    # "One board member" means a board member (0.87.0 security review B2): a
+    # sysadmin who is not on the board always needs one to approve.
     return (
-        not approval_rules.needs_second(RULE)
+        (not approval_rules.needs_second(RULE) and approval_rules._board(actor))
         or bool(alone_in_setup_mode(actor, request))
         or _nobody_else(actor)
     )
@@ -197,11 +199,17 @@ def request(
     from core import approval_rules
 
     in_setup_mode = alone_in_setup_mode(actor, request) if spec.approval else ""
-    needs_board = (
-        spec.approval
-        and approval_rules.needs_second(RULE)
-        and not (in_setup_mode or _nobody_else(actor))
+    # The row set to "one board member": the requester alone only when on the
+    # board, with the page's fresh check (0.87.0 security review B2, B4).
+    by_rule = (
+        approval_rules.BASIS_RULE
+        if spec.approval
+        and not approval_rules.needs_second(RULE)
+        and approval_rules._board(actor)
+        and approval_rules.alone(RULE, actor, request) == approval_rules.BASIS_RULE
+        else ""
     )
+    needs_board = spec.approval and not (by_rule or in_setup_mode or _nobody_else(actor))
     if needs_board:
         state = State.APPROVAL
     elif spec.input:
@@ -233,7 +241,11 @@ def request(
                 HostTaskDecision.objects.create(
                     task=task, decision=HostTaskDecision.Decision.APPROVE, by=actor, alone=True
                 )
-                if in_setup_mode:
+                if by_rule and not in_setup_mode:
+                    approval_rules.record_alone(
+                        RULE, actor, request, "server_task", task, basis=by_rule
+                    )
+                elif in_setup_mode:
                     approval_rules.record_alone(
                         RULE, actor, request, "server_task", task, basis=in_setup_mode
                     )

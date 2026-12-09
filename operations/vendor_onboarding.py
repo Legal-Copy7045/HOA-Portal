@@ -1438,6 +1438,17 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
         from core import approval_rules
 
         alone = approval_rules.fallback(RULE, actor, request, started_at=rnd.created_at)
+        # The row set to one board member: the one who sent the link approves
+        # alone, with a fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=rnd.created_by_id == actor.pk and not alone,
+            started_at=rnd.created_at,
+            error=OnboardingError,
+            words="You sent this vendor its onboarding link; another board member approves it.",
+        )
         submission = latest_submission(rnd)
         try:
             with transaction.atomic():
@@ -1468,6 +1479,10 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
             ):
                 approval_rules.record_alone(
                     RULE, actor, request, "vendor.onboarding_approve", rnd, basis=alone or None
+                )
+            elif by_rule:
+                approval_rules.record_alone(
+                    RULE, actor, request, "vendor.onboarding_approve", rnd, basis=by_rule
                 )
             _activate(rnd, submission, request=request)
             rnd.refresh_from_db()

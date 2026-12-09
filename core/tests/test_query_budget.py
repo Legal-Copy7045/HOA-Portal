@@ -131,7 +131,8 @@ BUDGETS = {
     ("manager", "my_items"): 72,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 125,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 72,  # 0.55.0: 68, 0.56.0: 64
-    ("sysadmin", "home"): 58,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
+    # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
+    ("sysadmin", "home"): 60,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.

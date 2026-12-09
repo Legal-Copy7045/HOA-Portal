@@ -784,9 +784,20 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
                     "member must give the second approval.",
                 )
             )
-        if alone:
+        # The row set to one board member: its entrant approves alone, with a
+        # fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            INVOICE_RULE,
+            actor,
+            request,
+            is_starter=invoice.entered_by_id == actor.pk and not alone,
+            amount_cents=invoice.amount_cents,
+            error=OperationsError,
+            words="You entered this invoice; a different board member must approve it.",
+        )
+        if alone or by_rule:
             approval_rules.record_alone(
-                INVOICE_RULE, actor, request, "invoice.approve", invoice, basis=alone
+                INVOICE_RULE, actor, request, "invoice.approve", invoice, basis=alone or by_rule
             )
         InvoiceApproval.objects.create(
             invoice=invoice,
@@ -1595,9 +1606,20 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
                     "member must give the second approval.",
                 )
             )
-        if alone:
+        # The row set to one board member: its entrant approves alone, with a
+        # fresh check, recorded by name and emailed (B4).
+        by_rule = approval_rules.starter_alone(
+            CONTRACT_RULE,
+            actor,
+            request,
+            is_starter=contract.entered_by_id == actor.pk and not alone,
+            amount_cents=contract.amount_cap_cents,
+            error=OperationsError,
+            words="You entered this contract; a different board member must approve it.",
+        )
+        if alone or by_rule:
             approval_rules.record_alone(
-                CONTRACT_RULE, actor, request, "contract.approve", contract, basis=alone
+                CONTRACT_RULE, actor, request, "contract.approve", contract, basis=alone or by_rule
             )
         ContractApproval.objects.create(
             contract=contract,
