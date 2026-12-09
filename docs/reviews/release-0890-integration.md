@@ -7,6 +7,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | # | Branch | Head | What |
 |---|---|---|---|
 | 1 | `claude/b089-gaps` | `656dbfef` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run |
+| 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -17,8 +18,121 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Changelog: five lines under "Unreleased: 0.89.0 (draft)".
 - CI-014 ("security review due") fails as expected until the coordinator logs the review.
 
+## 2. Walkthrough progress (`claude/b089-walk-progress`)
+
+- Base `4d89a261`; merged cleanly. No migration. Changes `.github/workflows/nightly-walkthrough.yml` (retention 2 days, owner-approved): under the pins group, so this release's pull-request tests run on GitHub's runners.
+- IDs: the handback's list had no numbers and lacked four later tests. Every collected test in `regression/tests/test_walk_progress.py` and `test_nightly_walkthrough.py` without an ID was issued one with `run.py`'s own `Ids` writer: UNIT-21029..21081 (the 0.88.1 test `test_setup_python_has_no_pip_cache_in_the_container`, which had none, included).
+- Changelog: three lines (the handback's four, the two artifact lines joined).
+- Expected until `claude/b089-test-quality` lands: `test_nightly_walkthrough.py::test_documented_for_the_owner_and_in_the_development_rules` (the restored development.md line).
+- Known, also on `4d89a261`, left for the owner's decision (coordinator): `regression/tests/test_simulation.py::test_a_one_month_smoke_run_keeps_every_invariant` ("approve own reset: the portal allowed it").
+
 ## Tests
 
 Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_connections=300`, no fsync), Python 3.13, 4 cores; the integrator's own database names (`hoa_integ0890*`).
 
 - Base `4d89a261`: see below.
+
+## Appendix A: b089-gaps handbacks (verbatim)
+
+The builder handed back by message, three times. The coordinator's note on the first is kept as it was relayed.
+
+### First handback (18:28 UTC, head 28bdd6a5)
+
+b089-gaps handback. Branch claude/b089-gaps, head 28bdd6a5 (base 11af156b). No migrations, no decision number used, no VERSION/CHANGELOG/ids/RUNS.md edits.
+
+All four gaps were real, but item 4 was not what the brief described:
+1. Claim paid by check: vendor_checks.issue now calls tell_claimant(…, check_number=N). The email reads "was paid by check #N." with no bank details. The transfer path is unchanged.
+2. Vendor activation: new vendor_onboarding._tell_vendor_activated emails Vendor.email, which is the address the onboarding link went to (not the form's contact email). It is sent after the commit, from _activate. An update round says its updated documents were approved. No tax or bank details and no portal link.
+3. Former-owner refund: disbursements.issue_checks, on a refund line of a closed account, calls the new former_owners.tell_refund. Each former owner gets one channel (D183): email if they chose email for notices (former_owners.notice_emails), otherwise a Paper mail letter created as SYSTEM to the check's own mail_to. That is their address or the forwarding address typed on the refund, never the sold home. The message gives the amount, check number and date, and payee. It never includes a card or bank number or the address. New audit action ledger.former_owner_refund_told carries ids and counts only. owner_notice_plan covers current owners only, so I used the former-owner equivalents of the same rule.
+4. Paper mail: the list page has no per-home balance read (0.88.0 already batched it through homes_owing; measured 198→198 and 199→199 with more homes). The real N+1 was on a mailing's page (paper_mail_detail): 4 queries per letter for addresses. Fixed in community.services.paper_mail_letters by reading profile, old address and left-home for all letters at once (the paper_mail_groups pattern). It is now flat (196/196 for 3 vs 9 homes). New budgets 201 board / 95 manager in the new test. Also lowered core/tests/test_query_budget.py paper_mail from 209 to 201 (board, measured 198) and from 104 to 95 (manager, measured 92).
+
+Also added: persona scenarios regression/scenarios/test_flow_notices_089.py (claim paid by check; refund to the former_owner persona, with and without a manager) plus a vendor-email assertion in the 088 vendor flow; catalogue regression/catalogue/gaps_089.yaml, mapped to flow.vendor_onboarding, flow.reimbursement and flow.disbursement; docs/emails.md (one row changed, two added); docs/manual/finance.md; docs/claude/finance.md and comms.md.
+
+Tests:
+- gate with -n 4 (ruff, migrations and gitleaks all pass; GATE_TESTS plus my paths plus us_english, email_inventory, catalogue_guard, query_budget, board_activity, the 088 flow): 2819 passed, 4 errors. All 4 errors are core/tests/test_us_english.py failing at collection under runuser nobody: git ls-files exits 128 because the checkout is owned by root in this container. Run as root it passes 35/35.
+- run.py --stage ci: 14 pass, 0 fail.
+- Full app suites operations, ledger, comms, community, audit: 6375 passed.
+- New tests: 16 unit and 4 scenarios, all passing. Dates are frozen with time_machine.
+
+Proposed IDs are in HANDBACK_gaps_089_ids.yaml (UNIT-21100..21115, SCN-6500..6503).
+
+Proposed changelog lines:
+- An expense claim paid by check now emails the claimant, with the check number.
+- A vendor is emailed when its onboarding form (or updated documents) is approved and it becomes active.
+- A refund check to a former owner now tells them: by email if they chose email for notices, otherwise by a Paper mail letter to the address the check went to.
+- A mailing's Paper mail page no longer slows down with more homes (its letters' addresses are read at once); the Paper mail query budgets are lowered.
+
+Question for the owner: a former owner without email consent now gets a separate letter about a check that is mailed to them anyway, which means extra postage. Keep the letter, or skip it when the check itself goes to the same address?
+
+[Coordinator note for the appendix: the owner's question was decided by the coordinator, "skip the letter; the check stub says what it is", and implemented at 656dbfef.]
+
+### Second handback (19:19 UTC, head e13e94f4)
+b089-gaps, second handback: item 5 done and 0.88.1 merged in. Head e13e94f4, pushed to claude/b089-gaps.
+
+Item 5 (records integrity after a restart):
+- The start_record_chain command now calls the new record_chain.check_new_run(reason) after sealing. The "Start a new records integrity run" server task and restore-portal.sh both run that command.
+- check_new_run does notice_new_epoch (board and sysadmins emailed, as the nightly would), then verify() and record(report, "restart" or "restore"). A real mismatch in the new run is audited and emailed like any other. If the check errors, it logs with no personal data and the new run stands.
+- The command's output also says whether the new run was checked.
+- (b) overview() and health() treat a verification that ran before the current epoch started as superseded. The card shows "A new records integrity run started <when>; the next check confirms it" (testid chain-new-run), and health passes with that text.
+- health() reads the epoch only when the last result failed or is stale. Reading it on every page put the sysadmin dashboard at 61 against its budget of 60.
+- Tests: core/tests/test_chain_new_run_089.py, 4 tests: the restart clears the old mismatch at once and tells the board and sysadmins with no personal data in audit or logs; a real mismatch in the new run still shows; with no check run the card says the new run started; System status is closed to owners.
+- Docs: docs/manual/sysadmin-setup.md and docs/claude/security.md. Catalogue entry added to gaps_089.yaml. Proposed IDs UNIT-21116..21119 added to HANDBACK_gaps_089_ids.yaml.
+- Changelog line: "Fixed: after Start a new records integrity run (or a restore), System status and the health check show the new run's result straight away instead of the old mismatch; the board and sysadmins are still told."
+
+Results at head:
+- Gate (with my paths plus email_inventory, catalogue_guard, query_budget, board_activity and the 088 flow): passed, 2823 tests.
+- test_us_english as root: 35 passed. Under the gate's nobody user here it fails on git ownership, which is environmental, as reported before.
+- Full core/tests: 8033 passed, 6 skipped, 2 failed. One was the sysadmin home budget, since fixed and re-run green. The other is test_template_db's password test, which fails only because my local database user's password equals its username.
+- Earlier app suites (operations, ledger, comms, community, audit): 6375 passed.
+- run.py --stage ci: 13 pass, 1 fail. CI-014 says "A security review is due (security or accounting change)" for 0.89.0. This is release-level: RUNS.md needs a security review or full check logged on 0.89.0, and per the brief I did not touch RUNS.md. It passed before the 0.88.1 merge.
+
+The owner question from my first handback (the paper letter beside a mailed refund check) still stands.
+
+### Third handback (19:42 UTC, head 656dbfef)
+
+b089-gaps: new head 656dbfef, pushed.
+
+(A) Item 5 and the merge of integ-0890 (4d89a261, main 0.88.1) were already in my second handback, at head e13e94f4. Our messages crossed.
+
+(B) Done as you decided:
+- tell_refund no longer creates a Paper mail letter. Former owners who chose email still get the email.
+- Every refund check's memo and stub now read "Refund of your account credit, <home label>", from the new disbursements.refund_memo. That replaces "Refund of credit, account <number>" and the stub's "account <number>". There is no account or bank number on it.
+- Audit ledger.former_owner_refund_told now carries account_id, check_id, emailed and by_check_only.
+- Tests: the no-consent test now checks there is no mailing and the memo is right; a new test checks the printed check's memo and stub have no account number. In test_disbursements' hostile-name PDF test, I narrowed one assertion: its broad "Way) Tj" pattern now matches the legitimate memo ending "3 Bravo Way", so it checks the hostile "1 Way) Tj" address instead. The escaping assertion itself is unchanged.
+- Docs updated: emails.md, manual/finance.md, docs/claude/finance.md, the catalogue, and the IDs file (renamed one test, added UNIT-21120).
+- Revised changelog line: "A refund check to a former owner now emails them if they chose email for notices; every refund check's memo and stub say 'Refund of your account credit, <home>' (no account or bank number)."
+
+Results at 656dbfef:
+- Gate: passed, 2824 tests.
+- ledger/tests: 2060 passed.
+- test_us_english: 35 passed.
+- --stage ci: 13 pass, 1 fail. The failure is still only CI-014, the release-level "security review due for 0.89.0" (RUNS.md is yours).
+
+## Appendix B: b089-walk-progress final handback (verbatim)
+
+FINAL HANDBACK, builder b089-walk-progress. Head 35823f41, pushed on claude/b089-walk-progress (from integ-0890 4d89a261). No PR. VERSION, CHANGELOG, regression/ids and RUNS.md untouched.
+
+WHAT CHANGED
+1. Progress: regression/walk_progress.py (strict formatter), walkthrough.js emits WALK-PROGRESS lines to stderr (role start, every 10 pages via WALK_PROGRESS_EVERY, role done), run.py run_streaming() echoes them live, still writes walk-crawl.log, and prints "walkthrough stage took H:MM:SS". The nightly report header already shows time taken. Privacy: only role name, counts and elapsed time get through. No path or URL is shown at all. Hostile-input tests included.
+   Sample: [role 3/11 board] page 40/160, 12:34 elapsed  /  [role 3/11 board] started, 00:12 elapsed  /  [role 3/11 board] done, 160 pages, 12:34 elapsed. Roles run 3 at a time, so lines interleave. The page total is pages seen plus queue, so it grows.
+2. Artifact size (nightly_report.py): JPEG q70, width capped at 1280, identical pictures stored once. Per your measurement this saves little, and no doc or catalogue text claims the target.
+3. Retention: .github/workflows/nightly-walkthrough.yml retention-days 2 with the comment "Owner 2026-12-09: 2 days, because a night's artifact is about 240 MB", plus the header comment, the test (== 2), the manual (kept for 2 days, about 240 MB each) and the catalogue text.
+4. W1/W2: regression/walk_rules.js (isReauthLanding, isDownloadError, isDownloadOk) used by walkthrough.js. Any reauthenticate landing passes with the detail "asks for a fresh check". A "Download is starting" goto is fetched and passes when status is 200 and the type is a file type (pdf, zip, csv, octet-stream, json, calendar, plain, image); text/html fails; no console error is recorded. Node-backed tests cover both. These were not run in a real browser walk.
+5. Docs/catalogue: sysadmin-setup.md "Watching it work (0.89.0)" note; 3 entries in regression/catalogue/nightly_walkthrough_088.yaml. The catalogue guard asked for no not_persona entry.
+
+TESTS
+- run.py --stage ci: 14/14 pass.
+- run.py gate regression/tests/ (full, 66 min here): lint, migrations and secrets PASS; tests 3002 passed, 2 failed, neither caused by this branch:
+  a) test_nightly_walkthrough.py::test_documented_for_the_owner_and_in_the_development_rules: the development.md line you are restoring on claude/b089-test-quality. All the other tests in that file pass.
+  b) test_simulation.py::test_a_one_month_smoke_run_keeps_every_invariant ("a board member adds an email to an owner's record, then resets their sign-in alone: went through unnoticed: approve own reset: the portal allowed it"). It fails the same way on the untouched base integ-0890 4d89a261 (checked in a clean worktree), so it is an existing product or simulation issue that needs an owner decision. Not mine to fix in a walkthrough branch.
+- test_walk_progress.py 51 pass; core/tests/test_us_english.py 35 pass.
+
+PROPOSED IDS (HANDBACK_walk_progress_089_ids.yaml; it lacks the later tests, so add): unit test_walk_progress.py::{test_any_page_may_land_on_the_fresh_check_prompt, test_a_download_is_a_pass_when_it_is_the_expected_file_type, test_the_walk_uses_both_rules}; test_nightly_walkthrough.py::test_shots_are_small_jpegs_wide_ones_scaled_and_identical_ones_stored_once.
+
+CHANGELOG LINES
+- Nightly walkthrough: the Walkthrough step's log shows progress (role start, every 10 pages, role done) and the stage's total time.
+- Nightly walkthrough reports are kept for 2 days instead of 7 (about 240 MB each).
+- Nightly walkthrough: duplicate screenshots are stored once.
+- Walkthrough: landing on the fresh-check prompt, and links that send a file, now count as passes.
+
+Note: the workflow edit moves CI to GitHub's runners, as you said the owner approved.
