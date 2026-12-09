@@ -27,7 +27,8 @@
 #    is Docker's own, shared by everything that builds on this server, so
 #    this trim is server-wide: it can remove unused build cache of other
 #    projects too. It is only a cache and is rebuilt when needed; image
-#    removal above is limited to this portal's own labeled images.
+#    removal above is limited to this portal's own labeled images. The
+#    portal's server is dedicated to the portal, so nothing else loses cache.
 # Never: volumes (database, files, backups), containers, networks, the base
 # images pinned in the compose files (postgres, clamav, cloudflared, the file
 # store: they carry no compose project label), or another project's images.
@@ -41,7 +42,7 @@ DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -128,10 +129,17 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept."
   exit 0
 fi
-if docker "${PRUNE[@]}" >/dev/null 2>&1; then
+# Docker's own message is kept (not thrown away) so a refusal can be read: the last
+# non-empty line, printable characters only, at most 160 of them. The script still
+# exits 0 so the update that ran it succeeds; the Freed line below carries the reason.
+CACHE_NOTE="build cache at most $CACHE_KEEP"
+if PRUNE_OUT="$(docker "${PRUNE[@]}" 2>&1)"; then
   echo "Trimmed Docker's build cache to at most $CACHE_KEEP"
 else
-  echo "Docker's build cache was not trimmed (Docker refused; try again later)"
+  REASON="$(printf '%s\n' "$PRUNE_OUT" | LC_ALL=C tr -cd '[:print:]\n' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-160 || true)"
+  REASON="${REASON:-Docker gave no reason}"
+  echo "Docker's build cache was not trimmed: $REASON"
+  CACHE_NOTE="build cache NOT trimmed ($REASON)"
 fi
 
 AFTER="$(free_bytes)"
@@ -139,6 +147,6 @@ FREED=0
 if [ -n "$BEFORE" ] && [ -n "$AFTER" ] && [ "$AFTER" -gt "$BEFORE" ]; then
   FREED=$((AFTER - BEFORE))
 fi
-echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, build cache at most $CACHE_KEEP.${AFTER:+ Free now: $(human "$AFTER").}"
+echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, $CACHE_NOTE.${AFTER:+ Free now: $(human "$AFTER").}"
 [ "$failed" -eq 0 ] || echo "($failed image(s) Docker would not remove were left as they are.)"
 exit 0

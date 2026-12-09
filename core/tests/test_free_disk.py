@@ -69,12 +69,14 @@ case "$1" in
   builder)
     case "$*" in
       *--help*) [ -f "$D/builder-help" ] && cat "$D/builder-help" ;;
+      *prune*) if [ -f "$D/prune-fail" ]; then cat "$D/prune-fail" >&2; exit 1; fi ;;
     esac ;;
   buildx)
     # No buildx plugin: no help file, and the command fails like a missing plugin.
     [ -f "$D/buildx-help" ] || exit 1
     case "$*" in
       *--help*) cat "$D/buildx-help" ;;
+      *prune*) if [ -f "$D/prune-fail" ]; then cat "$D/prune-fail" >&2; exit 1; fi ;;
     esac ;;
 esac
 exit 0
@@ -244,6 +246,32 @@ def test_the_cache_cap_uses_the_command_and_option_this_docker_lists(
     assert prunes == [command]  # one trim, nothing else
     # --reserved-space is "always keep this much", not a cap: never used.
     assert not [c for c in calls if "--reserved-space" in c or "--min-free-space" in c]
+
+
+@needs_bash
+def test_a_failed_cache_trim_says_why_and_the_update_still_succeeds(tmp_path):
+    bin_dir, state = _fake(tmp_path)
+    (state / "prune-fail").write_text(
+        "ERROR: failed to prune\nERROR: another prune is running\x1b\n\n"
+    )
+    result = _run(bin_dir)
+    assert result.returncode == 0, result.stderr  # the update that ran it still succeeds
+    assert "Docker's build cache was not trimmed: ERROR: another prune is running" in result.stdout
+    assert "\x1b" not in result.stdout  # printable characters only
+    # What the Free disk space task shows is the Freed line: it carries the reason too.
+    last = [ln for ln in result.stdout.splitlines() if ln.startswith("Freed ")]
+    assert len(last) == 1
+    assert "build cache NOT trimmed (ERROR: another prune is running)" in last[0]
+    assert "build cache at most" not in last[0]
+
+
+@needs_bash
+def test_a_failed_trim_without_a_message_still_gets_a_reason(tmp_path):
+    bin_dir, state = _fake(tmp_path)
+    (state / "prune-fail").write_text("")
+    result = _run(bin_dir)
+    assert result.returncode == 0
+    assert "build cache NOT trimmed (Docker gave no reason)" in result.stdout
 
 
 @needs_bash
