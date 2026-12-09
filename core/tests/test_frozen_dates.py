@@ -27,6 +27,7 @@ A call that cannot be frozen goes in ``ALLOWED`` with its reason.
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from pathlib import Path
 
@@ -53,6 +54,7 @@ def _module_name(path: Path) -> str:
     return ".".join(path.relative_to(ROOT).with_suffix("").parts)
 
 
+@functools.cache
 def date_dependent_helpers() -> dict[tuple[str, str], tuple[str, int | None]]:
     """(module, function) -> (date parameter, its position or None)."""
     found = {}

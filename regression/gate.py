@@ -172,6 +172,11 @@ def _as_ci(cmd: list[str], env: dict) -> list[str]:
     home.mkdir(exist_ok=True)
     home.chmod(0o777)  # nosec B103 - a scratch folder for the unprivileged test user
     env["HOME"] = str(home)
+    # git refuses a checkout another user owns ("dubious ownership"): the guards
+    # that list files with git (test_us_english) trust this one checkout only.
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "safe.directory"
+    env["GIT_CONFIG_VALUE_0"] = str(ROOT)
     passed = [f"{k}={v}" for k, v in env.items()]
     return ["runuser", "-u", "nobody", "--", "env", *passed, *cmd, f"--basetemp={home}/bt"]
 
