@@ -110,7 +110,7 @@ def shuffled(items, seed: int) -> list:
     """The items in the order the seed makes: packages, then modules in each,
     then classes in each module, then tests in each class, each level shuffled
     with one ``random.Random(seed)`` walked in the collected order."""
-    rng = random.Random(seed)  # noqa: S311 - a test order, not a secret
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 - a test order, not a secret
     out = []
     packages = _group(items, _package_key)
     rng.shuffle(packages)
