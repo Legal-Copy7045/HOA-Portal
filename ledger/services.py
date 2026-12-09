@@ -2301,6 +2301,26 @@ def request_resale(
     record_event(
         "resale.requested", actor=actor, request=request, target=obj, metadata={"lot_id": lot.pk}
     )
+    # 0.88.0 (owner 2026-12-08): whoever prepares it is told, with the
+    # statutory deadline (the board when no manager serves); never the
+    # person who asked, nor anyone whose own home it is (D65).
+    from core.dates import short_date
+    from core.manager_routing import tell_who_must_act
+
+    tell_who_must_act(
+        "resale.manage",
+        obj,
+        subject="Resale certificate requested",
+        lines=[
+            "A resale certificate was requested (68 Pa.C.S. § 5407).",
+            f"Due by {short_date(obj.due_on)}." if obj.due_on else "No deadline is set.",
+            "What to do: open it, start preparing it and issue the certificate.",
+        ],
+        link=reverse("resale_detail", args=[obj.pk]),
+        area="Finance",
+        due=obj.due_on,
+        exclude=actor,
+    )
     return obj
 
 

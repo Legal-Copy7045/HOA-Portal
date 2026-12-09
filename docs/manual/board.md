@@ -90,7 +90,9 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Records requests
 
-Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Inbox** → the **Records requests** filter, each with its deadline (D179), or Association → **Records requests** for the whole list, closed ones too (board and manager). Records requests are never mixed into Needs reply. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
+Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Inbox** → the **Records requests** filter, each with its deadline (D179), or Association → **Records requests** for the whole list, closed ones too (board and manager). Each new request is also in **My items** (who asked, their home, the deadline) and emailed to the board and the manager. Records requests are never mixed into Needs reply. Stages: Submitted → In progress → Fulfilled. Deadline: `records.response_days`. Feature: Records requests.
+
+On a request's page (0.88.0) you see who it comes from and their home. **What do you want to do?** is one row: **Acknowledge** (the owner is emailed that it is being worked on), **Mark fulfilled** and **Deny…** (asks for the reason, which the owner is emailed). Under **Documents shared with …** choose a library document and **Share**: only documents that owner can already open are listed (a board-only document never is; publish it to owners or to their home first if it should be shared). The owner sees shared documents on their request, and **Mark fulfilled** emails them the links. With nothing shared, **Mark fulfilled…** asks how the records were provided (for example, inspected at the office on a date). **Take back** removes a document shared by mistake while the request is open; both steps are kept in the history.
 
 ## Communications
 
@@ -220,7 +222,7 @@ While the pre-launch mail hold is on (Communications, above), invitations to own
   - **Other email to a topic address** (0.86.0, D186): mail to a topic address (e.g. finance@) from someone the portal does not know waits in **Other email**. On the email's page, **Move to finance@** moves it to that address's tab in one click (board and manager; only to a topic address in its To or Cc; recorded in the audit log). Once moved, it reaches whoever that address's mail normally reaches (ARC reviewers for arc@); before that, ARC reviewers never see mail from unknown senders.
 - **Violations**: Association → **Violations**. Reported → Notice sent → Owner responded → Hearing → Decided (cured or upheld) → Closed. The manager records; **only the board decides** ("Mark cured" too). Rules: `violation.cure_days`, `violation.hearing_notice_days`.
 - **Tasks and deadlines**: Association → **Tasks and deadlines**, with Recurring deadlines (filing and renewal reminders).
-- **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued.
+- **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued. A new request is in **My items** for the board and the manager (never for a board member selling their own home) with its deadline, and they are emailed. With no manager, everything that would wait on the manager waits on every board member (0.88.0).
 
 ### Sending paper mail through PostGrid (optional)
 

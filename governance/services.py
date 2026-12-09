@@ -755,7 +755,8 @@ RECORDS = Workflow(
             "fulfilled",
             "records_request.manage",
             "Mark fulfilled",
-            note_required=True,
+            # 0.88.0: a note only when no document is shared
+            # (take_records_step says how the records were provided).
         ),
         Transition(
             "deny",
@@ -778,14 +779,38 @@ RECORDS = Workflow(
     stages=Stages(
         "governance.recordsrequest",
         [
-            stage("Submitted", "submitted", who="The board: acknowledge the request"),
-            stage("In progress", "in_progress", who="The board: provide the records"),
+            stage("Submitted", "submitted", who="The board or manager: acknowledge the request"),
+            stage("In progress", "in_progress", who="The board or manager: provide the records"),
             stage("Fulfilled", "fulfilled"),
         ],
         [outcome("Denied", "denied"), outcome("Withdrawn", "withdrawn")],
         due=lambda obj: obj.due_on,
     ),
 )
+
+
+def _tell_records_staff(obj: RecordsRequest, actor) -> None:
+    """0.88.0 (owner 2026-12-08): whoever handles records requests is told
+    one arrived, with the response deadline (68 Pa.C.S. § 5316); the board
+    when no manager serves; never the requester's own household (D65) nor
+    the person who made it from an email."""
+    from core.dates import short_date
+    from core.manager_routing import tell_who_must_act
+
+    tell_who_must_act(
+        "records_request.manage",
+        obj,
+        subject="Records request received",
+        lines=[
+            "An owner asked to inspect the association's records (68 Pa.C.S. § 5316).",
+            f"Respond by {short_date(obj.due_on)}." if obj.due_on else "No deadline is set.",
+            "What to do: acknowledge it, then provide the records or explain a denial.",
+        ],
+        link=reverse("records_request_detail", args=[obj.pk]),
+        area="Records",
+        due=obj.due_on,
+        exclude=actor,
+    )
 
 
 def submit_records_request(*, description: str, actor, request=None) -> RecordsRequest:
@@ -806,6 +831,7 @@ def submit_records_request(*, description: str, actor, request=None) -> RecordsR
         target=obj,
         metadata={"due_on": due.isoformat() if due else None},
     )
+    _tell_records_staff(obj, actor)
     return obj
 
 
@@ -847,7 +873,237 @@ def submit_records_request_for_owner(
         target=obj,
         metadata={"due_on": due.isoformat() if due else None},
     )
+    _tell_records_staff(obj, actor)
     return obj
+
+
+# --- Records requests: documents shared, the steps and the requester's emails (0.88.0) ---
+#
+# Owner 2026-12-08: "A records request should allow the board to link to a
+# document in the portal, and that link be shared with the homeowner." Only a
+# document the requester may already open is offered (the library's own
+# scoping, Document.objects.for_user); a board-only document is never shared
+# this way (widening one person's access is a policy decision, asked of the
+# owner in the 0.88.0 hand-back). The § 5316 clock is unchanged.
+
+RECORDS_OPEN = ("submitted", "in_progress")
+
+
+def _requester_user(obj: RecordsRequest):
+    with system_access("records request: requester login"):
+        person = Person.objects.select_related("user").get(pk=obj.requester_id)
+    user = person.user
+    return user if user is not None and user.is_active else None
+
+
+def documents_requester_may_open(obj: RecordsRequest):
+    """The library documents the requester may open today: through their own
+    login's scoping, or (no login) the owner-wide documents only."""
+    from documents.models import Document, Visibility
+
+    user = _requester_user(obj)
+    if user is not None:
+        return Document.objects.for_user(user)
+    with system_access("records request: owner-wide documents"):
+        return Document.objects.filter(
+            visibility=Visibility.OWNERS, archived=False, current_version__isnull=False
+        )
+
+
+def shared_document_ids(obj: RecordsRequest) -> list[int]:
+    """The documents shared with this request now (each one's latest row is
+    "linked"), in the order first shared."""
+    from documents.models import RecordsRequestDocument as Link
+
+    latest: dict[int, str] = {}
+    for doc_id, action in Link.objects.filter(records_request_id=obj.pk).values_list(
+        "document_id", "action"
+    ):
+        latest.pop(doc_id, None)
+        latest[doc_id] = action
+    return [pk for pk, action in latest.items() if action == Link.LINKED]
+
+
+def shared_documents(obj: RecordsRequest, viewer) -> list:
+    """The shared documents ``viewer`` may open (their own scoping: a
+    document later archived or narrowed drops out for the requester)."""
+    from documents.models import Document
+
+    ids = shared_document_ids(obj)
+    if not ids:
+        return []
+    rows = {d.pk: d for d in Document.objects.for_user(viewer).filter(pk__in=ids)}
+    return [rows[pk] for pk in ids if pk in rows]
+
+
+def shareable_documents(obj: RecordsRequest, actor) -> list:
+    """Documents the board may share with this request: ones the requester
+    may open and the actor may open, not shared already."""
+    from documents.models import Document
+
+    if not can(actor, "records_request.manage") or obj.state not in RECORDS_OPEN:
+        return []
+    taken = set(shared_document_ids(obj))
+    theirs = documents_requester_may_open(obj).exclude(pk__in=taken).values_list("pk", flat=True)
+    return list(
+        Document.objects.for_user(actor).filter(pk__in=list(theirs)).order_by("category", "title")
+    )
+
+
+def _records_share_check(obj: RecordsRequest, actor, request, action: str) -> None:
+    from core import conflicts
+
+    require(actor, "records_request.manage")
+    conflicts.refuse(
+        actor, obj, area="records_request", action=action, request=request, error=GovernanceError
+    )
+
+
+def _lock_open(obj: RecordsRequest) -> RecordsRequest:
+    locked = RecordsRequest.objects.unscoped("share: lock").select_for_update().get(pk=obj.pk)
+    if locked.state not in RECORDS_OPEN:
+        raise GovernanceError("Documents can be shared only while the request is open.")
+    return locked
+
+
+def share_document(obj: RecordsRequest, document, *, actor, request=None) -> None:
+    """Share a portal document with the request (board or manager, never on
+    one's own household's request, D65)."""
+    from documents.models import RecordsRequestDocument as Link
+
+    _records_share_check(obj, actor, request, "share_document")
+    with transaction.atomic():
+        obj = _lock_open(obj)
+        if document.pk not in {d.pk for d in shareable_documents(obj, actor)}:
+            raise GovernanceError(
+                "Only a document the person who asked can already open can be shared here."
+            )
+        Link.objects.create(records_request=obj, document=document, action=Link.LINKED, by=actor)
+        record_event(
+            "records_request.document_shared",
+            actor=actor,
+            request=request,
+            target=obj,
+            metadata={"object_id": obj.pk, "document_id": document.pk},
+        )
+
+
+def unshare_document(obj: RecordsRequest, document_id: int, *, actor, request=None) -> None:
+    """Take a shared document back (a new "removed" row; the first stays)."""
+    from documents.models import Document
+    from documents.models import RecordsRequestDocument as Link
+
+    _records_share_check(obj, actor, request, "unshare_document")
+    with transaction.atomic():
+        obj = _lock_open(obj)
+        if document_id not in shared_document_ids(obj):
+            raise GovernanceError("That document is not shared with this request.")
+        with system_access("records request: document taken back"):
+            document = Document.objects.get(pk=document_id)
+        Link.objects.create(records_request=obj, document=document, action=Link.REMOVED, by=actor)
+        record_event(
+            "records_request.document_unshared",
+            actor=actor,
+            request=request,
+            target=obj,
+            metadata={"object_id": obj.pk, "document_id": document.pk},
+        )
+
+
+def take_records_step(
+    obj: RecordsRequest, action: str, *, actor, note: str = "", request=None
+) -> RecordsRequest:
+    """One step of a records request (RECORDS) from its page, and the
+    requester's email. "Mark fulfilled" needs a note only when no document is
+    shared (say how the records were provided); "Deny" always needs the
+    reason (RECORDS)."""
+    if action == "fulfil" and not note.strip() and not shared_document_ids(obj):
+        raise GovernanceError(
+            "Share the documents first, or say how the records were provided "
+            "(for example, inspected at the office on a date)."
+        )
+    obj = RECORDS.apply(obj, action, actor=actor, note=note, request=request)
+    if action in ("acknowledge", "fulfil", "deny"):
+        _tell_requester(obj, action, note)
+    return obj
+
+
+def _requester_emails(obj: RecordsRequest) -> list[str]:
+    with system_access("records request: requester email"):
+        person = Person.objects.select_related("user").get(pk=obj.requester_id)
+    emails = set(community_services.notice_emails(person))
+    if person.user is not None and person.user.is_active and person.user.email:
+        emails.add(person.user.email)
+    return sorted(emails)
+
+
+def _tell_requester(obj: RecordsRequest, action: str, note: str) -> None:
+    """The requester's email for a step: received, provided (with the shared
+    documents' links), or denied (with the reason)."""
+    from comms.notify import send_now
+    from core.dates import short_date
+
+    emails = _requester_emails(obj)
+    if not emails:
+        return
+    base = settings.PORTAL_BASE_URL
+    link = f"{base}{reverse('records_request_detail', args=[obj.pk])}"
+    lines: list[str]
+    if action == "acknowledge":
+        subject = f"Records request #{obj.pk} received"
+        lines = [
+            f"The association is working on your records request #{obj.pk}.",
+            (f"The response is due by {short_date(obj.due_on)}." if obj.due_on else ""),
+        ]
+    elif action == "fulfil":
+        subject = f"Records request #{obj.pk}: your records"
+        lines = [f"Your records request #{obj.pk} has been fulfilled."]
+        from documents.models import Document
+
+        with system_access("records request: fulfilled email"):
+            docs = {d.pk: d for d in Document.objects.filter(pk__in=shared_document_ids(obj))}
+        shared = [docs[pk] for pk in shared_document_ids(obj) if pk in docs]
+        if shared:
+            lines.append("The documents shared with you (sign in to open them):")
+            lines.append(
+                "\n".join(
+                    f"- {d.title}: {base}{reverse('document_detail', args=[d.pk])}" for d in shared
+                )
+            )
+        if note.strip():
+            lines.append(f"Note from the association: {note.strip()}")
+    else:
+        subject = f"Records request #{obj.pk}: not provided"
+        lines = [
+            f"The association has denied your records request #{obj.pk}.",
+            f"The reason given: {note.strip()}",
+        ]
+    lines.append(f"Your request:\n{link}")
+    body = "\n\n".join([line for line in lines if line] + [f"-- \n{settings.SITE_NAME}"])
+    send_now(emails, subject=f"[{short_name()}] {subject}"[:200], body=body)
+
+
+def requester_homes(person_ids) -> dict[int, list]:
+    """person id -> the homes they own today (labels in lot order): who a
+    records request comes from, for the board side only (owner 2026-12-08)."""
+    from community.models import Ownership
+
+    ids = {pk for pk in person_ids if pk}
+    out: dict[int, list] = {}
+    if not ids:
+        return out
+    with system_access("records request: requester's home"):
+        rows = (
+            Ownership.objects.active()
+            .filter(person_id__in=ids)
+            .select_related("lot")
+            .order_by("lot__number")
+        )
+        for row in rows:
+            homes = out.setdefault(row.person_id, [])
+            if row.lot not in homes:
+                homes.append(row.lot)
+    return out
 
 
 def my_records_requests(user):

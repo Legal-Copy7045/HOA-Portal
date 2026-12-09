@@ -11,7 +11,8 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Owner requests | Association → Requests → Questions and problems | Respond, assign, attach, resolve, make a work order | — |
 | Architectural review | Association → Architectural review | Read, intake steps (completeness, neighbor acknowledgment requests, confirming scanned forms) | Decisions (ARC reviewers), appeals (board) |
 | Violations | Association → Violations | Record, send notices, follow up | Decide, mark cured |
-| Records requests | Association → Requests → Records requests | Work the request | — |
+| Records requests | Association → Requests → Records requests | Acknowledge, share library documents the owner can already open, mark fulfilled or deny (each emails the owner) | — |
+| Resale certificates | Finance overview → Resale certificates; My items | Start preparing, issue the certificate | — |
 | Tasks and deadlines | Association → Tasks and deadlines | Create and close tasks; recurring deadlines | — |
 | Homes and owners | Association → Homes and owners | Read; add account contacts | Ownership, seats, roles, invitations |
 | Paper mail | Association → Paper mail | Prepare, print, mark as mailed | Paper mail settings |
@@ -36,7 +37,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 
 ## Daily routine
 
-1. **My items**: everything waiting on you, grouped by area.
+1. **My items**: everything waiting on you, grouped by area: new resale certificate requests and records requests (with the deadline the law sets) are here, and you are emailed when one arrives.
 2. Requests (both tabs: questions and problems, records requests) past their first-response target are flagged.
 3. Bank lines: Finance overview → Bank feed → match and code; Month and year close → exceptions.
 4. Collections: the stage tracker says "The manager: send the first reminder" (then the second reminder, the final notice).
@@ -44,6 +45,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 
 ## Rules that affect the manager
 
+- **When no manager serves** (0.88.0): everything that would wait on the manager waits on every board member instead (My items, emails, the "Next:" line on each page, the architectural review's completeness check). When a manager is added again, it goes back to the manager. The manager still never decides.
 - **Own matters**: a manager who owns a home in the community never works their own home's matters.
 - A check to a board member's account is printed, written, voided or cleared only by another board member, never the manager (D66).
 - W-9s open only for board members.

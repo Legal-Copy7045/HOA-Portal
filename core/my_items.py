@@ -93,7 +93,9 @@ HOME, BOARD_SIDE = "home", "board"
 # (records requests under the Act, statutory recurring deadlines, official
 # notices that need a paper copy): a shortened list (the dashboard) never
 # leaves them out (WT-023).
-LEGAL_AREAS = frozenset({"Records requests", "Recurring deadlines", "Paper mail"})
+LEGAL_AREAS = frozenset(
+    {"Records requests", "Resale certificates", "Recurring deadlines", "Paper mail"}
+)
 
 
 def priority(item: Item) -> tuple:
@@ -146,6 +148,9 @@ AREA_NAV = {
     "Collections": "collections",
     "Work orders": "work_orders",
     "Records requests": "records_requests",
+    # 0.88.0: resale certificates count on the Finance overview's Resale
+    # certificates card (its bubble sums the cards, D89).
+    "Resale certificates": "resales",
     # 0.74.0: not in the menu chip (the Inbox chip counts waiting email only).
     "Inbox": "",
     "Tasks": "tasks",
@@ -187,6 +192,7 @@ AREA_ICONS = {
     "Renewals": "shield",
     "Records retention": "clock",
     "Records requests": "inbox",
+    "Resale certificates": "receipt",
     "Inbox": "mail",
     "Recurring deadlines": "calendar",
     "Tasks": "list",
@@ -222,6 +228,7 @@ AREAS = [
     "Vendors",
     "Renewals",
     "Records requests",
+    "Resale certificates",
     "Inbox",
     "Records retention",
     "Recurring deadlines",
@@ -754,6 +761,28 @@ def items_for(user) -> list[Item]:
     # board's, so their titles may show here).
     if can(user, "agenda.decide"):
         from governance import agenda
+        from governance.models_agenda import TopicRequest, TopicRequestState
+
+        # 0.88.0 (owner 2026-12-08 audit): an owner's topic request waits for
+        # the board to put it on an agenda, answer or decline it; not on the
+        # asker's own home's (D65).
+        for t in (
+            TopicRequest.objects.for_user(user)
+            .filter(state=TopicRequestState.SUBMITTED, agenda_item__isnull=False)
+            .select_related("lot")
+            .order_by("created_at")
+        ):
+            if own(t):
+                continue
+            out.append(
+                Item(
+                    "Board agenda",
+                    f"Topic request: {t.title} ({t.lot.label})",
+                    "An owner asked for a meeting topic: add it to an agenda, answer or decline it",
+                    reverse("agenda_item", args=[t.agenda_item_id]),
+                    "info",
+                )
+            )
 
         for d in agenda.awaiting_signature(user):
             out.append(
@@ -925,18 +954,62 @@ def items_for(user) -> list[Item]:
             )
     if can(user, "records_request.manage"):
         from governance.models import RecordsRequest
+        from governance.services import requester_homes
 
-        for r in RecordsRequest.objects.for_user(user).filter(
-            state__in=["submitted", "in_progress"]
-        ):
-            if own(r):
-                continue
+        rows = [
+            r
+            for r in RecordsRequest.objects.for_user(user)
+            .filter(state__in=["submitted", "in_progress"])
+            .select_related("requester")
+            if not own(r)
+        ]
+        homes = requester_homes([r.requester_id for r in rows])
+        for r in rows:
+            # 0.88.0 (owner 2026-12-08): who asked, and their home.
+            home = ", ".join(lot.label for lot in homes.get(r.requester_id, []))
+            step = "Acknowledge it" if r.state == "submitted" else "Provide the records"
             out.append(
                 Item(
                     "Records requests",
-                    f"Records request #{r.pk}",
-                    f"Due {short_date(r.due_on)}" if r.due_on else "No due date",
+                    f"Records request #{r.pk} ({_asked(r.requester.display_name, home)})",
+                    f"{step} · "
+                    + (
+                        f"{'Overdue since' if r.due_on < today else 'Due'} {short_date(r.due_on)}"
+                        if r.due_on
+                        else "No due date"
+                    ),
                     reverse("records_request_detail", args=[r.pk]),
+                    _due_tone(r.due_on, today),
+                    r.due_on,
+                )
+            )
+    # Resale certificates (68 Pa.C.S. § 5407): owner 2026-12-08 (0.88.0), a
+    # request missed by the board and the manager. Whoever may prepare and
+    # issue it (resale.manage), never on their own home (D65), with the
+    # statutory deadline.
+    if can(user, "resale.manage"):
+        from ledger.models import ResaleRequest
+
+        for r in (
+            ResaleRequest.objects.for_user(user)
+            .filter(state__in=["submitted", "in_progress"])
+            .select_related("lot")
+            .order_by("due_on", "created_at")
+        ):
+            if own(r):
+                continue
+            step = "Start preparing it" if r.state == "submitted" else "Issue the certificate"
+            when = (
+                f"{'Overdue since' if r.due_on < today else 'Due'} {short_date(r.due_on)}"
+                if r.due_on
+                else "No due date"
+            )
+            out.append(
+                Item(
+                    "Resale certificates",
+                    f"Resale certificate #{r.pk} ({_asked(r.requester_name, r.lot.label)})",
+                    f"{step} · {when}",
+                    reverse("resale_detail", args=[r.pk]),
                     _due_tone(r.due_on, today),
                     r.due_on,
                 )

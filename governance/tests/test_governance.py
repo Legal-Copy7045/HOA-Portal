@@ -122,8 +122,9 @@ def test_records_request_workflow(board):
     assert request.due_on == timezone.localdate() + timedelta(days=30)
     with pytest.raises(PermissionDenied):
         services.RECORDS.apply(request, "fulfil", actor=other_owner, note="x")
-    with pytest.raises(WorkflowError, match="note"):
-        services.RECORDS.apply(request, "fulfil", actor=manager)
+    # 0.88.0: a note is needed only when no document is shared (D189).
+    with pytest.raises(services.GovernanceError, match="Share the documents first"):
+        services.take_records_step(request, "fulfil", actor=manager)
     services.RECORDS.apply(request, "acknowledge", actor=manager)
     services.RECORDS.apply(request, "fulfil", actor=manager, note="Emailed the PDF")
     request.refresh_from_db()

@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from core import conflicts, policy
 from core.dashboard import proxy_meetings
-from core.workflow_views import transition_view
+from core.workflow import WorkflowError
 from documents.models import Document
 from governance import meeting_workspace, services
 from governance.election_views import meeting_extras
@@ -740,26 +740,95 @@ def records_requests(request):
 
 @login_required
 def records_request_detail(request, pk):
-    obj = get_object_or_404(RecordsRequest.objects.for_user(request.user), pk=pk)
+    obj = get_object_or_404(
+        RecordsRequest.objects.for_user(request.user).select_related("requester"), pk=pk
+    )
+    own = conflicts.page_context(request.user, obj, services.RECORDS)
+    actions = services.RECORDS.available(obj, request.user)
+    # 0.88.0 (owner 2026-12-08): the staff side sees who asked and their
+    # home, and shares portal documents; the requester sees what was shared.
+    staff = policy.can(request.user, "records_request.manage") and not own["own_matter"]
+    staff_steps = {t.action: t for t in actions if t.action in ("acknowledge", "fulfil", "deny")}
+    homes = (
+        services.requester_homes([obj.requester_id]).get(obj.requester_id, [])
+        if policy.can(request.user, "records_request.manage")
+        else []
+    )
+    shared = services.shared_documents(obj, request.user)
     return render(
         request,
         "governance/records_request_detail.html",
         {
             # Own matters (D65): one's own records request.
-            **conflicts.page_context(request.user, obj, services.RECORDS),
+            **own,
             "obj": obj,
             # D95: one's own request goes back to My requests.
             "own_request": obj.requester_id == policy.roles_for(request.user).person_id,
-            "actions": services.RECORDS.available(obj, request.user),
+            "staff_view": policy.can(request.user, "records_request.manage"),
+            "staff": staff,
+            "requester_homes": homes,
+            "staff_steps": staff_steps,
+            # The requester's own steps (Withdraw) through the shared partial.
+            "actions": [t for t in actions if t.action not in staff_steps],
             "history": services.RECORDS.history(obj),
             "action_url_name": "records_request_action",
+            "shared": shared,
+            "shareable": services.shareable_documents(obj, request.user) if staff else [],
+            "may_share": staff and obj.state in services.RECORDS_OPEN,
         },
     )
 
 
-records_request_action = transition_view(
-    model=RecordsRequest, workflow=services.RECORDS, detail_url_name="records_request_detail"
-)
+@login_required
+@require_POST
+def records_request_action(request, pk, action):
+    obj = get_object_or_404(RecordsRequest.objects.for_user(request.user), pk=pk)
+    if action not in services.RECORDS.transitions:
+        raise Http404
+    try:
+        services.take_records_step(
+            obj, action, actor=request.user, note=request.POST.get("note", ""), request=request
+        )
+    except (services.GovernanceError, WorkflowError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"{services.RECORDS.transitions[action].label}: done.")
+    return redirect("records_request_detail", pk=obj.pk)
+
+
+@login_required
+@require_POST
+def records_request_share(request, pk):
+    """Share a portal document with the request, or take one back."""
+    obj = get_object_or_404(RecordsRequest.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "records_request.manage")
+    remove = request.POST.get("remove", "")
+    if remove:
+        try:
+            doc_id = int(remove)
+        except ValueError:
+            raise Http404 from None
+        _flash(
+            request,
+            lambda: services.unshare_document(obj, doc_id, actor=request.user, request=request),
+            "Document taken back.",
+        )
+    else:
+        try:
+            doc_id = int(request.POST.get("document", ""))
+        except ValueError:
+            messages.error(request, "Choose a document to share.")
+            return redirect("records_request_detail", pk=obj.pk)
+        document = Document.objects.for_user(request.user).filter(pk=doc_id).first()
+        if document is None:
+            messages.error(request, "Choose a document to share.")
+            return redirect("records_request_detail", pk=obj.pk)
+        _flash(
+            request,
+            lambda: services.share_document(obj, document, actor=request.user, request=request),
+            "Document shared. The person who asked sees it on their request.",
+        )
+    return redirect("records_request_detail", pk=obj.pk)
 
 
 # --- Votes ---------------------------------------------------------------------------------

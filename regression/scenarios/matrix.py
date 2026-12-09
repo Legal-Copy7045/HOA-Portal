@@ -1024,6 +1024,17 @@ FUNCTIONS: tuple[Function, ...] = (
         ("sole_no_login", "paper_no_login"),
     ),
 )
+# Whoever must act sees it (0.88.0, owner 2026-12-08, test_who_must_act_088.py): every
+# persona is checked in each case (its My items and count), with and without a manager.
+FUNCTIONS += (
+    F(
+        "routing.who_must_act",
+        "Governance",
+        "A matter someone creates (resale certificate, records request, question, ARC, account change, booking, topic, setup link, vendor form, expense claim) reaches exactly those who must act, the board when no manager serves",
+        ("manager_records_088.yaml",),
+        ALL,
+    ),
+)
 # Area ops/vendors (B084, test_area_ops_vendors.py): every persona is decided for each
 # function there (DECISIONS), so each expects all of them.
 FUNCTIONS += (
@@ -4626,6 +4637,22 @@ DECISIONS_D = {
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
+DECISIONS["routing.who_must_act"] = D(
+    (),
+    "",
+    (
+        "resale.manage",
+        "records_request.manage",
+        "request.manage",
+        "arc.intake",
+        "account.approve_change",
+        "reservation.manage",
+        "agenda.decide",
+        "invite.send",
+        "vendor.onboarding_approve",
+        "reimbursement.approve",
+    ),
+)
 
 
 def decision(key: str) -> dict[str, str]:

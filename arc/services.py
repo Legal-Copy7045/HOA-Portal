@@ -342,8 +342,10 @@ def _automatic(obj, actor):
 # and the board, and stays so (every step two people can take). Presentation
 # only: the "Next:" line names one of them, and only that role gets the to-do
 # in My items, so nobody wonders whether they must act or wait. The manager
-# when one is serving (paperwork, never a decision); else the committee; else
-# the board.
+# when one is serving (paperwork, never a decision); else the board (owner
+# 2026-12-08, 0.88.0: "If there's no manager, all Manager activities should
+# default to all board members"; it was the committee before); else, when
+# every board member is recused on the request, the committee.
 
 INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "board": "The board"}
 INTAKE_STEP = "confirm the application has everything"
@@ -352,9 +354,9 @@ INTAKE_STEP = "confirm the application has everything"
 def intake_role(req: ArcRequest | None = None) -> str:
     """The role (core.policy group) whose to-do the completeness check is.
     For one request, a role every holder of which is recused on it is passed
-    over (the manager, then the committee, then the board), so the step never
+    over (the manager, then the board, then the committee), so the step never
     waits on someone who may not take it (D65)."""
-    from community.models import RoleAssignment
+    from community.models import BoardSeat, RoleAssignment
     from core import policy, request_cache
 
     def holders():
@@ -371,10 +373,17 @@ def intake_role(req: ArcRequest | None = None) -> str:
             out: dict[str, list] = {}
             for row in rows:
                 out.setdefault(row.role, []).append(row.person.user)
+            seats = (
+                BoardSeat.objects.active()
+                .filter(person__user__isnull=False, person__user__is_active=True)
+                .select_related("person__user")
+            )
+            board = {seat.person.user.pk: seat.person.user for seat in seats}
+            out[policy.BOARD] = list(board.values())
             return out
 
     held = request_cache.remember("arc.intake_holders", holders)
-    for role in (policy.MANAGER, policy.ARC_REVIEWER):
+    for role in (policy.MANAGER, policy.BOARD, policy.ARC_REVIEWER):
         users = held.get(role, [])
         if req is not None:
             users = [u for u in users if not is_recused(u, req)]

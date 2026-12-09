@@ -22,6 +22,15 @@ from core.workflow import Stages, Transition, Workflow, outcome, stage, strip
 pytestmark = pytest.mark.django_db
 
 ROOT = pathlib.Path(settings.BASE_DIR)
+
+
+@pytest.fixture(autouse=True)
+def _a_manager_serves(monkeypatch):
+    """The "Next:" lines as written, with a manager serving; with none they
+    name the board (0.88.0, core/tests/test_manager_routing_088.py)."""
+    monkeypatch.setattr("core.manager_routing.manager_serving", lambda: True)
+
+
 TODAY = datetime.date(2026, 12, 4)
 
 
@@ -335,7 +344,7 @@ def test_an_ended_payment_plan_shows_behind_the_case_not_ahead():
                 state="in_progress", due_on=TODAY
             ),
             [("Submitted", "done"), ("In progress", "current"), ("Fulfilled", "future")],
-            "The board: provide the records",
+            "The board or manager: provide the records",
         ),
         (
             lambda: __import__("ledger.models", fromlist=["x"]).CollectionCase(

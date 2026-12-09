@@ -628,6 +628,8 @@ PROTECTED = {
     "topic_request_file": ("GET", "agenda_topic_b"),
     "records_request_detail": ("GET", "records_request_b"),
     "records_request_action": ("POST", "records_request_b"),
+    # 0.88.0: share a portal document with a records request (board or manager).
+    "records_request_share": ("POST", "records_request_b"),
     "vote_detail": ("GET", "draft_vote"),
     "vote_action": ("POST", "draft_vote"),
     # Who has voted (D61): board and manager only.

@@ -1581,6 +1581,18 @@ _SPECS = [
     ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),
+    _spec(
+        "records_request.document_shared",
+        "Portal document shared with a records request",
+        "object_id",
+        "document_id",
+    ),
+    _spec(
+        "records_request.document_unshared",
+        "Portal document taken back from a records request",
+        "object_id",
+        "document_id",
+    ),
     _spec("vote.created", "Vote created", "kind", "options"),
     _spec("vote.opened", "Vote opened", "kind", "open_days"),
     _spec("vote.closed", "Vote closed", "how"),

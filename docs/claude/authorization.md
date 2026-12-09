@@ -4,7 +4,7 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 
 ## Authorization (critical)
 
-- A `manager` role (management-company staff) does data entry and workflow steps; it never approves invoices, decides ARC or violations, changes rules, or votes.
+- A `manager` role (management-company staff) does data entry and workflow steps; it never approves invoices, decides ARC or violations, changes rules, or votes. No manager serving (D188, `core/manager_routing.py`): the manager's work goes to every board member (not recused): staff items and emails are addressed by permission (board and manager alike); the ARC completeness check goes to the board (then the committee); the stage tracker's "Next:" line names the board (`who_words`). Routing and words only, never a permission.
 - Owner access derives from Ownership. Board membership derives from an active `BoardSeat` (declarant_appointed or owner_elected, with term dates; ends only when `ended_on` is recorded). Offices (president, vice_president, treasurer, secretary) are separate `OfficeHolding` records and require an active seat. Other roles (arc_reviewer, auditor, sysadmin) are dated `RoleAssignment` records; ARC appointments record who appointed them.
 - `Person` (community identity) is separate from `User` (login). Ownerships, seats, offices and roles attach to Person.
 - Permissions live in one map in `core/policy.py`. Every board member can perform every board action unless the board narrows one of its own actions to certain offices (Board permissions, D170, below). Every action must remain performable by at least two people with MFA; the app warns when it is not.
