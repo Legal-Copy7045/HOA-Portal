@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Setup: {{ title }} · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{{ heading }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Setup guide</a> / {% if active %}{{ part_title }}: step {{ number }} of {{ total }}{% else %}Switched off{% endif %}</div>
   <div class="setup-progress">
     <p class="small muted" id="setup-progress-label">{% if active %}<strong>{{ part_title }}</strong> · Step {{ number }} of {{ total }}{% if needed %} · <span class="status tone-info" data-testid="setup-needed-tag">{{ needed_tag }}</span>{% endif %}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
     <progress max="{{ total }}" value="{{ number }}" aria-labelledby="setup-progress-label">Step {{ number }} of {{ total }}</progress>
   </div>
-  <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p>{% if key_rule %}<p class="small" data-testid="setup-key-rule"><strong>Keys and connections:</strong> {{ key_rule }}</p>{% endif %}{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if needed %}Needed before owners are invited.{% else %}Can wait.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
+  <div class="page-head"><div><h1>{{ heading }}</h1><p class="subtitle">{{ intro }}</p>{% if key_rule %}<p class="small" data-testid="setup-key-rule"><strong>Keys and connections:</strong> {{ key_rule }}</p>{% endif %}{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if needed %}Needed before owners are invited.{% else %}Can wait.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
   {# Owner 2026-12-02: every step by name, the current one marked; a switched-off feature's step is not listed. #}
   <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps: {{ progress.text }}</summary>
     <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.needed %} <span class="status tone-info">Needed before opening</span>{% endif %}{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>

@@ -2059,6 +2059,8 @@ details.rollout-recipients { margin-top: .75rem; }
 .owner-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border: 1px solid var(--warning-line); border-radius: var(--radius); background: var(--warning-bg); }
 .owner-banner .grow { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; }
 .owner-banner-line { color: var(--ink-2); font-size: 1rem; }
+/* 0.89.0 (walkthrough P3): the banner's slip link is a phone tap target. */
+a.owner-banner-line { display: inline-flex; align-items: center; gap: .35rem; align-self: flex-start; min-height: 40px; }
 .owner-tasks h2 { margin: .3rem 0 .7rem; font-size: 1.4rem; }
 .owner-tasks nav { display: block; }
 .owner-task-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }

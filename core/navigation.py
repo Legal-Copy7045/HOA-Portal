@@ -1178,9 +1178,19 @@ def allowed(groups: frozenset[str], permission) -> bool:
     return any(policy.PERMISSIONS[p] & groups for p in options)
 
 
+# 0.89.0 (walkthrough P5): an entry whose own address only forwards links
+# straight to the page it lands on (URL name -> (final URL name, args)).
+FINAL_URLS: dict[str, tuple[str, tuple]] = {
+    "feature_settings": ("setup_step", ("features",)),
+}
+
+
 def _url(name: str) -> str | None:
     url_name, _, query = name.partition("?")
     try:
+        if url_name in FINAL_URLS:
+            final, args = FINAL_URLS[url_name]
+            return reverse(final, args=args) + (f"?{query}" if query else "")
         return reverse(url_name) + (f"?{query}" if query else "")
     except NoReverseMatch:
         return None

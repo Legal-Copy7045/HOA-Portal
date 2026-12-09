@@ -4,7 +4,7 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Security level</nav>
   <div class="page-head"><div><h1>Security level: {{ label }}</h1>
-    <p class="subtitle">How strict the portal's two-person rules are. Each level is a preset of the approval amounts and of who must agree; a value the board records on <a href="{% url 'approval_rules' %}">Approval rules</a> (or an amount on Community settings) still applies and is marked "differs from the {{ label }} preset".</p></div></div>
+    <p class="subtitle">How strict the portal's two-person rules are. Each level is a preset of the approval amounts and of who must agree; a value the board records on {% if user|can:"approval_rules.view" %}<a href="{% url 'approval_rules' %}">Approval rules</a>{% else %}Approval rules{% endif %} (or an amount on Community settings) still applies and is marked "differs from the {{ label }} preset".</p></div></div>
 
   {% if setup_mode.on %}<div class="alert warning" role="status" data-testid="security-setup-mode">{% icon "alert" %}<span>Initial setup mode is on: one board member can complete everything below that needs two people, with a fresh passkey or app check. <a href="{% url 'setup_mode' %}">Setup mode</a></span></div>{% endif %}
 
@@ -30,7 +30,7 @@
       <tbody>{% for what, by in presets %}<tr><td data-label="Rule">{{ what }}</td><td data-label="High">{{ by.high }}</td><td data-label="Medium">{{ by.medium }}</td><td data-label="Low">{{ by.low }}</td></tr>{% endfor %}</tbody></table>
   </section>
   <section class="card" data-testid="approval-rules-summary"><h2>Approval rules</h2>
-    <p>Each of the {{ rules.total }} actions that need more than one person has its own rule on <a href="{% url 'approval_rules' %}">Approval rules</a>: who approves, any wait, fallbacks and the fresh check. The level is the preset each rule follows until the board records its own value. {{ rules.was_always_two }} rules were always two people before; they keep that unless the board changes them, with a warning.{% if rules.differs %} <strong>{{ rules.differs }}</strong> differ{{ rules.differs|pluralize:"s," }} from this level's preset{% if rules.looser %}, {{ rules.looser }} looser{% endif %}.{% endif %}</p>
+    <p>Each of the {{ rules.total }} actions that need more than one person has its own rule on {% if user|can:"approval_rules.view" %}<a href="{% url 'approval_rules' %}">Approval rules</a>{% else %}Approval rules{% endif %}: who approves, any wait, fallbacks and the fresh check. The level is the preset each rule follows until the board records its own value. {{ rules.was_always_two }} rules were always two people before; they keep that unless the board changes them, with a warning.{% if rules.differs %} <strong>{{ rules.differs }}</strong> differ{{ rules.differs|pluralize:"s," }} from this level's preset{% if rules.looser %}, {{ rules.looser }} looser{% endif %}.{% endif %}</p>
     <p><strong>Always:</strong> {{ rules.own_matter }}</p>
     <h3>Never changed by the level</h3>
     <ul>{% for line in unchanged %}<li>{{ line }}</li>{% endfor %}</ul>
