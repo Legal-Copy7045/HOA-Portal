@@ -1891,7 +1891,7 @@
   steps: "Test system; a real phone photo of a fictional object; a second owner views the directory."
   last: "not done yet"
 - key: "nightly walkthrough: first scheduled run and a skipped repeat"
-  check: "After the first scheduled run on Bruce (07:31 UTC), GitHub > Actions > nightly walkthrough shows a green run with an artifact walkthrough-<date>-<shortsha>; a second run on the same commit skips quietly (green, no artifact) (MAN-860, 0.88.0)."
+  check: "After the first scheduled run on Bruce (05:15 UTC), GitHub > Actions > nightly walkthrough shows a green run with an artifact walkthrough-<date>-<shortsha>; a second run on the same commit skips quietly (green, no artifact) (MAN-860, 0.88.0)."
   steps: "Bruce with the hoa-walk runner; the morning after merging; GitHub Actions."
   last: "not done yet"
 - key: "nightly walkthrough: report opens by double-click on Windows"

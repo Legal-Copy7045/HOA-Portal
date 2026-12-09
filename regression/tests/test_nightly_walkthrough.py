@@ -57,7 +57,7 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     wf = _wf()
     on = wf.get("on") or wf.get(True)  # YAML 1.1 reads "on" as True
     assert set(on) == {"schedule", "workflow_dispatch"}
-    assert on["schedule"] == [{"cron": "31 7 * * *"}]  # 2:31 AM Eastern
+    assert on["schedule"] == [{"cron": "15 5 * * *"}]  # 00:15 Eastern standard time
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["ref"]["default"] == "main"
     assert inputs["runner"]["default"] == "pc" and inputs["runner"]["options"] == ["pc", "github"]

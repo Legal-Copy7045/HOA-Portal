@@ -25,7 +25,7 @@ name: nightly walkthrough
 
 on:
   schedule:
-    - cron: "31 7 * * *"  # 07:31 UTC = 2:31 AM Eastern (3:31 AM in summer time), on main
+    - cron: "15 5 * * *"  # 05:15 UTC = 00:15 Eastern standard time (01:15 in summer time), on main; owner 2026-12-09
   workflow_dispatch:
     inputs:
       ref:
