@@ -16,3 +16,6 @@
 - feature: "Query budgets do not depend on the order or the machine: each page is measured from a fixed start (every per-process copy forgotten: Keys and connections, time zone, logo, environment bar, cash-flow warnings), a copy running out part way costs nothing; the cash-flow warning cache is cleared between tests"
   since: "0.89.0"
   match: ["^unit:core/tests/test_query_budget.py::test_(pages_stay_within|a_copy_running_out)", "^unit:core/tests/test_board_activity.py::test_the_page_stays_within_its_query_budget"]
+- feature: "A test that resets id sequences (keep_config and keep_logins imports end with sequence_reset_sql; Postgres never rolls back setval) leaves them where it found them: the conftest notes every sequence on the first reset in a test and puts back the moved ones at teardown, so a later test in any order does not collide with seeded rows"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_sequences_kept.py::"]

@@ -20,3 +20,7 @@ UNIT-21023: "regression/tests/test_readiness.py::test_a_new_seed_each_run_and_th
 UNIT-21024: "regression/tests/test_readiness.py::test_the_summary_and_failures_are_read_from_pytests_output"
 UNIT-21025: "regression/tests/test_readiness.py::test_run_py_offers_readiness_and_the_gate_runs_on_the_kept_template"
 UNIT-21026: "regression/tests/test_readiness.py::test_the_gate_has_the_late_failing_guards"
+UNIT-21027: "core/tests/test_sequences_kept.py::test_the_conftest_wraps_the_sequence_reset"
+UNIT-21028: "core/tests/test_sequences_kept.py::test_a_reset_into_an_emptied_table_is_put_back"
+UNIT-21029: "core/tests/test_sequences_kept.py::test_after_the_put_back_a_new_row_does_not_collide_with_the_seeded_ones"
+UNIT-21030: "core/tests/test_sequences_kept.py::test_nothing_is_noted_when_no_test_resets_a_sequence"
