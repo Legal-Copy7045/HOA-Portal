@@ -1989,6 +1989,9 @@ def save(
     )
     if sole:
         alone = approval_rules.BASIS_SOLE
+    by_rule = (
+        "" if (alone or first_inbox) else _by_rule(service, rule, actor, needed, pin_change, step)
+    )
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -2021,14 +2024,14 @@ def save(
             test_code=(test.code if test is not None else "")[:40],
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
-        if alone:
+        if alone or by_rule:
             approval_rules.record_alone(
                 rule,
                 actor,
                 request,
                 "credentials.save_sole_mfa" if sole else "credentials.save",
                 change,
-                basis=alone,
+                basis=alone or by_rule,
             )
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -2267,7 +2270,7 @@ def board_terms(
         needed = (
             approval_rules.approvals_needed(PIN_RULE)
             if approval_rules.needs_second(PIN_RULE)
-            else 0
+            else _one_means_a_board_member(actor)
         )
         return (
             needed,
@@ -2287,7 +2290,42 @@ def board_terms(
             approval_rules.wait_hours(rule),
             now + datetime.timedelta(hours=APPROVAL_HOURS),
         )
+    if rule in BOARD_MEMBER_ROWS and _one_means_a_board_member(actor):
+        return 1, approval_rules.wait_hours(rule), now + datetime.timedelta(hours=APPROVAL_HOURS)
     return 0, approval_rules.wait_hours(rule), None
+
+
+# "One board member" (the owner's word, 2026-12-08) means a board member
+# approves: on these rows a sysadmin who is not on the board never completes
+# the change alone; one board member approves it (0.87.0 security review B2).
+# Other service keys keep their notice instead (its row's note).
+BOARD_MEMBER_ROWS = frozenset({STRIPE_RULE, BANK_RULE, PIN_RULE})
+
+
+def _by_rule(service, rule, actor, needed, pin_change, step) -> str:
+    """A change one board member makes alone because its row is set to "one
+    board member" (not a fallback, not a one-sysadmin step such as Stripe's
+    first keys): recorded by name and emailed to the board (0.87.0 security
+    review B4). The page asked the fresh check (D93)."""
+    from core import approval_rules
+
+    if needed or not getattr(service, "approval", False):
+        return ""
+    if not pin_change and not needs_board(service, actor):
+        return ""
+    if step in (STRIPE_FIRST, STRIPE_LIVE_ON):
+        return ""
+    if approval_rules.needs_second(rule) or not approval_rules._board(actor):
+        return ""
+    return approval_rules.BASIS_RULE
+
+
+def _one_means_a_board_member(actor) -> int:
+    """1 when the actor is not on the board (one board member must approve),
+    else 0 (the board member who made it, with the page's fresh check)."""
+    from core import approval_rules
+
+    return 0 if approval_rules._board(actor) else 1
 
 
 def needs_board(service: Service, actor) -> bool:
@@ -2478,6 +2516,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     if not from_server:
         needed, wait, expires = board_terms(service, actor)
     alone = (needed > 0 or wait > 0) and approval_rules.fallback(rule, actor, request)
+    by_rule = "" if (alone or from_server) else _by_rule(service, rule, actor, needed, False, "")
     if alone:
         needed, wait, expires = 0, 0, None
     with transaction.atomic():
@@ -2489,9 +2528,9 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             wait_hours=wait,
             expires_at=expires,
         )
-        if alone:
+        if alone or by_rule:
             approval_rules.record_alone(
-                rule, actor, request, "credentials.clear", change, basis=alone
+                rule, actor, request, "credentials.clear", change, basis=alone or by_rule
             )
         for name in names:
             CredentialValue.objects.create(change=change, name=name, cleared=True)

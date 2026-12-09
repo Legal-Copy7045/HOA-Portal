@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-755
+# highest issued: MAN-762
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -461,3 +461,6 @@ MAN-752: "ses bounce read from the queue onto the person page and My profile"
 MAN-753: "ses sandbox shown, then production access"
 MAN-754: "switching smtp2go to ses keeps the old reports"
 MAN-755: "email usage warning at 80 percent reaches the board once"
+MAN-760: "sole board member acknowledgment on a phone"
+MAN-761: "held mail review after the production switch"
+MAN-762: "manuals match the menus and buttons"

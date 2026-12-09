@@ -30,3 +30,7 @@
 - feature: "Audit and the board's summary carry counts only; the sending is followed on the mail hold page (board and staff, counts only; owners refused)"
   since: "0.85.0"
   match: ["^unit:comms/tests/test_mailhold_release.py::test_audit_rows", "^unit:comms/tests/test_mailhold_release.py::test_the_sending_panel", "^unit:core/tests/test_url_matrix.py::.*mail_hold_release_status"]
+- feature: "Persona walk (B087): the sysadmin asks for the switch (hold on, audited, the board emailed), the wrong word or demo data starts nothing, board, manager, auditor and owner refused, gone on the test box and once live, testers cleared afterwards and the board told how to open mail; each board member opens mail sending only the chosen held message, the rest discarded, audit without content; manager, sysadmin, auditor and owner never see or open it"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(the_sysadmin_switches|the_wrong_word_or_demo|nobody_but_a_sysadmin|a_visitor_never_reaches_the_switch|on_the_test_box_or_once_live|after_the_switch_testers|a_board_member_sends_the_chosen|nobody_off_the_board_opens_mail)"]

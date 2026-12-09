@@ -19,3 +19,7 @@
   since: "0.84.0"
   docs: docs/claude/security.md
   match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::test_(the_verify_line|no_version_uses_phishing|the_reminder_is_short)"]
+- feature: "Persona walk (B087): each board member invites an owner without a login (the welcome letter, their home, the button, one link, no token in the audit); a household member gets the household letter without dues; a person with no home the short invitation; manager, sysadmin, auditor, owner and tenant refused with nothing sent"
+  since: "0.87.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_087::test_(an_owner_without_a_login_gets|a_household_member_gets_the_household|someone_with_no_home_gets|nobody_off_the_board_sends_an_invitation)"]

@@ -535,7 +535,9 @@ def test_the_old_level_helpers_give_the_same_answers(
     assert credentials.board_terms(credentials.BY_KEY["smtp2go"], admin)[:2] == terms
     assert ar.starter_may_approve("records.dispose") is disposal_notice
     assert ar.starter_may_approve("vendor.w9_dispose") is disposal_notice
-    pin = (2, 72) if level == H else (0, 72)  # rows 14: High keeps two board members
+    # Row 14: High keeps two board members; at Medium and Low "one board
+    # member" means a board member approves a non-board sysadmin's move (B2).
+    pin = (2, 72) if level == H else (1, 72)
     assert credentials.board_terms(credentials.BY_KEY["stripe"], admin, pin_change=True)[:2] == pin
 
 
