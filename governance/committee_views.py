@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -273,4 +274,21 @@ def committee_topic_detail(request, pk):
     from comms import threads
 
     topic = threads.subject_for("committee_topic", pk, request.user)
-    return render(request, "governance/committee_topic.html", {"topic": topic})
+    return render(
+        request,
+        "governance/committee_topic.html",
+        {"topic": topic, "committees_crumb": committees_crumb(request.user)},
+    )
+
+
+def committees_crumb(user) -> tuple[str, str]:
+    """(label, url) of the committees list this login lands on, by
+    ``committee_list``'s own checks, so a breadcrumb never goes through its
+    redirect (0.89.0, walkthrough P5)."""
+    if policy.can(user, "committee.manage"):
+        return "Committees", reverse("committees_manage")
+    if policy.can(user, "committee.view_all"):
+        return "Committees", reverse("committees")
+    if policy.can(user, "committee.mine"):
+        return "My committees", reverse("my_committees")
+    return "Board and committees", reverse("board_and_committees")

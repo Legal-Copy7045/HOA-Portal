@@ -41,6 +41,7 @@ def heading(key: str, title: str) -> str:
     """The step page's <h1> and tab title."""
     return title if key in WORK_PAGE_STEPS else f"Setup: {title}"
 
+
 # Setup runs in seven plain sections, Review last (owner 2026-12-07, b083,
 # replacing the 0.69.0 two parts). Six steps carry a "Needed before opening"
 # tag (BEFORE_OPENING); one count for them and one for all steps, everywhere.

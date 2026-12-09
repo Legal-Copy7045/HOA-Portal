@@ -72,6 +72,18 @@ class RequestForm(forms.Form):
         ]
 
 
+def _detail_crumb(request, staff, req) -> str:
+    """A request page's breadcrumb: "mine", "inbox" or "" (plain text)."""
+    from comms import inbox_one
+
+    user = request.user
+    if (not staff or req.requested_by_id == user.pk) and policy.can(user, "request.view_own"):
+        return "mine"
+    if inbox_one.may_open(user, request) and inbox_one.unified(user, request):
+        return "inbox"
+    return ""
+
+
 @login_required
 def requests_list(request):
     user = request.user
@@ -300,6 +312,10 @@ def request_detail(request, pk):
             "photos": _files(req),
             "can_add_photos": services.can_add_request_photos(request.user, req),
             "owner_view": not staff or req.requested_by_id == request.user.pk,
+            # 0.89.0 (walkthrough P1/P5): the breadcrumb leads only where this
+            # login may go, by the views' own checks: My requests, or the
+            # Inbox's Owners filter where the Inbox shows it.
+            "crumb": _detail_crumb(request, staff, req),
             # D184 follow-up: only its raiser changes who sees it.
             "may_share": services.may_change_sharing(request.user, req),
             # Owner 2026-12-08: the board side sees who asked (never owners).
