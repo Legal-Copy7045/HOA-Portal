@@ -51,10 +51,12 @@ const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\
 // Downloads checked as downloads (expect a file, not a page): the meeting
 // packet .zip (WT-003, WT-042).
 const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'application/zip' }];
-// Pages that ask for a fresh second factor before they open (server tasks, Keys and
+// Pages that must ask for a fresh second factor before they open (server tasks, Keys and
 // connections, Mail hold, the recovery kit): landing on /accounts/2fa/reauthenticate/ is
 // expected (WD-010), so it is a pass ("asks for a fresh check"), not a redirect
 // (walk_rules.js). A link that sends a file is a download pass, not HTTP 0 (0.89.0).
+const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
+const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
 const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 1000);
@@ -652,13 +654,20 @@ async function walkRole(browser, role) {
     // A sensitive server-task page first asks to confirm it's you (a fresh
     // passkey or authenticator check, D136): landing on the re-authentication
     // step is the expected result there, not a dead end (WD-010).
-    const reauth = isReauthLanding(d.final);
+    const expected = REAUTH_EXPECTED.some((re) => re.test(key));
+    const landed = REAUTH_LANDING.test(d.final || '') && isReauthLanding(d.final);
+    const reauth = expected && landed;
     const redirected = p !== '/' && pattern(d.final) !== key && !reauth;
+    const opens = `${role}: ${key} opens a page (HTTP 200, not only a redirect)`;
     if (d.download) {
-      add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, isDownloadOk(d.status, d.download.type),
-        `download, HTTP ${d.status} ${d.download.type}`, d.screenshot);
+      add(opens, isDownloadOk(d.status, d.download.type), `download, HTTP ${d.status} ${d.download.type}`, d.screenshot);
+    } else if (landed && !expected) {
+      // Any page may ask for a fresh check; one off the list is shown to the owner as a warning.
+      results.push({ check: opens, status: 'warn', detail: 'asked for a fresh check unexpectedly', evidence: d.screenshot });
+    } else if (expected && !landed && d.status === 200) {
+      add(opens, false, 'should ask for a fresh check but opened without one', d.screenshot);
     } else {
-      add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, d.status === 200 && !redirected,
+      add(opens, d.status === 200 && !redirected,
         reauth ? 'asks for a fresh check' : `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
     }
     for (const href of d.hrefs || []) push(href, 'link', key);
