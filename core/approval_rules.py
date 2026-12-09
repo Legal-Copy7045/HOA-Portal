@@ -467,7 +467,8 @@ _ENTRIES: tuple[Entry, ...] = (
     _entry(
         "server.guarded_task",
         A_KEYS,
-        "Server tasks on secrets, the recovery kit, Ubuntu Pro or removing local file copies",
+        "Server tasks on secrets, the recovery kit, Ubuntu Pro, removing local file copies or "
+        "a new records integrity run",
         "One sysadmin making irreversible or secret-exposing server changes.",
         approvers=OTHER,
         fresh=None,

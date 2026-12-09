@@ -151,7 +151,7 @@ TASK_GROUPS = (
             "free_disk",
         ),
     ),
-    ("Checks and tests", ("health_check", "test_alert", "update_log")),
+    ("Checks and tests", ("health_check", "test_alert", "update_log", "restart_record_chain")),
     ("Demo data and the test box", ("reseed_demo", "send_test_copy", "refresh_test_copy")),
 )
 

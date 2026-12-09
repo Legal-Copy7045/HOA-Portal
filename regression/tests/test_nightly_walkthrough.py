@@ -35,8 +35,11 @@ def _wf():
 
 
 def _job():
-    (job,) = _wf()["jobs"].values()
-    return job
+    return _wf()["jobs"]["walkthrough"]
+
+
+def _where():
+    return _wf()["jobs"]["where"]
 
 
 def _step(needle):
@@ -61,26 +64,106 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     assert inputs["force"]["default"] is False
     assert wf["concurrency"] == {"group": "nightly-walkthrough", "cancel-in-progress": False}
     text = WORKFLOW.read_text()
-    assert "pull_request" not in text and "${{ secrets." not in text
+    assert "pull_request" not in text
 
 
-def test_one_job_on_the_walk_runner_for_this_repository_only_least_permissions():
+def test_where_is_decided_on_githubs_runner_before_checkout_least_permissions():
+    """0.88.0 review E1: job "where" runs on GitHub's runner, checks nothing
+    out and reads no branch file; the walk job runs where it says."""
     wf = _wf()
     assert wf["permissions"] == {"contents": "read"}
-    assert len(wf["jobs"]) == 1
-    job = _job()
-    assert "permissions" not in job
+    assert set(wf["jobs"]) == {"where", "walkthrough"}
+    where, job = _where(), _job()
+    assert "permissions" not in job and "permissions" not in where
     assert job["timeout-minutes"] >= 180  # owner 2026-12-04: nothing under 3 hours
-    assert "github.repository == 'legal-copy7045/hoa-portal'" in job["if"]
+    assert where["runs-on"] == "ubuntu-24.04"
+    assert "github.repository == 'legal-copy7045/hoa-portal'" in where["if"]
+    assert all("uses" not in s for s in where["steps"])  # no checkout: no branch file read
+    assert job["needs"] == ["where"]
     # Its own runner (owner 2026-12-09), never CI's: a pull request's tests never wait behind it.
-    assert '["self-hosted","hoa-walk"]' in job["runs-on"]
+    assert job["runs-on"] == (
+        "${{ needs.where.outputs.pc == 'true' && fromJSON('[\"self-hosted\",\"hoa-walk\"]') "
+        "|| 'ubuntu-24.04' }}"
+    )
     assert "hoa-local" not in job["runs-on"]
-    assert "inputs.runner == 'github' && 'ubuntu-24.04'" in job["runs-on"]
+
+
+def _decide(tmp_path, *, ref="main", runner="pc", event="schedule", workflow_ref="refs/heads/main",
+            local_runner="", branch_exists=True):  # fmt: skip
+    """Run the "where" step's script with a stand-in git (ls-remote)."""
+    import os
+    import subprocess  # nosec B404 - the workflow step, run with a fake git
+
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "git").write_text(f"#!/bin/sh\nexit {0 if branch_exists else 2}\n")
+    (fake / "git").chmod(0o755)
+    out = tmp_path / "out.txt"
+    out.write_text("")
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "WALK_REF": ref,
+        "WALK_RUNNER": runner,
+        "EVENT": event,
+        "WORKFLOW_REF": workflow_ref,
+        "LOCAL_RUNNER": local_runner,
+        "TOKEN": "not-a-token",  # nosec B105 - a stand-in, never sent
+        "GITHUB_OUTPUT": str(out),
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_REPOSITORY": "legal-copy7045/hoa-portal",
+    }
+    step = next(s for s in _where()["steps"] if s.get("id") == "where")
+    done = subprocess.run(  # nosec B603 B607 - the workflow's own step
+        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True
+    )
+    values = dict(line.split("=", 1) for line in out.read_text().splitlines() if "=" in line)
+    return done.returncode, values
+
+
+@pytest.mark.parametrize(
+    "kw, pc",
+    [
+        ({}, "true"),  # the schedule, main
+        ({"event": "workflow_dispatch"}, "true"),  # by hand, main, runner pc
+        ({"event": "workflow_dispatch", "runner": "github"}, "false"),
+        ({"local_runner": "off"}, "false"),  # E4
+        ({"local_runner": "OFF"}, "false"),
+        ({"event": "workflow_dispatch", "ref": "feature/x"}, "false"),  # E1: never another branch
+        ({"event": "workflow_dispatch", "workflow_ref": "refs/heads/feature/x"}, "false"),
+    ],
+)
+def test_only_main_from_main_runs_on_the_pc(tmp_path, kw, pc):
+    code, values = _decide(tmp_path, **kw)
+    assert code == 0 and values["pc"] == pc
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        "refs/heads/main",
+        "pull/1/head",
+        "a..b",
+        "0123abc",
+        "0123456789abcdef0123456789abcdef01234567",
+    ],
+)
+def test_the_ref_must_be_a_branch_name_never_a_raw_commit(tmp_path, ref):
+    code, values = _decide(tmp_path, ref=ref, event="workflow_dispatch")
+    assert code != 0 and "pc" not in values
+
+
+def test_the_ref_must_be_an_existing_branch(tmp_path):
+    """E6: git ls-remote --exit-code on refs/heads/<ref>, before any checkout."""
+    code, values = _decide(tmp_path, ref="no-such-branch", event="workflow_dispatch",
+                           branch_exists=False)  # fmt: skip
+    assert code != 0 and "pc" not in values
+    step = next(s for s in _where()["steps"] if s.get("id") == "where")
+    assert "ls-remote --exit-code" in step["run"] and "refs/heads/$WALK_REF" in step["run"]
 
 
 def test_the_schedule_waits_for_the_owner_to_switch_it_on_by_hand_always_works():
-    job = _job()
-    assert "(github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')" in job["if"]
+    where = _where()
+    assert "(github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')" in where["if"]
 
 
 def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version():
@@ -95,6 +178,15 @@ def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version
     assert job["env"]["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] == "1"
     runs = " ".join(s.get("run", "") for s in job["steps"])
     assert "playwright install" not in runs and "sudo" not in runs  # nothing installed on the PC
+    # E7: the browser package from the committed lock file, the same version.
+    package = json.loads((ROOT / "regression" / "package.json").read_text())
+    lock = json.loads((ROOT / "regression" / "package-lock.json").read_text())
+    assert package["dependencies"] == {"playwright": version}
+    assert lock["packages"]["node_modules/playwright"]["version"] == version
+    assert lock["packages"]["node_modules/playwright"]["integrity"].startswith("sha512-")
+    npm = _step("npm ci")
+    assert "--prefix regression" in npm["run"] and "--ignore-scripts" in npm["run"]
+    assert "npm install" not in runs
 
 
 def test_actions_reuse_the_repositorys_own_pins():
@@ -111,17 +203,43 @@ def test_actions_reuse_the_repositorys_own_pins():
     assert checkout["with"]["persist-credentials"] is False
 
 
-def test_the_ref_is_a_branch_name_checked_before_checkout_and_reaches_shell_by_env():
+def test_the_ref_reaches_shell_by_env_and_is_checked_out_as_a_branch():
     job = _job()
-    first = job["steps"][0]
-    assert "WALK_REF" in first["run"] and "refs/*" in first["run"] and "pull/*" in first["run"]
-    assert job["env"]["WALK_REF"] == "${{ inputs.ref || 'main' }}"
-    assert "${{ inputs" not in "".join(s.get("run", "") for s in job["steps"])
-    assert _step("actions/checkout@")["with"]["ref"] == "${{ env.WALK_REF }}"
-    pins = _step("nightly_walk.py pins")
-    assert pins["if"] == "env.WALK_RUNNER == 'pc' && env.WALK_REF != 'main'"
-    setup = _step("actions/setup-python@")
-    assert job["steps"].index(pins) < job["steps"].index(setup)  # before anything is installed
+    step = next(s for s in _where()["steps"] if s.get("id") == "where")
+    assert step["env"]["WALK_REF"] == "${{ inputs.ref || 'main' }}"
+    assert step["env"]["LOCAL_RUNNER"] == "${{ vars.LOCAL_RUNNER }}"
+    for j in (job, _where()):
+        assert "${{ inputs" not in "".join(s.get("run", "") for s in j["steps"])
+    assert job["env"]["WALK_REF"] == "${{ needs.where.outputs.ref }}"
+    assert _step("actions/checkout@")["with"]["ref"] == "refs/heads/${{ env.WALK_REF }}"
+    assert "nightly_walk.py pins" not in WORKFLOW.read_text()  # E1 decides before checkout
+
+
+def test_python_packages_in_a_workspace_venv_and_the_tool_cache_left_as_found():
+    """E3: never pip into the shared tool cache; the venv, the browser package
+    and anything added under the tool cache are removed at the end."""
+    job = _job()
+    steps = job["steps"]
+    venv = _step("python -m venv .venv")
+    assert ".venv/bin/pip install --require-hashes" in venv["run"]
+    runs = "\n".join(s.get("run", "") for s in steps)
+    assert "\n pip install" not in runs and not re.search(r"(^|\s)pip install", runs, re.M)
+    start = steps[0]
+    assert "RUNNER_TOOL_CACHE" in start["run"] and "tool-cache-before" in start["run"]
+    cleanup = steps[-1]
+    assert "rm -rf .venv regression/node_modules" in cleanup["run"]
+    assert "tool-cache-before" in cleanup["run"] and "comm -13" in cleanup["run"]
+
+
+def test_the_private_terms_only_for_main_on_the_pc():
+    """E5: environment "privacy" (main only) for a run on the PC, which only
+    main reaches (E1); the secret only in the artifact check."""
+    job = _job()
+    assert job["environment"] == "${{ needs.where.outputs.pc == 'true' && 'privacy' || '' }}"
+    text = WORKFLOW.read_text()
+    assert text.count("${{ secrets.") == 1
+    check = _step("nightly_walk.py artifact")
+    assert check["env"]["PRIVACY_DENYLIST"] == "${{ secrets.PRIVACY_DENYLIST }}"
 
 
 def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark():
@@ -206,28 +324,6 @@ def test_marker_folder_only_on_the_self_hosted_runner(monkeypatch, tmp_path):
 def test_artifact_name_carries_date_and_short_sha():
     when = datetime(2026, 12, 9, 7, 31, tzinfo=UTC)
     assert nightly_walk.artifact_name("0123456789abcdef", when) == "walkthrough-2026-12-09-0123456"
-
-
-def test_pins_read_with_or_without_pyyaml_match_changes_yaml(monkeypatch):
-    text = (ROOT / ".github" / "changes.yaml").read_text()
-    with_yaml = nightly_walk.pin_patterns(text)
-    assert with_yaml == yaml.safe_load(text)["groups"]["pins"]
-    import builtins
-
-    real = builtins.__import__
-
-    def no_yaml(name, *args, **kwargs):
-        if name == "yaml":
-            raise ImportError(name)
-        return real(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", no_yaml)
-    assert nightly_walk.pin_patterns(text) == with_yaml
-    monkeypatch.undo()
-    changed = nightly_walk.pinned_changes(
-        ["requirements/base.txt", "templates/base.html", ".github/workflows/ci.yml"]
-    )
-    assert changed == ["requirements/base.txt", ".github/workflows/ci.yml"]
 
 
 # --- the report builder ------------------------------------------------------------------------

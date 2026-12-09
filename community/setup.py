@@ -201,7 +201,10 @@ STEPS: list[Step] = [
         "backups, the off-site copy, the payment and bank keys, the vendor document key "
         "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
         "and connections, the off-site copy's keys included; backups themselves run on "
-        "the server (System status, Server tasks). This step shows where things stand.",
+        "the server (System status, Server tasks). This step shows where things stand. "
+        "After an update whose release notes say so, a sysadmin starts a new records "
+        "integrity run there (Server tasks, Start a new records integrity run, with the "
+        "reason the notes give).",
         kind=SERVER,
     ),
     Step(

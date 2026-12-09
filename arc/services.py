@@ -301,6 +301,14 @@ def _has_neighbors(req) -> bool:
         )
 
 
+def _refer_appeal_if_short(obj, actor):
+    """0.88.0 review (B1): an appeal too few board members may decide goes
+    onto the board meeting's agenda when it is filed, so its first vote is
+    already a vote at the meeting (with the minutes) and nobody waits for
+    the nightly sweep."""
+    refer_if_short(obj, VoteStage.APPEAL)
+
+
 def _may_resubmit_neighbors(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
@@ -317,8 +325,16 @@ def _new_round(obj) -> None:
     obj.changes_requested_at = None
     obj.referred_stage = ""
     obj.referred_at = None
+    # 0.88.0 review: a new round counts its own shortfall afresh.
+    obj.reviewer_short_since = None
     obj.save(
-        update_fields=["review_round", "changes_requested_at", "referred_stage", "referred_at"]
+        update_fields=[
+            "review_round",
+            "changes_requested_at",
+            "referred_stage",
+            "referred_at",
+            "reviewer_short_since",
+        ]
     )
 
 
@@ -690,6 +706,7 @@ ARC = Workflow(
                 "Appeal this decision to the board? The board reviews it and sends a new decision."
             ),
             note_required=True,
+            after=_refer_appeal_if_short,
         ),
         Transition(
             "decide_appeal",
@@ -1404,8 +1421,10 @@ def needs_meeting_reference(req: ArcRequest, stage: str, user) -> bool:
     resolution: only a vote cast at a board meeting the request was referred
     to, by someone who is not a committee member not recused (a board
     member voting with board powers). An ARC reviewer's vote never needs
-    it (owner 2026-12-09, 0.88.0)."""
-    if req.referred_stage != stage or user is None or user is SYSTEM:
+    it (owner 2026-12-09, 0.88.0). A request this vote would refer (short
+    and due) counts as referred, so the form shows the minutes field exactly
+    when the vote is required to carry it (0.88.0 review, B1)."""
+    if user is None or user is SYSTEM or not would_refer(req, stage):
         return False
     return not (stage == VoteStage.REVIEW and user.pk in committee_ids(req))
 
@@ -1597,10 +1616,13 @@ def voters(req: ArcRequest, stage: str, *, viewer=None) -> list[dict]:
                 "vote": vote,
                 "as_committee": pk in committee,
                 "reminded_at": reminded.get(pk),
+                # B6: only someone a reminder can reach (an active login
+                # with an email address).
                 "can_remind": may_remind
                 and vote is None
                 and pk != viewer.pk
                 and pk not in reminded
+                and user.is_active
                 and bool(user.email),
             }
         )
@@ -1608,7 +1630,8 @@ def voters(req: ArcRequest, stage: str, *, viewer=None) -> list[dict]:
     # Owner 2026-12-08 (0.88.0): and who cannot vote, and why (never reminded).
     from core import policy
 
-    group = _user_ids_with(policy.ARC_REVIEWER) if stage == VoteStage.REVIEW else set()
+    reviewers = _user_ids_with(policy.ARC_REVIEWER) if stage == VoteStage.REVIEW else set()
+    group = set(reviewers)
     if req.referred_stage == stage or stage == VoteStage.APPEAL:
         group |= _user_ids_with(policy.BOARD)
     with system_access("arc voters"):
@@ -1623,7 +1646,9 @@ def voters(req: ArcRequest, stage: str, *, viewer=None) -> list[dict]:
                     "user": user,
                     "voted": False,
                     "vote": None,
-                    "as_committee": stage == VoteStage.REVIEW and user.pk in group,
+                    # B6: a recused board member is a board member, not a
+                    # committee member.
+                    "as_committee": user.pk in reviewers,
                     "reminded_at": None,
                     "can_remind": False,
                     "cannot": why,
@@ -1874,7 +1899,9 @@ def _vote(
         wanted = ArcState.APPEAL if stage == VoteStage.APPEAL else ArcState.IN_REVIEW
         if locked.state != wanted:
             raise ArcError("This request is not waiting for that decision.")
+        was_referred = locked.referred_stage == stage
         refer_when_due(locked, stage)
+        just_referred = not was_referred and locked.referred_stage == stage
         if actor.pk not in eligible_ids(locked, stage):
             if stage == VoteStage.APPEAL:
                 raise ArcError(
@@ -1915,36 +1942,19 @@ def _vote(
             v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
         ]
         need = required_votes(locked, stage)
+        if len(matching) < need and just_referred:
+            # B5: the referral lowered the votes required; earlier votes
+            # for another outcome may now be enough on their own.
+            settled = settle_after_referral(locked, stage, request=request)
+            if settled is not None:
+                return settled
         if len(matching) < need:
             differ = any(
                 v.outcome == outcome and not votes_match(v, this) and v.voter_id in eligible
                 for v in votes_now(locked, stage)
             )
             return Pending(outcome, len(matching), need, conditions_differ=differ)
-        agreed = [v.voter_id for v in matching]
-        reasons, conditions, citation = _combined(matching)
-        neighbors = any(v.affects_neighbors for v in matching)
-        meeting = next((v.at_board_meeting for v in matching if v.at_board_meeting), "")
-        action = "decide_appeal" if stage == VoteStage.APPEAL else OUTCOME_ACTIONS[outcome]
-        t = ARC.transitions[action]
-        applier = actor if can(actor, t.permission) else SYSTEM
-        locked = ARC.apply(locked, action, actor=applier, note=reasons, request=request)
-        if outcome == SEND_BACK:
-            ArcRequest.objects.unscoped("send back").filter(pk=locked.pk).update(
-                neighbors_again=neighbors
-            )
-            return Pending(outcome, len(matching), need)  # no decision letter: not a decision
-        return _record_decision(
-            locked,
-            outcome=outcome,
-            reasons=reasons,
-            conditions=conditions,
-            citation=citation,
-            actor=actor,
-            is_appeal=stage == VoteStage.APPEAL,
-            agreed_by=agreed,
-            at_meeting=meeting,
-        )
+        return _apply_agreed(locked, stage, matching, need, actor=actor, request=request)
 
 
 def decide(
@@ -2132,15 +2142,111 @@ def refer_short_requests() -> int:
     onto the next board meeting's agenda (once); a review only near its
     deadline, the board asked to appoint another reviewer first, and a
     pending referral cancelled when enough reviewers are back (owner
-    2026-12-08, 0.88.0)."""
+    2026-12-08, 0.88.0). Each request in its own transaction, on the locked
+    row, checked again there (0.88.0 review, B4: a vote or a second sweep
+    at the same moment never refers it twice); votes already cast that now
+    agree in enough number decide it (B5)."""
     with system_access("arc referral sweep"):
-        open_reqs = list(ArcRequest.objects.filter(state__in=[ArcState.IN_REVIEW, ArcState.APPEAL]))
+        pks = list(
+            ArcRequest.objects.filter(state__in=[ArcState.IN_REVIEW, ArcState.APPEAL]).values_list(
+                "pk", flat=True
+            )
+        )
     count = 0
-    for req in open_reqs:
-        stage = VoteStage.APPEAL if req.state == ArcState.APPEAL else VoteStage.REVIEW
-        if req.referred_stage != stage and refer_when_due(req, stage):
-            count += 1
+    for pk in pks:
+        with transaction.atomic():
+            locked = (
+                ArcRequest.objects.unscoped("arc referral sweep")
+                .select_for_update()
+                .filter(pk=pk)
+                .first()
+            )
+            stage = vote_stage(locked) if locked is not None else None
+            if stage is None or locked.referred_stage == stage:
+                continue
+            if refer_when_due(locked, stage):
+                count += 1
+                settle_after_referral(locked, stage)
     return count
+
+
+def voting_ids(req: ArcRequest, stage: str) -> set[int]:
+    """Who may cast the next vote: ``eligible_ids``, except that a request
+    the vote would refer to the board meeting (short and due) counts as
+    referred already (0.88.0 review, B1), so the decision panel offers the
+    vote to exactly those the service accepts it from."""
+    if req.referred_stage != stage and would_refer(req, stage):
+        saved = req.referred_stage
+        req.referred_stage = stage
+        try:
+            return eligible_ids(req, stage)
+        finally:
+            req.referred_stage = saved
+    return eligible_ids(req, stage)
+
+
+def _counting_votes(req: ArcRequest, stage: str) -> list:
+    """The votes in this round that count now: by someone who may vote, and
+    carrying the minutes reference when their vote must be at the meeting."""
+    eligible = eligible_ids(req, stage)
+    committee = committee_ids(req) if stage == VoteStage.REVIEW else set()
+    out = []
+    for v in votes_now(req, stage):
+        if v.voter_id not in eligible:
+            continue
+        at_meeting_needed = req.referred_stage == stage and v.voter_id not in committee
+        if at_meeting_needed and not v.at_board_meeting:
+            continue
+        out.append(v)
+    return out
+
+
+def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
+    """0.88.0 review (B5): a referral can lower the votes required (at the
+    meeting: everyone not recused, up to the rule). Votes already cast that
+    now agree in enough number decide the request (applied by the system,
+    the voters named), as a new vote would have. Two different outcomes
+    both reaching the number decide nothing. Returns the Decision, a Pending
+    for a send-back, or None."""
+    if vote_stage(req) != stage:
+        return None
+    need = required_votes(req, stage)
+    votes = _counting_votes(req, stage)
+    groups = []
+    for v in votes:
+        if not any(votes_match(g[0], v) for g in groups):
+            groups.append([o for o in votes if votes_match(o, v)])
+    enough = [g for g in groups if len(g) >= need]
+    if len(enough) != 1:
+        return None
+    return _apply_agreed(req, stage, enough[0], need, actor=SYSTEM, request=request)
+
+
+def _apply_agreed(req, stage, matching, need, *, actor, request=None):
+    """Apply the decision the ``matching`` votes agree on (BUG-001 rules)."""
+    outcome = matching[0].outcome
+    agreed = [v.voter_id for v in matching]
+    reasons, conditions, citation = _combined(matching)
+    neighbors = any(v.affects_neighbors for v in matching)
+    meeting = next((v.at_board_meeting for v in matching if v.at_board_meeting), "")
+    action = "decide_appeal" if stage == VoteStage.APPEAL else OUTCOME_ACTIONS[outcome]
+    t = ARC.transitions[action]
+    applier = actor if actor is not SYSTEM and can(actor, t.permission) else SYSTEM
+    req = ARC.apply(req, action, actor=applier, note=reasons, request=request)
+    if outcome == SEND_BACK:
+        ArcRequest.objects.unscoped("send back").filter(pk=req.pk).update(neighbors_again=neighbors)
+        return Pending(outcome, len(matching), need)  # no decision letter: not a decision
+    return _record_decision(
+        req,
+        outcome=outcome,
+        reasons=reasons,
+        conditions=conditions,
+        citation=citation,
+        actor=actor,
+        is_appeal=stage == VoteStage.APPEAL,
+        agreed_by=agreed,
+        at_meeting=meeting,
+    )
 
 
 def lapse_unresubmitted(today: datetime.date | None = None) -> int:

@@ -92,6 +92,7 @@ not_persona:
   review_fixes_057.yaml: tooling
   review_fixes_058.yaml: tooling
   review_fixes_063.yaml: tooling
+  review_fixes_088.yaml: tooling
   search.yaml: layout_or_wording
   search_insight_078.yaml: layout_or_wording
   security_hardening_065.yaml: server_or_deployment

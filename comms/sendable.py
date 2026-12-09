@@ -201,7 +201,8 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
     neighbors; one letter to each waiting home's owners, at that home; by
     email the neighbors get their review link instead (the card's "Send by
     email"), so this kind is mail only. A home it is mailed to counts as
-    asked, like a printed form."""
+    asked, like a printed form, once the mailing is recorded as mailed
+    (0.88.0 review, C-N1)."""
     from arc import signoffs
     from arc.models import ArcRequest, ArcState, SignoffRequest, SignoffState
 
@@ -222,13 +223,17 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
                     people.append(person_id)
                     people_lots[person_id] = row.lot
 
-    def mark_asked(channel):
-        from django.db.models import Q
-
+    def mark_asked(lot_ids, when):
+        # 0.88.0 review (C-N1, decided): the homes a mailing went to count as
+        # asked, and their deadline starts, when it is actually mailed, not
+        # when it is queued; a held or unsent mailing starts nothing.
         with system_access("document send: neighbors asked on paper"):
             SignoffRequest.objects.filter(
-                Q(sent_at__isnull=True), pk__in=[r.pk for r in waiting]
-            ).update(sent_at=timezone.now())
+                arc_request=req,
+                state=SignoffState.PENDING,
+                sent_at__isnull=True,
+                lot_id__in=list(lot_ids),
+            ).update(sent_at=when)
 
     return Document(
         kind="arc_signoff_form",
@@ -246,7 +251,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
         email_ok=False,
         extra_check=_not_recused(req),
         people_lots=people_lots,
-        after_send=mark_asked,
+        after_mailed=mark_asked,
     )
 
 

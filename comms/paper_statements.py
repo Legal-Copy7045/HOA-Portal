@@ -222,15 +222,24 @@ def status(on: datetime.date | None = None) -> dict | None:
 
 def due_item(on: datetime.date | None = None) -> dict | None:
     """For My items (board and manager): this period's batch is not
-    prepared yet, the charge is posted and some owner gets paper."""
-    from community.services import any_paper_statement
+    prepared yet, the charge is posted and the batch would hold a letter
+    (0.88.0 review: some owner gets paper, and, unless the board chose every
+    paper home, that home owes; never a home the "one owner by email is
+    enough" rule leaves out), so the item never asks for a batch that
+    ``prepare`` would refuse. A few queries, whatever the community's size."""
+    from comms.owner_comms import one_owner_rule
+    from community.services import paper_statement_lots
+    from ledger.services import homes_owing
 
     period = current(on)
     if period is None or batch_for(period["key"]) is not None or not ready(period):
         return None
-    if not any_paper_statement():
-        return None
-    return period
+    paper, emailed = paper_statement_lots()
+    if paper and one_owner_rule()[0]:
+        paper -= emailed
+    if paper and not every_paper_home():
+        paper = homes_owing(paper)
+    return period if paper else None
 
 
 def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:

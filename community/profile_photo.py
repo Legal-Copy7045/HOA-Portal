@@ -13,7 +13,8 @@ file (a photo is personal data, not a record the portal must keep).
 Who sees it (``can_view``): the person themselves; and, while the person is a
 current owner listed in the owner directory with "Also show my photo" ticked
 (``directory_show_photo``, off by default for everyone), whoever may see the
-directory (``directory.view``). Anyone else gets 404. Never in emails, the
+directory (``directory.view``), while the Owner directory feature is on.
+Anyone else gets 404. Never in emails, the
 data export (only whether one is set) or the test box (maskcopy CLEAR).
 Audit: ``profile.photo_set`` / ``profile.photo_removed`` with the person's id
 only."""
@@ -32,7 +33,7 @@ from core import policy
 from core.scoping import system_access
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-MAX_PIXELS = 40_000_000  # decompression-bomb guard
+MAX_PIXELS = 25_000_000  # decompression-bomb guard, checked before decoding (0.88.0 review)
 SIDE = 512
 
 
@@ -70,14 +71,25 @@ def _scan_gate(uploaded) -> None:
 
 
 def _square_jpeg(uploaded) -> bytes:
+    """Re-encode as a square JPEG. 0.88.0 review: the pixel cap is checked
+    on the header, right after opening and before anything is decoded
+    (C-F1; Pillow's global limit is left alone), a JPEG is decoded already
+    scaled down (``draft``), and a phone's multi-picture JPEG (Pillow's
+    "MPO", Android and Samsung cameras) is a JPEG (B7)."""
     from PIL import Image, ImageOps
 
-    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         uploaded.seek(0)
         with Image.open(uploaded) as img:
-            if img.format not in ("JPEG", "PNG"):
+            if img.format not in ("JPEG", "MPO", "PNG"):
                 raise PhotoError("Use a JPEG or PNG picture.")
+            width, height = img.size
+            if width * height > MAX_PIXELS:
+                raise PhotoError(
+                    "That picture is too large (more than 25 megapixels). Use a smaller copy of it."
+                )
+            if img.format in ("JPEG", "MPO"):
+                img.draft("RGB", (SIDE, SIDE))
             img.load()
             img = ImageOps.exif_transpose(img)
             img = ImageOps.fit(img.convert("RGB"), (min(SIDE, min(img.size)),) * 2)
@@ -181,6 +193,13 @@ def can_view(viewer, person_id: int) -> bool:
         return False
     if policy.roles_for(viewer).person_id == person_id:
         return True
+    # 0.88.0 review (C-F2): only while the owner directory is switched on.
+    # The address itself is not one of the feature's pages: the person's own
+    # photo (My profile) is served from it whether or not the directory is on.
+    from core import features
+
+    if not features.enabled("directory"):
+        return False
     return policy.can(viewer, "directory.view") and in_directory_with_photo(person_id)
 
 

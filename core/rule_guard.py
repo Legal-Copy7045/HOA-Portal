@@ -123,7 +123,6 @@ NOT_CONTROLS = frozenset(
     {
         "arc.completeness_days",
         "arc.review_days",
-        "arc.refer_days_before_deadline",  # 0.88.0: timing, like the review days
         "arc.appeal_days",
         "arc.resubmit_days",
         "arc.signoff_respond_days",
@@ -131,6 +130,10 @@ NOT_CONTROLS = frozenset(
         "arc.signoff_last_reminder_days",
         "arc.approval_reminder_days",
         "arc.approval_unacknowledged_days",
+        # 0.88.0: when a review still short of reviewers goes to the board
+        # meeting; a scheduling choice, not a control (the votes required
+        # and who may vote stay the same either way).
+        "arc.refer_days_before_deadline",
         "payments.credit_card_surcharge_bp",
         # D-B076-COSTS: the processor's prices. The credit card ones also cap
         # the surcharge (owner 2026-12-04, PC-1), but only downwards: the

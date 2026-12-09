@@ -345,6 +345,9 @@ class HostTask(models.Model):
         # images beyond the one kept for going back, build cache beyond 2 GB),
         # infra/poc/free-disk.sh; also run after every update.
         FREE_DISK = "free_disk", "Free disk space"
+        # 0.88.0: after a migration that changed an append-only table's sealed
+        # columns (core.chain_restarts.KNOWN), a new record chain run.
+        RESTART_RECORD_CHAIN = "restart_record_chain", "Start a new records integrity run"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -404,6 +407,9 @@ class HostTask(models.Model):
     # D136. Ciphertext only: a recovery kit the agent made (served once, then
     # cleared) or the one uploaded to restore from.
     payload = models.TextField(blank=True, default="", db_default="")
+    # restart_record_chain only (0.88.0): why, as the sysadmin typed it; shown
+    # on the request and emailed to the board, never sent to the server.
+    reason = models.CharField(max_length=300, blank=True, default="", db_default="")
     # Progress a long task reports while it runs (R2 move: counts only).
     progress = models.CharField(max_length=200, blank=True, default="", db_default="")
     approved_at = models.DateTimeField(null=True, blank=True)

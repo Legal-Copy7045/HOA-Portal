@@ -824,7 +824,17 @@ def overview() -> dict:
     stale = last is not None and (
         timezone.now() - last.ran_at > datetime.timedelta(hours=STALE_HOURS)
     )
-    return {"last": last, "anchor": anchor_row, "stale": stale}
+    # 0.88.0: a mismatch whose every problem is a column a known migration
+    # dropped (core.chain_restarts.KNOWN) is that schema change, not a
+    # rewrite; the card says so and links to the new run (never repaired).
+    from core import chain_restarts
+
+    expected = (
+        chain_restarts.expected_mismatch(list(last.problems or []))
+        if last is not None and not last.ok
+        else []
+    )
+    return {"last": last, "anchor": anchor_row, "stale": stale, "expected": expected}
 
 
 def health():

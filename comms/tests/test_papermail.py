@@ -415,13 +415,7 @@ def test_meeting_page_and_my_items_until_marked(client, w):
     assert response.status_code == 302
     page = client.get(reverse("meeting_detail", args=[meeting.pk])).content.decode()
     assert f"Paper notices mailed {day:%b} {day.day}, {day.year} to 3 homes" in page
-    # The meeting's item is gone (paper statements, always on since 0.88.0,
-    # may still have their own item).
-    assert not [
-        i
-        for i in my_items.items_for(w["board"])
-        if i.area == "Paper mail" and "Fall meeting" in i.title
-    ]
+    assert not [i for i in my_items.items_for(w["board"]) if i.area == "Paper mail"]
     # Owners never see the paper notice panel.
     client.force_login(w["owner"])
     page = client.get(reverse("meeting_detail", args=[meeting.pk])).content.decode()

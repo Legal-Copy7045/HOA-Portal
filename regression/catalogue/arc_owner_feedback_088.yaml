@@ -29,3 +29,24 @@
 - feature: "Neighbors are asked: a home added later at once, Send by email asks them, Send by mail mails them the form and marks them asked; one warm email for all"
   since: "0.88.0"
   match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(a_neighbor_added_later|send_by_email|send_by_mail|the_neighbor_email)", "^manual:arc: (a neighbor added later|the neighbor email)"]
+# 0.88.0 security review fixes (decided overnight 2026-12-09), arc/tests/test_review_fixes_088.py.
+- feature: "A short appeal goes to the board meeting when filed; the minutes field shows and is required exactly when the vote is at a meeting (a vote that would refer counts)"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_short_appeal|an_appeal_enough|a_board_member_sees_the_vote)"]
+- feature: "A file removed from a draft is served to nobody, never read, and does not count toward the attachment caps"
+  since: "0.88.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_removed_file_is_served|removed_files_do_not_count)"]
+- feature: "The referral sweep works on the locked row once; votes a referral makes enough decide the request; disagreeing votes decide nothing"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(the_sweep_refers|votes_a_referral_makes|a_referral_decides_nothing)"]
+- feature: "A new round counts its reviewer shortfall afresh; Remind only for an active login; a recused board member labeled a board member"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_new_round|remind_only_for|a_recused_board_member)"]
+- feature: "A mailed neighbor form counts as asked, and its deadline starts, when the mailing is recorded as mailed (not when queued; a mailing not sent starts nothing)"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_a_maile?d?_?(form|mailing)", "^unit:arc/tests/test_review_fixes_088\\.py::test_a_mailing_"]

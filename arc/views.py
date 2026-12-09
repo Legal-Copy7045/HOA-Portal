@@ -532,7 +532,9 @@ def arc_detail(request, pk):
         else None
     )
     staff_view = policy.can(user, "arc.view_all") and not services.is_recused(user, req)
-    eligible = services.eligible_ids(req, stage) if stage and staff_view else set()
+    # 0.88.0 review (B1): who may cast the next vote, counting a request
+    # that vote would refer to the board meeting as referred already.
+    eligible = services.voting_ids(req, stage) if stage and staff_view else set()
     vote_tally = (
         {
             "need": services.required_votes(req, stage),
@@ -957,7 +959,10 @@ def arc_remind(request, pk):
 
 @login_required
 def arc_file(request, pk, file_id):
-    return attachments.serve(request, _get(request, pk), file_id)
+    # 0.88.0 review (B2): a file removed from a draft is served to nobody,
+    # the applicant included (the record of it stays, append-only).
+    req = _get(request, pk)
+    return attachments.serve(request, req, file_id, exclude_ids=services.removed_file_ids(req))
 
 
 @login_required

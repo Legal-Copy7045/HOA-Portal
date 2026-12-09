@@ -252,6 +252,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "summary": K,
         "output_tail": K,
         "progress": K,
+        "reason": TEXT,  # 0.88.0: typed by the sysadmin (Start a new records integrity run)
         # Sealed for production's agent (a token, a passphrase, a kit): never copied.
         "payload": CLEAR,
         "sealed_input": CLEAR,
@@ -828,7 +829,6 @@ FIELDS: dict[str, dict[str, str]] = {
         "counts": K,
     },
     "arc.NeighborImportScan": {"result": K, "scanner": K},
-    "arc.VoteReminder": {"stage": K},  # 0.88.0: who was reminded is by foreign key
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,
@@ -1062,6 +1062,9 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
     "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
     "arc.SignoffReminder": {"channel": K},
+    # 0.88.0: a vote reminder's stage is a code; a removal has no text.
+    "arc.VoteReminder": {"stage": K},
+    "arc.ArcFileRemoval": {},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
     "community.CommunityVendor": {

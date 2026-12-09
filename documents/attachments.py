@@ -25,6 +25,28 @@ def _owner_key(obj) -> tuple[str, str]:
     return obj._meta.label_lower, str(obj.pk)
 
 
+# 0.88.0 review (B3): files an app has taken off an object (never deleted,
+# e.g. an ARC applicant's removal from a draft) do not count toward the
+# object's caps. An app registers, by model label, a function returning
+# those attachment ids for one object (arc.apps).
+_NOT_COUNTED: dict[str, object] = {}
+
+
+def register_not_counted(label_lower: str, ids_for) -> None:
+    _NOT_COUNTED[label_lower] = ids_for
+
+
+def counted_attachments(obj):
+    """The object's files that count toward its caps."""
+    files = attachments_for(obj)
+    ids_for = _NOT_COUNTED.get(obj._meta.label_lower)
+    if ids_for is not None:
+        removed = ids_for(obj)
+        if removed:
+            files = files.exclude(pk__in=list(removed))
+    return files
+
+
 def attach(
     obj,
     uploaded,
@@ -68,11 +90,11 @@ def attach(
         # advisory lock, not a row lock: the owner may be an append-only
         # record, whose rows the runtime role may not lock (core.locks).
         lock(type(obj), obj.pk)
-        if attachments_for(obj).count() >= settings.ATTACHMENTS_PER_OBJECT_MAX:
+        if counted_attachments(obj).count() >= settings.ATTACHMENTS_PER_OBJECT_MAX:
             raise DocumentError(
                 "This item already has the maximum number of files. Ask the board if you need more."
             )
-        if label_max is not None and attachments_for(obj).filter(label=label[:200]).count() >= (
+        if label_max is not None and counted_attachments(obj).filter(label=label[:200]).count() >= (
             label_max
         ):
             raise DocumentError(

@@ -2477,6 +2477,7 @@ _SPECS = [
         "attach_requester",
         "backup",
         "waits_for_board",
+        "reason_chars",  # 0.88.0: a typed reason's length only, never its text
     ),
     # Server set-up from the browser (D136): kinds and decisions only, never a value.
     _spec("system.task_decided", "Server task approved, refused or canceled", "kind", "decision"),

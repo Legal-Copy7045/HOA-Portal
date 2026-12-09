@@ -317,17 +317,26 @@ def test_my_profile_has_one_delivery_choice_and_no_separate_statement_boxes(w, c
     assert w["lots"][1].pk in _homes(paper_statement_groups())
 
 
-def test_my_items_asks_whether_anyone_gets_paper_in_two_queries(w, django_assert_max_num_queries):
-    """0.88.0: every owner without the email choice gets paper, so My items
-    (on every board page) asks only whether anyone does, in a fixed number of
-    queries, never each letter's address; it agrees with the batch's list."""
-    from community.services import any_paper_statement, paper_statement_groups
+def test_my_items_asks_only_when_the_batch_would_hold_a_letter(w, django_assert_max_num_queries):
+    """0.88.0 review: "Prepare the paper statements" shows only when
+    ``prepare`` would make a batch: a paper home that owes (by default), or
+    any paper home when the board chose every one; in a few queries."""
+    from comms.papermail import PaperMailError
+    from ledger.services import homes_owing
 
-    assert any_paper_statement() is bool(paper_statement_groups()) is True
-    for n in range(10):
-        lot = LotFactory(street_address=f"{n + 10} Example Lane\nAnytown, PA 19380")
-        community.record_ownership(
-            person=PersonFactory(), lot=lot, start_date=days_ago(10), actor=SYSTEM
-        )
-    with django_assert_max_num_queries(2):
-        assert any_paper_statement()
+    _rule("statements.paper_frequency", "monthly")
+    lots = {lot.pk for lot in w["lots"]}
+    assert homes_owing(lots) == lots  # the fixture's gate fob on every home
+    with django_assert_max_num_queries(12):
+        assert paper_statements.due_item() is not None
+    for lot in w["lots"]:  # paid off: nobody owes
+        ledger.post_credit(lot=lot, amount_cents=2500, description="Paid", actor=w["board"])
+    assert homes_owing(lots) == set()
+    assert paper_statements.recipients(paper_statements.current()) == []
+    assert paper_statements.due_item() is None
+    with pytest.raises(PaperMailError):
+        paper_statements.prepare(actor=w["board"])
+    _rule("statements.paper_every_home", "true")
+    assert paper_statements.due_item() is not None  # every paper home
+    assert paper_statements.prepare(actor=w["board"])
+    assert paper_statements.due_item() is None  # prepared

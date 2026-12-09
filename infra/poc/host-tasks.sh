@@ -80,6 +80,12 @@ host_task_command() {
       TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-drill.sh") ;;
     restore_drill_offsite)
       TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-drill.sh" --from-offsite) ;;
+    # 0.88.0: a new record chain run after a known schema change (Server
+    # tasks -> Start a new records integrity run; a board member approves
+    # per the Approval rules page). A fixed command; the reason stays in the portal.
+    restart_record_chain)
+      TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1
+      TASK_CMD=("${COMPOSE[@]}" exec -T worker python manage.py start_record_chain --reason restart) ;;
     offsite_lock_check)
       TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock) ;;
     harden_host)
