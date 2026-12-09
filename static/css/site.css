@@ -2523,3 +2523,5 @@ input[type=radio] { width: 18px !important; height: 18px !important; min-width: 
 /* A calendar card's chips and buttons wrap onto lines of their own instead of spilling out of the card (chips themselves never wrap, 0.88.0). */
 .list > li.cal-row .todo-action { flex: 0 1 auto; max-width: 100%; min-width: 0; }
 @media (max-width: 640px) { .list > li.cal-row .todo-action { flex: 1 1 100%; justify-content: flex-start; } }
+/* A chip in a stacked table cell keeps its own one-line height instead of stretching to the cell's (0.88.0 crawl: "Expired" on a phone). */
+td .status, td .badge { align-self: flex-start; }
