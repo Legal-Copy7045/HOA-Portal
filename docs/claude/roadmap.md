@@ -26,6 +26,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 
 ### Release numbers from 2026-12-08 (coordinator)
 
+- 0.86.0 shipped 2026-12-08 21:47 ET (PR #106, squash 583aa31f, tag v0.86.0 confirmed). Three CI rounds on GitHub's runners (test speed changed .github/scripts): round 1, 38 failures (old tests after the request-page change, the kind->type agenda placeholder crash, Inbox tags emptied by committed tests' flush under worksteal); round 2, one display-text check; round 3 green. Led to the release readiness rules in development.md.
 - 0.84.0 shipped 2026-12-08 (PR #103, tag v0.84.0; Bruce 25:54 per run).
 - What was planned as "0.84.1" (persona suite with the six areas, D178 production switch, review lows L5/L6/L9, capital contribution by the system, in-memory test database) ships as **0.85.0**: D178 is a feature, so MINOR (CLAUDE.md Releases). Branch claude/integ-0841, review claude/review-0850.
 - So the old 0.85.0 plan (one Inbox D179, friendly wording, compact PDFs, color schemes, phone codes eligibility, UI standards, wording sweep, docs refresh) is now **0.86.0**, and Approval rules is **0.87.0**. Builder branch names (b085-*, b086-*) keep their names.
