@@ -67,6 +67,9 @@ def _community(user):
             if profile.consent_changed_at
             else None,
             "in_directory": profile.in_directory,
+            # 0.88.0: whether a photo is set and shown; never the picture.
+            "has_photo": bool(profile.photo),
+            "directory_show_photo": profile.directory_show_photo,
         }
         if profile
         else None,
@@ -81,7 +84,7 @@ def _community(user):
             for o in Ownership.objects.for_user(user).filter(**own).select_related("lot")
         ],
         "board_seats": [
-            {"type": s.seat_type, "start": s.term_start.isoformat()}
+            {"start": s.term_start.isoformat()}
             for s in BoardSeat.objects.for_user(user).filter(**own)
         ],
         "offices": [o.office for o in OfficeHolding.objects.for_user(user).filter(**own)],

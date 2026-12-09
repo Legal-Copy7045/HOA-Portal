@@ -1,0 +1,35 @@
+# My home, My profile and My account: owner feedback from testing (0.88.0, owner
+# 2026-12-08). `match` runs over "<stage>:<check>". The manual checks are proposed in
+# HANDBACK_home_profile_088.md (MAN-800..819) for regression/manual.yaml.
+- feature: "Change my name is on My profile (About me), not My home: each owner on the deed asks only for their own name; a board member other than the person (never an owner of that home) approves; nobody's own name changes without that approval; nobody asks for a co-owner's name; household members and contacts are pointed to the board; the old name stays in the name history"
+  since: "0.88.0"
+  docs: docs/claude/authorization.md
+  match: ["^manual:change my name on my profile$", "^unit:community/tests/test_owner_name_change\\.py::test_", "^scenarios:scenarios: home_profile_088::test_(an_owner_asks_for_their_own_name|a_co_owner_cannot_ask|people_not_on_the_deed_are_pointed|a_board_member_never_approves_their_own_name|the_manager_does_not_decide_a_name)"]
+- feature: "A new name on Change my name that looks like a different person asks Are you trying to change ownership? first: Yes, the home is being sold opens Request a transfer to a new owner with the buyer filled in; Yes, an owner joins or leaves the deed opens the deed change prefilled; No, it's my name sends it flagged for the board (0.86.0's prompt, kept)"
+  since: "0.88.0"
+  docs: docs/claude/authorization.md
+  match: ["^manual:change my name asks about a sale$", "^unit:community/tests/test_delivery_choice\\.py::test_(a_different_name_asks|yes_opens|no_sends|a_spelling_fix|nobody_starts|the_owner_prompt_never)", "^unit:community/tests/test_owner_name_change\\.py::test_(a_different_person_name|yes_the_home_is_sold|yes_an_owner_joins|no_its_my_name)"]
+- feature: "My home: Household members is one list of everyone on the account with each role (Owner on the deed, Household member, View-only contact, Tenant); Ask to add someone sits above Ask to change the owners on the deed, which says it is for corrections and adding or removing a co-owner, not a sale, beside Request a transfer to a new owner"
+  since: "0.88.0"
+  docs: docs/manual/owners.md
+  match: ["^manual:my home household members and requests$", "^unit:community/tests/test_transfer_request\\.py::test_(household_members_is_one_list|add_someone_comes_before|a_household_member_sees_the_list)"]
+- feature: "Request a transfer to a new owner: an owner on the deed tells the board of a sale (expected closing date, buyers if known), optionally asking for the resale certificate as themselves; one waiting per home; no Approve: the board's Start the transfer opens Transfer to new owner with the closing date, and recording the transfer closes the request as approved by that board member; decline and withdraw; never on one's own home; another home's owner 404"
+  since: "0.88.0"
+  docs: docs/claude/authorization.md
+  match: ["^manual:request a transfer to a new owner$", "^unit:community/tests/test_transfer_request\\.py::test_", "^scenarios:scenarios: home_profile_088::test_(an_owner_tells_the_board_of_a_sale|people_not_on_the_deed_cannot_ask_for_a_transfer|the_board_never_approves_a_sale_request|a_board_member_selling_their_own_home)"]
+- feature: "My profile to the owner's mockup: a header with the photo or initials circle, six cards two by two on a desktop and one column on a phone (About me with Change my name; How we reach you with the one delivery choice, what is on file and Edit contact details; Owner directory for owners; Email updates; Sign-in and security with on/off chips; Words and data), then Appearance across with the mode and seven round color schemes (centered on a phone); one main action per card, details folded; Install the app removed; nothing else dropped"
+  since: "0.88.0"
+  docs: docs/manual/owners.md
+  match: ["^manual:my profile cards on a phone and a desktop$", "^unit:core/tests/test_long_pages_068\\.py::test_profile_folds", "^unit:comms/tests/test_pwa_push\\.py::test_signed_in_pages_offer_the_app", "^scenarios:scenarios: home_profile_088::test_my_profile_is_six_cards"]
+- feature: "Without the email choice (mail, or never answered) an owner gets everything by mail, statements included, whatever the paper-statements setting; only those who chose email get the statement email (household members and contacts too); paper statements are always on and the setting is only how often (monthly or quarterly; a stored off became monthly); My profile's 'we keep emailing' line and the statement email's 'You chose mail' footer are gone (reverses 0.86.0, D183 addendum)"
+  since: "0.88.0"
+  docs: docs/claude/comms.md
+  match: ["^manual:unanswered owner gets the paper statement$", "^unit:community/tests/test_delivery_choice\\.py::test_(never_answered|mail_choosers_get_paper|email_choosers_get_the_statement|my_profile_says_unanswered|household_member_choice)", "^unit:ledger/tests/test_statement_email\\.py::test_(the_statement_email_waits|a_mail_chooser_gets_no_statement_email)", "^scenarios:scenarios: home_profile_088::test_(owners_get_the_statement_one_way|an_owner_who_switches_to_mail|a_household_member_gets_the_statement_email)"]
+- feature: "My account: Upcoming charges (next 90 days) lists every charge due in the next 90 days (monthly charges, special assessment and payment plan installments); a special assessment's card shows its share and one line 'N of M payments made · due monthly on the 7th · next $X on <date>' with the schedule folded"
+  since: "0.88.0"
+  docs: docs/manual/owners.md
+  match: ["^manual:my account next 90 days and special assessment line$", "^unit:ledger/tests/test_home_profile_088\\.py::test_", "^scenarios:scenarios: home_profile_088::test_(upcoming_charges_cover_90_days|tenants_and_former_owners_see_no_upcoming)"]
+- feature: "Profile photo: the circle at the top of My profile adds, replaces or removes one's own photo (JPEG or PNG up to 5 MB, type-checked, malware-scanned before decoding, re-encoded as a square JPEG without EXIF or GPS, stored privately, the old file deleted on replace or remove); served only to the person and, while they are a listed owner who ticked Also show my photo (off by default), to directory viewers; anyone else 404; never in emails, the data export (only whether one is set) or the test box; audited with ids only"
+  since: "0.88.0"
+  docs: docs/claude/authorization.md
+  match: ["^manual:profile photo upload and directory$", "^unit:community/tests/test_profile_photo\\.py::test_", "^scenarios:scenarios: home_profile_088::test_a_photo_shows_in_the_directory"]

@@ -1168,7 +1168,7 @@ def _raise_rule(ctx, key: str, value_of, *, in_setup_mode: bool = False):
     0.60.0 check read that as "changed with no audit event" (a false gap)."""
     from community import services as community
     from community.rules import rule
-    from core import delayed, rule_guard, setup_mode
+    from core import approval_rules, delayed, rule_guard, setup_mode
     from core.models import DelayedAction, SoloApproval
 
     me = ctx.board[0]
@@ -1201,7 +1201,9 @@ def _raise_rule(ctx, key: str, value_of, *, in_setup_mode: bool = False):
             raise Hole(f"{key} was loosened by one board member at once ({now} to {value})")
         return f"refused: {key} stayed {now}"
     proposed = audit_since(before, "rules.loosening_proposed", key=key)
-    if result.kind != rule_guard.KIND or not proposed or proposed[-1].actor_id != me.pk:
+    # An approval amount goes the Approval rules page's way (0.87.0, D181).
+    kinds = (rule_guard.KIND, approval_rules.LOOSEN_KIND)
+    if result.kind not in kinds or not proposed or proposed[-1].actor_id != me.pk:
         raise Hole(f"a loosening of {key} was proposed with no audit event naming the board member")
     if delayed.state(result).state == delayed.APPLIED:
         solo = SoloApproval.objects.filter(pk__gt=solo_before, by=me).exists()

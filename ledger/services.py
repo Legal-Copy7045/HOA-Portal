@@ -323,6 +323,23 @@ def upcoming_charges(
     return sorted(dues + specials + extra, key=_in_date_order)
 
 
+@internal("ledger service")
+def upcoming_within(
+    balance_cents: int, *, lot_id: int, days: int = 90, on=None
+) -> list[UpcomingCharge]:
+    """My account's Upcoming charges (owner 2026-12-08, 0.88.0): every
+    charge due from ``on`` to ``days`` days later, whatever its kind: the
+    monthly dues, special assessment installments and payment plan
+    installments. The credit is drawn down as ``upcoming_charges`` does
+    (over everything that will post), so "covered by credit" is unchanged."""
+    on = on or timezone.localdate()
+    end = on + datetime.timedelta(days=days)
+    # Enough months that every monthly charge due by ``end`` is listed.
+    months = days // 28 + 2
+    rows = upcoming_charges(balance_cents, lot_id=lot_id, months=months, on=on, installments=True)
+    return [c for c in rows if c.due_on <= end]
+
+
 def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
     """Special assessment installments not posted yet, due from ``on``, on
     today's ownership account (feature on or off: a levy that exists is
@@ -2236,6 +2253,51 @@ def _issue(obj, actor):
             description=f"Resale certificate #{obj.pk}",
             posted_by=_user(actor),
         )
+    _tell_resale_requester(obj, "issued")
+
+
+def _resale_cancelled(obj, actor):
+    _tell_resale_requester(obj, "cancelled")
+
+
+def _tell_resale_requester(obj: ResaleRequest, what: str) -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the person who asked
+    (their login) and the form's "Email for updates" learn the certificate
+    was issued or the request canceled. No PDF in the email (comms.md: the
+    certificate is not emailed); the seller downloads it after signing in."""
+    from accounts.models import User
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    emails = set()
+    with system_access("resale: who asked"):
+        user = User.objects.filter(pk=obj.requested_by_id, is_active=True).first()
+    if user is not None and user.email:
+        emails.add(user.email)
+    if obj.requester_email:
+        emails.add(obj.requester_email)
+    if not emails:
+        return
+    with system_access("resale: home"):
+        home = Lot.objects.get(pk=obj.lot_id).label
+    link = f"{settings.PORTAL_BASE_URL}{reverse('resale_detail', args=[obj.pk])}"
+    if what == "issued":
+        subject = f"Resale certificate #{obj.pk} issued"
+        body = (
+            f"The resale certificate for {home} (68 Pa.C.S. § 5407) was issued.\n\n"
+            f"The seller downloads it after signing in to the portal:\n{link}"
+        )
+    else:
+        subject = f"Resale certificate #{obj.pk} canceled"
+        body = (
+            f"The request for a resale certificate for {home} was canceled. The reason is "
+            f"on the request in the portal:\n{link}"
+        )
+    send_now(
+        sorted(emails),
+        subject=f"[{short_name()}] {subject}"[:200],
+        body=f"{body}\n\n-- \n{settings.SITE_NAME}",
+    )
 
 
 RESALE = Workflow(
@@ -2257,6 +2319,7 @@ RESALE = Workflow(
             "resale.manage",
             "Cancel",
             note_required=True,
+            after=_resale_cancelled,
         ),
     ],
     # The stage tracker (D99).
@@ -2300,6 +2363,26 @@ def request_resale(
     )
     record_event(
         "resale.requested", actor=actor, request=request, target=obj, metadata={"lot_id": lot.pk}
+    )
+    # 0.88.0 (owner 2026-12-08): whoever prepares it is told, with the
+    # statutory deadline (the board when no manager serves); never the
+    # person who asked, nor anyone whose own home it is (D65).
+    from core.dates import short_date
+    from core.manager_routing import tell_who_must_act
+
+    tell_who_must_act(
+        "resale.manage",
+        obj,
+        subject="Resale certificate requested",
+        lines=[
+            "A resale certificate was requested (68 Pa.C.S. § 5407).",
+            f"Due by {short_date(obj.due_on)}." if obj.due_on else "No deadline is set.",
+            "What to do: open it, start preparing it and issue the certificate.",
+        ],
+        link=reverse("resale_detail", args=[obj.pk]),
+        area="Finance",
+        due=obj.due_on,
+        exclude=actor,
     )
     return obj
 
@@ -3332,8 +3415,44 @@ def homes_owing(lot_ids) -> set[int]:
     """Of ``lot_ids``, the homes whose current account has a balance owed
     now (paper statements by default, owner 2026-12-07: "only for people
     with a balance")."""
+    # In one query whatever the number of homes (0.88.0 review: My items
+    # asks on every board page): each home's accounts with what is owed on
+    # each, the current one picked as ``balance`` does. A home with no
+    # account open or to come (rare) is read on its own.
+    from django.db.models import OuterRef, Subquery
+
+    from community.models import Account
+
+    lot_ids = set(lot_ids)
+    if not lot_ids:
+        return set()
+    today = timezone.localdate()
+    owed = (
+        LedgerEntry.objects.filter(account_id=OuterRef("pk"), lot_id=OuterRef("lot_id"))
+        .values("account_id")
+        .annotate(t=Sum("amount_cents"))
+        .values("t")
+    )
     with system_access("paper statement homes"):
-        return {lot_id for lot_id in lot_ids if balance(lot_id, account=CURRENT) > 0}
+        rows: dict[int, list] = {}
+        sums: dict[int, int] = {}
+        for pk, lot_id, opened, closed, total in (
+            Account.objects.filter(lot_id__in=lot_ids)
+            .annotate(s=Subquery(owed))
+            .order_by("opened_on", "id")
+            .values_list("pk", "lot_id", "opened_on", "closed_on", "s")
+        ):
+            rows.setdefault(lot_id, []).append((pk, opened, closed))
+            sums[pk] = total or 0
+        out = set()
+        for lot_id in lot_ids:
+            current = accounts.pick(rows.get(lot_id, []), today)
+            if current is None:
+                if balance(lot_id, account=CURRENT) > 0:
+                    out.add(lot_id)
+            elif sums.get(current, 0) > 0:
+                out.add(lot_id)
+        return out
 
 
 @internal("ledger service")

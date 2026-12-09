@@ -109,10 +109,15 @@ if [ ${#PULL[@]} -eq 0 ] && { [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mtime 
 fi
 echo "==> Building the portal image${PULL:+ (refreshing base images)}"
 export DOCKER_BUILDKIT=1
+# 0.88.0: the image that ran until now is kept as oak-creek-portal:previous
+# (one image back, for going back). Held by a second tag during the build:
+# Docker 29's image store drops an image the moment its last tag moves.
+hold_previous_image
 phase_run "building the portal image" \
   "Building the portal image (a first build takes 5-10 minutes; later ones are much quicker)..." "" \
   "${COMPOSE[@]}" build "${PULL[@]}" web
 [ ${#PULL[@]} -eq 0 ] || touch "$STAMP"
+keep_previous_image
 # D-KEYS: web seals what it saves for the worker with the root key's public
 # key, and shows the root key's id; both are made from CREDENTIALS_KEK here on
 # every start (a rotation changes them). Neither is a secret; the root key is
@@ -135,7 +140,7 @@ phase_run "starting the portal" \
   "Starting the portal. On a first install this sets up the database (usually 2-5 minutes) and ClamAV downloads its virus signatures (up to 10 minutes); later starts take about a minute..." \
   pending_services_words \
   "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 300 \
-  || { echo "Some services are not healthy yet; status below." >&2; }
+  && UP_OK=1 || { UP_OK=0; echo "Some services are not healthy yet; status below." >&2; }
 # cloudflared stays on the edge network only (security review E3/E9): undo a
 # hand-made `docker network connect <project>_default` (D91). Idempotent.
 cloudflared_edge_only
@@ -158,6 +163,16 @@ install_agent_units "$APP_DIR"
 # The health check timer also watches the agent (D136, agent-watchdog.sh):
 # installed or refreshed on every start, so an update brings it.
 bash "$APP_DIR/infra/poc/health-timer.sh" >/dev/null
+
+# 0.88.0: what earlier updates left in Docker (older portal images beyond the
+# one kept for going back, build cache beyond 2 GB) is removed once the new
+# version is up; never volumes, containers or another project's images. Not
+# after a start that did not come up healthy, and never failing the start.
+if [ "$UP_OK" -eq 1 ]; then
+  echo "==> Removing what earlier updates left behind in Docker"
+  bash "$APP_DIR/infra/poc/free-disk.sh" \
+    || echo "WARNING: the Docker clean-up did not finish; Server tasks -> Free disk space runs it again." >&2
+fi
 
 "${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}'
 if [ "${NEEDS_RESCAN:-0}" = "1" ]; then

@@ -1,0 +1,9 @@
+{
+  "name": "hoa-portal-walkthrough",
+  "private": true,
+  "description": "The browser package for the nightly walkthrough (regression/walkthrough.js); the browser itself is the Playwright image's own. Installed with npm ci from package-lock.json (0.88.0 review, E7).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}

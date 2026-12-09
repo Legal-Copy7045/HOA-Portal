@@ -1083,3 +1083,21 @@ def test_the_security_level_page_points_here(client, b1):
     assert 'data-testid="approval-rules-summary"' in page
     assert reverse("approval_rules") in page
     assert "always-two" not in page
+
+
+def test_raising_an_approval_amount_is_audited_naming_the_rule_and_the_board_member(b1):
+    """0.88.0 review (advsim): Community settings' loosening of an approval
+    amount went the Approval rules page's way, audited under the approval
+    row only; it now also records rules.loosening_proposed with the governing
+    rule's key and the proposer, as core.rule_guard does for other rules."""
+    from audit.models import AuditEvent
+    from community import services as community
+
+    out = community.set_rule(
+        key="invoice.dual_approval_cents", value="999900", citation="Minutes", actor=b1
+    )
+    assert isinstance(out, DelayedAction) and out.kind == ar.LOOSEN_KIND
+    (event,) = AuditEvent.objects.filter(action="rules.loosening_proposed")
+    assert event.actor_id == b1.pk
+    assert event.metadata["key"] == "invoice.dual_approval_cents"
+    assert event.metadata["delayed_id"] == out.pk

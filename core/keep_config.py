@@ -235,6 +235,7 @@ _RESET = {
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
         SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
         VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
+        RecordsRequestDocument
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
     """,
@@ -258,6 +259,7 @@ _RESET = {
         SignoffProposal SignoffReminder
         SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck DecisionNotice
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
+        VoteReminder ArcFileRemoval
     """,
     "compliance": "Violation OwnerResponse",
     # Site use counts (owner 2026-12-05): usage, not configuration.

@@ -19,3 +19,6 @@ regression/out/
 .claude/worktrees/
 # Downloaded tool wheels never belong in the repository.
 *.whl
+
+# The walkthrough's browser package (regression/package.json, npm ci).
+regression/node_modules/

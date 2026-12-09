@@ -252,6 +252,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "summary": K,
         "output_tail": K,
         "progress": K,
+        "reason": TEXT,  # 0.88.0: typed by the sysadmin (Start a new records integrity run)
         # Sealed for production's agent (a token, a passphrase, a kit): never copied.
         "payload": CLEAR,
         "sealed_input": CLEAR,
@@ -354,6 +355,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "mail_zip": ZIP,
         "sms_number": PHONE,
         "board_email_mode": K,
+        # 0.88.0: a person's photo is never copied to the test box.
+        "photo": CLEAR,
     },
     "community.LoginBackground": {"variant": K, "file": FILE, "content_type": K},
     "community.AccountContact": {"kind": K},
@@ -703,6 +706,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "documents.RenewalDecision": {"decision": K, "note": TEXT},
     "documents.RenewalReminder": {"kind": K},
     "documents.RenewalSetAside": {"kind": K, "action": K, "note": TEXT},
+    "documents.RecordsRequestDocument": {"action": K},
     "documents.LegalHold": {"category": K, "reason": TEXT},
     "documents.LegalHoldRelease": {"reason": TEXT},
     "documents.DisposalRequest": {"reason": TEXT},
@@ -1058,6 +1062,9 @@ FIELDS: dict[str, dict[str, str]] = {
     # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
     "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
     "arc.SignoffReminder": {"channel": K},
+    # 0.88.0: a vote reminder's stage is a code; a removal has no text.
+    "arc.VoteReminder": {"stage": K},
+    "arc.ArcFileRemoval": {},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
     "community.CommunityVendor": {

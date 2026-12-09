@@ -176,9 +176,13 @@ def request(
     sealed_input: str = "",
     payload: str = "",
     run_after=None,
+    reason: str = "",
 ) -> HostTask:
     """Ask for a guarded server task. Returns the ``HostTask``: waiting for a
-    board member, or (no second person needed) for the token, or requested."""
+    board member, or (no second person needed) for the token, or requested.
+    ``reason``: required for a task that asks for one (``Guarded.reason``),
+    kept on the request and emailed to the board and the sysadmins; never
+    sent to the server and never in the audit log (its length only)."""
     from audit.services import record_event
 
     spec = GUARDED.get(kind)
@@ -189,6 +193,9 @@ def request(
         raise HostTaskRefused(f"Type {spec.word} in capitals to confirm.")
     if not spec.word and confirmation != "on":
         raise HostTaskRefused("Check the confirmation first.")
+    reason = " ".join((reason or "").split())[:300] if spec.reason else ""
+    if spec.reason and len(reason) < 5:
+        raise HostTaskRefused("Say why (at least a few words): the board is told.")
     problem = offered_problem(kind)
     if problem:
         raise HostTaskRefused(problem)
@@ -231,6 +238,7 @@ def request(
                 state=state,
                 sealed_input=sealed_input,
                 payload=payload,
+                reason=reason,
                 approved_at=None if needs_board else timezone.now(),
                 run_after=run_after,
             )
@@ -257,13 +265,25 @@ def request(
         "system.task_requested",
         actor=actor,
         request=request,
-        metadata={"kind": kind, "waits_for_board": needs_board},
+        metadata={
+            "kind": kind,
+            "waits_for_board": needs_board,
+            **({"reason_chars": len(reason)} if spec.reason else {}),
+        },
     )
+    if spec.reason:
+        _tell_sysadmins(
+            task,
+            f"Server task asked: {spec.label}",
+            f"{_name(actor)} asked for “{spec.label}” on {_when(task.requested_at)}.\n"
+            f"Reason given: {reason}",
+        )
     if spec.approval:
         _tell_board(
             task,
             f"Approval needed: {spec.label}" if needs_board else f"Server task: {spec.label}",
             f"{_name(actor)} asked for “{spec.label}” on {_when(task.requested_at)}. "
+            + (f"Reason given: {reason}. " if reason else "")
             + (
                 f"It starts once another board member approves it, within {APPROVAL_HOURS} "
                 "hours; otherwise it lapses. If you did not expect this, refuse it."
@@ -531,6 +551,28 @@ def _when(at) -> str:
     from core.credentials import _when as when
 
     return when(at)
+
+
+def _tell_sysadmins(task, subject: str, body: str) -> None:
+    """The sysadmins too (a task that asks for a reason: 0.88.0)."""
+    from django.conf import settings
+    from django.core.mail import send_mail
+    from django.urls import reverse
+
+    from core.health import sysadmin_emails
+    from core.site_name import short_name
+
+    link = settings.PORTAL_BASE_URL + reverse("host_task_detail", args=[task.pk])
+    for address in sysadmin_emails():
+        try:
+            send_mail(
+                f"[{short_name()}] {subject}",
+                f"{body}\n\nSee it: {link}\n\n-- \n{settings.SITE_NAME}",
+                None,
+                [address],
+            )
+        except Exception as exc:  # the request stands; only the notice failed
+            logger.warning("browser_ops.sysadmins_not_told", extra={"exc_type": type(exc).__name__})
 
 
 def _tell_board(task, subject: str, body: str) -> None:

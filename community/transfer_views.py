@@ -106,11 +106,38 @@ def lot_transfer_sale(request, pk):
                 "agent_name": sale.get("agent_name"),
                 "agent_email": sale.get("agent_email"),
             }
+        else:
+            initial = _from_owner_request(request, lot)
         form = forms.TransferSaleForm(initial=initial, user=request.user)
     from community.models import Ownership, today
 
     current = Ownership.objects.for_user(request.user).filter(lot=lot).active(today())
     return _page(request, lot, "sale", {"form": form, "current": current.select_related("person")})
+
+
+def _from_owner_request(request, lot) -> dict:
+    """ "Start the transfer" from the owners' "Sale to a new owner" request
+    (0.88.0): the expected closing date as the transfer date. The request is
+    read through its scoped manager and must be this home's and waiting;
+    anything else starts empty."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    pk = request.GET.get("from_request", "")
+    if not pk.isdigit():
+        return {}
+    change = (
+        AccountChangeRequest.objects.for_user(request.user)
+        .filter(
+            pk=int(pk),
+            account__lot=lot,
+            action=AccountChangeAction.TRANSFER,
+            state="pending",
+        )
+        .first()
+    )
+    if change is None or change.settlement_date is None:
+        return {}
+    return {"transfer_date": change.settlement_date.isoformat()}
 
 
 def _chosen(user, data) -> list[dict]:

@@ -723,9 +723,10 @@ def _email_problem(person, address: str, kind: str) -> str:
     if kind == NOTICE and not (contact and contact.electronic_notice_consent):
         return "no_consent"
     if kind == STATEMENT:
-        from community.services import POST, delivery_choice, paper_statements_on
+        from community.services import EMAIL, delivery_choice
 
-        if delivery_choice(contact) == POST and paper_statements_on():
+        # 0.88.0 (owner 2026-12-08): a statement email only with the email choice.
+        if delivery_choice(contact) != EMAIL:
             return "no_consent"
     return ""
 

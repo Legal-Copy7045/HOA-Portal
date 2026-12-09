@@ -29,11 +29,11 @@
   </div>
   <section class="card" id="statements" data-testid="paper-statements"><h2>Paper statements</h2>
     {% if statements %}
-      <p class="small">Owners who get no statement email and either never sign in or chose mail for official notices get their {% if statements.key|slice:"5:6" == "Q" %}quarterly{% else %}monthly{% endif %} statement by mail{% if statements.batch %}.{% else %}: {% if statements.letters %}<strong>{{ statements.letters }}</strong> statement{{ statements.letters|pluralize }} for {{ statements.label }}.{% else %}nobody for {{ statements.label }}.{% endif %}{% endif %} Owners who also want paper with their email ask on My profile.</p>
+      <p class="small">Owners who have not chosen email for notices, statements and letters (they chose mail, never answered, or never sign in) get their {% if statements.key|slice:"5:6" == "Q" %}quarterly{% else %}monthly{% endif %} statement by mail{% if statements.batch %}.{% else %}: {% if statements.letters %}<strong>{{ statements.letters }}</strong> statement{{ statements.letters|pluralize }} for {{ statements.label }}.{% else %}nobody for {{ statements.label }}.{% endif %}{% endif %}{% if user|can:"community.manage_rules" %} How often: <a href="{% url 'setup_step' 'notices' %}">Setup guide, Statements and notices</a>.{% endif %}</p>
       {% if statements.batch %}<p>{% icon "check" %} The statements for {{ statements.label }} are prepared: <a href="{% url 'paper_mail_detail' statements.batch.pk %}">print them and mark them mailed</a>.</p>
       {% elif statements.letters %}{% if not statements.ready %}<p class="alert warning" role="status">{% icon "alert" %}<span>The {% term "term" %} for {{ statements.start|date:"F" }} is not posted yet; post it first so the statements show it.</span></p>{% endif %}
         <form method="post" action="{% url 'paper_mail_statements' %}" data-confirm="Prepare the paper statements for {{ statements.label }}? The list of homes is recorded now.">{% csrf_token %}<button type="submit">{% icon "file" %} Prepare the statements for {{ statements.label }}</button></form>{% endif %}
-    {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by mail.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Setup guide, Statements and notices</a>.{% endif %}</p>{% endif %}
+    {% endif %}
     {% if user|can:"statements.opening_send" %}<p class="small" data-testid="opening-statements-link">Go-live: <a href="{% url 'opening_statements' %}">Send opening statements</a> (email and paper, previewed first).</p>{% endif %}
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>

@@ -175,7 +175,7 @@ def test_a_tenant_gets_the_household_letter_and_a_view_only_contact_does_not(boa
     assert f"welcome home to {lot.street_address}!" in _send(tenant, board).body
     viewer, lot2 = _household("Vic Viewer", "vic@example.org", kind="view_only")
     message = _send(viewer, board)
-    assert message.subject == "Your Oak Creek Farms HOA portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
     assert lot2.street_address not in message.body
 
 
@@ -185,30 +185,35 @@ def test_someone_with_no_home_gets_the_plain_invitation(board):
     )
     message = _send(person, board)
     text, html = message.body, _html(message)
-    assert message.subject == "Your Oak Creek Farms HOA portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
     assert text.startswith("Dear Nadia Nohome,\n\n")
-    assert (
-        "Oak Creek Farms Homeowners Association's board has set up an account for you on "
-        "the community's owner portal." in text
-    )
+    assert "Welcome to Oak Creek Farms Homeowners Association!" in text
+    assert "has set up an account for you" not in text
     portal = welcome_letter.pdf_portal_address()
-    assert f"The portal's address is {portal}." in text
-    assert "Not sure this email is real? Don't click the button:" in text
-    assert f"or go to {portal} yourself." in text
+    assert "You were sent this email because you have been added as a member of" in text
+    assert f"To be safe, you can also open the portal by typing {portal} into your browser." in text
+    assert "We never ask for your password by email." in text
     assert "$40.00" not in text and "Homeowner Account" not in text
     assert len(LINK_RE.findall(text)) == 1
     assert ">Create your account</a>" in html
-    assert "Not sure this email is real?" in html
+    assert "You were sent this email because you have been added as a member of" in html
 
 
-def test_the_verify_line_follows_the_button_in_every_version(board):
+def test_the_why_line_follows_the_button_in_every_version(board):
     owner, _ = _owner("Vera Owner", "vera@example.org")
     member, _ = _household("Hal Member", "hal@example.org")
     nobody = community.record_person(display_name="Nia", email="nia@example.org", actor=SYSTEM)
     for person in (owner, member, nobody):
         text = _send(person, board).body
-        assert text.index("/invite/") < text.index("Not sure this email is real?")
-        assert text.count("Not sure this email is real?") == 1
+        why = (
+            "You were sent this email because you have been added to the portal for"
+            if person is member
+            else "You were sent this email because you have been added as a member of"
+        )
+        assert text.index("/invite/") < text.index(why)
+        assert text.count(why) == 1
+        assert "Not sure this email is real" not in text
+        assert "ignore this email" not in text and "weren't expecting" not in text
 
 
 def test_no_version_uses_phishing_words(board):
@@ -238,7 +243,7 @@ def test_a_former_owner_is_not_sent_the_letter(board):
         Ownership.objects.filter(person=person).update(end_date=days_ago(10))
     message = _send(person, board)
     assert lot.street_address not in message.body and "$40.00" not in message.body
-    assert message.subject == "Your Oak Creek Farms HOA portal account"
+    assert message.subject == "Welcome to Oak Creek Farms HOA: set up your portal account"
 
 
 def test_the_reminder_is_short_and_says_how_to_check_it(board):
@@ -249,7 +254,8 @@ def test_the_reminder_is_short_and_says_how_to_check_it(board):
     assert text.startswith("Dear Reminder Owner,")
     assert "friendly reminder from Oak Creek Farms Homeowners Association's board" in text
     assert "any earlier link no longer works" in text
-    assert "Not sure this email is real?" in text
+    assert "You were sent this email because you have been added as a member of" in text
+    assert "ignore this email" not in text
     assert lot.street_address not in text and "$40.00" not in text
     assert len(LINK_RE.findall(text)) == 1
     assert ">Create your account</a>" in _html(message)
@@ -318,7 +324,8 @@ def test_the_rollout_preview_is_the_letter_with_sample_details():
     assert "You can now set up your account on our portal:" in household
     assert "$40.00" not in household
     assert (
-        rollout.preview(version="no_home")["subject"] == "Your Oak Creek Farms HOA portal account"
+        rollout.preview(version="no_home")["subject"]
+        == "Welcome to Oak Creek Farms HOA: set up your portal account"
     )
 
 
@@ -327,3 +334,49 @@ def test_note_names_the_expiry_date():
 
     when = datetime.datetime(2026, 12, 22, 12, tzinfo=datetime.UTC)
     assert "expires on December 22, 2026" in invite_email.note(when)
+
+
+# --- 0.88.0 security review, part 2 (P-L1 to P-L4) -----------------------------------------
+
+
+def test_the_why_line_names_the_assigned_home_on_one_line(board):
+    """P-L1: the home's one-line label, never a multi-line street field."""
+    owner, _lot = _owner("Lena Label", "lena@example.org", street="12 Example Lane\nAnytown, PA")
+    text = _send(owner, board).body
+    assert (
+        "added as a member of Oak Creek Farms Homeowners Association for 12 Example Lane." in text
+    )
+    assert "for 12 Example Lane\nAnytown" not in text
+
+
+def test_a_former_owner_is_not_welcomed_to_a_new_home(board):
+    """P-L2: only an ownership starting after today is a home on the way."""
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    person, _lot = _owner("Ola Former", "ola@example.org", days=400)
+    with system_access("test"):
+        Ownership.objects.filter(person=person).update(end_date=days_ago(10))
+    text = _send(person, board).body
+    assert "welcome to your new home" not in text
+    coming, _ = _owner("Cora Coming", "cora@example.org", days=-20)
+    assert "welcome to your new home" in _send(coming, board).body
+
+
+def test_household_members_and_tenants_are_added_to_the_portal_for_their_home(board):
+    """P-L3: not "a member of the association"."""
+    for kind in ("authorized", "tenant"):
+        person, lot = _household(f"Hh {kind}", f"hh.{kind}@example.org", kind=kind)
+        text = _send(person, board).body
+        assert f"you have been added to the portal for {lot.label}." in text
+        assert "added as a member of" not in text
+
+
+def test_every_invitation_has_the_neutral_safety_line(board):
+    """P-L4: no "ignore it" advice, one neutral line on typing the address."""
+    portal = welcome_letter.pdf_portal_address()
+    line = f"To be safe, you can also open the portal by typing {portal} into your browser."
+    owner, _ = _owner("Sam Safe", "sam@example.org")
+    assert line in _send(owner, board).body
+    assert line in _send(owner, board, reminder=True).body
+    # The printed letter: test_rollout.py::test_the_printed_letter_has_the_safety_line

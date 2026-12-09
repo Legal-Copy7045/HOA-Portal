@@ -1,9 +1,11 @@
-"""Change name (owner, 2026-12-02): an owner corrects their own name from My
-home at once (the board told); a co-owner's name is a request a board member
-approves; the board changes a name from the person's page with a reason and
-a fresh check, never their own or a co-owner's. The old name stays in the
-append-only name history; the audit has ids only; another home's owner gets
-404. Fictional data only."""
+"""Change name (owner, 2026-12-02; 0.88.0, owner 2026-12-08): "Change my
+name" is on My profile, and each owner on the deed asks only for their own
+name; a board member who is not the person (nor an owner of that home)
+approves it. Nobody asks for a co-owner's name. A new name that looks like a
+different person asks "Are you trying to change ownership?" first (0.86.0).
+The board changes a name from the person's page with a reason and a fresh
+check, never their own or a co-owner's. The old name stays in the
+append-only name history; the audit has ids only. Fictional data only."""
 
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from community import name_changes, services
 from community.models import (
     Account,
     AccountChangeRequest,
+    ContactKind,
     NameChangeHow,
     Ownership,
     Person,
@@ -57,10 +60,11 @@ def w():
     lot, other_lot = LotFactory(), LotFactory()
     owner = make_member(lots=[lot])
     spouse = make_member(lots=[lot])
-    # A first name the married-name request keeps (owner 2026-12-08: a name
-    # that looks like another person asks about an ownership change first).
+    # First names a married-name request keeps (owner 2026-12-08: a name that
+    # looks like another person asks about an ownership change first).
     with system_access("t"):
         Person.objects.filter(user=spouse).update(display_name="Sam Single")
+        Person.objects.filter(user=owner).update(display_name="Robin Single")
     return {
         "lot": lot,
         "owner": owner,
@@ -77,7 +81,24 @@ def _history(person):
         return list(PersonNameChange.objects.filter(person=person))
 
 
-# --- One's own name ------------------------------------------------------------------------
+URL = "my_name_change"
+
+
+def _ask(client, user, name="Robin Married", legal="", reason="Married name", **extra):
+    client.force_login(user)
+    return client.post(
+        reverse(URL), {"display_name": name, "legal_name": legal, "reason": reason, **extra}
+    )
+
+
+def _waiting(user):
+    with system_access("t"):
+        return AccountChangeRequest.objects.get(
+            action="rename_owner", ownership__person__user=user, state="pending"
+        )
+
+
+# --- One's own name: asked from My profile, approved by the board --------------------------
 
 
 def test_owner_changes_own_name_and_the_old_one_is_kept(
@@ -86,19 +107,32 @@ def test_owner_changes_own_name_and_the_old_one_is_kept(
     me = _person(w["owner"])
     old = me.display_name
     client.force_login(w["owner"])
-    url = reverse("owner_name_change", args=[_ownership(w["owner"], w["lot"]).pk])
-    page = client.get(url)
-    assert page.status_code == 200 and b"Change name" in page.content
+    profile = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="change-my-name"' in profile and reverse(URL) in profile
+    page = client.get(reverse(URL))
+    assert page.status_code == 200 and b"Change my name" in page.content
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        response = client.post(
-            url,
-            {
-                "display_name": "Robin Married",
-                "legal_name": "Robin A. Married",
-                "reason": "Married name",
-            },
+        response = _ask(client, w["owner"], legal="Robin A. Married")
+    assert response.status_code == 302 and response.url == reverse("my_profile") + "#about"
+    assert callbacks  # the board is told after the commit
+    me.refresh_from_db()
+    assert me.display_name == old and _history(me) == []  # nothing changes before the board
+    change = _waiting(w["owner"])
+    assert (change.name, change.legal_name, change.reason) == (
+        "Robin Married",
+        "Robin A. Married",
+        "Married name",
+    )
+    assert change.requested_by == w["owner"] and change.ownership.person == me
+    # My profile says it waits; a second request is refused.
+    profile = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="name-waiting"' in profile and "Robin Married" in profile
+    assert b'data-testid="name-change-waiting"' in client.get(reverse(URL)).content
+    with pytest.raises(services.CommunityError, match="already waiting"):
+        name_changes.request_own_name_change(
+            me, display_name="Robin Other", reason="r", actor=w["owner"]
         )
-    assert response.status_code == 302 and response.url == reverse("my_lot")
+    services.decide_account_change(change, approve=True, actor=w["board"])
     me.refresh_from_db()
     assert (me.display_name, me.legal_name) == ("Robin Married", "Robin A. Married")
     (row,) = _history(me)
@@ -106,125 +140,224 @@ def test_owner_changes_own_name_and_the_old_one_is_kept(
         old,
         "Robin Married",
         "Married name",
-        NameChangeHow.SELF,
+        NameChangeHow.REQUEST,
     )
-    assert callbacks  # the board notice is queued after the commit
+    assert row.changed_by == w["board"] and row.change_request_id == change.pk
     event = AuditEvent.objects.get(action="person.name_changed")
-    assert event.metadata == {"person_id": me.pk, "how": "self", "name_change_id": row.pk}
+    assert event.metadata == {
+        "person_id": me.pk,
+        "how": "request",
+        "name_change_id": row.pk,
+        "change_request_id": change.pk,
+    }
     assert "Robin" not in str(event.metadata)
-    # My home and the person's own history show the new name.
+    requested = AuditEvent.objects.get(action="account.change_requested")
+    assert "Robin" not in str(requested.metadata)
+    # My home, My profile and the person's own history show the new name.
     assert b"Robin Married" in client.get(reverse("my_lot")).content
-    assert b"Married name" in client.get(url).content
+    assert b"Married name" in client.get(reverse(URL)).content
 
 
 def test_a_name_needs_a_reason_and_plain_text(w):
     me = _person(w["owner"])
     with pytest.raises(services.CommunityError, match="why"):
-        name_changes.change_own_name(me, display_name="New Name", reason=" ", actor=w["owner"])
+        name_changes.request_own_name_change(
+            me, display_name="Robin New", reason=" ", actor=w["owner"]
+        )
     with pytest.raises(services.CommunityError, match="<"):
-        name_changes.change_own_name(me, display_name="<b>x</b>", reason="typo", actor=w["owner"])
+        name_changes.request_own_name_change(
+            me, display_name="<b>x</b>", reason="typo", actor=w["owner"]
+        )
     with pytest.raises(services.CommunityError, match="already"):
-        name_changes.change_own_name(
+        name_changes.request_own_name_change(
             me, display_name=me.display_name, reason="typo", actor=w["owner"]
         )
-    assert _history(me) == []
+    with system_access("t"):
+        assert not AccountChangeRequest.objects.filter(action="rename_owner").exists()
 
 
 def test_nobody_changes_someone_else_directly_as_themselves(w):
-    from django.core.exceptions import PermissionDenied
-
     with pytest.raises(PermissionDenied):
-        name_changes.change_own_name(
-            _person(w["spouse"]), display_name="X Y", reason="r", actor=w["owner"]
+        name_changes.request_own_name_change(
+            _person(w["spouse"]), display_name="Sam Y", reason="r", actor=w["owner"]
         )
+    with pytest.raises(PermissionDenied):
+        name_changes.request_own_name_change(
+            _person(w["owner"]), display_name="Robin Y", reason="r", actor=SYSTEM
+        )
+
+
+def test_nobody_asks_for_a_co_owners_name(client, w):
+    """Owner 2026-12-08: "only allow individuals to request a change to their
+    own name". The service refuses a co-owner's rename and My home offers no
+    Change name button."""
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+    with pytest.raises(services.CommunityError, match="only your own name"):
+        services.request_account_change(
+            account,
+            action="rename_owner",
+            ownership=_ownership(w["spouse"], w["lot"]),
+            name="Sam Married",
+            reason="Married name",
+            actor=w["owner"],
+        )
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="change-name"' not in page and "Change name</a>" not in page
+    assert reverse(URL) in page  # pointed to Change my name instead
+    with system_access("t"):
+        assert not AccountChangeRequest.objects.filter(action="rename_owner").exists()
 
 
 def test_the_history_is_append_only(w):
     me = _person(w["owner"])
-    row = name_changes.change_own_name(me, display_name="Robin New", reason="r", actor=w["owner"])
+    change = name_changes.request_own_name_change(
+        me, display_name="Robin New", reason="r", actor=w["owner"]
+    )
+    services.decide_account_change(change, approve=True, actor=w["board"])
+    (row,) = _history(me)
     with pytest.raises(AppendOnlyError):
         row.delete()
     with pytest.raises(Exception), transaction.atomic(), connection.cursor() as cur:  # noqa: B017
         cur.execute("UPDATE community_personnamechange SET reason = 'x' WHERE id = %s", [row.pk])
 
 
-# --- A co-owner's name: a request the board decides --------------------------------------
-
-
-def _ask(client, w, name="Sam Married"):
-    client.force_login(w["owner"])
-    url = reverse("owner_name_change", args=[_ownership(w["spouse"], w["lot"]).pk])
-    assert b"Send to the board" in client.get(url).content
-    return client.post(url, {"display_name": name, "legal_name": "", "reason": "Married name"})
-
-
-def test_a_co_owners_name_is_a_request_the_board_approves(client, w):
-    spouse = _person(w["spouse"])
-    old = spouse.display_name
-    assert _ask(client, w).status_code == 302
-    spouse.refresh_from_db()
-    assert spouse.display_name == old  # nothing changes before the board decides
-    with system_access("t"):
-        change = AccountChangeRequest.objects.get(action="rename_owner")
-    assert change.name == "Sam Married" and change.reason == "Married name"
-    # Neither the requester's household nor the person renamed decides it.
-    with pytest.raises(PermissionDenied):
-        services.decide_account_change(change, approve=True, actor=w["owner"])
-    services.decide_account_change(change, approve=True, actor=w["board"])
-    spouse.refresh_from_db()
-    assert spouse.display_name == "Sam Married"
-    (row,) = _history(spouse)
-    assert row.how == NameChangeHow.REQUEST and row.change_request_id == change.pk
-    assert row.changed_by == w["board"] and row.old_display_name == old
-
-
 def test_a_board_member_on_the_home_does_not_approve_a_rename_there(w):
     lot = LotFactory()
     board_owner = make_member(board=True, lots=[lot])
     co = make_member(lots=[lot])
-    with system_access("t"):
-        account = Account.objects.get(lot=lot, closed_on__isnull=True)
-    change = services.request_account_change(
-        account,
-        action="rename_owner",
-        ownership=_ownership(board_owner, lot),
-        name="Board New",
-        reason="Married name",
-        actor=co,
+    change = name_changes.request_own_name_change(
+        _person(co), display_name=_person(co).display_name + " Jr", reason="r", actor=co
     )
     with pytest.raises(services.CommunityError):
         services.decide_account_change(change, approve=True, actor=board_owner)
+    # A board member asking for their own name never approves it either.
+    own = name_changes.request_own_name_change(
+        _person(board_owner),
+        display_name=_person(board_owner).display_name + " Sr",
+        reason="r",
+        actor=board_owner,
+    )
+    with pytest.raises(services.CommunityError):
+        services.decide_account_change(own, approve=True, actor=board_owner)
+    assert _history(_person(co)) == [] and _history(_person(board_owner)) == []
 
 
-def test_ones_own_name_is_not_a_request(w):
+def test_ones_own_name_is_a_request_the_board_approves(w):
+    """Until 0.88.0 one's own name changed at once; now the board approves
+    it, and the requester cannot decide it."""
+    me = _person(w["owner"])
+    change = name_changes.request_own_name_change(
+        me, display_name="Robin Married", reason="Married name", actor=w["owner"]
+    )
+    assert change.state == "pending" and change.requested_by == w["owner"]
+    with pytest.raises(PermissionDenied):
+        services.decide_account_change(change, approve=True, actor=w["owner"])
+    services.decide_account_change(change, approve=False, note="Send the license", actor=w["board"])
+    me.refresh_from_db()
+    assert me.display_name == "Robin Single" and _history(me) == []
+    assert not hasattr(name_changes, "change_own_name")
+
+
+# --- "Are you trying to change ownership?" on one's own name (0.86.0, kept) --------------
+
+
+def test_a_different_person_name_asks_first_and_sends_nothing(client, w):
+    response = _ask(client, w["owner"], name="Pat Buyer", reason="New owner")
+    page = response.content.decode()
+    assert response.status_code == 200 and 'data-testid="ownership-prompt"' in page
+    assert 'data-testid="prompt-transfer"' in page and 'data-testid="prompt-same"' in page
     with system_access("t"):
-        account = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
-    with pytest.raises(services.CommunityError, match="directly"):
-        services.request_account_change(
-            account,
-            action="rename_owner",
-            ownership=_ownership(w["owner"], w["lot"]),
-            name="Me Again",
-            reason="r",
-            actor=w["owner"],
-        )
+        assert not AccountChangeRequest.objects.exists()
 
 
-# --- Another home's owner -----------------------------------------------------------------
+def test_yes_the_home_is_sold_opens_the_transfer_request_with_the_buyer(client, w):
+    response = _ask(client, w["owner"], name="Pat Buyer", reason="Sold", different="transfer")
+    account_id = _ownership(w["owner"], w["lot"]).account_id
+    assert response.status_code == 302
+    assert response.url == reverse("my_lot") + f"#transfer-{account_id}"
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="transfer-prefilled"' in page and 'value="Pat Buyer"' in page
+    assert AuditEvent.objects.filter(
+        action="account.rename_prompted", metadata__choice="transfer"
+    ).exists()
+    with system_access("t"):
+        assert not AccountChangeRequest.objects.exists()  # nothing sent yet
+
+
+def test_yes_an_owner_joins_opens_the_deed_change(client, w):
+    response = _ask(client, w["owner"], name="Pat Partner", reason="Joined", different="deed")
+    account_id = _ownership(w["owner"], w["lot"]).account_id
+    assert response.url == reverse("my_lot") + f"#deed-change-{account_id}"
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="ownership-change-prefilled"' in page and 'value="Pat Partner"' in page
+
+
+def test_no_its_my_name_sends_it_flagged_for_the_board(client, w):
+    response = _ask(client, w["owner"], name="Jordan Newname", reason="Changed", different="same")
+    assert response.status_code == 302
+    change = _waiting(w["owner"])
+    assert change.name_looks_different is True
+    assert AuditEvent.objects.filter(
+        action="account.rename_prompted", metadata__choice="rename"
+    ).exists()
+
+
+# --- Who may ask --------------------------------------------------------------------------
 
 
 def test_another_homes_owner_gets_404(client, w):
+    """The page has no person in its address: each login reaches only its
+    own name. The old My home address (by ownership id) is gone."""
     client.force_login(w["other_owner"])
-    for target in (w["owner"], w["spouse"]):
-        url = reverse("owner_name_change", args=[_ownership(target, w["lot"]).pk])
-        assert client.get(url).status_code == 404
-        assert client.post(url, {"display_name": "Hijack", "reason": "x"}).status_code == 404
+    old = f"/my-home/owners/{_ownership(w['owner'], w['lot']).pk}/name/"
+    assert client.get(old).status_code == 404
+    assert client.post(old, {"display_name": "Hijack", "reason": "x"}).status_code == 404
+    page = client.get(reverse(URL)).content.decode()
+    assert _person(w["other_owner"]).display_name in page
+    assert _person(w["owner"]).display_name not in page
     assert _history(_person(w["owner"])) == []
     # Owners never open the board's page.
     assert client.get(reverse("person_name_change", args=[_person(w["owner"]).pk])).status_code in (
         403,
         404,
     )
+
+
+def test_a_household_member_is_pointed_to_the_board(client, w):
+    member = make_member()
+    with system_access("t"):
+        account = Account.objects.get(lot=w["lot"], closed_on__isnull=True)
+    services.add_account_contact(
+        account, person=_person(member), kind=ContactKind.AUTHORIZED, actor=SYSTEM
+    )
+    client.force_login(member)
+    page = client.get(reverse(URL)).content.decode()
+    assert 'data-testid="name-change-not-owner"' in page
+    response = _ask(client, member, name=_person(member).display_name + " Jr")
+    assert response.status_code == 200
+    with system_access("t"):
+        assert not AccountChangeRequest.objects.exists()
+    with pytest.raises(services.CommunityError, match="owner on the deed"):
+        name_changes.request_own_name_change(
+            _person(member), display_name="X Y", reason="r", actor=member
+        )
+
+
+def test_a_sold_owners_waiting_rename_is_not_applied_after_the_transfer(w):
+    """Ownership transfer: the seller's own request waits; once the home is
+    sold the ownership has ended, so approving it changes nothing."""
+    me = _person(w["owner"])
+    change = name_changes.request_own_name_change(
+        me, display_name="Robin Married", reason="Married name", actor=w["owner"]
+    )
+    buyer = make_member()
+    services.transfer_lot(w["lot"], new_owners=[_person(buyer)], actor=w["board"])
+    with pytest.raises(services.CommunityError, match="ended"):
+        services.decide_account_change(change, approve=True, actor=w["board2"])
+    me.refresh_from_db()
+    assert me.display_name == "Robin Single"
 
 
 # --- The board side -------------------------------------------------------------------------
@@ -287,7 +420,10 @@ def test_letters_read_the_current_name(w):
     """Statements, letters and the directory read Person.display_name when
     they are made, so they show the new name from then on."""
     me = _person(w["owner"])
-    name_changes.change_own_name(me, display_name="Robin Current", reason="r", actor=w["owner"])
+    change = name_changes.request_own_name_change(
+        me, display_name="Robin Current", reason="r", actor=w["owner"]
+    )
+    services.decide_account_change(change, approve=True, actor=w["board"])
     with system_access("t"):
         names = list(
             Ownership.objects.filter(lot=w["lot"], end_date__isnull=True).values_list(
@@ -313,7 +449,7 @@ def test_system_may_record_for_the_import(w):
 def test_the_boards_card_shows_the_reason_once_and_lines_up_approve_and_decline(client, w):
     """UI wording 0.86.0: the owner's reason is on the "Asked" line only, and
     Approve, the reason box and Decline sit in one row."""
-    assert _ask(client, w).status_code == 302
+    assert _ask(client, w["owner"]).status_code == 302
     with system_access("t"):
         change = AccountChangeRequest.objects.get(action="rename_owner")
     client.force_login(w["board"])

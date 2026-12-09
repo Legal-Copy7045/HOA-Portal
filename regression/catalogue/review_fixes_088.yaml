@@ -1,0 +1,22 @@
+# The 0.88.0 security review's findings outside ARC (decided overnight 2026-12-09); the ARC ones are in
+# arc_owner_feedback_088.yaml. IDs proposed in HANDBACK_review_fixes_088_ids.yaml.
+- feature: "Profile photo: a phone camera's multi-picture JPEG (MPO) accepted; over 25 megapixels refused on the header before decoding, JPEGs decoded scaled down, Pillow's global limit untouched; photos not served to others while the Owner directory is off; a profile form without the photo choice keeps it"
+  since: "0.88.0"
+  docs: docs/manual/owners.md
+  match: ["^unit:community/tests/test_profile_photo\\.py::test_(a_phone_cameras|a_picture_over_25|a_large_jpeg|photos_are_not_shown|a_form_without_the_photo)"]
+- feature: "Amazon SES reports with an impossible timestamp read as undated and never stop the queue"
+  since: "0.88.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_ses\\.py::test_an_impossible_timestamp"]
+- feature: "My items asks for this period's paper statements only when the batch would hold a letter (a paper home that owes, or every paper home by choice), in a few queries"
+  since: "0.88.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:comms/tests/test_paper_statements\\.py::test_my_items_asks_only_when"]
+- feature: "Nightly walkthrough: only main from main runs on the owner's PC (decided on GitHub's runner before checkout; LOCAL_RUNNER=off honored; the ref an existing branch); a workspace venv and npm ci from the committed lock, the tool cache left as found; the private terms read on the PC"
+  since: "0.88.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(where_is_decided|only_main_from_main|the_ref_must|the_ref_reaches|python_packages_in|the_private_terms)", "^unit:core/tests/test_ci_local_runner\\.py::test_the_pins_group_covers"]
+- feature: "Records integrity after a schema change: a guard fails for any migration that drops, renames or retypes a sealed column or rewrites rows of an append-only table unless it is known (release, tables) and marked; System status names a known schema change and links to Server tasks, Start a new records integrity run (sysadmin, fresh check, RESTART and a reason, the board's approval rule, the board and sysadmins emailed, one fixed agent command)"
+  since: "0.88.0"
+  docs: docs/claude/architecture.md
+  match: ["^unit:core/tests/test_migration_chain_guard\\.py::test_", "^unit:core/tests/test_chain_restart_task\\.py::test_", "^unit:core/tests/test_browser_ops_agent\\.py::test_guarded_kinds_need_an_approval_on_record"]

@@ -1,0 +1,21 @@
+# The nightly walkthrough on the owner's PC (owner 2026-12-08; docs/claude/development.md): every role and page,
+# desktop and phone, with the WALK- checks, turned into one report folder the owner opens by double-click
+# (.github/workflows/nightly-walkthrough.yml, regression/nightly_report.py, .github/scripts/nightly_walk.py).
+# `match` runs over "<stage>:<check>".
+- feature: "Nightly walkthrough workflow: 07:31 UTC on main and by hand (branch name, pc or github runner, force), this repository only, the owner's PC (its own runner, hoa-walk) unless runner github, never on pull requests, contents: read, the repository's own action pins, its own Postgres in the job's container, a branch changing pinned dependencies refused on the PC, skipped when the commit was already walked, artifact walkthrough-<date>-<shortsha> kept 7 days"
+  since: "0.88.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(nightly_at|one_job_on_the_pc|actions_reuse|the_ref_is|skips_when_walked|documented_for|due_skips|marker_folder|artifact_name|pins_read)"]
+- feature: "Nightly walkthrough report: header (date, commit, version, time taken, counts), failing checks and errored pages first, index by role, one entry per page with role and persona, URL path without host or token, title, desktop and phone screenshots side by side, the page's checks failures first; walkthrough.json with the same data; new per-page checks attach to their page"
+  since: "0.88.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(each_page_names|failing_checks_come_first|summary_lists|no_host_or_token|clean_url|the_builder_refuses)"]
+- feature: "Nightly walkthrough artifact (public repository): sign-in files removed; only report.html, walkthrough.json and JPEG or PNG screenshots under shots/; no links, credentials, private terms, local server addresses or image metadata; uploaded only when the check passes"
+  since: "0.88.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(the_built_folder|sign_in_material_is_removed|unexpected_files_links|a_missing_report)"]
+- feature: "Nightly walkthrough on the owner's PC, checked by a person: the first scheduled run green with its artifact and a repeat on the same commit skipped; the report opens by double-click on Windows and reads well; CI is not held up by the walk; a branch by hand; the NIGHTLY_WALK switch; the second runner"
+  since: "0.88.0"
+  docs: docs/manual/sysadmin-setup.md
+  manual_only: true
+  match: ["^manual:nightly walkthrough: "]

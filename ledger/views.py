@@ -230,10 +230,12 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
-                # Dues at each month's amount, and installments due (D149).
-                "upcoming": services.upcoming_charges(
-                    statement.balance, lot_id=lot.pk, installments=True
+                # Dues at each month's amount, and installments due (D149);
+                # only the next 90 days (owner 2026-12-08, 0.88.0).
+                "upcoming": services.upcoming_within(
+                    statement.balance, lot_id=lot.pk, days=UPCOMING_DAYS
                 ),
+                "upcoming_days": UPCOMING_DAYS,
                 "pay_options": payment_options(statement.balance) if online else [],
                 "can_pay_online": lot.pk in payable,
                 # Resale certificates are asked for by an owner on the deed
@@ -259,7 +261,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
         # Which upcoming charges autopay pays (B082): the dues, never a
         # special assessment or payment plan installment.
-        autopay_mark_upcoming(lot.pk, a["upcoming"], on=online and autopay_paying(lot.pk))
+        a["autopay_paying"] = bool(online and autopay_paying(lot.pk))
+        autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)
@@ -309,6 +312,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
 
 
 STATEMENT_RECENT_MONTHS = 3
+# My account's Upcoming charges (owner 2026-12-08: "We should show the next 90
+# days only, and title it 'Upcoming Charges (next 90 days)'").
+UPCOMING_DAYS = 90
 
 
 def _statement_parts(rows, today=None) -> dict:

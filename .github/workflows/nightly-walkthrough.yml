@@ -1,0 +1,234 @@
+# The nightly walkthrough on the owner's PC (owner 2026-12-08: "Setup a job for Bruce to do the walkthrough, for
+# each page note what role was looking at it and the URL and then have it provide the output in a format I can
+# read"). Every role, every menu and hub page, desktop and phone, with the automated UX and layout checks
+# (regression/run.py --stage walkthrough, the fictional demo community), turned into one report folder
+# (regression/nightly_report.py: report.html, walkthrough.json and the screenshots) uploaded as the artifact
+# walkthrough-<date>-<shortsha>, kept 7 days. The owner reviews it; nothing is fixed or published here.
+#
+# Where (owner 2026-12-09; 0.88.0 review E1, decided): a SECOND self-hosted runner on Bruce with its own label,
+# hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. Only main runs there: the
+# schedule, or Run workflow with ref main, from the workflow on main, while the repository variable LOCAL_RUNNER
+# is not "off" (E4). Any other branch, runner "github", or LOCAL_RUNNER=off runs on GitHub's runner
+# (ubuntu-24.04). Job "where" decides that on GitHub's runner before anything is checked out, from the event and
+# the inputs only (never the branch's own files), and checks that the ref is an existing branch (E6). The walk
+# itself runs inside Microsoft's Playwright image pinned by digest; its Python packages go into a venv in the
+# workspace and the browser package comes from the committed package-lock.json (npm ci); the venv, the packages
+# and anything the job added to the runner's tool cache are removed at the end (E3, E7). The container is NOT a
+# security boundary for the PC (E2): what keeps the PC safe is that only reviewed code from main runs there
+# (docs/manual/sysadmin-setup.md, "A second runner for the nightly walkthrough"). The schedule runs only while
+# the repository variable NIGHTLY_WALK is "on"; Run workflow by hand always works. Never on pull requests or
+# pushes, not part of ci-result, blocks no merge. It skips quietly (green) when the commit was already walked
+# (.github/scripts/nightly_walk.py due). A main run on the PC gets the environment "privacy" so the artifact
+# check reads the private terms (PRIVACY_DENYLIST) (E5). It does not replace the weekly full check on GitHub
+# (full-check.yml, D165).
+name: nightly walkthrough
+
+on:
+  schedule:
+    - cron: "31 7 * * *"  # 07:31 UTC = 2:31 AM Eastern (3:31 AM in summer time), on main
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch of this repository to walk (only main runs on the owner's PC; any other branch on GitHub's runner)"
+        default: main
+        required: true
+      runner:
+        description: "Where main runs: the owner's PC (pc, the hoa-walk runner) or GitHub's runner (github)"
+        type: choice
+        options: [pc, github]
+        default: pc
+      force:
+        type: boolean
+        default: false
+        description: "Walk even if this commit was already walked"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-walkthrough
+  cancel-in-progress: false
+
+jobs:
+  # Decided on GitHub's runner, before any checkout, from the event and the inputs only (E1, E4, E6).
+  where:
+    # This repository only (a fork's copy never reaches the PC); the schedule only while NIGHTLY_WALK is "on".
+    if: github.repository == 'legal-copy7045/hoa-portal' && (github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    outputs:
+      pc: ${{ steps.where.outputs.pc }}
+      ref: ${{ steps.where.outputs.ref }}
+    steps:
+      # The inputs reach the shell only through the environment. A branch name only: no refs/, no pull request
+      # head (refs/pull/N/head), no raw commit; and it must exist as a branch of this repository (E6).
+      - name: Which branch, and where
+        id: where
+        shell: bash
+        env:
+          WALK_REF: ${{ inputs.ref || 'main' }}
+          WALK_RUNNER: ${{ inputs.runner || 'pc' }}
+          EVENT: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.ref }}
+          LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+          TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$WALK_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ ]] || [[ "$WALK_REF" == refs/* ]] \
+            || [[ "$WALK_REF" == pull/* ]] || [[ "$WALK_REF" == *..* ]] || [[ "$WALK_REF" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::ref must be a branch name of this repository"; exit 1
+          fi
+          auth="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          if ! git -c "http.extraHeader=$auth" ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "refs/heads/$WALK_REF" >/dev/null; then
+            echo "::error::$WALK_REF is not a branch of this repository"; exit 1
+          fi
+          pc=false
+          if [ "$WALK_REF" = main ] && [ "$WORKFLOW_REF" = refs/heads/main ] \
+            && { [ "$EVENT" = schedule ] || [ "$WALK_RUNNER" = pc ]; } && [ "${LOCAL_RUNNER,,}" != off ]; then
+            pc=true
+          fi
+          echo "pc=$pc" >> "$GITHUB_OUTPUT"
+          echo "ref=$WALK_REF" >> "$GITHUB_OUTPUT"
+          echo "Walking $WALK_REF on $([ "$pc" = true ] && echo "the owner's PC (hoa-walk)" || echo "GitHub's runner")."
+
+  walkthrough:
+    needs: [where]
+    runs-on: ${{ needs.where.outputs.pc == 'true' && fromJSON('["self-hosted","hoa-walk"]') || 'ubuntu-24.04' }}
+    # E5: the private terms (PRIVACY_DENYLIST) only for main on the PC (the environment allows main only).
+    environment: ${{ needs.where.outputs.pc == 'true' && 'privacy' || '' }}
+    # Owner 2026-12-04: no limit under 3 hours. A full walk takes minutes; the limit only stops a hung one.
+    timeout-minutes: 180
+    container:
+      # Playwright 1.63.0 (PLAYWRIGHT_VERSION below, .github/upstreams.yaml), the multi-platform index digest.
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --shm-size=2g
+    services:
+      # Reached as host "postgres" on the job's own network; nothing listens on the PC. Data in memory.
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=8g
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # CI-only throwaway credentials for a disposable database. The walkthrough uses hoa_owner/hoa_owner.
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: hoa_owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      REGRESSION_PG_HOST: postgres
+      PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml; the image tag above and regression/package.json match it
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"  # the image's own Chromium
+      WALK_REF: ${{ needs.where.outputs.ref }}
+    steps:
+      - name: Start
+        shell: bash
+        run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          # E3: what is in the runner's tool cache now; anything the job adds is removed at the end.
+          find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 2>/dev/null | sort > "$RUNNER_TEMP/tool-cache-before.txt" || true
+      # Inside the image only. Not pinned to exact package versions (E7): Ubuntu's archive keeps only the newest
+      # build of each package in noble-updates, so a pinned version stops installing at the next security update;
+      # the image itself is pinned by digest and these come from Ubuntu's signed archive.
+      - name: Tools in the container (git, psql)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git postgresql-client >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {ref: "refs/heads/${{ env.WALK_REF }}", persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
+      - name: Due? (this commit not walked yet)
+        id: due
+        env:
+          FORCE: ${{ inputs.force && 'true' || 'false' }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python .github/scripts/nightly_walk.py due
+      # E3: the packages go into a venv in the workspace (regression/run.py uses .venv), never into the
+      # runner's shared tool cache.
+      - name: Python packages (a venv in the workspace)
+        if: steps.due.outputs.run == 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Database roles, no durability, a quiet log
+        if: steps.due.outputs.run == 'true'
+        run: |
+          bash docker/postgres/init-roles.sh
+          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET log_min_messages = fatal" \
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
+      # E7: the Playwright package for walkthrough.js from the committed lock file (npm ci, no install scripts);
+      # the browser is the image's own (same version).
+      - name: Playwright package (the image's browser)
+        if: steps.due.outputs.run == 'true'
+        run: npm ci --prefix regression --ignore-scripts --no-audit --no-fund
+      - name: Walkthrough (every role, desktop and phone, UX and layout checks)
+        id: walk
+        if: steps.due.outputs.run == 'true'
+        # run.py exits 1 when a check fails: that is what the report is for, so the report still follows.
+        continue-on-error: true
+        run: python regression/run.py --stage walkthrough
+      - name: Build the report
+        if: steps.due.outputs.run == 'true' && !cancelled()
+        env:
+          SHA: ${{ steps.due.outputs.sha }}
+          NAME: ${{ steps.due.outputs.name }}
+        run: >-
+          python regression/nightly_report.py --dest "regression/out/nightly/$NAME"
+          --commit "$SHA" --ref "$WALK_REF" --started "$STARTED" --summary regression/out/nightly-summary.md
+      - name: Check the artifact (expected files, no sign-in material, privacy guard)
+        id: artifact
+        if: steps.due.outputs.run == 'true' && !cancelled()
+        env:
+          NAME: ${{ steps.due.outputs.name }}
+          # E5: set only for main on the PC (environment "privacy" above); elsewhere empty, and the
+          # check says the private terms were not read.
+          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
+        run: python .github/scripts/nightly_walk.py artifact "regression/out/nightly/$NAME"
+      # Only what passed the check above is uploaded.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        id: upload
+        if: steps.due.outputs.run == 'true' && !cancelled() && steps.artifact.outcome == 'success'
+        with:
+          name: ${{ steps.due.outputs.name }}
+          path: regression/out/nightly/${{ steps.due.outputs.name }}
+          retention-days: 7
+          if-no-files-found: error
+      - name: Record the commit as walked
+        if: steps.upload.outcome == 'success'
+        run: python .github/scripts/nightly_walk.py mark
+      - name: Summary
+        if: steps.due.outputs.run == 'true' && always()
+        shell: bash
+        run: |
+          cat regression/out/nightly-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
+            || echo "No report (the walk did not run; see the log)." >> "$GITHUB_STEP_SUMMARY"
+      # The demo sites' sign-in files, the venv and the browser package go with the job (a self-hosted runner
+      # keeps its work folder), and so does anything the job added to the tool cache (E3); the container and
+      # the database service are removed by the runner.
+      - name: Clean up
+        if: always()
+        shell: bash
+        run: |
+          rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/page-sessions.json \
+            regression/out/passkey-user.json regression/out/effort-spec.json
+          rm -rf .venv regression/node_modules
+          if [ -d "$RUNNER_TOOL_CACHE" ] && [ -f "$RUNNER_TEMP/tool-cache-before.txt" ]; then
+            find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 | sort | comm -13 "$RUNNER_TEMP/tool-cache-before.txt" - \
+              | while IFS= read -r added; do
+                  case "$added" in "${RUNNER_TOOL_CACHE:?}"/?*) rm -rf -- "$added" ;; esac
+                done
+          fi

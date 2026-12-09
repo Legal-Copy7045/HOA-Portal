@@ -61,8 +61,8 @@ DATASETS = [
     Dataset(
         "fresh_start",
         "Fresh start (just handed over)",
-        "Not empty: 44 homes with their owners, a declarant-appointed board of three, a "
-        "sysadmin and a placeholder Declaration, as when the declarant has just handed "
+        "Not empty: 44 homes with their owners, a first board of three, a "
+        "sysadmin and a placeholder Declaration, as when the developer has just handed "
         "over. No history, settings left at their defaults, no invitations sent yet.",
         "community.demo.fresh_start",
     ),

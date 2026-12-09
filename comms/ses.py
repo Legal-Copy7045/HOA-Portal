@@ -498,7 +498,10 @@ _STATUS_RE = re.compile(r"(?<![0-9.])([245])\.(\d{1,3})\.(\d{1,3})(?![0-9.])")
 
 def _when(value, fallback) -> datetime.datetime:
     if isinstance(value, str):
-        parsed = parse_datetime(value.strip())
+        try:
+            parsed = parse_datetime(value.strip())
+        except ValueError:  # impossible date or time (0.88.0 review, B9)
+            parsed = None
         if parsed is not None:
             return parsed if timezone.is_aware(parsed) else parsed.replace(tzinfo=datetime.UTC)
     return fallback
@@ -525,7 +528,10 @@ def report_sent_at(body: str) -> datetime.datetime | None:
     mail = data.get("mail") if data else None
     if not isinstance(mail, dict) or not isinstance(mail.get("timestamp"), str):
         return None
-    parsed = parse_datetime(mail["timestamp"].strip())
+    try:
+        parsed = parse_datetime(mail["timestamp"].strip())
+    except ValueError:  # well formed but impossible (Feb 30, hour 25): 0.88.0 review, B9
+        return None
     if parsed is None:
         return None
     return parsed if timezone.is_aware(parsed) else parsed.replace(tzinfo=datetime.UTC)

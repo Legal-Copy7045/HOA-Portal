@@ -340,7 +340,9 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     # its count on the heading, so the phone drawer fits about one screen.
     work = [s for s in board.values() if s["work"]]
     assert board["Finance"]["count"]
-    assert not [s for s in board.values() if s["title"] and s["open"]]
+    # 0.88.0 (owner 2026-12-08): every group starts expanded; a click folds it
+    # and the browser remembers the choice (static/js/app.js).
+    assert all(s["open"] for s in board.values() if s["title"] and s["items"])
     # D116: Community is Homeowner Mode's; a board member with no home has no
     # Homeowner Mode (WP-008), so their one menu holds it, closed, without the
     # entries Board tools already lists.
@@ -350,7 +352,7 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     owner = sections(w["owner"])
     # The owner's groups (D144): open, but More.
     assert owner["My home"]["open"] and owner["Votes and meetings"]["open"]
-    assert not owner["Community"]["open"]
+    assert owner["Community"]["open"]
     sysadmin = sections(w["sysadmin"])
     assert sysadmin["Server"]["open"]  # their only work section (0.78.0: was Admin)
     assert work

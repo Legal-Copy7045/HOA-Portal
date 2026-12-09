@@ -484,19 +484,33 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
         alone = approval_rules.fallback(RULE, actor, request, started_at=req.proposed_at)
         if alone:
             pass
-        elif pending is not None:
-            st = delayed.state(pending)
+        elif pending is not None and (
+            (st := delayed.state(pending)).effective_at is None or st.effective_at > timezone.now()
+        ):
             raise RetentionError(
                 "Your proposal takes effect on "
                 f"{delayed.when(st.effective_at)} unless a board member cancels it; another "
                 "board member may confirm it sooner."
             )
         else:
-            raise RetentionError(
-                approval_rules.refusal(
-                    RULE, "A different board member must confirm a disposal you proposed."
-                )
+            # The row set to one board member, its notice over (or none): the
+            # proposer confirms alone with a fresh check, recorded by name and
+            # emailed to the board, as at the other sites (0.87.0 review, B4).
+            alone = approval_rules.starter_alone(
+                RULE,
+                actor,
+                request,
+                is_starter=True,
+                started_at=req.proposed_at,
+                error=RetentionError,
+                words="A different board member must confirm a disposal you proposed.",
             )
+            if not alone:
+                raise RetentionError(
+                    approval_rules.refusal(
+                        RULE, "A different board member must confirm a disposal you proposed."
+                    )
+                )
     if approve and keep_forever():
         raise RetentionError(KEPT_FOREVER + " Decline this proposal instead.")
     from django.db import IntegrityError

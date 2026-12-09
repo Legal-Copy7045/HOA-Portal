@@ -761,7 +761,7 @@ CONFLICT_SIGNED_UP = "this owner has signed up; their email is theirs to change"
 CONFLICT_SOMEONE_ELSE = "the email belongs to someone else in the portal; it is not added"
 CONFLICT_TWO_PEOPLE = "the file gives the same email to two different owners; it is not added"
 CONFLICT_PHONE = "the phone in the file is not on record"
-CONFLICT_MAILING = "a different mailing address for post is on record"
+CONFLICT_MAILING = "a different mailing address is on record"
 CONFLICT_TYPE = "a different ownership type is on record"
 CONFLICT_DELIVERY = (
     "a different delivery choice is on record; only the owner changes it, on My profile"
@@ -1769,7 +1769,7 @@ INSTRUCTION_NOTES = [
     "with EXAMPLE are refused.",
     "Keep the header row (row 1) exactly as it is. Other columns are ignored.",
     "Joint owners: one row each, with the same lot and address. Small differences in "
-    "the address (Lane or Ln, capitals, a full stop) are fine; the first row's spelling "
+    "the address (Lane or Ln, capitals, a period) are fine; the first row's spelling "
     "is kept. The same owner listed twice is skipped.",
     "Homes that already have current owners in the portal keep them; a change of owner "
     "is a transfer on the home's page. Uploading the register again fills in a missing "

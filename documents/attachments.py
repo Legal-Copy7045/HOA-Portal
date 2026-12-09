@@ -25,6 +25,28 @@ def _owner_key(obj) -> tuple[str, str]:
     return obj._meta.label_lower, str(obj.pk)
 
 
+# 0.88.0 review (B3): files an app has taken off an object (never deleted,
+# e.g. an ARC applicant's removal from a draft) do not count toward the
+# object's caps. An app registers, by model label, a function returning
+# those attachment ids for one object (arc.apps).
+_NOT_COUNTED: dict[str, object] = {}
+
+
+def register_not_counted(label_lower: str, ids_for) -> None:
+    _NOT_COUNTED[label_lower] = ids_for
+
+
+def counted_attachments(obj):
+    """The object's files that count toward its caps."""
+    files = attachments_for(obj)
+    ids_for = _NOT_COUNTED.get(obj._meta.label_lower)
+    if ids_for is not None:
+        removed = ids_for(obj)
+        if removed:
+            files = files.exclude(pk__in=list(removed))
+    return files
+
+
 def attach(
     obj,
     uploaded,
@@ -68,11 +90,11 @@ def attach(
         # advisory lock, not a row lock: the owner may be an append-only
         # record, whose rows the runtime role may not lock (core.locks).
         lock(type(obj), obj.pk)
-        if attachments_for(obj).count() >= settings.ATTACHMENTS_PER_OBJECT_MAX:
+        if counted_attachments(obj).count() >= settings.ATTACHMENTS_PER_OBJECT_MAX:
             raise DocumentError(
                 "This item already has the maximum number of files. Ask the board if you need more."
             )
-        if label_max is not None and attachments_for(obj).filter(label=label[:200]).count() >= (
+        if label_max is not None and counted_attachments(obj).filter(label=label[:200]).count() >= (
             label_max
         ):
             raise DocumentError(
@@ -108,11 +130,13 @@ def attach_many(
     label: str = "",
     allowed: set[str] | None = None,
     label_max: int | None = None,
+    error_tags: str = "",
 ) -> int:
     """Attach several files chosen at once (``<input type=file multiple>``).
     The caller has already checked who may add files to ``obj``. Each file is
     checked on its own; the page is told how many were added and why any was
-    refused. Returns the number added."""
+    refused. Returns the number added. ``error_tags``: tags on the error
+    messages, so the page can show them beside the upload that failed."""
     from django.contrib import messages
 
     uploads = list(uploads)
@@ -139,7 +163,7 @@ def attach_many(
     if added:
         messages.success(request, "File added." if added == 1 else f"{added} files added.")
     for problem in problems:
-        messages.error(request, problem)
+        messages.error(request, problem, extra_tags=error_tags)
     return added
 
 
@@ -153,12 +177,18 @@ def current_scan(attachment: Attachment) -> str:
     return latest.result if latest else attachment.scan_result
 
 
-def serve(request, obj, attachment_id: int, *, exclude_labels=(), inline: bool = False):
+def serve(
+    request, obj, attachment_id: int, *, exclude_labels=(), exclude_ids=(), inline: bool = False
+):
     """``obj`` must already have been fetched through a scoped manager (or, for
-    a single-use sign-off link, the link must already have been checked)."""
+    a single-use sign-off link, the link must already have been checked).
+    ``exclude_ids``: files taken off the object for this reader (an ARC
+    applicant's removal from a draft, 0.88.0)."""
     files = attachments_for(obj)
     if exclude_labels:
         files = files.exclude(label__in=list(exclude_labels))
+    if exclude_ids:
+        files = files.exclude(pk__in=list(exclude_ids))
     attachment = files.filter(pk=attachment_id).first()
     if attachment is None or not scan_allows_download(current_scan(attachment)):
         raise Http404

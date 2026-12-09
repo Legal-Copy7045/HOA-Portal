@@ -1279,20 +1279,11 @@ OWNER_REQUEST = Workflow(
 
 def manager_serving() -> bool:
     """Whether a community manager with a login is serving (they answer
-    requests first; else the board). Wording only, never a permission."""
-    from community.models import RoleAssignment
-    from core import policy, request_cache
-    from core.scoping import system_access
+    requests first; else the board). Wording only, never a permission
+    (core.manager_routing, 0.88.0)."""
+    from core.manager_routing import manager_serving as serving
 
-    def read():
-        with system_access("requests: who answers"):
-            return (
-                RoleAssignment.objects.active()
-                .filter(role=policy.MANAGER, person__user__isnull=False)
-                .exists()
-            )
-
-    return request_cache.remember("operations.manager_serving", read)
+    return serving()
 
 
 def answerer() -> str:

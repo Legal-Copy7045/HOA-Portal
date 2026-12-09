@@ -57,7 +57,7 @@ token=@@_FAKE_HEX@@ api_key: @@_FAKE_STRIPE@@
 Authorization: Bearer @@_FAKE_JWT@@
 #5 sha256:4f2e8c1d9a7b6e5f4f2e8c1d9a7b6e5f4f2e8c1d9a7b6e5f4f2e8c1d9a7b6e5f done
 Enter the passphrase hunter2 for the kit
-colour \x1b[31mred\x1b[0m bell \x07 tab\there
+color \x1b[31mred\x1b[0m bell \x07 tab\there
 app/migrations/0035_background_run.py
 === 2026-12-06T09:14:06Z update not installed (exit 0, docs-only): running v0.77.0 (189dae11)
 """
@@ -203,7 +203,7 @@ def test_the_portal_applies_the_same_rules_again():
 def test_only_printable_ascii(tmp_path):
     out = _render(tmp_path, FAKE_LOG)
     assert re.fullmatch(r"[\x20-\x7e\n]*", out)
-    assert "colour red bell  tab here" in out
+    assert "color red bell  tab here" in out
 
 
 def test_a_missing_or_empty_log_says_so(tmp_path):

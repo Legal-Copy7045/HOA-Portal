@@ -947,8 +947,58 @@ def for_lot(lot_id: int, account="current") -> list[dict]:
                     "status": status,
                 }
             )
-        out.append({"assessment": sa, "share_cents": share.amount_cents, "installments": rows})
+        out.append(
+            {
+                "assessment": sa,
+                "share_cents": share.amount_cents,
+                "installments": rows,
+                **progress(rows),
+            }
+        )
     return out
+
+
+def _ordinal(day: int) -> str:
+    if 10 <= day % 100 <= 20:
+        return f"{day}th"
+    return f"{day}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th') }"
+
+
+def cadence(due_dates: list) -> str:
+    """How often the installments fall due, in plain words: "due monthly on
+    the 7th", "due every 3 months on the 1st", "due on Mar 7, 2027" (one),
+    or "" when the dates follow no single pattern."""
+    days = sorted(due_dates)
+    if not days:
+        return ""
+    if len(days) == 1:
+        return f"due on {days[0]:%b} {days[0].day}, {days[0].year}"
+    gaps = {(b.year * 12 + b.month) - (a.year * 12 + a.month) for a, b in itertools.pairwise(days)}
+    same_day = len({d.day for d in days}) == 1
+    if len(gaps) != 1 or not same_day:
+        return ""
+    gap = gaps.pop()
+    on = f"on the {_ordinal(days[0].day)}"
+    if gap == 1:
+        return f"due monthly {on}"
+    if gap == 12:
+        return f"due yearly on {days[0]:%B} {days[0].day}"
+    return f"due every {gap} months {on}" if gap > 1 else ""
+
+
+def progress(rows: list[dict]) -> dict:
+    """The owner's summary of one assessment (owner 2026-12-08, 0.88.0: "3 of
+    10 payments made - due monthly on the 7th"): installments paid of those
+    owed in this ownership (not cancelled, not before it), how they fall due,
+    and the next one not yet paid."""
+    owed = [r for r in rows if r["status"] not in ("cancelled", BEFORE_YOUR_OWNERSHIP)]
+    unpaid = [r for r in owed if r["status"] != "paid"]
+    return {
+        "paid_count": sum(1 for r in owed if r["status"] == "paid"),
+        "owed_count": len(owed),
+        "cadence": cadence([r["due_on"] for r in owed]),
+        "next_unpaid": min(unpaid, key=lambda r: r["due_on"]) if unpaid else None,
+    }
 
 
 # --- Board My items -----------------------------------------------------------------------

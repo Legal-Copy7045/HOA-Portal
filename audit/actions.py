@@ -416,6 +416,9 @@ _SPECS = [
     _spec(
         "profile.delivery_reset", "Delivery choice reset on becoming an owner", "person_id", "had"
     ),
+    # 0.88.0 (owner 2026-12-08): the person's own profile photo; ids only.
+    _spec("profile.photo_set", "Profile photo set", "person_id"),
+    _spec("profile.photo_removed", "Profile photo removed", "person_id"),
     _spec("export.own_data", "Downloaded own data"),
     _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
     # View as a person (owner 2026-11-30): the person's id only, never a name.
@@ -564,7 +567,11 @@ _SPECS = [
     # Owner 2026-12-08: a rename that looked like another person; what the
     # owner chose at "Are you trying to change ownership?" (ids only).
     _spec("account.rename_prompted", "Rename looked like another person", "choice"),
-    _spec("account.change_decided", "Account change decided", "action", "decision"),
+    # 0.88.0: a sale request closed by the recorded transfer (how
+    # "transfer_recorded", the request's id).
+    _spec(
+        "account.change_decided", "Account change decided", "action", "decision", "change_id", "how"
+    ),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.
     # Suspend and remove a login (D-SUSPEND, owner 2026-12-03): ids, the
@@ -1581,6 +1588,18 @@ _SPECS = [
     ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),
+    _spec(
+        "records_request.document_shared",
+        "Portal document shared with a records request",
+        "object_id",
+        "document_id",
+    ),
+    _spec(
+        "records_request.document_unshared",
+        "Portal document taken back from a records request",
+        "object_id",
+        "document_id",
+    ),
     _spec("vote.created", "Vote created", "kind", "options"),
     _spec("vote.opened", "Vote opened", "kind", "open_days"),
     _spec("vote.closed", "Vote closed", "how"),
@@ -1603,6 +1622,16 @@ _SPECS = [
     _spec("arc.position_recorded", "ARC reviewer position recorded"),
     _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),
     _spec("arc.referred_to_meeting", "ARC request referred to the next board meeting", "stage"),
+    _spec(
+        "arc.reviewer_shortfall",
+        "ARC review short of reviewers: board asked to appoint",
+        "refer_on",
+    ),
+    _spec("arc.referral_cancelled", "ARC board-meeting referral canceled", "stage"),
+    _spec("arc.vote_reminded", "ARC voter reminded to vote", "stage", "round", "voter_id"),
+    _spec(
+        "arc.file_removed", "ARC plan or photo removed from a draft", "attachment_id", "asked_again"
+    ),
     _spec("arc.letter_downloaded", "ARC decision letter downloaded"),
     # D-ARC-ACK (owner 2026-12-04): the approval wording and its acknowledgment.
     _spec("arc.approval_notice_saved", "ARC approval wording saved (a new version)", "version_id"),
@@ -2448,6 +2477,7 @@ _SPECS = [
         "attach_requester",
         "backup",
         "waits_for_board",
+        "reason_chars",  # 0.88.0: a typed reason's length only, never its text
     ),
     # Server set-up from the browser (D136): kinds and decisions only, never a value.
     _spec("system.task_decided", "Server task approved, refused or canceled", "kind", "decision"),

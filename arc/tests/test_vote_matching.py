@@ -125,7 +125,7 @@ def _vote_items(user, req):
     ]
 
 
-def test_a_referred_request_asks_the_board_not_the_reviewers(w):  # noqa: F811
+def test_a_referred_request_asks_the_board_and_keeps_the_reviewers(w):  # noqa: F811
     from community.tests.factories import make_member
 
     neighbor_board = make_member(lots=[w["neighbor_lot"]], board=True)
@@ -135,7 +135,8 @@ def test_a_referred_request_asks_the_board_not_the_reviewers(w):  # noqa: F811
     services.refer_if_short(req, REVIEW)
     req.refresh_from_db()
     assert req.referred_stage == REVIEW
-    assert not _vote_items(w["r1"], req)
+    # Owner 2026-12-09 (0.88.0): the committee members keep their vote.
+    assert _vote_items(w["r1"], req)
     for b in (w["b1"], w["b2"], w["b3"]):
         assert _vote_items(b, req)
     assert not _vote_items(neighbor_board, req)  # recused: their neighbor's request

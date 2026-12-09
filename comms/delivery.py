@@ -278,6 +278,10 @@ QUEUE_BATCHES = 20  # SES: at most this many receives of ten reports per read
 # recorded after the relay accepts the batch, so an early bounce can arrive
 # first. It comes back after the visibility timeout; older ones are dropped.
 UNKNOWN_KEEP = datetime.timedelta(hours=1)
+# A report saying its message went more than this far in the future is
+# dropped unread (0.87.0 review, low): it would otherwise be kept until SQS's
+# own retention removed it. Allows for small clock differences.
+FUTURE_SKEW = datetime.timedelta(minutes=5)
 ACCOUNT_EVERY = datetime.timedelta(hours=1)  # SES GetAccount for System status
 
 
@@ -415,7 +419,8 @@ def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
     store stays and comes back later, and the rest go on. A report whose
     every event names a message id the portal has not recorded yet stays
     while the message is under an hour old (review B3: the send's record can
-    land after an early bounce); after that it is dropped."""
+    land after an early bounce); after that it is dropped. A report dated
+    more than FUTURE_SKEW ahead is dropped unread."""
     totals = {"stored": 0, "bounces": 0, "hard": 0, "skipped": 0, "kept": 0}
     events_seen = batches = 0
     for _ in range(QUEUE_BATCHES):
@@ -425,8 +430,11 @@ def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
             break
         for item in items:
             events = api.parse_report(item.body, now=now)
+            sent_at = api.report_sent_at(item.body) if events is not None else None
             if events is None:
                 totals["skipped"] += 1  # not an SES report: dropped, never retried
+            elif sent_at is not None and sent_at - now > FUTURE_SKEW:
+                totals["skipped"] += 1  # dated in the future: dropped, never stored
             else:
                 events_seen += len(events)
                 try:
@@ -438,11 +446,14 @@ def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
                     continue
                 for key in ("stored", "bounces", "hard", "skipped"):
                     totals[key] += counts[key]
-                if events and counts["unknown"] == len(events):
-                    sent_at = api.report_sent_at(item.body)
-                    if sent_at is not None and now - sent_at < UNKNOWN_KEEP:
-                        totals["kept"] += 1  # comes back after the visibility timeout
-                        continue
+                if (
+                    events
+                    and counts["unknown"] == len(events)
+                    and sent_at is not None
+                    and now - sent_at < UNKNOWN_KEEP
+                ):
+                    totals["kept"] += 1  # comes back after the visibility timeout
+                    continue
             try:
                 api.delete(item)
             except EmailApiError as exc:  # read again later; the dedupe keeps it harmless

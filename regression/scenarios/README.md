@@ -115,6 +115,18 @@ def test_nobody_off_the_board_levies(world, as_, effects, who):
    `effects.nothing_changed()`, a database read, or the record's state.
 3. A test that cannot meet the bar carries `@pytest.mark.quality_exempt("why")`.
 
+## End-to-end flows (0.88.0)
+
+Owner, 2026-12-08: "I want to make sure the process flows end-to-end not just each step in a unit
+test." Each multi-person process has one `test_flow_*.py` scenario that walks the whole chain
+through the pages, actor by actor, parametrized with a manager serving and with none. After every
+step, `flows.handed_to(world, as_, url, expected, step=...)` checks the hand-off: exactly
+`expected` have it waiting in My items (board side) and open it, nobody else with a login does.
+Assert the actor's own page and the emails or letters each step sends. A new multi-person process
+adds a flow here (function `flow.<name>` in `matrix.py`). `test_who_must_act_088.py` checks the
+first hand-off of every request type for every persona; its guard fails on a new owner-side
+permission until it is checked or reasoned.
+
 ## Settings variants
 
 Owner, 2026-12-08: "Make sure these scenarios, such as checks on/off, are covered in the persona

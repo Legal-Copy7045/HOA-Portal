@@ -396,8 +396,8 @@ def plan(dup: Person, keeper: Person, actor=None) -> Plan:
             )
         for c in _open(AccountContact.objects.filter(person=dup)).select_related("account__lot"):
             out.moves.append(f"{c.get_kind_display()} on the account of {c.account.lot.label}")
-        for s in _open(BoardSeat.objects.filter(person=dup), "ended_on"):
-            out.moves.append(f"Board seat ({s.get_seat_type_display()})")
+        for _s in _open(BoardSeat.objects.filter(person=dup), "ended_on"):
+            out.moves.append("Board seat")
         for h in _open(OfficeHolding.objects.filter(person=dup)):
             out.moves.append(f"Office: {h.get_office_display()}")
         for r in _open(RoleAssignment.objects.filter(person=dup)):

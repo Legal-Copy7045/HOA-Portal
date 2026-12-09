@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 
 from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
-from community.profile_views import directory, my_profile, prefer_email
+from community.profile_views import directory, my_photo, my_profile, prefer_email, profile_photo
 from core import activity_views, appearance_views, demo_mode, hub_views, preview, resume_views
 from core import browser_ops_views as ops_views
 from core.approval_rules_views import approval_rules_page, server_approval_rules_page
@@ -149,6 +149,10 @@ urlpatterns = [
         )
     ],
     path("account/profile/", my_profile, name="my_profile"),
+    # 0.88.0: the signed-in person's own photo (set or remove), and a photo
+    # served after the check (themselves, or the directory when shown).
+    path("account/profile/photo/", my_photo, name="my_photo"),
+    path("people/<int:pk>/photo/", profile_photo, name="profile_photo"),
     # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): this login only.
     path("account/explain-words/", explain_terms, name="explain_terms"),
     # Color scheme (D182): this login's own mode and palette; a sysadmin's site

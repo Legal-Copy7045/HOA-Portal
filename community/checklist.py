@@ -238,11 +238,13 @@ def steps(user, request=None) -> list[Step]:
     if autopay:
         out.append(autopay)
     if g & policy.ACCOUNT_VIEWERS:
-        from community.services import POST, delivery_choice, paper_statements_on
+        from community.services import EMAIL, POST, delivery_choice
 
-        # The statement follows the one delivery choice (0.86.0), by email
-        # while the association mails no statements (owner 2026-12-08).
-        on = delivery_choice(profile) != POST or not paper_statements_on()
+        # The statement follows the one delivery choice (0.86.0): by email
+        # only with the email choice (0.88.0, owner 2026-12-08). Someone who
+        # chose mail has nothing to choose here; never answered still does.
+        choice = delivery_choice(profile)
+        on = choice == EMAIL
         out.append(
             Step(
                 "statements",
@@ -255,7 +257,7 @@ def steps(user, request=None) -> list[Step]:
                 + ("by email)." if on else "by mail)."),
                 reverse("my_profile") + "#choices",
                 (K.CONFIRMED, "statements") in marks
-                or not on
+                or choice == POST
                 or _audited(user, ("profile.updated",), has_key="in_directory"),
                 "Email updates",
                 action="confirm_statements",

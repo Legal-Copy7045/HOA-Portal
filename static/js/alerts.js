@@ -1,20 +1,7 @@
-// My profile: "Install the app" button and push notifications for this device.
-// No inline scripts (CSP). Works without it: the page explains how to install.
+// My profile: push notifications for this device (Install the app left My
+// profile in 0.88.0, owner 2026-12-08). No inline scripts (CSP).
 (function () {
   "use strict";
-  var installButton = document.querySelector("[data-install-app]");
-  var deferred = null;
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault();
-    deferred = e;
-    if (installButton) installButton.hidden = false;
-  });
-  if (installButton) installButton.addEventListener("click", function () {
-    if (!deferred) return;
-    deferred.prompt();
-    deferred.userChoice.finally(function () { deferred = null; installButton.hidden = true; });
-  });
-
   var panel = document.querySelector("[data-push]");
   if (!panel) return;
   var status = panel.querySelector("[data-push-status]");

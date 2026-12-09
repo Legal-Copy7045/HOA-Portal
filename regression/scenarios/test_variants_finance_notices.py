@@ -169,16 +169,19 @@ def _paper_lots():
 @pytest.mark.scenario("statements.monthly_paper", persona="paper_no_login")
 @variants.cases("statements.monthly_paper", group=0)
 def test_paper_statements_run_only_when_the_board_chose_a_frequency(world, variant):
+    """Since 0.88.0 paper statements are always on (owner 2026-12-08: without
+    email consent, everything by mail); the setting is only how often."""
     from comms import paper_statements
 
     _owe(world, "paper_no_login")
     lots = _paper_lots()
-    if variant["rule:statements.paper_frequency"] == "off":
-        assert lots is None and paper_statements.current() is None
+    today = timezone.localdate()
+    period = paper_statements.current()
+    if variant["rule:statements.paper_frequency"] == "quarterly":
+        assert period["key"] == f"{today:%Y}-Q{(today.month - 1) // 3 + 1}"
     else:
-        period = paper_statements.current()
-        assert period["key"] == f"{timezone.localdate():%Y-%m}"
-        assert world.lots["paper_no_login"].pk in lots
+        assert period["key"] == f"{today:%Y-%m}"
+    assert world.lots["paper_no_login"].pk in lots
 
 
 @pytest.mark.scenario("statements.monthly_paper", persona="sole_no_login")

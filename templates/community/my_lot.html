@@ -7,13 +7,27 @@
     <section class="card" id="people-{{ lot.pk }}">
       {% url "timeline_lot" lot.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="home" %}
       <div class="card-head"><div>{% home_title lot "h2" %}</div>{% if acct.account %}<span class="small muted">Account number {{ acct.account.number }}</span>{% endif %}</div>
-      <h3>Owners on the deed</h3>
-      <ul class="list">{% for o in ownerships %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ o.person.display_name }}</div><div class="small muted">{{ o.get_ownership_type_display }} · since {{ o.start_date|date:"M j, Y" }}</div></div>{% if acct.can_request %}<a class="btn secondary small" href="{% url 'owner_name_change' o.pk %}" data-testid="change-name">Change name</a>{% endif %}</li>{% endfor %}</ul>
-      <p class="small muted">Owners change only with the deed. A name changes with Change name: your own at once, a co-owner's once the board approves. A sale to new owners is recorded by the board.</p>
+      {# Owner 2026-12-08 (0.88.0): everyone on the account in one list, each with their role. #}
+      <h3>Household members</h3>
+      <ul class="list" data-testid="household-members">{% for o in ownerships %}<li data-testid="member-owner"><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ o.person.display_name }}</div><div class="small muted"><span class="badge tone-neutral" data-testid="member-role">Owner on the deed</span> {{ o.get_ownership_type_display }} · since {{ o.start_date|date:"M j, Y" }}</div></div></li>{% endfor %}
+        {% for c in acct.contacts %}<li data-testid="member-contact"><div class="todo-icon">{% icon "users" %}</div><div class="grow"><div class="title">{{ c.person.display_name }}</div><div class="small muted"><span class="badge tone-neutral" data-testid="member-role">{{ c.get_kind_display }}</span> since {{ c.start_date|date:"M j, Y" }}</div></div>
+          {% if acct.can_request %}<details class="row-menu"><summary>Ask to remove</summary><form method="post" action="{% url 'account_change_request' acct.account.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="contact" value="{{ c.pk }}"><div class="grow"><label for="remove-reason-{{ c.pk }}">Reason (optional)</label><input id="remove-reason-{{ c.pk }}" type="text" name="reason" maxlength="500"></div><button type="submit" class="danger small">Send to board</button></form></details>{% endif %}
+        </li>{% endfor %}</ul>
+      <p class="small muted">Owners on the deed change only with a recorded deed or a sale. To correct your own name, use <a href="{% url 'my_name_change' %}">Change my name</a> on My profile.</p>
       {% if acct.can_request %}
+        <details class="panel"{% if acct.open_panel == "contact_form" %} open{% endif %} id="add-someone-{{ acct.account.pk }}"><summary>Ask to add someone</summary><div class="panel-body">
+          <ul class="small muted">{% for value, label, help in contact_kinds %}<li><strong>{{ label }}</strong>: {{ help }}</li>{% endfor %}</ul>
+          <form method="post" action="{% url 'account_change_request' acct.account.pk %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="add">
+            {% include "partials/form_errors.html" with form=acct.contact_form %}{{ acct.contact_form }}
+            <div class="form-actions"><button type="submit">Send to the board</button></div>
+          </form>
+          <p class="small muted">Once a board member approves, they get an email invitation to sign in.</p></div></details>
+        {# Owner 2026-12-08: the deed change sits next to the sale, so a sale is never asked for as a deed change. #}
+        <div class="request-pair" data-testid="ownership-requests">
         <details class="panel"{% if acct.open_panel == "owner_add_form" or acct.open_panel == "owner_remove_form" %} open{% endif %} id="deed-change-{{ acct.account.pk }}"><summary>Ask to change the owners on the deed</summary><div class="panel-body">
-          {% if acct.ownership_change_prefilled %}<div class="alert info" role="status" data-testid="ownership-change-prefilled">{% icon "info" %}<span>The name you entered looks like a different person. If the owners on the deed changed, ask here with the recorded deed: add the new owner and remove the one they replace. A sale to new owners is recorded by the board as a transfer. The board decides either way.</span></div>{% endif %}
-          <p class="small muted">For a deed recorded with the county that adds an owner (for example a spouse or a trust) or removes one (for example after a death or a quitclaim). Attach the recorded deed: a board member checks it before approving.</p>
+          {% if acct.ownership_change_prefilled %}<div class="alert info" role="status" data-testid="ownership-change-prefilled">{% icon "info" %}<span>The name you entered looks like a different person. If someone joins or leaves the deed, ask here with the recorded deed: add the new owner, and remove the one they replace. The board decides.</span></div>{% endif %}
+          <p class="small" data-testid="deed-change-purpose"><strong>For corrections, and for adding or removing a co-owner</strong> with a deed recorded with the county: for example adding a spouse or a trust, or removing an owner after a death or a quitclaim. <strong>Not for a sale:</strong> use <a href="#transfer-{{ acct.account.pk }}">Request a transfer to a new owner</a>.</p>
+          <p class="small muted">Attach the recorded deed: a board member checks it before approving.</p>
           <h3>Add an owner</h3>
           <form method="post" action="{% url 'account_change_request' acct.account.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="add_owner">
             {% include "partials/form_errors.html" with form=acct.owner_add_form %}{{ acct.owner_add_form }}
@@ -25,24 +39,21 @@
               {% include "partials/form_errors.html" with form=acct.owner_remove_form %}{{ acct.owner_remove_form }}
               <div class="form-actions"><button type="submit" class="danger">Send to the board</button></div>
             </form>
-          {% else %}<p class="small muted">The account must keep at least one owner on the deed. A sale to new owners is recorded by the board as a transfer.</p>{% endif %}
+          {% else %}<p class="small muted">The account must keep at least one owner on the deed. Selling the home? Use Request a transfer to a new owner.</p>{% endif %}
           <p class="small muted">Once a board member approves, an added owner gets an email invitation to sign in.</p>
         </div></details>
+        <details class="panel"{% if acct.open_panel == "transfer_form" %} open{% endif %} id="transfer-{{ acct.account.pk }}" data-testid="transfer-request"><summary>Request a transfer to a new owner</summary><div class="panel-body">
+          {% if acct.transfer_prefilled %}<div class="alert info" role="status" data-testid="transfer-prefilled">{% icon "info" %}<span>The name you entered is filled in as the buyer. Check it and the closing date, then send.</span></div>{% endif %}
+          <p class="small">Selling your home? Tell the board here before closing. A board member records the sale to the new owners with you: the buyers get their own account and an invitation, and you get a final statement. Until it is recorded you stay the owner and keep paying the account.</p>
+          <form method="post" action="{% url 'account_change_request' acct.account.pk %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="transfer">
+            {% include "partials/form_errors.html" with form=acct.transfer_form %}{{ acct.transfer_form }}
+            <div class="form-actions"><button type="submit">Send to the board</button></div>
+          </form>
+          {% if not acct.transfer_form.resale_certificate %}<p class="small muted">The resale certificate the buyers need is asked for on <a href="{% url 'my_account' %}">My account</a>{% if user|can:"resale.request" %}; one is already open for this home{% endif %}.</p>{% endif %}
+        </div></details>
+        </div>
       {% endif %}
       {% if acct %}
-        <h3>Other people on the account</h3>
-        <ul class="list">{% for c in acct.contacts %}<li><div class="todo-icon">{% icon "users" %}</div><div class="grow"><div class="title">{{ c.person.display_name }}</div><div class="small muted">{{ c.get_kind_display }} · since {{ c.start_date|date:"M j, Y" }}</div></div>
-          {% if acct.can_request %}<details class="row-menu"><summary>Ask to remove</summary><form method="post" action="{% url 'account_change_request' acct.account.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="contact" value="{{ c.pk }}"><div class="grow"><label for="remove-reason-{{ c.pk }}">Reason (optional)</label><input id="remove-reason-{{ c.pk }}" type="text" name="reason" maxlength="500"></div><button type="submit" class="danger small">Send to board</button></form></details>{% endif %}
-        </li>{% empty %}<li class="muted small">Nobody else yet.</li>{% endfor %}</ul>
-        {% if acct.can_request %}
-          <details class="panel"{% if acct.open_panel == "contact_form" %} open{% endif %} id="add-someone-{{ acct.account.pk }}"><summary>Ask to add someone</summary><div class="panel-body">
-            <ul class="small muted">{% for value, label, help in contact_kinds %}<li><strong>{{ label }}</strong>: {{ help }}</li>{% endfor %}</ul>
-            <form method="post" action="{% url 'account_change_request' acct.account.pk %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="add">
-              {% include "partials/form_errors.html" with form=acct.contact_form %}{{ acct.contact_form }}
-              <div class="form-actions"><button type="submit">Send to the board</button></div>
-            </form>
-            <p class="small muted">Once a board member approves, they get an email invitation to sign in.</p></div></details>
-        {% endif %}
         {% if acct.changes %}<h3>Changes you asked for</h3>
           <ul class="list">{% for ch in acct.changes %}<li><div class="grow"><div class="title">{{ ch.get_action_display }}: {% include "community/_change_subject.html" %}</div>
             <div class="small muted">{{ ch.created_at|date:"M j, Y" }} · {{ ch.get_state_display }}{% if ch.decision_note %} · {{ ch.decision_note }}{% endif %}</div>
