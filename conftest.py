@@ -160,10 +160,11 @@ def parse_now(value: str):
 
 def pytest_configure(config):
     global _session_clock
-    from core.tests import failfast, shuffle
+    from core.tests import failfast, sequences, shuffle
 
     failfast.configure(config)
     shuffle.configure(config)
+    sequences.install()
     value = config.getoption("--now", default="")
     if config.getoption("--now-after-collection", default="") and not value:
         raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
@@ -374,9 +375,10 @@ def background_worker(django_capture_on_commit_callbacks):
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item, nextitem):
     yield
-    from core.tests import seeded_rows
+    from core.tests import seeded_rows, sequences
 
-    if not seeded_rows.committed(item):
+    committed = seeded_rows.committed(item)
+    if not committed and not sequences.pending():
         return
     from pytest_django.plugin import blocking_manager_key
 
@@ -384,4 +386,9 @@ def pytest_runtest_teardown(item, nextitem):
     if blocker is None:
         return
     with blocker.unblock():
-        seeded_rows.restore_seeded_rows()
+        if committed:
+            seeded_rows.restore_seeded_rows()
+        # Id sequences a test reset (core/tests/sequences.py, 0.89.0): setval is
+        # never rolled back, so put them where the test found them.
+        if sequences.pending():
+            sequences.restore()
