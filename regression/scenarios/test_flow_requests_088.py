@@ -76,7 +76,9 @@ def test_flow_an_owner_question_from_ask_to_reopen(world, as_, effects, manager)
 
     # 4. Resolved: the owner is emailed and it leaves the staff's My items.
     effects.mark()
-    assert as_(answerer).post(reverse("request_action", args=[req.pk, "resolve"])).status_code == 302
+    assert (
+        as_(answerer).post(reverse("request_action", args=[req.pk, "resolve"])).status_code == 302
+    )
     req.refresh_from_db()
     assert req.state == "resolved"
     F.emailed(effects, ["sole_owner"], "resolved")

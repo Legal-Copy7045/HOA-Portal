@@ -14,8 +14,16 @@ from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
 
-WORDS = ("Seat type", "seat_type", "Appointed by", "appointed_by", "Declarant", "declarant",
-         "Owner-elected", "owner-elected")
+WORDS = (
+    "Seat type",
+    "seat_type",
+    "Appointed by",
+    "appointed_by",
+    "Declarant",
+    "declarant",
+    "Owner-elected",
+    "owner-elected",
+)
 
 
 def _new_person(name):
@@ -81,9 +89,11 @@ def test_the_directory_and_person_pages_show_no_seat_type_for_stored_seats(world
         seat = BoardSeat.objects.active().filter(person=world["president"].person).first()
         BoardSeat.objects.filter(pk=seat.pk).update(seat_type=SeatType.DECLARANT_APPOINTED)
     directory = as_("sole_owner").get(reverse("directory")).content.decode()
-    person = as_("secretary").get(
-        reverse("person_detail", args=[world["president"].person.pk])
-    ).content.decode()
+    person = (
+        as_("secretary")
+        .get(reverse("person_detail", args=[world["president"].person.pk]))
+        .content.decode()
+    )
     for page in (directory, person):
         assert "Declarant-appointed" not in page and "Owner-elected" not in page
     with _sys():
