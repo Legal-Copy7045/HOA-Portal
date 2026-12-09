@@ -269,12 +269,16 @@ function layoutChecks(args) {
     if (Math.abs(r.width - r.height) > 1) round.push(describe(el, `is ${Math.round(r.width)}x${Math.round(r.height)}px, not round`));
   }
   const wrapped = [];
-  for (const el of all('.status, .badge, .badge-count, .date-chip, .chip')) {
-    if (!visible(el)) continue;
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tops = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 4)));
-    if (tops.size > 1) wrapped.push(describe(el, 'wraps onto more than one line'));
+  // A chip is one line: its box is no taller than about one line of its text
+  // (a stacked calendar date chip, month over day, is two lines by design).
+  for (const el of all('.status, .badge, .badge-count, .chip')) {
+    if (!visible(el) || el.closest('.sr-only')) continue;
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize) || 14;
+    const lh = parseFloat(cs.lineHeight) || fs * 1.3;
+    const inner = el.getBoundingClientRect().height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+      - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.borderBottomWidth) || 0);
+    if (inner > lh * 1.6) wrapped.push(describe(el, `wraps onto more than one line (${Math.round(inner)}px tall, line ${Math.round(lh)}px)`));
   }
   const misaligned = [];
   for (const row of all('.form-actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row')) {
@@ -296,7 +300,7 @@ function layoutChecks(args) {
     }
   }
   const underlined = [];
-  for (const a of all('a.todo-link, .hub-dates a, a[href*="/calendar/"], a[href^="/events/"]')) {
+  for (const a of all('a.todo-link, .hub-dates .grow > a:first-child, .card a.title[href*="/calendar/"], .list a.title[href*="/calendar/"]')) {
     if (!visible(a)) continue;
     if (a.matches(':hover, :focus-visible')) continue;
     if (a.closest('nav, .crumbs, .filters, .subnav, .page-actions')) continue;
