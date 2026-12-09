@@ -256,6 +256,27 @@ def set_date(request, pk):
     return redirect("document_detail", pk=document.pk)
 
 
+@login_required
+@require_POST
+def set_transfers_with_lot(request, pk):
+    """D194: "Goes with the home" on a home's document (board and manager)."""
+    policy.require(request.user, "document.manage")
+    document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
+    value = request.POST.get("transfers_with_lot") == "on"
+    try:
+        services.set_transfers_with_lot(document, value=value, actor=request.user, request=request)
+    except services.DocumentError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Saved: the next owner of the home will see this document."
+            if value
+            else "Saved: only the owners of the home when it was added see this document.",
+        )
+    return redirect("document_detail", pk=document.pk)
+
+
 ACCESS_ACTIONS = ("document.viewed", "document.downloaded")
 ACCESS_LIMIT = 500
 

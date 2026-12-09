@@ -16,5 +16,18 @@ unit:
   UNIT-21133: "accounts/tests/test_mfa_reset_contact_089.py::test_a_window_of_zero_days_never_applies"
   UNIT-21134: "accounts/tests/test_mfa_reset_contact_089.py::test_a_name_change_is_not_a_contact_change"
   UNIT-21135: "accounts/tests/test_mfa_reset_contact_089.py::test_at_high_the_resets_own_row_still_refuses_the_starter_first"
+  UNIT-21136: "documents/tests/test_lot_documents_era_089.py::test_the_buyer_never_sees_the_sellers_home_documents"
+  UNIT-21137: "documents/tests/test_lot_documents_era_089.py::test_the_seller_keeps_their_own_read_only_and_nothing_after"
+  UNIT-21138: "documents/tests/test_lot_documents_era_089.py::test_a_document_marked_goes_with_the_home_reaches_the_buyer"
+  UNIT-21139: "documents/tests/test_lot_documents_era_089.py::test_a_joint_owner_who_joined_later_sees_only_their_own_era"
+  UNIT-21140: "documents/tests/test_lot_documents_era_089.py::test_the_board_and_the_manager_are_unaffected"
+  UNIT-21141: "documents/tests/test_lot_documents_era_089.py::test_other_homes_owners_see_none_of_it"
+  UNIT-21142: "documents/tests/test_lot_documents_era_089.py::test_the_setting_is_board_and_manager_only_and_audited"
+  UNIT-21143: "documents/tests/test_lot_documents_era_089.py::test_only_a_home_document_can_go_with_the_home"
+  UNIT-21144: "documents/tests/test_lot_documents_era_089.py::test_existing_home_documents_default_to_the_owners_of_their_period"
+  UNIT-21145: "documents/tests/test_lot_documents_era_089.py::test_a_records_request_never_offers_the_buyer_the_sellers_document"
+  UNIT-21146: "documents/tests/test_lot_documents_era_089.py::test_a_seller_with_no_home_left_reads_no_documents_as_before"
+scenarios:
+  SCN-6510: "scenarios: people_governance_more::test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home"
 # Item 6 (D193): the simulation check SIM-159 keeps its ID; its expected outcome is now
 # "recorded" (refused when the row is tightened, walked in the same attempt).

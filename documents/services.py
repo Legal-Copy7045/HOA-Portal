@@ -209,6 +209,30 @@ def set_dated_on(document: Document, *, dated_on, actor, request=None) -> Docume
     return document
 
 
+def set_transfers_with_lot(document: Document, *, value: bool, actor, request=None) -> Document:
+    """D194: mark a home's document as going with the home (the next owner
+    sees it) or as the owners' of its period only. Board and manager
+    (``document.manage``); audited with ids only."""
+    require(actor, "document.manage")
+    if document.visibility != Visibility.LOT:
+        raise DocumentError("Only a document for one home can go with the home.")
+    value = bool(value)
+    if document.transfers_with_lot == value:
+        return document
+    Document.objects.unscoped("document goes with the home").filter(pk=document.pk).update(
+        transfers_with_lot=value
+    )
+    document.transfers_with_lot = value
+    record_event(
+        "document.transfers_with_lot_set",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"document_id": document.pk, "lot_id": document.lot_id, "on": value},
+    )
+    return document
+
+
 # --- Folders and search (Milestone 3) --------------------------------------------------
 
 from documents.models import Folder  # noqa: E402

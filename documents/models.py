@@ -171,6 +171,11 @@ class Document(ScopedModel):
         "DocumentVersion", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     archived = models.BooleanField(default=False)
+    # D194 (owner 2026-12-09, "Seller-only + goes with home"): a document for
+    # one home is seen by the owners of that home in the period it was added,
+    # unless the board marks it as going with the home (a survey, a permit, a
+    # recorded easement): then every current owner of the home sees it.
+    transfers_with_lot = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -199,10 +204,26 @@ class Document(ScopedModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         """Owners: current owner-wide documents, documents for lots on their
-        account, and documents of committees they sit on."""
+        account, and documents of committees they sit on.
+
+        D194 (owner 2026-12-09): a home's document is scoped by ownership era
+        (``core.scoping.owner_era_q`` on ``created_at``): each owner sees the
+        ones added since their own access to the home began, and a former
+        owner keeps the ones from their own period (read-only, as owners'
+        access to documents always is). One marked "goes with the home"
+        (``transfers_with_lot``) is seen by every current owner of the home,
+        whenever it was added; never by a former owner for that reason."""
+        from core.scoping import owner_era_q
+
         visible = (
             models.Q(visibility=Visibility.OWNERS)
-            | models.Q(visibility=Visibility.LOT, lot_id__in=roles.account_lot_ids)
+            | (
+                models.Q(visibility=Visibility.LOT)
+                & (
+                    owner_era_q(roles, lot_path="lot", created_field="created_at")
+                    | models.Q(transfers_with_lot=True, lot_id__in=roles.account_lot_ids)
+                )
+            )
             | models.Q(visibility=Visibility.COMMITTEE, committee_id__in=roles.committee_ids)
         )
         return queryset.filter(visible, archived=False, current_version__isnull=False)

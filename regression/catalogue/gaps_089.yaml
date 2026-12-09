@@ -23,3 +23,7 @@
   since: "0.89.0"
   docs: docs/manual/board.md
   match: ["^unit:accounts/tests/test_mfa_reset_contact_089\\.py::", "^unit:core/tests/test_approval_rules\\.py::test_every_row", "^simulation:advsim: a board member adds an email to an owner's record, then resets their sign-in alone"]
+- feature: "A home's documents by ownership era (D194, privacy): the buyer never opens or finds what the board shared with the seller (list, detail, download, search, records requests all 404 or absent); the seller keeps their own read-only while they still read documents; Goes with the home (board and manager, audited ids only) passes a property record to every current owner; a joint owner who joined later sees only their own era; the board side unchanged"
+  since: "0.89.0"
+  docs: docs/manual/board.md
+  match: ["^unit:documents/tests/test_lot_documents_era_089\\.py::", "^scenarios:scenarios: people_governance_more::test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home"]

@@ -162,6 +162,14 @@ Every step done alone is recorded (date, area, action and lot number) and audite
 
 The rule does not apply for 90 days to a board member who ended another board member's seat themselves (a resignation does not count). It ends by itself as soon as a second board member is seated: the new member then sees **Done alone by the sole board member** on My items, reads the list on **Settings → Sole board member** and presses **I have read the list**.
 
+## Documents for one home: who sees them (0.89.0, D194)
+
+A document shared with one home is seen by the owners and household of that home **who were on it when the document was added**. After a sale the new owner does not see what you shared with the previous owner, and the previous owner keeps their own (read-only, while they still have a login that reads documents, such as another home here).
+
+For property records the next owner should have (a survey, a permit, a recorded easement), open the document and tick **Goes with the home** (board and manager). Every current owner of the home then sees it, whenever it was added. Changing it is recorded in the activity log.
+
+**Action needed after updating to 0.89.0:** home documents added before this release are now seen only by the owners of their time. Tick **Goes with the home** on any the next owner should see.
+
 ## Approval rules (D181)
 
 **Where:** Settings → Approval rules (a sysadmin opens the same page from Server).

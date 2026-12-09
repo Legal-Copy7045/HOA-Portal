@@ -261,6 +261,48 @@ def test_a_homes_document_opens_for_that_home_and_the_board_side_only(world, as_
         assert effects.nothing_changed(), effects.changes()
 
 
+@pytest.mark.scenario("document.visibility", persona="buyer")
+def test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home(world, as_, effects):
+    """D194 (owner 2026-12-09, "Seller-only + goes with home"): the persona
+    world's sale was 30 days ago. A home document added before it stays the
+    seller's; ticked "Goes with the home" it reaches the buyer; one added
+    after the sale is the buyer's. The board side reads all three."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core.scoping import system_access
+    from documents import services as documents
+    from documents.models import Document
+
+    def added(title, days_ago):
+        doc = _document(world, visibility="lot", lot_name="sold", title=title)
+        with system_access("persona: when the document was added"):
+            Document.objects.filter(pk=doc.pk).update(
+                created_at=timezone.now() - datetime.timedelta(days=days_ago)
+            )
+        return doc
+
+    sellers = added("Deck approval letter (persona seller)", 60)
+    survey = added("Plat survey (persona)", 90)
+    buyers = added("Mailbox note (persona buyer)", 5)
+    effects.mark()
+
+    def opens(who, doc):
+        return as_(who).get(reverse("document_detail", args=[doc.pk])).status_code == 200
+
+    assert not opens("buyer", sellers) and not opens("buyer", survey)
+    assert opens("buyer", buyers)
+    assert "Deck approval letter" not in as_("buyer").get(reverse("documents")).content.decode()
+    # The former owner has no home left: no document at all (as before).
+    assert not opens("former_owner", sellers)
+    assert effects.nothing_changed(), effects.changes()
+    documents.set_transfers_with_lot(survey, value=True, actor=world.user("secretary"))
+    assert opens("buyer", survey) and not opens("buyer", sellers)
+    for who in (*P.BOARD, "manager"):
+        assert all(opens(who, d) for d in (sellers, survey, buyers)), who
+
+
 BOARD_DOC_READERS = [*P.BOARD, "manager", "auditor"]
 BOARD_DOC_REFUSED = [
     "sole_owner",

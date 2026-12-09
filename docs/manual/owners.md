@@ -95,7 +95,7 @@ These are under Votes and meetings, Documents and Community in the owners' menu 
 | Announcements | Board news. |
 | Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. The list's cards show RSVP, You're going, Cancel my RSVP and Add to calendar; open the event for everything else. |
 | Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
-| Documents | Governing documents, minutes, forms, annual letters. |
+| Documents | Governing documents, minutes, forms, annual letters, and documents the board shared for your home. Since 0.89.0 you see a home's documents added while you are on it; ones from before you came are the previous owner's, unless the board marked them "Goes with the home" (a survey, a permit, a recorded easement). |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
 | Community projects | Capital projects the board shares. |
