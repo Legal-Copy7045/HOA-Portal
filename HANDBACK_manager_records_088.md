@@ -161,9 +161,20 @@ does); a refund's former owner is never notified; no reviewer-vote reminder exis
 4. **D66 seat-without-a-home check** still reads owner-elected seats only (see item 4). Widen to
    every seat (the fresh-start demo's first board would then show "End the seat" items)?
 
-## Tests (this session, local Postgres 16, 4 cores)
+## Tests (this session, local Postgres 16, 4 cores; the gate on commit before the main merge, which changed no file)
 
-See "Results" below.
+- Persona suite in CI's form on databases migrated from zero (`pytest regression/scenarios --shard K/2
+  -n auto --dist worksteal`): shard 0/2 3,181 passed + 1 quality-bar failure (the vendor flow's refusal
+  lacked a nothing-changed assertion; fixed and rerun green with the quality guard), shard 1/2 3,182
+  passed.
+- Changed areas: every test file the affected-tests tool selected plus every file naming the changed
+  code, templates or strings (389 files, `SIM_SMOKE=0` as CI's pull-request jobs): 13,522 passed,
+  4 skipped, 0 failed.
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail. ruff check and format clean.
+- `test_who_must_act_088.py` against the old `core/my_items.py`: fails on exactly the resale
+  certificate (both cases, both manager variants) and the topic request.
+- origin/main (v0.87.0) merged last: its tree equals the integration head already merged and tested,
+  so the merge commit changes no file.
 
 ## Files
 
