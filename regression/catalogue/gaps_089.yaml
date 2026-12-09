@@ -1,0 +1,21 @@
+# 0.89.0 hand-off gaps found while building 0.88.0. IDs proposed in HANDBACK_gaps_089_ids.yaml.
+- feature: "An expense claim paid by check on Vendor checks emails the claimant that it was paid, with the check's number (never bank details), as a payment by transfer does; a refused check emails nobody"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_notices_089\\.py::test_(a_claim_paid|a_refused_check|the_emailed_link)", "^scenarios:scenarios: flow_notices_089::test_flow_an_expense_claim_paid_by_check"]
+- feature: "A vendor whose onboarding (or document update) is approved is emailed at the address its link went to: active and can be sent work and paid, no tax or bank details, no portal link; a refused approval emails no vendor"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:operations/tests/test_notices_089\\.py::test_(the_vendor_is_emailed|an_approved_update|a_refused_approval|the_review_page)", "^scenarios:scenarios: flow_vendor_comms_money_088::test_flow_a_vendor_from_invitation_to_active"]
+- feature: "A refund check for the credit left on a sold home's account emails its former owners who chose email for notices; the others learn from the check itself, whose memo and stub say "Refund of your account credit, <home>" (no separate letter, owner 2026-12-09); never a card, bank or account number or the address; the buyer and a current owner's refund are not told as former owners; audit carries ids and counts only"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_former_refund_notice_089\\.py::", "^scenarios:scenarios: flow_notices_089::test_flow_a_refund_to_a_former_owner"]
+- feature: "A mailing's Paper mail page reads every letter's address in a fixed number of queries (it was four per letter); the Paper mail page reads no balance per home; both query budgets lowered or set"
+  since: "0.89.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_mail_queries_089\\.py::"]
+- feature: "Start a new records integrity run (or a restore) checks the new run at once: System status and the health check show its result instead of the old mismatch, the board and the sysadmins are told of the new run, a real mismatch in the new run still shows and is emailed; a result older than the current run says the new run started and the next check confirms it"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_chain_new_run_089\\.py::"]

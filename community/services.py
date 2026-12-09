@@ -3951,8 +3951,11 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
 def paper_mail_letters(groups: list[dict]) -> list[dict]:
     """The letters of a saved mailing, from its ``[{"lot", "people"}]``:
     names and the postal address as they are now (the first person's
-    address), plus the home and its current account number. Internal."""
-    from community.models import Account
+    address), plus the home and its current account number. Internal.
+    0.89.0: each letter's address inputs (``postal_address``'s ``profile``,
+    ``old`` and ``left``) are read for every letter at once, so the Paper
+    mail page of a mailing costs no query per home."""
+    from community.models import Account, ContactProfile
 
     lot_ids = {int(g["lot"]) for g in groups}
     person_ids = {int(p) for g in groups for p in g["people"]}
@@ -3964,6 +3967,17 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "lot_id", "number"
             )
         )
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=person_ids)}
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=person_ids, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
+        rows = Ownership.objects.filter(person_id__in=person_ids, lot_id__in=lot_ids)
+        on_deed = set(rows.values_list("person_id", "lot_id"))
+        on_deed_now = set(rows.active().values_list("person_id", "lot_id"))
     out = []
     for index, g in enumerate(groups):
         lot = lots.get(int(g["lot"]))
@@ -3973,7 +3987,15 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         if g.get("address"):
             address = str(g["address"])  # a forwarding address kept with the letter
         else:
-            address, _source = postal_address(members[0], lot)
+            first = members[0]
+            pair = (first.pk, lot.pk)
+            address, _source = postal_address(
+                first,
+                lot,
+                profile=profiles.get(first.pk),
+                old=olds.get(first.pk, ""),
+                left=pair in on_deed and pair not in on_deed_now,
+            )
         names = [p.display_name for p in members]
         out.append(
             {

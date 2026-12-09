@@ -98,6 +98,10 @@ pytestmark = pytest.mark.django_db
 # 0.88.0 (integration, after the review fixes): +1 more on board and manager
 # pages, measured once every 0.88.0 branch met: the review fixes' budgets were
 # measured before manager records' resale-certificate read (D187, one query).
+# 0.89.0 (gaps): Paper mail measured 198 board, 92 manager; lowered to +3 (the page reads no
+# balance per home: comms.paper_statements uses ledger.services.homes_owing, one query). A
+# mailing's own page (paper_mail_detail) read four queries per letter for its addresses; batched
+# in community.services.paper_mail_letters, budget in comms/tests/test_paper_mail_queries_089.py.
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -141,7 +145,7 @@ BUDGETS = {
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
     ("board", "lot_list"): 187,  # see history note above BUDGETS; 0.83.0 +1 (order); 0.88.0 +3
-    ("board", "paper_mail"): 209,  # see history note above BUDGETS; 0.64.1 +1; 0.88.0 +16
+    ("board", "paper_mail"): 201,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
     ("board", "print_mail_choice"): 183,  # see history note above BUDGETS; 0.88.0 +4
     ("board", "chart_of_accounts"): 222,  # see history note above BUDGETS; 0.88.0 +4
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
@@ -151,7 +155,7 @@ BUDGETS = {
     # the page has no query that repeats with the data). Root cause for 0.89.0.
     ("board", "work_orders"): 187,  # history note above; 0.64.1 +1; 0.83.0 +1 (order); 0.88.0 +4
     ("manager", "lot_list"): 81,  # new budget in 0.56.0: 68; 0.88.0 +5
-    ("manager", "paper_mail"): 104,  # new budget in 0.56.0: 75; 0.88.0 +17
+    ("manager", "paper_mail"): 95,  # 0.89.0: measured 92, lowered from 104
     ("manager", "print_mail_choice"): 77,  # new budget in 0.56.0: 64; 0.88.0 +5
     ("manager", "chart_of_accounts"): 101,  # new budget in 0.56.0: 88; 0.88.0 +5
     ("manager", "board_agenda"): 109,  # new budget in 0.56.0: 96; 0.88.0 +5

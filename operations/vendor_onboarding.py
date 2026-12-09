@@ -1572,6 +1572,38 @@ def _activate(rnd, submission, *, request=None) -> None:
         metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
     )
     _tell_inviter_activated(rnd, vendor)
+    _tell_vendor_activated(rnd, vendor)
+
+
+def _tell_vendor_activated(rnd, vendor) -> None:
+    """0.89.0: the vendor hears its form was approved, at the address the
+    onboarding link went to (``Vendor.email``). Sent after the approval
+    commits; nothing about tax or bank details, and no portal link (vendors
+    have no login)."""
+    from django.core.mail import send_mail
+
+    from core.text import single_line
+
+    email = (vendor.email or "").strip()
+    if not email:
+        return
+    name = association_name()
+    vendor_name = single_line(vendor.name)
+    if rnd.mode == RoundMode.UPDATE:
+        what = f"{name} approved the updated documents you sent for {vendor_name}."
+    else:
+        what = (
+            f"{name} approved the vendor information form for {vendor_name}. You are now "
+            "an active vendor and can be sent work and paid."
+        )
+    body = (
+        f"Hello,\n\n{what}\n\nThank you. You do not need to do anything else for now. "
+        f"The association pays vendors by check only, so never send bank details by "
+        f"email.\n\nIf you have any questions, reply to this email or contact the "
+        f"association's board."
+    )
+    subject = f"Vendor form approved: {name}"[:200]
+    transaction.on_commit(lambda: send_mail(subject, body, None, [email], fail_silently=True))
 
 
 def _tell_inviter_activated(rnd, vendor) -> None:

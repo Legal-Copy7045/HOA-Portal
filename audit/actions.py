@@ -982,6 +982,16 @@ _SPECS = [
         "letters",
         "post",
     ),
+    # 0.89.0: a refund check to former owners: emailed to those who chose
+    # email; the others learn from the check itself (its memo says what it is).
+    _spec(
+        "ledger.former_owner_refund_told",
+        "Former owners told of their refund check",
+        "account_id",
+        "check_id",
+        "emailed",
+        "by_check_only",
+    ),
     _spec("collections.packet_downloaded", "Referral packet downloaded", "case_id"),
     # Go-live (D169): ids, the stage and counts only.
     _spec(
