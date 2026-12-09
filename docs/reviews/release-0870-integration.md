@@ -106,7 +106,7 @@ On the final integration head `fc9b8b3`, every branch in, in CI's form: `pytest 
 
 - `run.py --stage ci` on `fc9b8b3`: 14/14.
 - The earlier runs that found the gaps fixed above: on `314be98d` (shard 0/2 here: 10 failed; GitHub's manual CI run, shard 1/2: 9 failed, 8 of them the same masked-copy gap and one `test_pa_law`).
-- The persona suite once shuffled: see below.
+- The persona suite once shuffled (`SCENARIO_SHUFFLE=8709`, `regression/scenarios`, `-n auto --dist worksteal`, from zero): 6,316 passed, 0 failed (17 min 32 s). Its two-shard run is part of the shards above.
 - Local runs were as root (git refuses this checkout to another user without a safe-directory setting); the gate's tests ran as a non-root user, as CI does.
 
 ## Appendix: HANDBACK_ci_failfast.md (verbatim)
