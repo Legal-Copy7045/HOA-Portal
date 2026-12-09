@@ -105,12 +105,20 @@ script or command.
   last: "not done yet"
 ```
 
-## 6. Tests run (see the hand-back message for the final numbers)
+## 6. Tests run
 
 - New walks: `pytest -n 3 regression/scenarios/test_walks_087.py`: 121 passed.
 - Guards: `test_variants_guard.py`, `test_scenario_quality.py`, `test_catalogue_guard.py`,
   `test_access.py`: 260 passed.
-- Release readiness (development.md): the whole `regression/scenarios` as CI splits it,
-  `--shard 0/2` and `--shard 1/2`, `-n auto --dist worksteal`, on a database migrated from
-  scratch (`HOA_TEST_DB_TEMPLATE=0`, fresh database name `hoa_b087`).
-- `test_us_english`, the docs tests, ruff, `run.py --stage ci`, `run.py gate`.
+- Release readiness (development.md): the whole `regression/scenarios`, split as CI splits it, on a
+  database migrated from scratch (`HOA_TEST_DB_TEMPLATE=0`, fresh name `hoa_b087`),
+  `-n auto --dist worksteal`: `--shard 0/2` 3127 passed (12 min 44 s), `--shard 1/2` 3127 passed
+  (13 min 9 s).
+- `core/tests/test_us_english.py`, `test_ux_nav.py`, `test_ci_local_runner.py`,
+  `community/tests/test_household_member_wording.py`, `ledger/tests/test_budget_line_category.py`:
+  121 passed (after removing one "(formerly "Kind")" the check caught). `test_us_english` passes on
+  main's three flagged files (they are excused there), so finding 6 is informational.
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `python3 regression/run.py gate <the four scenario files>`: lint, migrations, secrets and tests as
+  CI runs them (2918 passed): gate passed.
+- Mutation check on the eight functions: 11 killed, 1 equivalent (recorded).
