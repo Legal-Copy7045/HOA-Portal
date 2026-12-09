@@ -64,7 +64,7 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     assert "pull_request" not in text and "${{ secrets." not in text
 
 
-def test_one_job_on_the_pc_for_this_repository_only_least_permissions():
+def test_one_job_on_the_walk_runner_for_this_repository_only_least_permissions():
     wf = _wf()
     assert wf["permissions"] == {"contents": "read"}
     assert len(wf["jobs"]) == 1
@@ -72,9 +72,29 @@ def test_one_job_on_the_pc_for_this_repository_only_least_permissions():
     assert "permissions" not in job
     assert job["timeout-minutes"] >= 180  # owner 2026-12-04: nothing under 3 hours
     assert "github.repository == 'legal-copy7045/hoa-portal'" in job["if"]
-    assert "vars.LOCAL_RUNNER != 'off'" in job["if"]
-    assert '["self-hosted","hoa-local"]' in job["runs-on"]
+    # Its own runner (owner 2026-12-09), never CI's: a pull request's tests never wait behind it.
+    assert '["self-hosted","hoa-walk"]' in job["runs-on"]
+    assert "hoa-local" not in job["runs-on"]
     assert "inputs.runner == 'github' && 'ubuntu-24.04'" in job["runs-on"]
+
+
+def test_the_schedule_waits_for_the_owner_to_switch_it_on_by_hand_always_works():
+    job = _job()
+    assert "(github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')" in job["if"]
+
+
+def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version():
+    job = _job()
+    image = job["container"]["image"]
+    version = job["env"]["PLAYWRIGHT_VERSION"]
+    assert re.fullmatch(
+        rf"mcr\.microsoft\.com/playwright:v{re.escape(version)}-noble@sha256:[0-9a-f]{{64}}", image
+    )
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    assert ci["jobs"]["pages"]["env"]["PLAYWRIGHT_VERSION"] == version
+    assert job["env"]["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] == "1"
+    runs = " ".join(s.get("run", "") for s in job["steps"])
+    assert "playwright install" not in runs and "sudo" not in runs  # nothing installed on the PC
 
 
 def test_actions_reuse_the_repositorys_own_pins():
@@ -97,7 +117,7 @@ def test_the_ref_is_a_branch_name_checked_before_checkout_and_reaches_shell_by_e
     assert "WALK_REF" in first["run"] and "refs/*" in first["run"] and "pull/*" in first["run"]
     assert job["env"]["WALK_REF"] == "${{ inputs.ref || 'main' }}"
     assert "${{ inputs" not in "".join(s.get("run", "") for s in job["steps"])
-    assert job["steps"][1]["with"]["ref"] == "${{ env.WALK_REF }}"
+    assert _step("actions/checkout@")["with"]["ref"] == "${{ env.WALK_REF }}"
     pins = _step("nightly_walk.py pins")
     assert pins["if"] == "env.WALK_RUNNER == 'pc' && env.WALK_REF != 'main'"
     setup = _step("actions/setup-python@")
@@ -111,11 +131,13 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     assert due["id"] == "due" and "inputs.force" in due["env"]["FORCE"]
     for step in steps[steps.index(due) + 1 :]:
         assert "steps." in step.get("if", "") or step.get("name") == "Clean up", step
-    db = _step(".github/scripts/test_database.sh")
-    assert db["env"]["PG_NAME"] == "hoa-walk-postgres-${{ github.run_id }}"
-    assert job["env"]["PGPORT"] == job["env"]["REGRESSION_PG_PORT"] == "55435"
-    for other in ("ci.yml", "mutation.yml", "simulation.yml"):
-        assert "55435" not in (ROOT / ".github" / "workflows" / other).read_text()
+    db = _step("bash docker/postgres/init-roles.sh")
+    # The database is a job service on the job's own network: no port on the PC.
+    service = job["services"]["postgres"]
+    assert "ports" not in service and "--tmpfs /var/lib/postgresql/data" in service["options"]
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    assert service["image"] == ci["jobs"]["pages"]["services"]["postgres"]["image"]
+    assert job["env"]["PGHOST"] == job["env"]["REGRESSION_PG_HOST"] == "postgres"
     walk = _step("regression/run.py --stage walkthrough")
     assert walk["continue-on-error"] is True
     build = _step("regression/nightly_report.py")
@@ -132,7 +154,6 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     assert cleanup["if"] == "always()"
     for name in ("walk-sessions.json", "walk-secrets.json", "passkey-user.json"):
         assert name in cleanup["run"]
-    assert "docker rm -f hoa-walk-postgres-" in cleanup["run"]
 
 
 def test_documented_for_the_owner_and_in_the_development_rules():
@@ -141,6 +162,19 @@ def test_documented_for_the_owner_and_in_the_development_rules():
     section = manual.split("## Nightly walkthrough", 1)[1]
     for words in ("Actions", "nightly walkthrough", "Artifacts", "report.html"):
         assert words in section, words
+    runner = manual.split("## A second runner for the nightly walkthrough", 1)[1].split("\n## ", 1)[
+        0
+    ]
+    for words in (
+        "free -g",
+        "nproc",
+        ".wslconfig",
+        "hoa-walk",
+        "actions-runner-walk",
+        "NIGHTLY_WALK",
+    ):
+        assert words in runner, words
+    assert "install-deps" not in manual.split("## Nightly walkthrough", 1)[1]
     dev = (ROOT / "docs" / "claude" / "development.md").read_text()
     assert "nightly-walkthrough.yml" in dev
     assert "does not replace the weekly full check" in dev

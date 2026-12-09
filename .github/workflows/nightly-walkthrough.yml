@@ -5,13 +5,16 @@
 # (regression/nightly_report.py: report.html, walkthrough.json and the screenshots) uploaded as the artifact
 # walkthrough-<date>-<shortsha>, kept 7 days. The owner reviews it; nothing is fixed or published here.
 #
-# Bruce (the self-hosted runner labelled hoa-local, D160) runs one job at a time: a pull request's CI test
-# job that starts during the walk waits for it, so the walk is kept short and runs at 2:31 AM Eastern. It
-# never runs on pull requests or pushes, is not part of ci-result and blocks no merge. It skips quietly
-# (green) when the commit was already walked (.github/scripts/nightly_walk.py due). By hand: any branch of
-# this repository (input ref) for the coordinator before a pull request; a branch that changes pinned
-# dependencies is refused on the PC and runs with runner "github" instead (EXP-001). It does not replace the
-# weekly full check on GitHub (full-check.yml, D165). While LOCAL_RUNNER is "off" only runner "github" runs.
+# Where (owner 2026-12-09): a SECOND self-hosted runner on Bruce with its own label, hoa-walk (not CI's
+# hoa-local), so a pull request's CI never waits behind the walk. The whole job runs inside Microsoft's
+# Playwright image pinned by digest (Node, Chromium and its libraries come with it; nothing is installed on
+# the PC and no sudo is needed); its Postgres is a job service on the job's own Docker network, with no port
+# on the PC at all. The schedule runs only while the repository variable NIGHTLY_WALK is "on" (off until the
+# owner has installed the runner, so no job waits for a runner that does not exist); Run workflow by hand
+# always works. Never on pull requests or pushes, not part of ci-result, blocks no merge. It skips quietly
+# (green) when the commit was already walked (.github/scripts/nightly_walk.py due). By hand: any branch of this
+# repository (input ref); a branch that changes pinned dependencies is refused on the PC and runs with runner
+# "github" instead (EXP-001). It does not replace the weekly full check on GitHub (full-check.yml, D165).
 name: nightly walkthrough
 
 on:
@@ -24,7 +27,7 @@ on:
         default: main
         required: true
       runner:
-        description: "Where: the owner's PC (pc) or GitHub's runner (github, for a branch that changes pinned dependencies)"
+        description: "Where: the owner's PC (pc, the hoa-walk runner) or GitHub's runner (github, for a branch that changes pinned dependencies)"
         type: choice
         options: [pc, github]
         default: pc
@@ -42,15 +45,29 @@ concurrency:
 
 jobs:
   walkthrough:
-    # This repository only (a fork's copy never reaches the PC); the PC unless runner "github" was chosen.
-    if: github.repository == 'legal-copy7045/hoa-portal' && (vars.LOCAL_RUNNER != 'off' || inputs.runner == 'github')
-    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted","hoa-local"]') }}
+    # This repository only (a fork's copy never reaches the PC); the schedule only while NIGHTLY_WALK is "on".
+    if: github.repository == 'legal-copy7045/hoa-portal' && (github.event_name != 'schedule' || vars.NIGHTLY_WALK == 'on')
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-24.04' || fromJSON('["self-hosted","hoa-walk"]') }}
     # Owner 2026-12-04: no limit under 3 hours. A full walk takes minutes; the limit only stops a hung one.
     timeout-minutes: 180
+    container:
+      # Playwright 1.63.0 (PLAYWRIGHT_VERSION below, .github/upstreams.yaml), the multi-platform index digest.
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --shm-size=2g
+    services:
+      # Reached as host "postgres" on the job's own network; nothing listens on the PC. Data in memory.
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=8g
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials for a disposable database. The walkthrough uses hoa_owner/hoa_owner.
-      PGHOST: localhost
-      PGPORT: "55435"
+      PGHOST: postgres
+      PGPORT: "5432"
       PGPASSWORD: ci-superuser
       POSTGRES_USER: postgres
       HOA_DB_NAME: hoa
@@ -59,8 +76,9 @@ jobs:
       HOA_APP_DB_USER: hoa_app
       HOA_APP_DB_PASSWORD: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
-      REGRESSION_PG_PORT: "55435"
-      PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml (the same as ci.yml's pages job)
+      REGRESSION_PG_HOST: postgres
+      PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml; the image tag above matches it
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"  # the image's own Chromium
       WALK_REF: ${{ inputs.ref || 'main' }}
       WALK_RUNNER: ${{ inputs.runner || 'pc' }}
     steps:
@@ -74,40 +92,44 @@ jobs:
             || [[ "$WALK_REF" == pull/* ]] || [[ "$WALK_REF" == *..* ]]; then
             echo "::error::ref must be a branch name of this repository"; exit 1
           fi
+      # Inside the image only (Ubuntu's own packages, not the branch's pinned dependencies).
+      - name: Tools in the container (git, psql, Python for the job's scripts)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git postgresql-client python3 python3-yaml >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {ref: "${{ env.WALK_REF }}", persist-credentials: false}
       - name: Pinned dependencies stay off the PC (EXP-001)
         if: env.WALK_RUNNER == 'pc' && env.WALK_REF != 'main'
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git fetch --no-tags --depth=1 origin main
           python3 .github/scripts/nightly_walk.py pins
       - name: Due? (this commit not walked yet)
         id: due
         env:
           FORCE: ${{ inputs.force && 'true' || 'false' }}
-        run: python3 .github/scripts/nightly_walk.py due
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 .github/scripts/nightly_walk.py due
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         if: steps.due.outputs.run == 'true'
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - if: steps.due.outputs.run == 'true'
         run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      # In memory, on its own port (not CI's 55432, the simulation's 55433 or the mutation check's 55434).
-      - name: Throwaway database in memory (as CI's test job)
+      - name: Database roles, no durability, a quiet log
         if: steps.due.outputs.run == 'true'
-        env:
-          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-          PG_NAME: hoa-walk-postgres-${{ github.run_id }}
-        run: bash .github/scripts/test_database.sh
-      # Node 18 or newer must be installed on the PC (docs/manual/sysadmin-setup.md, "Nightly walkthrough");
-      # Chromium's system libraries are installed where the runner may (GitHub's runner; a PC with sudo).
-      - name: Browser (Playwright and Chromium)
-        if: steps.due.outputs.run == 'true'
-        shell: bash
         run: |
-          major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
-          [ "$major" -ge 18 ] || { echo "::error::Node 18 or newer is needed (found ${major})"; exit 1; }
-          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-          if sudo -n true 2>/dev/null; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+          bash docker/postgres/init-roles.sh
+          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET log_min_messages = fatal" \
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
+      # The Playwright package for walkthrough.js; the browser is the image's own (same version).
+      - name: Playwright package (the image's browser)
+        if: steps.due.outputs.run == 'true'
+        run: npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
       - name: Walkthrough (every role, desktop and phone, UX and layout checks)
         id: walk
         if: steps.due.outputs.run == 'true'
@@ -146,10 +168,10 @@ jobs:
         run: |
           cat regression/out/nightly-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
             || echo "No report (the walk did not run; see the log)." >> "$GITHUB_STEP_SUMMARY"
-      # The demo sites' sign-in files and the database go with the job (a self-hosted runner keeps its folder).
+      # The demo sites' sign-in files go with the job (a self-hosted runner keeps its work folder);
+      # the container and the database service are removed by the runner.
       - name: Clean up
         if: always()
         run: |
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/page-sessions.json \
             regression/out/passkey-user.json regression/out/effort-spec.json
-          docker rm -f hoa-walk-postgres-${{ github.run_id }} >/dev/null 2>&1 || true

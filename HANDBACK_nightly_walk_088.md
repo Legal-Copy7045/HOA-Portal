@@ -45,7 +45,34 @@ Short walk (`WALK_MAX_PAGES=12`): 12.1 min in this container, 11 roles, 167 page
 `report-page-entry.png`.
 
 ## For the owner / integrator
-- Bruce needs Node 18+ (checked in the job) and Chromium's libraries: `sudo npx playwright install-deps
-  chromium` once if the runner user has no passwordless sudo (documented).
+- (Superseded by update 2: nothing is installed on Bruce; the job runs in the Playwright image.)
 - Changes `.github/workflows` and `.github/scripts`: this PR's tests run on GitHub's runners (EXP-001).
 - IDs and manual checks proposed in `HANDBACK_nightly_walk_088_ids.yaml` (UNIT-NEW-nightly-1, MAN-860..865).
+
+## Update 2 (owner's decisions, 2026-12-09) on top of f530ba8
+- Runner: `runs-on [self-hosted, hoa-walk]` (a second runner; CI's hoa-local untouched), or `ubuntu-24.04`
+  with dispatch runner github. LOCAL_RUNNER no longer gates this job.
+- Schedule gate: the job runs on `schedule` only when `vars.NIGHTLY_WALK == 'on'`; workflow_dispatch always.
+- Container: the whole job runs in `mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27`.
+  Digest verified here: it is the sha256 of the multi-arch OCI index (amd64 + arm64) served by mcr.microsoft.com
+  for that tag. The version matches ci.yml's PLAYWRIGHT_VERSION (a test keeps them equal). Inside the
+  container only: apt git, postgresql-client, python3 (Ubuntu packages, not branch pins); setup-python 3.13;
+  `npm install playwright@1.63.0` with PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 uses the image's Chromium.
+  Nothing installed on Bruce, no sudo; the install-deps step was removed from the manual.
+- Postgres: a job service (the docker-compose pin, data on tmpfs), reached as host `postgres` on the job's
+  own Docker network. No port is published on the PC at all, which is stricter than a dedicated host port
+  (55435 is no longer used). Container names are the runner's own per-job names. New `REGRESSION_PG_HOST`
+  in run.py (default localhost).
+- Marker for "already walked": `/__w/_hoa_nightly_walk/...` inside the container = the runner's `_work`
+  folder on the PC, so it persists between runs.
+- Manual: "Nightly walkthrough on your PC" rewritten; new "A second runner for the nightly walkthrough"
+  (free -g/nproc, .wslconfig memory, ~/actions-runner-walk with label hoa-walk, svc.sh install/start,
+  NIGHTLY_WALK=on, Run workflow once); "CI on your PC" "Only one runner with that label" line now says the
+  walk's runner is separate (own label, no port). development.md rule updated.
+- Smoke-tested here with Docker: the pinned image pulled by digest; apt tools step OK (node 24.20,
+  psql 16.16, git, python3); init-roles.sh against the service as host `postgres` OK; `nightly_walk.py due` OK;
+  npm playwright@1.63.0 launches the image's Chromium (153.0.8010.12) with no download. Not run here:
+  setup-python inside the container and a full walk in the container (the walk itself ran earlier on the host).
+- Tests: 135 pass (nightly, image pins, full-check, mutation, local-runner, CLAUDE.md, standard contract).
+- Proposed manual check MAN-866: after installing the hoa-walk runner and setting NIGHTLY_WALK=on, the first
+  Run workflow on main goes green on bruce-walk while a CI test job on hoa-local runs at the same time.
