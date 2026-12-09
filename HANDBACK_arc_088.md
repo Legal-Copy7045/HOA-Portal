@@ -161,9 +161,46 @@ messages" pattern already holds. No change. Records requests left to their build
   (no second person, notice or wait), so nothing for the Approval rules registry.
 - URL matrix: `arc_file_remove`, `arc_remind`.
 
-## Checks run (Postgres 16 local, 4 cores)
+## Coordinator follow-up (owner 2026-12-08, "do all three in 0.88.0")
+1. **Ask for another reviewer first.**
+   - When a review is short of reviewers, a vote or the daily sweep records it
+     (`ArcRequest.reviewer_short_since`, in migration 0024; audit `arc.reviewer_shortfall`).
+   - The board's My items reads "ARC request #N needs another reviewer (X of Y eligible)", links to
+     People, and gives the day it would go to the board.
+   - The request is referred only if it is still short on `referral_date`. That date comes from a
+     new cited governing rule, **`arc.refer_days_before_deadline`, default 5 business days** before
+     `review_due_on` (minimum 1, maximum 30; Setup guide and Community settings, with PA guidance).
+     It is never the day the review started; with no deadline, never on the first day.
+   - Enough reviewers again before then (one appointed, or one no longer recused) clears it on the
+     next vote or daily sweep (audit `arc.referral_cancelled`).
+   - Appeals still refer at once.
+   - A board member cannot vote until the referral is real (403). `refer_if_short` itself still
+     refers at once; only the demo and the simulation call it directly.
+2. **`arc.approvals_required` = 1** was already allowed (minimum 1). Its help now warns that one
+   member decides alone with no second check, and lowering it stays a loosening (`rule_guard`).
+   Unit test: one reviewer decides alone. The persona variant already walks 1, 2 and 3.
+3. **Why someone can't vote**: the panel lists recused reviewers (and board members once referred,
+   or on an appeal) with "Recused: the applicant", "Recused: owns or lives at the home", "Recused: a
+   neighboring or affected home" or "Took part in the original decision". There is no Remind button
+   for them.
+
+Item 8 holds with all of this: a committee member not recused never needs a citation, and the
+minutes reference is asked only for a vote at a board meeting after a real referral. Tests cover
+the deadline-near referral, the cancel, the first-day rule, the business-day count, 1 required and
+the reasons. A new persona scenario walks "ask first, appoint, cancel, the committee decides"; the
+referral scenarios set the deadline near first.
+
+Not mine, but it fails on the base branch: `community/tests/test_pa_law.py::test_every_setting_has_guidance_and_every_group_a_note`
+(`email.daily_limit` and `email.monthly_limit`, added on integ-0870, have no `pa_law` guidance).
+
+## Checks run (Postgres 16 local, 4 cores, final head)
 - `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
-- `pytest arc/tests` plus the touched CSS and document-send tests: all pass (see the bottom for the
-  final counts).
-- Persona suite, migrated from zero (`HOA_TEST_DB_TEMPLATE=0`), `--shard 0/2` and `--shard 1/2`,
-  `-n auto --dist worksteal`: results below.
+- `pytest arc/tests community/tests core/tests/test_url_matrix.py`, the two CSS tests,
+  `comms/tests/test_document_send.py` and `audit`: 4,257 passed. The 3 reviewer-coverage
+  failures were wording and are fixed (37 of 37 re-run). The pa_law failure is the base-branch one
+  above.
+- Persona suite migrated from zero (`HOA_TEST_DB_TEMPLATE=0`), `--shard 0/2` and `--shard 1/2`,
+  `-n auto --dist worksteal`: 3,101 + 3,102 passed. One guard failed: `test_variants_guard`
+  [arc.two_votes] needed the new rule declared. It is now declared in `matrix.NOT_VARIANTS` with
+  its reason, and the guard passes (55 of 55). The full persona run was not repeated after that
+  one-line declaration.
