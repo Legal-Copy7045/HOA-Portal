@@ -39,6 +39,9 @@ retired:
   statement_email_reaches: "ledger/tests/test_statement_email.py::test_the_statement_email_reaches_a_login_until_the_person_chooses  (renamed: test_the_statement_email_waits_for_the_email_choice)"
   mail_chooser_told_why: "ledger/tests/test_statement_email.py::test_a_mail_chooser_while_paper_statements_are_off_is_told_why_it_is_emailed  (removed: rule reversed)"
 scenarios:
+  # Retired: SCN-3175 (...goes_by_email_or_by_post[email-paper_owner]): the mail chooser
+  # now gets paper; replaced by SCN-NEW-home088-18.
+  SCN-NEW-home088-18: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[post-paper_owner]"
   # Retired: SCN-1172 (...[statements.paper_frequency=off]): "off" is gone (0.88.0).
   # regression/scenarios/test_home_profile_088.py: functions names.own_only,
   # account_change.transfer_request, profile.cards, statements.no_consent_by_mail,
