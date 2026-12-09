@@ -65,6 +65,8 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Migration `documents/0017_document_transfers_with_lot` (AddField) repointed from `0015` onto resale's `0016_governing_amended_through`, as the branch's own comment asked, so `documents` has one leaf.
 - IDs: the handback's UNIT-21136..21153 became UNIT-21179..21196 (same order); the two new pages' URL-matrix cases UNIT-21197..21200; SCN-6510 became SCN-6423.
 - Changelog: the two lines the coordinator relayed (one is an action needed: check "Goes with the home" on home documents the next owner should see).
+- For the owner (from the handback): a former owner with no home left and no role reads no documents at all (unchanged policy), so "the seller keeps their own read-only" holds only while the seller still has a login that reads documents.
+- Resale follow-up `6d83ac11` (merged after this): the 17 `resale.cert.*` settings had no `community/pa_law.GUIDES` entry (`community/tests/test_pa_law.py` in the gate on `8d2bf40e`); the resale builder added them.
 
 ## Tests
 
@@ -197,6 +199,84 @@ Results:
 - --stage ci: 13 pass, 1 fail. The failure is only CI-014, as agreed.
 
 Changelog line: "Approval rules: a new rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193)."
+
+### Fifth handback, item 7 (D194), part 1 (head 384d8bdd, as forwarded by the coordinator)
+
+b089-gaps item 7 (D194, privacy): done. New head 384d8bdd, pushed. Decision number is D194.
+
+First I merged integ-0890 (c4029d64) into the branch. HANDBACK_gaps_089_ids.yaml now lists only items 6 and 7, since items 1–5 were reconciled.
+
+(1) Document.scope_for_owner: LOT documents now come through owner_era_q(roles, lot_path="lot", created_field="created_at"), or through Q(transfers_with_lot=True, lot_id__in=roles.account_lot_ids). OWNERS and COMMITTEE documents are unchanged.
+- Every owner path goes through Document.objects.for_user, so this one change covers the library, detail, download, search, documents_requester_may_open, committee docs, and any agenda or records-request offer.
+- I grepped for direct Document queries and found no owner-facing bypass. No email or digest lists LOT documents.
+
+(2) New field Document.transfers_with_lot, default False, migration documents/migrations/0017_document_transfers_with_lot.py.
+- It currently depends on 0015, because resale's 0016_governing_amended_through isn't on integ yet. When both are in, point 0017's dependency at 0016, a one-line change, so the graph has one leaf.
+- Service documents.services.set_transfers_with_lot: requires document.manage (board and manager), works on LOT documents only, and is audited as document.transfers_with_lot_set with document_id, lot_id and on only.
+- View document_transfers_with_lot (POST), added to the url matrix.
+- Panel "Goes with the home" on the document page, LOT documents only, with your help text.
+
+(3) Policy point to check with the owner: a former owner with no home left and no role has no document.view_owner permission at all. That is unchanged, and an existing test asserts it. So "the seller keeps their own read-only" holds only while the seller still has a login that reads documents, such as another home. I kept the policy and documented it rather than granting former owners the permission. If the owner wants sellers with no home left to read their old home documents, that's a separate change.
+
+(4) Tests: documents/tests/test_lot_documents_era_089.py, 11 tests:
+- The buyer gets 404 on detail and download of the seller's document, and it is absent from the list and search.
+- The seller who still owns another home keeps theirs, cannot manage it, and cannot see the buyer's.
+- A ticked document reaches the buyer, including after ticking an old one.
+- A joint owner who joined later sees only their own era plus ticked documents.
+- Board and manager are unchanged.
+- Another home's owner gets 404 on everything.
+- The setting is board/manager only (buyer and outsider get 403/404) and audited with ids.
+- Only LOT documents can carry it, and the default is False.
+- A records request never offers the buyer the seller's document.
+- A seller with no home left reads nothing, as before.
+Persona scenario: test_people_governance_more.py::test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home on the persona world's sale.
+
+(5) Docs: D194 in decisions.md with the trade-offs (existing documents become seller-only; a document added on the sale day is seen by both sides because the era counts whole days), docs/claude/authorization.md, a manual/board.md section with the Action-needed line, a manual/owners.md row, and a catalogue entry. Proposed IDs UNIT-21136..21146 and SCN-6510.
+
+Results:
+- Gate at 384d8bdd: passed, about 2934 tests.
+- --stage ci: 14 pass, 0 fail. CI-014 passes now.
+- documents, community, core and governance tests at 1911fb7a: 11270 passed, 3 failed:
+  - test_us_english: my wording "tick"/"Unticked", now "check"/"Unchecked" and passing.
+  - test_template_db password test: my local database user's password equals its username, as before.
+  - core/tests/test_walkthrough_052_nav.py::test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages fails with "const REAUTH_EXPECTED = [" missing from the walkthrough script. This comes in with integ c4029d64: it fails with my changes stashed, and I touched no walkthrough files. Probably the walk-progress merge; flag it to its owner.
+
+Changelog lines as you gave them:
+- Fixed (privacy): after a home is sold, the new owner no longer sees documents the board shared with the previous owner; a new "Goes with the home" setting passes property records on.
+- Action needed: check "Goes with the home" on any home documents the next owner should see.
+(I used "check" rather than "tick" because the US English guard flags "tick".)
+
+### Fifth handback, item 7, part 2 (head 550e2fe5, as forwarded by the coordinator)
+
+b089-gaps item 7 follow-up (choosing home documents at a sale): done. New head 550e2fe5, pushed. It sits on top of 384d8bdd, the item 7 head I sent you earlier.
+
+(a) "Home documents: choose which go to the new owner": a shared partial, documents/_home_documents.html.
+- It shows on Transfer to new owner's Review step, which is board-only (ownership.manage).
+- It also shows on the home's page next to the owners' pending "Sale to a new owner" request, for users with both ownership.manage and document.manage, which is the board. The manager doesn't record sales, so it is absent from their view of the home, by policy.
+- Each of the home's non-archived LOT documents is listed with its state and a checkbox. The help line reads "Documents not checked stay with the seller." The guard flags "tick", so "checked" is used.
+- It posts to the new home_documents_save view (documents/home/<pk>/goes-with-home/, added to the url matrix).
+- The view requires document.manage, reads the home through Lot.objects.for_user, and only ever touches that home's documents.
+- Each change is saved through services.set_home_documents → set_transfers_with_lot, so it carries the same audit as on the document page (ids only).
+- The redirect only goes back to the home's own pages; anything else goes to lot_detail.
+
+(b) Library: a "This home only" filter (?home=1) for board and manager (document.manage). Each home document shows "Goes with the home" or "Stays with the owners of its time". Owners get neither the filter nor the state, and the parameter is ignored for them.
+
+Tests: documents/tests/test_home_documents_at_a_sale_089.py, 7 tests:
+- the review step lists only this home's documents, saving checks and unchecks, each change audited with ids
+- another home's documents are never touched
+- owners are refused (403/404), and an outside redirect is refused
+- the list shows beside the transfer request for the board, not for the manager, and not without a request
+- the library filter and states for the board and manager
+- no filter or state for owners
+
+Docs: manual/board.md paragraph, authorization.md, a catalogue entry, and UNIT-21147..21153.
+
+Results at 550e2fe5:
+- Gate (with the transfer flow and request tests plus the earlier paths): passed, 3007 tests.
+- --stage ci: 14 of 14 passed.
+- documents/tests, community/tests, us_english and mode_switch_sweep: 3512 passed.
+
+Changelog: add to item 7's fixed line, ", chosen at a sale on the transfer pages or reviewed in Documents with This home only".
 
 ## Appendix B: b089-walk-progress final handback (verbatim)
 
