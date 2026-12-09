@@ -56,3 +56,17 @@ def test_the_seeded_rows_come_back_after_the_flush():
     assert _other_tag_exists()
     # Restoring a database that still has its rows changes nothing.
     assert seeded_rows.restore_seeded_rows() == 0
+
+
+def test_a_new_row_after_the_restore_gets_a_fresh_id():
+    """0.89.0: the restored rows keep their ids, so the sequences must move past
+    them, or the next row created in a seeded table collides with one."""
+    from arc.models import ArcProjectType
+
+    seeded = ArcProjectType.objects.count()
+    assert seeded, "the data migration seeds the starter ARC request types"
+    call_command("flush", interactive=False, inhibit_post_migrate=True, verbosity=0)
+    assert seeded_rows.restore_seeded_rows() == 1
+    assert ArcProjectType.objects.count() == seeded
+    made = ArcProjectType.objects.create(name="Pergola (fresh id)")
+    assert made.pk > max(ArcProjectType.objects.exclude(pk=made.pk).values_list("pk", flat=True))

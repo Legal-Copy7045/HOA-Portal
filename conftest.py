@@ -319,6 +319,12 @@ def pytest_runtest_teardown(item, nextitem):
 
     if not seeded_rows.committed(item):
         return
+    if nextitem is None:
+        # The process's last test: the session's test databases are already torn
+        # down here and the connections point at the real (empty) database again;
+        # nothing runs after it, so there is nothing to put back (0.89.0: "relation
+        # django_content_type does not exist" when a committed test ran last).
+        return
     from pytest_django.plugin import blocking_manager_key
 
     blocker = item.config.stash.get(blocking_manager_key, None)
