@@ -588,9 +588,19 @@ def test_owner_request_next_actor_reads_you_for_the_owner():
     from operations.models import OwnerRequest
 
     owner = make_member()
-    obj = OwnerRequest(state="waiting")
-    assert strip(obj, owner).next_who == "You: reply"
-    assert strip(obj, make_member(board=True)).next_who == "The owner: reply"
+    board = make_member(board=True)
+    # 0.86.0 (owner 2026-12-08): "Ask the owner for more" is gone; a question
+    # left waiting reads as In progress, the board's turn for everyone.
+    waiting = strip(OwnerRequest(state="waiting"), owner)
+    assert waiting.current.label == "In progress"
+    assert waiting.next_who == "The board or manager: reply or mark it resolved"
+    # Submitted is the board's turn too: the owner is never told to act on it.
+    assert strip(OwnerRequest(state="submitted"), owner).next_who == "The board or manager: reply"
+    assert strip(OwnerRequest(state="submitted"), board).next_who == "The board or manager: reply"
+    # The step that is the owner's reads "You" for the owner only.
+    assert strip(OwnerRequest(state="resolved"), owner).next_who == "You: reopen it if not resolved"
+    resolved = strip(OwnerRequest(state="resolved"), board).next_who
+    assert resolved == "The owner: reopen it if not resolved"
 
 
 def test_violation_reported_stage_is_the_boards_alone(client):

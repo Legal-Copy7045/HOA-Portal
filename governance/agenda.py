@@ -344,7 +344,7 @@ def _check_meeting_open(meeting) -> None:
 
 
 OPEN_MEETING_WORDS = (
-    "{type} is decided only at a meeting owners may attend (governing rule): put it on a "
+    "{kind} is decided only at a meeting owners may attend (governing rule): put it on a "
     "board meeting, not an executive session."
 )
 

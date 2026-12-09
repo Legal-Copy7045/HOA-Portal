@@ -9,13 +9,14 @@ the server."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import psycopg
 import pytest
 from django.db import connection
 
-from core.tests import template_db
+from core.tests import seeded_rows, template_db
 
 
 def test_the_template_is_named_after_the_test_database_without_the_worker():
@@ -286,3 +287,52 @@ def test_only_mains_own_runs_write_the_store(monkeypatch, tmp_path):
     assert 'if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then' in script
     assert "schedule | workflow_dispatch | push) write=1 ;;" in script
     assert 'echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"' in script
+
+
+class _Item:
+    def __init__(self, mark=None, fixturenames=()):
+        self._mark = mark
+        self.fixturenames = list(fixturenames)
+
+    def get_closest_marker(self, name):
+        return self._mark if name == "django_db" else None
+
+
+def test_committed_tests_are_the_ones_flushed_at_their_end():
+    """The root conftest puts the seeded rows back after these (0.86.0 CI fix)."""
+    assert seeded_rows.committed(_Item(pytest.mark.django_db(transaction=True).mark))
+    assert seeded_rows.committed(_Item(pytest.mark.django_db(reset_sequences=True).mark))
+    assert seeded_rows.committed(_Item(fixturenames=["transactional_db"]))
+    assert seeded_rows.committed(_Item(fixturenames=["live_server"]))
+    assert not seeded_rows.committed(_Item(pytest.mark.django_db.mark))
+    assert not seeded_rows.committed(_Item(fixturenames=["db"]))
+    assert not seeded_rows.committed(_Item())
+
+
+def test_every_committed_test_rolls_back_from_the_serialized_copy():
+    """The seeded rows are put back from the copy serialized when the
+    worker's database was made, and only a ``serialized_rollback`` flush
+    leaves the tables empty for it (without it Django's flush re-creates the
+    content types, which the copy would clash with). So every committed
+    test in the suite asks for it."""
+    import re
+
+    root = Path(__file__).resolve().parents[2]
+    # A marker or a mark kept in a name, at the start of a line (not a
+    # quoted example, as in regression/scenarios/test_scenario_quality.py).
+    pattern = re.compile(r"^[ \t]*(?:\w+\s*=\s*|@)pytest\.mark\.django_db\(([^)]*)\)", re.M)
+    uses_fixture = re.compile(r"^[ \t]*def \w+\([^)]*\btransactional_db\b", re.M)
+    missing = []
+    for path in root.rglob("test_*.py"):
+        if ".venv" in path.parts or "node_modules" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for m in pattern.finditer(text):
+            args = m.group(1)
+            if re.search(r"\btransaction\s*=\s*True", args) and not re.search(
+                r"\bserialized_rollback\s*=\s*True", args
+            ):
+                missing.append(f"{path.relative_to(root)}: django_db({args})")
+        if uses_fixture.search(text):
+            missing.append(f"{path.relative_to(root)}: transactional_db")
+    assert not missing, missing

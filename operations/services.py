@@ -1212,13 +1212,9 @@ OWNER_REQUEST = Workflow(
     stages=Stages(
         "operations.ownerrequest",
         [
-            stage(
-                "Submitted",
-                RequestState.SUBMITTED,
-                who=you_or(
-                    "request.manage", "The board or manager: reply", "You: reply in the thread"
-                ),
-            ),
+            # The board's turn for everyone: the owner is never told to act
+            # on a question they are waiting on (0.86.0 CI fix).
+            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: reply"),
             # "waiting" (the old "Ask the owner for more") reads as In progress.
             stage(
                 "In progress",
