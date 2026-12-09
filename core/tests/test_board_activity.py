@@ -244,8 +244,11 @@ def test_the_association_overview_has_the_tile_not_the_menu(client, w):
 
 
 def test_the_page_stays_within_its_query_budget(client, w):
+    from core.tests.test_query_budget import _fixed_start
+
     client.force_login(w["board"])
     switch(client, "board")
+    _fixed_start()  # no per-process copy runs out between the two visits (0.89.0)
     client.get(URL + "?range=all")
     with CaptureQueriesContext(connection) as ctx:
         assert client.get(URL + "?range=all").status_code == 200
