@@ -54,7 +54,11 @@ function tracker(page, phone) {
   t.menu = async (href) => {
     const link = page.locator(`#sidebar a[href="${href}"]`).first();
     if (phone && !(await link.isVisible())) await t.click(page.locator('.topbar [data-nav-toggle]'), false);
-    if (!(await link.isVisible())) await t.click(link.locator('xpath=ancestor::details[1]/summary'), false);
+    // Menu groups start open (0.88.0): only a folded group needs its heading pressed.
+    if (!(await link.isVisible())) {
+      const heading = link.locator('xpath=ancestor::details[1]/summary');
+      if ((await heading.count()) && (await heading.isVisible())) await t.click(heading, false);
+    }
     await t.click(link);
   };
   return t;
