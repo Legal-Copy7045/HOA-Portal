@@ -1,23 +1,27 @@
 # Owner feedback 2026-12-08 (release 0.88.0): whoever must act sees it, the manager's work with no
 # manager, and the records request page. `match` runs over "<stage>:<check>".
 - feature: "Resale certificate requests in My items for whoever prepares them (the board and the manager, never on their own home), with the statutory deadline; counted on the Finance overview's Resale certificates card; the preparers emailed"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^unit:ledger/tests/test_resale_items_088\\.py::", "^scenarios:scenarios: who_must_act_088::.*resale"]
 - feature: "Every request someone makes for another to act on reaches exactly those who must act (each persona checked) with and without a manager; every owner-side permission classified (persona suite)"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^scenarios:scenarios: who_must_act_088::"]
 - feature: "Owners' meeting-topic requests in the board's My items until the board places, answers or declines them"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^scenarios:scenarios: who_must_act_088::.*meeting_topic", "^unit:core/tests/test_manager_routing_088\\.py::test_topic"]
 - feature: "No manager serving: the manager's work goes to every board member (not recused): the ARC completeness check, the stage tracker's Next line, notices; the manager still never decides"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^unit:core/tests/test_manager_routing_088\\.py::", "^scenarios:scenarios: who_must_act_088::test_with_no_manager"]
 - feature: "Records request page: the requester's name and home (staff only), the steps in one row of equal buttons with a note box only for Deny and for Mark fulfilled with nothing shared, portal documents the requester can already open shared and taken back (append-only, audited), shown to the requester and in the fulfilled email; requester emailed at each step; staff emailed when one arrives"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^unit:governance/tests/test_records_request_088\\.py::"]
 - feature: "No seat type or 'appointed by' (the declarant is no longer a factor): board seats recorded owner-elected and ARC members board-appointed without asking; no page, list, directory, export or merge note shows a seat type; stored values kept"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^scenarios:scenarios: no_declarant_088::"]
 - feature: "End-to-end hand-offs (owner question, resale certificate, records request, ARC, account change, vendor onboarding, owner communication, expense claim, disbursement): each walked through the pages actor by actor, with and without a manager; after each step exactly the next actors have it waiting and open it"
-  since: "0.88"
+  since: "0.88.0"
   match: ["^scenarios:scenarios: flow_"]
+- feature: "Manager records and hand-offs, checked by a person: records request steps on desktop and phone, a shared document reaching the owner, resale certificates for the board and the manager, no manager, the person page without seat types, the new emails"
+  since: "0.88.0"
+  manual_only: true
+  match: ["^manual:(records request steps aligned|records request shared document|resale certificate request appears|no manager: the board gets|person page asks no seat type|end-to-end emails read well)"]

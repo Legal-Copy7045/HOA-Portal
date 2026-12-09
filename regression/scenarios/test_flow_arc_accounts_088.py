@@ -213,43 +213,77 @@ def test_flow_an_added_contact_from_the_owners_ask_to_the_board_decision(
 
 @pytest.mark.scenario("flow.account_change", persona="joint_a")
 @MANAGER
-def test_flow_a_co_owner_rename_through_the_ownership_prompt_to_a_declined_decision(
+def test_flow_an_own_rename_through_the_ownership_prompt_to_a_transfer_and_a_declined_rename(
     world, as_, effects, manager
 ):
-    from community.models import Ownership
+    """0.88.0: an owner asks only for their own name (My profile, D41
+    addendum); a name that looks like another person's asks whether the home
+    is being sold, and "Yes" opens the owners' transfer request on My home
+    (b088-home-profile), which reaches the board with Start the transfer and
+    no Approve."""
+    from community.models import Person
+    from ledger.accounts import current_account_id
 
     F.setup(world, manager)
     lot = world.lots["joint"]
-    with _sys():
-        co_owner = Ownership.objects.active().get(lot=lot, person=world["joint_b"].person)
-    url = reverse("owner_name_change", args=[co_owner.pk])
+    url = reverse("my_name_change")
     data = {"display_name": "Morgan Different (flow)", "legal_name": "", "reason": "New name"}
 
     # 1. A name that looks like a different person asks first; nothing is sent.
     effects.mark()
     page = as_("joint_a").post(url, data).content.decode()
-    assert "Are you trying to change ownership?" in page
+    assert 'data-testid="ownership-prompt"' in page
     assert _changes(lot) == [] and not effects.audit("account.change_requested")
 
-    # 2. "Yes, start an ownership change" opens the deed-change request on My
-    #    home for this home, prefilled; still nothing sent.
-    response = as_("joint_a").post(url, {**data, "different": "ownership"})
+    # 2. "Yes, the home is being sold" opens the transfer request on My home
+    #    for this home, the buyer filled in; still nothing sent.
+    response = as_("joint_a").post(url, {**data, "different": "transfer"})
     assert response["Location"].startswith(reverse("my_lot"))
     my_home = F.page(as_, "joint_a", reverse("my_lot"))
-    assert 'data-testid="ownership-change-prefilled"' in my_home
+    assert 'data-testid="transfer-prefilled"' in my_home
     assert _changes(lot) == []
 
-    # 3. Back: "No, it's the same person with a new name" sends it, flagged.
+    # 3. The owner sends the transfer request: the board has it, with Start
+    #    the transfer and no Approve.
+    with _sys():
+        account_id = current_account_id(lot.pk)
+    closing = (timezone.localdate() + datetime.timedelta(days=45)).isoformat()
+    response = as_("joint_a").post(
+        reverse("account_change_request", args=[account_id]),
+        {
+            "action": "transfer",
+            "settlement_date": closing,
+            "name": "Morgan Different (flow)",
+            "reason": "Under agreement",
+        },
+    )
+    assert response.status_code == 302
+    (transfer,) = _changes(lot)
+    assert transfer.action == "transfer" and transfer.state == "pending"
+    detail = reverse("lot_detail", args=[lot.pk])
+    F.handed_to(world, as_, detail, F.BOARD, step="transfer asked")
+    card = F.page(as_, "president", detail)
+    assert reverse("lot_transfer_sale", args=[lot.pk]) + f"?from_request={transfer.pk}" in card
+    assert reverse("account_change_decide", args=[transfer.pk, "approve"]) not in card
+
+    # 4. The sale falls through: declined with a note, the owner is emailed.
+    effects.mark()
+    response = as_("treasurer").post(
+        reverse("account_change_decide", args=[transfer.pk, "decline"]),
+        {"note": "The sale is off, as you said."},
+    )
+    assert response.status_code == 302
+    F.emailed(effects, ["joint_a"], "The sale is off, as you said.")
+
+    # 5. Back: "No, it's my name" sends the rename, flagged for the board.
     response = as_("joint_a").post(url, {**data, "different": "same"})
     assert response.status_code == 302
-    (change,) = _changes(lot)
+    change = _changes(lot)[-1]
     assert change.action == "rename_owner" and change.name_looks_different is True
-    # The board members, less the home's own (none sit on the board here).
-    detail = reverse("lot_detail", args=[lot.pk])
     F.handed_to(world, as_, detail, F.BOARD, step="rename asked")
     assert 'data-testid="name-looks-different"' in F.page(as_, "president", detail)
 
-    # 4. Declined with a note: the asker is emailed, the name stays, nobody
+    # 6. Declined with a note: the asker is emailed, the name stays, nobody
     #    has it waiting.
     effects.mark()
     response = as_("treasurer").post(
@@ -257,9 +291,9 @@ def test_flow_a_co_owner_rename_through_the_ownership_prompt_to_a_declined_decis
         {"note": "Please send the recorded deed."},
     )
     assert response.status_code == 302
-    (change,) = _changes(lot)
-    assert change.state == "declined"
-    world["joint_b"].person.refresh_from_db()
-    assert world["joint_b"].person.display_name != "Morgan Different (flow)"
+    assert _changes(lot)[-1].state == "declined"
+    with _sys():  # read afresh; never refresh the world's shared Person
+        name = Person.objects.get(pk=world["joint_a"].person.pk).display_name
+    assert name != "Morgan Different (flow)"
     F.emailed(effects, ["joint_a"], "Please send the recorded deed.")
     F.handed_to(world, as_, detail, set(), step="declined")
