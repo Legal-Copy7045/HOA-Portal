@@ -368,6 +368,7 @@ def test_manager_prepares_contract_renewals_the_board_decides(w):
     assert not policy.can(w["manager"], "renewals.decide")
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_manager_is_not_shown_waiting_on_the_treasurer_and_manager(w):
     from core import dashboard_zones as zones
     from ledger.models import Budget

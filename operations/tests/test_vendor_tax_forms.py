@@ -300,6 +300,7 @@ def test_an_approved_invoice_without_a_w9_warns_and_asks_for_one(w, client):
     assert client.get(reverse("invoice_detail", args=[inv.pk])).status_code == 403
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_no_warning_for_a_draft_a_corporation_a_held_w9_or_reimbursements(w):
     older = _older_vendor()
     assert vo.invoice_w9_warning(_invoice(w, older, state="draft")) == ""

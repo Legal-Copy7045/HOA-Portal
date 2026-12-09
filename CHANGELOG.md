@@ -26,6 +26,12 @@ adds an entry here.
 - Changed: Settings > Features opens a page headed Features.
 - Fixed: links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
 - Changed: Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.
+- Changed (tooling): the builder's gate also runs the whole-project guards that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue, rules, keep_config, masked copies, query budgets), plus a new frozen-dates guard, on up to three workers, and prints its time.
+- New (tooling): `pytest --shuffle-seed N|random` runs the suite in a reproducible shuffled order (works with xdist and --shard). `run.py readiness` runs CI's two shards and one shuffled run with a printed seed.
+- Changed (tooling): date-dependent tests run on a fixed day (the `fixed_day` fixture). A guard lists any helper called without a date.
+- Changed (tooling): query budgets no longer depend on test order: each page is measured from a fixed start. Board work orders 186, board opening statements 195.
+- Fixed (tooling): order-dependent tests: id sequences reset by the keep_config and keep_logins imports are now put back after each test, the cash-flow warning cache is cleared between tests, the rows a committed test's flush removed come back with their id sequences moved past them, and nothing is restored after a process's last test.
+- Fixed (tooling): the install-progress tests check the heartbeat threshold instead of the machine's speed.
 - Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
 - Changed: nightly walkthrough reports are kept for 2 days instead of 7 (about 240 MB each); identical screenshots are stored once.
 - Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.

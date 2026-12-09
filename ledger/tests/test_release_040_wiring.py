@@ -189,6 +189,7 @@ def test_books_off_keeps_the_interim_figures(w):  # noqa: F811
     assert cashflow.opening_balances(datetime.date(2026, 11, 6)).closed is False
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_budget_vs_actual_from_the_closed_books(w, monkeypatch):  # noqa: F811
     from community.models import CommunityProfile
     from ledger.models import BudgetStatus, IncomeSource, LineKind

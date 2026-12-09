@@ -76,6 +76,7 @@ def test_the_old_address_keeps_the_year_safely_encoded(client, w):
 # --- Everything both pages showed ------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("fixed_day")
 @pytest.mark.parametrize("query", ["", "?fy=2025"])
 def test_every_figure_of_both_old_pages_is_on_the_one_page(client, w, query):
     _portal_budget(2026)
@@ -130,6 +131,7 @@ def test_the_reserve_plan_summary_and_percent_funded_stay(client, w):
         assert "Percent funded" in page
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_with_the_finance_summary_the_figures_show_once(client, w):
     features.set_feature("owner_finance_dashboard", True, actor=SYSTEM)
     page = _page(client, w["owner"])

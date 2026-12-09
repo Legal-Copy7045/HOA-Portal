@@ -620,6 +620,7 @@ def test_owner_budget_page_shows_only_the_two_sections_when_on(client, w):
     assert client.get(reverse("owner_budget")).status_code == 404
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_budget_vs_actual_counts_only_finished_months(w):
     from ledger import owner_finance
 

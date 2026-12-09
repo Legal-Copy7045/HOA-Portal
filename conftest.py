@@ -106,6 +106,9 @@ def django_db_setup(
 
 
 def pytest_addoption(parser):
+    from core.tests import shuffle
+
+    shuffle.add_option(parser)
     parser.addoption(
         "--shard",
         default="",
@@ -157,9 +160,11 @@ def parse_now(value: str):
 
 def pytest_configure(config):
     global _session_clock
-    from core.tests import failfast
+    from core.tests import failfast, sequences, shuffle
 
     failfast.configure(config)
+    shuffle.configure(config)
+    sequences.install()
     value = config.getoption("--now", default="")
     if config.getoption("--now-after-collection", default="") and not value:
         raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
@@ -191,6 +196,27 @@ def pytest_unconfigure(config):
         _session_clock = None
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    """pytest-xdist, controlling process: every worker gets the run's seed."""
+    from core.tests import shuffle
+
+    shuffle.configure_node(node.config, node)
+
+
+def pytest_report_header(config):
+    from core.tests import shuffle
+
+    return shuffle.header(config)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    from core.tests import shuffle
+
+    for line in shuffle.header(config):
+        terminalreporter.write_line(line)
+
+
 def shard_items(items, k: int, n: int):
     """The items of shard k of n: every nth item starting at k."""
     return [item for i, item in enumerate(items) if i % n == k]
@@ -206,7 +232,7 @@ def parse_shard(value: str) -> tuple[int, int] | None:
 
 
 def pytest_collection_modifyitems(config, items):
-    from core.tests import failfast
+    from core.tests import failfast, shuffle
 
     shard = parse_shard(config.getoption("--shard"))
     if shard is not None:
@@ -215,6 +241,9 @@ def pytest_collection_modifyitems(config, items):
         if deselected:
             config.hook.pytest_deselected(items=deselected)
         items[:] = keep
+    # A shuffled order from a printed seed (0.89.0, core/tests/shuffle.py): the
+    # shard's tests are picked first in CI's order, then shuffled.
+    shuffle.reorder(config, items)
     # The last run's failures first (0.87.0), after the shard was picked so
     # each still runs in its own shard; nothing is left out
     # (core/tests/failfast.py, HOA_TEST_FAILFAST_FILE).
@@ -248,12 +277,17 @@ def _fresh_community_settings():
     """The community's time zone (D125) and logo (D126) are remembered for a
     few seconds per process: every test starts and ends with nothing remembered."""
     from community import branding, site_time
+    from ledger import cashflow
 
     site_time.reset()
     branding._forget_logo()
+    # The cash-flow warnings for My items are kept 10 minutes per process
+    # (ledger.cashflow.warning_months): another test's rows must not show (0.89.0).
+    cashflow._cache.clear()
     yield
     site_time.reset()
     branding._forget_logo()
+    cashflow._cache.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -269,7 +303,7 @@ def _clock_on_the_modules_today(request):
     import datetime
 
     today = getattr(request.module, "TODAY", None)
-    if type(today) is not datetime.date:
+    if type(today) is not datetime.date or "fixed_day" in request.fixturenames:
         yield
         return
     from django.utils import timezone
@@ -283,6 +317,32 @@ def _clock_on_the_modules_today(request):
     moment = datetime.datetime.combine(today, now.time(), tzinfo=now.tzinfo)
     with time_machine.travel(moment, tick=True):
         yield
+
+
+# --- A fixed day for tests whose result depends on the date (First-pass quality 3) -------
+# Statements, month ends, "the next 90 days", deadlines: a test that calls such a
+# helper without giving it a date runs on a fixed, ordinary day instead of the day
+# the suite happens to run (core/tests/test_frozen_dates.py lists the ones that do
+# not). Use it first, before the fixtures that make rows:
+#     pytestmark = pytest.mark.usefixtures("fixed_day")      # a whole module
+#     @pytest.mark.usefixtures("fixed_day")                   # one test or class
+# A module may choose its day with FIXED_DAY = datetime.date(...); the clock stands
+# at noon in the community's time zone and ticks. The fixture gives the date.
+
+FIXED_DAY = (2026, 6, 15)
+
+
+@pytest.fixture
+def fixed_day(request):
+    import datetime
+
+    import time_machine
+    from django.utils import timezone
+
+    day = getattr(request.module, "FIXED_DAY", None) or datetime.date(*FIXED_DAY)
+    noon = datetime.datetime.combine(day, datetime.time(12), tzinfo=timezone.get_default_timezone())
+    with time_machine.travel(noon, tick=True):
+        yield day
 
 
 @pytest.fixture
@@ -315,9 +375,10 @@ def background_worker(django_capture_on_commit_callbacks):
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item, nextitem):
     yield
-    from core.tests import seeded_rows
+    from core.tests import seeded_rows, sequences
 
-    if not seeded_rows.committed(item):
+    committed = seeded_rows.committed(item)
+    if not committed and not sequences.pending():
         return
     if nextitem is None:
         # The process's last test: the session's test databases are already torn
@@ -331,4 +392,9 @@ def pytest_runtest_teardown(item, nextitem):
     if blocker is None:
         return
     with blocker.unblock():
-        seeded_rows.restore_seeded_rows()
+        if committed:
+            seeded_rows.restore_seeded_rows()
+        # Id sequences a test reset (core/tests/sequences.py, 0.89.0): setval is
+        # never rolled back, so put them where the test found them.
+        if sequences.pending():
+            sequences.restore()

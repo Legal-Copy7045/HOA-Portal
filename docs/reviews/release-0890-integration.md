@@ -10,6 +10,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 | 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
 | 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
+| 5 | `claude/b089-test-quality` | `acd2503f` | Wider gate, shuffled order with a printed seed, frozen-date guard, query budgets from a fixed start, id sequences put back, `run.py readiness` |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -67,6 +68,14 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Changelog: the two lines the coordinator relayed (one is an action needed: check "Goes with the home" on home documents the next owner should see).
 - For the owner (from the handback): a former owner with no home left and no role reads no documents at all (unchanged policy), so "the seller keeps their own read-only" holds only while the seller still has a login that reads documents.
 - Resale follow-up `6d83ac11` (merged after this): the 17 `resale.cert.*` settings had no `community/pa_law.GUIDES` entry (`community/tests/test_pa_law.py` in the gate on `8d2bf40e`); the resale builder added them.
+
+## 8. Test quality (`claude/b089-test-quality`)
+
+- Base: the integration branch. Conflict: `core/tests/test_query_budget.py` (board `paper_mail`: gaps lowered it to 201, this branch kept 209 with a new note; kept 201; `lot_list` takes this branch's note). Its `pytest_runtest_teardown` (sequence put-back) merged cleanly with the integrator's two fixes: the `nextitem is None` return comes before both restores.
+- Interaction fixed at the merge: this branch wraps Postgres's `sequence_reset_sql` to note sequence positions a test moves, and `sequences.restore()` puts them back in the same teardown. The integrator's seeded-rows reset (`8d2bf40e`) calls `sequence_reset_sql` itself, so in a committed test's teardown it would have been noted and then undone. `seeded_rows._reset_sequences` now calls the unwrapped original.
+- Restores the nightly-walkthrough bullet in `docs/claude/development.md` (`test_documented_for_the_owner_and_in_the_development_rules`).
+- IDs: the handback's UNIT-21008..21030 became UNIT-21201..21223 (same order).
+- Changelog: the handback's five tooling lines, the fifth extended with the integrator's two seeded-rows fixes, and one for the install-progress timing fix.
 
 ## Tests
 

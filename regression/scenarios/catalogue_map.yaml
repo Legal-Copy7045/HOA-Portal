@@ -12,6 +12,7 @@
 #   production switch, sole board member, welcome invitation) are walked in
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
+  test_quality_089.yaml: tooling  # the gate, shuffled order, readiness, fixed dates, budgets
   nightly_walkthrough_088.yaml: tooling
   polish_088.yaml: layout_or_wording  # the bring list's visibility by role: governance/tests/test_social_committee.py
   compact_pdfs_086.yaml: layout_or_wording

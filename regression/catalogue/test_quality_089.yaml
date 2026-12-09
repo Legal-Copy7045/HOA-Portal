@@ -1,0 +1,21 @@
+# First-pass quality tooling (owner 2026-12-09, 0.89.0): the gate's guards, the
+# shuffled order, the readiness run, fixed dates and order-independent budgets.
+# `match` runs over "<stage>:<check>".
+- feature: "The builder's gate runs every whole-project guard that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue guard, rule guard, keep_config, maskcopy, query budgets, the board activity budget, host tasks) and the frozen-dates guard, on up to 3 xdist workers sharing the kept template, prints its time, and runs as nobody with git trusting the checkout"
+  since: "0.89.0"
+  match: ["^unit:regression/tests/test_readiness.py::test_(the_gate_has_the_late_failing_guards|run_py_offers_readiness_and_the_gate_runs_on_the_kept_template)", "^unit:regression/tests/test_gate.py::test_every_gate_test_exists"]
+- feature: "pytest --shuffle-seed N|random (HOA_TEST_SHUFFLE_SEED) runs the suite in an order made from the seed: packages, modules, classes and tests shuffled while each stays together; the same seed gives the same order; under xdist the controller's seed is shared by every worker; with --shard the shard is picked in CI's order first; the seed is printed in the header and summary"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_shuffle.py::test_(the_same_seed|packages_modules|no_seed_no_shuffle|the_shard_is_picked|the_seed_is_printed|under_xdist_a_random_seed)"]
+- feature: "run.py readiness runs CI's two shards in CI's order and the whole suite once shuffled with a new, printed seed (--seed, --only, --workers), reporting each run's pytest summary and failures"
+  since: "0.89.0"
+  match: ["^unit:regression/tests/test_readiness.py::test_(the_plan_is|only_and_one_worker|a_new_seed_each_run|the_summary_and_failures)"]
+- feature: "Tests whose result depends on the date run on a fixed day: the fixed_day fixture (noon in the community's zone on 2026-06-15 or the module's FIXED_DAY), and a guard that lists every call of a date-dependent helper (a clock-filled date parameter with calendar arithmetic) made without the date, fixed_day or time_machine; allowlist entries need a reason"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_frozen_dates.py::", "^unit:core/tests/test_shuffle.py::test_the_(fixed_day_is|fixture_gives)"]
+- feature: "Query budgets do not depend on the order or the machine: each page is measured from a fixed start (every per-process copy forgotten: Keys and connections, time zone, logo, environment bar, cash-flow warnings), a copy running out part way costs nothing; the cash-flow warning cache is cleared between tests"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_query_budget.py::test_(pages_stay_within|a_copy_running_out)", "^unit:core/tests/test_board_activity.py::test_the_page_stays_within_its_query_budget"]
+- feature: "A test that resets id sequences (keep_config and keep_logins imports end with sequence_reset_sql; Postgres never rolls back setval) leaves them where it found them: the conftest notes every sequence on the first reset in a test and puts back the moved ones at teardown, so a later test in any order does not collide with seeded rows"
+  since: "0.89.0"
+  match: ["^unit:core/tests/test_sequences_kept.py::"]
