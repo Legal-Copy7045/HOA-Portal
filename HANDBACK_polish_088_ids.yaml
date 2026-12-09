@@ -26,3 +26,6 @@ walk_checks_new:
   - "<role> <width>: <page> status chips stay on one line"
   - "<role> <width>: <page> buttons in a row share height and top"
   - "<role> <width>: <page> event titles are not underlined at rest"
+manual_wording_notes:
+  MAN-639: "In the 0.84.0 check, replace \"the short invitation, which a reader would not take for phishing (greeting, from the board, the portal address in plain text, the 'Not sure this email is real?' line)\" with: \"the warm welcome invitation (greeting, welcome to the community, welcome to your new home for a new owner, what the portal is for, the button, who to ask) whose last line reads 'You were sent this email because you have been added as a member of <association>. Our portal is at <address>. If you have any questions, ... We never ask for your password by email.' (no 'Not sure this email is real?', no 'ignore this email')\". The owner and household letters carry the same line, with the home's address, after the button. (0.88.0)"
+catalogue_updated: "regression/catalogue/welcome_invite_084.yaml (the no-phishing feature's text and its match, test_the_why_line)"
