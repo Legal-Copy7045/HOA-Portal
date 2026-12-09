@@ -1250,6 +1250,12 @@ def issue_checks(
                 )
                 DisbursementEntry.objects.create(line=line, entry=entry, check_record=check)
             out.append(check)
+            if batch.kind == DisbursementKind.REFUND and account.closed_on is not None:
+                # 0.89.0: the former owners hear their refund is on its way,
+                # by email or Paper mail per their delivery choice.
+                from ledger.former_owners import tell_refund
+
+                tell_refund(account, check, request=request)
             record_event(
                 "disbursement.check_issued",
                 actor=actor,

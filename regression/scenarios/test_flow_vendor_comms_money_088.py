@@ -97,6 +97,8 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     assert vendor.active
     F.handed_to(world, as_, url, set(), step="active")
     F.emailed(effects, [inviter], "now an active vendor")
+    # 0.89.0: the vendor hears it too, at the address its link went to.
+    assert [m for m in effects.emailed("masonry.flow@vendor.example") if "approved" in m.body]
     if manager:  # the inviter is not on the board: refused, nothing recorded
         effects.mark()
         assert as_("manager").post(

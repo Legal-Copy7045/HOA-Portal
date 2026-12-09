@@ -625,6 +625,104 @@ def _email_notice(account, subject, body, addresses, s: Standing) -> int:
     return sent
 
 
+# --- A refund check to former owners (0.89.0) ----------------------------------------------------
+
+
+def refund_words(account: Account, check, names: str) -> tuple[str, str]:
+    """(subject, body) telling former owners their refund check is on its
+    way: the amount, the check's number and date, the home. Never a card or
+    bank number, never the address it was mailed to."""
+    home = account.lot.street_address or account.lot.label
+    subject = f"Your refund for your former home {home}"
+    body = (
+        f"The association sent you a refund of {format_cents(check.amount_cents)}: the credit "
+        f"left on the account of your former home, {home}, after the sale.\n\n"
+        f"It was paid by check #{check.number}, dated {check.issued_on:%B %-d, %Y}, made out "
+        f"to {check.payee_name} and mailed to the address the association has for you. "
+        f"If it has not arrived within two weeks, or your address has changed, please "
+        f"contact {_contact()}."
+    )
+    return subject, body
+
+
+def tell_refund(account: Account, check, *, request=None) -> dict:
+    """0.89.0: a refund check to a dormant account's former owners
+    (``ledger.disbursements.issue_checks``) is told to each of them by their
+    one delivery choice (D183, as ``standing``): an email to those who chose
+    email for notices and have an address (``notice_emails``), otherwise a
+    Paper mail letter to the address the check itself was mailed to
+    (``check.mail_to``: their own mailing address or the forwarding address
+    typed on the refund, never the sold home), prepared as the system and
+    printed or sent like any other. Called inside the check's transaction;
+    the email goes after it commits."""
+    from comms import papermail
+    from comms.notify import send_now
+    from community.services import _address_key, _names
+    from core.site_name import short_name
+
+    people = former_owners(account)
+    out = {"emailed": 0, "letters": 0, "not_reached": 0, "mailing_id": None}
+    if not people:
+        return out
+    names = _names([p.display_name for p in people])
+    subject, body = refund_words(account, check, names)
+    emails: list[str] = []
+    groups: dict[tuple, dict] = {}
+    address = (check.mail_to or "").strip()
+    for person in people:
+        addresses = notice_emails(person)
+        if addresses:
+            emails.extend(a for a in addresses if a not in emails)
+            continue
+        if not address:
+            out["not_reached"] += 1
+            continue
+        g = groups.setdefault(
+            _address_key(address),
+            {"lot": account.lot, "people": [], "names": [], "address": address, "fixed": True},
+        )
+        g["people"].append(person.pk)
+        g["names"].append(person.display_name)
+    if emails:
+        send_now(
+            emails,
+            subject=f"[{short_name()}] {subject}"[:200],
+            body=f"Dear {names},\n\n{body}\n\n-- \n{settings.SITE_NAME}",
+        )
+        out["emailed"] = len(emails)
+    if groups:
+        for g in groups.values():
+            g["owner_names"] = _names(g["names"])
+        try:
+            with transaction.atomic():
+                mailing = papermail.create_mailing(
+                    actor=SYSTEM,
+                    defaults=papermail.source_defaults(),
+                    subject=subject,
+                    body=body,
+                    lot_id=account.lot_id,
+                    groups=list(groups.values()),
+                    request=request,
+                )
+            out["mailing_id"], out["letters"] = mailing.pk, len(groups)
+        except papermail.PaperMailError:
+            logger.warning("ledger.former_refund_letter_failed", extra={"count": len(groups)})
+            out["not_reached"] += sum(len(g["people"]) for g in groups.values())
+    record_event(
+        "ledger.former_owner_refund_told",
+        request=request,
+        target=account,
+        metadata={
+            "account_id": account.pk,
+            "check_id": check.pk,
+            "emailed": out["emailed"],
+            "letters": out["letters"],
+            "not_reached": out["not_reached"],
+        },
+    )
+    return out
+
+
 # --- My items -----------------------------------------------------------------------------------
 
 

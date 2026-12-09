@@ -982,6 +982,16 @@ _SPECS = [
         "letters",
         "post",
     ),
+    # 0.89.0: a refund check to former owners told by email or Paper mail.
+    _spec(
+        "ledger.former_owner_refund_told",
+        "Former owners told of their refund check",
+        "account_id",
+        "check_id",
+        "emailed",
+        "letters",
+        "not_reached",
+    ),
     _spec("collections.packet_downloaded", "Referral packet downloaded", "case_id"),
     # Go-live (D169): ids, the stage and counts only.
     _spec(

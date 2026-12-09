@@ -1089,7 +1089,7 @@ FUNCTIONS += (
         "flow.vendor_onboarding",
         "Vendors",
         "Vendor onboarding end to end: invited, the form submitted, board review, active",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("manager",),
     ),
     F(
@@ -1103,14 +1103,14 @@ FUNCTIONS += (
         "flow.reimbursement",
         "Finance",
         "Expense claim end to end: claimed, approved, paid, the claimant told",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("committee_member",),
     ),
     F(
         "flow.disbursement",
         "Finance",
         "Disbursement end to end: proposed, second approval, paid",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("treasurer",),
     ),
 )
