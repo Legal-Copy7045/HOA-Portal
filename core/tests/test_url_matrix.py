@@ -645,6 +645,9 @@ PROTECTED = {
     "arc_decide": ("POST", "arc_b"),
     "arc_position": ("POST", "arc_b"),
     "arc_attach": ("POST", "arc_b"),
+    # 0.88.0: the applicant removes a file from a draft; reminders to vote.
+    "arc_file_remove": ("POST", "arc_b"),
+    "arc_remind": ("POST", "arc_b"),
     "arc_file": ("GET", "arc_b"),
     "arc_letter": ("GET", "arc_b"),
     # D-ARC-ACK: an owner of the home acknowledges; the board stops reminders.
@@ -1943,7 +1946,7 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "arc_decide":
         kwargs["kind"] = "decision"
-    elif name == "arc_file":
+    elif name in ("arc_file", "arc_file_remove"):
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "arc_letter":
         kwargs["decision_id"] = 1

@@ -633,13 +633,9 @@ def items_for(user) -> list[Item]:
                     voter=user, stage="review", round=F("request__review_round")
                 ).values_list("request_id", flat=True)
             )
-            # BUG-005: a request referred to a board meeting is the board's
-            # to decide; reviewers can no longer vote on it.
-            for r in (
-                arc.filter(state="in_review")
-                .exclude(referred_stage="review")
-                .order_by("review_due_on")
-            ):
+            # Owner 2026-12-09 (0.88.0): a committee member not recused keeps
+            # their vote when the request is referred to a board meeting.
+            for r in arc.filter(state="in_review").order_by("review_due_on"):
                 if r.pk in taken or is_recused(user, r):
                     continue
                 out.append(
@@ -686,6 +682,8 @@ def items_for(user) -> list[Item]:
                 ).exists()
                 if voted or user.pk not in eligible_ids(r, stage):
                     continue
+                if stage == "review" and can(user, "arc.decide"):
+                    continue  # asked above as a committee member (no minutes needed)
                 out.append(
                     Item(
                         "Architectural review",
@@ -1274,14 +1272,21 @@ def items_for(user) -> list[Item]:
         from arc import services as arc_services
 
         for req, eligible, need in arc_services.reviewer_shortfalls():
+            # Owner 2026-12-08 (0.88.0): ask for another reviewer first; the
+            # board meeting only if still short near the review deadline.
+            when = arc_services.referral_date(req) if req.state == "in_review" else None
             out.append(
                 Item(
                     "Setup",
-                    f"Appoint another ARC reviewer for request #{req.pk}",
-                    f"{eligible} reviewer{'' if eligible == 1 else 's'} not recused,"
-                    f" {need} matching decision{'' if need == 1 else 's'} required. Reviewers"
-                    " who applied or own or live at the home or a neighboring one are recused."
-                    " Appoint another ARC reviewer from their page under People.",
+                    f"ARC request #{req.pk} needs another reviewer ({eligible} of {need} eligible)",
+                    "Reviewers who applied or own or live at the home or a neighboring one are"
+                    " recused. Appoint another ARC reviewer from their page under People."
+                    + (
+                        f" If it is still short on {short_date(when)}, it goes to the next"
+                        " board meeting."
+                        if when
+                        else ""
+                    ),
                     reverse("arc_detail", args=[req.pk]),
                     "warning",
                     nav="my_items",

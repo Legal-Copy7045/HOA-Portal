@@ -108,11 +108,13 @@ def attach_many(
     label: str = "",
     allowed: set[str] | None = None,
     label_max: int | None = None,
+    error_tags: str = "",
 ) -> int:
     """Attach several files chosen at once (``<input type=file multiple>``).
     The caller has already checked who may add files to ``obj``. Each file is
     checked on its own; the page is told how many were added and why any was
-    refused. Returns the number added."""
+    refused. Returns the number added. ``error_tags``: tags on the error
+    messages, so the page can show them beside the upload that failed."""
     from django.contrib import messages
 
     uploads = list(uploads)
@@ -139,7 +141,7 @@ def attach_many(
     if added:
         messages.success(request, "File added." if added == 1 else f"{added} files added.")
     for problem in problems:
-        messages.error(request, problem)
+        messages.error(request, problem, extra_tags=error_tags)
     return added
 
 
@@ -153,12 +155,18 @@ def current_scan(attachment: Attachment) -> str:
     return latest.result if latest else attachment.scan_result
 
 
-def serve(request, obj, attachment_id: int, *, exclude_labels=(), inline: bool = False):
+def serve(
+    request, obj, attachment_id: int, *, exclude_labels=(), exclude_ids=(), inline: bool = False
+):
     """``obj`` must already have been fetched through a scoped manager (or, for
-    a single-use sign-off link, the link must already have been checked)."""
+    a single-use sign-off link, the link must already have been checked).
+    ``exclude_ids``: files taken off the object for this reader (an ARC
+    applicant's removal from a draft, 0.88.0)."""
     files = attachments_for(obj)
     if exclude_labels:
         files = files.exclude(label__in=list(exclude_labels))
+    if exclude_ids:
+        files = files.exclude(pk__in=list(exclude_ids))
     attachment = files.filter(pk=attachment_id).first()
     if attachment is None or not scan_allows_download(current_scan(attachment)):
         raise Http404

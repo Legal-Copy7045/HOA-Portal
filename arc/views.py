@@ -236,7 +236,10 @@ class DecisionForm(forms.Form):
         help_text="Required to deny or to send back (the owner reads them).",
     )
     citation = forms.CharField(
-        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+        max_length=200,
+        required=False,
+        label="Governing section (needed to deny)",
+        help_text="E.g. Declaration §9.3. Not needed to approve.",
     )
     affects_neighbors = forms.BooleanField(
         required=False,
@@ -246,8 +249,25 @@ class DecisionForm(forms.Form):
         max_length=200,
         required=False,
         label="Board meeting minutes or resolution",
-        help_text="Only when the request was referred to a board meeting.",
+        help_text="You are voting at the board meeting this request was referred to.",
     )
+
+    def __init__(self, *args, needs_minutes: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        _minutes_field(self, needs_minutes)
+
+
+def _minutes_field(form, needs_minutes: bool) -> None:
+    """Owner 2026-12-09 (0.88.0): the minutes field shows only to someone
+    whose vote is cast at a board meeting (a board member on a referred
+    request); a committee member's form never asks for it. Bound forms keep
+    the field so the service decides."""
+    if form.is_bound:
+        return
+    if needs_minutes:
+        form.fields["at_meeting"].required = True
+    else:
+        del form.fields["at_meeting"]
 
 
 class AppealForm(forms.Form):
@@ -266,8 +286,12 @@ class AppealForm(forms.Form):
         max_length=200,
         required=False,
         label="Board meeting minutes or resolution",
-        help_text="Only when the appeal was referred to a board meeting.",
+        help_text="You are voting at the board meeting this appeal was referred to.",
     )
+
+    def __init__(self, *args, needs_minutes: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        _minutes_field(self, needs_minutes)
 
 
 def _affected_value(req) -> str:
@@ -432,12 +456,44 @@ def _files(req):
     from documents.services import scan_allows_download
 
     # Permit uploads (D172) are kept apart: they have their own section.
-    files = list(attachments.attachments_for(req).exclude(label__startswith=services.PERMIT_LABEL))
+    files = list(
+        attachments.attachments_for(req)
+        .exclude(label__startswith=services.PERMIT_LABEL)
+        .exclude(pk__in=services.removed_file_ids(req))
+    )
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
         )
     return files
+
+
+def _removed_files(req) -> list:
+    """Plans and photos the applicant took off the draft (0.88.0): named with
+    the date, never opened from the request any more."""
+    from arc.models import ArcFileRemoval
+    from core.scoping import system_access
+
+    with system_access("arc removed files"):
+        return list(
+            ArcFileRemoval.objects.filter(request=req)
+            .select_related("attachment")
+            .order_by("removed_at", "pk")
+        )
+
+
+# Upload areas (owner 2026-12-09): a refused upload's error is shown beside
+# the control that failed (and in the summary at the top), and the page
+# opens at that area.
+UPLOAD_FILES, UPLOAD_PERMIT = "upload-files", "upload-permit"
+UPLOAD_ANCHORS = {UPLOAD_FILES: "arc-files", UPLOAD_PERMIT: "permit"}
+
+
+def _back_to(req, area: str, request=None):
+    anchor = UPLOAD_ANCHORS[area]
+    if request is not None and request.POST.get("back") == "add-files":
+        anchor = "add-files"  # the draft's checklist upload
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#" + anchor)
 
 
 def _checklist(req, user, actions, files, signoff) -> dict | None:
@@ -600,7 +656,11 @@ def arc_detail(request, pk):
             else "",
             "can_decide_appeal": can_decide_appeal,
             "can_decide_permit": can_decide_permit,
-            "appeal_form": AppealForm(),
+            "appeal_form": AppealForm(
+                needs_minutes=bool(
+                    can_decide_appeal and services.needs_meeting_reference(req, stage, user)
+                )
+            ),
             "permit_form": PermitDecisionForm(),
             "can_upload_permit": can_upload_permit,
             "permit_state": permit_state,
@@ -611,7 +671,15 @@ def arc_detail(request, pk):
             "show_permit_section": show_permit_section,
             "approval_top": approval_top,
             "permit_top": permit_top,
-            "decision_form": DecisionForm(),
+            "decision_form": DecisionForm(
+                needs_minutes=bool(
+                    can_decide and services.needs_meeting_reference(req, stage, user)
+                )
+            ),
+            "voters": services.voters(req, stage, viewer=user) if vote_tally is not None else [],
+            "may_remind": vote_tally is not None and services.may_send_reminders(user, req),
+            "can_remove_files": services.may_remove_files(user, req),
+            "removed_files": _removed_files(req),
             "positions": Position.choices,
             "can_set_affected": policy.can(user, "arc.intake")
             and not own["own_matter"]
@@ -674,9 +742,10 @@ def arc_action(request, pk, action):
 def arc_decide(request, pk, kind):
     req = _get(request, pk)
     form = (AppealForm if kind == "appeal" else DecisionForm)(request.POST)
+    back = reverse("arc_detail", args=[req.pk]) + "#decide"
     if not form.is_valid():
         messages.error(request, "Check the decision form.")
-        return redirect("arc_detail", pk=req.pk)
+        return redirect(back)
     data = form.cleaned_data
     try:
         if kind == "appeal":
@@ -685,7 +754,7 @@ def arc_decide(request, pk, kind):
             result = services.decide(req, actor=request.user, request=request, **data)
     except (services.ArcError, WorkflowError) as exc:
         messages.error(request, str(exc))
-        return redirect("arc_detail", pk=req.pk)
+        return redirect(back)
     req.refresh_from_db()
     if result:
         messages.success(request, "Decision made. The decision letter is ready.")
@@ -703,7 +772,7 @@ def arc_decide(request, pk, kind):
                 else "."
             ),
         )
-    return redirect("arc_detail", pk=req.pk)
+    return redirect(back)
 
 
 @login_required
@@ -715,20 +784,25 @@ def arc_permit(request, pk):
         raise Http404  # a tenant, a former owner, another home or staff: not theirs to upload
     uploads = request.FILES.getlist("file")
     if not uploads:
-        messages.error(request, "Choose the permit file(s) to upload.")
-        return redirect("arc_detail", pk=req.pk)
+        messages.error(request, "Choose the permit file(s) to upload.", extra_tags=UPLOAD_PERMIT)
+        return _back_to(req, UPLOAD_PERMIT)
     try:
         added = services.add_permit_files(
-            req, uploads, actor=request.user, request=request, kind=request.POST.get("kind", "")
+            req,
+            uploads,
+            actor=request.user,
+            request=request,
+            kind=request.POST.get("kind", ""),
+            error_tags=UPLOAD_PERMIT,
         )
     except services.ArcError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, str(exc), extra_tags=UPLOAD_PERMIT)
     else:
         if added:
             messages.success(
                 request, "Permit uploaded. Send it to the committee when every permit is there."
             )
-    return redirect("arc_detail", pk=req.pk)
+    return _back_to(req, UPLOAD_PERMIT)
 
 
 @login_required
@@ -806,24 +880,79 @@ def arc_attach(request, pk):
         and not services.is_recused(request.user, req)
     )
     uploads = request.FILES.getlist("file")
-    if not allowed or not uploads:
-        messages.error(request, "Files can be added to a draft by the owner, or by intake.")
-        return redirect("arc_detail", pk=req.pk)
+    if not allowed:
+        messages.error(
+            request,
+            "Files can be added to a draft by the owner, or by intake.",
+            extra_tags=UPLOAD_FILES,
+        )
+        return _back_to(req, UPLOAD_FILES, request)
+    if not uploads:
+        messages.error(request, "Choose the file(s) to add.", extra_tags=UPLOAD_FILES)
+        return _back_to(req, UPLOAD_FILES, request)
     label = request.POST.get("label", "")
     if by_owner:
         # Through the service, so the neighbors are asked again (BUG-001).
         try:
-            services.add_owner_files(req, uploads, actor=request.user, request=request, label=label)
+            services.add_owner_files(
+                req,
+                uploads,
+                actor=request.user,
+                request=request,
+                label=label,
+                error_tags=UPLOAD_FILES,
+            )
         except services.ArcError as exc:
-            messages.error(request, str(exc))
+            messages.error(request, str(exc), extra_tags=UPLOAD_FILES)
     else:
         try:
             services.check_plain_label(label)
         except services.ArcError as exc:
-            messages.error(request, str(exc))
+            messages.error(request, str(exc), extra_tags=UPLOAD_FILES)
         else:
-            attachments.attach_many(request, req, uploads, actor=request.user, label=label)
-    return redirect("arc_detail", pk=req.pk)
+            attachments.attach_many(
+                request, req, uploads, actor=request.user, label=label, error_tags=UPLOAD_FILES
+            )
+    return _back_to(req, UPLOAD_FILES, request)
+
+
+@login_required
+@require_POST
+def arc_file_remove(request, pk, file_id):
+    """Owner 2026-12-09: the applicant takes a wrongly uploaded plan or
+    photo off their draft (an append-only removal; the file is kept)."""
+    req = _get(request, pk)
+    try:
+        removed = services.remove_file(req, file_id, actor=request.user, request=request)
+    except services.ArcError as exc:
+        messages.error(request, str(exc), extra_tags=UPLOAD_FILES)
+    else:
+        messages.success(request, f"Removed {removed.original_filename} from your request.")
+        if removed.asked_again:
+            messages.info(
+                request,
+                "The neighbors acknowledged the earlier plans. "
+                "Request their acknowledgments again before you submit.",
+            )
+    return _back_to(req, UPLOAD_FILES, request)
+
+
+@login_required
+@require_POST
+def arc_remind(request, pk):
+    """Owner 2026-12-09: remind one person who may vote and has not."""
+    req = _get(request, pk)
+    try:
+        voter_id = int(request.POST.get("voter", ""))
+    except ValueError:
+        voter_id = 0
+    try:
+        services.remind_voter(req, voter_id, actor=request.user, request=request)
+    except (services.ArcError, WorkflowError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Reminder emailed.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#who-votes")
 
 
 @login_required

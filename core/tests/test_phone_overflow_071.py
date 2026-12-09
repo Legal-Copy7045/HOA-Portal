@@ -13,9 +13,12 @@ def _last_rule(selector: str) -> str:
     return CSS[start : CSS.index("}", start)]
 
 
-def test_status_labels_wrap_within_the_screen():
-    assert "white-space: normal" in _last_rule(".status")
-    assert "max-width: 100%" in _last_rule(".status, .badge")
+def test_status_labels_stay_within_the_screen_and_never_wrap():
+    # Owner 2026-12-09 (0.88.0): chips never wrap ("Not / yet"); at most the
+    # row's width, the row moving them to their own line.
+    rule = _last_rule(".status, .badge")
+    assert "max-width: 100%" in rule and "white-space: nowrap" in rule
+    assert "white-space: normal" not in _last_rule(".status")
 
 
 def test_long_words_break_in_email_text_and_messages():

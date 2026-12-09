@@ -2466,6 +2466,11 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
             "the review clock's length, a date (review_due_on); set to 45 in the "
             "clock_on_resubmission variant"
         ),
+        "rule:arc.refer_days_before_deadline": (
+            "the day a review short of reviewers goes to the board meeting (0.88.0): a date; "
+            "the personas walk before it and on it (_a_near_deadline), the business-day count "
+            "and other values are unit tests (arc/tests/test_owner_feedback_088)"
+        ),
     },
     # --- end part A ---
     # --- governance area part B (B084, fork b) ---

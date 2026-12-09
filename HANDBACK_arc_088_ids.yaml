@@ -1,0 +1,58 @@
+# Proposed by b088-arc (owner feedback from the dev site, release 0.88.0). Unit IDs start after a
+# gap; renumber if taken. Manual checks in the coordinator's block MAN-780..MAN-799.
+unit:
+  UNIT-19600: "arc/tests/test_owner_feedback_088.py::test_requests_page_and_arc_list_say_arc"
+  UNIT-19601: "arc/tests/test_owner_feedback_088.py::test_a_lone_committee_member_votes_without_citation_or_minutes"
+  UNIT-19602: "arc/tests/test_owner_feedback_088.py::test_a_refused_vote_leaves_nothing_behind"
+  UNIT-19603: "arc/tests/test_owner_feedback_088.py::test_a_board_member_does_not_vote_while_the_committee_can_decide"
+  UNIT-19604: "arc/tests/test_owner_feedback_088.py::test_an_approval_needs_no_citation_a_denial_does"
+  UNIT-19605: "arc/tests/test_owner_feedback_088.py::test_the_minutes_field_shows_only_to_a_vote_at_the_board_meeting"
+  UNIT-19606: "arc/tests/test_owner_feedback_088.py::test_the_vote_form_posts_for_a_committee_member_on_a_referred_request"
+  UNIT-19607: "arc/tests/test_owner_feedback_088.py::test_the_panel_text_is_one_short_line_and_a_disclosure"
+  UNIT-19608: "arc/tests/test_owner_feedback_088.py::test_the_panel_lists_who_can_vote_and_who_has"
+  UNIT-19609: "arc/tests/test_owner_feedback_088.py::test_remind_emails_once_a_day_audited_never_the_recused"
+  UNIT-19610: "arc/tests/test_owner_feedback_088.py::test_a_recused_person_and_the_owner_cannot_remind"
+  UNIT-19611: "arc/tests/test_owner_feedback_088.py::test_my_items_ask_every_eligible_voter_once"
+  UNIT-19612: "arc/tests/test_owner_feedback_088.py::test_the_applicant_removes_a_file_from_the_draft"
+  UNIT-19613: "arc/tests/test_owner_feedback_088.py::test_only_the_applicant_and_only_in_draft"
+  UNIT-19614: "arc/tests/test_owner_feedback_088.py::test_a_removed_file_is_not_shown_to_neighbors"
+  UNIT-19615: "arc/tests/test_owner_feedback_088.py::test_a_refused_upload_shows_its_error_beside_the_upload"
+  UNIT-19616: "arc/tests/test_owner_feedback_088.py::test_a_refused_permit_upload_shows_beside_the_permit_upload"
+  UNIT-19617: "arc/tests/test_owner_feedback_088.py::test_the_acknowledgment_actions_are_one_row"
+  UNIT-19618: "arc/tests/test_owner_feedback_088.py::test_status_chips_never_wrap"
+  UNIT-19619: "arc/tests/test_owner_feedback_088.py::test_a_neighbor_added_later_is_asked_at_once"
+  UNIT-19620: "arc/tests/test_owner_feedback_088.py::test_send_by_email_asks_the_waiting_neighbors"
+  UNIT-19621: "arc/tests/test_owner_feedback_088.py::test_send_by_mail_goes_to_the_neighbors_and_marks_them_asked"
+  UNIT-19622: "arc/tests/test_owner_feedback_088.py::test_the_neighbor_email_is_warm_and_complete"
+scenarios:
+  # New persona scenarios in regression/scenarios/test_area_governance.py (renumber into scenarios.yaml)
+  SCN-new-1: "regression/scenarios/test_area_governance.py::test_a_board_member_sees_who_can_vote_and_reminds_the_reviewer_once"
+  SCN-new-2: "regression/scenarios/test_area_governance.py::test_a_the_owner_cannot_remind_and_the_auditor_gets_no_button"
+  SCN-new-3: "regression/scenarios/test_area_governance.py::test_a_the_owner_removes_a_wrong_file_from_the_draft_only"
+  # Changed (same name, new behavior): test_a_with_too_few_reviewers_the_board_decides_at_its_meeting,
+  # test_a_variant_the_approvals_required_decide_when_the_committee_decides_alone
+manual:
+  MAN-780: "arc: a lone ARC reviewer approves with no citation; the vote is recorded and the request goes to the board meeting"
+  MAN-781: "arc: a board member on a referred request sees the minutes field; a reviewer does not"
+  MAN-782: "arc: Who can vote lists voters and Remind emails one of them once a day"
+  MAN-783: "arc: the owner removes a wrong plan in draft; the file is kept and no longer shown"
+  MAN-784: "arc: a refused upload's error shows beside the upload when scrolled down (desktop and phone)"
+  MAN-785: "arc: the acknowledgments card's actions sit in one row and wrap neatly on a phone; no chip wraps"
+  MAN-786: "arc: a neighbor added later and Send by email both leave no neighbor 'not asked yet'"
+  MAN-787: "arc: the neighbor email reads warmly in a real inbox, with the Review the plans and respond button"
+catalogue:
+  # Proposed regression/catalogue/arc_owner_feedback_088.yaml (IDs above once numbered)
+  - feature: "Start a home change request (ARC) on the Requests page and the ARC list"
+    checks: [UNIT-19600]
+  - feature: "A committee member not recused votes without citation or minutes reference, referred or not; a refused vote leaves no vote, referral or agenda item; the minutes field only for a vote at the meeting; an approval needs no citation, a denial does"
+    checks: [UNIT-19601, UNIT-19602, UNIT-19603, UNIT-19604, UNIT-19605, UNIT-19606, MAN-780, MAN-781]
+  - feature: "Decision panel: one line plus How this works; Who can vote with Remind (once a day, audited, never recused); My items for every eligible voter"
+    checks: [UNIT-19607, UNIT-19608, UNIT-19609, UNIT-19610, UNIT-19611, MAN-782]
+  - feature: "The applicant removes a plan or photo from a draft only (append-only removal, file kept, hidden from neighbors)"
+    checks: [UNIT-19612, UNIT-19613, UNIT-19614, MAN-783]
+  - feature: "A refused upload's error beside the upload (files, permits, signed forms) and at the top"
+    checks: [UNIT-19615, UNIT-19616, MAN-784]
+  - feature: "Acknowledgments card actions in one decide row; status chips never wrap"
+    checks: [UNIT-19617, UNIT-19618, MAN-785]
+  - feature: "Neighbors are asked: a home added later at once, Send by email asks them, Send by mail mails them the form and marks them asked; one warm email for all"
+    checks: [UNIT-19619, UNIT-19620, UNIT-19621, UNIT-19622, MAN-786, MAN-787]

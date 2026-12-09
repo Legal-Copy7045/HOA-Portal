@@ -1603,6 +1603,16 @@ _SPECS = [
     _spec("arc.position_recorded", "ARC reviewer position recorded"),
     _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),
     _spec("arc.referred_to_meeting", "ARC request referred to the next board meeting", "stage"),
+    _spec(
+        "arc.reviewer_shortfall",
+        "ARC review short of reviewers: board asked to appoint",
+        "refer_on",
+    ),
+    _spec("arc.referral_cancelled", "ARC board-meeting referral cancelled", "stage"),
+    _spec("arc.vote_reminded", "ARC voter reminded to vote", "stage", "round", "voter_id"),
+    _spec(
+        "arc.file_removed", "ARC plan or photo removed from a draft", "attachment_id", "asked_again"
+    ),
     _spec("arc.letter_downloaded", "ARC decision letter downloaded"),
     # D-ARC-ACK (owner 2026-12-04): the approval wording and its acknowledgment.
     _spec("arc.approval_notice_saved", "ARC approval wording saved (a new version)", "version_id"),

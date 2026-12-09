@@ -318,9 +318,24 @@ REGISTRY: dict[str, RuleSpec] = {
             "Architectural review",
             "The decision (approve, approve with conditions, approve pending a permit, deny or "
             "send back for changes) takes effect when this many committee members not recused "
-            "record the same one. Nobody counts on their own request.",
+            "record the same one. Nobody counts on their own request. 1 suits a very small "
+            "committee only: one member then decides alone, with no second member checking.",
             minimum=1,
             maximum=9,
+        ),
+        RuleSpec(
+            "arc.refer_days_before_deadline",
+            "Business days before the ARC review deadline to send a request short of reviewers "
+            "to the board meeting",
+            INT,
+            "5",
+            "Architectural review",
+            "When too few committee members not recused can decide a request, the board is "
+            "first asked to appoint another reviewer. If it is still short this many business "
+            "days before the review deadline, it goes on the next board meeting's agenda "
+            "(never on the day the review starts).",
+            minimum=1,
+            maximum=30,
         ),
         RuleSpec(
             "arc.appeal_approvals_required",

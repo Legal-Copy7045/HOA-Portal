@@ -17,7 +17,7 @@ from core.my_items import items_for
 
 pytestmark = pytest.mark.django_db
 
-TITLE = "Appoint another ARC reviewer for request #{pk}"
+TITLE = "ARC request #{pk} needs another reviewer"  # 0.88.0: "(X of Y eligible)" follows
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def _request(c, state="in_review"):
 
 
 def _warnings(user, req):
-    return [i for i in items_for(user) if i.title == TITLE.format(pk=req.pk)]
+    return [i for i in items_for(user) if i.title.startswith(TITLE.format(pk=req.pk))]
 
 
 @pytest.mark.parametrize("state", ["submitted", "in_review"])
@@ -64,7 +64,7 @@ def test_the_board_is_asked_for_a_third_reviewer(c, state):
         assert item.area == "Setup" and item.tone == "warning"
         assert item.url == reverse("arc_detail", args=[req.pk])
         assert item.action_url == reverse("people")
-        assert "0 reviewers not recused, 2 matching decisions required" in item.detail
+        assert "(0 of 2 eligible)" in item.title and "Appoint another ARC reviewer" in item.detail
 
 
 def test_the_warning_goes_once_a_third_eligible_reviewer_is_appointed(c):
@@ -74,7 +74,7 @@ def test_the_warning_goes_once_a_third_eligible_reviewer_is_appointed(c):
     make_member(roles=[Role.ARC_REVIEWER])
     assert services.reviewer_shortfalls() == [(req, 1, 2)]
     (item,) = _warnings(c["b1"], req)
-    assert "1 reviewer not recused" in item.detail
+    assert "(1 of 2 eligible)" in item.title
     # A reviewer who lives next door is recused too, so does not help.
     make_member(lots=[c["next_door"]], roles=[Role.ARC_REVIEWER])
     assert services.reviewer_shortfalls() == [(req, 1, 2)]
@@ -115,8 +115,12 @@ def test_cross_owner_access_is_unaffected(c, client):
 
 
 def test_closed_and_referred_requests_are_left_out(c):
+    from arc.tests.test_two_votes_send_back import near_deadline
+
     req = _request(c)
-    # Referred to the board meeting: the board decides that one there.
+    # Referred to the board meeting (near the deadline): the board decides it there.
+    if req.state == ArcState.IN_REVIEW:
+        near_deadline(req)
     assert services.refer_short_requests() == 1
     assert services.reviewer_shortfalls() == []
     assert not _warnings(c["b1"], req)

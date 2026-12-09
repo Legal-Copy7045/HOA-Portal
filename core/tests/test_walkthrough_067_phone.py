@@ -35,10 +35,9 @@ def test_a_list_rows_text_keeps_its_width_and_the_rest_wraps_below_on_a_phone():
     assert "@media (max-width: 640px)" in BLOCK
     assert re.search(r"\.list > li:has\(> \.grow\) \{ flex-wrap: wrap;", BLOCK)
     assert re.search(r"\.list > li > \.grow \{ min-width: min\(12rem, 100%\);", BLOCK)
-    # A long badge wraps inside the row instead of pushing the text aside.
-    assert re.search(
-        r"\.list > li > \.status, \.list > li > \.badge \{ white-space: normal;", BLOCK
-    )
+    # A badge keeps the row's width at most and moves to its own line (it
+    # never wraps inside, owner 2026-12-09).
+    assert re.search(r"\.list > li > \.status, \.list > li > \.badge \{ max-width: 100%;", BLOCK)
 
 
 def _answered(w, capture, manager):

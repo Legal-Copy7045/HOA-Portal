@@ -10,9 +10,10 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from arc import signoffs
+from arc import services, signoffs
 from arc.models import (
     ArcRequest,
+    ArcState,
     ScanReading,
     SignoffChannel,
     SignoffProposal,
@@ -41,11 +42,14 @@ def _arc(request, pk) -> ArcRequest:
     return get_object_or_404(ArcRequest.objects.for_user(request.user), pk=pk)
 
 
-def _flash(request, fn, ok):
+UPLOAD_SIGNED = "upload-signed-form"  # 0.88.0: the error shows beside this upload
+
+
+def _flash(request, fn, ok, error_tags=""):
     try:
         result = fn()
     except (signoffs.SignoffError, DocumentError) as exc:
-        messages.error(request, str(exc))
+        messages.error(request, str(exc), extra_tags=error_tags)
         return None
     messages.success(request, ok)
     return result
@@ -58,8 +62,14 @@ def panel_context(user, req: ArcRequest) -> dict:
     from arc.services import is_recused
 
     staff = staff and not is_recused(user, req)
+    summary = signoffs.summary(req)
     data = {
-        "signoff": signoffs.summary(req),
+        "signoff": summary,
+        # 0.88.0: waiting neighbors never asked yet (the email button then
+        # says "Send by email", otherwise it is a reminder).
+        "signoff_not_asked": sum(
+            1 for s in summary["rows"] if s.state == SignoffState.PENDING and not s.sent_at
+        ),
         "signoff_can_arrange": can_arrange and req.state in signoffs.OPEN_FOR_SIGNOFF,
         "signoff_staff": staff,
         "signoff_neighbors": signoffs.neighbors_of(req.lot),
@@ -109,11 +119,24 @@ def arc_signoff_action(request, pk, action):
         if lot is None:
             messages.error(request, "Choose a home: type part of its address.")
             return redirect("arc_detail", pk=req.pk)
-        _flash(
+        added = _flash(
             request,
             lambda: signoffs.add_signoff_lot(req, lot, actor=user, request=request),
             "Neighbor added.",
         )
+        if added is not None and req.state != ArcState.DRAFT:
+            # Owner 2026-12-09 (0.88.0): once the neighbors have been asked,
+            # a home added later is asked at once (email with the review
+            # link, or counted as asked on the printed form), never left
+            # "not asked yet".
+            sent = signoffs.send_signoffs(req, actor=user, request=request, only=[added.pk])
+            if sent["portal"]:
+                messages.info(request, "They were emailed a link to review it.")
+            elif sent["no_contact"]:
+                messages.info(
+                    request,
+                    "They have no portal login: mail or print the acknowledgment form for them.",
+                )
     elif action == "add_address":
         # D-ARC-OUTSIDE (owner, 2026-12-02): asking someone outside the
         # community is no longer offered. Refused before anything is read;
@@ -177,17 +200,21 @@ def arc_signoff_action(request, pk, action):
     elif action == "upload_form":
         upload = request.FILES.get("file")
         if upload is None:
-            messages.error(request, "Choose the scanned form.")
+            messages.error(request, "Choose the scanned form.", extra_tags=UPLOAD_SIGNED)
+            return redirect(f"{_detail_url(req)}#signed-form-upload")
         else:
             if not signoffs.can_arrange(user, req):
                 raise PermissionDenied
-            _flash(
+            stored = _flash(
                 request,
                 lambda: attachments.attach(
                     req, upload, actor=user, label=SIGNED_FORM, request=request
                 ),
                 "Signed form uploaded.",
+                error_tags=UPLOAD_SIGNED,
             )
+            if stored is None:
+                return redirect(f"{_detail_url(req)}#signed-form-upload")
     elif action == "read_form":
         _flash(
             request,
@@ -363,14 +390,23 @@ def signoff_detail(request, pk):
 @login_required
 def signoff_file(request, pk, file_id):
     signoff = _neighbor_signoff(request, pk)
+    req = signoff.arc_request
     return attachments.serve(
-        request, signoff.arc_request, file_id, exclude_labels=SIGNED_FORM_LABELS
+        request,
+        req,
+        file_id,
+        exclude_labels=SIGNED_FORM_LABELS,
+        exclude_ids=services.removed_file_ids(req),
     )
 
 
 def _answer_context(signoff, *, can_answer, token=None):
     req = signoff.arc_request
-    files = attachments.attachments_for(req).exclude(label__in=SIGNED_FORM_LABELS)
+    files = (
+        attachments.attachments_for(req)
+        .exclude(label__in=SIGNED_FORM_LABELS)
+        .exclude(pk__in=services.removed_file_ids(req))
+    )
     from documents.services import scan_allows_download
 
     files = list(files)
