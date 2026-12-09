@@ -354,6 +354,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "mail_zip": ZIP,
         "sms_number": PHONE,
         "board_email_mode": K,
+        # 0.88.0: a person's photo is never copied to the test box.
+        "photo": CLEAR,
     },
     "community.LoginBackground": {"variant": K, "file": FILE, "content_type": K},
     "community.AccountContact": {"kind": K},

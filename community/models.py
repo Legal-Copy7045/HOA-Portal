@@ -651,6 +651,12 @@ class CommonArea(NeverDeleteMixin, models.Model):
         return self.name
 
 
+def _photo_key(instance, filename):
+    import uuid
+
+    return f"photos/{uuid.uuid4().hex}"
+
+
 class ContactProfile(ScopedModel):
     """An owner's own contact details, notice consent and directory choices."""
 
@@ -693,6 +699,15 @@ class ContactProfile(ScopedModel):
     in_directory = models.BooleanField(default=False)
     directory_show_email = models.BooleanField(default=False)
     directory_show_phone = models.BooleanField(default=False)
+    # Profile photo (owner 2026-12-08, 0.88.0): the person's own picture,
+    # scanned and re-encoded on upload (no EXIF or GPS), private, served only
+    # to the person and, when they are listed and tick "Also show my photo"
+    # (off by default), to those who may see the owner directory. Replacing or
+    # removing it deletes the stored file. Never in emails, exports or the
+    # test box (core.maskcopy_fields: CLEAR).
+    photo = models.FileField(upload_to=_photo_key, max_length=200, blank=True)
+    photo_updated_at = models.DateTimeField(null=True, blank=True)
+    directory_show_photo = models.BooleanField(default=False)
     # Routine updates (replies, discussions, sign-off requests): at once or in
     # a weekly digest (Milestone 4). Legal notices are always sent at once.
     weekly_digest = models.BooleanField(default=False)
@@ -895,9 +910,14 @@ class AccountChangeAction(models.TextChoices):
     # Owners on the deed (D41): only with the recorded deed attached.
     ADD_OWNER = "add_owner", "Add an owner on the deed"
     REMOVE_OWNER = "remove_owner", "Remove an owner from the deed"
-    # A co-owner's name (owner, 2026-12-02): a marriage, a correction. No deed;
-    # the person themselves changes their own name directly.
+    # An owner's name (owner, 2026-12-02): a marriage, a correction. No deed.
+    # Since 0.88.0 (owner 2026-12-08) only the owner themselves asks, from
+    # My profile ("Change my name"); a board member approves.
     RENAME_OWNER = "rename_owner", "Change an owner's name"
+    # A sale (owner 2026-12-08, 0.88.0): the owners tell the board the home
+    # is being sold; the board records it with Transfer to new owner, which
+    # closes this request. Never a deed change by the owners themselves.
+    TRANSFER = "transfer", "Sale to a new owner"
 
 
 OWNER_CHANGE_ACTIONS = frozenset({AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER})
@@ -934,6 +954,9 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     contact = models.ForeignKey(
         AccountContact, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # For "transfer" (0.88.0): the expected closing (settlement) date; the
+    # buyers' names, when known, are in ``name``.
+    settlement_date = models.DateField(null=True, blank=True)
     # For "add_owner": joint / trust / entity. For both owner actions: the
     # date on the recorded deed (the deed itself is an attachment).
     ownership_type = models.CharField(max_length=16, choices=OwnershipType.choices, blank=True)

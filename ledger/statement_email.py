@@ -61,13 +61,11 @@ def autopay_line(account) -> str | None:
 class Recipient:
     email: str
     may_pay: bool  # owners and household members; view-only contacts may not
-    # Chose mail, and still emailed because the association mails no
-    # statements yet (D183): the footer says so.
-    chose_mail: bool = False
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:
-    """People who may see this account's balance and did not choose mail."""
+    """People who may see this account's balance and chose email (0.88.0,
+    owner 2026-12-08: without email consent, everything comes by mail)."""
     on = on or timezone.localdate()
     with system_access("statement email recipients"):
         people: dict[int, bool] = {}
@@ -84,30 +82,23 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 .values_list("person_id", "kind")
             ):
                 people[person_id] = people.get(person_id, False) or kind == ContactKind.AUTHORIZED
-        # Their one delivery choice (0.86.0): someone who chose mail gets no
-        # statement email once the association mails statements (an owner
-        # gets it on paper instead); while paper statements are off they keep
-        # the email (owner 2026-12-08).
-        from community.services import paper_statements_on
-
-        mail_choosers = set(
+        # Their one delivery choice (0.86.0): only those who chose email get
+        # the statement email (0.88.0, owner 2026-12-08); an owner who chose
+        # mail or never answered gets it on paper (comms.paper_statements),
+        # household members and contacts on My account.
+        chose_email = set(
             ContactProfile.objects.filter(
-                person_id__in=list(people),
-                electronic_notice_consent=False,
-                consent_changed_at__isnull=False,
+                person_id__in=list(people), electronic_notice_consent=True
             ).values_list("person_id", flat=True)
         )
-        opted_out = mail_choosers if paper_statements_on() else set()
         from community.models import Person
 
         rows = Person.objects.filter(
-            pk__in=[p for p in people if p not in opted_out],
+            pk__in=[p for p in people if p in chose_email],
             user__isnull=False,
             user__is_active=True,
         ).values_list("pk", "user__email")
-        out = {
-            email: Recipient(email, people[pk], pk in mail_choosers) for pk, email in rows if email
-        }
+        out = {email: Recipient(email, people[pk]) for pk, email in rows if email}
     return [out[e] for e in sorted(out)]
 
 
@@ -153,7 +144,7 @@ def status_line(account: Account, *, year: int, month: int, term: Term | None = 
     return f"Please pay {format_cents(owed)} by {due_date(year, month):%B %-d, %Y}."
 
 
-def _body(account, *, year, month, term, owed, line, may_pay, pay_url, chose_mail=False) -> str:
+def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
@@ -185,7 +176,7 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, chose_mai
         "",
         "Your statement is attached (PDF).",
         "",
-        *_why_lines(chose_mail),
+        *_WHY_LINES,
         base + reverse("my_profile") + "#notices",
         "",
         f"-- \n{settings.SITE_NAME}",
@@ -195,23 +186,10 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url, chose_mai
 
 # Why this email came and where to change it: the one choice for notices,
 # statements and letters (D183, 0.86.0; the separate statement box is gone).
-CHOSE_MAIL_LINE = (
-    "You chose mail. Until the association mails statements, we email yours; "
-    "it is always in My account."
-)
-
-
-def _why_lines(chose_mail: bool) -> list[str]:
-    if chose_mail:
-        return [
-            CHOSE_MAIL_LINE,
-            'To change how you get them, see "Notices, statements and letters" on My profile:',
-        ]
-    return [
-        "You are getting this email because you chose email for notices, statements and "
-        'letters (or have not chosen yet). To change that, see "Notices, statements and '
-        'letters" on My profile:',
-    ]
+_WHY_LINES = [
+    "You are getting this email because you chose email for notices, statements and "
+    'letters. To change that, see "Notices, statements and letters" on My profile:',
+]
 
 
 def send_for_account(account: Account, *, year: int, month: int, term: Term | None = None) -> int:
@@ -254,7 +232,6 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
                 line=line,
                 may_pay=person.may_pay,
                 pay_url=pay_url,
-                chose_mail=person.chose_mail,
             ),
             None,
             [person.email],

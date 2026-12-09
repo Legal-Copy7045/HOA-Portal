@@ -1,0 +1,76 @@
+# Proposed IDs for the integrator (0.88.0, My home, My profile and My account:
+# owner feedback from testing, 2026-12-08). Not added to regression/ids/*.
+# Every test in the new files is new; parametrized ones get one ID per case as usual.
+unit:
+  UNIT-NEW-home088-1: "community/tests/test_transfer_request.py::*"
+  UNIT-NEW-home088-2: "ledger/tests/test_home_profile_088.py::*"
+  UNIT-NEW-home088-20: "community/tests/test_profile_photo.py::*"
+  # New URLs my_photo and profile_photo in the URL matrix: their cases.
+  UNIT-NEW-home088-21: "core/tests/test_url_matrix.py::*[my_photo]"
+  UNIT-NEW-home088-22: "core/tests/test_url_matrix.py::*[profile_photo]"
+  # community/tests/test_owner_name_change.py: new tests (own name only, the prompt on it)
+  UNIT-NEW-home088-3: "community/tests/test_owner_name_change.py::test_nobody_asks_for_a_co_owners_name"
+  UNIT-NEW-home088-4: "community/tests/test_owner_name_change.py::test_ones_own_name_is_a_request_the_board_approves"
+  UNIT-NEW-home088-5: "community/tests/test_owner_name_change.py::test_a_different_person_name_asks_first_and_sends_nothing"
+  UNIT-NEW-home088-6: "community/tests/test_owner_name_change.py::test_yes_the_home_is_sold_opens_the_transfer_request_with_the_buyer"
+  UNIT-NEW-home088-7: "community/tests/test_owner_name_change.py::test_yes_an_owner_joins_opens_the_deed_change"
+  UNIT-NEW-home088-8: "community/tests/test_owner_name_change.py::test_no_its_my_name_sends_it_flagged_for_the_board"
+  UNIT-NEW-home088-9: "community/tests/test_owner_name_change.py::test_a_household_member_is_pointed_to_the_board"
+  UNIT-NEW-home088-10: "community/tests/test_owner_name_change.py::test_a_sold_owners_waiting_rename_is_not_applied_after_the_transfer"
+  # community/tests/test_delivery_choice.py: new and renamed
+  UNIT-NEW-home088-11: "community/tests/test_delivery_choice.py::test_never_answered_everything_by_mail_statements_included"
+  UNIT-NEW-home088-12: "community/tests/test_delivery_choice.py::test_mail_choosers_get_paper_statements_whatever_the_setting[monthly]"
+  UNIT-NEW-home088-13: "community/tests/test_delivery_choice.py::test_mail_choosers_get_paper_statements_whatever_the_setting[quarterly]"
+  UNIT-NEW-home088-14: "community/tests/test_delivery_choice.py::test_mail_choosers_get_paper_statements_whatever_the_setting[off]"
+  UNIT-NEW-home088-15: "community/tests/test_delivery_choice.py::test_email_choosers_get_the_statement_email_and_no_paper"
+  UNIT-NEW-home088-16: "community/tests/test_delivery_choice.py::test_my_profile_says_unanswered_means_everything_by_mail"
+  # ledger/tests/test_statement_email.py: renamed / replaced
+  UNIT-NEW-home088-17: "ledger/tests/test_statement_email.py::test_the_statement_email_waits_for_the_email_choice"
+  UNIT-NEW-home088-18: "ledger/tests/test_statement_email.py::test_a_mail_chooser_gets_no_statement_email_whatever_the_setting"
+  # New URL my_name_change (OWN_ACCOUNT in the URL matrix): its cases in the matrix tests.
+  UNIT-NEW-home088-19: "core/tests/test_url_matrix.py::*[my_name_change]"
+# Retired (the test no longer exists; keep the IDs, never renumber):
+retired:
+  UNIT-10428: "community/tests/test_owner_name_change.py::test_a_co_owners_name_is_a_request_the_board_approves  (removed: co-owner renames are gone)"
+  UNIT-10430: "community/tests/test_owner_name_change.py::test_ones_own_name_is_not_a_request  (removed: one's own name is now a request)"
+  UNIT-19039: "community/tests/test_delivery_choice.py::test_never_answered_notices_by_mail_statement_email_to_a_login_paper_without_one  (renamed: test_never_answered_everything_by_mail_statements_included)"
+  mail_choosers_keep: "community/tests/test_delivery_choice.py::test_mail_choosers_keep_the_statement_email_while_paper_statements_are_off  (removed: rule reversed)"
+  email_choosers_never_see: "community/tests/test_delivery_choice.py::test_email_choosers_never_see_the_until_line  (removed: the line is gone)"
+  statement_email_reaches: "ledger/tests/test_statement_email.py::test_the_statement_email_reaches_a_login_until_the_person_chooses  (renamed: test_the_statement_email_waits_for_the_email_choice)"
+  mail_chooser_told_why: "ledger/tests/test_statement_email.py::test_a_mail_chooser_while_paper_statements_are_off_is_told_why_it_is_emailed  (removed: rule reversed)"
+scenarios:
+  # Retired: SCN-3175 (...goes_by_email_or_by_post[email-paper_owner]): the mail chooser
+  # now gets paper; replaced by SCN-NEW-home088-18.
+  SCN-NEW-home088-18: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[post-paper_owner]"
+  # Retired: SCN-1172 (...[statements.paper_frequency=off]): "off" is gone (0.88.0).
+  # regression/scenarios/test_home_profile_088.py: functions names.own_only,
+  # account_change.transfer_request, profile.cards, statements.no_consent_by_mail,
+  # my_account.upcoming_and_special (one ID per persona case).
+  SCN-NEW-home088-1: "scenarios: home_profile_088::test_an_owner_asks_for_their_own_name_*"
+  SCN-NEW-home088-2: "scenarios: home_profile_088::test_a_co_owner_cannot_ask_for_the_other_owners_name"
+  SCN-NEW-home088-3: "scenarios: home_profile_088::test_people_not_on_the_deed_are_pointed_to_the_board[*]"
+  SCN-NEW-home088-4: "scenarios: home_profile_088::test_a_board_member_never_approves_their_own_name"
+  SCN-NEW-home088-5: "scenarios: home_profile_088::test_the_manager_does_not_decide_a_name"
+  SCN-NEW-home088-6: "scenarios: home_profile_088::test_an_owner_tells_the_board_of_a_sale_*"
+  SCN-NEW-home088-7: "scenarios: home_profile_088::test_people_not_on_the_deed_cannot_ask_for_a_transfer[*]"
+  SCN-NEW-home088-8: "scenarios: home_profile_088::test_the_board_never_approves_a_sale_request_without_recording_it"
+  SCN-NEW-home088-9: "scenarios: home_profile_088::test_a_board_member_selling_their_own_home_never_records_it"
+  SCN-NEW-home088-10: "scenarios: home_profile_088::test_my_profile_is_six_cards_without_install_the_app[*]"
+  SCN-NEW-home088-17: "scenarios: home_profile_088::test_a_photo_shows_in_the_directory_only_when_chosen"
+  SCN-NEW-home088-11: "scenarios: home_profile_088::test_owners_get_the_statement_one_way_by_their_choice[*]"
+  SCN-NEW-home088-12: "scenarios: home_profile_088::test_an_owner_who_switches_to_mail_gets_paper_whatever_the_setting"
+  SCN-NEW-home088-13: "scenarios: home_profile_088::test_a_household_member_gets_the_statement_email_only_with_the_email_choice"
+  SCN-NEW-home088-14: "scenarios: home_profile_088::test_upcoming_charges_cover_90_days_and_the_levy_reads_as_one_line[*]"
+  SCN-NEW-home088-16: "scenarios: variants_finance_notices::test_paper_statements_run_only_when_the_board_chose_a_frequency[statements.paper_frequency=quarterly]"
+  SCN-NEW-home088-15: "scenarios: home_profile_088::test_tenants_and_former_owners_see_no_upcoming_charges_for_the_home[*]"
+manual:
+  # MAN-800..MAN-819 are this branch's block (regression/manual.yaml not edited).
+  # The catalogue (regression/catalogue/home_profile_088.yaml) matches these names.
+  MAN-800: "change my name on my profile"
+  MAN-801: "change my name asks about a sale"
+  MAN-802: "my home household members and requests"
+  MAN-803: "request a transfer to a new owner"
+  MAN-804: "my profile cards on a phone and a desktop"
+  MAN-807: "profile photo upload and directory"
+  MAN-805: "unanswered owner gets the paper statement"
+  MAN-806: "my account next 90 days and special assessment line"

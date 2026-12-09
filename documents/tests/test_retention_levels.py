@@ -86,3 +86,40 @@ def test_a_second_board_member_may_confirm_sooner(board, board2):
     assert delayed.state(action).state == delayed.CANCELLED
     assert delayed.apply_due(timezone.now() + datetime.timedelta(days=8)) == 0
     assert DocumentDisposal.objects.count() == 1
+
+
+def test_at_one_the_proposer_confirms_alone_after_the_notice_recorded_and_emailed(
+    board, board2, django_capture_on_commit_callbacks
+):
+    """records.dispose set to one board member (0.87.0 review, low): once the
+    notice is over, the proposer may confirm before the delayed step runs, as
+    at the other "one board member" sites: a fresh check (starter_alone), and
+    the completion recorded by name and emailed to the board (record_alone)."""
+    import time_machine
+
+    from core import approval_rules as ar
+    from core.models import ApprovalRuleUse
+    from core.tests.test_approval_rules_review_0870 import fresh, stale
+
+    assert ar.starter_may_approve(retention.RULE)  # medium: one board member + notice
+    req = _propose(board)
+    with time_machine.travel(timezone.now() + datetime.timedelta(days=7, hours=1)):
+        with pytest.raises(retention.RetentionError):
+            retention.decide(req, approve=True, actor=board, request=stale(board))
+        assert DocumentDisposal.objects.count() == 0
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            assert retention.decide(req, approve=True, actor=board, request=fresh(board)) == 1
+    use = ApprovalRuleUse.objects.get(key=retention.RULE)
+    assert use.by_id == board.pk and use.basis == ar.BASIS_RULE
+    assert any("Done by one person" in m.subject for m in mail.outbox)
+    assert delayed.state(delayed.recent()[0].action).state == delayed.CANCELLED
+
+
+def test_at_one_the_proposer_still_waits_for_the_notice(board):
+    from core.tests.test_approval_rules_review_0870 import fresh
+
+    req = _propose(board)
+    with pytest.raises(retention.RetentionError, match="takes effect on"):
+        retention.decide(req, approve=True, actor=board, request=fresh(board))
+    assert DocumentDisposal.objects.count() == 0

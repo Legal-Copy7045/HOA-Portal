@@ -85,6 +85,10 @@ OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
     "my_profile",
+    # 0.88.0: Change my name and the profile photo, the signed-in person's own
+    # (no id).
+    "my_name_change",
+    "my_photo",
     "export_my_data",
     "owner_preview_stop",
     "contact_method_add",
@@ -405,8 +409,12 @@ PROTECTED = {
     "approvals": ("GET", None),
     "people": ("GET", None),
     "person_detail": ("GET", "person"),
-    # Change name (owner, 2026-12-02): the board's page, and My home's for B's owner.
+    # Change name (owner, 2026-12-02): the board's page (Change my name, 0.88.0,
+    # has no id: OWN_ACCOUNT).
     "person_name_change": ("GET", "person"),
+    # 0.88.0: a person's photo, to themselves or the directory when shown
+    # (community.profile_photo.can_view); B's owner gets 404.
+    "profile_photo": ("GET", "person"),
     # Merge duplicate people (D-MERGE, owner 2026-12-02): board only.
     "person_merge": ("GET", "person"),
     "person_merge_confirm": ("GET", "person"),
@@ -423,7 +431,6 @@ PROTECTED = {
     "login_suspension_confirm": ("POST", "suspension_b"),
     "login_suspension_lift": ("POST", "suspension_b"),
     "login_removal_decide": ("POST", "removal_b"),
-    "owner_name_change": ("GET", "ownership"),
     "person_add_ownership": ("POST", "person"),
     "person_add_seat": ("POST", "person"),
     "person_add_office": ("POST", "person"),

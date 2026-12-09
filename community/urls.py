@@ -312,7 +312,7 @@ urlpatterns = [
         name="person_merge_decide",
     ),
     path("board/people/merges/<int:pk>/undo/", merge_views.person_unmerge, name="person_unmerge"),
-    path("my-home/owners/<int:pk>/name/", name_views.owner_name_change, name="owner_name_change"),
+    path("account/profile/name/", name_views.my_name_change, name="my_name_change"),
     path(
         "board/people/<int:pk>/ownerships/", views.person_add_ownership, name="person_add_ownership"
     ),

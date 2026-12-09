@@ -717,6 +717,23 @@ def test_an_unknown_report_older_than_an_hour_is_dropped(fake, owner, monkeypatc
     assert delivery.pull()["kept"] == 0 and fake.queue == []
 
 
+def test_a_report_dated_in_the_future_is_dropped_unread(fake, owner, monkeypatch):
+    """0.87.0 review (low): a report whose mail.timestamp is more than five
+    minutes ahead is deleted from the queue and stores nothing, for a message
+    the portal knows or not; a small clock difference is still read."""
+    monkeypatch.setattr(delivery, "QUEUE_BATCHES", 1)
+    n = _send(fake)
+    ahead = timezone.now() + datetime.timedelta(minutes=10)
+    fake.report(_bounce(n, OWNER_EMAIL, sent=ahead))
+    fake.report(_bounce(4244, OWNER_EMAIL, sent=ahead))
+    result = delivery.pull()
+    assert result["stored"] == 0 and result["kept"] == 0 and result["skipped"] == 2
+    assert fake.queue == [] and bounces.bouncing(owner.person) == []
+    assert len([c for c in fake.calls if c["op"] == "DeleteMessage"]) == 2
+    fake.report(_bounce(n, OWNER_EMAIL, sent=timezone.now() + datetime.timedelta(minutes=2)))
+    assert delivery.pull()["stored"] == 1
+
+
 def test_a_not_spam_complaint_is_not_marked_as_spam(fake, owner):
     n = _send(fake)
     complaint = _complaint(n, OWNER_EMAIL)

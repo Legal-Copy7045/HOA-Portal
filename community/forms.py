@@ -360,6 +360,38 @@ class OwnerAddRequestForm(_AddedPersonForm):
         return value
 
 
+class TransferRequestForm(forms.Form):
+    """Request a transfer to a new owner (owner 2026-12-08, 0.88.0): the
+    owners tell the board the home is being sold; the board records the sale
+    with Transfer to new owner."""
+
+    settlement_date = forms.DateField(
+        label="Expected closing date",
+        widget=DateInput,
+        help_text="The settlement date on the agreement of sale. You can change it by "
+        "withdrawing and asking again.",
+    )
+    name = forms.CharField(
+        label="Buyers' names (optional, if you know them)", required=False, max_length=200
+    )
+    reason = forms.CharField(
+        label="Anything the board should know (optional)",
+        required=False,
+        max_length=500,
+        help_text="For example the title company's name. No account numbers.",
+    )
+    resale_certificate = forms.BooleanField(
+        label="Also ask for the resale certificate the buyers must get before closing",
+        required=False,
+        initial=True,
+    )
+
+    def __init__(self, *args, resale: bool = True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not resale:
+            del self.fields["resale_certificate"]
+
+
 class OwnerRemoveRequestForm(forms.Form):
     ownership = forms.ModelChoiceField(
         label="Owner to remove", queryset=Ownership.objects.none(), empty_label=None

@@ -416,6 +416,9 @@ _SPECS = [
     _spec(
         "profile.delivery_reset", "Delivery choice reset on becoming an owner", "person_id", "had"
     ),
+    # 0.88.0 (owner 2026-12-08): the person's own profile photo; ids only.
+    _spec("profile.photo_set", "Profile photo set", "person_id"),
+    _spec("profile.photo_removed", "Profile photo removed", "person_id"),
     _spec("export.own_data", "Downloaded own data"),
     _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
     # View as a person (owner 2026-11-30): the person's id only, never a name.
@@ -564,7 +567,11 @@ _SPECS = [
     # Owner 2026-12-08: a rename that looked like another person; what the
     # owner chose at "Are you trying to change ownership?" (ids only).
     _spec("account.rename_prompted", "Rename looked like another person", "choice"),
-    _spec("account.change_decided", "Account change decided", "action", "decision"),
+    # 0.88.0: a sale request closed by the recorded transfer (how
+    # "transfer_recorded", the request's id).
+    _spec(
+        "account.change_decided", "Account change decided", "action", "decision", "change_id", "how"
+    ),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.
     # Suspend and remove a login (D-SUSPEND, owner 2026-12-03): ids, the
