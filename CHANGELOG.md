@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## Unreleased: 0.89.0 (draft)
+
+- New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.
+- New: a vendor is emailed once its onboarding (or an update of its documents) is approved and it is active, at the address its onboarding link went to.
+- New: a refund check to a former owner now emails them if they chose email for notices; every refund check's memo and stub say "Refund of your account credit, <home>" (no account or bank number).
+- Fixed: a Paper mail mailing's page reads every letter's address in a few queries instead of four per letter, and the Paper mail page reads no balance per home.
+- Fixed: after Start a new records integrity run (or a restore), System status and the health check show the new run's result straight away instead of the old mismatch; the board and sysadmins are still told.
+
 ## 0.88.1 — 2026-12-09
 
 The nightly walkthrough's first run on the owner's PC stopped while setting up Python.
