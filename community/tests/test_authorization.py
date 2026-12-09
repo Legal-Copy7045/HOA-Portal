@@ -246,9 +246,16 @@ def test_one_board_member_can_revoke_sysadmin(world):
     assert not policy.can(world["sysadmin"], "system.view_status")
 
 
-def test_arc_appointment_must_record_the_appointer(world):
-    with pytest.raises(CommunityError, match="appointed"):
-        services.grant_role(person=PersonFactory(), role=Role.ARC_REVIEWER, actor=world["board"])
+def test_an_arc_appointment_is_recorded_as_the_boards_without_asking(world):
+    # 0.88.0 (owner 2026-12-08): "the declarant isn't a factor anymore".
+    from community.models import AppointedBy
+
+    row = services.grant_role(person=PersonFactory(), role=Role.ARC_REVIEWER, actor=world["board"])
+    assert row.appointed_by == AppointedBy.BOARD
+    with pytest.raises(CommunityError, match="appointing"):
+        services.grant_role(
+            person=PersonFactory(), role=Role.ARC_REVIEWER, appointed_by="x", actor=world["board"]
+        )
 
 
 def test_no_self_granted_roles(world):

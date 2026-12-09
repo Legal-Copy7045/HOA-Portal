@@ -2577,3 +2577,13 @@ input[type=date], input[type=datetime-local], input[type=month], input[type=time
 @media (pointer: coarse) {
   input[type=date]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator, input[type=month]::-webkit-calendar-picker-indicator { padding: .6rem; margin: -.6rem; }
 }
+
+/* Records request steps (0.88.0, owner 2026-12-08): one row, every step the same
+   size; a step that needs a note opens its box below the row. */
+.rr-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .6rem; align-items: start; margin: .25rem 0 .5rem; }
+.rr-actions > form, .rr-actions > details { margin: 0; }
+.rr-actions > form > button, .rr-actions > details > summary { width: 100%; }
+.rr-actions > details > summary { list-style: none; }
+.rr-actions > details > summary::-webkit-details-marker { display: none; }
+.rr-actions > details[open] { grid-column: 1 / -1; }
+.rr-step-form { margin-top: .6rem; padding: .75rem; border: 1px solid var(--line, #d6d9d3); border-radius: 8px; }

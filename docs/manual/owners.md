@@ -67,7 +67,7 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 - **A bank payment on its way**: while a bank payment clears (usually 3 to 5 business days), My account shows "Bank payment of $X processing", and the payment form warns you before you pay the same thing twice. If your bank refuses the payment, or returns it later, you get an email saying so; pay again by another way.
 - **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
 - **Payment plan**: if the board prepared one, agree to it here.
-- **Selling your home?** **Request a resale certificate** (owners on the deed only).
+- **Selling your home?** **Request a resale certificate** (owners on the deed only). You (and the "Email for updates" address, such as your agent) are emailed when it is issued; sign in to download it.
 - **Former owners** keep a read-only **My history** with their own records from their ownership period. **Statement for…** there gives a statement for a year or dates within that period only.
 
 ## Requests
@@ -76,7 +76,7 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress (once the board replies) → Resolved → Closed. If the board needs more from you, it asks in the conversation; answer there. When it is marked resolved you get an email with a link, and you can reopen it if it isn't.
 - **Private by default** (0.86.0): a request is seen by you and the board, like an email. Your home's other owners and household members do not see it unless you check **Share with my household** when you send it; then they can read it, reply and get its emails too (view-only contacts read it). A request you send by email is always private to you. Requests made before 0.86.0 are private to whoever asked. The request's page shows "Private to the person who asked" or "Shared with the household", and the person who asked can change it there at any time (**Share with my household** / **Stop sharing with my household**), for a request they emailed too. Tenants' requests are theirs alone.
-- **Ask for records**: to inspect association records (owners).
+- **Ask for records**: to inspect association records (owners). You are emailed when the board starts on it and when it is fulfilled or denied; documents the board shares with you are listed on your request and in the email (sign in to open them).
 - **Ask for a board meeting topic** (owners and household members; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
 - **Ask the board** (in Help) opens a new request.
 

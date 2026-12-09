@@ -3,8 +3,37 @@
 {% block title %}Records request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% if own_request %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'records_requests' %}">Records requests</a>{% endif %} / #{{ obj.pk }}</div>
-  <div class="page-head"><div><h1>Records request #{{ obj.pk }}</h1><div class="meta">{% status obj.state obj.get_state_display %}{% if obj.due_on %}<span>{% icon "clock" %}Response due {{ obj.due_on|date:"M j, Y" }}</span>{% endif %}</div></div></div>
+  <div class="page-head"><div><h1>Records request #{{ obj.pk }}</h1><div class="meta">{% status obj.state obj.get_state_display %}{% if obj.due_on %}<span>{% icon "clock" %}Response due {{ obj.due_on|date:"M j, Y" }}</span>{% endif %}{% if staff_view %}{# 0.88.0 (owner 2026-12-08): who it comes from and their home, staff side only. #}<span data-testid="records-requester">{% icon "user" %}From {{ obj.requester.display_name }}</span>{% for lot in requester_homes %}<span data-testid="records-requester-home">{% icon "pin" %}{{ lot.label }}</span>{% empty %}<span class="muted" data-testid="records-requester-home">{% icon "pin" %}No home on the deed today</span>{% endfor %}{% endif %}</div></div></div>
   {% workflow_stages obj %}
   <section class="card prose">{{ obj.description|linebreaks }}</section>
-  {% include "partials/workflow.html" with obj=obj %}
+  {% if staff_steps %}
+  <section class="card" data-testid="next-steps" aria-labelledby="rr-steps-h">
+    <h2 id="rr-steps-h">What do you want to do?</h2>
+    {# 0.88.0 (owner 2026-12-08): one row, every step the same size; a box for a note only where one is needed. #}
+    <div class="rr-actions" data-testid="records-actions">
+      {% if staff_steps.acknowledge %}<form method="post" action="{% url 'records_request_action' obj.pk 'acknowledge' %}" data-testid="wf-step-acknowledge">{% csrf_token %}<button type="submit">Acknowledge</button></form>{% endif %}
+      {% if staff_steps.fulfil %}
+        {% if shared %}<form method="post" action="{% url 'records_request_action' obj.pk 'fulfil' %}" data-testid="wf-step-fulfil" data-confirm="Mark this request fulfilled? {{ obj.requester.display_name }} is emailed the link{{ shared|length|pluralize }} to the {{ shared|length }} shared document{{ shared|length|pluralize }}.">{% csrf_token %}<button type="submit" class="secondary">Mark fulfilled</button></form>
+        {% else %}<details class="rr-step" data-testid="wf-step-fulfil"><summary class="btn secondary">Mark fulfilled…</summary>
+          <form method="post" action="{% url 'records_request_action' obj.pk 'fulfil' %}" class="rr-step-form">{% csrf_token %}<div class="field"><label for="rr-fulfil-note">How were the records provided?<span class="required-mark" aria-hidden="true">*</span></label><textarea id="rr-fulfil-note" name="note" rows="2" maxlength="2000" required aria-describedby="rr-fulfil-help"></textarea><p class="help" id="rr-fulfil-help">No document is shared, so say how (for example, inspected at the office on a date). It goes in the email to {{ obj.requester.display_name }}.</p></div><button type="submit" class="secondary">Mark fulfilled</button></form></details>{% endif %}
+      {% endif %}
+      {% if staff_steps.deny %}<details class="rr-step" data-testid="wf-step-deny"><summary class="btn danger">Deny…</summary>
+        <form method="post" action="{% url 'records_request_action' obj.pk 'deny' %}" class="rr-step-form" data-confirm="Deny this records request? {{ obj.requester.display_name }} is emailed the reason.">{% csrf_token %}<div class="field"><label for="rr-deny-note">Reason for denying<span class="required-mark" aria-hidden="true">*</span></label><textarea id="rr-deny-note" name="note" rows="2" maxlength="2000" required></textarea></div><button type="submit" class="danger">Deny</button></form></details>{% endif %}
+    </div>
+    <p class="small muted">Each step emails {{ obj.requester.display_name }}{% if staff_steps.fulfil %}; marking it fulfilled sends the links to the documents shared below{% endif %}.</p>
+  </section>
+  {% elif own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj actions=None no_history=True %}{% endif %}
+  {% if shared or may_share %}
+  <section class="card" data-testid="records-shared" aria-labelledby="rr-shared-h">
+    <h2 id="rr-shared-h">{% if staff_view %}Documents shared with {{ obj.requester.display_name }}{% else %}Documents shared with you{% endif %}</h2>
+    {% if shared %}<ul class="list files">{% for d in shared %}<li data-testid="records-shared-doc">{% icon "file" %}<div class="grow"><a href="{% url 'document_detail' d.pk %}">{{ d.title }}</a></div>{% if may_share %}<form method="post" action="{% url 'records_request_share' obj.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="remove" value="{{ d.pk }}"><button type="submit" class="link small">Take back<span class="sr-only"> {{ d.title }}</span></button></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted small">None yet.</p>{% endif %}
+    {% if may_share %}
+      {% if shareable %}<form method="post" action="{% url 'records_request_share' obj.pk %}" class="actions-row" data-testid="records-share-form">{% csrf_token %}<label for="rr-doc" class="sr-only">Document to share</label><select id="rr-doc" name="document" required><option value="">Choose a document…</option>{% for d in shareable %}<option value="{{ d.pk }}">{{ d.title }} ({{ d.get_category_display }})</option>{% endfor %}</select><button type="submit" class="secondary">Share</button></form>
+      {% else %}<p class="small muted">No other library document is one {{ obj.requester.display_name }} can open.</p>{% endif %}
+      <p class="help">Only documents {{ obj.requester.display_name }} can already open in the library are listed; sharing one never opens a board-only document. They see each one here and in the email when the request is fulfilled.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% include "partials/workflow.html" with obj=obj blocked_steps=None %}
 {% endblock %}

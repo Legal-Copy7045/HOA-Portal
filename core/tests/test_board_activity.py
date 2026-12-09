@@ -270,7 +270,7 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 
 # Measured on this fixture (the menu, My items and one query per feed source,
 # plus the recusal pass over the rows shown); see core/tests/test_query_budget.py.
-BUDGET = 230
+BUDGET = 231  # 0.88.0 +1: resale certificate requests in My items (D187)
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):

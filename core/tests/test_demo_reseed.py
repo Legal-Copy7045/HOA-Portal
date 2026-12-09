@@ -124,7 +124,7 @@ def test_page_lists_datasets_with_descriptions_and_the_confirmation(client, admi
     assert "<h1>Demo data</h1>" in page
     for label in ("Oak Creek Farms (full demo)", "Fresh start (just handed over)"):
         assert label in page
-    assert "declarant-appointed board of three" in page
+    assert "a first board of three" in page
     assert f'data-confirm="{escape(CONFIRM)}"' in page
     assert page.count("Reseed with this dataset</button>") == len(demo.DATASETS) == 3
     assert "Type RESEED to confirm" in page

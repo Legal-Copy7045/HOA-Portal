@@ -323,3 +323,31 @@ class AttachmentScan(AppendOnlyModel):
 # append-only; the signed PDF is filed in this library.
 from documents.esign_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403
+
+# --- Documents shared with a records request (owner 2026-12-08, 0.88.0) --------------
+
+
+class RecordsRequestDocument(AppendOnlyModel):
+    """A portal document the board or the manager shared with a records
+    request (68 Pa.C.S. § 5316): the requester sees it on their request and
+    in the fulfilled email. Only documents the requester may already open
+    (``Document.objects.for_user``) are offered; nothing here widens who may
+    open a document. Append-only: a link taken back is a new "removed" row;
+    the current set is each document's latest row (``governance.services``)."""
+
+    LINKED, REMOVED = "linked", "removed"
+    ACTIONS = ((LINKED, "Shared"), (REMOVED, "Taken back"))
+
+    records_request = models.ForeignKey(
+        "governance.RecordsRequest", on_delete=models.PROTECT, related_name="+"
+    )
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="+")
+    action = models.CharField(max_length=8, choices=ACTIONS)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"Records request #{self.records_request_id}: document #{self.document_id}"

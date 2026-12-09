@@ -1024,6 +1024,96 @@ FUNCTIONS: tuple[Function, ...] = (
         ("sole_no_login", "paper_no_login"),
     ),
 )
+# Whoever must act sees it (0.88.0, owner 2026-12-08, test_who_must_act_088.py): every
+# persona is checked in each case (its My items and count), with and without a manager.
+FUNCTIONS += (
+    F(
+        "routing.who_must_act",
+        "Governance",
+        "A matter someone creates (resale certificate, records request, question, ARC, account change, booking, topic, setup link, vendor form, expense claim) reaches exactly those who must act, the board when no manager serves",
+        ("manager_records_088.yaml",),
+        ALL,
+    ),
+)
+# No seat type or "appointed by" (0.88.0, owner 2026-12-08, test_no_declarant_088.py).
+FUNCTIONS += (
+    F(
+        "people.no_declarant",
+        "People",
+        "Board seats and ARC members recorded without a seat type or appointing body (owner-elected, board-appointed); no page shows a seat type; stored values kept",
+        ("manager_records_088.yaml",),
+        ("president", "treasurer", "secretary", "sole_owner"),
+    ),
+)
+# End-to-end hand-offs (0.88.0, owner 2026-12-08: "the process flows end-to-end not just
+# each step"; test_flow_*.py): each flow walks every actor in turn, with and without a
+# manager, checking after each step who has it waiting (flows.handed_to).
+_FLOW_FILES = ("manager_records_088.yaml",)
+FUNCTIONS += (
+    F(
+        "flow.owner_request",
+        "Requests",
+        "Owner question end to end: ask, reply, owner reply, resolve, reopen; each hand-off checked",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.resale",
+        "Finance",
+        "Resale certificate end to end: request, prepare, issue, the owner told and downloading it",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.records_request",
+        "Governance",
+        "Records request end to end: ask, acknowledge, share a document, fulfil, the owner opens it",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.arc",
+        "Architectural review",
+        "ARC application end to end: submit, completeness, neighbors asked, reviewers, decision, applicant",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.account_change",
+        "Homes and owners",
+        "Account change end to end: the owner asks, the board decides, the owner is told",
+        _FLOW_FILES,
+        ("sole_owner", "joint_a"),
+    ),
+    F(
+        "flow.vendor_onboarding",
+        "Vendors",
+        "Vendor onboarding end to end: invited, the form submitted, board review, active",
+        _FLOW_FILES,
+        ("manager",),
+    ),
+    F(
+        "flow.owner_comms",
+        "Notices",
+        "Owner communication end to end: drafted, approved, emailed and queued on paper, mailed",
+        _FLOW_FILES,
+        ("manager",),
+    ),
+    F(
+        "flow.reimbursement",
+        "Finance",
+        "Expense claim end to end: claimed, approved, paid, the claimant told",
+        _FLOW_FILES,
+        ("committee_member",),
+    ),
+    F(
+        "flow.disbursement",
+        "Finance",
+        "Disbursement end to end: proposed, second approval, paid",
+        _FLOW_FILES,
+        ("treasurer",),
+    ),
+)
 # Area ops/vendors (B084, test_area_ops_vendors.py): every persona is decided for each
 # function there (DECISIONS), so each expects all of them.
 FUNCTIONS += (
@@ -4799,6 +4889,46 @@ DECISIONS_D = {
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
+for _flow in (
+    "flow.owner_request",
+    "flow.resale",
+    "flow.records_request",
+    "flow.arc",
+    "flow.account_change",
+    "flow.vendor_onboarding",
+    "flow.owner_comms",
+    "flow.reimbursement",
+    "flow.disbursement",
+):
+    # A flow is walked from its first actor; every other actor's hand-off is
+    # checked inside it for every persona (flows.handed_to), not walked alone.
+    DECISIONS[_flow] = D(
+        (),
+        "Each flow names its first actor; every persona's My items is checked at each "
+        "hand-off inside the flow (regression/scenarios/flows.py)",
+        (),
+    )
+DECISIONS["people.no_declarant"] = D(
+    (),
+    _NOT_WALKED,
+    ("role.arc_reviewer.manage", "seat.manage", "person.manage"),
+)
+DECISIONS["routing.who_must_act"] = D(
+    (),
+    "",
+    (
+        "resale.manage",
+        "records_request.manage",
+        "request.manage",
+        "arc.intake",
+        "account.approve_change",
+        "reservation.manage",
+        "agenda.decide",
+        "invite.send",
+        "vendor.onboarding_approve",
+        "reimbursement.approve",
+    ),
+)
 
 DECISIONS.update(
     {
