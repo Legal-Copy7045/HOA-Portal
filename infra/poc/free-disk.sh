@@ -111,24 +111,24 @@ for id in "${OURS[@]}"; do
 done
 
 # The build cache: a cap of CACHE_KEEP on what stays (unused entries go, oldest
-# first). The option is chosen from this Docker's own help text, matching the
-# flag as a whole word: --max-used-space (a maximum) where it exists, else
-# --keep-storage (older Docker: the same cap). Never --reserved-space: in newer
-# Docker that is the renamed --keep-storage, "always keep at least this much",
-# which is not a cap.
+# first). Chosen from this Docker's own help text, matching the flag as a whole
+# word: where "docker buildx prune --help" lists --max-used-space (a maximum),
+# "docker buildx prune ... --max-used-space"; otherwise "docker builder prune
+# ... --keep-storage" (the same cap on older Docker). Never --reserved-space:
+# it means "always keep at least this much", which is not a cap.
 CACHE_LINE="$(docker system df --format '{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)' 2>/dev/null \
   | grep '^Build Cache' || true)"
-if docker builder prune --help 2>/dev/null | grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)'; then
-  KEEP_FLAG=--max-used-space
+if docker buildx prune --help 2>/dev/null | grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)'; then
+  PRUNE=(buildx prune --force --all --max-used-space "$CACHE_KEEP")
 else
-  KEEP_FLAG=--keep-storage
+  PRUNE=(builder prune --force --all --keep-storage "$CACHE_KEEP")
 fi
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Would trim Docker's build cache to $CACHE_KEEP${CACHE_LINE:+ (now ${CACHE_LINE#Build Cache: })}"
   echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept."
   exit 0
 fi
-if docker builder prune --force --all "$KEEP_FLAG" "$CACHE_KEEP" >/dev/null 2>&1; then
+if docker "${PRUNE[@]}" >/dev/null 2>&1; then
   echo "Trimmed Docker's build cache to at most $CACHE_KEEP"
 else
   echo "Docker's build cache was not trimmed (Docker refused; try again later)"

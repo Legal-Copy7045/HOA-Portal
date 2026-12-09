@@ -70,20 +70,30 @@ case "$1" in
     case "$*" in
       *--help*) [ -f "$D/builder-help" ] && cat "$D/builder-help" ;;
     esac ;;
+  buildx)
+    # No buildx plugin: no help file, and the command fails like a missing plugin.
+    [ -f "$D/buildx-help" ] || exit 1
+    case "$*" in
+      *--help*) cat "$D/buildx-help" ;;
+    esac ;;
 esac
 exit 0
 """
 
 
-# What `docker builder prune --help` prints, in three shapes (the script picks its cap
-# option from this text):
-#  - HELP_OLD imitates an older Docker (about 24 to 27): only --keep-storage. Written from
-#    memory of that release's output, not copied from a machine.
-#  - HELP_MID imitates a Docker in between (about 28): --keep-storage, --max-used-space,
-#    --min-free-space and --reserved-space together. Written from memory, not copied.
-#  - HELP_NEW is the real output of Docker client 29.9.3 (docker builder prune --help, copied
-#    in this session): --max-used-space, --min-free-space, --reserved-space; no --keep-storage.
-HELP_OLD = """\
+# What the two prune commands print for --help (the script picks its cap option from this
+# text). Shapes follow the option tables of Docker's reference pages:
+#   https://docs.docker.com/reference/cli/docker/builder/prune/  (only --keep-storage)
+#   https://docs.docker.com/reference/cli/docker/buildx/prune/   (--max-used-space,
+#                                                    --min-free-space, --reserved-space)
+#  - HELP_BUILDER is `docker builder prune --help` of a Docker where that command is its own
+#    (before Docker 29, where it became an alias of buildx prune): only --keep-storage.
+#    Imitated from the reference page, not copied from a machine.
+#  - HELP_BUILDX_OLD is `docker buildx prune --help` of a buildx without --max-used-space
+#    (older buildx): --keep-storage only. Imitated from the reference page.
+#  - HELP_BUILDX_NEW is the real output of `docker buildx prune --help` of Docker client
+#    29.9.3, copied in this session: --max-used-space, --min-free-space, --reserved-space.
+HELP_BUILDER = """\
 Usage:  docker builder prune [OPTIONS]
 
 Remove build cache
@@ -94,22 +104,24 @@ Options:
   -f, --force               Do not prompt for confirmation
       --keep-storage bytes  Amount of disk space to keep for cache
 """
-HELP_MID = """\
-Usage:  docker builder prune [OPTIONS]
+HELP_BUILDX_OLD = """\
+Usage:  docker buildx prune
 
 Remove build cache
 
 Options:
-  -a, --all                    Remove all unused build cache, not just dangling ones
-      --filter filter          Provide filter values (e.g., "until=24h")
-  -f, --force                  Do not prompt for confirmation
-      --keep-storage bytes     Amount of disk space to keep for cache (deprecated:
-                               use --reserved-space)
-      --max-used-space bytes   Maximum amount of disk space allowed to keep for cache
-      --min-free-space bytes   Target amount of free disk space after pruning
-      --reserved-space bytes   Amount of disk space always allowed to keep for cache
+  -a, --all                  Include internal/frontend images
+      --builder string       Override the configured builder instance
+                             (default "default")
+  -D, --debug                Enable debug logging
+      --filter filter        Provide filter values
+  -f, --force                Do not prompt for confirmation
+      --keep-storage bytes   Amount of disk space to keep for cache
+      --timeout duration     Override the default timeout for loading
+                             builder status (default 20s)
+      --verbose              Provide a more verbose output
 """
-HELP_NEW = """\
+HELP_BUILDX_NEW = """\
 Usage:  docker buildx prune
 
 Remove build cache
@@ -117,7 +129,6 @@ Remove build cache
 Options:
   -a, --all                    Include internal/frontend images
       --builder string         Override the configured builder instance
-                               (default "default")
   -D, --debug                  Enable debug logging
       --filter filter          Provide filter values
   -f, --force                  Do not prompt for confirmation
@@ -132,7 +143,7 @@ Options:
 """
 
 
-def _fake(tmp_path, *, help_text=HELP_NEW, containers=True):
+def _fake(tmp_path, *, builder_help=HELP_BUILDER, buildx_help=HELP_BUILDX_NEW, containers=True):
     bin_dir = tmp_path / "bin"
     state = bin_dir / "state"
     state.mkdir(parents=True)
@@ -148,7 +159,10 @@ def _fake(tmp_path, *, help_text=HELP_NEW, containers=True):
     (state / "containers").write_text("1111\n2222\n" if containers else "")
     (state / "container-images").write_text(f"{RUNNING}\n{IN_USE}\n" if containers else "")
     (state / "calls.log").write_text("")
-    (state / "builder-help").write_text(help_text)
+    if builder_help is not None:
+        (state / "builder-help").write_text(builder_help)
+    if buildx_help is not None:
+        (state / "buildx-help").write_text(buildx_help)
     return bin_dir, state
 
 
@@ -183,7 +197,11 @@ def test_dry_run_lists_what_would_go_and_removes_nothing(tmp_path):
     assert "Would trim Docker's build cache to 2GB (now 3.1GB" in out
     assert "Dry run: nothing removed. 2 old portal image(s) would go; 3 kept." in out
     calls = _calls(state)
-    assert not [c for c in calls if c.startswith(("image rm", "builder prune --force"))]
+    assert not [
+        c
+        for c in calls
+        if c.startswith(("image rm", "builder prune --force", "buildx prune --force"))
+    ]
 
 
 @needs_bash
@@ -194,7 +212,7 @@ def test_only_old_portal_images_go_and_the_cache_is_capped(tmp_path):
     calls = _calls(state)
     removed = [c.split()[-1] for c in calls if c.startswith("image rm")]
     assert removed == [OLD_1, OLD_2]  # once each, by full ID, never the kept ones
-    assert "builder prune --force --all --max-used-space 2GB" in calls
+    assert "buildx prune --force --all --max-used-space 2GB" in calls
     # Both compose labels name the images; nothing else is listed or removed.
     listing = next(c for c in calls if c.startswith("image ls"))
     assert "label=com.docker.compose.project=oak-creek-portal" in listing
@@ -206,22 +224,32 @@ def test_only_old_portal_images_go_and_the_cache_is_capped(tmp_path):
 
 @needs_bash
 @pytest.mark.parametrize(
-    ("help_text", "flag"),
-    [(HELP_OLD, "--keep-storage"), (HELP_MID, "--max-used-space"), (HELP_NEW, "--max-used-space")],
-    ids=["older-docker", "docker-with-all-three", "docker-29"],
+    ("builder_help", "buildx_help", "command"),
+    [
+        (HELP_BUILDER, None, "builder prune --force --all --keep-storage 2GB"),  # no buildx at all
+        (HELP_BUILDER, HELP_BUILDX_OLD, "builder prune --force --all --keep-storage 2GB"),
+        (HELP_BUILDER, HELP_BUILDX_NEW, "buildx prune --force --all --max-used-space 2GB"),
+        (None, HELP_BUILDX_NEW, "buildx prune --force --all --max-used-space 2GB"),
+    ],
+    ids=["no-buildx", "buildx-without-max-used-space", "buildx-with-it", "docker-29"],
 )
-def test_the_cache_cap_uses_the_option_this_docker_lists(tmp_path, help_text, flag):
-    bin_dir, state = _fake(tmp_path, help_text=help_text)
+def test_the_cache_cap_uses_the_command_and_option_this_docker_lists(
+    tmp_path, builder_help, buildx_help, command
+):
+    bin_dir, state = _fake(tmp_path, builder_help=builder_help, buildx_help=buildx_help)
     assert _run(bin_dir).returncode == 0
     calls = _calls(state)
-    assert f"builder prune --force --all {flag} 2GB" in calls
-    # --reserved-space is "always keep this much" in newer Docker, not a cap: never used.
+    assert command in calls
+    prunes = [c for c in calls if c.startswith(("builder prune --force", "buildx prune --force"))]
+    assert prunes == [command]  # one trim, nothing else
+    # --reserved-space is "always keep this much", not a cap: never used.
     assert not [c for c in calls if "--reserved-space" in c or "--min-free-space" in c]
 
 
 @needs_bash
 def test_a_flag_that_only_contains_the_name_does_not_count(tmp_path):
-    bin_dir, state = _fake(tmp_path, help_text=HELP_OLD + "      --max-used-space-gb bytes  x\n")
+    lookalike = HELP_BUILDX_OLD + "      --max-used-space-gb bytes  x\n"
+    bin_dir, state = _fake(tmp_path, buildx_help=lookalike)
     assert _run(bin_dir).returncode == 0
     assert "builder prune --force --all --keep-storage 2GB" in _calls(state)
 
@@ -287,7 +315,8 @@ def test_the_script_never_touches_volumes_containers_or_other_images():
     ):
         assert banned not in code, banned
     assert 'docker image rm "$id"' in code
-    assert "--force" in code and code.count("--force") == 1  # the build cache prune only
+    # --force appears only in the two build-cache prune commands (buildx or builder).
+    assert code.count("--force") == 2 and code.count("prune --force") == 2
 
 
 # --- The image kept for going back, and the update ----------------------------------------
