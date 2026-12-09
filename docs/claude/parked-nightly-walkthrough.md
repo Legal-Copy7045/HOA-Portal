@@ -5,6 +5,9 @@ Owner: "if it won't run tonight without me going to the console, let's park this
 ## What the owner asked for
 A job on Bruce (the owner's PC, WSL runner) that walks every page of the portal as every role, desktop and phone, and produces a report the owner can read: for each page the role (and persona) looking at it, the page's address, desktop and phone screenshots, and the automated layout check results. The owner reviews it for now; it may be handed to Claude later (so the data is also saved as structured JSON).
 
+## Update (owner 2026-12-08 23:45 ET)
+"Build it, I just can't execute it until I get to Bruce." The builder finishes it with the recommended choices: Microsoft's pinned Playwright Docker image; a second runner labelled `hoa-walk`; its own database port; the nightly schedule switched on by the repository variable NIGHTLY_WALK=on only after the owner installs the runner. It ships with 0.88.0. Only the owner's PC steps remain parked (sysadmin manual: "A second runner for the nightly walkthrough").
+
 ## State
 - Builder session_017GZi7r3rWNoorgzroaiN1s, branch `claude/b088-nightly-walk` (from the 0.87.0 integration branch): stopped at a clean point; see HANDBACK_nightly_walk_088.md on that branch for what is done.
 - Not part of 0.88.0 unless the owner says so.
