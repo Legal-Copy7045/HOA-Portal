@@ -334,15 +334,12 @@ FIXED_DAY = (2026, 6, 15)
 @pytest.fixture
 def fixed_day(request):
     import datetime
-    import zoneinfo
 
     import time_machine
-    from django.conf import settings
+    from django.utils import timezone
 
     day = getattr(request.module, "FIXED_DAY", None) or datetime.date(*FIXED_DAY)
-    noon = datetime.datetime.combine(
-        day, datetime.time(12), tzinfo=zoneinfo.ZoneInfo(settings.TIME_ZONE)
-    )
+    noon = datetime.datetime.combine(day, datetime.time(12), tzinfo=timezone.get_default_timezone())
     with time_machine.travel(noon, tick=True):
         yield day
 
