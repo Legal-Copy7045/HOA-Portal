@@ -171,3 +171,44 @@ def test_the_walkthrough_script_and_the_stage_use_it():
 def test_the_nightly_report_header_shows_the_time_taken():
     source = (HERE / "nightly_report.py").read_text(encoding="utf-8")
     assert "Took <b>" in source and "the walk itself" in source
+
+
+def _node(expr):
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+    out = subprocess.run(
+        ["node", "-e", f"const r=require('./walk_rules.js');console.log(JSON.stringify({expr}))"],
+        cwd=HERE,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(out.stdout)
+
+
+def test_any_page_may_land_on_the_fresh_check_prompt():
+    assert _node("r.isReauthLanding('/accounts/2fa/reauthenticate/?next=/mail-hold/')") is True
+    assert _node("r.isReauthLanding('/accounts/2fa/reauthenticate/webauthn/')") is True
+    assert _node("r.isReauthLanding('/mail-hold/')") is False
+    assert _node("r.isReauthLanding('')") is False
+    assert _node("r.isReauthLanding(undefined)") is False
+
+
+def test_a_download_is_a_pass_when_it_is_the_expected_file_type():
+    assert _node("r.isDownloadError('page.goto: Download is starting\\nCall log')") is True
+    assert _node("r.isDownloadError('net::ERR_CONNECTION_REFUSED')") is False
+    for ok in ("application/pdf", "application/pdf; charset=binary", "application/zip", "text/csv"):
+        assert _node(f"r.isDownloadOk(200, '{ok}')") is True, ok
+    for bad in ("text/html", "text/html; charset=utf-8", "", "application/xhtml+xml"):
+        assert _node(f"r.isDownloadOk(200, '{bad}')") is False, bad
+    assert _node("r.isDownloadOk(404, 'application/pdf')") is False
+    assert _node("r.isDownloadOk(0, '')") is False
+
+
+def test_the_walk_uses_both_rules():
+    js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
+    assert "isReauthLanding(d.final)" in js and "asks for a fresh check" in js
+    assert "isDownloadError(e)" in js and "isDownloadOk(d.status" in js

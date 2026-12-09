@@ -23,3 +23,7 @@
   since: "0.89.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:regression/tests/test_walk_progress\\.py::"]
+- feature: "Walkthrough fixes (0.89.0): a landing on the fresh second-factor prompt (/accounts/2fa/reauthenticate/) from any page is a pass labelled 'asks for a fresh check'; a link that sends a file (work-order PDF, check printing) is a download pass when its content type is the expected file type, not HTTP 0 with a console error"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::test_(any_page_may_land|a_download_is_a_pass|the_walk_uses_both)"]
