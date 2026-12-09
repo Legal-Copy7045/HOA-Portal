@@ -168,6 +168,8 @@ A document shared with one home is seen by the owners and household of that home
 
 For property records the next owner should have (a survey, a permit, a recorded easement), open the document and check **Goes with the home** (board and manager). Every current owner of the home then sees it, whenever it was added. Changing it is recorded in the activity log.
 
+At a sale you can choose them all at once. **Transfer to new owner**'s Review step, and the home's page while the owners' "Sale to a new owner" request waits, list **Home documents: choose which go to the new owner**. Check the ones the new owner should see and Save; documents not checked stay with the seller. To review every home's documents at once, check **This home only** next to the search box in Documents (board and manager): each home document shows "Goes with the home" or "Stays with the owners of its time".
+
 **Action needed after updating to 0.89.0:** home documents added before this release are now seen only by the owners of their time. Check **Goes with the home** on any the next owner should see.
 
 ## Approval rules (D181)

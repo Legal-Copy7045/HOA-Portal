@@ -27,3 +27,7 @@
   since: "0.89.0"
   docs: docs/manual/board.md
   match: ["^unit:documents/tests/test_lot_documents_era_089\\.py::", "^scenarios:scenarios: people_governance_more::test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home"]
+- feature: "At a sale the board chooses which home documents go to the new owner (Transfer to new owner's review step, and the home's page while the owners' transfer request waits; not the manager's view of the home), each change audited with ids; the library's This home only filter shows each home document's state for the board and manager, never owners"
+  since: "0.89.0"
+  docs: docs/manual/board.md
+  match: ["^unit:documents/tests/test_home_documents_at_a_sale_089\\.py::"]
