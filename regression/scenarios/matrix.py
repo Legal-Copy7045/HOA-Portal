@@ -1083,7 +1083,7 @@ FUNCTIONS += (
         "Homes and owners",
         "Account change end to end: the owner asks, the board decides, the owner is told",
         _FLOW_FILES,
-        ("sole_owner",),
+        ("sole_owner", "joint_a"),
     ),
     F(
         "flow.vendor_onboarding",
