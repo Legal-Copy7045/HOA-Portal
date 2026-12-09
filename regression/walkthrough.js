@@ -15,6 +15,9 @@
 //   - a menu entry or hub tile has the same label as its page's <h1>;
 //   - no sideways scroll; nothing (button, input, card, table cell...) wider
 //     than its container or running off the screen;
+//   - (0.88.0, owner 2026-12-08) every 50%-radius circle is square, status chips and badges
+//     are one line, buttons on one line of an action row share top and height, event and
+//     calendar title links are not underlined at rest;
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
@@ -252,7 +255,57 @@ function layoutChecks(args) {
     const widths = all('.split.dash .card').filter(visible).map((el) => Math.round(el.getBoundingClientRect().width));
     if (widths.length > 1 && Math.max(...widths) - Math.min(...widths) > 2) touch.push(`dashboard cards differ in width (${widths.join(', ')}px)`);
   }
-  return { scroll, overflow, small, touch };
+  // 0.88.0 (owner 2026-12-08): the layout faults the owner found by eye fail the
+  // stage. (1) A circle (radio, avatar, initials, swatch, dot: anything with a
+  // 50% radius) is as wide as it is tall; (2) a status chip or badge is one
+  // line; (3) buttons on one line of an action row share top and height;
+  // (4) an event or calendar title link has no underline until hovered or
+  // focused. (5) no sideways scroll is `scroll` above.
+  const round = [];
+  for (const el of all('*')) {
+    const cs = getComputedStyle(el);
+    if (cs.borderTopLeftRadius !== '50%' || !visible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (Math.abs(r.width - r.height) > 1) round.push(describe(el, `is ${Math.round(r.width)}x${Math.round(r.height)}px, not round`));
+  }
+  const wrapped = [];
+  for (const el of all('.status, .badge, .badge-count, .date-chip, .chip')) {
+    if (!visible(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tops = new Set([...range.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 4)));
+    if (tops.size > 1) wrapped.push(describe(el, 'wraps onto more than one line'));
+  }
+  const misaligned = [];
+  for (const row of all('.form-actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row')) {
+    if (!visible(row)) continue;
+    const btns = [...row.querySelectorAll('button, a.btn, input[type=submit]')].filter(visible);
+    const lines = [];
+    for (const b of btns) {
+      const r = b.getBoundingClientRect();
+      const line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
+      if (line) line.items.push([b, r]); else lines.push({ top: r.top, items: [[b, r]] });
+    }
+    for (const line of lines) {
+      const [first, fr] = line.items[0];
+      for (const [b, r] of line.items.slice(1)) {
+        if (Math.abs(r.height - fr.height) > 2 || Math.abs(r.top - fr.top) > 2) {
+          misaligned.push(describe(b, `is ${Math.round(r.height)}px tall at ${Math.round(r.top)}, beside ${describe(first, '')} ${Math.round(fr.height)}px at ${Math.round(fr.top)}`));
+        }
+      }
+    }
+  }
+  const underlined = [];
+  for (const a of all('a.todo-link, .hub-dates a, a[href*="/calendar/"], a[href^="/events/"]')) {
+    if (!visible(a)) continue;
+    if (a.matches(':hover, :focus-visible')) continue;
+    if (a.closest('nav, .crumbs, .filters, .subnav, .page-actions')) continue;
+    const t = a.querySelector('.title');
+    if (getComputedStyle(a).textDecorationLine.includes('underline') || (t && getComputedStyle(t).textDecorationLine.includes('underline'))) {
+      underlined.push(describe(a, 'is underlined at rest'));
+    }
+  }
+  return { scroll, overflow, small, touch, round, wrapped, misaligned, underlined };
 }
 
 // --- Crawl ---------------------------------------------------------------------------
@@ -329,7 +382,7 @@ async function visit(view, role, width, p) {
   const u = new URL(page.url());
   const final = u.pathname + u.search;
   let info = {};
-  let layout = { scroll: 0, overflow: [], small: [], touch: [] };
+  let layout = { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] };
   try {
     info = await page.evaluate(readPage);
     layout = await page.evaluate(layoutChecks, { phone: width === 'phone', tap: TAP });
@@ -545,6 +598,11 @@ async function walkRole(browser, role) {
         rec.layout.overflow.slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} buttons and boxes do not overlap or touch`, (rec.layout.touch || []).length === 0,
         (rec.layout.touch || []).slice(0, 6).join('; '), ev);
+      const list = (k) => (rec.layout[k] || []);
+      add(`${role} ${width}: ${key} every circle is round (width equals height)`, list('round').length === 0, list('round').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
       if (width === 'phone') {
         add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
           `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);

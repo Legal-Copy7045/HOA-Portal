@@ -80,3 +80,16 @@ def test_no_invitation_tells_people_to_ignore_it():
         .split("Never send a tax ID")[1]
         .split("send_mail")[0]
     )
+
+
+def test_the_page_crawl_fails_on_the_layout_faults_the_owner_found_by_eye():
+    js = (ROOT / "regression/walkthrough.js").read_text()
+    for name in (
+        "every circle is round (width equals height)",
+        "status chips stay on one line",
+        "buttons in a row share height and top",
+        "event titles are not underlined at rest",
+        "has no sideways scroll",
+    ):
+        assert name in js, name
+    assert "borderTopLeftRadius !== '50%'" in js and "list('wrapped')" in js
