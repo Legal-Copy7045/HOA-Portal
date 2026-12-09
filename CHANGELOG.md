@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## Unreleased: 0.87.0 (draft)
+## 0.87.0 — 2026-12-09
 
 The board can now set, action by action, who must approve anything that needs a second person, a notice or a wait; the portal can send its email through Amazon SES and counts how much email goes out; sign-in is faster; and CI finds a failing change sooner.
 
