@@ -1715,6 +1715,7 @@ label.tap-check { display: inline-flex; align-items: center; justify-content: ce
 .hub-rows { list-style: none; margin: 0; padding: 0; }
 .hub-rows > li { padding: .45rem 0; border-top: 1px solid var(--line); }
 .hub-rows > li:first-child { border-top: 0; }
+.hub-rows .detail.block { display: block; margin-top: .15rem; font-size: .92rem; color: var(--ink-2); }
 .hub-row { display: flex; align-items: center; gap: .6rem; }
 .hub-row > .grow { flex: 1 1 auto; min-width: 0; }
 .hub-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
