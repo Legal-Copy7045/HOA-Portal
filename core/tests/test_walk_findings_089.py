@@ -307,14 +307,17 @@ def test_send_by_email_and_by_mail_share_one_row():
     """The shared send-a-PDF partial (resale certificate, statement, notices, letters): both
     actions on one row at the same height, the mail class sized to its content beside its own
     button; on a phone the row wraps between the groups without stretching the select."""
-    rule = CSS.split(".send-document > .actions {", 1)[1].split("}", 1)[0]
+    rule = CSS.split("\n.send-document > .actions {", 1)[1].split("}", 1)[0]
     assert "display: flex" in rule and "flex-wrap: wrap" in rule and "align-items: center" in rule
-    group = CSS.split(".send-document .inline-form {", 1)[1].split("}", 1)[0]
-    assert "display: inline-flex" in group and "flex: 0 1 auto" in group
-    select = CSS.split(".send-document .inline-form select[name=mail_class] {", 1)[1]
+    group = CSS.split("\n.send-document .inline-form {", 1)[1].split("}", 1)[0]
+    assert "display: inline-flex" in group and "flex: 0 0 auto" in group
+    select = CSS.split("\n.send-document .inline-form select[name=mail_class] {", 1)[1]
     select = select.split("}", 1)[0]
-    assert "width: auto" in select and "flex: 0 1 auto" in select
-    assert ".send-document .actions button { min-height: 44px; }" in CSS
+    # Sized to the chosen class, not the longest option, and never stretched.
+    assert "flex: none" in select and "width: auto" in select and "field-sizing: content" in select
+    assert ".send-document .actions button { min-height: 44px; width: auto; flex: none; }" in CSS
+    # On a phone the mail button stays beside its class while they fit.
+    assert '.send-document .inline-form > button[data-testid="send-mail"] { flex: none; }' in CSS
     # Inside a decide row on a phone, the select is no longer stretched either.
     assert (
         ".decide-row .send-document .inline-form select { flex: 1 1 auto; max-width: none; }"

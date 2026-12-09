@@ -2579,10 +2579,11 @@ details.bring-change .change-body form { margin: 0; }
    group); on a phone the row wraps between the two groups, never stretching the select. */
 .send-document > .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .send-document > .actions > form { margin: 0; }
-.send-document .inline-form { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
-.send-document .inline-form select[name=mail_class] { flex: 0 1 auto; width: auto; max-width: 16rem; min-height: 44px; }
-.send-document .actions button { min-height: 44px; }
+.send-document .inline-form { display: inline-flex; flex: 0 0 auto; max-width: 100%; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.send-document .inline-form select[name=mail_class] { flex: none; width: auto; field-sizing: content; max-width: 12rem; min-height: 44px; }
+.send-document .actions button { min-height: 44px; width: auto; flex: none; }
 @media (max-width: 640px) { .inline-form select[name=mail_class] + button, .inline-form > button[data-testid="send-mail"] { flex: 1 1 100%; } }
+@media (max-width: 640px) { .send-document .inline-form > button[data-testid="send-mail"] { flex: none; } } /* P6: beside its class while it fits */
 
 /* Date and month fields: a 44 px target and a picker button that is easy to hit on a touch screen (UI standards: Resolutions month and date navigation). */
 input[type=date], input[type=datetime-local], input[type=month], input[type=time] { min-height: 44px; }
