@@ -10,7 +10,7 @@
         <form method="post" action="{% url 'my_photo' %}" enctype="multipart/form-data" data-testid="photo-form">{% csrf_token %}
           <label for="photo-file">{% if photo_url %}A new photo{% else %}Your photo{% endif %} (JPEG or PNG, up to 5 MB)</label>
           <input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png" required>
-          <p class="small muted">Cropped to a square. Only you see it, and the owner directory when you're listed and choose to show it.</p>
+          <p class="small muted">Cropped to a square. Only you see it{% if is_owner %}, and the owner directory when you're listed and choose to show it{% endif %}.</p>
           <div class="form-actions"><button type="submit">Save photo</button></div>
         </form>
         {% if photo_url %}<form method="post" action="{% url 'my_photo' %}" data-confirm="Remove your photo?">{% csrf_token %}<input type="hidden" name="action" value="remove"><button type="submit" class="secondary small" data-testid="photo-remove">Remove photo</button></form>{% endif %}

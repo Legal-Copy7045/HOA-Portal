@@ -88,7 +88,7 @@ def test_an_owner_sets_their_photo_and_it_is_stripped_and_square(client, w):
     assert f'src="{url}"' in page
     photo = client.get(url)
     assert photo.status_code == 200 and photo["Content-Type"] == "image/jpeg"
-    assert photo["Cache-Control"] == "private, no-store"
+    assert "private" in photo["Cache-Control"] and "no-store" in photo["Cache-Control"]
 
 
 def test_replacing_or_removing_deletes_the_old_file(client, w, django_capture_on_commit_callbacks):
@@ -190,7 +190,7 @@ def test_the_export_says_only_whether_a_photo_is_set(client, w):
 
     _upload(client, w["owner"])
     data = json.loads(client.get(reverse("export_my_data")).content)
-    profile = data["profile"] if "profile" in data else data["you"]["profile"]
+    profile = data["community"]["profile"]
     assert profile["has_photo"] is True and profile["directory_show_photo"] is False
     assert "photos/" not in json.dumps(data)
 

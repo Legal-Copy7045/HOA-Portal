@@ -78,8 +78,10 @@ def w():
     # Neil: signs in, chose email for everything -> email (one choice, 0.86.0).
     neil = make_member(lots=[lot], email="neil@example.test")
     _profile(neil, electronic_notice_consent=True, consent_changed_at=timezone.now())
-    # Vera: a view-only contact with a login -> email (as the monthly email).
+    # Vera: a view-only contact with a login who chose email -> email (as the
+    # monthly email; 0.88.0: only the email choice brings the statement email).
     vera = make_member(email="vera@example.test")
+    _profile(vera, electronic_notice_consent=True, consent_changed_at=timezone.now())
     with system_access("t"):
         account = Account.objects.get(lot=lot, closed_on__isnull=True)
         community.add_account_contact(

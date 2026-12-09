@@ -64,8 +64,9 @@ def w():
     # 1: an owner with no login (never signs in) -> paper.
     nologin = PersonFactory(display_name="Nora Nologin")
     community.record_ownership(person=nologin, lot=lots[0], start_date=days_ago(100), actor=SYSTEM)
-    # 2: signs in, gets the email -> email only.
+    # 2: signs in and chose email -> email only (0.88.0: never answered is paper).
     emailed = make_member(lots=[lots[1]])
+    _profile(_person(emailed), electronic_notice_consent=True, consent_changed_at=timezone.now())
     # 3: signs in, chose mail for notices, statements and letters -> paper only.
     post = make_member(lots=[lots[2]])
     _profile(_person(post), electronic_notice_consent=False, consent_changed_at=timezone.now())
@@ -103,7 +104,7 @@ def test_who_gets_paper_and_who_gets_email(w):
     _rule("statements.paper_frequency", "monthly")
     lots = w["lots"]
     assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[4].pk}
-    # The email: home 2 (never answered, has a login) and home 4 (chose email).
+    # The email: homes 2 and 4 (a login that chose email).
     from ledger.accounts import current_account_id
 
     def emailed(lot):
@@ -132,11 +133,19 @@ def test_tenants_contacts_and_former_owners_never_get_paper(w):
     assert own.person.display_name == "Nora Nologin"
 
 
-def test_off_by_default_and_no_my_item(w):
-    assert paper_statements.frequency() == "off"
-    assert paper_statements.status() is None
-    with pytest.raises(papermail.PaperMailError):
-        paper_statements.prepare(actor=w["board"])
+def test_always_on_monthly_by_default_and_a_stored_off_reads_as_monthly(w):
+    """0.88.0 (owner 2026-12-08): without email consent everything is mailed,
+    so paper statements are always on; the setting is only how often."""
+    from community.models import GoverningRule
+
+    assert paper_statements.frequency() == "monthly"
+    assert paper_statements.status() is not None
+    GoverningRule.objects.update_or_create(
+        key="statements.paper_frequency", defaults={"value": "off"}
+    )
+    assert paper_statements.frequency() == "monthly"
+    with pytest.raises(ValueError):
+        _rule("statements.paper_frequency", "off")
 
 
 def test_periods_monthly_and_quarterly():
