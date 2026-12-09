@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-762
+# highest issued: MAN-787
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -464,3 +464,11 @@ MAN-755: "email usage warning at 80 percent reaches the board once"
 MAN-760: "sole board member acknowledgment on a phone"
 MAN-761: "held mail review after the production switch"
 MAN-762: "manuals match the menus and buttons"
+MAN-780: "arc: a lone ARC reviewer approves with no citation; the vote is recorded and the request goes to the board meeting"
+MAN-781: "arc: a board member on a referred request sees the minutes field; a reviewer does not"
+MAN-782: "arc: Who can vote lists voters and Remind emails one of them once a day"
+MAN-783: "arc: the owner removes a wrong plan in draft; the file is kept and no longer shown"
+MAN-784: "arc: a refused upload's error shows beside the upload when scrolled down (desktop and phone)"
+MAN-785: "arc: the acknowledgments card's actions sit in one row and wrap neatly on a phone; no chip wraps"
+MAN-786: "arc: a neighbor added later and Send by email both leave no neighbor 'not asked yet'"
+MAN-787: "arc: the neighbor email reads warmly in a real inbox, with the Review the plans and respond button"
