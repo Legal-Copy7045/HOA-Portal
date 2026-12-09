@@ -159,8 +159,15 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 ## 0.90.0 queue (owner 2026-12-09, from a Gemini review)
 - system_access()/unscoped() audit: a guard test listing every use with a one-line reason (new uses fail until justified); convert reads with a real actor back to for_user(actor), starting with community/vendor_reviews.py, governance/agenda.py, community/services.py.
 - static/js/upload-progress.js: replace document.open/write/close with navigation on redirect or a targeted form swap (DOMParser); test. After a #main swap, re-initialize handlers and scripts inside it (including the upload form handler itself, so a retry after a failed upload still works); test a retry.
+- mark_safe / |safe guard (owner 2026-12-09): allowlist test, every use with a reason; new use fails until justified (same change as the system_access guard).
+- static/js/live-poll.js: skip the swap when the HTML is unchanged (compare a hash), and keep open <details> and scroll when it does change (guided meetings).
 - Parked (coordinator to raise when a quiet release allows): split the largest services modules into packages that re-export the same names, one per release, no behavior change, starting with community/services.py.
 - Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
+
+## 0.91.0 queue (owner 2026-12-09)
+- Browser end-to-end flows in the nightly walk (Playwright POSTs on the throwaway demo site): EVERY multi-person flow end to end, each person signing in as themselves (owner + board + manager + committee + neighbor + vendor as the flow needs): ARC request to decision incl. neighbor sign-off, board vote, upload retry, transfer with Goes with the home, statements by mail (test mode), records request, resale certificate issue, reimbursement claim to check, vendor onboarding, approval-rule two-person steps, etc. Report per flow in report.html. Nightly start moved to 00:15 Eastern in 0.89.0.
+- One-click yearly summary per home and ownership era (assessments billed, payments/credits, ARC approvals for the year), era-scoped.
+- Bulk actions for low-risk board items only (reminders, routine insurance renewal acknowledgments); never decisions, approvals, votes, write-offs or anything under Approval rules or own-matter checks; each item audited.
 
 ## Owner decisions not yet built
 
