@@ -1,0 +1,22 @@
+# Proposed unit-stage IDs for b089 test quality (0.89.0). Not written to
+# regression/ids/unit.yaml: the integrator issues the numbers when the branch merges.
+# Numbered from the highest issued on the base (UNIT-21007); renumber if others merged first.
+UNIT-21008: "core/tests/test_frozen_dates.py::test_the_heuristic_finds_the_known_date_dependent_helpers"
+UNIT-21009: "core/tests/test_frozen_dates.py::test_the_heuristic_sees_each_way_of_freezing"
+UNIT-21010: "core/tests/test_frozen_dates.py::test_every_date_dependent_helper_runs_on_a_fixed_day"
+UNIT-21011: "core/tests/test_frozen_dates.py::test_every_allowed_entry_has_a_reason"
+UNIT-21012: "core/tests/test_shuffle.py::test_the_same_seed_gives_the_same_order_and_another_seed_another"
+UNIT-21013: "core/tests/test_shuffle.py::test_packages_modules_and_classes_stay_together"
+UNIT-21014: "core/tests/test_shuffle.py::test_no_seed_no_shuffle_and_a_bad_seed_is_refused"
+UNIT-21015: "core/tests/test_shuffle.py::test_the_shard_is_picked_in_cis_order_then_shuffled"
+UNIT-21016: "core/tests/test_shuffle.py::test_the_seed_is_printed"
+UNIT-21017: "core/tests/test_shuffle.py::test_under_xdist_a_random_seed_is_shared_by_the_workers_and_printed"
+UNIT-21018: "core/tests/test_shuffle.py::test_the_fixed_day_is_an_ordinary_day_at_noon_in_the_community"
+UNIT-21019: "core/tests/test_shuffle.py::test_the_fixture_gives_its_date"
+UNIT-21020: "core/tests/test_query_budget.py::test_a_copy_running_out_part_way_does_not_change_a_count"
+UNIT-21021: "regression/tests/test_readiness.py::test_the_plan_is_cis_two_shards_then_one_shuffled_run"
+UNIT-21022: "regression/tests/test_readiness.py::test_only_and_one_worker"
+UNIT-21023: "regression/tests/test_readiness.py::test_a_new_seed_each_run_and_the_database_is_its_own"
+UNIT-21024: "regression/tests/test_readiness.py::test_the_summary_and_failures_are_read_from_pytests_output"
+UNIT-21025: "regression/tests/test_readiness.py::test_run_py_offers_readiness_and_the_gate_runs_on_the_kept_template"
+UNIT-21026: "regression/tests/test_readiness.py::test_the_gate_has_the_late_failing_guards"
