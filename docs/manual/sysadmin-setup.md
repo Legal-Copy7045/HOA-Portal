@@ -1011,7 +1011,7 @@ This is for the person who keeps the portal's code (the repository owner), not f
 
 **Keeping the PC ready and fast (owner, 2026-12-08).**
 
-1. WSL stops a distribution a few seconds after its last window closes, and the runner stops with it (GitHub then shows it offline). To keep it running, add a scheduled task in Windows (Task Scheduler → Create Task): trigger "At log on", action `wsl.exe` with arguments `-d <distribution> --exec sleep infinity` (the distribution's name from `wsl -l -v`). Avoid `--exec /bin/sh -c '...'`: Windows passes the single quotes through and the command fails at once.
+1. WSL stops a distribution a few seconds after its last window closes, and the runner stops with it (GitHub then shows it offline). To keep it running, add a scheduled task in Windows (Task Scheduler → Create Task), **one task per distribution** (each `sleep` blocks, so two actions in one task never both start): trigger "At log on"; action program `conhost.exe` with arguments `--headless wsl.exe -d <distribution> --exec sleep infinity` (the distribution's name from `wsl -l -v`); on the Conditions tab untick "Start the task only if the computer is on AC power"; on the Settings tab untick "Stop the task if it runs longer than". `conhost.exe --headless` runs it without a window: a plain `wsl.exe` action opens a console window, and closing it stops the distribution (the task ends with 0xC000013A). Avoid `--exec /bin/sh -c '...'`: Windows passes the single quotes through and the command fails at once.
 2. Give WSL the PC's cores and memory: in `%UserProfile%\.wslconfig` write `[wsl2]`, then `processors=` (the number of logical processors, or leave it out for all), `memory=` (for example three quarters of the PC's memory) and `swap=8GB`; then `wsl --shutdown` and start the distribution again. Check with `nproc` and `free -g` inside it. The test job uses one worker per core it sees.
 3. Windows power mode "Best performance" (Settings → System → Power) stops the cores slowing down during a long run.
 4. The tests' database lives in memory (0.85.0): the job starts its own Postgres container with its data on a tmpfs, so no test waits on the disk. A run needs about 2 GB of the distribution's memory for it; nothing to set up.
@@ -1022,6 +1022,9 @@ This is for the person who keeps the portal's code (the repository owner), not f
 2. Inside it, as root, write `/etc/wsl.conf`:
 
    ```ini
+   [boot]
+   systemd = true
+
    [automount]
    enabled = false
 
@@ -1030,7 +1033,7 @@ This is for the person who keeps the portal's code (the repository owner), not f
    appendWindowsPath = false
    ```
 
-   `[automount] enabled = false` stops your Windows drives appearing under `/mnt/c` (and `/mnt/d`...); `[interop] enabled = false` stops Linux programs starting Windows programs, and `appendWindowsPath = false` keeps Windows folders off the runner's `PATH`.
+   Keep the `[boot]` section: writing the file without it turns systemd off, and the runner's `svc.sh install` then fails. `[automount] enabled = false` stops your Windows drives appearing under `/mnt/c` (and `/mnt/d`...); `[interop] enabled = false` stops Linux programs starting Windows programs, and `appendWindowsPath = false` keeps Windows folders off the runner's `PATH`.
 3. Apply it: in PowerShell `wsl --terminate hoa-runner` (or `wsl --shutdown`, which stops every distribution), then start it again.
 4. Check it: `ls /mnt/c` shows nothing (or "No such file or directory") and `powershell.exe` is "command not found". Only then install Docker and the runner (steps 3 to 5 above) in this distribution.
 
@@ -1061,7 +1064,7 @@ What is in the artifact: only the report, its data file and the screenshots. The
 
 ## A second runner for the nightly walkthrough
 
-Once, in the `hoa-runner` WSL distribution you made for CI ("CI on your PC" above). The walk has its own runner so that CI's runner (`hoa-local`) is never busy with it.
+Once, in a `hoa-runner` WSL distribution of its own for the walk (made as in "A distribution of its own for the runner" above). CI's runner may still live in your everyday distribution until you move it there later; the two runners do not need to share a distribution. The walk has its own runner so that CI's runner (`hoa-local`) is never busy with it.
 
 1. **Room for both.** Inside the distribution run `free -g` and `nproc`. A walk needs about 4 GB of memory and two cores beside a CI test run. If memory is tight, raise `memory=` in `%UserProfile%\.wslconfig` on Windows (for example to three quarters of the PC's memory), then in PowerShell `wsl --shutdown` and start the distribution again; check with `free -g`.
 2. **Register the runner.** On GitHub: Settings → Actions → Runners → **New self-hosted runner**, Linux, x64. Follow its download and configure steps as the runner's user, but in a folder of its own, for example `~/actions-runner-walk` (not the CI runner's folder). When it asks for labels, add `hoa-walk` (and not `hoa-local`). Give it a name you will recognize, such as `bruce-walk`.
