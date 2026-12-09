@@ -58,6 +58,16 @@ const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
 const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 1000);
+// Progress (0.89.0): short lines on stderr that run.py shows as they arrive (walk_progress.py
+// rebuilds each one from checked parts). Only the role name, counts and elapsed seconds.
+const T0 = Date.now();
+const PROGRESS_EVERY = Math.max(1, Number(process.env.WALK_PROGRESS_EVERY || 10));
+function progress(event, role, extra = {}) {
+  const n = roles.indexOf(role) + 1;
+  if (n < 1) return;
+  const line = { event, role, n, of: roles.length, s: Math.round((Date.now() - T0) / 1000), ...extra };
+  process.stderr.write(`WALK-PROGRESS ${JSON.stringify(line)}\n`);
+}
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
 const TAP = 40;
 
@@ -566,6 +576,7 @@ async function modePass(views, role, add, inv) {
 }
 
 async function walkRole(browser, role) {
+  progress('start', role);
   const results = [];
   const add = (check, ok, detail = '', evidence = '') => results.push({ check, status: ok ? 'pass' : 'fail', detail, evidence });
   const views = {};
@@ -595,6 +606,7 @@ async function walkRole(browser, role) {
   while (queue.length && count < MAX_PAGES) {
     const p = queue.shift();
     count += 1;
+    if (count % PROGRESS_EVERY === 0) progress('page', role, { page: count, pages: count + queue.length });
     const key = pattern(p);
     for (const width of Object.keys(WIDTHS)) {
       const rec = await visit(views[width], role, width, p);
@@ -705,6 +717,7 @@ async function walkRole(browser, role) {
     try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, String(e).slice(0, 300)); }
   }
   for (const v of Object.values(views)) await v.ctx.close();
+  progress('done', role, { page: count, pages: count });
   console.log(`${role}: ${count} page types, ${results.filter((r) => r.status === 'fail').length} failing checks`);
   return { role, inv, results };
 }

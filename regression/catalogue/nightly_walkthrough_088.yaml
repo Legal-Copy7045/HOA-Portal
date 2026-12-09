@@ -19,3 +19,7 @@
   docs: docs/manual/sysadmin-setup.md
   manual_only: true
   match: ["^manual:nightly walkthrough: "]
+- feature: "Walkthrough progress (0.89.0): walkthrough.js prints a line to stderr when each role starts, every 10 pages and when it ends; run.py streams them to the console as they arrive (the step log of the nightly walk shows progress), still writes the full walk-crawl.log, and prints the stage's total time; a line carries only the role name, counts and elapsed time, rebuilt from checked parts, never a session, cookie, code, password, email, host, path or query string"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::"]
