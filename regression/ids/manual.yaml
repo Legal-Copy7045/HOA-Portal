@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-807
+# highest issued: MAN-866
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -480,3 +480,10 @@ MAN-804: "my profile cards on a phone and a desktop"
 MAN-805: "unanswered owner gets the paper statement"
 MAN-806: "my account next 90 days and special assessment line"
 MAN-807: "profile photo upload and directory"
+MAN-860: "nightly walkthrough: first scheduled run and a skipped repeat"
+MAN-861: "nightly walkthrough: report opens by double-click on Windows"
+MAN-862: "nightly walkthrough: report reads well"
+MAN-863: "nightly walkthrough: CI does not wait for the walk"
+MAN-864: "nightly walkthrough: a branch by hand"
+MAN-865: "nightly walkthrough: the NIGHTLY_WALK switch"
+MAN-866: "nightly walkthrough: the second runner"
