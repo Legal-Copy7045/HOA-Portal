@@ -1,6 +1,6 @@
 # Feature index
 
-Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Vote and meetings, Documents and More (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.53.0.
+Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Vote and meetings, Documents and More (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.86.0.
 
 ## Optional features
 
@@ -72,9 +72,9 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
-| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
+| My requests, Ask the board (private to you unless you check Share with my household), Ask for records, board meeting topics; the conversation is the one place for messages | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
-| My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
+| My profile: How we reach you, one delivery choice ("Notices, statements and letters": email or mail, for everything the association sends), texts, push, sign-in codes by phone (anyone without a board, office, manager, committee, auditor or sysadmin role now or in the last 30 days) | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
 | Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
 | Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
@@ -92,7 +92,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
-| Inbox: owner questions and email (D179) | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
+| Inbox: owners' questions and email in one list (D179). Each row is marked Portal form or Email; filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests (with each deadline); Turn into an owner question; Other email can be moved to the topic address it was sent to; email replies from the board are posted on the thread or wait in My items to confirm | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |
 | Requests: records requests | BM → Association → Inbox → Records requests (or Association → Records requests) | Records requests | board, manager | [board](board.md#records-requests) |
@@ -142,23 +142,28 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |
 | Allow live payments | System status → Keys and connections → Allow live payments | core | one sysadmin (production, never in setup mode) | [sysadmin-setup](sysadmin-setup.md#514-allow-live-payments) |
 | Updates and release notes | System status → Check now → Install now / Install tonight | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141) |
-| Server tasks | BM → Server → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
+| Server tasks (buttons: Set up for tasks with their own page, Run for the rest) | BM → Server → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
 | Back up now, Backup schedule, Restore drill, Check the off-site lock | Server tasks | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#81-backups) |
 | Restore from a backup | Server tasks → Restore from a backup… | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#82-restore-from-a-backup-d98) |
 | Disaster recovery test | Server tasks → Disaster recovery test… | core (quarterly run: wizard Server warnings) | sysadmins; board told | [sysadmin-setup](sysadmin-setup.md#83-disaster-recovery-test-d137) |
 | Recovery kit, Restore from a recovery kit | Server tasks → Recovery kit | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#84-recovery-kit) |
 | File store move | Server tasks → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |
+| Make this the production site (sysadmin types PRODUCTION after a fresh check; the mail hold stays on, the board is emailed, earlier settings are put back if the portal does not come back healthy) | Server tasks → Make this the production site | core (development site only) | sysadmins; board told | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
+| Testers (who gets mail on a test system; the test phone, shown by its last four digits) | Server tasks → Testers | test systems only | sysadmins | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
 | Server secrets (Django key, database passwords, key-encryption key, tunnel token) | Server tasks | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#86-the-servers-own-secrets-d136) |
 | Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#94-repair) |
 | Error reports, Export for support (last 7 days) | BM → Server → Error reports | core | sysadmins | [operations](operations.md#error-reports-0820) |
 | Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
 | Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
-| Invitations | BM → Server → System status → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |
+| Invitations (each is the board's welcome letter; owners get their home and dues, household members and tenants the "Welcome letter for household members"; why phone codes are or are not offered shows here) | BM → Association → Invitations; sysadmins: System status → Invitations | core | board; sysadmins re-send, revoke | [security](security.md#signing-in) |
 | Setup guide | BM → Settings → Setup guide | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Security level, initial setup mode (End initial setup mode) | System status → Security level and setup mode; wizard Security level step | core | board (others read); re-entry: a sysadmin on a test portal | [sysadmin-setup](sysadmin-setup.md#4-initial-setup-mode-and-the-security-level) |
-| ARC request types, Home neighbors | Settings | core | board | [arc](arc.md#setting-it-up) |
-| Letters and certificates | Settings | core | board | [finance](finance.md#other-finance-features) |
+| ARC request types, Home neighbors | Settings → Home requests (ARC) | core | board | [arc](arc.md#setting-it-up) |
+| Import home neighbors (left, right and also-affected homes from a spreadsheet; check page, differences side by side, download of the current list) | Settings → Home neighbors → Import home neighbors | core | board | [arc](arc.md#setting-it-up) |
+| Letters and certificates (includes the welcome letters) | Settings → Letters and mail | core | board | [finance](finance.md#other-finance-features) |
+| Pre-launch mail hold, Open mail to the community (review the held mail, check what to send after a fresh check; the rest is discarded, and held mail is discarded after 60 days) | Settings → Letters and mail → Pre-launch mail hold | core | board, sysadmins read | [sysadmin-setup](sysadmin-setup.md#4-initial-setup-mode-and-the-security-level) |
+| Done alone by the sole board member (D177: with one board member, every board step is done alone after a fresh check, recorded and listed for the next member) | banner; Settings | core | the sole board member; the next board member confirms | [board](board.md) |
 | Paper mail settings | Settings (or Paper mail) | core | board | [board](board.md#paper-mail-d55) |
 | Common area booking rules | Settings | Common area reservations | board | [sysadmin-setup](sysadmin-setup.md#step-17-common-areas-and-bookings-feature-common-area-reservations-off-by-default) |
 | Branding (logo, sign-in picture; logo and short name in the phone header) | Settings → Branding | core | board, sysadmins | [sysadmin-setup](sysadmin-setup.md#step-3-branding-d126) |

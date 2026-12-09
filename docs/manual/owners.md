@@ -4,13 +4,13 @@ What an owner sees and does. Board members see the same pages in **Homeowner Mod
 
 ## Signing in
 
-You are invited by the board; there is no open sign-up. The invitation email is the association's welcome letter; its **Create your Account** button leads to creating your account: choose a password (12 characters or more), add a **passkey** (recommended: your fingerprint, face or screen lock) or an **authenticator app**, and save your **recovery codes**. A password alone never signs you in. Details: [security.md](security.md#signing-in).
+You are invited by the board; there is no open sign-up. The invitation email is the association's welcome letter; its **Create your Account** button leads to creating your account: choose a password (12 characters or more), add a **passkey** (recommended: your fingerprint, face or screen lock) or an **authenticator app**, and save your **recovery codes**. A password alone never signs you in. Every invitation and reminder says how to check that it is real: if you are not sure, do not click the button; write to the contact it names, or go to the portal's address yourself. Creating the account takes three steps: **Choose a password**, **Add a second check** and **Save recovery codes**. Details: [security.md](security.md#signing-in).
 
 After the first sign-in, owners on the deed choose once how to get **notices, statements and letters**: by email or by mail, one choice for everything (nothing is pre-selected; D44, D183). You can change it later on My profile.
 
-**Codes by text or phone call.** When the board allows them, anyone who is not on the board or staff, including someone invited before their home is recorded, can choose **Get a code by text or phone call instead** while setting up, or **Set up codes by phone** on Sign-in and security. A passkey or an authenticator app is safer and is offered first. Before the portal opens to the community, the option may read "Codes by text or phone call: available after go-live": use a passkey or an app for now, or come back after the board opens the portal.
+**Codes by text or phone call.** When the board allows them, anyone who has not held a board, office, manager, committee, auditor or sysadmin role in the last 30 days, including someone invited before their home is recorded, can choose **Get a code by text or phone call** while setting up, or **Set up codes by phone** on Sign-in and security; the last step is **Confirm the code**. Board members and staff always use a passkey or an authenticator app. A passkey or an authenticator app is safer and is offered first. Before the portal opens to the community, the option reads "Codes by text or phone call: available after go-live" and sends nothing: use a passkey or an app for now, or come back after the board opens the portal. If the option is not offered to you, the page says why, and the board can see the reason too.
 
-**Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
+**Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now (hide for 30 days)** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
 
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
@@ -21,16 +21,16 @@ Owners, household members and view-only contacts see the menu grouped by what pe
 | Group | Entries |
 |---|---|
 | (top) | Dashboard, My items, Help |
-| My home | My home, My account, My requests (with ARC requests and violations), My history |
+| My home | My home, My account, My requests, Home change requests (ARC), Violation notices, My history |
 | Vote and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| Community (collapsed) | Our community, About the community, Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | Our community, About the community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
 ## The dashboard
 
-**What you owe** (amount, due date, **Pay**), **What needs you** (your to-dos) and **What's happening** (the next meeting, open votes, the latest announcement), each only when it has something. New owners, contacts and tenants also see **Getting started** for the first 90 days (D73).
+Your **balance** in plain words, with **Pay now** where you may pay online; **For you to do** (your own My items, the most urgent on top with one button), only when something waits; **Coming up** (the next dates) and **Latest news** (with **All news**); and the Annual Board Letter when there is one. New owners, contacts and tenants also see **Getting started** for the first 90 days (D73).
 
 **What would you like to do?** Large buttons, two to a row, each only where your role may open its page and the board has switched it on: start a home change request (ARC), read board decisions, update your phone and email, **Our community**, and **Get help** across the bottom. When your balance shows at the top, there is no separate balance button. When the buttons don't fill the last row, the last one stretches across it, so no row is left half empty.
 
@@ -48,10 +48,8 @@ You see only the entries that apply to you and that the board has switched on. T
 
 **Where:** My home → **My account**.
 
-- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). Your monthly statement comes the way you chose for notices, statements and letters on My profile: by email, or on paper by mail. **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, the association mails your statement. One choice covers everything: there is no separate statement setting. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
-- **Upcoming charges** lists the next three monthly charges and every installment of a special assessment the board has levied, however far ahead, with its due date and amount, in date order. A credit on your account is shown paying them in that order ("covered by credit"). With automatic payments on, each line says **paid by autopay** (the monthly charge) or **not paid by autopay** (a special assessment or payment plan installment: pay it yourself). The dashboard's **Your next payment** line counts an installment due before or with the next monthly charge and says how much autopay pays.
-
 - **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). Your monthly statement comes the way you chose for notices, statements and letters on My profile: by email, or on paper by mail. **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, the association mails your statement. One choice covers everything: there is no separate statement setting. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number. If you are the first owner of a new home, the monthly charge for the month you took ownership is charged by day and reads, for example, "Prorated: 11 of 30 days"; later months are whole. A home bought from a previous owner pays whole months (the title company settles the month at closing).
+- **Upcoming charges** lists the next three monthly charges and every installment of a special assessment the board has levied, however far ahead, with its due date and amount, in date order. A credit on your account is shown paying them in that order ("covered by credit"). With automatic payments on, each line says **paid by autopay** (the monthly charge) or **not paid by autopay** (a special assessment or payment plan installment: pay it yourself). The dashboard's **Your next payment** line counts an installment due before or with the next monthly charge and says how much autopay pays.
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
 - **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
 - **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and check them; **Continue**; then choose the method:
@@ -77,13 +75,13 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Architectural requests and violations
 
-- **My requests → ARC** (Home change requests (ARC)): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
+- **Home change requests (ARC)** (also a chip on My requests): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
 - Two committee members must agree before a request is decided; the decision letter names them. If the committee **sends your request back for changes**, you get an email; open the request to read their comments, revise it (your earlier versions are kept), add plans or photos if needed and press **Send it again**. The review clock is paused meanwhile. Not sent again within 90 days (or your Declaration's period), it closes as withdrawn. A request sent back is not denied and has nothing to appeal.
-- **My requests → Violations** (My violations): notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
+- **Violation notices** (also a chip on My requests): notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
 
 ## Community pages
 
-These are under Vote and meetings, Documents and Community in the owners' menu (Community for tenants).
+These are under Votes and meetings, Documents and Community in the owners' menu (Community for tenants).
 
 | Page | What it is |
 |---|---|
@@ -114,7 +112,7 @@ Each card shows only when you may open the page it links to and the board has th
 
 ## Events: RSVP for your household and what to bring
 
-**Where:** Vote and meetings → **Calendar** → an event.
+**Where:** Votes and meetings → **Calendar** → an event.
 
 - **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's household members, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
 - **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.
@@ -144,7 +142,7 @@ Each card shows only when you may open the page it links to and the board has th
 - **Text alerts** (when switched on): opt in with a code texted to your phone.
 - **Push notifications** (when switched on): per device.
 - **Appearance** (every signed-in person): **Mode** (System, which follows your phone or computer, or always Light or Dark) and **Color scheme** (Oak Green, Creek Blue, Slate, Teal, Walnut, Rose, or High contrast for the strongest lines). The page changes as you choose; **Save appearance** keeps it for every device you sign in on, and the leaf logo and the tab icon change with it. Choose **Site default** to see whatever this site uses. It changes colors only: warnings, errors and notices keep their colors, and PDFs, emails and printed letters look the same for everyone. The test and development sites tint the browser tab, whatever you choose.
-- **Directory and email updates**: whether you are in the owner directory and what it shows; email updates one by one or a weekly summary (official notices are never held).
+- **Directory and emails** (owners; others see **Email updates**): whether you are in the owner directory and what it shows; email updates one by one or a weekly summary (official notices are never held).
 - **Your data**: download everything the portal holds about you.
 - **Sign-in and security**: your passkeys, authenticator app, recovery codes and password ([security.md](security.md#sign-in-and-security-page)).
 - A bounced email address shows here; please give the board a working one.

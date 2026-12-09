@@ -8,13 +8,13 @@
 #   deployment; what only a person can check is regression/manual.yaml).
 # baseline_b083: role-facing features that existed when the suite was built and are not
 #   yet walked by a persona scenario. Frozen: the guard fails if it grows; remove a line
-#   when a FUNCTIONS entry maps the file. 0.85.0: four 0.84.0 features (neighbors import,
-#   production switch, sole board member, welcome invitation) wait here for their walk.
+#   when a FUNCTIONS entry maps the file. 0.87.0: empty; the last four (neighbors import,
+#   production switch, sole board member, welcome invitation) are walked in
+#   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
   compact_pdfs_086.yaml: layout_or_wording
   friendly_wording_086.yaml: layout_or_wording
   ui_wording_086.yaml: layout_or_wording
-  color_schemes_086.yaml: layout_or_wording
   server_menu_084.yaml: layout_or_wording
   server_secrets_rollback_0841.yaml: server_or_deployment
   setup_polish_084.yaml: layout_or_wording
@@ -118,8 +118,4 @@ not_persona:
   walkthrough_words_068.yaml: tooling
   weekly_full_check.yaml: tooling
   where_you_are_068.yaml: layout_or_wording
-baseline_b083:
-  - arc_neighbor_import_084.yaml
-  - production_switch_178.yaml
-  - sole_board_084.yaml
-  - welcome_invite_084.yaml
+baseline_b083: []
