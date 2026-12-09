@@ -1139,10 +1139,9 @@ def work_label(groups: frozenset[str]) -> str:
 
 
 def _open_by_default(title: str, count: int, staff: bool) -> bool:
-    if not staff:
-        return title in OPEN_BY_DEFAULT or title in OWNER_GROUP_TITLES
-    # Staff: closed; build() opens the current page's section (D100).
-    return False
+    # 0.88.0 (owner 2026-12-08): every menu group starts expanded and a click
+    # folds it; static/js/app.js remembers each person's choice per group.
+    return True
 
 
 ROLE_LABELS = {
@@ -1849,12 +1848,6 @@ def build(request) -> dict:
         # pages they read, without repeating the Board tools entries.
         sections, best = _build_side(request, roles.groups, counts, "", staff)
         _drop_board_tool_twins(sections)
-        # 0.69.0 (owner 2026-12-03): the Community group repeats the pages
-        # owners read; it starts folded (also on desktop, even with waiting
-        # items) until the person opens it or is on one of its pages.
-        for s in sections:
-            if s["title"] == "Community":
-                s["open"] = s["open_wide"] = False
         if best[1] is not None and not any(best[1] in entries(s) for s in sections):
             best = ("", None, None)
     else:
@@ -1973,7 +1966,7 @@ def _owner_groups(sections: list[dict], groups: frozenset[str], staff: bool) -> 
                 "items": chosen,
                 # The catch-all group starts closed (it shares its name with
                 # the tenant's open Community section since D-MENUS).
-                "open": title != OWNER_MORE and _open_by_default(title, count, staff),
+                "open": _open_by_default(title, count, staff),
                 "open_wide": staff and count > 0,
                 "count": count,
                 "work": False,

@@ -257,7 +257,8 @@ textarea { max-width: 44rem; min-height: 5.5rem; }
 .input-unit > input { width: 8rem; }
 .input-unit > .unit { font-weight: 600; color: var(--ink-2); }
 input:focus, select:focus, textarea:focus { border-color: var(--green-700); outline: 3px solid var(--green-700); outline-offset: 1px; }
-input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-color: var(--green-700); }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-width: 18px; flex: 0 0 18px; accent-color: var(--green-700); }
+input[type=radio] { aspect-ratio: 1 / 1; border-radius: 50%; padding: 0; }
 input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px dashed #8a8f88; border-radius: 8px; background: var(--surface-2); width: 100%; max-width: 32rem; }
 .help, .helptext, .field .help { color: var(--muted); font-size: .85rem; margin-top: .25rem; }
 .errorlist { list-style: none; padding: 0; margin: .3rem 0 0; color: var(--danger); font-size: .87rem; }
@@ -458,7 +459,8 @@ tbody th[scope=row] { text-align: left; font-weight: 600; }
 .choices { display: grid; gap: .5rem; margin-bottom: 1rem; }
 .choice { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 500; margin: 0; }
 .choice:hover { border-color: var(--green-600, var(--green-700)); background: var(--green-50); }
-.choice input { width: auto; margin: 0; accent-color: var(--green-700); }
+.choice input { margin: 0; accent-color: var(--green-700); }
+.choice input[type=radio], .choice input[type=checkbox] { width: 18px; height: 18px; min-width: 18px; flex: 0 0 18px; }
 .choice:has(input:checked) { border-color: var(--green-700); background: var(--green-50); }
 .bar-row { margin-bottom: .75rem; }
 .bar-label { display: flex; justify-content: space-between; gap: 1rem; font-size: .92rem; margin-bottom: .25rem; }
@@ -553,7 +555,7 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .bubble .prose { color: inherit; }
 .bubble .prose p:last-child { margin-bottom: 0; }
 .bubble .thread-tag, .bubble .thread-email { margin: 0 0 .3rem; }
-.bubble .badge { white-space: normal; }
+.bubble .badge { white-space: nowrap; }
 @media (max-width: 640px) { .bubble, .thread-head { max-width: 85%; } }
 
 /* An item's page (0.73.0, owner 2026-12-04): three parts in reading order:
@@ -850,7 +852,7 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   h2 > a:only-child, h3 > a:only-child, .card-head > a.small, .card-head > a:not(.btn), .meta > a, .page-head .meta a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .15rem; }
   label.choice, .checkbox label, label:has(> input[type=checkbox]), label:has(> input[type=radio]), li > label:has(input[type=checkbox]) {
     min-height: 44px; display: flex; align-items: center; gap: .6rem; }
-  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; flex: none; }
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; min-width: 22px; flex: 0 0 22px; }
   /* A row's own checkbox in a table: the label around it is the tap target,
      at least 44x44 (the box itself stays 22px). */
   .tap-check, td label:has(> input[type=checkbox]) { display: inline-flex; min-width: 44px; min-height: 44px; justify-content: center; }
@@ -1149,7 +1151,7 @@ meter.bar { width: 100%; max-width: 16rem; height: 1rem; vertical-align: middle;
 .ws-owner-view, .ws-link { margin: 0 0 .75rem; }
 .agenda-list > li { align-items: center; flex-wrap: wrap; gap: .5rem; }
 .agenda-list .grow { min-width: 0; flex: 1 1 12rem; }
-.agenda-list .badge, .agenda-list .status { white-space: normal; }
+.agenda-list .badge, .agenda-list .status { white-space: nowrap; }
 .meeting-step .panel-body { min-width: 0; overflow-wrap: anywhere; }
 
 @media print { .stages-compact { display: none; } .stages-strip { display: flex; } }
@@ -1514,7 +1516,7 @@ table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding
 .placed-line { margin: .55rem 0 0; }
 @media (max-width: 820px) { .month-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .month-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.placed-line .status { white-space: normal; }
+.placed-line .status { white-space: nowrap; }
 /* Budget compared: the headers wrap so the Change column stays in view (no sideways scroll). */
 table.budget-compare thead th { white-space: normal; }
 table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding-right: .55rem; }
@@ -1749,7 +1751,7 @@ label.tap-check { display: inline-flex; align-items: center; justify-content: ce
 .pm-matrix tbody th, .pm-matrix tfoot th { width: 19%; font-weight: 600; color: var(--ink-2); }
 .pm-matrix .is-current { background: var(--success-bg); }
 .pm-matrix tfoot td, .pm-matrix tfoot th { border-bottom: 0; padding-top: .8rem; }
-.pm-matrix .badge, .pm-list .badge { white-space: normal; }
+.pm-matrix .badge, .pm-list .badge { white-space: nowrap; }
 .pm-mark { display: inline-block; width: 1.1em; font-weight: 700; }
 .pm-yes { color: var(--success); }
 .pm-no { color: var(--danger); }
@@ -2133,7 +2135,7 @@ details.rollout-recipients { margin-top: .75rem; }
 @media (max-width: 640px) {
   .list > li:has(> .grow) { flex-wrap: wrap; row-gap: .4rem; }
   .list > li > .grow { min-width: min(12rem, 100%); overflow-wrap: anywhere; }
-  .list > li > .status, .list > li > .badge { white-space: normal; max-width: 100%; }
+  .list > li > .status, .list > li > .badge { white-space: nowrap; max-width: 100%; }
   .list > li > .row-actions { flex: 1 1 100%; }
 }
 .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -2142,7 +2144,7 @@ details.rollout-recipients { margin-top: .75rem; }
    badge with its date and how it came in on one short line, then who signed. */
 .signoff-rows .title { overflow-wrap: anywhere; }
 .signoff-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; margin: .2rem 0 .1rem; }
-.signoff-outcome .status { white-space: normal; }
+.signoff-outcome .status { white-space: nowrap; }
 /* Small text controls are 44 px tap targets on a phone wherever they sit (Dismiss,
    See all steps, the open-requests line); explained finance words grow their tap
    area with padding that a negative margin takes back, so the text and the line
@@ -2506,3 +2508,15 @@ input[type=date], input[type=datetime-local], input[type=month], input[type=time
 @media (pointer: coarse) {
   input[type=date]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator, input[type=month]::-webkit-calendar-picker-indicator { padding: .6rem; margin: -.6rem; }
 }
+
+/* 0.88.0 (owner 2026-12-08): chips never wrap, a radio or round marker is a true circle, and a calendar event's title in a Coming up card reads as a title (underline on hover and keyboard focus only). */
+.status, .badge, .badge-count, .chip, .date-chip { white-space: nowrap; }
+input[type=radio], .radio-dot, .dot-unread, .status::before { aspect-ratio: 1 / 1; flex-shrink: 0; }
+input[type=radio]:focus-visible { border-radius: 50%; }
+.hub-dates .grow > a:first-child, .oc-coming a.title { text-decoration: none; }
+.hub-dates .grow > a:first-child:hover, .hub-dates .grow > a:first-child:focus-visible, .oc-coming a.title:hover, .oc-coming a.title:focus-visible { text-decoration: underline; }
+.todo-link:focus-visible .title, .todo-link:focus-visible .todo-main { color: var(--green-700); text-decoration: underline; }
+.bring-homes-list { margin: .15rem 0 0; padding-left: 1.1rem; }
+/* A radio is a fixed 18 px circle wherever a form rule would stretch an input (owner 2026-12-08); a phone's 22 px control stays a circle too. */
+input[type=radio] { width: 18px !important; height: 18px !important; min-width: 18px; max-width: 18px; flex: 0 0 18px; border-radius: 50%; }
+@media (max-width: 820px) { input[type=radio] { width: 22px !important; height: 22px !important; min-width: 22px; max-width: 22px; flex-basis: 22px; } }

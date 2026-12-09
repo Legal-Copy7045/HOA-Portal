@@ -332,7 +332,8 @@ def statement_paragraphs(
             pdf.plain(names),
             *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
         ],
-        above=[("title", f"{title} as of {_long(as_of)}")],
+        # A little more room between the title and the names (owner 2026-12-08).
+        above=[("title", f"{title} as of {_long(as_of)}"), ("space", ""), ("gap", ""), ("gap", "")],
         side=[
             f"Account number **{pdf.plain(account_number)}**",
             f"Home **{pdf.plain(_one_line(lot.legal_label))}**",

@@ -897,7 +897,7 @@ def send_link_email(link_id: int) -> bool:
         f"(for example your Form W-9 and your certificate of insurance).\n\n"
         f"Never send a tax ID number or bank details by email: upload your W-9 on the form. "
         f"The association pays vendors by check only.\n\n"
-        f"If you were not expecting this, you can ignore this email."
+        f"You received this email because {name} has you on its list of vendors. If you have any questions, reply to this email or contact the association's board."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
     return True

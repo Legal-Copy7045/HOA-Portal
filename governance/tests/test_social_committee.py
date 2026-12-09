@@ -238,9 +238,14 @@ def test_a_member_adds_a_line_for_someone_and_it_shows_added_by(client, w):
     assert line.person == w["bob"].person and line.added_by == w["ben"]
     (row,) = social.bring_list(w["event"], w["carl"])
     assert row.who == "Bob Fictional" and row.added_by == "Ben Fictional"
+    # Another owner sees the item, not the home or who added it (owner 2026-12-08);
+    # the committee sees both.
     client.force_login(w["carl"])
     page = html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
-    assert "Beer</span> · Bob Fictional" in page and "Added by Ben Fictional" in page
+    assert "Beer" in page and "Bob Fictional" not in page and "Added by Ben" not in page
+    client.force_login(w["ben"])
+    page = html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
+    assert "Beer" in page and "5 Heron Lane" in page and "Added by Ben Fictional" in page
     event = AuditEvent.objects.get(action="event.bring_added")
     assert event.metadata == {"line_id": line.pk, "for_someone_else": True}
     assert "Beer" not in str(event.metadata) and "Bob" not in str(event.metadata)
@@ -842,7 +847,7 @@ def test_a_committee_change_to_someones_own_line_is_not_shown_as_theirs(client, 
     social.change_bring_item(line, item="Nothing", actor=w["ben"])
     (row,) = social.bring_list(w["event"], w["carl"])
     assert row.line.item == "Nothing" and row.changed_by == "Ben Fictional"
-    client.force_login(w["carl"])
+    client.force_login(w["ben"])
     page = html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
     assert "Changed by Ben Fictional" in page
     # The person's own later change makes it theirs again.
@@ -1129,3 +1134,64 @@ def test_the_booking_form_offers_only_the_members_upcoming_events(client, w):
     client.force_login(w["carl"])
     page = client.get(reverse("reservations")).content.decode()
     assert "For a committee event" not in page
+
+
+# --- "I'll bring something else" combines same names (owner 2026-12-08) -----------------------
+
+
+def _page(client, w, who):
+    client.force_login(w[who])
+    return html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
+
+
+def test_same_name_combines_and_shows_how_many_homes(w):
+    social.add_bring_item(w["event"], item="Folding chairs", quantity=2, actor=w["bob"])
+    social.add_bring_item(w["event"], item="  folding   CHAIRS ", actor=w["carl"])
+    social.add_bring_item(w["event"], item="Ice", actor=w["carl"])
+    groups = social.group_others(social.bring_list(w["event"], w["bob"]), w["bob"], w["event"])
+    chairs, ice = groups
+    assert chairs.item == "Folding chairs" and chairs.homes == 2 and chairs.quantity == 3
+    assert ice.homes == 1 and not ice.many_homes
+
+
+def test_two_people_in_one_home_count_as_one_home(w):
+    from community.models import Ownership
+
+    from core.scoping import system_access
+
+    with system_access("test"):
+        lot = Ownership.objects.filter(person=w["bob"].person).first().lot
+    partner = make_member(lots=[lot])
+    social.add_bring_item(w["event"], item="Ice", actor=w["bob"])
+    social.add_bring_item(w["event"], item="ice", actor=partner)
+    (g,) = social.group_others(social.bring_list(w["event"], w["ben"]), w["ben"], w["event"])
+    assert g.homes == 1 and g.quantity == 2
+
+
+def test_other_owners_never_see_which_home_but_the_committee_and_board_do(client, w):
+    social.add_bring_item(w["event"], item="Folding chairs", actor=w["bob"])
+    social.add_bring_item(w["event"], item="Folding chairs", actor=w["carl"])
+    for who in ("carl", "gail"):
+        page = _page(client, w, who)
+        assert "Folding chairs" in page and "2 homes bringing" in page
+        assert "5 Heron Lane" not in page and "Bob Fictional" not in page
+        assert "data-testid=\"bring-home-list\"" not in page
+    for who in ("ben", "board"):
+        page = _page(client, w, who)
+        assert "2 homes bringing" in page
+        assert "5 Heron Lane" in page and "7 Heron Lane" in page
+        assert page.count("added by the home") == 2
+
+
+def test_something_else_needs_no_approval_and_is_listed_at_once(client, w):
+    client.force_login(w["bob"])
+    resp = client.post(
+        reverse("event_bring_add", args=[w["event"].pk]), {"item": "Folding chairs", "quantity": 1}
+    )
+    assert resp.status_code in (302, 303)
+    assert "Folding chairs" in _page(client, w, "carl")
+
+
+def test_the_something_else_example_is_not_beer(client, w):
+    page = _page(client, w, "bob")
+    assert "Folding chairs" in page and "Beer" not in page

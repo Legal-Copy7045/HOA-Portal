@@ -24,7 +24,7 @@ class BringForm(forms.Form):
     item = forms.CharField(
         label="What you are bringing",
         max_length=social.BRING_ITEM_MAX,
-        help_text='For example "Beer" or "Folding chairs".',
+        help_text='For example "Folding chairs" or "Ice". If another home is bringing the same thing, the list combines them.',
     )
     quantity = forms.IntegerField(
         label="How many",
