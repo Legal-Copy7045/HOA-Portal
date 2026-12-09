@@ -30,6 +30,7 @@ def _levy(aw, due_on):
     )
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_autopay_state_on_each_upcoming_charge(client, aw):
     far = timezone.localdate() + datetime.timedelta(days=200)
     _levy(aw, far)

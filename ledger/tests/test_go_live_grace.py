@@ -15,7 +15,6 @@ import pytest
 from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
-from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
@@ -28,9 +27,11 @@ from ledger import accounting, collection_policy, go_live, interest, letters, se
 from ledger.accounts import account_on
 from ledger.models import CollectionLetter, CourtesyReminder, EntryKind
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 D = datetime.date
-TODAY = timezone.localdate()
+# A fixed day (First-pass quality 3): the root conftest's fixed_day fixture runs
+# every test here on it, so no result follows the day the suite runs.
+TODAY = FIXED_DAY = datetime.date(2026, 6, 15)
 CITE = "Board resolution 2026-12 (test)"
 
 

@@ -225,6 +225,7 @@ def test_each_needs_you_card_says_what_why_you_how_long_and_has_one_button(
     assert "Home thing" not in needs
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_an_owner_never_gets_board_parts(client, owner, monkeypatch):
     _items(monkeypatch, [Item("My home", "Your ARC request needs changes", "Patio", "/arc/9/")])
     html = _page(client, owner)
@@ -259,6 +260,7 @@ def test_needs_you_lists_only_what_this_board_member_may_act_on_never_a_recused_
 # --- Waiting on someone else ---------
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_waiting_on_others_names_roles_never_people_and_follows_permissions(board, owner):
     from arc.models import ArcRequest
     from community.models import Person

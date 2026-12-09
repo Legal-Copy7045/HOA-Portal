@@ -36,7 +36,7 @@ from ledger.models import (
     LetterKind,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 CITE = "Collection policy, Board resolution 2027-02 (demo)"
 OLD = "Old company notice log, October (fictional)"
 TODAY = timezone.localdate

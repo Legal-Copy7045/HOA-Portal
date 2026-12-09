@@ -25,6 +25,7 @@ import shutil
 import subprocess  # nosec B404 - fixed command lists on this checkout
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,7 +55,26 @@ GATE_TESTS = (
     # The server helper and off-site backups: missed by 0.49.0's and 0.50.0's merges.
     "core/tests/test_offsite.py",
     "core/tests/test_host_tasks_agent.py",
+    # The whole-project guards that failed late in 0.86.0 to 0.88.0 (First-pass
+    # quality, owner 2026-12-09): wording, the email inventory, the persona
+    # catalogue, the rule guard, keep_config, the masked copy and the query budgets.
+    "core/tests/test_us_english.py",
+    "comms/tests/test_email_inventory.py",
+    "regression/scenarios/test_catalogue_guard.py",
+    "core/tests/test_rule_guard.py",
+    "core/tests/test_keep_config.py",
+    "core/tests/test_maskcopy.py",
+    "core/tests/test_query_budget.py",
+    "core/tests/test_board_activity.py::test_the_page_stays_within_its_query_budget",
+    # Tests that read today's date freeze it (First-pass quality 3).
+    "core/tests/test_frozen_dates.py",
 )
+
+# The gate's own workers (pytest-xdist): each copies the kept, migrated
+# template database (core/tests/template_db.py), so a run after the first skips
+# `migrate` (about six minutes in one process on a 4-core machine). GATE_WORKERS
+# sets the number; 1 runs in one process.
+GATE_WORKERS = 3
 
 # Key-shaped strings (the fallback when gitleaks is not installed). Fictional
 # values in tests must be split ("rk_test_" + "...") so they never match.
@@ -156,12 +176,32 @@ def _as_ci(cmd: list[str], env: dict) -> list[str]:
     return ["runuser", "-u", "nobody", "--", "env", *passed, *cmd, f"--basetemp={home}/bt"]
 
 
+def gate_workers() -> int:
+    value = os.environ.get("GATE_WORKERS", "").strip()
+    if value.isdigit() and int(value) >= 1:
+        return int(value)
+    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    return max(1, min(GATE_WORKERS, cores - 1))
+
+
+def worker_args(workers: int) -> list[str]:
+    return ["-n", str(workers), "--dist", "worksteal"] if workers > 1 else []
+
+
 def tests(extra: list[str]) -> tuple[bool, str]:
     present = [t for t in GATE_TESTS if (ROOT / t.split("::")[0]).exists()]
-    cmd = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *present, *extra]
+    cmd = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *worker_args(gate_workers())]
+    cmd += [*present, *extra]
     env = {
         k: os.environ[k]
-        for k in ("PATH", "DATABASE_URL", "DJANGO_SETTINGS_MODULE", "LANG")
+        for k in (
+            "PATH",
+            "DATABASE_URL",
+            "DJANGO_SETTINGS_MODULE",
+            "LANG",
+            "HOA_TEST_DB_TEMPLATE",
+            "HOA_TEST_NOW",
+        )
         if k in os.environ
     }
     code, out = _run(_as_ci(cmd, env), env={**os.environ, **env})
@@ -171,6 +211,7 @@ def tests(extra: list[str]) -> tuple[bool, str]:
 
 def main(argv: list[str] | None = None) -> int:
     extra = list(argv or [])
+    started = time.monotonic()
     results = []
     for name, step in (("lint", lint), ("migrations", migrations), ("secrets", secrets)):
         ok, detail = step()
@@ -183,7 +224,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{'PASS' if ok else 'FAIL'}  tests (as CI runs them)")
     print(detail)
     failed = [name for name, ok, _ in results if not ok]
-    print("gate: passed" if not failed else f"gate: FAILED ({', '.join(failed)})")
+    took = f"{time.monotonic() - started:.0f} s"
+    print(
+        f"gate: passed in {took}" if not failed else f"gate: FAILED ({', '.join(failed)}) in {took}"
+    )
     return 0 if not failed else 1
 
 
