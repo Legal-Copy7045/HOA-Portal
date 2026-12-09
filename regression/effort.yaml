@@ -12,9 +12,9 @@ persona: board   # the demo board member (regression/page_setup.py walk-sessions
 tasks:
   - id: approve_invoice
     title: Approve an invoice
-    from: Menu, Invoices, Awaiting approval, the invoice, Approve
-    desktop: {clicks: 4, loads: 4, seconds: 12}
-    phone: {clicks: 5, loads: 4, seconds: 15}
+    from: Menu, Invoices, Awaiting approval, the invoice, Approve, OK on the "Approve this invoice for payment?" question
+    desktop: {clicks: 5, loads: 4, seconds: 12}
+    phone: {clicks: 6, loads: 4, seconds: 15}
   - id: decide_arc
     title: Decide an ARC request
     as: arc_reviewer   # only the Architectural Review Committee decides (arc.decide)
