@@ -27,3 +27,7 @@
   since: "0.89.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:regression/tests/test_walk_progress\\.py::test_(any_page_may_land|a_download_is_a_pass|the_walk_uses_both)"]
+- feature: "Nightly walkthrough result colour (0.89.0): the run ends red when the report's own data shows a failed check or an errored page (nightly_report.py --verdict, a final step after the upload, mark and summary); the report is still attached and the commit marked as walked; a walk that crashed has no report, nothing is uploaded or marked, the run is red and the next night walks it again"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(the_run_is_red_when|a_commit_is_marked_walked_only|the_verdict_is|the_manual_says_what_a_red)"]
