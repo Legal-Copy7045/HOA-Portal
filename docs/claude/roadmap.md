@@ -155,6 +155,12 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 17. Wording: "kind" -> "type" in display text (owner 2026-12-05: 'We also use "kind" a lot instead of what I would say should be "type"'). Every label, help text, heading, filter, email and PDF a person reads (e.g. "Kind of committee" -> "Committee type", "Kind of work" -> "Work type"); code names, database values and URLs stay. Add "kind" to the US wording check (`regression/tools/us_english.py`) so it does not come back; same sweep for other stiff words found on the way.
 18. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
+## 0.90.0 queue (owner 2026-12-09, from a Gemini review)
+- system_access()/unscoped() audit: a guard test listing every use with a one-line reason (new uses fail until justified); convert reads with a real actor back to for_user(actor), starting with community/vendor_reviews.py, governance/agenda.py, community/services.py.
+- static/js/upload-progress.js: replace document.open/write/close with navigation on redirect or a targeted form swap (DOMParser); test.
+- Parked (coordinator to raise when a quiet release allows): split the largest services modules into packages that re-export the same names, one per release, no behavior change, starting with community/services.py.
+- Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
+
 ## Owner decisions not yet built
 
 ### Owner 2026-12-04: association inbox first connection (0.71.0 part H)
