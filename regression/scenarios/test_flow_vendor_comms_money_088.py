@@ -98,9 +98,11 @@ def test_flow_a_vendor_from_invitation_to_active(world, as_, effects, settings, 
     F.handed_to(world, as_, url, set(), step="active")
     F.emailed(effects, [inviter], "now an active vendor")
     if manager:  # the inviter is not on the board: refused, nothing recorded
+        effects.mark()
         assert as_("manager").post(
             reverse("vendor_onboarding_action", args=[rnd.pk, "approve"])
         ).status_code in (302, 403, 404)
+        assert effects.nothing_changed(), effects.changes()
 
 
 # --- Owner notice: draft -> another board member approves -> email + paper -> mailed ---------
