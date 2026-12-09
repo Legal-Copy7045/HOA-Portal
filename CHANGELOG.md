@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## Unreleased: 0.88.0 (draft)
+## 0.88.0 — 2026-12-09
 
 ARC reviewers keep their vote when a request is short of reviewers and the board is asked for another reviewer first, neighbors are asked properly when the ARC sends by email or mail, owners change only their own name and tell the board about a sale from My home, My profile is redesigned with an optional photo, owners who have not chosen email get everything by mail, statements included, and a resale certificate request now reaches the board and the manager, with no manager the board gets the manager's work, records requests can share portal documents, the menu and chips are tidier, and a nightly walkthrough report can run on the owner's PC.
 
