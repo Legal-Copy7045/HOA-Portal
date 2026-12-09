@@ -144,6 +144,29 @@ there when one fails; otherwise the whole suite runs as before. On the owner's P
 failures also run first inside the full run, and a line says within minutes whether they failed
 again."
 
+## Part 3: sign-in without the navigation counts (product code, coordinator 2026-12-09)
+
+- `accounts/adapter.py`: `AccountAdapter.add_message` renders allauth's message templates without
+  the request, then hands the text to allauth's own `add_message`.
+  - allauth used a RequestContext, which ran every context processor, including the sidebar's
+    `my_items.nav_counts`, on each sign-in just to render the portal's "signed in" message, which
+    is empty and so was thrown away.
+  - Every allauth message template takes its values from the message context, so the text is
+    unchanged. A missing template is still ignored, a plain `message=` still goes straight through,
+    and headless requests are still handled by allauth.
+- Measured:
+  - The authenticator-code POST that signs in went from **164 to 78 queries**.
+  - Three persona files (1,338 scenarios, `-n 4`) went from **187 s to 146 s (−22%)**.
+  - Across the persona suite (about 12 to 14 minutes on Bruce) that suggests 2 to 3 minutes saved.
+  - Every real sign-in is lighter too.
+- `accounts/tests/test_signin_message.py` (7 tests):
+  - The sign-in POST calls no `nav_counts` and stays within 110 queries. It fails against the old
+    adapter.
+  - Five message templates keep their text, and the portal's empty "signed in" message adds nothing.
+  - A plain message is still added and a missing template is still ignored.
+- Ran: all of `accounts/`, the persona sign-in, stronger sign-in and access scenarios, and the
+  fresh-resume tests. 865 passed.
+
 ## Risks
 
 - If worksteal's first split changes in a later xdist, the failures still run early (they are

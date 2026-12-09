@@ -1,6 +1,10 @@
+import html
+
 from allauth.account.adapter import DefaultAccountAdapter
 from django.conf import settings
 from django.http import HttpRequest
+from django.template import TemplateDoesNotExist
+from django.template.loader import render_to_string
 
 from core.net import client_ip
 
@@ -19,6 +23,32 @@ class AccountAdapter(DefaultAccountAdapter):
         # links): on a test system only its own addressee or the fallback (EXP-005).
         with signin_mail():
             super().send_mail(template_prefix, email, context)
+
+    def add_message(
+        self,
+        request: HttpRequest,
+        level: int,
+        message_template: str | None = None,
+        message_context: dict | None = None,
+        extra_tags: str = "",
+        message: str | None = None,
+    ) -> None:
+        """allauth's messages ("Successfully signed in", "Password changed")
+        are rendered without the request (0.87.0). allauth renders them with a
+        RequestContext, which ran every context processor, the whole sidebar's
+        My items counts included, on each sign-in just to make one line (the
+        portal's own "signed in" message is empty, so it was all thrown away).
+        Every value these templates use comes from the message context, so
+        the text is the same; adding the message is left to allauth."""
+        if message is None and message_template:
+            try:
+                text = render_to_string(message_template, message_context or {}).strip()
+            except TemplateDoesNotExist:
+                return
+            if not text:
+                return
+            message = html.unescape(text)
+        super().add_message(request, level, extra_tags=extra_tags, message=message)
 
     def get_client_ip(self, request: HttpRequest) -> str:
         # Rate limits must key on the real client, as established by
