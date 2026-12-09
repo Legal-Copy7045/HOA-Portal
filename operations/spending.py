@@ -267,11 +267,18 @@ def estimate_block_reason(estimate, actor) -> str | None:
         return "You approved this estimate."
     if conflicts.own_matter(actor, estimate):
         return conflicts.note_for(estimate, actor)
-    from core import setup_mode
+    from core import approval_rules, setup_mode
 
-    if estimate.entered_by_id == actor.pk and not setup_mode.on():
+    if (
+        estimate.entered_by_id == actor.pk
+        and approval_rules.needs_second(ESTIMATE_RULE)
+        and not setup_mode.on()
+    ):
         return "You entered this estimate; another board member approves it."
     return None
+
+
+ESTIMATE_RULE = "workorder.estimate"  # its approval rule (D181, core.approval_rules)
 
 
 def approve_estimate(estimate, *, note: str = "", actor, request=None):
@@ -280,7 +287,7 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
     one board member act alone, D112), never one the vendor's conflict
     disclosure names (D65), and only with a clean quote file attached. It
     authorizes the work; each invoice is still approved as usual."""
-    from core import setup_mode
+    from core import approval_rules
     from core.locks import lock
     from operations.models import WorkOrder, WorkOrderEstimate, WorkOrderEstimateApproval
 
@@ -309,17 +316,22 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
             )
         if WorkOrderEstimateApproval.objects.filter(estimate=estimate, approver=actor).exists():
             raise SpendingError("You have already approved this estimate.")
-        alone = False
+        alone = ""
         if estimate.entered_by_id == actor.pk:
-            alone = setup_mode.may_act_alone(actor, request)
+            alone = approval_rules.alone(
+                ESTIMATE_RULE, actor, request, started_at=estimate.created_at
+            )
             if not alone:
                 raise SpendingError(
-                    setup_mode.refusal(
-                        "You entered this estimate; another board member must approve it."
+                    approval_rules.refusal(
+                        ESTIMATE_RULE,
+                        "You entered this estimate; another board member must approve it.",
                     )
                 )
         if alone:
-            setup_mode.record_alone(actor, request, "workorder.estimate_approve", estimate)
+            approval_rules.record_alone(
+                ESTIMATE_RULE, actor, request, "workorder.estimate_approve", estimate, basis=alone
+            )
         approval = WorkOrderEstimateApproval.objects.create(
             estimate=estimate,
             approver=actor,

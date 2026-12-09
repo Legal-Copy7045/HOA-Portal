@@ -22,8 +22,8 @@
   {% if oc.committees %}<section class="card hub-card" aria-labelledby="oc-committees-h" data-testid="oc-committees">
     <h2 id="oc-committees-h"{% clarity_unmask %}>Committees</h2>
     {% if oc.committees.rows %}<ul class="hub-rows">{% for c in oc.committees.rows %}<li data-testid="oc-committee"><div class="grow"><strong>{% if c.open_url %}<a href="{{ c.open_url }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</strong>
-      {% if c.purpose %}<span class="detail">{{ c.purpose|truncatechars:160 }}</span>{% endif %}
-      {% if c.members %}<span class="detail" data-testid="oc-committee-members">{% for m in c.members %}{{ m.name }}{% if m.role != "Member" %} ({{ m.role|lower }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% else %}<span class="detail"{% clarity_unmask %}>No members appointed yet.</span>{% endif %}
+      {% if c.purpose %}<span class="detail block" data-testid="oc-committee-purpose">{{ c.purpose|truncatechars:160 }}</span>{% endif %}
+      {% if c.members %}<span class="detail block" data-testid="oc-committee-members">Members: {% for m in c.members %}{{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% else %}<span class="detail block"{% clarity_unmask %}>No members appointed yet.</span>{% endif %}
       {% if c.message_url %}<form method="post" action="{{ c.message_url }}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="oc-message-committee">{% icon "mail" %} Message the committee</button></form>{% endif %}
     </div></li>{% endfor %}</ul>
     {% else %}<p class="muted"{% clarity_unmask %}>No committees yet.</p>{% endif %}

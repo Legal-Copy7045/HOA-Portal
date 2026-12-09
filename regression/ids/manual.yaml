@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-723
+# highest issued: MAN-762
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -450,3 +450,17 @@ MAN-720: "approve and decline cards line up on a phone and a desktop"
 MAN-721: "Server tasks: Set up and Run look the same size"
 MAN-722: "no 'kind' in screens, emails and PDFs"
 MAN-723: "collections case: How to mail it does not widen the page"
+MAN-730: "approval rules page on desktop and phone (board and sysadmin)"
+MAN-731: "loosening an approval rule with its 7-day notice"
+MAN-732: "one approval rule loosened end to end (a reset approved by its starter)"
+MAN-733: "a one-board-member-plus-notice step finished by its starter"
+MAN-734: "a step done alone emails the board"
+MAN-750: "ses with a real account: keys saved, test email delivered and reported"
+MAN-751: "ses domain verified: dkim, mail from spf and dmarc pass"
+MAN-752: "ses bounce read from the queue onto the person page and My profile"
+MAN-753: "ses sandbox shown, then production access"
+MAN-754: "switching smtp2go to ses keeps the old reports"
+MAN-755: "email usage warning at 80 percent reaches the board once"
+MAN-760: "sole board member acknowledgment on a phone"
+MAN-761: "held mail review after the production switch"
+MAN-762: "manuals match the menus and buttons"

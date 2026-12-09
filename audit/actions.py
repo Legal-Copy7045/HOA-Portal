@@ -1178,10 +1178,21 @@ _SPECS = [
         "unmatched",
         "skipped",
     ),
-    # SMTP2Go delivery reports (0.43.0): counts only.
+    # The email usage counter warned the board (0.87.0): counts only.
+    _spec(
+        "comms.email_usage_warned",
+        "Email use reached 80% or 100% of a limit; the board was told",
+        "period",
+        "percent",
+        "count",
+        "limit",
+        "provider",
+    ),
+    # SMTP2Go delivery reports (0.43.0), Amazon SES's (0.87.0): counts and the provider only.
     _spec(
         "comms.delivery_read",
-        "Email delivery reports read from SMTP2Go",
+        "Email delivery reports read from SMTP2Go or Amazon SES",
+        "provider",
         "events",
         "stored",
         "bounces",
@@ -2672,11 +2683,36 @@ _SPECS = [
     ),
     _spec(
         "rules.loosening_proposed",
-        "Loosening a control threshold proposed (a second board member or a 24-hour notice)",
+        "Loosening a control threshold proposed (as its approval rule says, D181)",
         "key",
         "delayed_id",
         "level",
         "how",
+    ),
+    # Approval rules (D181): the rule's key and setting names only, never a
+    # person.
+    _spec(
+        "approval_rules.changed",
+        "An approval rule's setting changed (tightened at once, loosened after its notice)",
+        "key",
+        "setting",
+        "how",
+    ),
+    _spec(
+        "approval_rules.loosening_proposed",
+        "Loosening approval rules proposed",
+        "delayed_id",
+        "changes",
+        "keys",
+        "settings",
+    ),
+    _spec(
+        "approval_rules.completed_alone",
+        "A step completed by one person as its approval rule allows",
+        "key",
+        "basis",
+        "target_type",
+        "target_id",
     ),
     _spec(
         "security.window_lengthening_proposed",

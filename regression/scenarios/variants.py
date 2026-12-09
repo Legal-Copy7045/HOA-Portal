@@ -19,7 +19,9 @@ Setting names:
 
 - ``rule:<key>``: a governing rule (``community.services.set_rule``);
   values are the rule's choices, or the ones the axis lists.
-- ``feature:<key>``: a feature switch (``core.features.set_feature``), off/on.
+- ``feature:<key>``: a feature switch (``core.features.set_feature``), off/on; a
+  security feature (``features.SECURITY_FEATURES``) is switched with the president's
+  own signed-in session, whose second factor is fresh, as its page asks.
   ``feature:online_payments`` on also configures a test Stripe provider in
   the server's settings (a fake restricted test key), so online payments are
   really usable (``payments.services.online_payments_enabled``).
@@ -31,6 +33,12 @@ Setting names:
 - ``security_level``: high/medium/low (``core.security_level.set_initial``,
   the trusted seeding service; audited).
 - ``setup_mode``: off/on (``core.setup_mode.start``).
+- ``approval:<row key>.<setting>``: one setting of an approval rule (D181,
+  ``core.approval_rules``; e.g. ``approval:accounts.recovery_shorten.approvers``
+  one/other/two, ``...wait_hours`` a number of hours, ``...fresh`` off/on),
+  recorded through the registry as trusted set-up (``approval_rules._record``,
+  audited ``approval_rules.changed``) so a loosening needs no waiting
+  proposal; read back with ``approval_rules.value``.
 """
 
 from __future__ import annotations
@@ -55,6 +63,8 @@ FAKE_TEST_KEY = "rk_" + "test_" + "PERSONA" + "0" * 17  # nosec B105 - not a key
 def kind(name: str) -> str:
     if name.startswith("rule:"):
         return "rule"
+    if name.startswith("approval:"):
+        return "approval"
     if name.startswith("feature:"):
         return "feature"
     if name in SPECIAL:
@@ -67,11 +77,36 @@ def short(name: str) -> str:
     return name.split(":", 1)[-1]
 
 
+def approval_parts(name: str) -> tuple[str, str]:
+    """``approval:books.reopen.wait_hours`` -> ("books.reopen", "wait_hours")."""
+    key, _, setting = short(name).rpartition(".")
+    return key, setting
+
+
+def approval_value(name: str, value: str):
+    """A variant's text value as the registry stores it."""
+    from core import approval_rules as ar
+
+    key, setting = approval_parts(name)
+    if setting in (ar.FALLBACK_SETUP, ar.FALLBACK_SOLE, ar.FRESH):
+        return value == "on"
+    return ar.clean(key, setting, value)
+
+
 def values_of(name: str) -> tuple[str, ...]:
     """Every value a setting has (needs Django for rules)."""
     k = kind(name)
     if k == "feature":
         return ON_OFF
+    if k == "approval":
+        from core import approval_rules as ar
+
+        key, setting = approval_parts(name)
+        if setting in (ar.APPROVERS, ar.APPROVERS_OVER):
+            return tuple(ar.REGISTRY[key].allowed)
+        if setting in (ar.FALLBACK_SETUP, ar.FALLBACK_SOLE, ar.FRESH):
+            return ON_OFF
+        raise ValueError(f"{name}: list the values to walk (hours or days)")
     if k in SPECIAL:
         return SPECIAL[k]
     from community.rules import BOOL, REGISTRY
@@ -102,6 +137,17 @@ def check_value(name: str, value: str) -> str | None:
 
         if short(name) not in features.BY_KEY:
             return f"{name}: no such feature"
+    if k == "approval":
+        from core import approval_rules as ar
+
+        key, setting = approval_parts(name)
+        if key not in ar.REGISTRY or setting not in ar.REGISTRY[key].settings:
+            return f"{name}: no such approval rule setting"
+        try:
+            approval_value(name, value)
+        except ar.ApprovalRuleError as exc:
+            return f"{name}={value}: {exc}"
+        return None
     allowed = values_of(name)
     return None if value in allowed else f"{name}={value}: not one of {allowed}"
 
@@ -245,7 +291,21 @@ def apply(variant: Variant, world, settings, persona: str | None = None, as_=Non
         elif k == "feature":
             from core import features
 
-            features.set_feature(short(name), value == "on", actor=actor)
+            # A security feature (phone codes...) asks for a fresh second factor, as its
+            # page does: the president's own signed-in session gives it (B087).
+            request = None
+            if short(name) in features.SECURITY_FEATURES:
+                assert as_ is not None, f"{name} needs the president's signed-in session"
+                from types import SimpleNamespace
+
+                request = SimpleNamespace(
+                    user=actor,
+                    session=as_("president").session,
+                    method="POST",
+                    META={},
+                    path="/",
+                )
+            features.set_feature(short(name), value == "on", actor=actor, request=request)
         elif k == "delivery":
             from community import services
 
@@ -275,6 +335,14 @@ def apply(variant: Variant, world, settings, persona: str | None = None, as_=Non
             if value == "on":
                 _forget()
                 assert setup_mode.start(reason="persona suite variant"), "setup mode was used"
+        elif k == "approval":
+            from core import approval_rules as ar
+
+            _forget()
+            key, setting = approval_parts(name)
+            want = approval_value(name, value)
+            if not ar.same(key, setting, want):
+                ar._record(key, setting, want, actor=None, how="persona")
         variant.applied.append(name)
     _forget()
     assert_took(variant, world, persona)
@@ -321,6 +389,11 @@ def assert_took(variant: Variant, world, persona: str | None = None) -> None:
             from core import setup_mode
 
             assert setup_mode.on() is (value == "on")
+        elif k == "approval":
+            from core import approval_rules as ar
+
+            key, setting = approval_parts(name)
+            assert ar.value(key, setting) == approval_value(name, value), f"{name}"
 
 
 def reset() -> None:

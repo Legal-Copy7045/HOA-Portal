@@ -157,6 +157,9 @@ def parse_now(value: str):
 
 def pytest_configure(config):
     global _session_clock
+    from core.tests import failfast
+
+    failfast.configure(config)
     value = config.getoption("--now", default="")
     if config.getoption("--now-after-collection", default="") and not value:
         raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
@@ -203,14 +206,19 @@ def parse_shard(value: str) -> tuple[int, int] | None:
 
 
 def pytest_collection_modifyitems(config, items):
+    from core.tests import failfast
+
     shard = parse_shard(config.getoption("--shard"))
-    if shard is None:
-        return
-    keep = shard_items(items, *shard)
-    deselected = [item for item in items if item not in keep]
-    if deselected:
-        config.hook.pytest_deselected(items=deselected)
-    items[:] = keep
+    if shard is not None:
+        keep = shard_items(items, *shard)
+        deselected = [item for item in items if item not in keep]
+        if deselected:
+            config.hook.pytest_deselected(items=deselected)
+        items[:] = keep
+    # The last run's failures first (0.87.0), after the shard was picked so
+    # each still runs in its own shard; nothing is left out
+    # (core/tests/failfast.py, HOA_TEST_FAILFAST_FILE).
+    failfast.reorder(config, items)
 
 
 @pytest.fixture(autouse=True)

@@ -38,6 +38,22 @@ from core.models import CredentialChange, CredentialDecision
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(
+        monkeypatch,
+        "keys.bank_connection",
+        "keys.stripe_change",
+        "keys.pin_move",
+        "keys.service_change",
+    )
+
+
 SMTP2GO_KEY = "api-TESTONLYabcdefghijklmnop1234"  # fictional, never a real key
 STRIPE_KEY = "rk_" + "test_TESTONLYfictional000111222"
 STRIPE_KEY_2 = "rk_" + "test_TESTONLYfictional333444555"

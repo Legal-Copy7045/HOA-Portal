@@ -129,6 +129,9 @@ SHARED_SECOND = frozenset(
 )
 
 
+RULE = "core.board_matrix"  # its approval rule (D181, core.approval_rules)
+
+
 class MatrixError(Exception):
     """A refusal; the message is safe to show."""
 
@@ -491,12 +494,13 @@ def propose(narrowed, *, actor, request=None):
     """One board member proposes a new matrix (fresh second-factor check);
     it takes effect when a different board member agrees (also fresh), or at
     once alone in initial setup mode (D112)."""
-    from core import delayed, fresh_mfa
+    from core import approval_rules, fresh_mfa
     from core.locks import lock
     from core.models import BoardPermissionMatrix
 
     policy.require(actor, "board_permissions.change")
-    fresh_mfa.require(request, error=MatrixError)
+    if approval_rules.fresh_on(RULE):
+        fresh_mfa.require(request, error=MatrixError, seconds=approval_rules.fresh_seconds(RULE))
     narrowed = clean({a: list(c) for a, c in dict(narrowed).items()})
     found = problems(narrowed)
     if found:
@@ -510,14 +514,13 @@ def propose(narrowed, *, actor, request=None):
             raise MatrixError(
                 "A change of the board permissions is already waiting for a second board member."
             )
-        action = delayed.propose(
+        action = approval_rules.propose(
+            RULE,
             KIND,
             actor=actor,
             request=request,
             payload={"narrowed": to_json(narrowed), "base": base.pk if base else 0},
             summary=f"Board permissions: {describe(narrowed)}",
-            delay_hours=0,
-            approvals_needed=1,
         )
         _audit(
             "board.permissions_proposed",
@@ -587,7 +590,9 @@ def register() -> None:
 
     delayed.register(
         KIND,
-        delayed.Handler(apply=_apply, url=_url, area="Security", agree_needs_fresh=True),
+        delayed.Handler(
+            apply=_apply, url=_url, area="Security", agree_needs_fresh=True, rule_key=RULE
+        ),
     )
 
 

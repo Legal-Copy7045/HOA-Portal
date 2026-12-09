@@ -8,9 +8,10 @@ created a dupe by accident). If it's got history, then second board member."
   passkey or authenticator check merges it. Only its contact details can
   move, since it has nothing else.
 * **Second board member**: anything else. One board member proposes, a
-  different board member approves (both fresh-checked), at every security
-  level (``core.security_level.ALWAYS_TWO``); in initial setup mode one board
-  member with a fresh check completes it alone, recorded as approved alone
+  different board member approves (both fresh-checked), by default at every
+  security level (its approval rule, ``core.approval_rules``, D181); in
+  initial setup mode one board member with a fresh check completes it alone,
+  recorded as approved alone
   (D112, ``core.setup_mode``).
 * Never on a record the board member is party to (it is them, or they share
   a home with either record: own matters, D65), never two records that both
@@ -306,9 +307,15 @@ def _require_fresh(actor, request) -> None:
     code."""
     if actor is SYSTEM:
         return
-    from core import fresh_mfa
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=MergeFreshCheckNeeded)
+    if approval_rules.fresh_on(RULE):
+        fresh_mfa.require(
+            request, error=MergeFreshCheckNeeded, seconds=approval_rules.fresh_seconds(RULE)
+        )
+
+
+RULE = "community.person_merge"  # its approval rule (D181, core.approval_rules)
 
 
 # --- The plan shown before confirming ---------------------------------------------------
@@ -979,16 +986,18 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
             raise MergeError("Only the board member who proposed it can withdraw it.")
     else:
         _refuse_party(actor, request, dup, keeper, merge=proposal_merge(proposal))
-    alone = False
+    alone = ""
     if decision == "approve":
         if proposal.proposed_by_id == getattr(actor, "pk", None):
-            from core import setup_mode
+            from core import approval_rules
 
-            if not setup_mode.may_act_alone(actor, request):
+            alone = approval_rules.alone(RULE, actor, request, started_at=proposal.proposed_at)
+            if not alone:
                 raise MergeError(
-                    setup_mode.refusal("A different board member must approve your proposal.")
+                    approval_rules.refusal(
+                        RULE, "A different board member must approve your proposal."
+                    )
                 )
-            alone = True
         _require_fresh(actor, request)
     with transaction.atomic(), system_access("decide merge"):
         row = PersonMergeProposal.objects.select_for_update().get(pk=proposal.pk)
@@ -998,9 +1007,9 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
         if decision == "approve":
             how = MergeHow.ALONE if alone else MergeHow.SECOND
             if alone:
-                from core import setup_mode
+                from core import approval_rules
 
-                setup_mode.record_alone(actor, request, "person.merge", row)
+                approval_rules.record_alone(RULE, actor, request, "person.merge", row, basis=alone)
             if row.action == MergeAction.MERGE:
                 result = _do_merge(
                     row.duplicate_id,

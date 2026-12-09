@@ -54,6 +54,8 @@ ACTION = "books.journal_approve"
 MAX_LINES = 20
 FILE_LABEL = "Journal entry"
 
+RULE = "books.adjustment"  # its approval rule (D181, core.approval_rules)
+
 
 class JournalError(ValueError):
     """A refusal with a message safe to show."""
@@ -301,7 +303,7 @@ def enter(
 ) -> JournalEntry:
     """Enter an entry (a proposal). In initial setup mode a board member
     with a fresh second factor completes it alone."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "books.journal_enter")
     reason = (reason or "").strip()[:2000]
@@ -313,7 +315,7 @@ def enter(
     if reverses is None:
         lines = _clean_lines(lines)
     kinds = _claim_accounts(lines, actor=actor, request=request) if reverses is None else {}
-    alone = setup_mode.may_act_alone(actor, request) and can(actor, ACTION)
+    alone = can(actor, ACTION) and approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         if reverses is not None:
             # Append-only: an advisory lock, never a row lock (core.locks).
@@ -369,7 +371,7 @@ def enter(
             },
         )
         if alone:
-            _decide(entry, Outcome.APPROVED, "", actor, request, alone=True)
+            _decide(entry, Outcome.APPROVED, "", actor, request, alone=alone)
     return entry
 
 
@@ -418,8 +420,8 @@ def reverse(
 # --- Deciding -----------------------------------------------------------------------------------
 
 
-def _decide(entry, outcome, note, actor, request, *, alone=False) -> JournalDecision:
-    from core import setup_mode
+def _decide(entry, outcome, note, actor, request, *, alone="") -> JournalDecision:
+    from core import approval_rules
 
     with transaction.atomic():
         # Append-only: an advisory lock, never a row lock (core.locks).
@@ -438,13 +440,13 @@ def _decide(entry, outcome, note, actor, request, *, alone=False) -> JournalDeci
                 outcome=outcome,
                 note=(note or "").strip()[:500],
                 posted_on=posted_on,
-                alone=alone,
+                alone=bool(alone),
                 decided_by=actor,
             )
         except IntegrityError as exc:
             raise JournalError("The entry's date is in a closed month.") from exc
         if alone:
-            setup_mode.record_alone(actor, request, ACTION, entry)
+            approval_rules.record_alone(RULE, actor, request, ACTION, entry, basis=alone)
         record_event(
             "books.journal_decided",
             actor=actor,

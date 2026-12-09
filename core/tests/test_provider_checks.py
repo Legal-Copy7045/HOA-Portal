@@ -91,10 +91,8 @@ def test_mail_uses_the_keys_and_connections_test_without_sending(frozen_provider
     settings.PROVIDER_CANARY_EMAIL = ""
     _configure(frozen_providers, "mail")
     passed = credential_checks.passed("SMTP2Go (api.smtp2go.com) accepted the key; no email.")
-    with (
-        mock.patch.object(provider_checks, "_smtp2go_on", return_value=True),
-        mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}),
-    ):
+    settings.EMAIL_PROVIDER = "smtp2go"  # the mail check uses the chosen API's test (0.87.0)
+    with mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}):
         (row,) = provider_checks.run_all()
     assert row.ok and "accepted the key" in row.words
     assert mail.outbox == []
@@ -104,10 +102,8 @@ def test_canary_email_only_when_configured_and_once_a_day(frozen_providers, sett
     settings.PROVIDER_CANARY_EMAIL = "canary@example.org"
     _configure(frozen_providers, "mail")
     passed = credential_checks.passed("Key accepted.")
-    with (
-        mock.patch.object(provider_checks, "_smtp2go_on", return_value=True),
-        mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}),
-    ):
+    settings.EMAIL_PROVIDER = "smtp2go"  # the mail check uses the chosen API's test (0.87.0)
+    with mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}):
         provider_checks.run_all()
         provider_checks.run_all()
     assert len(mail.outbox) == 1

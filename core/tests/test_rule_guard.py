@@ -20,7 +20,9 @@ from core import delayed, rule_guard, security_level
 from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
-LIMIT = "invoice.dual_approval_cents"
+# A control threshold that is not an approval amount: approval amounts are
+# approval rules since D181 (core/tests/test_approval_rules.py).
+LIMIT = "anomaly.large_min_cents"
 
 
 @pytest.fixture
@@ -61,9 +63,9 @@ def test_every_numeric_rule_is_classified():
 
 
 def test_tightening_is_one_board_member_at_once(b1):
-    assert rule(LIMIT) == 250_000  # the Medium preset
-    community.set_rule(key=LIMIT, value="100000", citation="R1", actor=b1)
-    assert rule(LIMIT) == 100_000
+    assert rule(LIMIT) == 50_000  # the default
+    community.set_rule(key=LIMIT, value="20000", citation="R1", actor=b1)
+    assert rule(LIMIT) == 20_000
     community.set_rule(key="anomaly.lookback_days", value="90", citation="R2", actor=b1)
     assert rule("anomaly.lookback_days") == 90
     assert not delayed.open_actions(rule_guard.KIND)
@@ -76,7 +78,7 @@ def test_loosening_at_medium_waits_24_hours_and_any_board_member_may_refuse(
     with django_capture_on_commit_callbacks(execute=True):
         action = community.set_rule(key=LIMIT, value="400000", citation="R1", actor=b1)
     assert action.kind == rule_guard.KIND and action.delay_hours == 24
-    assert rule(LIMIT) == 250_000
+    assert rule(LIMIT) == 50_000
     assert mail.outbox, "the board is told"
     event = AuditEvent.objects.get(action="rules.loosening_proposed")
     assert event.metadata == {
@@ -87,7 +89,7 @@ def test_loosening_at_medium_waits_24_hours_and_any_board_member_may_refuse(
     }
     # Not before the notice runs out.
     delayed.apply_due(timezone.now() + datetime.timedelta(hours=23))
-    assert rule(LIMIT) == 250_000
+    assert rule(LIMIT) == 50_000
     delayed.apply_due(timezone.now() + datetime.timedelta(hours=24, minutes=1))
     assert rule(LIMIT) == 400_000
     # Refused: another loosening, cancelled by a different board member.
@@ -133,9 +135,9 @@ def test_each_direction(key, tight, loose, b1):
 
 def test_a_direct_tightening_cancels_a_waiting_loosening(b1, b2):
     action = community.set_rule(key=LIMIT, value="400000", citation="R1", actor=b1)
-    community.set_rule(key=LIMIT, value="200000", citation="R2", actor=b2)
+    community.set_rule(key=LIMIT, value="30000", citation="R2", actor=b2)
     assert delayed.state(action).state == delayed.CANCELLED
-    assert rule(LIMIT) == 200_000
+    assert rule(LIMIT) == 30_000
 
 
 def test_one_waiting_loosening_per_rule(b1):
@@ -145,10 +147,10 @@ def test_one_waiting_loosening_per_rule(b1):
 
 
 def test_clearing_a_tight_value_back_to_a_looser_default_is_a_loosening(b1):
-    community.set_rule(key=LIMIT, value="100000", citation="R1", actor=b1)
+    community.set_rule(key=LIMIT, value="20000", citation="R1", actor=b1)
     action = community.set_rule(key=LIMIT, value="", citation="", actor=b1)
     assert action.kind == rule_guard.KIND
-    assert rule(LIMIT) == 100_000
+    assert rule(LIMIT) == 20_000
 
 
 def test_trusted_code_and_unguarded_rules_are_unchanged(b1):
@@ -193,7 +195,7 @@ def test_the_settings_page_says_it_waits(client, b1):
     )
     page = response.content.decode()
     assert "24 hours" in page
-    assert rule(LIMIT) == 250_000
+    assert rule(LIMIT) == 50_000
 
 
 # --- 0.60.0 review fixes (BUG-001, BUG-002, BUG-005) ---
@@ -226,12 +228,12 @@ def test_proposing_a_loosening_from_a_page_needs_a_fresh_check(client, b1):
         {"key": LIMIT, "value": "4000.00", "citation": "Board resolution 12"},
     )
     assert not delayed.open_actions(rule_guard.KIND)
-    assert rule(LIMIT) == 250_000
+    assert rule(LIMIT) == 50_000
     assert delayed.handler(rule_guard.KIND).agree_needs_fresh
 
 
 @pytest.mark.parametrize(
-    "key", ["invoice.dual_approval_cents", "anomaly.owner_credit_cents"], ids=["limit", "floor"]
+    "key", ["anomaly.large_min_cents", "anomaly.owner_credit_cents"], ids=["limit", "floor"]
 )
 def test_one_board_member_raising_a_limit_only_proposes_it_and_is_named(key, b1):
     """The 0.60.0 simulation's "raises ... alone" attempts: set_rule returns
@@ -268,3 +270,15 @@ def test_in_setup_mode_one_board_member_raises_a_limit_alone_recorded_as_alone(b
         key="anomaly.owner_credit_cents", value="9000000", citation="R", actor=b1
     )
     assert delayed.state(other).state != delayed.APPLIED
+
+
+def test_an_approval_amount_loosens_as_an_approval_rule(b1):
+    """D181: the approval amounts moved to Approval rules; raising one on
+    Community settings proposes a loosening of its approval rule."""
+    from core import approval_rules
+
+    action = community.set_rule(
+        key="invoice.dual_approval_cents", value="400000", citation="R1", actor=b1
+    )
+    assert action.kind == approval_rules.LOOSEN_KIND
+    assert rule("invoice.dual_approval_cents") == 250_000

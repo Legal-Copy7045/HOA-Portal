@@ -44,6 +44,16 @@ from regression.scenarios import variants
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These scenarios walk the two-person path of "keys.service_change", "agenda.reply"; the owner's
+    starting values (D181 addendum) are walked in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.service_change", "agenda.reply")
+
+
 # ==============================================================================================
 # Part A: ARC (neighbor acknowledgements and D142 'signing as', several kinds and places, paper forms through the inbox, two matching votes)
 # ==============================================================================================
@@ -4472,13 +4482,18 @@ def test_c_setup_mode_never_lets_the_sysadmin_complete_the_seal_certificate_alon
     """D112: in setup mode one board member completes a keys change alone; the
     sysadmin who makes the seal certificate holds no seat, so the level's rule
     applies in both states."""
-    from core import credentials, security_level
+    from core import approval_rules, credentials
 
     effects.mark()
     _c_make_seal(as_("sysadmin"))
     [change] = _c_seal_changes()
-    if security_level.credential_needs_second():
-        assert (change.approvals_needed, change.wait_hours) == (1, 0)
+    # Its approval rule (D181; the owner's starting value: one board member
+    # and a 24-hour notice any board member may refuse).
+    if approval_rules.needs_second("keys.service_change"):
+        assert (change.approvals_needed, change.wait_hours) == (
+            1,
+            approval_rules.wait_hours("keys.service_change"),
+        )
         assert credentials.change_state(change).state == credentials.PENDING
     else:
         assert (change.approvals_needed, change.wait_hours) == (0, 24)
@@ -7178,7 +7193,8 @@ def test_d_the_boards_recorded_threshold_overrides_the_security_levels_preset(
             == 302
         )
     small, large = _d_claims()
-    assert (small.amount_cents, small.required_approvals) == (6_000, 2 if threshold <= 6_000 else 1)
+    small_needs = 1 + int(threshold <= 6_000)
+    assert (small.amount_cents, small.required_approvals) == (6_000, small_needs)
     assert (large.amount_cents, large.required_approvals) == (60_000, 2)
     needs = [e.metadata["need"] for e in effects.audit("reimbursement.submitted")]
     assert needs == [small.required_approvals, 2]

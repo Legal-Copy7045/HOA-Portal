@@ -1095,6 +1095,29 @@ def _waiting_changes(request) -> dict:
             "can_agree": st.state == delayed.WAITING_AGREEMENT
             and (action.proposed_by_id != request.user.pk or setup_mode.on()),
         }
+    # Approval amounts are approval rules (D181): a waiting loosening of one
+    # shows on its governing rule's row too.
+    from core import approval_rules
+
+    for action in approval_rules.pending():
+        for change in action.payload.get("changes", []):
+            if change.get("setting") != approval_rules.THRESHOLD:
+                continue
+            entry = approval_rules.REGISTRY.get(change.get("key"))
+            key = entry.threshold_rule if entry else ""
+            spec = REGISTRY.get(key)
+            if spec is None or key in found:
+                continue
+            value = approval_rules.decode(change.get("value"))
+            st = delayed.state(action)
+            found[key] = {
+                "state": st,
+                "shown": value_display(spec, str(value))
+                if value not in (None, "")
+                else "the default",
+                "can_agree": st.state == delayed.WAITING_AGREEMENT
+                and (action.proposed_by_id != request.user.pk or setup_mode.on()),
+            }
     return found
 
 

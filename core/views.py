@@ -689,8 +689,54 @@ def system_status(request):
             **_browser_ops_context(request),
             "environment": environment.summary(),
             "test_copy": _test_copy_state(),
+            # The email usage counter's limits (0.87.0): a sysadmin sets them here.
+            "can_set_email_limits": policy.can(request.user, "email.usage_limits"),
+            "email_limit_rules": _email_limit_rules(),
         },
     )
+
+
+def _email_limit_rules() -> dict:
+    from comms import usage
+    from community.rules import rule
+
+    try:
+        return {
+            "daily": int(rule(usage.DAILY_RULE) or 0),
+            "monthly": int(rule(usage.MONTHLY_RULE) or 0),
+        }
+    except Exception:  # never breaks the page
+        return {"daily": 0, "monthly": 0}
+
+
+@login_required
+def email_limits(request):
+    """The email usage counter's daily and monthly limits (0.87.0): a board
+    member or a sysadmin, audited (comms.usage.set_limits). Never changes
+    how email is sent. POST only."""
+    from django.contrib import messages
+    from django.http import HttpResponseNotAllowed
+    from django.shortcuts import redirect
+
+    from comms import usage
+
+    policy.require(request.user, usage.PERMISSION)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    try:
+        usage.set_limits(
+            daily=request.POST.get("daily", ""),
+            monthly=request.POST.get("monthly", ""),
+            actor=request.user,
+            request=request,
+        )
+    except usage.UsageError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Email limits saved.")
+    if policy.can(request.user, "system.view_status"):
+        return redirect(reverse("system_status") + "#email")
+    return redirect("community_settings")
 
 
 def _mail_hold_status() -> dict:
@@ -710,6 +756,7 @@ _CHECK_SECTION = {
     "jobs": "jobs",
     "email": "email",
     "email_delivery": "email",
+    "email_usage": "email",
     "bounce_mailbox": "email",
     "dr_test": "dr-test",
     "record_chain": "record-chain",

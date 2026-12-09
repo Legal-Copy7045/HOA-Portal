@@ -12,35 +12,31 @@ disbursement.second_approval_cents             $500      $1,000     $2,500
 reimbursement.second_approval_cents            $500      $1,000     $2,500
 capital. / insurance.second_approval_cents     $5,000    $10,000    $25,000
 payments.autopay_review_cents                  $500      $1,000     $2,500
-vendor activation                              2 board   1 board    1 board
+vendor activation (never the link's sender)    2 board   1 other    1 other
 W-9 and records disposal                       2 board   1 + 7-day notice
 month-end close exception (money)              2nd agrees  the closer's note
-email and Gemini key changes                   2nd within 48 h  24 h notice
+service key changes (email, AI, seal, mail...) 2nd within 48 h  24 h notice
 fresh second factor (one clock, D168)       5 min     15 min     15 min
 =============================================  ========  =========  =========
 
 The money thresholds are governing rules: the preset is what applies until
-the board records its own value on Community settings, which then shows
-"differs from the Medium preset". The rest are read here.
+the board records its own value (Approval rules, or Community settings), which
+then shows "differs from the Medium preset". The rest are the defaults of the
+rows in ``core.approval_rules``.
 
-Never relaxed at any level (code floors, :data:`ALWAYS_TWO`): granting
-sysadmin; seating a board member outside an election; an MFA reset of
-another person and any board-accelerated account recovery; SimpleFIN key
-changes, a change of Stripe keys already in use (D135: the first keys and
-switching live payments on are one sysadmin's) and moving the pinned payment
-account (with its 72-hour wait);
-any payment, check, refund, disbursement or reimbursement that benefits a
-board member or their own home (D66 own matters); reopening a closed
-accounting period; changing the official reporting basis (D138); starting
-the books where the historic import ends (owner, 2026-11-29); buying an
-investment with reserve money (0.54.0); lowering
-the security level itself; keeping fewer backups than the defaults (``core/backup_schedule.py``).
+Since D181 (owner, 2026-12-08) every action that needs more than one person
+is a row of ``core.approval_rules`` with its own settings; the level is the
+preset each row follows until the board records its own value. The former
+code floors ("always two people", D111) are rows flagged "was always two", with their
+old values as defaults at every level. The one fixed rule is own matters
+(D65, ``core/conflicts.py``).
 
-Changing the level: raising is one board member, at once. Lowering needs the
-proposer and a different board member, both with a fresh second factor, then
-a 7-day notice to the board during which any board member may cancel it
-(``core/delayed.py``). Every step is audited; the level shows on System
-status and Community settings.
+Changing the level: raising is one board member, at once. Lowering follows
+its approval rule (``security.lower``; by default the proposer and a
+different board member, both with a fresh second factor, then a 7-day notice
+to the board during which any board member may cancel it, ``core/delayed.py``).
+Every step is audited; the level shows on System status and Community
+settings.
 """
 
 from __future__ import annotations
@@ -55,13 +51,13 @@ DEFAULT = MEDIUM
 LABELS = {HIGH: "High", MEDIUM: "Medium", LOW: "Low"}
 RANK = {LOW: 0, MEDIUM: 1, HIGH: 2}
 LOWER_KIND = "security.lower"
+# Their approval rules (D181, core.approval_rules).
+LOWER_RULE = "security.lower"
+WINDOW_RULE = "security.window_longer"
 # The confirm window set above the level's preset (EXP-001, D168 addendum):
 # the same path as lowering the level.
 WINDOW_KEY = "security.confirm_window_minutes"
 WINDOW_KIND = "security.window_longer"
-LOWER_DELAY_HOURS = 7 * 24
-DISPOSAL_DELAY_HOURS = 7 * 24
-CREDENTIAL_DELAY_HOURS = 24
 
 # Governing rules whose default is the level's preset (cents, except the
 # confirmation window, in minutes).
@@ -93,11 +89,11 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         {HIGH: "$500", MEDIUM: "$1,000", LOW: "$2,500"},
     ),
     (
-        "Activating a vendor",
+        "Activating a vendor (never the board member who sent the onboarding link, nor anyone "
+        "in the conflict disclosure)",
         {
-            HIGH: "two board members",
-            MEDIUM: "one board member (never the one who sent the link or anyone in the "
-            "conflict disclosure)",
+            HIGH: "two other board members",
+            MEDIUM: "one other board member",
             LOW: "as Medium",
         },
     ),
@@ -127,7 +123,8 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         },
     ),
     (
-        "Email and Gemini key changes",
+        "Service key changes (email, AI, e-sign seal, paper mail, texts, phone codes, off-site "
+        "backup, file store, Livepatch, test box, inbox after its first connection)",
         {
             HIGH: "a second board member within 48 hours",
             MEDIUM: "take effect after 24 hours' notice to the board (any board member may refuse)",
@@ -140,59 +137,6 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
     ),
 )
 
-# Always two people, at every level (code floors, not settings). In initial
-# setup mode (D112) one board member with a fresh second factor completes them.
-# WP-BOARD-008: the page shows these to volunteers, so plain words only; the
-# code that enforces each line is named in the comment beside it.
-ALWAYS_TWO: tuple[str, ...] = (
-    # community.services.approve_sysadmin
-    "Granting the sysadmin role",
-    # community.services.propose_board_seat
-    "Seating a board member outside an election",
-    # accounts.mfa_reset
-    "Resetting another person's two-step sign-in",
-    # D58: owner recoveries always wait
-    "Any account recovery the board speeds up (an owner's own recovery always waits)",
-    # D135, core.credentials
-    "Changing the bank connection's key, changing Stripe keys already in use (confirmed in "
-    "person; the first keys and switching live payments on are one sysadmin's), and moving "
-    "the pinned payment account, with its 72-hour wait",
-    # D66, core.conflicts
-    "Any payment, check, refund, disbursement or reimbursement that benefits a board member or "
-    "their own home",
-    # ledger.books.periods.decide_reopen
-    "Reopening a closed accounting period",
-    # D138, ledger.books.basis
-    "Changing the official reporting basis, from the next fiscal year only",
-    # owner, 2026-11-29, ledger.books.start_history
-    "Starting the books where the historic import ends: the start and opening balances past "
-    "their lock",
-    # ledger.books.adjustments
-    "Adjusting journal entries in the books and their reversals, approved by a board member "
-    "other than the one who entered them",
-    # ledger.chargebacks
-    "Charging an association cost to an owner's account (a charge-back), approved by a second "
-    "board member",
-    # payments.differences (D-STRIPE-CLOSE)
-    "Closing an explained difference between the portal and Stripe, confirmed by a board member "
-    "other than the one who proposed it",
-    # ledger.interfund
-    "A loan between funds (usually the operating fund borrowing from the reserve), approved by "
-    "a board member other than the one who proposed it",
-    "Lowering the security level itself",
-    # D-MERGE, community.merges
-    "Merging a person record that has a sign-in or any history, and undoing such a merge, "
-    "approved by a board member other than the proposer",
-    # D-SUSPEND, accounts.suspension
-    "Removing a login for good, approved by a board member other than the proposer; an "
-    "emergency suspension of a board or staff login lifts by itself after 24 hours unless a "
-    "second board member confirms it",
-    # ledger.investments.decide_purchase
-    "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve money",
-    # core.backup_schedule
-    "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "
-    "notice; never below 7 daily, 4 weekly and 3 monthly",
-)
 # Unchanged at every level and in setup mode.
 UNCHANGED: tuple[str, ...] = (
     # core.conflicts
@@ -247,35 +191,6 @@ def fresh_mfa_seconds(level: str | None = None) -> int:
         return FRESH_MFA_SECONDS[HIGH]
 
 
-def vendor_approvals_needed(level: str | None = None) -> int:
-    return 2 if is_high(level) else 1
-
-
-def communication_approvals_needed(level: str | None = None) -> int:
-    """Owner communications (comms/owner_comms.py, owner 2026-12-07): two
-    board members at High, one at Medium and Low; never the person who
-    drafted it."""
-    return 2 if is_high(level) else 1
-
-
-def disposal_two_people(level: str | None = None) -> bool:
-    """High: a second board member confirms. Medium and Low: one board
-    member, effective after the 7-day notice."""
-    return is_high(level)
-
-
-def close_note_needs_agreement(level: str | None = None) -> bool:
-    """A board member's money-difference note needs another's agreement."""
-    return is_high(level)
-
-
-def credential_needs_second(level: str | None = None) -> bool:
-    """Email and Gemini changes: a second board member (High) or a 24-hour
-    notice any board member may refuse (Medium, Low). Stripe and SimpleFIN
-    always need a second board member."""
-    return is_high(level)
-
-
 def history(limit: int = 20) -> list:
     from core.models import SecurityLevelChange
 
@@ -326,7 +241,7 @@ def change(*, level: str, actor, request=None):
     """A board member raises (at once) or proposes lowering (a second board
     member, both with a fresh second factor, then 7 days' notice). Returns
     ("raised", record) or ("proposed", delayed action)."""
-    from core import delayed, fresh_mfa
+    from core import approval_rules, delayed, fresh_mfa
 
     policy.require(actor, "security.change_level")
     if level not in LEVELS:
@@ -355,7 +270,10 @@ def change(*, level: str, actor, request=None):
                 f"{LABELS[level]}. It applies at once.",
             )
         return "raised", row
-    if request is None or not fresh_mfa.is_fresh(request):
+    if approval_rules.fresh_on(LOWER_RULE) and (
+        request is None
+        or not fresh_mfa.is_fresh(request, seconds=approval_rules.fresh_seconds(LOWER_RULE))
+    ):
         raise SecurityLevelError(
             fresh_mfa.refusal(
                 request,
@@ -364,14 +282,13 @@ def change(*, level: str, actor, request=None):
         )
     if pending_lowering() is not None:
         raise SecurityLevelError("A lowering of the security level is already waiting.")
-    action = delayed.propose(
+    action = approval_rules.propose(
+        LOWER_RULE,
         LOWER_KIND,
         actor=actor,
         request=request,
         payload={"level": level, "from": now_level},
         summary=f"Lower the security level from {LABELS[now_level]} to {LABELS[level]}",
-        delay_hours=LOWER_DELAY_HOURS,
-        approvals_needed=1,
     )
     _audit(
         "security.level_lowering_proposed",
@@ -415,14 +332,15 @@ def propose_window(*, value, citation: str = "", notes: str = "", actor, request
     """Propose a confirm window above the level's preset: the proposer and a
     different board member, both with a fresh second factor, then 7 days'
     notice any board member may cancel (as lowering the level)."""
-    from core import delayed, fresh_mfa
+    from core import approval_rules
 
     policy.require(actor, "community.manage_rules")
-    fresh_mfa.require(request, error=SecurityLevelError)
+    approval_rules.require_fresh(WINDOW_RULE, request, error=SecurityLevelError)
     if pending_window() is not None:
         raise SecurityLevelError("A longer confirm window is already waiting for agreement.")
     preset_minutes = RULE_PRESETS[WINDOW_KEY][current()]
-    action = delayed.propose(
+    action = approval_rules.propose(
+        WINDOW_RULE,
         WINDOW_KIND,
         actor=actor,
         request=request,
@@ -431,8 +349,6 @@ def propose_window(*, value, citation: str = "", notes: str = "", actor, request
             f"Keep a passkey or app check valid for {int(value)} minutes (the {label()} "
             f"preset is {preset_minutes})"
         ),
-        delay_hours=LOWER_DELAY_HOURS,
-        approvals_needed=1,
     )
     _audit(
         "security.window_lengthening_proposed",
@@ -512,6 +428,7 @@ def register() -> None:
             url=_url_lowering,
             area="Security",
             agree_needs_fresh=True,
+            rule_key="security.lower",
         ),
     )
     delayed.register(
@@ -521,5 +438,6 @@ def register() -> None:
             url=_url_lowering,
             area="Security",
             agree_needs_fresh=True,
+            rule_key="security.window_longer",
         ),
     )

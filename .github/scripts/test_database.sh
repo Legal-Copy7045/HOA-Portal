@@ -63,3 +63,20 @@ if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && 
   } >>"$GITHUB_ENV"
   echo "Test template store: $store ($(find "$store" -name '*.dump' | wc -l) kept; write=$write)"
 fi
+# The last run's failures first (0.87.0, core/tests/failfast.py): on the owner's PC,
+# for CI's test job only (not the mutation check, whose mutants fail on purpose),
+# one small file per repository and per pull request or branch, beside the
+# runner's checkouts, read before and replaced after each run.
+if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] \
+  && [ -n "${RUNNER_WORKSPACE:-}" ] && [ "${GITHUB_JOB:-}" = "test-shard" ]; then
+  case "${GITHUB_REF:-}" in
+    refs/pull/*) key="pr-$(echo "$GITHUB_REF" | cut -d/ -f3)" ;;
+    *) key="branch-${GITHUB_REF_NAME:-unknown}" ;;
+  esac
+  key="$(printf '%s' "$key" | tr -c 'A-Za-z0-9._-' '_')"
+  repo="$(printf '%s' "${GITHUB_REPOSITORY:-unknown}" | tr -c 'A-Za-z0-9._-' '_')"
+  failfast="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_failfast/$repo"
+  mkdir -p "$failfast" && chmod 700 "$failfast"
+  echo "HOA_TEST_FAILFAST_FILE=$failfast/$key.json" >>"$GITHUB_ENV"
+  echo "Last run's failures: $failfast/$key.json ($( [ -f "$failfast/$key.json" ] && echo kept || echo none yet))"
+fi

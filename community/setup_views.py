@@ -582,6 +582,8 @@ def _server_status():
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
         "relay": relay,
+        # SMTP2Go or Amazon SES (0.87.0): the one-line comparison, no prices.
+        "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
         "email_detail": email_detail,
         "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
@@ -1144,7 +1146,7 @@ def _render_step(
 def _security_status() -> dict:
     """D111/D112: the level in force, its presets, a lowering waiting, and
     initial setup mode."""
-    from core import security_level, setup_mode
+    from core import approval_rules, security_level, setup_mode
 
     level = security_level.current()
     return {
@@ -1152,7 +1154,7 @@ def _security_status() -> dict:
         "label": security_level.label(level),
         "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
         "presets": security_level.PRESET_WORDS,
-        "always_two": security_level.ALWAYS_TWO,
+        "rules": approval_rules.summary(),
         "pending": security_level.pending_lowering(),
         "setup_mode": setup_mode.status(),
     }
@@ -1863,3 +1865,9 @@ def _proposal_error(request, s, run, states, proposal, message):
         area_form,
         proposal_errors={proposal.pk: message},
     )
+
+
+def _email_api_comparison() -> str:
+    from core import credentials
+
+    return credentials.EMAIL_API_COMPARISON

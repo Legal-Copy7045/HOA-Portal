@@ -552,6 +552,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "last_send_failure": K,
         "last_pull_failure": K,
     },
+    # 0.87.0: the email usage warnings sent (period and provider codes only).
+    "comms.EmailUsageNotice": {"period": K, "provider": K},
     # D173: what the pre-launch mail hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
     # D178: the board's decision and each held message's outcome (codes only).
@@ -1117,6 +1119,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
+    "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
+    "core.ApprovalRuleUse": {
+        "action": K,
+        "basis": K,
+        "key": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
     "core.SoloApproval": {
         "action": K,

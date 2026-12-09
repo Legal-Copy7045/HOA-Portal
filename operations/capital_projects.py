@@ -112,9 +112,16 @@ def projects_for_reserve_component(component_id: int) -> int:
     return CapitalProject.objects.filter(reserve_component_id=component_id).count()
 
 
-def approvals_needed(amount_cents: int) -> int:
-    threshold = _threshold()
-    return 2 if threshold and abs(amount_cents) >= threshold else 1
+RULE = "capital.approve"  # approval rules (D181, core.approval_rules)
+CHANGE_RULE = "capital.change_order"
+
+
+def approvals_needed(amount_cents: int, key: str = RULE) -> int:
+    """Its approval rule (D181): by default one, two at or above the amount
+    (no amount recorded, or 0: one)."""
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(key, abs(amount_cents) if _threshold() else None)
 
 
 def active_links(project: CapitalProject) -> list[CapitalProjectLink]:
@@ -133,10 +140,10 @@ def change_order_status(co: ChangeOrder) -> str:
     if approvals >= co.required_approvals:
         return "approved"
     if approvals:
-        from core import setup_mode
+        from core import approval_rules
 
-        if setup_mode.approved_alone(co, "capital.change_order"):
-            return "approved"  # initial setup mode (D112)
+        if approval_rules.approved_alone(co, "capital.change_order"):
+            return "approved"  # alone: setup mode (D112) or as its approval rule allows
     return "pending"
 
 
@@ -384,18 +391,47 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         second=current_approvals(project).exclude(approver=actor).exists(),
         request=request,
     )
+    from core import approval_rules as _rules
+
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    _rules.require_fresh(RULE, request, error=ProjectError)
     with transaction.atomic():
         project = CapitalProject.objects.select_for_update().get(pk=project.pk)
         if project.state != ProjectState.PLANNED:
             raise ProjectError("Only a planned project can be approved.")
         if not project.required_approvals or not project.resolution_ref:
             raise ProjectError("Send it for approval with the board resolution first.")
-        from core import setup_mode
+        from core import approval_rules
 
         required = max(project.required_approvals, approvals_needed(project.budget_cents))
-        alone = setup_mode.may_act_alone(actor, request)
+        alone = approval_rules.fallback(RULE, actor, request, started_at=project.created_at)
+        # D181 (the inventory's finding): the board member who created the
+        # project no longer approves it alone below the amount, unless its
+        # approval rule is set to one board member.
+        proposer = project.created_by_id == actor.pk and approval_rules.needs_second(
+            RULE, abs(project.budget_cents) if _threshold() else None
+        )
+        if proposer and not alone:
+            raise ProjectError(
+                approval_rules.refusal(
+                    RULE, "You created this project; a different board member must approve it."
+                )
+            )
+        # The row set to one board member: its creator approves alone, with a
+        # fresh check, recorded by name and emailed to the board (B4).
+        by_rule = approval_rules.starter_alone(
+            RULE,
+            actor,
+            request,
+            is_starter=project.created_by_id == actor.pk and not alone,
+            amount_cents=abs(project.budget_cents) if _threshold() else None,
+            error=ProjectError,
+            words="You created this project; a different board member must approve it.",
+        )
         if current_approvals(project).filter(approver=actor).exists() and not alone:
-            raise ProjectError(setup_mode.refusal("You have already approved this project."))
+            raise ProjectError(
+                approval_rules.refusal(RULE, "You have already approved this project.")
+            )
         if not current_approvals(project).filter(approver=actor).exists():
             try:
                 with transaction.atomic():
@@ -408,8 +444,14 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
             except IntegrityError as exc:
                 raise ProjectError("You have already approved this project.") from exc
         count = current_approvals(project).count()
-        if count < required and alone:
-            setup_mode.record_alone(actor, request, "capital.approve", project)
+        if (count < required or proposer) and alone:
+            approval_rules.record_alone(
+                RULE, actor, request, "capital.approve", project, basis=alone
+            )
+        elif by_rule and count >= required:
+            approval_rules.record_alone(
+                RULE, actor, request, "capital.approve", project, basis=by_rule
+            )
         if count >= required or alone:
             CapitalProject.objects.filter(pk=project.pk).update(
                 state=ProjectState.APPROVED, state_changed_at=timezone.now()
@@ -517,7 +559,7 @@ def propose_change(
         raise ProjectError("Give the reason for the change.")
     if project.budget_cents + figures(project)["changes"] + amount_cents < 0:
         raise ProjectError("The budget cannot go below zero.")
-    required = approvals_needed(amount_cents)
+    required = approvals_needed(amount_cents, CHANGE_RULE)
     co = ChangeOrder.objects.create(
         project=project,
         amount_cents=amount_cents,
@@ -540,13 +582,34 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
     require(actor, "capital_project.approve", second=False)  # D170 (EXP-002)
     if decision not in (ChangeOrderDecision.APPROVE, ChangeOrderDecision.DECLINE):
         raise ProjectError("Approve or decline.")
-    from core import setup_mode
+    from core import approval_rules
 
-    alone = decision == ChangeOrderDecision.APPROVE and setup_mode.may_act_alone(actor, request)
-    if co.proposed_by_id == actor.pk and not alone:
+    if decision == ChangeOrderDecision.APPROVE:
+        # Its approval rule's fresh check (D181; off unless the board sets it).
+        approval_rules.require_fresh(CHANGE_RULE, request, error=ProjectError)
+    starter_ok = approval_rules.starter_may_approve(
+        CHANGE_RULE, abs(co.amount_cents) if _threshold() else None
+    )
+    alone = decision == ChangeOrderDecision.APPROVE and (
+        approval_rules.fallback(CHANGE_RULE, actor, request, started_at=co.created_at)
+    )
+    if co.proposed_by_id == actor.pk and not alone and not starter_ok:
         raise ProjectError(
-            setup_mode.refusal("Another board member decides a change order you proposed.")
+            approval_rules.refusal(
+                CHANGE_RULE, "Another board member decides a change order you proposed."
+            )
         )
+    by_rule = approval_rules.starter_alone(
+        CHANGE_RULE,
+        actor,
+        request,
+        is_starter=decision == ChangeOrderDecision.APPROVE
+        and co.proposed_by_id == actor.pk
+        and not alone,
+        amount_cents=abs(co.amount_cents) if _threshold() else None,
+        error=ProjectError,
+        words="Another board member decides a change order you proposed.",
+    )
     if decision == ChangeOrderDecision.DECLINE and not note.strip():
         raise ProjectError("Give the reason for declining.")
     with transaction.atomic():
@@ -562,8 +625,16 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 ChangeOrderDecision.objects.create(
                     change_order=co, decision=decision, by=actor, note=note.strip()
                 )
-                if alone and change_order_status(co) == "pending":
-                    setup_mode.record_alone(actor, request, "capital.change_order", co)
+                if alone and (
+                    change_order_status(co) == "pending" or co.proposed_by_id == actor.pk
+                ):
+                    approval_rules.record_alone(
+                        CHANGE_RULE, actor, request, "capital.change_order", co, basis=alone
+                    )
+                elif by_rule:
+                    approval_rules.record_alone(
+                        CHANGE_RULE, actor, request, "capital.change_order", co, basis=by_rule
+                    )
         except IntegrityError as exc:
             raise ProjectError("You have already decided this change order.") from exc
     record_event(

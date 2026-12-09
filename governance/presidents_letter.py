@@ -106,6 +106,8 @@ for _name, _text, _fields in (
 ):
     audit_actions.register(audit_actions.ActionSpec(_name, _text, frozenset(_fields)))
 
+APPROVE_RULE = "board_letter.approve"  # its approval rule (D181, core.approval_rules)
+
 
 class LetterError(ValueError):
     """A step that cannot be taken as asked; the message is safe to show."""
@@ -618,8 +620,21 @@ def decide(
         raise LetterError("This letter is not waiting for the board.")
     if decision not in ApprovalDecision.values:
         raise LetterError("Approve or return the letter.")
+    from core import approval_rules
+
+    approval_rules.require_fresh(APPROVE_RULE, request, error=LetterError)
+    alone = ""
     if actor is not SYSTEM and actor.pk == letter.sent_for_approval_by_id:
-        raise LetterError("Another board member approves the letter you sent.")
+        # Its approval rule (D181): by default a board member who did not send it.
+        alone = approval_rules.alone(
+            APPROVE_RULE, actor, request, started_at=letter.sent_for_approval_at
+        )
+        if not alone:
+            raise LetterError(
+                approval_rules.refusal(
+                    APPROVE_RULE, "Another board member approves the letter you sent."
+                )
+            )
     note = " ".join((note or "").split())[:500]
     if decision == ApprovalDecision.RETURN and not note:
         raise LetterError("Say what should change.")
@@ -630,6 +645,10 @@ def decide(
         approval = PresidentsLetterApproval.objects.create(
             letter=letter, body_sha256=sha, decision=decision, note=note, decided_by=actor
         )
+        if alone:
+            approval_rules.record_alone(
+                APPROVE_RULE, actor, request, "letter.approve", letter, basis=alone
+            )
         letter.state = (
             LetterState.APPROVED if decision == ApprovalDecision.APPROVE else LetterState.DRAFTING
         )

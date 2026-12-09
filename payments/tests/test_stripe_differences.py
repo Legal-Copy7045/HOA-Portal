@@ -119,7 +119,11 @@ def test_a_second_board_member_confirms_at_every_level(d, level):
     assert not differences.open_problems()
     with pytest.raises(DifferenceError, match="already decided"):
         differences.confirm(closure, actor=d["board2"])
-    assert any("Stripe" in line for line in security_level.ALWAYS_TWO)
+    assert (
+        __import__("core.approval_rules")
+        .approval_rules.REGISTRY["stripe.difference_close"]
+        .was_always_two
+    )
 
 
 def test_the_manager_proposes_but_never_confirms(d):

@@ -59,6 +59,8 @@ _LOOKALIKE_TO = (
 )
 _CONFUSABLES = str.maketrans(_LOOKALIKE_FROM, _LOOKALIKE_TO)
 
+SENDER_RULE = "committee.sender_name"  # its approval rule (D181, core.approval_rules)
+
 
 def skeleton(text: str) -> str:
     """``text`` folded for comparison: compatibility forms, accents and
@@ -268,11 +270,26 @@ def decide_sender_proposal(
 ) -> CommitteeSenderProposal:
     """The board accepts (the name becomes the committee's) or declines. The
     proposer never decides their own proposal."""
+    from core import approval_rules
+
     require(actor, "committee.manage")
+    approval_rules.require_fresh(SENDER_RULE, request, error=GovernanceError)
+    alone = ""
     if actor is not SYSTEM and proposal.proposed_by_id == actor.pk:
-        raise GovernanceError("Another board member decides a proposal you made.")
+        # Its approval rule (D181): by default a board member who did not propose it.
+        alone = approval_rules.alone(SENDER_RULE, actor, request, started_at=proposal.proposed_at)
+        if not alone:
+            raise GovernanceError(
+                approval_rules.refusal(
+                    SENDER_RULE, "Another board member decides a proposal you made."
+                )
+            )
     with transaction.atomic():
         row = CommitteeSenderProposal.objects.select_for_update().get(pk=proposal.pk)
+        if alone:
+            approval_rules.record_alone(
+                SENDER_RULE, actor, request, "committee.sender_name", row, basis=alone
+            )
         if row.decided_at is not None:
             raise GovernanceError("This proposal was already decided.")
         committee = Committee.objects.get(pk=row.committee_id)

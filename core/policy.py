@@ -68,6 +68,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
+    # The email usage counter's daily and monthly limits (0.87.0): a board
+    # member or a sysadmin, audited; not an elevated action.
+    "email.usage_limits": frozenset({BOARD, SYSADMIN}),
     # Community register and definition
     "person.manage": frozenset({BOARD}),
     # Merge a duplicate person record into another, and undo it (D-MERGE).
@@ -383,6 +386,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "security.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
     "security.change_level": frozenset({BOARD}),
     "delayed.cancel": frozenset({BOARD}),
+    # Approval rules (D181): see every rule; tighten at once or propose a
+    # loosening (a board member must agree to a sysadmin's).
+    "approval_rules.view": frozenset({BOARD, SYSADMIN}),
+    "approval_rules.change": frozenset({BOARD, SYSADMIN}),
     # Board permissions (D170): every board member reads which offices
     # may take each board action; one proposes a change and a second agrees
     # (both with a fresh second-factor check, core.board_matrix).

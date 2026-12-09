@@ -15,7 +15,8 @@
   {% if pending %}<section class="card" data-testid="basis-pending"><h2>Waiting for a second board member</h2>
     <p>{{ labels|get_item:pending.basis }} from fiscal year {{ pending.fiscal_year }} · proposed {{ pending.proposed_at|date:"M j, Y" }} · {{ pending.citation }}{% if pending.note %} · {{ pending.note }}{% endif %}</p>
     {% if can_change %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="change" value="{{ pending.pk }}"><div><label for="bn">Note</label><input id="bn" name="note"></div>
-      {% if can_agree %}<button type="submit" name="action" value="agree">Agree</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if can_agree %}Decline{% else %}Withdraw{% endif %}</button></form>{% endif %}
+      {% starter_may_finish "books.basis" pending.proposed_at as own_ok %}{% if can_agree %}<button type="submit" name="action" value="agree">Agree</button>{% elif own_ok %}<button type="submit" name="action" value="agree" data-testid="basis-agree-own">Make the change</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if can_agree %}Decline{% else %}Withdraw{% endif %}</button></form>
+      {% if not can_agree %}{% notice_words "books.basis" pending.proposed_at as nw %}{% if nw %}<p class="small muted" data-testid="basis-notice">{{ nw }}</p>{% endif %}{% endif %}{% endif %}
   </section>{% elif can_change %}<section class="card" data-testid="basis-propose"><h2>Change the basis from fiscal year {{ next_year }}</h2>
     <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="fiscal_year" value="{{ next_year }}">
       <div><label for="bb">Basis</label><select id="bb" name="basis">{% for b, label in bases %}<option value="{{ b }}">{{ label }}</option>{% endfor %}</select></div>

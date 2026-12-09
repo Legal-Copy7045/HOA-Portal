@@ -120,7 +120,9 @@ def test_a_proposal_needs_a_different_board_member_at_every_level(w, level):
     assert adjustments.status(entry) == Outcome.APPROVED
     assert _net(NOV10, PREPAID) == 25000 and _net(NOV10, EXPENSE) == -25000
     assert _net(OCT15, PREPAID) == 0  # from its date
-    assert "Adjusting journal entries" in " ".join(security_level.ALWAYS_TWO)
+    assert (
+        __import__("core.approval_rules").approval_rules.REGISTRY["books.adjustment"].was_always_two
+    )
 
 
 def test_the_manager_prepares_but_never_approves(w):

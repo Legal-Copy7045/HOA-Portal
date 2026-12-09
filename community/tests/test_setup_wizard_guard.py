@@ -78,7 +78,7 @@ def _secret_scripts_from_claude_md() -> list[str]:
 
 
 def test_every_secret_taking_server_script_has_a_status_line(client, board):
-    """Each secret-taking step (Stripe, SimpleFIN, USPS, bounce mailbox, SMTP2Go,
+    """Each secret-taking step (Stripe, SimpleFIN, USPS, bounce mailbox, SMTP2Go or Amazon SES,
     vendor key) has a status line on the server step, and none of them tells
     anyone to run a script (D117): the in-app way is Keys and connections."""
     page = _page(client, "server")
@@ -88,7 +88,7 @@ def test_every_secret_taking_server_script_has_a_status_line(client, board):
         "Bank feed (SimpleFIN Bridge)",
         "USPS tracking",
         "Bounce mailbox",
-        "Email provider (SMTP2Go)",
+        "Email provider (SMTP2Go or Amazon SES)",
         "Vendor document key",
     ):
         assert title in page, title
@@ -292,6 +292,17 @@ def test_the_mail_hold_is_on_the_notices_step(client, board):
     links = {name for _label, name, _perm in setup.BY_KEY["notices"].links}
     assert "mail_hold" in links
     assert reverse("mail_hold") in _page(client, "notices")
+
+
+def test_approval_rules_are_on_the_security_step(client, board):
+    """D181: every approval rule is a setting, so the Setup guide's security
+    step names the Approval rules page and links to it."""
+    links = {name for _label, name, _perm in setup.BY_KEY["security"].links}
+    assert "approval_rules" in links
+    page = _page(client, "security")
+    assert reverse("approval_rules") in page
+    assert "Approval rules" in page
+    assert 'data-testid="setup-approval-rules"' in page
 
 
 def test_the_color_schemes_and_the_site_default_are_in_the_wizard(client, board):

@@ -605,6 +605,22 @@ GUIDES["monitoring.disk_full_warn_days"] = Guide(
     "60 days: Board operations policy.",
 )
 
+GUIDES["email.daily_limit"] = Guide(
+    BOARD,
+    "Not covered by the Act; not a legal requirement. An operational warning: email past the "
+    "provider's own daily limit may be refused or held, and notices the association sends by "
+    "email could be late. Nothing is ever stopped by this setting.",
+    "0 (the email provider's own daily figure): Board operations policy.",
+)
+
+GUIDES["email.monthly_limit"] = Guide(
+    BOARD,
+    "Not covered by the Act; not a legal requirement. An operational warning: email past the "
+    "provider's own monthly limit may be refused or held. Nothing is ever stopped by this "
+    "setting.",
+    "0 (the email provider's own monthly figure): Board operations policy.",
+)
+
 GUIDES["monitoring.quarterly_dr_test"] = Guide(
     BOARD,
     "Not covered by the Act. Proving every quarter that the backups restore keeps the "

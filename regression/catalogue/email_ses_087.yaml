@@ -1,0 +1,22 @@
+# Amazon SES as the second email API (0.87.0, owner 2026-12-08), at parity with
+# SMTP2Go (docs/claude/comms.md "Amazon SES"). IDs are assigned at integration
+# (HANDBACK_ses_ids.yaml); `match` runs over "<stage>:<check>".
+- feature: "Amazon SES as the email relay (EMAIL_PROVIDER=ses): SigV4 signing checked against AWS's published example, raw SendEmail with the portal's own MIME (branded HTML, inline logo by Content-ID, reply-to, Bcc only in the destination), the configuration set and a kind tag; only email.<region> and sqs.<region>.amazonaws.com over https with no redirects and a timeout; every failure a short code with plain words (sandbox, sender, config set, auth, paused, quota, throttling, server, network); SES's MessageId on the append-only OutgoingEmail; keys, bodies and addresses never logged; check_ses"
+  since: "0.87.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_ses\\.py::test_(sigv4|send_is|the_raw_mime|no_verp|every_refused|throttling|network_failure|too_large|the_keys_bodies|only_the_regions|bad_or_missing|check_is|the_keys_page|email_api_selects)"]
+- feature: "Amazon SES delivery reports, pull only, from the SQS queue (SNS envelope or raw): Delivery, Bounce (Permanent / Transient), Complaint and Reject; each stored once (at-least-once delivery changes nothing), then deleted; a bad message never blocks the rest; only events for the portal's own SES message ids and their recipients; a reject recorded for the message, never as a bounce; the account's sandbox state and quota read hourly; health check, System status, set-up wizard; no bounce mailbox needed"
+  since: "0.87.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_ses\\.py::test_(parse_reports|reports_are_stored|a_hard_bounce|a_complaint|a_reject|forged_reports|a_bad_message|a_failed_read|the_account_is|a_failing_account|bounce_mailbox|the_read_is_audited|system_status|setup_wizard)", "^scenarios:scenarios: email_ses_087::test_ses_delivery"]
+- feature: "Switching between SMTP2Go and Amazon SES keeps the delivery reports: the previous provider's reports are read for 7 days after its last message while its keys are saved; a failing tail read does not fail the chosen provider's health"
+  since: "0.87.0"
+  match: ["^unit:comms/tests/test_ses\\.py::test_(after_a_switch|a_failing_tail)"]
+- feature: "Amazon SES's keys on Keys and connections: sysadmins only with a fresh second factor, tested first with GetAccount and GetQueueAttributes, wrong values refused before any call, write-only, audited by name, the board told; a new region, key ID or queue asks for the secret again; the email row of the approval rules at every security level; the provider in use keeps its keys until another is chosen; the one-line SMTP2Go/SES comparison; config export, page search"
+  since: "0.87.0"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_keys_ses\\.py::test_", "^unit:core/tests/test_security_level\\.py::test_email_keys_follow_the_level", "^scenarios:scenarios: email_ses_087::test_ses_key"]
+- feature: "set-ses.sh (the guided server fallback, as set-smtp2go.sh): the secret at a hidden prompt, only its own .env keys, check_ses then a test email, a failure puts back only its keys"
+  since: "0.87.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_env_helper\\.py::test_ses_script", "^unit:core/tests/test_setup_scripts\\.py::test_secret_scripts_remove"]

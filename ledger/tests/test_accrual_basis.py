@@ -574,7 +574,7 @@ def test_changing_the_basis_needs_two_board_members_at_every_level(w, level):
     assert basis.official_basis(2027) == CASH
     assert basis.official_basis(2026) == ACC  # the year under way never changes
     assert AuditEvent.objects.filter(action="books.basis_changed").count() == 1
-    assert "Changing the official reporting basis" in " ".join(security_level.ALWAYS_TWO)
+    assert __import__("core.approval_rules").approval_rules.REGISTRY["books.basis"].was_always_two
 
 
 def test_the_basis_changes_only_from_the_next_fiscal_year(w):

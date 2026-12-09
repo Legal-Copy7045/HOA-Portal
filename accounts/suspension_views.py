@@ -88,6 +88,15 @@ def suspended_logins(request):
             for u, name in suspension.staff_logins()
             if u.pk != request.user.pk and u.pk not in suspended_ids and u.is_active
         ]
+    for r in data["removals"]:
+        # The removal's approval rule (D181): who may approve, and whether
+        # the proposer may now approve alone (after the notice).
+        r.terms = suspension.removal_terms(r.state.proposal.at)
+        r.self_approve = (
+            board
+            and r.state.proposal.by_id == request.user.pk
+            and suspension.proposer_may_approve(r.state.proposal)
+        )
     if policy.can(request.user, suspension.LIFT):
         for r in data["suspended"]:
             if suspension.party_refusal(request.user, r.user):
