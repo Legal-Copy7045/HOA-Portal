@@ -347,7 +347,8 @@ async function menuFor(view, role, width, add) {
   // Open every group, then measure the entries (tap size on a phone).
   const sizes = await page.evaluate((tap) => {
     document.querySelectorAll('#sidebar details').forEach((d) => { d.open = true; });
-    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].map((a) => {
+    // A hidden heading (a hub group with no pages under it) is not an entry anyone taps.
+    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].filter((a) => !a.closest('[hidden]') && getComputedStyle(a).display !== 'none').map((a) => {
       const r = a.getBoundingClientRect();
       return { label: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), ok: r.width >= tap && r.height >= tap };
     });
@@ -437,13 +438,16 @@ async function firstTimeOwner(views, role, add) {
     const { page } = views[width];
     const label = `${role} ${width}: first-time homeowner`;
     await page.goto(base + '/', { waitUntil: 'load' });
+    // 0.67.0 (WP-HOME-004): the balance card is the one route to the amount owed, so the
+    // "balance" task is the card's own "See my account" link, not a fifth button.
     const present = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="owner-task-"]')]
-      .map((a) => a.getAttribute('data-testid').replace('owner-task-', '')));
+      .map((a) => a.getAttribute('data-testid').replace('owner-task-', ''))
+      .concat(document.querySelector('[data-testid="owner-see-account"]') ? ['balance'] : []));
     add(`${label}: the home page has the five tasks`, FIRST_TIME_TASKS.every((t) => present.includes(t)),
       `found: ${present.join(', ') || '(none)'}`);
     for (const task of FIRST_TIME_TASKS) {
       await page.goto(base + '/', { waitUntil: 'load' });
-      const link = page.locator(`[data-testid="owner-task-${task}"]`).first();
+      const link = page.locator(task === 'balance' ? '[data-testid="owner-see-account"]' : `[data-testid="owner-task-${task}"]`).first();
       const there = (await link.count()) > 0 && (await link.isVisible());
       add(`${label} task "${task}" is on the home page`, there, there ? '' : 'no visible button on the home page');
       if (!there) continue;

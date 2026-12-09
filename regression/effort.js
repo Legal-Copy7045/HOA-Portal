@@ -61,6 +61,13 @@ function tracker(page, phone) {
     }
     await t.click(link);
   };
+  // A card inside a folded group (the finance cards on a phone): open the group first,
+  // as a person would, then follow the link.
+  t.reveal = async (locator) => {
+    if (await locator.isVisible()) return;
+    const heading = locator.locator('xpath=ancestor::details[1]/summary');
+    if ((await heading.count()) && (await heading.isVisible())) await t.click(heading, false);
+  };
   return t;
 }
 
@@ -96,7 +103,7 @@ const TASKS = {
     }
     if (!href) return SKIP + 'no invoice waiting for this board member\'s approval is left in the demo data';
     await t.click(page.locator(`main a[href="${href}"]`).first());
-    await t.click(page.getByRole('button', { name: /^Approve( for the board)?$/ }));
+    await t.click(page.getByRole('button', { name: /^Approve( \$[\d,.]+| for the board)?$/ }));
     return shows(page, /Approved|approvals? recorded|1 of \d+ approval|Your approval/i, 'no approval shown');
   },
   async decide_arc(t, page, ctx) {
@@ -123,13 +130,13 @@ const TASKS = {
     // The dashboard's own link to the page (WP-013, WD-001), not the old
     // /board/agenda/decisions/ address, which only redirects.
     await t.click(page.locator('main a[href="/board/decisions/"]:visible').first());
-    const rows = page.locator('details.collapsible');
+    // One card per decision with Skip, Approve and Decline (0.8x page): approve two invoices
+    // (a sign-in reset or a sysadmin nomination is decided one at a time or needs a fresh check).
+    const approve = (row) => row.locator('label.choice', { hasText: /^\s*Approve\s*$/ });
+    const rows = page.locator('section.decision-row', { hasText: 'Invoice' }).filter({ has: page.locator('label.choice', { hasText: /^\s*Approve\s*$/ }) });
     const n = Math.min(2, await rows.count());
-    if (!n) return 'nothing waiting';
-    for (let i = 0; i < n; i += 1) {
-      await t.click(rows.nth(i).locator('summary'), false);
-      await t.click(rows.nth(i).locator('label:has(input[value=approve])'), false);
-    }
+    if (!n) return SKIP + 'no invoice is waiting for this board member in the demo data';
+    for (let i = 0; i < n; i += 1) await t.click(approve(rows.nth(i)), false);
     await t.click(page.getByRole('button', { name: 'Submit my decisions' }));
     // The review's one button (0.60.0 UI): "Record my decisions" when nothing chosen needs
     // a fresh check (or it is still fresh), else "Confirm with your ... and record", which
@@ -148,12 +155,14 @@ const TASKS = {
   },
   async close_month(t, page) {
     await t.menu('/finance/overview/');
+    await t.reveal(page.locator('main a[href="/finance/close/"]').first());
     await t.click(page.locator('main a[href="/finance/close/"]').first());
     await t.click(page.getByRole('button', { name: 'Check now' }));
     return shows(page, /Month and year close/, 'the close page did not come back');
   },
   async send_budget(t, page) {
     await t.menu('/finance/overview/');
+    await t.reveal(page.locator('main a[href="/finance/budgets/"]').first());
     await t.click(page.locator('main a[href="/finance/budgets/"]').first());
     const before = await page.getByRole('button', { name: 'Send for board approval' }).count();
     if (!before) return 'no draft budget to send';
@@ -164,11 +173,12 @@ const TASKS = {
     return (await page.getByRole('button', { name: 'Send for board approval' }).count()) < before ? '' : 'the budget was not sent';
   },
   async reply_request(t, page) {
-    await t.menu('/requests/');
+    // Owners' questions come to the one Inbox (/requests/ only redirects there).
+    await t.menu('/board/inbox/');
     // A request that is not the persona's own (a board member cannot answer their own matter).
-    await t.click(page.locator('main a[href^="/requests/"]', { hasText: 'Loose paver' }).first());
-    await t.type(page.locator('form[action*="/threads/request/"] textarea[name=body]').first(), 'Thank you, the board will look at this on Saturday.');
-    await t.click(page.locator('form[action*="/threads/request/"] button[type=submit]').first());
+    await t.click(page.locator('main a', { hasText: 'Loose paver' }).first());
+    await t.type(page.locator('form[action$="/post/"] textarea[name=body]').first(), 'Thank you, the board will look at this on Saturday.');
+    await t.click(page.locator('form[action$="/post/"] button[type=submit]').first());
     return shows(page, /board will look at this on Saturday/, 'the reply is not shown');
   },
 };

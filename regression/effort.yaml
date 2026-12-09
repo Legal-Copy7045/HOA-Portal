@@ -23,7 +23,7 @@ tasks:
     phone: {clicks: 6, loads: 4, seconds: 18}
   - id: batch_decisions
     title: Approve two items in Decisions waiting for you
-    from: Dashboard link, open and approve each of two items, Submit, Confirm, code, Confirm, Record
+    from: Dashboard link, choose Approve on each of two invoices, Submit, Confirm, code, Confirm, Record
     desktop: {clicks: 10, loads: 5, seconds: 25}
     phone: {clicks: 10, loads: 5, seconds: 28}
   - id: close_month
@@ -38,6 +38,6 @@ tasks:
     phone: {clicks: 5, loads: 4, seconds: 15}
   - id: reply_request
     title: Reply to an owner request
-    from: Menu, Requests, the request, type the reply, Send
+    from: Menu, Inbox, the request, type the reply, Send
     desktop: {clicks: 5, loads: 4, seconds: 14}
     phone: {clicks: 6, loads: 4, seconds: 17}
