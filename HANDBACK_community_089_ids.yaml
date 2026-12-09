@@ -31,7 +31,9 @@ unit:
   - "core/tests/test_our_community.py::test_committees_show_purpose_and_the_open_link_for_members"
   - "core/tests/test_our_community.py::test_a_social_committee_has_no_message_button_here"
   - "core/tests/test_our_community.py::test_a_committee_reads_as_name_then_one_purpose_line"
+  - "community/tests/test_board_and_committees.py::test_directory_details_show_here_only_as_shared"
 retire_or_rename:
+  - "community/tests/test_board_and_committees.py::test_directory_opt_in_details_still_stay_off_this_page  (renamed; the rule changed)"
   - "core/tests/test_url_matrix.py::test_member_pages_require_sign_in[community_info]  (UNIT-1151; now MERGED_REDIRECTS)"
   - "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[community_info]  (UNIT-1154)"
   - "core/tests/test_nav_streamline.py::test_a_hub_with_one_page_uses_that_pages_name  (replaced)"
