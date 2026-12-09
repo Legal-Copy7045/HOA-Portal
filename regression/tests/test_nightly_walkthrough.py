@@ -265,7 +265,7 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     order = [steps.index(s) for s in (db, walk, build, check, upload, mark)]
     assert order == sorted(order)
     assert upload["with"]["name"] == "${{ steps.due.outputs.name }}"
-    assert upload["with"]["retention-days"] == 7
+    assert upload["with"]["retention-days"] == 2
     assert "steps.artifact.outcome == 'success'" in upload["if"]
     assert mark["if"] == "steps.upload.outcome == 'success'"
     cleanup = steps[-1]
@@ -331,7 +331,9 @@ def test_artifact_name_carries_date_and_short_sha():
 
 def _png(path: Path, size=(40, 60)) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", size, (200, 210, 220)).save(path, "PNG")
+    # A colour of its own per file: identical pictures are stored once (0.89.0).
+    tint = sum(map(ord, str(path))) % 200
+    Image.new("RGB", size, (tint, 210, 220)).save(path, "PNG")
     return str(path)
 
 
@@ -600,3 +602,37 @@ def test_setup_python_has_no_pip_cache_in_the_container():
     writable, so setup-python's pip cache step failed the first run on the PC."""
     step = _step("actions/setup-python@")
     assert "cache" not in (step.get("with") or {})
+
+
+def test_shots_are_small_jpegs_wide_ones_scaled_and_identical_ones_stored_once(tmp_path):
+    """Artifact size (0.89.0): JPEG quality 70, at most 1280 px wide, no PNG, no EXIF, duplicates once."""
+    out, dest = tmp_path / "out", tmp_path / "dest"
+    folder = out / "walkthrough" / "owner"
+    for width, size in (("desktop", (2000, 300)), ("phone", (390, 500))):
+        (folder / width).mkdir(parents=True)
+        for name in ("a", "b"):  # a and b are the same picture
+            Image.new("RGB", size, (200, 210, 220)).save(folder / width / f"{name}.png", "PNG")
+        Image.effect_noise(size, 40).convert("RGB").save(folder / width / "c.png", "PNG")
+    seen: dict = {}
+    got = {}
+    for width in ("desktop", "phone"):
+        for name in ("a", "b", "c"):
+            src = (
+                str((folder / width / f"{name}.png").relative_to(ROOT))
+                if False
+                else str(folder / width / f"{name}.png")
+            )
+            got[width, name] = nightly_report._shot(src, out, dest, False, seen)
+    assert got["desktop", "a"] == got["desktop", "b"] != got["desktop", "c"]
+    assert got["phone", "a"] == got["phone", "b"]
+    files = [p for p in (dest / "shots").rglob("*") if p.is_file()]
+    assert files and all(p.suffix == ".jpg" for p in files)  # no PNG
+    assert len(files) == 4  # two kinds per width, the repeat stored once
+    for p in files:
+        with Image.open(p) as img:
+            assert img.format == "JPEG" and img.width <= nightly_report.MAX_SHOT_WIDTH
+            assert not img.getexif() and "exif" not in img.info
+    with Image.open(dest / got["desktop", "a"]) as img:
+        assert img.size == (1280, 192)  # scaled, same proportions
+    with Image.open(dest / got["phone", "a"]) as img:
+        assert img.size == (390, 500)  # phone shots keep their size

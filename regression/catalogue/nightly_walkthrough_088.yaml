@@ -2,7 +2,7 @@
 # desktop and phone, with the WALK- checks, turned into one report folder the owner opens by double-click
 # (.github/workflows/nightly-walkthrough.yml, regression/nightly_report.py, .github/scripts/nightly_walk.py).
 # `match` runs over "<stage>:<check>".
-- feature: "Nightly walkthrough workflow: 07:31 UTC on main and by hand (branch name, pc or github runner, force), this repository only, the owner's PC (its own runner, hoa-walk) unless runner github, never on pull requests, contents: read, the repository's own action pins, its own Postgres in the job's container, a branch changing pinned dependencies refused on the PC, skipped when the commit was already walked, artifact walkthrough-<date>-<shortsha> kept 7 days"
+- feature: "Nightly walkthrough workflow: 07:31 UTC on main and by hand (branch name, pc or github runner, force), this repository only, the owner's PC (its own runner, hoa-walk) unless runner github, never on pull requests, contents: read, the repository's own action pins, its own Postgres in the job's container, a branch changing pinned dependencies refused on the PC, skipped when the commit was already walked, artifact walkthrough-<date>-<shortsha> kept 2 days"
   since: "0.88.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(nightly_at|one_job_on_the_pc|actions_reuse|the_ref_is|skips_when_walked|documented_for|due_skips|marker_folder|artifact_name|pins_read)"]
@@ -19,3 +19,11 @@
   docs: docs/manual/sysadmin-setup.md
   manual_only: true
   match: ["^manual:nightly walkthrough: "]
+- feature: "Walkthrough progress (0.89.0): walkthrough.js prints a line to stderr when each role starts, every 10 pages and when it ends; run.py streams them to the console as they arrive (the step log of the nightly walk shows progress), still writes the full walk-crawl.log, and prints the stage's total time; a line carries only the role name, counts and elapsed time, rebuilt from checked parts, never a session, cookie, code, password, email, host, path or query string"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::"]
+- feature: "Walkthrough fixes (0.89.0): a landing on the fresh second-factor prompt (/accounts/2fa/reauthenticate/) from any page is a pass labelled 'asks for a fresh check'; a link that sends a file (work-order PDF, check printing) is a download pass when its content type is the expected file type, not HTTP 0 with a console error"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::test_(any_page_may_land|a_download_is_a_pass|the_walk_uses_both)"]
