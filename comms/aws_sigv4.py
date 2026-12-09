@@ -17,6 +17,8 @@ import hashlib
 import hmac
 import urllib.parse
 
+from django.views.decorators.debug import sensitive_variables
+
 ALGORITHM = "AWS4-HMAC-SHA256"
 
 
@@ -24,6 +26,7 @@ def _hmac(key: bytes, text: str) -> bytes:
     return hmac.new(key, text.encode(), hashlib.sha256).digest()
 
 
+@sensitive_variables("secret", "k_date", "k_region", "k_service")
 def signing_key(secret: str, date: str, region: str, service: str) -> bytes:
     """The derived key for ``date`` (YYYYMMDD), region and service."""
     k_date = _hmac(("AWS4" + secret).encode(), date)
@@ -46,6 +49,7 @@ def canonical_path(path: str) -> str:
     return "/".join(_encode(urllib.parse.unquote(p)) for p in (path or "/").split("/")) or "/"
 
 
+@sensitive_variables("secret", "key_id", "out", "signature", "headers")
 def sign(
     method: str,
     url: str,
