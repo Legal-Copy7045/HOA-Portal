@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-880
+# highest issued: MAN-883
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -506,3 +506,6 @@ MAN-872: "free disk: the server task"
 MAN-873: "free disk: data untouched"
 MAN-874: "free disk: the estimate settles"
 MAN-880: "records integrity: the 0.86.0 schema change and a new run"
+MAN-881: "resale certificate: printed"
+MAN-882: "resale certificate: counsel confirms against § 5407"
+MAN-883: "resale certificate: issue signs and seals"

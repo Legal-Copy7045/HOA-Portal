@@ -16,7 +16,7 @@ from audit.services import record_event
 from community.models import CommunityProfile, Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, term_text
-from core import conflicts, pdf
+from core import conflicts
 from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
@@ -28,7 +28,7 @@ from ledger.dues import amount_for as dues_amount_for
 from ledger.dues import amount_for_period as dues_amount_for_period  # noqa: F401  (other apps)
 from ledger.dues import amount_with_citation as dues_amount_with_citation
 from ledger.dues import current_amount as dues_current_amount  # noqa: F401  (other apps)
-from ledger.dues import current_with_citation as dues_current_with_citation
+from ledger.dues import current_with_citation as dues_current_with_citation  # noqa: F401
 from ledger.dues import default_effective as dues_default_effective  # noqa: F401  (other apps)
 from ledger.dues import next_change as dues_next_change  # noqa: F401  (other apps)
 from ledger.dues import schedule_from_rule as dues_schedule_from_rule  # noqa: F401  (other apps)
@@ -2227,22 +2227,82 @@ ISSUED_CERTIFICATE_LABEL = "Issued certificate"
 
 @internal("ledger service")
 def _issue(obj, actor):
-    obj.issued_at = timezone.now()
-    obj.save(update_fields=["issued_at"])
-    # Keep the certificate exactly as issued (review D5): later downloads serve
-    # this stored copy, never a fresh rendering from today's data.
+    """Issue (D192, owner 2026-12-09): the issuer is the signatory, with no
+    separate signing step. Their name, capacity and authority go in the
+    signature block; the PDF is sealed with the document seal when one is
+    set up (else issued unsealed, and the page says so); its SHA-256 is kept
+    for Verify a signed document; the copy is stored and served unchanged
+    (review D5)."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
+    from core.workflow import WorkflowError
+    from documents import esign_seal
     from documents.attachments import attach
+    from ledger import resale
 
+    if actor is SYSTEM:
+        raise WorkflowError("A person issues the certificate: it is their signature.")
+    problems = resale.issue_problems(obj, actor)
+    if problems:
+        raise WorkflowError(problems[0])
+    who = resale.signatory(actor)
+    method = resale.signing_method(resale.current_request())
+    cert = esign_seal.configured()
+    obj.issued_at = timezone.now()
+    obj.issued_by = actor
+    obj.issuer_name = who.name[:150]
+    obj.issuer_capacity = who.capacity[:300]
+    obj.issuer_capacity_kind = who.kind[:12]
+    obj.issuer_authority = who.authority[:300]
+    obj.issued_method = method
+    obj.seal_certificate_sha256 = cert.sha256 if cert else ""
+    data = resale.build(obj)
+    if cert:
+        try:
+            data, obj.seal_certificate_sha256 = esign_seal.seal(
+                data, reason=f"Resale certificate #{obj.pk} issued"
+            )
+        except esign_seal.SealError as exc:
+            raise WorkflowError(
+                "The document seal could not be applied; nothing was issued. Check the seal "
+                "under Keys and connections."
+            ) from exc
+    obj.sealed = bool(cert)
+    obj.issued_sha256 = resale.sha256(data)
+    obj.save(
+        update_fields=[
+            "issued_at",
+            "issued_by",
+            "issuer_name",
+            "issuer_capacity",
+            "issuer_capacity_kind",
+            "issuer_authority",
+            "issued_method",
+            "seal_certificate_sha256",
+            "sealed",
+            "issued_sha256",
+        ]
+    )
+    # Keep the certificate exactly as issued (review D5): later downloads serve
+    # this stored copy, never a fresh rendering from today's data.
     attach(
         obj,
-        SimpleUploadedFile(
-            f"resale-certificate-{obj.pk}.pdf", resale_certificate(obj), "application/pdf"
-        ),
+        SimpleUploadedFile(f"resale-certificate-{obj.pk}.pdf", data, "application/pdf"),
         actor=actor,
         label=ISSUED_CERTIFICATE_LABEL,
         allowed={"pdf"},
+    )
+    # Ids and the capacity kind only (no names, D192 (e)).
+    record_event(
+        "resale.certificate_signed",
+        actor=actor,
+        target=obj,
+        metadata={
+            "resale_id": obj.pk,
+            "capacity_kind": obj.issuer_capacity_kind,
+            "method": method,
+            "sealed": obj.sealed,
+        },
     )
     if obj.fee_cents:
         LedgerEntry.objects.create(
@@ -2300,6 +2360,12 @@ def _tell_resale_requester(obj: ResaleRequest, what: str) -> None:
     )
 
 
+def _resale_issue_guard(obj, actor):
+    from ledger import resale
+
+    return resale.issue_guard(obj, actor)
+
+
 RESALE = Workflow(
     "resale",
     [
@@ -2310,7 +2376,10 @@ RESALE = Workflow(
             "issued",
             "resale.manage",
             "Issue certificate",
+            guard=lambda obj, actor: _resale_issue_guard(obj, actor),
             after=_issue,
+            confirm="Issue and sign the certificate? You sign it as yourself, in your office or "
+            "role; it is sealed and stored, and the seller is told.",
         ),
         Transition(
             "cancel",
@@ -2387,288 +2456,29 @@ def request_resale(
     return obj
 
 
-def _capital_contribution_paragraph(b) -> list[tuple[str, str]]:
-    """The capital contribution the buyer pays on the transfer (0.55.0), as
-    the governing rules set it today; nothing when they set none."""
-    from ledger import capital_contribution
-
-    t = capital_contribution.terms()
-    if t is None:
-        return []
-    exempt = ", ".join(label.lower() for _k, label in t.exemptions)
-    return [
-        (
-            "normal",
-            "Capital contribution: on the transfer of title the buyer pays the Association a "
-            f"capital contribution of {b(format_cents(t.amount_cents))} ({t.basis}) to the "
-            f"{b(t.fund_words)}" + (f" ({b(t.citation)})" if t.citation else "") + ". It is "
-            "not an advance payment of assessments."
-            + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
-        )
-    ]
-
-
 @internal("ledger service")
 def resale_certificate(obj: ResaleRequest) -> bytes:
-    """The resale certificate under 68 Pa.C.S. § 5407, in the layout of the
-    association's sample: every value filled in from the portal is in bold.
-    Association-wide facts come from Community settings; this lot's figures
-    from its account and records. The board confirms it with counsel."""
-    from compliance.models import Violation
+    """The resale certificate under 68 Pa.C.S. § 5407 with its attachments
+    (``ledger.resale.build``; the wording is in ``ledger.letters``). Before
+    issue it is a draft for review; the issued copy is stored once and served
+    unchanged (``issued_certificate``)."""
+    from ledger import resale
 
-    profile = CommunityProfile.get()
-    lot = obj.lot
-    with system_access("resale certificate"):
-        open_violations = list(
-            Violation.objects.filter(lot=lot)
-            .exclude(state__in=["closed", "dismissed", "cured"])
-            .exclude(noticed_at__isnull=True)
-        )
-    # The amount in effect today, and a change already scheduled (D149).
-    from ledger import dues as dues_schedule
-
-    dues, dues_cite = dues_current_with_citation()
-    change = dues_schedule.next_change()
-    due_day = min(rule("dues.due_day") or 1, 28)
-    # The selling owners' account only (D33-acctfix-1): what a buyer takes on.
-    bal = balance(lot.pk, as_of=timezone.localdate(), account=CURRENT)
-    today = timezone.localdate()
-
-    def b(text) -> str:
-        return f"**{text}**"
-
-    def stated(text: str) -> str:
-        text = " ".join((text or "").split())
-        return b(text) if text else b("None")
-
-    violations_text = (
-        "; ".join(
-            f"{v.get_category_display()} (notice of {v.noticed_at:%B %-d, %Y})"
-            for v in open_violations
-        )
-        if open_violations
-        else ""
-    )
-    if obj.other_disclosures.strip():
-        violations_text = (violations_text + "; " if violations_text else "") + (
-            obj.other_disclosures.strip()
-        )
-    # D147: reserves from the one money source (the books, else the typed
-    # figure, so labelled); capital expenditures from capital projects and
-    # the reserve plan, with anything the board typed.
-    from ledger import money
-
-    pos = money.position(today)
-    reserves_text = _resale_reserves_text(pos, b)
-    capital = resale_capital_expenditures(today)
-    capital_parts = [f"{label}: {format_cents(cents)}" for label, cents in capital]
-    if (profile.resale_capital_expenditures or "").strip():
-        capital_parts.append(" ".join(profile.resale_capital_expenditures.split()))
-    capital_text = b("; ".join(capital_parts)) if capital_parts else b("None")
-    designations = []
-    for line in (profile.resale_reserve_designations or "").splitlines():
-        amount, _, project = line.partition("|")
-        if amount.strip() or project.strip():
-            designations.append((amount.strip(), project.strip()))
-    body = [
-        *pdf.letterhead(),
-        ("heading", "HOMEOWNER ASSOCIATION RESALE CERTIFICATE"),
-        ("normal", ""),
-        (
-            "normal",
-            "This certificate is provided pursuant to the provisions of Section 5407 of the "
-            f"Pennsylvania Uniform Planned Community Act. {b(profile.legal_name)} (hereinafter "
-            f'"Association") represents the following with respect to {b(lot.legal_label)} '
-            f'(hereinafter "Unit"), as of {b(today.strftime("%B %-d, %Y"))}.',
-        ),
-        ("normal", ""),
-        (
-            "normal",
-            "1. The sale of the Unit is not subject to any right of first refusal or any other "
-            "restraint on the free alienability of the Unit known to the Association unless "
-            f"otherwise stated here: {stated(profile.resale_restraints)}",
-        ),
-        (
-            "normal",
-            "2. The regular monthly common expense assessment of the Unit is "
-            + (b(format_cents(dues)) if dues else b("not set"))
-            + f", payable in {b('monthly')} installments, due on or before day {b(due_day)} of "
-            "each month"
-            + (f" ({b(dues_cite)})" if dues_cite else "")
-            + (
-                f"; from {b(change['month'].strftime('%B %Y'))} it is "
-                f"{b(format_cents(change['amount_cents']))}"
-                + (f" ({b(change['citation'])})" if change["citation"] else "")
-                if change
-                else ""
-            )
-            + ".",
-        ),
-        ("normal", ""),
-        (
-            "normal",
-            "As of the date of this certificate, there are no unpaid common expenses or special "
-            "assessments currently due and payable by the Unit owner except as otherwise stated "
-            "here: "
-            + (
-                b(f"{format_cents(bal)} unpaid, per the attached account") if bal > 0 else b("None")
-            ),
-        ),
-        (
-            "normal",
-            "As of the date of this certificate, there are no surplus fund credits applicable to "
-            "the Unit except as otherwise stated here: "
-            + (b(f"{format_cents(-bal)} credit on the account") if bal < 0 else b("None")),
-        ),
-        ("normal", ""),
-        (
-            "normal",
-            "3. No other fees are presently due to the Association by the Unit owner(s) except as "
-            f"otherwise stated here: {stated(profile.resale_other_fees)}",
-        ),
-        *_capital_contribution_paragraph(b),
-        ("normal", ""),
-        (
-            "normal",
-            "The Unit owner is personally responsible for all County, Township and School real "
-            "estate taxes on the Unit as well as all utilities furnished to the individual unit.",
-        ),
-        ("normal", ""),
-        (
-            "normal",
-            "4. As of the date of this certificate no capital expenditures are proposed by the "
-            "Association for the current or the two next succeeding fiscal years unless otherwise "
-            f"stated here: {capital_text}",
-        ),
-        (
-            "normal",
-            "5. The Association has "
-            + reserves_text
-            + " reserved for capital expenditures. Those reserves have not been specifically "
-            "designated by the Association for specified projects unless otherwise stated here:"
-            + ("" if designations else f" {b('None')}"),
-        ),
-    ]
-    for amount, project in designations:
-        body.append(("normal", f"     Amount {b(amount)}     Project: {b(project)}"))
-    # D147: the current fiscal year's adopted budget, chosen by date (the
-    # newest adopted may already be next year's).
-    budget = money.current_budget(today)
-    statements = money.latest_closed_statements(today)
-    # D72: the current general liability policy (Renewals) when one is
-    # recorded, else the amounts typed on Letters and certificates.
-    from documents.renewals import resale_insurance
-
-    insurance_cents, insurance_company = resale_insurance(profile)
-    body += [
-        (
-            "normal",
-            "6. The most recent regularly prepared balance sheet and income and expense "
-            "statement, if any, of the Association"
-            + (
-                f" ({b(statements['period']['label'])}, from the books)"
-                if statements
-                else f" ({b('the books have not started: typed figures attached')})"
-            )
-            + " is attached hereto and incorporated herein by reference.",
-        ),
-        (
-            "normal",
-            "7. The current operating budget of the Association"
-            + (
-                f" ({b(budget)}) is attached hereto and incorporated herein by reference."
-                if budget
-                else f": {b('not applicable: no budget is adopted for the current fiscal year')}."
-            ),
-        ),
-        (
-            "normal",
-            "8. At present, there exist no judgments against the Association known to it, nor "
-            "are there any pending lawsuits known to the Association to which it is a party "
-            f"unless otherwise stated here: {stated(profile.resale_judgments)}",
-        ),
-        (
-            "normal",
-            "9. Pursuant to the requirements of the Uniform Planned Community Act, the "
-            "Association maintains public liability insurance of the common facilities in the "
-            "amount of "
-            + (b(format_cents(insurance_cents)) if insurance_cents is not None else b("not stated"))
-            + ". Such insurance is maintained with "
-            + b(insurance_company or "not stated")
-            + ".",
-        ),
-        (
-            "normal",
-            "10. The Executive Board of the Association has no knowledge of any alterations or "
-            "improvements to the above referenced Unit or the limited common facilities assigned "
-            "thereto that are in violation of any provision of the Declaration unless otherwise "
-            f"stated here: {stated(violations_text)}",
-        ),
-        (
-            "normal",
-            "11. The Executive Board has received no notice from a governmental agency of any "
-            "violation of environmental, health or building codes with respect to the Unit, the "
-            "limited common facilities assigned thereto or any other portion of the planned "
-            "community which has not been corrected unless otherwise stated here: "
-            f"{stated(profile.resale_code_notices)}",
-        ),
-        (
-            "normal",
-            "12. No leasehold estate affects the planned community unless otherwise stated here "
-            "(with its remaining term and the provisions governing any extension or renewal): "
-            + (
-                stated(profile.resale_leaseholds)
-                if (profile.resale_leaseholds or "").strip()
-                else b("None (not applicable)")
-            ),
-        ),
-        (
-            "normal",
-            "13. A copy of the Declaration (other than the plats and plans), the Bylaws and the "
-            "Rules and Regulations of the Association is furnished with this certificate: "
-            + stated(_governing_titles()),
-        ),
-        ("normal", ""),
-        ("normal", f"Requested by: {b(obj.requester_name)}"),
-        ("normal", ""),
-        ("normal", "_______________________________________          ____________________"),
-        ("normal", f"For {profile.legal_name}" + " " * 30 + "Date"),
-        ("normal", ""),
-        (
-            "small",
-            "Prepared from the association's records. The board confirms the certificate "
-            "contains everything 68 Pa.C.S. § 5407 requires before it is relied upon.",
-        ),
-    ]
-    # The attached account: each open charge (D32-payments), on its own page
-    # so the certificate's wording above is unchanged.
-    from ledger.letters import open_charges_paragraphs
-
-    body += [("pagebreak", ""), ("heading", f"Account of {lot.legal_label}")]
-    body += open_charges_paragraphs(lot)
-    # Items 6 and 7, attached (D147): the books' statements of the last closed
-    # month (totals only), else the typed figures so labelled; the current
-    # fiscal year's adopted budget.
-    body += [("pagebreak", ""), ("heading", "Attachment: balance sheet and income statement")]
-    if statements:
-        body += money.statement_paragraphs(statements)
-    else:
-        body += _typed_statement_paragraphs(pos, budget)
-    if budget is not None:
-        body += [("pagebreak", ""), ("heading", "Attachment: current operating budget")]
-        body += money.budget_paragraphs(budget)
-    return pdf.render(body, title=f"Resale certificate {obj.pk}")
+    return resale.build(obj)
 
 
-def _resale_reserves_text(pos, b) -> str:
-    """Item 5's figure: the books' reserve, or the typed one so labelled."""
-    from ledger import reserve_plan
+def resale_source_clause(pos) -> str:
+    """Where the certificate's money figures come from, e.g. "per the books
+    as of Dec 9, 2026; no month has been closed yet"."""
+    from ledger.money import _day
 
     if pos.from_books:
-        return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
-    if reserve_plan.starting_balance().source == "none":
-        return b("not stated")
-    return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+        if pos.closed:
+            return f"per the books as of the end of {pos.as_of:%B %Y}, the last month closed"
+        return f"per the books as of {_day(pos.as_of)}; no month has been closed yet"
+    reserve_on = pos.funds["reserve"].as_of
+    on = f"; the reserve as of {_day(reserve_on)}" if reserve_on else ""
+    return f"typed figures, before the books started{on}"
 
 
 @internal("resale capital expenditures")
@@ -2698,55 +2508,30 @@ def resale_capital_expenditures(today: datetime.date) -> list[tuple[str, int]]:
     return out
 
 
-def _governing_titles() -> str:
-    """The owners' governing documents and rules on file, by title."""
-    from documents.models import Category, Document, Visibility
+@internal("resale capital expenditures by year")
+def resale_capital_by_year(today: datetime.date) -> list[tuple[int, list[tuple[str, int]]]]:
+    """§ 5407(a)(4) by fiscal year: the current and the two next, each with
+    its items (an empty list is stated "None"). Approved and in-progress
+    capital projects count in the current year (what is left of each
+    budget); the reserve plan's replacements in the year they fall due."""
+    from core import features
+    from ledger.books import periods
 
-    with system_access("resale: governing documents"):
-        titles = list(
-            Document.objects.filter(
-                category__in=[Category.GOVERNING, Category.POLICIES],
-                visibility=Visibility.OWNERS,
-            )
-            .order_by("title")
-            .values_list("title", flat=True)[:20]
-        )
-    return "; ".join(titles)
+    fy = periods.fiscal_year_of(today)
+    years: dict[int, list[tuple[str, int]]] = {fy: [], fy + 1: [], fy + 2: []}
+    if features.enabled("capital_projects"):
+        from operations import capital_projects
 
+        for row in capital_projects.proposed_spending():
+            years[fy].append((f"{row['title']} (capital project, {row['status']})", row["left"]))
+    if features.enabled("reserves"):
+        from ledger import reserve_plan
 
-def _typed_statement_paragraphs(pos, budget) -> list[tuple[str, str]]:
-    """Before the books start: the typed figures, so labelled, and the
-    budget against actual from the cash book."""
-    from ledger.books.statements import _row
-
-    out: list[tuple[str, str]] = [
-        ("small", f"{pos.label}. The books have not started in the portal."),
-        ("subheading", "Cash by fund"),
-        ("row", _row("Operating fund", format_cents(pos.operating))),
-        ("row", _row("Reserve fund", format_cents(pos.reserve))),
-        ("rowhead", _row("Total", format_cents(pos.total))),
-    ]
-    if budget is not None:
-        data = budget_vs_actual(budget)
-        out += [
-            ("normal", ""),
-            ("subheading", f"Income and expenses against the budget, {budget}"),
-            ("rowhead", _row("", "Budget", "Actual")),
-        ]
-        for row in data["rows"]:
-            out.append(
-                (
-                    "row",
-                    _row(
-                        row["line"].name,
-                        format_cents(row["planned_total"]),
-                        format_cents(sum(row["actual"])),
-                    ),
-                )
-            )
-    else:
-        out.append(("small", "No budget is adopted for the current fiscal year."))
-    return out
+        projection, _balance = reserve_plan.current_projection()
+        for row in projection.rows:
+            if row.year in years:
+                years[row.year] += [(f"{name} (reserve plan)", cents) for name, cents in row.items]
+    return sorted(years.items())
 
 
 def issued_certificate(obj: ResaleRequest):
@@ -2757,16 +2542,33 @@ def issued_certificate(obj: ResaleRequest):
 
 
 @internal("ledger service")
-def save_disclosures(obj: ResaleRequest, text: str, *, actor, request=None) -> None:
+def save_disclosures(
+    obj: ResaleRequest,
+    text: str,
+    *,
+    actor,
+    request=None,
+    unit_answer: str | None = None,
+    unit_text: str | None = None,
+) -> None:
+    """The board's statements for this certificate: other disclosures (item
+    10) and, when given, item 11 for this home (``unit_answer``: none_known
+    or stated, with ``unit_text``)."""
     require(actor, "resale.manage")
     conflicts.refuse(
         actor, obj, area="resale", action="disclosures", request=request, error=LedgerError
     )
+    fields = {"other_disclosures": text[:5000]}
+    if unit_answer is not None:
+        if unit_answer not in ("", "none_known", "stated"):
+            raise LedgerError("Choose an answer for item 11.")
+        fields["unit_conditions_answer"] = unit_answer
+        fields["unit_conditions"] = (unit_text or "")[:5000] if unit_answer == "stated" else ""
     with transaction.atomic():
         locked = ResaleRequest.objects.select_for_update().get(pk=obj.pk)
         if locked.state not in ("submitted", "in_progress"):
             raise LedgerError("Disclosures can be changed only before the certificate is issued.")
-        ResaleRequest.objects.filter(pk=obj.pk).update(other_disclosures=text[:5000])
+        ResaleRequest.objects.filter(pk=obj.pk).update(**fields)
         record_event("resale.disclosures_saved", actor=actor, request=request, target=obj)
 
 

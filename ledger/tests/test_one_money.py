@@ -339,16 +339,18 @@ def test_resale_certificate_reads_the_books_and_attaches_statements_and_this_yea
     _budget(fy, w["board"])
     _budget(fy + 1, w["board"])  # next year's, already adopted: never the attached one
     text = _certificate(w)
-    assert "5,501.25" in text and "from the books, end of october 2026 (closed)" in text
-    assert "Attachment: balance sheet and income statement" in text
+    assert "5,501.25" in text
+    assert "per the books as of the end of October 2026, the last month closed" in text
+    assert "Attachment B: Balance sheet and income and expense statement" in text
+    assert "October 2026, from the books" in text
     assert "Balance sheet at October 31, 2026" in text
-    assert "Attachment: current operating budget" in text
+    assert "Attachment C: Current operating budget" in text
     assert f"Mowing FY{fy}" in text and f"Mowing FY{fy + 1}" not in text
     assert "Unpaid balances by age" not in text
     # Every § 5407(a) item is stated (or says it is not applicable).
     for n in range(1, 14):
         assert f"{n}. " in text, n
-    assert "governmental agency" in text and "leasehold estate" in text
+    assert "governmental requirements" in text and "leasehold estate" in text
     assert "None (not applicable)" in text
 
 
@@ -356,9 +358,11 @@ def test_resale_certificate_before_the_books_keeps_the_typed_figures_labelled(w)
     features.set_feature("books", False, actor=SYSTEM)
     _plan(w["board"])
     text = _certificate(w)
-    assert "42,000.00" in text and "typed, before the books started" in text
-    assert "The books have not started in the portal" in text
-    assert "not applicable: no budget is adopted" in text
+    assert "42,000.00" in text and "typed figures, before the books started" in text
+    # Never labeled a regularly prepared statement (D192).
+    assert "Attachment B: Cash position by fund (no regularly prepared statements exist)" in text
+    assert "No regularly prepared balance sheet or income and expense statement" in text
+    assert "no operating budget is adopted for the current fiscal year" in text
 
 
 def test_resale_capital_expenditures_come_from_the_reserve_plan(w):  # noqa: F811
@@ -396,6 +400,15 @@ def test_resale_items_11_and_12_come_from_letters_and_certificates(client, w):  
     )
     profile = CommunityProfile.get()
     assert profile.resale_code_notices == "Township notice about the culvert (test)"
+    # Item 11 prints it once the board has said violations are known (D192).
+    from community import services as community
+
+    community.set_rule(
+        key="resale.cert.gov_requirements",
+        value="stated",
+        citation="Board (test)",
+        actor=w["board"],
+    )
     text = _certificate(w)
     assert "Township notice about the culvert (test)" in text
     assert "None (not applicable)" in text

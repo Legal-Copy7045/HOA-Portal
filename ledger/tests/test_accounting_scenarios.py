@@ -394,7 +394,9 @@ def test_statement_and_resale_certificate_list_the_open_charges_and_total(w, boo
     assert "Amount due: $65.00" in text  # the summary box (D43)
     resale = services.request_resale(lot=lot, requester_name="Agent", actor=w["board"])
     pdf = services.resale_certificate(resale)
-    assert b"OPEN CHARGES" in pdf and numbers[fine.pk].encode() in pdf and b"65.00" in pdf
+    # The account attached is the owner's statement (0.89.0): each open charge.
+    assert b"What this amount is made of" in pdf and numbers[fine.pk].encode() in pdf
+    assert b"65.00" in pdf
     _check(books)
 
 

@@ -1361,6 +1361,8 @@ class Verification:
     fingerprint_matches: bool = False
     seal: object = None
     pages: int = 0
+    # A resale certificate issued in the portal (D192, 0.89.0).
+    resale: object = None
 
 
 def _rate_ok(user) -> bool:
@@ -1405,6 +1407,8 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         if original is not None:
             result = Verification("original", original, fingerprint_matches=True)
     if result is None:
+        result = _resale_check(data, digest)
+    if result is None:
         if not data[:1024].lstrip().startswith(b"%PDF-"):
             result = Verification("unreadable")
         else:
@@ -1413,13 +1417,59 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         "esign.verified",
         actor=actor,
         request=request,
-        target=result.envelope,
+        target=result.envelope or result.resale,
         metadata={
             "outcome": result.outcome,
             "envelope_id": result.envelope.pk if result.envelope else None,
+            "resale_id": result.resale.pk if result.resale else None,
         },
     )
     return result
+
+
+def _resale_check(data: bytes, digest: str) -> Verification | None:
+    """A resale certificate issued here (D192): exactly the issued file
+    (its SHA-256), or a copy naming one in its title that differs from it."""
+    from documents import esign_seal
+    from ledger.models import ResaleRequest
+
+    with system_access("verify: resale certificates"):
+        issued = ResaleRequest.objects.filter(issued_sha256=digest, state="issued").first()
+        if issued is not None:
+            return Verification(
+                "resale_genuine",
+                resale=issued,
+                fingerprint_matches=True,
+                seal=esign_seal.validate(data) if issued.sealed else None,
+            )
+        found = re.search(rb"Resale certificate (\d{1,9})", data[-200_000:]) or re.search(
+            rb"Resale certificate (\d{1,9})", data[:200_000]
+        )
+        if not found:
+            return None
+        issued = (
+            ResaleRequest.objects.filter(pk=int(found.group(1)), state="issued")
+            .exclude(issued_sha256="")
+            .first()
+        )
+        if issued is None:
+            return None
+        from ledger.services import issued_certificate
+
+        stored = issued_certificate(issued)
+        original = stored.file.open("rb").read() if stored is not None else b""
+    out = Verification("resale_tampered", resale=issued)
+    if original and data.startswith(original) and len(data) > len(original):
+        out.differences.append(
+            "Changes were added to the end of the issued file after it was issued (an "
+            "incremental update, e.g. an annotation, form entry or another signature)."
+        )
+    else:
+        out.differences.append(
+            "The content differs from the issued certificate (text, pages or the file's "
+            "structure changed)."
+        )
+    return out
 
 
 def _compare(data: bytes, seen) -> Verification:

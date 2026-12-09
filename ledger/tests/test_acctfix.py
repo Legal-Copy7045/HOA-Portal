@@ -342,7 +342,10 @@ def test_statement_resale_certificate_and_letters_use_the_current_account(w):
     assert letters._past_due(w["lot"]) == 1500
     resale = services.request_resale(lot=w["lot"], requester_name="Agent", actor=w["board"])
     pdf = services.resale_certificate(resale)
-    assert b"15.00 unpaid" in pdf and b"60.00" not in pdf
+    from core.tests.pdftext import pdf_text
+
+    text = pdf_text(pdf)  # item 2 states the current owners' account only
+    assert "$15.00, per the attached account statement" in text and "60.00" not in text
 
 
 def test_board_forms_offer_the_account_only_after_a_sale(client, w):

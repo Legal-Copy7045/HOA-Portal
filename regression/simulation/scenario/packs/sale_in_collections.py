@@ -136,6 +136,9 @@ def _resale_issue(sc, st):
         staff = sc.world.staff_for(r, prefer_manager=True)
         ledger.RESALE.apply(r, "start", actor=staff)
         ledger.save_disclosures(r, "Open collection case (simulation).", actor=staff)
+        from ledger import demo_resale  # 0.89.0 (D192): what Issue needs
+
+        demo_resale.ready(sc.world.staff_for(r), r, preparer=staff)
         ledger.RESALE.apply(r, "issue", actor=sc.world.staff_for(r), note="Issued (simulation)")
         st.notes["stated"] = stated
         return f"certificate states {stated}"

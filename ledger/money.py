@@ -194,13 +194,14 @@ def latest_closed_statements(on: datetime.date | None = None) -> dict | None:
     return statements.statement_set(statements.period_for(month=keys[-1]))
 
 
-def statement_paragraphs(s: dict) -> list[tuple[str, str]]:
+def statement_paragraphs(s: dict, *, letterhead: bool = False) -> list[tuple[str, str]]:
     """The balance sheet and income statement against the budget of ``s``
-    as PDF paragraphs, without a letterhead and without anything per home
-    (no unpaid balances by age): for a packet or a certificate."""
+    as PDF paragraphs, without anything per home (no unpaid balances by
+    age): for a packet (no letterhead) or the resale certificate's
+    attachment (``letterhead``: the board's report as printed, 0.89.0)."""
     from ledger.books import statements
 
-    return statements.pdf_paragraphs(s, letterhead=False, totals_only=True)
+    return statements.pdf_paragraphs(s, letterhead=letterhead, totals_only=True)
 
 
 @internal("money: current budget")

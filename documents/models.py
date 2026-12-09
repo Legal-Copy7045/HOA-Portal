@@ -167,6 +167,11 @@ class Document(ScopedModel):
     # date): what "N years after the document date" counts from (D72). Blank
     # means the day it was added to the library.
     dated_on = models.DateField(null=True, blank=True)
+    # A governing document (the Declaration, Bylaws, Rules and Regulations):
+    # the last amendment it includes and where it is recorded (0.89.0; the
+    # resale certificate lists both, 68 Pa.C.S. § 5407(a)).
+    amended_through = models.DateField(null=True, blank=True)
+    recording_reference = models.CharField(max_length=200, blank=True)
     current_version = models.ForeignKey(
         "DocumentVersion", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

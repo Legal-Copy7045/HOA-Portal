@@ -9,6 +9,7 @@
     <section class="card"><h2>Letterhead and signature</h2>
       <form method="post" data-warn-unsaved="Letterhead and certificate facts">{% csrf_token %}<input type="hidden" name="section" value="settings">
         <p><label>Letterhead (first line is the heading) <textarea name="letterhead" rows="4">{{ profile.letterhead }}</textarea></label></p>
+        {% if legal_name_note %}<p class="small muted" data-testid="legal-name-note">{{ legal_name_note }}</p>{% endif %}
         <p><label>Remit payments to (mailing address) <textarea name="remit_to" rows="4">{{ profile.remit_to }}</textarea></label></p>
         <p><label>Contact line used in letters <input type="text" name="letter_contact" value="{{ profile.letter_contact }}" maxlength="300" placeholder="the management office at 555-0100"></label></p>
         <p><label>Signature block <textarea name="letter_signature" rows="3">{{ profile.letter_signature }}</textarea></label></p>

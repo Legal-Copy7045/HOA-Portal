@@ -15,7 +15,7 @@ from community.home_picker import HomeField
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
-from core import conflicts, features, policy
+from core import conflicts, features, pdf, policy
 from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
@@ -1709,11 +1709,20 @@ def resale_detail(request, pk):
         _flash(
             request,
             lambda: services.save_disclosures(
-                obj, request.POST.get("other_disclosures", ""), actor=request.user, request=request
+                obj,
+                request.POST.get("other_disclosures", ""),
+                actor=request.user,
+                request=request,
+                unit_answer=request.POST.get("unit_conditions_answer", ""),
+                unit_text=request.POST.get("unit_conditions", ""),
             ),
             "Disclosures saved.",
         )
         return redirect("resale_detail", pk=obj.pk)
+    from documents import esign_seal
+    from ledger import resale
+
+    issuing = can_manage and obj.state in ("submitted", "in_progress")
     return render(
         request,
         "ledger/resale_detail.html",
@@ -1721,6 +1730,10 @@ def resale_detail(request, pk):
             **own,
             "obj": obj,
             "can_manage": can_manage,
+            # D192: what Issue still needs, who signs and whether it is sealed.
+            "issue_needs": resale.issue_problems(obj, request.user) if issuing else [],
+            "signs_as": resale.signatory(request.user) if issuing else None,
+            "seal_ready": esign_seal.configured() is not None if issuing else False,
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
@@ -1742,13 +1755,15 @@ def resale_action(request, pk, action):
     obj = get_object_or_404(ResaleRequest.objects.for_user(request.user), pk=pk)
     if action not in services.RESALE.transitions:
         raise Http404
-    _flash(
-        request,
-        lambda: services.RESALE.apply(
-            obj, action, actor=request.user, note=request.POST.get("note", ""), request=request
-        ),
-        "Updated.",
-    )
+    from ledger import resale
+
+    def step():
+        with resale.issuing(request):
+            return services.RESALE.apply(
+                obj, action, actor=request.user, note=request.POST.get("note", ""), request=request
+            )
+
+    _flash(request, step, "Updated.")
     return redirect("resale_detail", pk=obj.pk)
 
 
@@ -2004,6 +2019,7 @@ def letters_settings(request):
         "ledger/letters_settings.html",
         {
             "profile": CommunityProfile.get(),
+            "legal_name_note": pdf.legal_name_note(),
             "reserve_snapshot": _adopted_reserves(request),
             "templates": [letters.template(k) for k in LetterKind.values],
             "placeholders": letters.PLACEHOLDERS,

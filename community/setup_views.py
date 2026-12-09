@@ -1225,6 +1225,13 @@ class CommunityDetailsForm(forms.ProfileForm):
         help_text="e.g. the association, by its managing agent.",
     )
 
+    @property
+    def legal_name_note(self) -> str:
+        """0.89.0: legal documents head the page with the legal name."""
+        from core import pdf
+
+        return pdf.legal_name_note()
+
     # A greyed example in every box, so each says what goes there (fictional).
     PLACEHOLDERS = {
         "legal_name": "e.g. Maple Hollow Homeowners Association",
