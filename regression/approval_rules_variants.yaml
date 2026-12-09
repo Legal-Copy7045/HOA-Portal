@@ -9,6 +9,9 @@ variants:
   accounts.recovery_shorten:
     persona: "board member"
     variant: "Shorten an account recovery's wait: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+  accounts.mfa_reset_contact:
+    persona: "board member"
+    variant: "Reset someone's two-step sign-in after you changed their email or contact details: set Who approves to a board member who did not start it; a board member who added an email to an owner's record in the last 7 days is refused when approving that owner's reset."
   accounts.recovery_lock:
     persona: "board member"
     variant: "Lock after a self-service recovery: set Wait or notice to 1 hour; the wait is one hour."

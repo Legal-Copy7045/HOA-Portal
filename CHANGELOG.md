@@ -13,6 +13,7 @@ adds an entry here.
 - New: a refund check to a former owner now emails them if they chose email for notices; every refund check's memo and stub say "Refund of your account credit, <home>" (no account or bank number).
 - Fixed: a Paper mail mailing's page no longer slows down with more homes (its letters' addresses are read at once); the Paper mail query budgets are lowered.
 - Fixed: after Start a new records integrity run (or a restore), System status and the health check show the new run's result straight away instead of the old mismatch; the board and sysadmins are still told.
+- New: Approval rules has a rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193).
 - Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
 - Changed: nightly walkthrough reports are kept for 2 days instead of 7 (about 240 MB each); identical screenshots are stored once.
 - Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.

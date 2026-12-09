@@ -26,6 +26,9 @@ _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
 RULE = "accounts.mfa_reset"  # its approval rule (D181, core.approval_rules)
+# 0.89.0 (D193): a reset approved by a board member who changed that person's
+# email or contact details within the row's window.
+CONTACT_RULE = "accounts.mfa_reset_contact"
 
 
 class MfaResetError(ValueError):
@@ -78,6 +81,34 @@ def _require_fresh(request) -> None:
 
     if approval_rules.fresh_on(RULE):
         fresh_mfa.require(request, error=MfaResetError, seconds=approval_rules.fresh_seconds(RULE))
+
+
+def changed_contact_recently(actor, subject: User) -> bool:
+    """D193: ``actor`` made a staff change to ``subject``'s email, phone or
+    mailing address (``contact.staff_change_notice``, ids only) within the
+    row's window. Read from the audit trail, never from personal data."""
+    from audit.models import AuditEvent
+    from community.models import Person
+    from core import approval_rules
+
+    days = approval_rules.window_days(CONTACT_RULE)
+    if not days or actor is None or not getattr(actor, "pk", None):
+        return False
+    since = timezone.now() - timedelta(days=days)
+    with system_access("mfa reset: recent contact change"):
+        person_ids = list(Person.objects.filter(user_id=subject.pk).values_list("pk", flat=True))
+        if not person_ids:
+            return False
+        return (
+            AuditEvent.objects.filter(
+                action="contact.staff_change_notice",
+                actor_id=actor.pk,
+                metadata__person_id__in=person_ids,
+                occurred_at__gte=since,
+            )
+            .exclude(metadata__kind="name")
+            .exists()
+        )
 
 
 def start_reset(*, subject: User, verification_method: str, actor, request=None) -> MfaReset:
@@ -139,6 +170,19 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
             raise MfaResetError("You cannot approve a reset of your own account.")
         _require_fresh(request)
         subject = User.objects.select_for_update().get(pk=reset.subject_id)
+        # D193 (owner 2026-12-09): the approver changed this person's email or
+        # contact details lately. The starting value accepts the risk (one
+        # board member, recorded as done alone and emailed to the board; the
+        # person hears of both steps); "a different board member" refuses.
+        from core import approval_rules
+
+        after_contact = changed_contact_recently(actor, subject)
+        if after_contact and approval_rules.needs_second(CONTACT_RULE):
+            days = approval_rules.window_days(CONTACT_RULE)
+            raise MfaResetError(
+                f"You changed this person's email or contact details in the last {days} "
+                "days, so a different board member must approve this reset (Approval rules)."
+            )
         Authenticator.objects.filter(user=subject).delete()
         from accounts.phone_signin import remove_for_reset
 
@@ -154,10 +198,17 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         )
         reset.save(update_fields=["approved_by", "approved_at", "code_hash", "code_expires_at"])
         if alone:
-            from core import approval_rules
-
             approval_rules.record_alone(
                 RULE, actor, request, "mfa_reset.approve", reset, basis=alone
+            )
+        if after_contact:
+            approval_rules.record_alone(
+                CONTACT_RULE,
+                actor,
+                request,
+                "mfa_reset.approve",
+                reset,
+                basis=approval_rules.BASIS_RULE,
             )
         record_event(
             "mfa_reset.approved",

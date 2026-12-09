@@ -134,7 +134,12 @@ def test_the_owners_table_has_57_rows_each_mapped():
     assert len(keys) == len(set(keys)) == 56
     # Beyond the table: the loosening row, the recovery lock and the 0.86.0
     # privacy setting (D184 follow-up).
-    extra = {ar.LOOSEN_KEY, "accounts.recovery_lock", "requests.household_private"}
+    extra = {
+        ar.LOOSEN_KEY,
+        "accounts.recovery_lock",
+        "requests.household_private",
+        "accounts.mfa_reset_contact",  # D193 addendum, owner 2026-12-09
+    }
     assert set(keys) | extra == set(ar.REGISTRY)
 
 

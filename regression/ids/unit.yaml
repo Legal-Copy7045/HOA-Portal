@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21081
+# highest issued: UNIT-21096
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8534,7 +8534,22 @@ UNIT-21079: "regression/tests/test_walk_progress.py::test_the_walk_uses_both_rul
 UNIT-2108: "community/tests/test_roster_lists_faq.py::test_lots_and_owners_default_view_has_no_contact_details"
 UNIT-21080: "regression/tests/test_nightly_walkthrough.py::test_setup_python_has_no_pip_cache_in_the_container"
 UNIT-21081: "regression/tests/test_nightly_walkthrough.py::test_shots_are_small_jpegs_wide_ones_scaled_and_identical_ones_stored_once"
+UNIT-21082: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[high]"
+UNIT-21083: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[medium]"
+UNIT-21084: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_starts_at_one_board_member_and_7_days_at_every_level[low]"
+UNIT-21085: "accounts/tests/test_mfa_reset_contact_089.py::test_the_window_is_validated_and_a_shorter_one_is_a_loosening"
+UNIT-21086: "accounts/tests/test_mfa_reset_contact_089.py::test_the_row_is_on_the_page_and_tightened_there"
+UNIT-21087: "accounts/tests/test_mfa_reset_contact_089.py::test_owners_cannot_open_or_change_the_rules"
+UNIT-21088: "accounts/tests/test_mfa_reset_contact_089.py::test_the_starting_value_lets_it_through_recorded_and_everyone_told"
+UNIT-21089: "accounts/tests/test_mfa_reset_contact_089.py::test_a_different_board_member_setting_refuses_and_another_approves"
 UNIT-2109: "payments/tests/test_payout_bank_match.py::test_no_bank_feed_means_nothing_to_compare"
+UNIT-21090: "accounts/tests/test_mfa_reset_contact_089.py::test_the_approver_who_changed_it_is_refused_even_if_someone_else_started"
+UNIT-21091: "accounts/tests/test_mfa_reset_contact_089.py::test_a_change_by_a_different_board_member_does_not_trigger_it"
+UNIT-21092: "accounts/tests/test_mfa_reset_contact_089.py::test_the_window_edges[after0-True]"
+UNIT-21093: "accounts/tests/test_mfa_reset_contact_089.py::test_the_window_edges[after1-False]"
+UNIT-21094: "accounts/tests/test_mfa_reset_contact_089.py::test_a_window_of_zero_days_never_applies"
+UNIT-21095: "accounts/tests/test_mfa_reset_contact_089.py::test_a_name_change_is_not_a_contact_change"
+UNIT-21096: "accounts/tests/test_mfa_reset_contact_089.py::test_at_high_the_resets_own_row_still_refuses_the_starter_first"
 UNIT-211: "community/tests/test_authorization.py::test_arc_and_sysadmin_get_no_owner_data_from_their_role[sysadmin]"
 UNIT-2110: "payments/tests/test_payout_bank_match.py::test_payouts_match_deposits_of_the_same_net_amount_once_each"
 UNIT-2111: "payments/tests/test_payout_bank_match.py::test_wrong_amount_or_too_far_away_is_a_problem"

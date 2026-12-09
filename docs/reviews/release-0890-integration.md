@@ -6,7 +6,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 
 | # | Branch | Head | What |
 |---|---|---|---|
-| 1 | `claude/b089-gaps` | `656dbfef` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run |
+| 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193) |
 | 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
@@ -25,6 +25,14 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Changelog: three lines (the handback's four, the two artifact lines joined).
 - Expected until `claude/b089-test-quality` lands: `test_nightly_walkthrough.py::test_documented_for_the_owner_and_in_the_development_rules` (the restored development.md line).
 - Known, also on `4d89a261`, left for the owner's decision (coordinator): `regression/tests/test_simulation.py::test_a_one_month_smoke_run_keeps_every_invariant` ("approve own reset: the portal allowed it").
+
+## 3. Hand-off gaps item 6 (`claude/b089-gaps` at `72e0c800`, D193)
+
+- On top of `656dbfef`. One conflict: `HANDBACK_gaps_089_ids.yaml` (removed at the first merge, extended by the branch); removed again. No migration. Decision D193 (D192 is the resale branch's).
+- New Approval rules row `accounts.mfa_reset_contact`, registered with its guard tests (`core/tests/test_approval_rules.py`, `test_approval_rules_start.py`) and a variant in `regression/approval_rules_variants.yaml`, as the elevations rule asks.
+- The simulation check SIM-159 keeps its ID; it now expects "recorded". This is the owner decision the coordinator raised for `test_a_one_month_smoke_run_keeps_every_invariant`.
+- IDs: the handback's UNIT-21121..21135 became UNIT-21082..21096 (same order).
+- Changelog: the handback's line.
 
 ## Tests
 
@@ -107,6 +115,56 @@ Results at 656dbfef:
 - ledger/tests: 2060 passed.
 - test_us_english: 35 passed.
 - --stage ci: 13 pass, 1 fail. The failure is still only CI-014, the release-level "security review due for 0.89.0" (RUNS.md is yours).
+
+### Fourth handback, item 6 (21:00 UTC, head 72e0c800)
+
+b089-gaps item 6 (D193): done. New head 72e0c800, pushed on top of 656dbfef. Decision number is D193; D192 is the resale builder's.
+
+(1) New Approval rules row accounts.mfa_reset_contact, "Reset someone's two-step sign-in after you changed their email or contact details", in A_ACCOUNTS next to row 1.
+- Settings: Who approves (one / a board member who did not start it) and a new registry setting, window_days, labeled "Counts a change made in the last (days)": default 7, range 0–90, 0 = off, a longer window is stricter, a shorter one is a loosening. It shows on the page as a number field.
+- Starting value: one board member at every level, High included (start={APPROVERS: ONE}, no high_before).
+- Site: approve_reset calls mfa_reset.changed_contact_recently(approver, subject). It reads contact.staff_change_notice audit events by the approver for the subject's person within the window (kind "name" excluded; ids only).
+- At "other": refused with "You changed this person's email or contact details in the last N days, so a different board member must approve this reset (Approval rules)."
+- At one: allowed, plus record_alone(CONTACT_RULE, basis "rule"), so the board gets the "Done by one person" email. The person is still emailed for both steps.
+- Row 1 still applies first. At High it already refuses the starter, so in practice the new row matters at Medium and Low, or wherever row 1 is set to one.
+- Guards updated: OLD, START and the inventory "extra" set in test_approval_rules.py; the owner-table "extra" in test_approval_rules_start.py; a variant in regression/approval_rules_variants.yaml.
+
+(2) advsim "a board member adds an email to an owner's record, then resets their sign-in alone" (SIM-159, same name) now expects recorded.
+- The demo world is at High, so the scenario first shows row 1 refusing, then sets row 1 to one board member (rolled back) and walks the new row.
+- At the starting value, the reset is allowed, the owner is told of the email change (the audit's email count) and of the reset (tell_subject queued on commit), and both steps are audited (mfa_reset.approved and completed_alone for this row).
+- Tightened to "other", a second owner's reset is refused. A gap is raised only if a step goes unnoticed.
+- Fixed in passing: _add_email_fresh ignored its owner argument.
+- SIM_SMOKE=1 run of test_advsim.py: 4 passed, 0 gaps.
+
+(3) Docs:
+- docs/decisions.md D193, with the trade-off in plain words.
+- docs/claude/security.md addendum under the starting values.
+- Addendum section in docs/reviews/approval-rules-owner-choices-2026-12-08.md, written as prose: a test counts that doc's 57 numbered table rows.
+- docs/manual/board.md Approval rules bullet.
+- Catalogue entry in gaps_089.yaml.
+- UNIT-21121..21135 in HANDBACK_gaps_089_ids.yaml.
+
+(4) Tests: accounts/tests/test_mfa_reset_contact_089.py, 15 tests covering:
+- the row at every level
+- validation and loosening
+- the page shows it and tightens it
+- owners can't open or change it
+- the starting value lets the reset through, recorded and everyone told, with no personal data in audit
+- "other" refuses and a different board member then approves
+- the changer is refused even when someone else started it
+- a change by another board member doesn't trigger it
+- window edges at 6d23h and 7d1h
+- a window of 0 is off
+- a name change doesn't count
+- High still refuses through row 1
+
+Results:
+- Gate (with these plus the earlier paths, email_inventory, catalogue_guard, query_budget, board_activity): passed, 2906 tests.
+- accounts/tests plus the approval_rules suites, url_matrix, us_english, catalogue_guard: 2174 passed.
+- advsim smoke: 4 passed.
+- --stage ci: 13 pass, 1 fail. The failure is only CI-014, as agreed.
+
+Changelog line: "Approval rules: a new rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193)."
 
 ## Appendix B: b089-walk-progress final handback (verbatim)
 
