@@ -1180,8 +1180,11 @@ def allowed(groups: frozenset[str], permission) -> bool:
 
 # 0.89.0 (walkthrough P5): an entry whose own address only forwards links
 # straight to the page it lands on (URL name -> (final URL name, args)).
-FINAL_URLS: dict[str, tuple[str, tuple]] = {
-    "feature_settings": ("setup_step", ("features",)),
+# A fragment, when given, follows the query.
+FINAL_URLS: dict[str, tuple[str, tuple, str]] = {
+    "feature_settings": ("setup_step", ("features",), ""),
+    # The Setup guide is the front of Settings (WT-004).
+    "setup_home": ("settings_hub", (), "#setup"),
 }
 
 
@@ -1189,8 +1192,8 @@ def _url(name: str) -> str | None:
     url_name, _, query = name.partition("?")
     try:
         if url_name in FINAL_URLS:
-            final, args = FINAL_URLS[url_name]
-            return reverse(final, args=args) + (f"?{query}" if query else "")
+            final, args, fragment = FINAL_URLS[url_name]
+            return reverse(final, args=args) + (f"?{query}" if query else "") + fragment
         return reverse(url_name) + (f"?{query}" if query else "")
     except NoReverseMatch:
         return None

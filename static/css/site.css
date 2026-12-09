@@ -2593,6 +2593,12 @@ input[type=date], input[type=datetime-local], input[type=month], input[type=time
 .rr-step-form { margin-top: .6rem; padding: .75rem; border: 1px solid var(--line, #d6d9d3); border-radius: 8px; }
 /* 0.88.0 (owner 2026-12-08): chips never wrap, a radio or round marker is a true circle, and a calendar event's title in a Coming up card reads as a title (underline on hover and keyboard focus only). */
 .status, .badge, .badge-count, .chip, .date-chip { white-space: nowrap; }
+/* 0.89.0 (walkthrough P2): a chip never stretches to its row's height (a 44 px link or
+   button beside it in .meta made it two lines tall). A chip that is a link stays one line: the
+   link around it is the tap target. */
+.status, .badge, .badge-count, .chip { align-self: center; }
+a.chip-link { display: inline-flex; align-items: center; text-decoration: none; }
+a.status, a.badge { min-height: 0; }
 input[type=radio], .radio-dot, .dot-unread, .status::before { aspect-ratio: 1 / 1; flex-shrink: 0; }
 input[type=radio]:focus-visible { border-radius: 50%; }
 .hub-dates .grow > a:first-child, .oc-coming a.title { text-decoration: none; }
