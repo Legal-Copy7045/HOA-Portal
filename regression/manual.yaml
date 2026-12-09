@@ -2002,3 +2002,7 @@
   check: "On a real phone, 'Expired' (a vendor renewal), 'Referred to counsel' (a collection case) and 'No login yet' (a person) are one line, and the page does not scroll sideways."
   steps: "Open each page on a phone in portrait; check the chip and swipe left."
   last: "not done yet"
+- key: "walk 089: send row on a phone"
+  check: "On a resale certificate and a statement, Send by email and the mail class with Send by mail sit on one row on desktop; on a phone they wrap into two lines with no stretched select and no sideways scroll."
+  steps: "Open Finance > Resale certificates > a certificate, and a home's statement; check on desktop and a phone."
+  last: "not done yet"

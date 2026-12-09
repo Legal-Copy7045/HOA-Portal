@@ -32,6 +32,8 @@ unit:
   UNIT-21035: "core/tests/test_walk_findings_089.py::test_no_template_links_to_an_address_that_only_redirects"
   UNIT-21036: "core/tests/test_walk_findings_089.py::test_a_committee_discussions_breadcrumb_is_the_list_the_login_lands_on"
   UNIT-21037: "core/tests/test_walk_findings_089.py::test_paper_notices_are_offered_by_hand_only_for_an_old_notice"
+  UNIT-21038: "core/tests/test_walk_findings_089.py::test_send_by_email_and_by_mail_share_one_row"
 manual:
   MAN-881: "walk 089: no dead-end links"
   MAN-882: "walk 089: chips on a phone"
+  MAN-883: "walk 089: send row on a phone"

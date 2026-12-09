@@ -16,3 +16,7 @@
   since: "0.89.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_walk_findings_089\\.py::test_(features_links_go_straight|no_template_links|a_committee_discussions_breadcrumb|paper_notices_are_offered)"]
+- feature: "Send by email and Send by mail on one row at the same height, the mail class beside its own button, wrapping cleanly on a phone (every send-a-PDF page)"
+  since: "0.89.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_089\\.py::test_send_by_email_and_by_mail_share_one_row", "^manual:walk 089: send row on a phone"]

@@ -298,3 +298,30 @@ def test_paper_notices_are_offered_by_hand_only_for_an_old_notice():
 
     source = Path(services.__file__).read_text()
     assert '"by_hand": bool(papermail.legacy_meetings([meeting]))' in source
+
+
+# --- P6: Send by email and Send by mail on one row --------------------------------------------
+
+
+def test_send_by_email_and_by_mail_share_one_row():
+    """The shared send-a-PDF partial (resale certificate, statement, notices, letters): both
+    actions on one row at the same height, the mail class sized to its content beside its own
+    button; on a phone the row wraps between the groups without stretching the select."""
+    rule = CSS.split(".send-document > .actions {", 1)[1].split("}", 1)[0]
+    assert "display: flex" in rule and "flex-wrap: wrap" in rule and "align-items: center" in rule
+    group = CSS.split(".send-document .inline-form {", 1)[1].split("}", 1)[0]
+    assert "display: inline-flex" in group and "flex: 0 1 auto" in group
+    select = CSS.split(".send-document .inline-form select[name=mail_class] {", 1)[1]
+    select = select.split("}", 1)[0]
+    assert "width: auto" in select and "flex: 0 1 auto" in select
+    assert ".send-document .actions button { min-height: 44px; }" in CSS
+    # Inside a decide row on a phone, the select is no longer stretched either.
+    assert (
+        ".decide-row .send-document .inline-form select { flex: 1 1 auto; max-width: none; }"
+        not in CSS
+    )
+    # The partial keeps one group per channel, the mail class inside the mail form.
+    html = (TEMPLATES / "comms/partials/send_document.html").read_text()
+    mail_form = html.split('class="inline-form"', 1)[1].split("</form>", 1)[0]
+    assert 'name="mail_class"' in mail_form and 'data-testid="send-mail"' in mail_form
+    assert html.index('data-testid="send-mail-route"') > html.index("</div>")  # under the row

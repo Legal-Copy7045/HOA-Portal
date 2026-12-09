@@ -440,8 +440,8 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 .decide-row .send-document .inline-form select { width: auto; min-height: 44px; max-width: 16rem; }
 .decide-row > a.btn { display: inline-flex; align-items: center; }
 @media (max-width: 640px) {
-  .decide-row .send-document .inline-form { flex: 1 1 100%; }
-  .decide-row .send-document .inline-form select { flex: 1 1 auto; max-width: none; }
+  .decide-row .send-document .inline-form { flex: 0 1 auto; flex-wrap: wrap; }
+  .decide-row .send-document .inline-form select { flex: 0 1 auto; max-width: 100%; }
   .decide-row > a.btn { flex: 1 1 100%; justify-content: center; }
 }
 /* A refused upload's error beside the control that failed (0.88.0). */
@@ -2574,6 +2574,14 @@ details.bring-change .change-body form { margin: 0; }
 
 /* Collections case: the "How to mail it" choice wraps under the buttons and never pushes the page wider (UI standards, page priority 2). */
 .inline-form select[name=mail_class] { flex: 1 1 14rem; width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* 0.89.0 (owner 2026-12-09, P6): the shared Send by email / Send by mail row: both actions on
+   one row at the same height, the mail class sized to its content beside its own button (one
+   group); on a phone the row wraps between the two groups, never stretching the select. */
+.send-document > .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.send-document > .actions > form { margin: 0; }
+.send-document .inline-form { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.send-document .inline-form select[name=mail_class] { flex: 0 1 auto; width: auto; max-width: 16rem; min-height: 44px; }
+.send-document .actions button { min-height: 44px; }
 @media (max-width: 640px) { .inline-form select[name=mail_class] + button, .inline-form > button[data-testid="send-mail"] { flex: 1 1 100%; } }
 
 /* Date and month fields: a 44 px target and a picker button that is easy to hit on a touch screen (UI standards: Resolutions month and date navigation). */
