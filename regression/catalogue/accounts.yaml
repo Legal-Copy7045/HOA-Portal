@@ -50,3 +50,7 @@
 - feature: "Board seat start-up exemption is one-time (D66): ended or resigned seats never reopen it; an owners' election seats its winner on a board of one"
   since: M5
   match: ["^unit:community/tests/test_seat_approval.py::test_(first_seats_are_exempt|the_start_up_exemption_is_one_time|a_resignation_does_not|an_owners_election)"]
+- feature: "Signing in builds no navigation for allauth's messages (0.87.0): the adapter renders allauth's message templates without the request, so the sign-in POST runs no context processor or My items count (164 queries to 78); every message keeps its text"
+  since: "0.87.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_signin_message\\.py::test_"]
