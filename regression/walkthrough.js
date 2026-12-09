@@ -439,15 +439,16 @@ async function firstTimeOwner(views, role, add) {
     const label = `${role} ${width}: first-time homeowner`;
     await page.goto(base + '/', { waitUntil: 'load' });
     // 0.67.0 (WP-HOME-004): the balance card is the one route to the amount owed, so the
-    // "balance" task is the card's own button ("Pay now" or "See my account"), not a fifth button.
+    // "balance" task is the card's own button ("Pay now" or "See my account") or, where online payment is off and
+    // the card has none, the first button of "For you to do" (Pay by check), not a fifth button.
     const present = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="owner-task-"]')]
       .map((a) => a.getAttribute('data-testid').replace('owner-task-', ''))
-      .concat(document.querySelector('[data-testid="owner-pay-now"], [data-testid="owner-see-account"]') ? ['balance'] : []));
+      .concat(document.querySelector('[data-testid="owner-balance"]') ? ['balance'] : []));
     add(`${label}: the home page has the five tasks`, FIRST_TIME_TASKS.every((t) => present.includes(t)),
       `found: ${present.join(', ') || '(none)'}`);
     for (const task of FIRST_TIME_TASKS) {
       await page.goto(base + '/', { waitUntil: 'load' });
-      const link = page.locator(task === 'balance' ? '[data-testid="owner-pay-now"], [data-testid="owner-see-account"]' : `[data-testid="owner-task-${task}"]`).first();
+      const link = page.locator(task === 'balance' ? '[data-testid="owner-pay-now"], [data-testid="owner-see-account"], #todos a.btn' : `[data-testid="owner-task-${task}"]`).first();
       const there = (await link.count()) > 0 && (await link.isVisible());
       add(`${label} task "${task}" is on the home page`, there, there ? '' : 'no visible button on the home page');
       if (!there) continue;
