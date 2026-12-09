@@ -35,6 +35,8 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Vendor reviews | Publish and decide → Review moderation | Read the queue | Approve, decline, merge |
 | Preview as owner / View as a person | a home's page; People → the person (test systems only) | See the portal as that home's owner sees it (read-only); on a test system, also as any owner, contact, tenant or former owner, sees it: all their homes, read-only, never their board or staff powers; your profile, ballots and messages stay yours | — |
 
+Links you cannot open are not shown (0.89.0): the Security page names Approval rules without a link (the board and the sysadmin open it), a deed file on an account change shows its name only (the board opens it), and a request's breadcrumb leads to the Inbox's Owners filter. On a meeting's page, Prepare paper notices shows only for a notice sent before 0.83.0; since then the paper letters go out with the approved notice.
+
 ## Daily routine
 
 1. **My items**: everything waiting on you, grouped by area: new resale certificate requests and records requests (with the deadline the law sets) are here, and you are emailed when one arrives.

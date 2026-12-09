@@ -1,0 +1,18 @@
+# The first nightly walkthrough's findings (0.89.0, owner 2026-12-09), core/tests/test_walk_findings_089.py.
+# IDs issued at integration (HANDBACK_walk_findings_089_ids.yaml); `match` runs over "<stage>:<check>".
+- feature: "Links only for logins the page's own permission lets in (Approval rules, My requests, Accounting setup, deed files, a request's breadcrumb); every menu entry and hub tile opens for each role"
+  since: "0.89.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_089\\.py::test_(approval_rules_link|name_change_page|a_requests_breadcrumb|accounting_setup_link|templates_gate|the_deed_filter|every_menu_entry)", "^manual:walk 089: no dead-end links"]
+- feature: "Status chips stay on one line on a 390 px phone and on desktop; the banner's slip link is a tap target"
+  since: "0.89.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_089\\.py::test_(chips_never_wrap|the_no_login_chip|the_banner_slip_link)", "^manual:walk 089: chips on a phone"]
+- feature: "The Settings tile Features and its page heading read the same"
+  since: "0.89.0"
+  docs: docs/manual/board.md
+  match: ["^unit:core/tests/test_walk_findings_089\\.py::test_features_tile_and_page_heading_agree"]
+- feature: "Links point at their final address (Features, Setup guide, committee breadcrumb, paper notices); no template links to an address that only redirects"
+  since: "0.89.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_089\\.py::test_(features_links_go_straight|no_template_links|a_committee_discussions_breadcrumb|paper_notices_are_offered)"]
