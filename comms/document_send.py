@@ -81,6 +81,13 @@ class Document:
     classes: tuple = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
     default_class: str = FIRST_CLASS
     extra_check: Callable[[object], bool] | None = field(repr=False, default=None)
+    # 0.88.0: people addressed at their own homes (Person id -> Lot): a
+    # document sent to several homes (the ARC neighbor form goes to each
+    # waiting neighbor). Without it everyone is addressed at ``lot``.
+    people_lots: dict | None = field(repr=False, default=None)
+    # Called after a send succeeded, with the channel (the neighbor form
+    # marks the neighbors it went to as asked).
+    after_send: Callable[[str], None] | None = field(repr=False, default=None)
 
     @property
     def spec(self) -> dict:
@@ -185,15 +192,16 @@ def mail_groups(doc: Document) -> list[dict]:
 
     groups: dict[str, dict] = {}
     for person in _people(doc):
+        lot = (doc.people_lots or {}).get(person.pk, doc.lot)
         with system_access("document send: postal address"):
-            address, _source = postal_address(person, doc.lot)
+            address, _source = postal_address(person, lot)
         address = (address or "").strip()
-        if not address or doc.lot is None:
+        if not address or lot is None:
             continue
         key = " ".join(address.lower().split())
         group = groups.setdefault(
             key,
-            {"lot": doc.lot, "people": [], "names": [], "address": address, "fixed": True},
+            {"lot": lot, "people": [], "names": [], "address": address, "fixed": True},
         )
         group["people"].append(person.pk)
         group["names"].append(person.display_name)
@@ -361,6 +369,8 @@ def send(
         )
     else:
         raise SendError("Choose email or mail.")
+    if doc.after_send is not None and (emailed or mailing is not None):
+        doc.after_send(channel)
     record_event(
         "document.sent",
         actor=actor,

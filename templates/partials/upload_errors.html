@@ -1,0 +1,1 @@
+{% load portal %}{# Owner 2026-12-09 (0.88.0): a refused upload's error beside the control that failed (the summary at the top stays). Expects: area (the message's tag). #}{% for m in messages %}{% if area in m.extra_tags %}<p class="upload-error" data-testid="upload-error-{{ area }}">{% icon "alert" %}<span>{{ m }}</span></p>{% endif %}{% endfor %}

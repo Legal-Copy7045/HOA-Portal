@@ -633,13 +633,9 @@ def items_for(user) -> list[Item]:
                     voter=user, stage="review", round=F("request__review_round")
                 ).values_list("request_id", flat=True)
             )
-            # BUG-005: a request referred to a board meeting is the board's
-            # to decide; reviewers can no longer vote on it.
-            for r in (
-                arc.filter(state="in_review")
-                .exclude(referred_stage="review")
-                .order_by("review_due_on")
-            ):
+            # Owner 2026-12-09 (0.88.0): a committee member not recused keeps
+            # their vote when the request is referred to a board meeting.
+            for r in arc.filter(state="in_review").order_by("review_due_on"):
                 if r.pk in taken or is_recused(user, r):
                     continue
                 out.append(
@@ -686,6 +682,8 @@ def items_for(user) -> list[Item]:
                 ).exists()
                 if voted or user.pk not in eligible_ids(r, stage):
                     continue
+                if stage == "review" and can(user, "arc.decide"):
+                    continue  # asked above as a committee member (no minutes needed)
                 out.append(
                     Item(
                         "Architectural review",

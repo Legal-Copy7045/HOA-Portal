@@ -1364,23 +1364,28 @@ def test_a_a_recused_reviewer_is_refused_audited_and_never_counted(
 def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
     world, as_, effects, a_review, who
 ):
-    """The persona ARC has one reviewer (default arc.approvals_required 2):
-    the request goes on the board agenda once; board members not recused
-    vote with the minutes reference; the lone reviewer no longer votes."""
+    """The persona ARC has one reviewer (default arc.approvals_required 2).
+    Owner 2026-12-09 (0.88.0, the serious bug): the lone reviewer's vote is
+    recorded, with no citation and no minutes reference, and the request goes
+    on the board agenda once; board members not recused vote there with the
+    minutes reference; a refused board vote leaves nothing behind."""
     from arc import services as arc
     from core.scoping import system_access
     from governance.models_agenda import AgendaItem
 
     reviewer, board = as_("arc_reviewer"), as_(who)
-    other = next(b for b in BOARD if b != who)
-    second = as_(other)
     effects.mark()
-    response = _a_vote(reviewer, a_review)
-    assert "committee member who is not recused" in _a_messages(response)
+    # The reviewer's panel asks for no minutes reference; the vote counts.
+    page = reviewer.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    assert 'name="at_meeting"' not in page
+    response = _a_vote(reviewer, a_review, citation="")
+    assert "Your vote is recorded" in _a_messages(response)
     a_review.refresh_from_db()
     assert a_review.referred_stage == arc.VoteStage.REVIEW
     assert len(effects.audit("arc.referred_to_meeting")) == 1
-    assert _a_votes(a_review) == []
+    votes = _a_votes(a_review)
+    assert [v.voter_id for v in votes] == [world.user("arc_reviewer").pk]
+    assert votes[0].at_board_meeting == ""
     with system_access("persona"):
         items = AgendaItem.objects.filter(title__startswith=f"ARC request #{a_review.pk}")
         assert items.count() == 1
@@ -1390,15 +1395,84 @@ def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
     export = board.get(reverse("arc_list"), {"show": "all", "export": "csv"})
     assert export["Content-Type"].startswith("text/csv")
     assert world.lots["sole_owner"].label in export.content.decode()
+    page = board.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    assert 'name="at_meeting"' in page  # the board member votes at the meeting
+    assert 'data-testid="who-votes"' in page
     response = _a_vote(board, a_review)  # the minutes reference is required
-    assert "minutes" in _a_messages(response).lower() and _a_votes(a_review) == []
+    assert "minutes" in _a_messages(response).lower() and len(_a_votes(a_review)) == 1
     _a_vote(board, a_review, at_meeting=MINUTES)
-    _a_vote(second, a_review, at_meeting=MINUTES)
     a_review.refresh_from_db()
     assert a_review.state == "approved"
     decision = a_review.decisions.get()
     assert decision.at_board_meeting == MINUTES
-    assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user(other).pk])
+    assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user("arc_reviewer").pk])
+
+
+@pytest.mark.scenario("arc.two_votes")
+@pytest.mark.parametrize("who", BOARD)
+def test_a_board_member_sees_who_can_vote_and_reminds_the_reviewer_once(
+    world, as_, effects, a_review, who
+):
+    """Owner 2026-12-09 (0.88.0): "Who does the decision so far go to?" The
+    panel lists who may vote and whether they have; Remind emails one of
+    them, at most once a day, audited; the reviewer has the vote in My items."""
+    from arc.models import VoteReminder
+    from core.my_items import items_for
+    from core.scoping import system_access
+
+    reviewer = world.user("arc_reviewer")
+    assert any(
+        f"#{a_review.pk} " in i.title and "vote is needed" in (i.detail or "")
+        for i in items_for(reviewer)
+    )
+    board = as_(who)
+    page = board.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    who_votes = page.split('data-testid="who-votes"')[1].split("</ul>")[0]
+    assert 'data-testid="voter-waiting"' in who_votes and 'data-testid="voter-remind"' in who_votes
+    effects.mark()
+    url = reverse("arc_remind", args=[a_review.pk])
+    board.post(url, {"voter": reviewer.pk})
+    assert [m.to for m in effects.emails] == [[reviewer.email]]
+    assert len(effects.audit("arc.vote_reminded")) == 1
+    response = board.post(url, {"voter": reviewer.pk})  # the same day
+    assert "last day" in _a_messages(response) and len(effects.emails) == 1
+    with system_access("persona"):
+        assert VoteReminder.objects.filter(request=a_review).count() == 1
+
+
+@pytest.mark.scenario("arc.two_votes", persona="sole_owner")
+def test_a_the_owner_cannot_remind_and_the_auditor_gets_no_button(world, as_, effects, a_review):
+    effects.mark()
+    owner = as_("sole_owner")
+    owner.post(reverse("arc_remind", args=[a_review.pk]), {"voter": world.user("arc_reviewer").pk})
+    assert effects.emails == [] and effects.audit("arc.vote_reminded") == []
+    page = as_("auditor").get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    assert 'data-testid="voter-remind"' not in page
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="sole_owner")
+def test_a_the_owner_removes_a_wrong_file_from_the_draft_only(world, as_, effects):
+    """Owner 2026-12-09: remove an incorrectly uploaded plan, only in draft;
+    the file is kept on record and the removal audited."""
+    from arc import services as arc
+    from documents.attachments import attach
+    from documents.tests.helpers import pdf
+
+    req = _a_request(world)
+    wrong = attach(req, pdf("wrong.pdf"), actor=world.user("sole_owner"))
+    effects.mark()
+    for other in ("manager", "arc_reviewer", BOARD[0]):
+        as_(other).post(reverse("arc_file_remove", args=[req.pk, wrong.pk]))
+    assert effects.audit("arc.file_removed") == []
+    owner = as_("sole_owner")
+    owner.post(reverse("arc_file_remove", args=[req.pk, wrong.pk]))
+    assert len(effects.audit("arc.file_removed")) == 1
+    page = owner.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="arc-removed-files"' in page
+    second = attach(req, pdf("plans.pdf"), actor=world.user("sole_owner"))
+    arc.ARC.apply(req, "submit", actor=world.user("sole_owner"))
+    owner.post(reverse("arc_file_remove", args=[req.pk, second.pk]))
+    assert len(effects.audit("arc.file_removed")) == 1  # not after the draft
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
@@ -1527,7 +1601,8 @@ def test_a_variant_the_approvals_required_decide_when_the_committee_decides_alon
     if need == 3:
         assert a_review.referred_stage == arc.VoteStage.REVIEW and a_review.state == "in_review"
         assert len(effects.audit("arc.referred_to_meeting")) == 1
-        assert _a_votes(a_review) == []
+        # 0.88.0: the reviewer's vote is kept, not refused.
+        assert [v.voter_id for v in _a_votes(a_review)] == [world.user("arc_reviewer").pk]
         return
     assert a_review.state == "in_review" and not a_review.decisions.exists()
     _a_vote(chair, a_review)

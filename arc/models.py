@@ -330,6 +330,49 @@ class DecisionVote(AppendOnlyModel):
         return f"ARC vote #{self.pk}"
 
 
+class VoteReminder(AppendOnlyModel):
+    """A reminder to vote sent from the decision panel (owner 2026-12-09,
+    0.88.0): who sent it, to whom, for which stage and round. Also the rate
+    limit: one per voter per request per day."""
+
+    request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
+    stage = models.CharField(max_length=10, choices=VoteStage.choices)
+    round = models.PositiveIntegerField(default=1)
+    voter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"ARC vote reminder #{self.pk}"
+
+
+class ArcFileRemoval(AppendOnlyModel):
+    """An applicant took a plan or photo off their draft (owner 2026-12-09,
+    0.88.0). The file itself is never deleted (attachments are append-only
+    and every version is kept): this record hides it from the request's
+    Plans and photos and from everyone it is sent to from then on."""
+
+    request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
+    attachment = models.OneToOneField(
+        "documents.Attachment", on_delete=models.PROTECT, related_name="+"
+    )
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    removed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["removed_at", "id"]
+
+    def __str__(self) -> str:
+        return f"ARC file removal #{self.pk}"
+
+
 class ArcProjectType(models.Model):
     """A kind of project owners choose when they apply (fence, shed, paint...).
     Board-configured; what each type needs comes from the Declaration or the

@@ -174,8 +174,11 @@ def send_update(
     area: str = "",
     reply_to: dict[str, str] | None = None,
     about: tuple[str, int] | None = None,
+    buttons: dict[str, str] | None = None,
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
+    ``buttons``: the words of a link's button in the HTML part (url ->
+    words; ``core.email_html``), e.g. "Review the plans and respond".
     ``board``: a board or staff notification ("[Board] ", D64); those held
     for a board digest (D133) are collected unless urgent. ``reply_to``:
     address -> that person's own reply address (``board+<code>@``, the
@@ -218,8 +221,16 @@ def send_update(
         block = mail_about(*about) if about else contextlib.nullcontext()
         with block:
             for email in now:
-                if email in reply_to:
-                    message = EmailMessage(subject, body, None, [email], reply_to=[reply_to[email]])
+                if email in reply_to or buttons:
+                    message = EmailMessage(
+                        subject,
+                        body,
+                        None,
+                        [email],
+                        reply_to=[reply_to[email]] if email in reply_to else None,
+                    )
+                    if buttons:
+                        message.portal_buttons = dict(buttons)
                     message.send(fail_silently=True)
                 else:
                     send_mail(subject, body, None, [email], fail_silently=True)

@@ -207,18 +207,24 @@ def test_too_few_eligible_goes_on_the_board_agenda(w):
         assert AgendaItem.objects.filter(title__contains=f"#{req.pk}").count() == 1
     assert services.refer_short_requests() == 0  # once
     assert AuditEvent.objects.filter(action="arc.referred_to_meeting").count() == 1
-    # The board members not recused vote at the meeting, with the minutes.
+    # The board members not recused vote at the meeting, with the minutes;
+    # the committee members not recused keep their vote, without (owner
+    # 2026-12-09, 0.88.0).
     assert w["neighbor_reviewer"].pk not in services.eligible_ids(req, REVIEW)
     with pytest.raises(services.ArcError, match="minutes"):
         _approve(req, w["b1"])
-    # At the meeting: every board member not recused, up to the rule (three).
-    assert services.required_votes(req, REVIEW) == 3
-    with pytest.raises(PermissionDenied):
-        _approve(req, w["r1"], at_meeting="Minutes")  # the board decides now
+    assert not DecisionVote.objects.filter(request=req).exists()
+    # Six may vote now (three committee members, three board members): the rule's four.
+    assert services.required_votes(req, REVIEW) == 4
+    assert not services.needs_meeting_reference(req, REVIEW, w["r1"])
+    assert services.needs_meeting_reference(req, REVIEW, w["b1"])
+    assert not _approve(req, w["r1"], at_meeting="ignored for a committee member")
     _approve(req, w["b1"], at_meeting="Minutes 2026-12-10 item 3")
     _approve(req, w["b2"], at_meeting="Minutes 2026-12-10 item 3")
     decision = _approve(req, w["b3"], at_meeting="Minutes 2026-12-10 item 3")
     assert decision and decision.at_board_meeting == "Minutes 2026-12-10 item 3"
+    r1_vote = DecisionVote.objects.get(request=req, voter=w["r1"])
+    assert r1_vote.at_board_meeting == ""  # a committee vote, not one at the meeting
 
 
 def test_a_recused_board_member_never_votes_at_the_meeting(w):

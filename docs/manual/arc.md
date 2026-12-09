@@ -44,11 +44,17 @@ Draft → Neighbor acknowledgments → Submitted → In review (→ Changes requ
 
 ### 1. Draft (owner)
 
-My home → **My requests** → Start a home change request: the type of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
+My home → **My requests** → **Start a home change request (ARC)** (also on the Requests page): the type of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft. While the request is a draft, the owner can **Remove** a plan or photo uploaded by mistake (Plans and photos). The file is kept on record ("Removed from the draft") but is no longer shown to anyone or sent with the request; if the neighbors had already acknowledged the plans, they are asked again. After the draft is sent on, files can only be added.
+
+If an upload is refused (a file type that is not accepted, a file that fails the scan, too many files), the error shows beside the upload you used (Plans and photos, Township permits, a signed paper form) as well as at the top of the page, and the page opens there.
 
 ### 2. Neighbor acknowledgments (D22)
 
-**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other homes (the applicant up to 20).
+**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other homes (the applicant up to 20). A home added after the neighbors were asked is asked at once (emailed, or counted as asked on the paper form); it is never left "not asked yet".
+
+Every neighbor gets the same email, however they were added: who is asking (the ARC) and why them (their neighbor's planned change, next door or nearby), what to do (read the description and plans, say whether they have concerns, comment if they like), that their view informs the committee and the committee decides, the date to respond by (and what happens without an answer), a **Review the plans and respond** button (the quickest way), and that a paper form is available. Reminders before the deadline use the same email.
+
+The card's actions are one row: **Send by email** (emails the waiting neighbors with a portal login their review link; it reads "Send a reminder by email" once everyone has been asked), **Send by mail** with the mail class (board or manager: mails the paper form to each waiting neighbor's home through Paper mail and counts them as asked), and **Print a paper form**.
 
 - Neighbors with a login answer in the portal (the link needs sign-in).
 - Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With Gemini set, the scan is read and a person confirms it (unless automatic confirmation is on).
@@ -66,13 +72,15 @@ When no acknowledgment is waiting, the request moves to the committee by itself.
 
 The review clock runs (`arc.review_days`). Each reviewer who is not recused records a **position** with a comment. Owners never see positions.
 
+**Who decides.** ARC reviewers who are not recused. Board members are not ARC reviewers unless the board appoints them to the committee: they see "The decision so far" (read only) and vote only on a request referred to a board meeting (below) or on an appeal. The panel lists **Who can vote**, whether each has voted, and a **Remind** button beside each one who has not (board, ARC reviewers and the manager; an email with a link, at most once a day per person; never to or from a recused person; recorded). Each person who may vote has "Your vote is needed" in My items until they vote.
+
 ### 5. Decision (two ARC reviewers agree; owner 2026-12-01)
 
 Each reviewer not recused **votes**: Approve, Approve with conditions (state them), **Approve pending permit** (name the township permits, D119), Deny (give reasons), or **Send back for changes** (comments required). The decision takes effect when `arc.approvals_required` (default 2) members vote the same way; the vote that makes the second match decides. If they disagree, the request waits for another reviewer. Nobody votes on their own home, a neighboring or affected home, or a matter they are recused from; such a vote is refused and recorded. The page shows reviewers "1 of 2 agreed" and who voted; owners never see the votes.
 
-Every decision cites the governing section (for example "Declaration §9.3"); the default citation is the one on the review-days rule. The portal generates a **decision letter PDF** citing it and **naming the reviewers who agreed**, and emails it as an official notice; the request shows "Delivered / Bounced / Pending" per decision to reviewers who are not recused.
+A denial cites the governing section it rests on (for example "Declaration §9.3"); an approval needs none (owner 2026-12-09), and uses the review-days rule's citation when it has one. The portal generates a **decision letter PDF** citing it and **naming the reviewers who agreed**, and emails it as an official notice; the request shows "Delivered / Bounced / Pending" per decision to reviewers who are not recused.
 
-**Too few reviewers.** If fewer people may decide than the rule asks for (the others are recused), the request goes on the **next board meeting's agenda** (once; the daily job checks too). The board members not recused then vote on the request's page, giving the minutes or resolution reference; as many must agree as the rule asks for, up to the number who may vote.
+**Too few reviewers.** If fewer people may decide than the rule asks for (the others are recused), the request goes on the **next board meeting's agenda** (once; the daily job checks too, and so does the first vote). The committee members not recused keep their vote and vote as usual, with no minutes reference (owner 2026-12-09); the board members not recused join them and vote at the meeting on the request's page, giving the minutes or resolution reference (only they see that field). As many must agree as the rule asks for, up to the number who may vote. A vote that is refused (for example a board vote without the minutes reference) changes nothing: no vote, no referral, no agenda item.
 
 **Send back for changes.** When the reviewers agree to send it back, the owner is emailed, the state becomes **Changes requested** and the review clock pauses. The owner revises the same request (every earlier version is kept), may add files, and presses **Send it again**. The clock then restarts with a full review period, or continues with the days that were left (`arc.clock_on_resubmission`). Neighbors are asked again only if a reviewer checked "The changes asked for affect the neighbors". Sending back is not a decision and cannot be appealed. A request not sent again within `arc.resubmit_days` (90) closes as withdrawn.
 
