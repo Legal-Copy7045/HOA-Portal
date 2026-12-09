@@ -270,7 +270,7 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 
 # Measured on this fixture (the menu, My items and one query per feed source,
 # plus the recusal pass over the rows shown); see core/tests/test_query_budget.py.
-BUDGET = 230
+BUDGET = 234  # 0.88.0 +4: always-on paper statements on My items (comms.paper_statements.due_item)
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):
