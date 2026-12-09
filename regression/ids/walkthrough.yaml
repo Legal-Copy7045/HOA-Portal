@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-18095
+# highest issued: WALK-18102
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -9087,8 +9087,15 @@ WALK-18092: "sysadmin phone: menu \"Error reports\" (/ops/error-reports/) matche
 WALK-18093: "sysadmin phone: menu \"Approval rules\" (/ops/approval-rules/) matches its page heading"
 WALK-18094: "sysadmin phone: hub tile \"Pre-launch mail hold\" (/board/mail-hold/) matches its page heading"
 WALK-18095: "sysadmin phone: hub tile \"Microsoft Clarity\" (/board/clarity/) matches its page heading"
+WALK-18096: "owner: walkthrough reached every page type"
+WALK-18097: "authorized: walkthrough reached every page type"
+WALK-18098: "view_only: walkthrough reached every page type"
+WALK-18099: "tenant: walkthrough reached every page type"
 WALK-181: "owner desktop: /meetings/{id}/ has no console or CSP errors"
 WALK-1810: "officer desktop: / nothing runs off screen or out of its box"
+WALK-18100: "former_owner: walkthrough reached every page type"
+WALK-18101: "arc_reviewer: walkthrough reached every page type"
+WALK-18102: "sysadmin: walkthrough reached every page type"
 WALK-1811: "officer desktop: / has no console or CSP errors"
 WALK-1812: "officer phone: / has no sideways scroll"
 WALK-1813: "officer phone: / nothing runs off screen or out of its box"
