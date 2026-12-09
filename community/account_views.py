@@ -209,6 +209,33 @@ def account_context(user, lot) -> dict:
         and not conflicts.own_matter(user, lot),
         "pending_changes": pending_changes_for_lot(user, lot),
         "can_approve_changes": policy.can(user, "account.approve_change"),
+        **_home_documents_at_a_sale(user, lot),
+    }
+
+
+def _home_documents_at_a_sale(user, lot) -> dict:
+    """D194 follow-up: while the owners' transfer request waits, the board
+    (who records the sale, ``ownership.manage``) chooses which of the home's
+    documents go to the new owner."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    if not (policy.can(user, "ownership.manage") and policy.can(user, "document.manage")):
+        return {}
+    waiting = (
+        AccountChangeRequest.objects.for_user(user)
+        .filter(account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending")
+        .exists()
+    )
+    if not waiting:
+        return {}
+    from django.urls import reverse
+
+    from documents.services import home_documents
+
+    return {
+        "show_home_docs": True,
+        "home_docs": home_documents(lot, user),
+        "home_docs_next": reverse("lot_detail", args=[lot.pk]) + "#home-documents",
     }
 
 

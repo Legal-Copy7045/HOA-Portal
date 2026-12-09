@@ -238,6 +238,61 @@ def set_governing_details(
     return document
 
 
+def set_transfers_with_lot(document: Document, *, value: bool, actor, request=None) -> Document:
+    """D194: mark a home's document as going with the home (the next owner
+    sees it) or as the owners' of its period only. Board and manager
+    (``document.manage``); audited with ids only."""
+    require(actor, "document.manage")
+    if document.visibility != Visibility.LOT:
+        raise DocumentError("Only a document for one home can go with the home.")
+    value = bool(value)
+    if document.transfers_with_lot == value:
+        return document
+    Document.objects.unscoped("document goes with the home").filter(pk=document.pk).update(
+        transfers_with_lot=value
+    )
+    document.transfers_with_lot = value
+    record_event(
+        "document.transfers_with_lot_set",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"document_id": document.pk, "lot_id": document.lot_id, "on": value},
+    )
+    return document
+
+
+def home_documents(lot, user) -> list[Document]:
+    """D194 (the reviewer's follow-up): a home's own documents, for the board
+    at a sale (Transfer to new owner, a transfer request) to choose which go
+    to the new owner. Read through the person's scoping; none without
+    ``document.manage``."""
+    from core import policy
+
+    if not policy.can(user, "document.manage"):
+        return []
+    return list(
+        Document.objects.for_user(user)
+        .filter(visibility=Visibility.LOT, lot_id=lot.pk, archived=False)
+        .order_by("-created_at", "pk")
+    )
+
+
+def set_home_documents(lot, *, going_ids, actor, request=None) -> int:
+    """Set "Goes with the home" on each of this home's documents at once:
+    checked (in ``going_ids``) or not. Each change is audited as on the
+    document's page. Returns how many changed."""
+    require(actor, "document.manage")
+    going = {int(i) for i in going_ids if str(i).isdigit()}
+    changed = 0
+    for document in home_documents(lot, actor):
+        want = document.pk in going
+        if document.transfers_with_lot != want:
+            set_transfers_with_lot(document, value=want, actor=actor, request=request)
+            changed += 1
+    return changed
+
+
 # --- Folders and search (Milestone 3) --------------------------------------------------
 
 from documents.models import Folder  # noqa: E402

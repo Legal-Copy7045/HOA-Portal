@@ -20,6 +20,16 @@ urlpatterns = [
     ),
     path("documents/<int:pk>/versions/", views.add_version, name="document_add_version"),
     path("documents/<int:pk>/date/", views.set_date, name="document_set_date"),
+    path(
+        "documents/home/<int:pk>/goes-with-home/",
+        views.home_documents_save,
+        name="home_documents_save",
+    ),
+    path(
+        "documents/<int:pk>/goes-with-home/",
+        views.set_transfers_with_lot,
+        name="document_transfers_with_lot",
+    ),
     path("documents/<int:pk>/access/", views.access_history, name="document_access"),
     path("documents/<int:pk>/compare/", views.compare, name="document_compare"),
     # Renewals (D72)

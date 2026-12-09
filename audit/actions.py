@@ -2711,6 +2711,14 @@ _SPECS = [
     _spec(
         "document.governing_details", "Governing document's amended-through date set", "document_id"
     ),
+    # D194: a home's document marked as going with the home, or not (ids only).
+    _spec(
+        "document.transfers_with_lot_set",
+        "Home document marked as going with the home (or not)",
+        "document_id",
+        "lot_id",
+        "on",
+    ),
     _spec("document.access_history_viewed", "Document access history viewed", "events"),
     _spec("document.compared", "Two document versions compared", "from_version", "to_version"),
     _spec("records.hold_placed", "Legal hold placed", "hold_id", "document_id", "category"),

@@ -324,7 +324,22 @@ def lot_transfer_review(request, pk):
         {s["person"].pk for s in plan["sellers"]} | {p.pk for p in plan["continuing"]}
     )
     transfer_flow.save_draft(request, lot, data)
-    return _page(request, lot, "review", {"plan": plan, "confirm_token": data["token"]})
+    from documents.services import home_documents
+
+    can_docs = policy.can(request.user, "document.manage")
+    return _page(
+        request,
+        lot,
+        "review",
+        {
+            "plan": plan,
+            "confirm_token": data["token"],
+            # D194 follow-up: choose which home documents go to the new owner.
+            "show_home_docs": can_docs,
+            "home_docs": home_documents(lot, request.user) if can_docs else [],
+            "home_docs_next": reverse("lot_transfer_review", args=[lot.pk]),
+        },
+    )
 
 
 @never_cache

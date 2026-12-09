@@ -7,6 +7,7 @@
     {% elif can_approve_changes %}<div class="decide-row">{% if ch.action == "transfer" %}{% if can_change %}<a class="btn small" href="{% url 'lot_transfer_sale' ch.account.lot_id %}?from_request={{ ch.pk }}" data-testid="start-transfer">{% for_board "Start the transfer" %}</a>{% endif %}<span class="small muted" data-testid="transfer-request-note">Recorded with Transfer to new owner; this request closes when the transfer is recorded.</span>{% else %}<form method="post" action="{% url 'account_change_decide' ch.pk 'approve' %}" data-confirm="{% acting_confirm "Approve this change to the account?" %}">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %}</button></form>{% endif %}
     <form method="post" action="{% url 'account_change_decide' ch.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this change?" %}">{% csrf_token %}<div class="grow"><label for="decline-note-{{ ch.pk }}">Reason for declining</label><input id="decline-note-{{ ch.pk }}" type="text" name="note" maxlength="500"></div><button type="submit" class="secondary small">{% for_board "Decline" %}</button></form></div>{% endif %}</li>{% endfor %}</ul>
 </section>{% endif %}
+{% if show_home_docs %}{% include "documents/_home_documents.html" %}{% endif %}
 <section class="card" id="accounts"><h2>Accounts</h2>
   <p class="muted small">An account is one ownership period of this home. It goes dormant when the home is sold; its history stays here.</p>
   {% for account in accounts %}

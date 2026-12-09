@@ -6,7 +6,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 
 | # | Branch | Head | What |
 |---|---|---|---|
-| 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193) |
+| 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800`, then `550e2fe5` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193); item 7: a home's documents by ownership era, Goes with the home (D194, privacy) |
 | 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 | 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
 | 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
@@ -58,6 +58,13 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - IDs: the handback's UNIT-21008..21038 were taken; issued as UNIT-21148..21178 in the handback's order (every collected test in its changed test files has one).
 - Intended test changes (from the handback): `core/tests/test_ux_nav.py` (the Features tile's address) and `comms/tests/test_papermail.py` (no bouncing link).
 - Changelog: the six lines the coordinator relayed.
+
+## 7. Hand-off gaps item 7 (`claude/b089-gaps` at `550e2fe5`, D194, privacy)
+
+- On top of `72e0c800` (it had merged `c4029d64`). Conflicts: `HANDBACK_gaps_089_ids.yaml` (removed again); `audit/actions.py` and `documents/services.py`, where resale's governing-details action and service and this branch's "goes with the home" action and services were added at the same place: both kept.
+- Migration `documents/0017_document_transfers_with_lot` (AddField) repointed from `0015` onto resale's `0016_governing_amended_through`, as the branch's own comment asked, so `documents` has one leaf.
+- IDs: the handback's UNIT-21136..21153 became UNIT-21179..21196 (same order); the two new pages' URL-matrix cases UNIT-21197..21200; SCN-6510 became SCN-6423.
+- Changelog: the two lines the coordinator relayed (one is an action needed: check "Goes with the home" on home documents the next owner should see).
 
 ## Tests
 

@@ -45,6 +45,7 @@
       {% if plan.sellers %}<li><div class="grow"><div class="title">The previous owners</div><div class="small">{% if plan.sale %}{% for s in plan.sellers %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %} lose access to this home on {{ plan.date|date:"F j, Y" }}, and automatic payments from their account stop now. Anyone with a login keeps a read-only view of their own time here (My history), with their final statement.{% else %}{% for s in plan.sellers %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %} {{ plan.sellers|length|pluralize:"is,are" }} removed from the deed on {{ plan.date|date:"F j, Y" }} and lose{{ plan.sellers|length|pluralize:"s," }} access to this home; the account, its balance and any automatic payments carry on with the remaining owners.{% endif %}</div></div></li>{% endif %}
     </ul>
   </section>
+  {% if show_home_docs %}{% include "documents/_home_documents.html" %}{% endif %}
   <form method="post">{% csrf_token %}<input type="hidden" name="confirm_token" value="{{ confirm_token }}">
   <section class="card" data-testid="transfer-invites"><h2>Inviting the new owners</h2>
     <label class="choice"><input type="checkbox" name="invite" value="1" checked data-testid="transfer-invite"> Invite the new owners now</label>

@@ -900,6 +900,8 @@ PROTECTED = {
     # (disposal and holds board only); a document's date, access history and
     # version comparison are scoped like the document (lot B's is 404).
     "document_set_date": ("POST", "lot_b_document"),
+    "document_transfers_with_lot": ("POST", "lot_b_document"),
+    "home_documents_save": ("POST", "lot"),
     "document_access": ("GET", "lot_b_document"),
     "document_compare": ("GET", "lot_b_document"),
     "renewals": ("GET", None),
