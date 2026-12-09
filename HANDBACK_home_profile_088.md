@@ -100,7 +100,22 @@ No ledger migration. Nothing changes in the ledger.
 - Docs: `docs/manual/owners.md`, `board.md`, `finance.md`; `docs/claude/authorization.md`,
   `comms.md`, `ui-navigation.md`; `docs/decisions.md` addenda to D183 and to D41/D167.
 
-RESULTS_PLACEHOLDER
+## Results (on the final head, base `origin/claude/integ-0870` b08ee31 merged in)
+
+- **Gate** (`regression/run.py gate`, own test paths, tests as `nobody` as CI runs them):
+  lint clean, migrations no changes, secrets (gitleaks) none, **2866 passed**.
+- **Persona suite as CI**, each worker migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, fresh
+  database names), `--shard K/2 -n auto --dist worksteal`: shard 0 **3177 passed**, shard 1
+  **3176 passed**. Shuffled once (`SCENARIO_SHUFFLE=2026`, `-n 4`): **6353 passed**.
+- Changed areas' unit tests (profile, delivery, statements, paper statements, URL matrix,
+  maskcopy, audit, checklist and neighbours): all pass (2448 + 162 on reruns after fixes).
+- Found and fixed on the way: the Getting started "Email updates" step closed itself for anyone
+  not on email (now only an explicit mail choice skips it); a scenario leak of my own (it
+  refreshed the shared persona Person, so a renamed name outlived the rollback).
+- Not run: the whole unit suite at once, and the mutation check for the five new functions.
+- Merge note: `regression/scenarios/matrix.py` conflicted with the integration branch's B087
+  walks (both appended functions and decisions at the same place); kept both, 208 functions,
+  each with a decision.
 
 ## For the integrator
 
