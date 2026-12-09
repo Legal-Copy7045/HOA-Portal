@@ -31,7 +31,7 @@ def _levy(aw, due_on):
 
 
 def test_autopay_state_on_each_upcoming_charge(client, aw):
-    far = timezone.localdate() + datetime.timedelta(days=200)
+    far = timezone.localdate() + datetime.timedelta(days=60)  # within My account's 90 days (0.88.0)
     _levy(aw, far)
     assert not autopay.paying(aw["lot"].pk)
     _enrol(client, aw, "card")

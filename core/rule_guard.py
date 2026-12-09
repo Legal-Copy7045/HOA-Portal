@@ -123,6 +123,7 @@ NOT_CONTROLS = frozenset(
     {
         "arc.completeness_days",
         "arc.review_days",
+        "arc.refer_days_before_deadline",  # 0.88.0: timing, like the review days
         "arc.appeal_days",
         "arc.resubmit_days",
         "arc.signoff_respond_days",

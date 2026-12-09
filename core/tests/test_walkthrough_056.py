@@ -138,4 +138,5 @@ def test_the_walkthrough_reaches_every_page_type_and_counts_real_duplicates():
     assert "process.env.WALK_MAX_PAGES || 1000" in js
     assert "menuTimes > 1 || dests(v).size > 1" in js
     effort = (ROOT / "regression/effort.js").read_text()
-    assert "name: /^Approve( for the board)?$/" in effort
+    # 0.88.0 (polish): the invoice's button reads "Approve $180.00".
+    assert "name: /^Approve( \\$[\\d,.]+| for the board)?$/" in effort

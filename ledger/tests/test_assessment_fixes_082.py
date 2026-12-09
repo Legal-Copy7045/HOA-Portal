@@ -187,9 +187,11 @@ def test_installments_beyond_three_months_are_in_the_schedule(client, w):  # noq
     ]
     client.force_login(w["owners"][0])
     page = client.get(reverse("my_account")).content.decode()
-    assert "Pond dredging \N{EN DASH} installment 1 of 2" in page
-    assert "Pond dredging \N{EN DASH} installment 2 of 2" in page
-    assert "May 15, 2027" in page and "Sep 15, 2027" in page
+    # 0.88.0: My account's upcoming list covers 90 days; installments further
+    # ahead are in the special assessment card's schedule.
+    schedule = page.split('data-testid="special-schedule"', 1)[1].split("</details>", 1)[0]
+    assert "May 15, 2027" in schedule and "Sep 15, 2027" in schedule
+    assert schedule.count("$50.00") == 2
 
 
 def test_credit_is_drawn_down_over_installments_in_date_order(client, w):  # noqa: F811

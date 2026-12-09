@@ -69,6 +69,21 @@ Local Postgres 16 in memory (CI's settings), Python 3.13, 16 cores.
 - Gate after items 1, 2 and 5 and the two fixes (`run.py gate` + `community/tests`, the branches' changed test files, `comms/tests/test_ses.py`, `documents/tests/test_retention_levels.py`, `regression/tests/test_nightly_walkthrough.py` and the changed persona modules, `-n 6`): lint, migrations, secrets pass; 6,248 passed, 4 failed: the two People query-count tests (fixed above) and two retention tests (the integrator's first version read the row's notice, which this row keeps on its delayed step; fixed, 7/7 pass). The affected files re-run after the fixes: 113 passed.
 - `run.py --stage ci`: 14/14 (after the bandit note above).
 
+### Release readiness run (owner 2026-12-08 rules)
+
+Whole suite in CI's form: `pytest -p no:cacheprovider -rfE --durations=25 --shard K/2 -n auto --dist worksteal`, every worker's database migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, fresh database names, no template store), CI's environment, `SIM_SMOKE=0`. After a container restart the machine had 4 cores, so `-n auto` ran 4 workers; Postgres 16 on disk with CI's settings.
+
+- First run, on `7e0aa43`: shard 0/2 11,742 passed, 6 failed (23.6 min); shard 1/2 11,741 passed, 7 failed (25.8 min). Every failure was a test or record that one branch's change left stale in another's area, none a product fault:
+  - home/profile's 90-day upcoming list: `payments/tests/test_assessment_autopay_082.py` (levy moved within 90 days) and `ledger/tests/test_assessment_fixes_082.py` (installments further ahead are now checked in the special assessment card's schedule);
+  - home/profile's "only the email choice brings the statement email": `regression/tests/test_simulation.py::test_statement_emails_are_checked_account_by_account` (its owners now choose email);
+  - polish's invitation wording: `regression/scenarios/test_walks_087.py` (four cases: the why-line replaces "Not sure this email is real?");
+  - polish's effort pass: `core/tests/test_walkthrough_056.py` (the invoice button reads "Approve $180.00");
+  - ARC's `arc.refer_days_before_deadline`: classified in `core/rule_guard.py` as timing, with `arc.review_days`;
+  - US English: one audit label ("canceled") and two "tick" in `docs/manual/owners.md` ("check");
+  - the catalogue guard: `arc_owner_feedback_088.yaml` mapped to the persona function `arc.two_votes`; `nightly_walkthrough_088.yaml` (tooling) and `polish_088.yaml` (layout and wording; the bring list's visibility is tested in `governance/tests/test_social_committee.py`) listed in `catalogue_map.yaml`;
+  - the email inventory: seven new senders added to `docs/emails.md` (ARC Remind, who-must-act staff emails, records request steps, resale certificate issued or canceled, account change decided, expense claim outcomes, vendor active).
+  The 13 failing tests and their neighbors then passed (300 passed).
+
 ## Appendix A: HANDBACK_arc_088.md (verbatim)
 
 ### Handback: b088-arc (0.88.0, owner feedback from the dev site, 2026-12-08 late evening)

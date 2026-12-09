@@ -1779,8 +1779,8 @@ FUNCTIONS += (
     F(
         "arc.two_votes",
         "ARC",
-        "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals",
-        ("arc_two_votes_056.yaml",),
+        "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals; 0.88.0: another reviewer asked first, Who can vote and Remind, draft file removal",
+        ("arc_two_votes_056.yaml", "arc_owner_feedback_088.yaml"),
     ),
     # --- B084 area governance, part B (regression/scenarios/test_area_governance.py) ----------
     # Every persona with a login is walked (allowed or refused with the exact status), plus

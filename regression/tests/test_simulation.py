@@ -321,9 +321,17 @@ def test_statement_emails_are_checked_account_by_account():
 
     today = timezone.localdate()
     community.set_rule(key="dues.monthly_cents", value="4500", citation="Decl 6", actor=SYSTEM)
+    from community.models import ContactProfile, Person
+
     lots = [LotFactory() for _ in range(3)]
     for lot in lots:
-        make_member(lots=[lot])
+        user = make_member(lots=[lot])
+        # 0.88.0: only the email choice brings the statement email (D183 addendum).
+        with system_access("test"):
+            ContactProfile.objects.update_or_create(
+                person=Person.objects.get(user=user),
+                defaults={"electronic_notice_consent": True, "consent_changed_at": timezone.now()},
+            )
     services.post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
     with system_access("test"):
         accounts = [Account.objects.get(lot=lot, closed_on__isnull=True) for lot in lots]

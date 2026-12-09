@@ -1627,7 +1627,7 @@ _SPECS = [
         "ARC review short of reviewers: board asked to appoint",
         "refer_on",
     ),
-    _spec("arc.referral_cancelled", "ARC board-meeting referral cancelled", "stage"),
+    _spec("arc.referral_cancelled", "ARC board-meeting referral canceled", "stage"),
     _spec("arc.vote_reminded", "ARC voter reminded to vote", "stage", "round", "voter_id"),
     _spec(
         "arc.file_removed", "ARC plan or photo removed from a draft", "attachment_id", "asked_again"
