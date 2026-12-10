@@ -354,7 +354,9 @@ def test_assign_skips_own_household_and_someone_elses_and_audits_each(client, in
     assert any(m.startswith("Skipped: From my own household.") for m in shown)
     assert any(m.startswith("Skipped: Held by another.") for m in shown)
     assert AuditEvent.objects.filter(action="bulk.item").count() == 5
-    assert AuditEvent.objects.filter(action="inbox.claimed").count() == 3
+    # The single claim's own audit row per email (the setup's claim by board2 is the 4th).
+    claimed = AuditEvent.objects.filter(action="inbox.claimed", actor=inbox["board_at_a"])
+    assert claimed.count() == 3
     assert not mail.outbox  # nothing emailed; claiming tells no one
 
 
