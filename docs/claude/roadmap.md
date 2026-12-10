@@ -160,7 +160,7 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 ## 0.89.0 released 2026-12-10 (PR #110, squash 0b20bcb3, tag v0.89.0)
 Final shuffled run seed 297941 (24,012 passed; 3 test-only fixes). Security review 0 high / 4 medium / 12 low / 6 info, all fixed except C-7 and E-6 (in 0.90.0).
 
-## 0.90.0 in integration (claude/integ-0900; integrator session_017GZi7sQbTxNCoQS1tThfwE)
+## 0.90.0 released 2026-12-10 (PR #111, squash e0841d9f, tag v0.90.0; CI caught 2 slips fixed in 072c3132)
 Branches: guards 23dc8e88, insurance-ai 73062c39 (D199, operations 0025), preview 61d8efb7 (D198, core 0044), inbox b084c71 (D200), live-meeting 3d2661f (D195/D196, governance 0038), packet 45f9018 (D197, governance 0040 repointed to 0038). Also added by the owner on 2026-12-09/10: insurance declarations upload with AI fill; Paper mail batch page layout; Inbox views (mockup https://claude.ai/artifact/6QwHvStsgAeb1ERRijbbB8); dark-mode color guard.
 Coordinator decisions for the owner to confirm: D199 named insured/agent in Notes, page sent to AI as D123, strict clean scan; packet: own matter details to the other members and a recused copy, ARC files bundled; live meeting: approval publishes to the owners' archive, 10-minute QR window, vote card first while a vote is open; inbox: hold "Other" shown as "Not yet sorted".
 
