@@ -55,3 +55,4 @@ Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_conn
 - Yearly summary + agenda sources + the marker guard (`4f78c9d`): `gate --guards` passed, 190 (the template migrated again: code changed its fingerprint).
 - Yearly summary + agenda sources areas (`14c09eb`; ledger, community, documents, governance, compliance, operations, URL matrix, Approval rules, security level and review, the marker guard, the live-meeting, governance, record-sources and yearly-summary scenarios, catalogue, variants and ids guards): 9,289 passed, none skipped (46 min).
 - Batch ci stage: 13/14 (bandit B404 on the new marker guard's `import subprocess`; given the project's `# nosec B404` reason); then 14/14.
+- Insurance fields (`5a4d7f2`): the first `gate --guards` stopped on 100 connection errors: the container had restarted and Postgres was down (environment, no test fault). Restarted; `gate --guards` passed, 191.
