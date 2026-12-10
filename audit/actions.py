@@ -1936,6 +1936,11 @@ _SPECS = [
         "version",
         "attachments",
         "skipped",
+        "owner_copy",
+    ),
+    # D197 (0.90.0): the board told its packet is ready (counts only).
+    _spec(
+        "meeting.packet_ready_sent", "Board told the meeting packet is ready", "recipients", "days"
     ),
     _spec(
         "meeting.packet_zip_downloaded",

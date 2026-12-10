@@ -5809,7 +5809,7 @@ UNIT-18620: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_
 UNIT-18621: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters[site_use]"
 UNIT-18622: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters[site_use_export]"
 UNIT-18623: "core/tests/test_phone_layout/test_site_css_fixes_at_the_source[input[type=file].py::file-selector-button]"
-UNIT-18624: "core/tests/test_prefer_email_box.py::test_a_long_paper_mail_letter_keeps_the_box_on_its_first_page"
+UNIT-18624: "core/tests/test_prefer_email_box.py::test_a_long_paper_mail_letter_ends_with_the_box_after_its_signature"
 UNIT-18625: "core/tests/test_prefer_email_box.py::test_the_box_invites_and_never_decides"
 UNIT-18626: "core/tests/test_prefer_email_box.py::test_the_box_states_the_cost_only_when_known"
 UNIT-18627: "core/tests/test_prefer_email_box.py::test_owners_without_a_sign_in_get_the_invitation_route"

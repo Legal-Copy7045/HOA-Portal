@@ -1561,6 +1561,8 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         kind="other",
         needs_decision=True,
         subject_lot=lot,
+        # D197: the board packet's section for this item reads the request.
+        source=("arc_appeal" if stage == VoteStage.APPEAL else "arc_request", req.pk),
         actor=SYSTEM,
     )
     ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(

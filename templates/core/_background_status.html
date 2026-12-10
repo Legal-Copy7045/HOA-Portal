@@ -2,11 +2,11 @@
 data-poll every few seconds and swaps this block until the run is finished;
 without JavaScript, the "Check again" link reloads the page.{% endcomment %}
 <div class="card background-run" data-testid="background-run" role="status" aria-live="polite"
-     {% if not run.finished %}data-poll="{{ poll_url }}"{% endif %} data-run-state="{{ run.state }}">
+     {% if not run.finished %}data-poll="{{ poll_url }}"{% endif %}{% if run.state == "done" and result_here %} data-reload{% endif %} data-run-state="{{ run.state }}">
   <h2>{{ run_label }}</h2>
   {% if run.state == "done" %}
     <p><span class="status tone-success">Finished</span> {{ run.message }}</p>
-    {% if run.result_url %}<p><a class="btn secondary" href="{{ run.result_url }}">Open the result</a></p>{% endif %}
+    {% if result_link %}<p><a class="btn secondary" href="{{ result_link }}">Open the result</a></p>{% elif result_here %}<p class="small muted">The result is shown on this page.</p>{% endif %}
   {% elif run.state == "failed" %}
     <p><span class="status tone-danger">Did not finish</span> {{ run.error }}</p>
     {% if run.total %}<p class="small muted">{{ run.done }} of {{ run.total }} were done before it stopped; they are kept and are not done again.</p>{% endif %}

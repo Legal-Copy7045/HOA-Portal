@@ -839,7 +839,9 @@ portalButtonConfirm();
           next = document.importNode(next, true);
           el.replaceWith(next);
           if (next.hasAttribute("data-poll")) follow(next, run ? Math.min(wait * 1.25, 10000) : wait);
-          else if (!run) window.location.reload();
+          // A run whose result is this page (data-reload, 0.90.0): reload once
+          // so the page shows it; any other answer (the send panel) too.
+          else if (!run || next.hasAttribute("data-reload")) window.location.reload();
         })
         .catch(function () {
           if (misses < 30) follow(el, Math.max(wait, 15000), misses + 1); // a dropped connection: try again

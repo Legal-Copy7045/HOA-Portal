@@ -460,6 +460,17 @@ REGISTRY: dict[str, RuleSpec] = {
             "meeting.owner_notice_days", "Notice to owners before a meeting", DAYS, None, "Meetings"
         ),
         RuleSpec(
+            "meeting.packet_notice_days",
+            "Days before a meeting the board packet is ready",
+            DAYS,
+            "7",
+            "Meetings",
+            "Board members are told the board packet is ready this many days before each "
+            "meeting (or when it is built, if later), by their own choice of board email. Record "
+            "where it comes from (the Bylaws or a board resolution). 0 switches the notice off.",
+            maximum=60,
+        ),
+        RuleSpec(
             "records.response_days", "Days to respond to a records request", DAYS, None, "Records"
         ),
         RuleSpec(

@@ -37,6 +37,15 @@
   {% if m.kind != "executive" %}<p class="small muted">Owners see the public items and one line for private business: "{{ structured_agenda.executive_line }}".</p>{% endif %}
   {% if started %}<p class="small muted">The meeting has started: the order is fixed; items added now are marked "added at the meeting".</p>{% endif %}
   {% if m.status == "scheduled" and m.kind == "board" %}<p class="small" data-testid="written-consent-hint">An item that does not need a meeting? Open it from the <a href="{% url 'board_agenda' %}">Board agenda</a> and choose <strong>Decide by written consent</strong>.</p>{% endif %}
+  {% if suggested %}<details class="panel" id="suggested-agenda" data-testid="suggested-agenda" open><summary>Suggested for this meeting</summary><div class="panel-body">
+    <p class="help">What is waiting on the board: ARC requests near their deadline, a budget due at year-end, records past their retention period, owners' topic requests and items tabled at the last meeting. Check the ones to add; nothing is added until you do. Each goes on this meeting through its own page's checks.</p>
+    <form method="post" action="{% url 'meeting_agenda' m.pk %}">{% csrf_token %}<input type="hidden" name="action" value="add_suggested">
+      {% for group, rows in suggested %}<fieldset class="stack"><legend class="small"><strong>{{ group }}</strong></legend>
+        <ul class="list check-list">{% for r in rows %}<li><label><input type="checkbox" name="suggested" value="{{ r.key }}"> <strong>{{ r.title }}</strong> <span class="small muted">{{ r.why }}{% if r.private %} · Private: executive session{% endif %}</span></label></li>{% endfor %}</ul>
+      </fieldset>{% endfor %}
+      <div class="form-actions"><button type="submit">Add the checked suggestions</button></div>
+    </form>
+  </div></details>{% endif %}
   {% if add_rows %}<details class="panel" id="add-waiting" data-testid="add-waiting-items"><summary>Add waiting items ({{ add_rows|length }})</summary><div class="panel-body">
     <p class="help">Items on the Board agenda that are not on a meeting yet. Each goes on this meeting exactly as from its own page.</p>
     <form method="post" action="{% url 'meeting_agenda' m.pk %}">{% csrf_token %}<input type="hidden" name="action" value="add_items">
@@ -61,9 +70,10 @@
   </div>{% endfor %}{% endif %}
   {% if packet_forms and m.status != "cancelled" %}
     <details class="small"><summary>What goes in a packet</summary><div class="prose small">
-      <p>One PDF with a cover page, the agenda, the minutes, a financial summary (totals only) and an index of the attachments you choose. It is saved in Documents as a new version each time you build it; attachments are bundled in a separate .zip download, never copied into the PDF.</p>
-      <ul><li><strong>Board packet</strong>: board, manager and auditor only. Adds draft minutes for approval, receivables aging and open-item counts, marked “Confidential – board only”.</li>
-      {% if m.kind != "executive" %}<li><strong>Owner packet</strong>: every owner can open it from the meeting page as soon as it is built. It never includes delinquency, violation or collection details.</li>{% else %}<li>Executive sessions get a board packet only.</li>{% endif %}</ul>
+      <p>One PDF with a contents page (with page numbers), the agenda, the minutes of the previous meeting, the financial summary and statements (totals only), and one section for each agenda item with its own details, taken from the page or record it came from (the budget, the reserve plan, the records past retention, an ARC request…), then an index of the attachments. Documents the board adds to an agenda item are listed in its section and bundled in the .zip. It is saved in Documents as a new version each time you build it; attachments are bundled in a separate .zip download, never copied into the PDF.</p>
+      <ul><li><strong>Board packet</strong>: board, manager and auditor only. Adds the minutes of the previous meeting for approval, receivables aging and open-item counts, marked “Confidential – board only”. Executive-session items are in a separate, sealed section, never in an owner packet; the auditor gets the copy without the executive session. An item that is a board member's own matter carries no details in the shared packet.</li>
+      {% if m.kind != "executive" %}<li><strong>Owner packet</strong>: every owner can open it from the meeting page as soon as it is built: public items only, never delinquency, violation, collection or executive-session details. Tick “Also publish an owner packet” on the board packet to publish one with each board packet for this meeting.</li>{% else %}<li>Executive sessions get a board packet only.</li>{% endif %}</ul>
+      <p><strong>Minutes of the previous meeting, for approval</strong>: these are the minutes of the previous meeting, which the board approves at this meeting. Tonight's minutes are written during the meeting and published after it.</p>
     </div></details>
     {% for variant, label, pform in packet_forms %}
       <details class="panel"{% if open_variant == variant or not open_variant and forloop.first %} open{% endif %} id="build-{{ variant }}"><summary>Build the {{ label|lower }}</summary><div class="panel-body">

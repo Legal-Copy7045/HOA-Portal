@@ -1,0 +1,31 @@
+# Proposed IDs for b090-packet (0.90.0, D197). Numbers are placeholders: the integrator issues real ones.
+# Parametrized tests get one ID per case when issued. Renamed in place, number kept:
+#   UNIT-18624 test_a_long_paper_mail_letter_keeps_the_box_on_its_first_page
+#   -> test_a_long_paper_mail_letter_ends_with_the_box_after_its_signature
+unit:
+  - "governance/tests/test_packet_sections_090.py::test_board_packet_sections"
+  - "governance/tests/test_packet_sections_090.py::test_contents_page_numbers_point_at_each_part"
+  - "governance/tests/test_packet_sections_090.py::test_owner_packet_has_public_items_only_and_no_board_content"
+  - "governance/tests/test_packet_sections_090.py::test_auditor_copy_has_no_executive_section"
+  - "governance/tests/test_packet_sections_090.py::test_an_own_matter_carries_no_details"
+  - "governance/tests/test_packet_sections_090.py::test_item_documents_are_listed_and_bundled_unscanned_never"
+  - "governance/tests/test_packet_sections_090.py::test_minutes_default_to_the_last_unapproved_draft"
+  - "governance/tests/test_packet_sections_090.py::test_records_past_retention_section"
+  - "governance/tests/test_packet_sections_090.py::test_every_agenda_source_has_a_section"
+  - "governance/tests/test_packet_sections_090.py::test_arc_request_section_lists_scanned_files_only"
+  - "governance/tests/test_packet_sections_090.py::test_board_is_told_once_when_the_packet_is_ready"
+  - "governance/tests/test_packet_sections_090.py::test_the_notice_waits_for_its_day_and_names_no_item"
+  - "governance/tests/test_packet_sections_090.py::test_the_rule_is_on_the_setup_wizard"
+  - "governance/tests/test_packet_sections_090.py::test_suggestions_and_adding_them"
+  - "governance/tests/test_packet_sections_090.py::test_arc_request_near_its_deadline_is_suggested_but_not_to_its_owner"
+  - "governance/tests/test_packet_sections_090.py::test_only_the_board_adds_suggestions"
+  - "governance/tests/test_packet_sections_090.py::test_the_agenda_step_query_budget"
+  - "governance/tests/test_packet_sections_090.py::test_packet_build_query_budget_does_not_grow_per_manual_item"
+  - "core/tests/test_background_result_link.py::test_a_result_on_the_cards_own_page_is_no_dead_button"
+  - "core/tests/test_background_result_link.py::test_a_result_elsewhere_is_a_working_link"
+  - "core/tests/test_background_result_link.py::test_result_is_page"
+  - "core/tests/test_background_result_link.py::test_every_job_kind_with_a_result_leads_somewhere"
+  - "core/tests/test_background_result_link.py::test_the_page_reloads_once_when_its_own_result_finishes"
+manual:
+  - "board packet sections printed"
+  - "email box below the signature on paper"

@@ -1,0 +1,24 @@
+# Board packet sections, owner packet, packet-ready notice, suggested agenda, the
+# email box below the signature and the job card's result link (0.90.0, D197).
+# `match` runs over "<stage>:<check>".
+- feature: "Board packet: a contents page with page numbers; the agenda, the minutes of the previous meeting for approval, the financial summary and statements, then one section per agenda item built from its source (budget by line with the change from last year, the assessment effect and the draft owner notice; annual meeting date, place, notice deadline with citation and draft notice; reserve balance, plan, components due in 3 years, minimum now and proposed; records past retention with rule, eligible date and proposed action; ARC application, scanned files only, committee recommendation, sign-offs, citations and deadline); other items their description, motion and 'Details: open in the portal'; every agenda source has a section"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_packet_sections_090.py::test_(board_packet_sections|contents_page_numbers|records_past_retention|every_agenda_source|arc_request_section)"]
+- feature: "Executive-session items in a separate sealed section of the board packet only; the owner packet carries public items, owner-wide documents and totals only, never board content; the auditor's copy has no executive section; an item that is a board member's own matter carries no details in the shared packet; documents the board adds to an item are listed in its section and bundled (owner-wide ones only in the owner packet)"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_packet_sections_090.py::test_(owner_packet_has_public|auditor_copy_has_no|an_own_matter|item_documents_are)"]
+- feature: "'Minutes of the previous meeting, for approval' defaults to the last unapproved draft minutes; its help says tonight's minutes are written during the meeting and published after it"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_packet_sections_090.py::test_minutes_default"]
+- feature: "Board packet ready: the governing rule meeting.packet_notice_days (cited, on the setup wizard, 0 off) tells every serving board member once, on the day and once a board packet exists, by their board email choice; never an item title, never an owner"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_packet_sections_090.py::test_(board_is_told_once|the_notice_waits|the_rule_is_on_the_setup)"]
+- feature: "Suggested agenda: ARC requests near their deadline, waiting items due (a budget at year-end), records past retention, owners' topics and items tabled last meeting; never one's own matter; the board picks and each goes on through its own service; the manager and owners cannot add; query budgets for the Agenda step and the packet build"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_packet_sections_090.py::test_(suggestions_and_adding|arc_request_near|only_the_board_adds|the_agenda_step_query|packet_build_query)"]
+- feature: "Owner notice letters: the 'Save the association money' box below the letter after the signature, on every letter that carries it (flowed and Paper mail), without 'It is your choice.' or 'Until you do, your letters keep coming.'"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_prefer_email_box.py::test_(box_letters_carry|arc_decision_letter|paper_mail_letters_get|a_long_paper_mail_letter_ends|the_box_invites)", "^scenarios:scenarios: area_comms_inbox::test_a_letter_to_a_paper_home_carries"]
+- feature: "A finished job card's 'Open the result' leads somewhere for every job kind: a result on the card's own page says so and the page reloads once when the job finishes"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_background_result_link.py::"]

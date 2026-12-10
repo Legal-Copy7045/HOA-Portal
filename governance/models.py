@@ -69,6 +69,11 @@ class Meeting(models.Model):
         max_length=16, choices=MeetingStatus.choices, default=MeetingStatus.SCHEDULED
     )
     notice_sent_at = models.DateTimeField(null=True, blank=True)
+    # D197 (0.90.0): publish an owner-safe packet with each board packet of
+    # this meeting (the board's choice per meeting), and when the board was
+    # told its packet is ready (governance.packet_notice; once per meeting).
+    owner_packet_with_board = models.BooleanField(default=False)
+    packet_ready_notified_at = models.DateTimeField(null=True, blank=True)
     minutes_document = models.ForeignKey(
         "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
