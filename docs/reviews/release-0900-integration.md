@@ -53,3 +53,5 @@ Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_conn
 - Guards (`ec57c72a`): `gate --guards` passed, 179 tests (380 s, the template migrated once); areas (accounts, community, governance agenda, the new guard tests, `regression/tests/test_gate.py`): 3,049 passed.
 - Insurance (`dfcb59c6`): `gate --guards` passed, 179; areas (operations, renewals, the declarations URL-matrix cases): 408 passed.
 - Preview (`4ba2ee39`): `gate --guards` passed, 179; areas (preview and its agent, Approval rules, host tasks, browser ops, server tasks, role map, the persona walk, the `system_preview` cases): 439 passed.
+- Inbox (`0aa90b47`): `gate --guards` 3 failed, 176 passed (section 5). Fixed in `d7636a5d` and `b21b5c07`.
+- Batch head `b21b5c07` (the two fixes of section 5): `gate --guards` passed, 179 (36 s, the template kept); inbox areas (comms, the menus and own-matters tests it changed, palettes, modes, the persona inbox walk, the inbox-view URL-matrix cases): 2,401 passed; ci stage 14/14.
