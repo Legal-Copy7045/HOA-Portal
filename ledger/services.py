@@ -2421,8 +2421,12 @@ def request_resale(
     if not can(actor, "resale.manage") and lot.pk not in roles_for(actor).owned_lot_ids:
         raise LedgerError("Owners can request a certificate only for their own home.")
     days = rule("resale.deadline_days")
+    from ledger.accounts import current_account_id
+
     obj = ResaleRequest.objects.create(
         lot=lot,
+        # C-1: the selling owners' account, pinned for the life of the request.
+        account_id=current_account_id(lot.pk),
         requested_by=actor,
         requester_name=requester_name.strip()[:120],
         requester_email=requester_email,

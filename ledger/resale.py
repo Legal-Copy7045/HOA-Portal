@@ -60,6 +60,7 @@ RENEWALS_FIRST = (
     "rules, Resale)."
 )
 ALTERATIONS = ("unapproved", "structure")  # item 10: alterations and improvements
+CHANGED_HANDS = "The home has changed hands; a new owner must request their own certificate"
 RESERVE_FIRST = (
     "Item 5 needs the reserve balance: start the books, or record the reserve's starting "
     "balance on the reserve plan."
@@ -168,25 +169,26 @@ class Facts:
     association: str
     home: str
     as_of: datetime.date
-    restraints: str
+    restraints: str | None  # None: not answered (C-8); "None" typed is an answer
     dues_cents: int | None
     dues_citation: str
     due_day: int
     dues_change: dict | None
-    unpaid_cents: int
+    unpaid_cents: int  # common expense and special assessments currently due (gross)
+    other_due: list[tuple[str, int]]  # other charges currently due (fees, fines, interest)
     surplus_cents: int  # § 5313 surplus fund credits allocated and not yet applied
     other_credit_cents: int  # any other credit on the account (not a surplus credit)
-    other_fees: str
+    other_fees: str | None
     capital_contribution: object
     capital: list[tuple[int, list[tuple[str, int]]]]  # (fiscal year, items) x 3
     capital_typed: str
     reserve_cents: int | None
     reserve_source: str
-    designations: list[tuple[str, str]]
+    designations: list[tuple[str, str]] | None
     statements_label: str | None  # the last closed month's statements, else None
     cash_as_of: datetime.date
     budget: object
-    judgments: str
+    judgments: str | None
     insurance: list = field(default_factory=list)
     no_insurance: bool = False
     alterations: str = ""
@@ -197,7 +199,7 @@ class Facts:
     gov_requirements_details: str = ""
     hazardous: str | None = None
     hazardous_details: str = ""
-    leaseholds: str = ""
+    leaseholds: str | None = None
     voting: str | None = None
     termination: str | None = None
     termination_details: str = ""
@@ -209,7 +211,7 @@ class Facts:
     merger: str | None = None
     merger_details: str = ""
     special_assessments: list = field(default_factory=list)
-    # (kind label, title, amended through, recording reference)
+    # (kind label, title, amended through, recording reference, cleared by the scan)
     documents: list = field(default_factory=list)
     requester: str = ""
     requested_on: datetime.date | None = None
@@ -218,6 +220,60 @@ class Facts:
 
 def _text(value) -> str:
     return " ".join((value or "").split())
+
+
+NONE_WORDS = {"none", "none.", "n/a", "not applicable"}
+
+
+def _explicit(value) -> str | None:
+    """An item the board must answer (C-8): None when blank; "None" (or
+    "n/a") typed is an answer, printed "None"."""
+    text = _text(value)
+    if not text:
+        return None
+    return "None" if text.lower() in NONE_WORDS else text
+
+
+# C-8: the items answered on Letters and certificates, each needing an answer.
+EXPLICIT_ITEMS = (
+    ("resale_restraints", 1, "restraints on the sale (right of first refusal)"),
+    ("resale_other_fees", 3, "other fees payable by unit owners"),
+    ("resale_reserve_designations", 5, "reserves designated for specified projects"),
+    ("resale_judgments", 8, "judgments and pending suits"),
+    ("resale_leaseholds", 12, "leasehold estates"),
+)
+
+
+def pinned_account(obj) -> int | None:
+    """The selling owners' account (C-1): pinned when the request was made;
+    a request made before 0.89.0 without one uses the account open today."""
+    from ledger.accounts import current_account_id
+
+    return obj.account_id or current_account_id(obj.lot_id)
+
+
+def _local_day(moment) -> str:
+    """A stored moment as the community's date (B-9)."""
+    return _day(timezone.localtime(moment).date())
+
+
+ASSESSMENT_KINDS = ("assessment", "special_assessment")
+
+
+def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:
+    """Item 2 (B-6, C-8): the open common expense and special assessments
+    currently due on the pinned account, gross of any credit; and the other
+    charges currently due (fees, fines, interest), each with its title."""
+    from ledger import allocation
+
+    rows = [
+        c
+        for c in allocation.charges(lot.pk, open_only=False, account=account)
+        if c.open_cents > 0 and not c.reversed and c.due_on <= today
+    ]
+    assessments = sum(c.open_cents for c in rows if c.entry.kind in ASSESSMENT_KINDS)
+    others = [(c.title, c.open_cents) for c in rows if c.entry.kind not in ASSESSMENT_KINDS]
+    return assessments, others
 
 
 @internal("resale certificate facts")
@@ -237,42 +293,51 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
             .exclude(noticed_at__isnull=True)
         )
     alterations = "; ".join(
-        f"{v.get_category_display()} (notice of {_day(v.noticed_at)})"
+        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
         for v in open_violations
         if v.category in ALTERATIONS
     )
     other_notices = "; ".join(
-        f"{v.get_category_display()} (notice of {_day(v.noticed_at)})"
+        f"{v.get_category_display()} (notice of {_local_day(v.noticed_at)})"
         for v in open_violations
         if v.category not in ALTERATIONS
     )
     if obj.other_disclosures.strip():
         alterations = (alterations + "; " if alterations else "") + _text(obj.other_disclosures)
     dues, dues_cite = services.dues_current_with_citation()
-    bal = services.balance(lot.pk, as_of=today, account=services.CURRENT)
-    surplus = surplus_credit_cents(lot)
+    from ledger import allocation
+
+    account = pinned_account(obj)
+    unpaid, other_due = _due_now(lot, account, today)
+    surplus = surplus_credit_cents(lot, account)
+    credit = allocation.unapplied_credit(lot.pk, account=account)
     pos = money.position(today)
     plan_typed = pos.from_books or _typed_reserve_known()
-    designations = []
-    for line in (profile.resale_reserve_designations or "").splitlines():
-        amount, _, project = line.partition("|")
-        if amount.strip() or project.strip():
-            designations.append((amount.strip(), project.strip()))
+    designations: list | None = None
+    if _explicit(profile.resale_reserve_designations) == "None":
+        designations = []
+    elif _explicit(profile.resale_reserve_designations):
+        designations = []
+        for line in profile.resale_reserve_designations.splitlines():
+            amount, _, project = line.partition("|")
+            if amount.strip() or project.strip():
+                designations.append((amount.strip(), project.strip()))
     statements = money.latest_closed_statements(today)
     timeshare_max = rule("resale.cert.timeshare_max")
     return Facts(
         association=_text(profile.legal_name),
         home=_text(lot.legal_label),
         as_of=today,
-        restraints=_text(profile.resale_restraints),
+        restraints=_explicit(profile.resale_restraints),
         dues_cents=dues,
         dues_citation=dues_cite or "",
         due_day=min(rule("dues.due_day") or 1, 28),
         dues_change=dues_schedule.next_change(),
-        unpaid_cents=max(bal, 0),
+        unpaid_cents=unpaid,
+        other_due=other_due,
         surplus_cents=surplus,
-        other_credit_cents=max(max(-bal, 0) - surplus, 0),
-        other_fees=_text(profile.resale_other_fees),
+        other_credit_cents=max(credit - surplus, 0),
+        other_fees=_explicit(profile.resale_other_fees),
         capital_contribution=capital_contribution.terms(),
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
@@ -282,7 +347,7 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         statements_label=statements["period"]["label"] if statements else None,
         cash_as_of=pos.as_of,
         budget=money.current_budget(today),
-        judgments=_text(profile.resale_judgments),
+        judgments=_explicit(profile.resale_judgments),
         insurance=current_insurance(today),
         no_insurance=_answer(NO_INSURANCE) == "none",
         alterations=alterations,
@@ -295,7 +360,7 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         ),
         hazardous=_answer("resale.cert.hazardous"),
         hazardous_details=_text(_answer("resale.cert.hazardous_details")),
-        leaseholds=_text(profile.resale_leaseholds),
+        leaseholds=_explicit(profile.resale_leaseholds),
         voting=_answer("resale.cert.voting"),
         termination=_answer("resale.cert.termination"),
         termination_details=_text(_answer("resale.cert.termination_details")),
@@ -306,9 +371,9 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         timeshare_max=timeshare_max if isinstance(timeshare_max, int) else None,
         merger=_answer("resale.cert.merger"),
         merger_details=_text(_answer("resale.cert.merger_details")),
-        special_assessments=special_assessment_schedule(lot),
+        special_assessments=special_assessment_schedule(lot, account),
         documents=[
-            (label, doc.title, through, _text(doc.recording_reference))
+            (label, doc.title, through, _text(doc.recording_reference), _cleared(doc))
             for label, doc, through in governing_documents()
         ],
         requester=_text(obj.requester_name),
@@ -330,7 +395,7 @@ def _typed_reserve_known() -> bool:
 
 
 @internal("resale certificate surplus credits")
-def surplus_credit_cents(lot) -> int:
+def surplus_credit_cents(lot, account=None) -> int:
     """§ 5313 surplus fund credits for item 2: the surplus distributions the
     board allocated to this home's current account as statement credits
     (``ledger.disbursements``) that are not yet applied to a charge. Any
@@ -339,7 +404,7 @@ def surplus_credit_cents(lot) -> int:
     from ledger.accounts import current_account_id
     from ledger.models import DisbursementEntry, DisbursementKind
 
-    account = current_account_id(lot.pk)
+    account = account or current_account_id(lot.pk)
     with system_access("resale: surplus credits"):
         ids = list(
             DisbursementEntry.objects.filter(
@@ -405,7 +470,7 @@ def current_insurance(on: datetime.date) -> list[dict]:
 
 
 @internal("resale certificate special assessments")
-def special_assessment_schedule(lot) -> list[dict]:
+def special_assessment_schedule(lot, account=None) -> list[dict]:
     """Each special assessment this home shares in, with every installment
     not canceled: its due date, amount, and whether it has been billed (and
     what is still open of it). Additional information beyond item 2's
@@ -433,9 +498,11 @@ def special_assessment_schedule(lot) -> list[dict]:
             ):
                 if stop is not None and inst.number >= stop:
                     continue
-                charge = SpecialAssessmentCharge.objects.filter(
-                    installment=inst, lot_id=lot.pk
-                ).first()
+                charges = SpecialAssessmentCharge.objects.filter(installment=inst, lot_id=lot.pk)
+                if account is not None:
+                    # C-1: only what was billed to the selling owners' account.
+                    charges = charges.filter(entry__account_id=account)
+                charge = charges.first()
                 open_cents = None
                 if charge is not None:
                     book = book or allocation.load_book(lot.pk)
@@ -484,7 +551,28 @@ def governing_documents() -> list[tuple[str, object, datetime.date | None]]:
         doc = src.single.get(kind)
         if doc is not None:
             out.append((label, doc, doc.amended_through))
+
+    # B-7: the amendments listed on the same step, in date order after the
+    # base documents (an amendment is not tied to one base document in the
+    # portal, so they follow all three).
+    def when(doc):
+        return doc.amended_through or doc.dated_on or timezone.localtime(doc.created_at).date()
+
+    for doc in sorted(src.amendments, key=lambda d: (when(d), d.pk)):
+        out.append(("Amendment", doc, when(doc)))
     return out
+
+
+def _cleared(doc) -> bool:
+    """B-1: the document's current file is a PDF that passed the scan."""
+    from documents import services as documents
+
+    version = doc.current_version
+    return (
+        version is not None
+        and version.content_type == "application/pdf"
+        and documents.downloadable(version)
+    )
 
 
 def _document_problems() -> list[str]:
@@ -511,6 +599,12 @@ def _document_problems() -> list[str]:
             problems.append(f"The {label.split(' (')[0]} must be a PDF in the document library.")
         elif not documents.downloadable(version):
             problems.append(f"The {label.split(' (')[0]} has not passed its malware scan yet.")
+    for label, doc, _through in governing_documents():
+        if label == "Amendment" and not _cleared(doc):
+            problems.append(
+                f"The amendment \u201c{_text(doc.title)}\u201d must be a PDF that passed its "
+                "malware scan."
+            )
     return problems
 
 
@@ -521,7 +615,11 @@ def _document_problems() -> list[str]:
 def issue_problems(obj, actor=None) -> list[str]:
     """Each thing that stops Issue, in plain words (empty: ready). Never a
     silent default: an unanswered item is named, not printed as "None"."""
+    from ledger.accounts import current_account_id
+
     out = []
+    if obj.account_id and obj.account_id != current_account_id(obj.lot_id):
+        out.append(CHANGED_HANDS)  # C-1: the sellers' account is no longer the open one
     for key, needs_details, details in CHOICE_RULES:
         value = _answer(key)
         if value is None:
@@ -532,6 +630,13 @@ def issue_problems(obj, actor=None) -> list[str]:
         rule("resale.cert.timeshare_max"), int
     ):
         out.append(_missing("resale.cert.timeshare_max"))
+    profile = CommunityProfile.get()
+    for field_name, number, what in EXPLICIT_ITEMS:
+        if _explicit(getattr(profile, field_name)) is None:
+            out.append(
+                f"Item {number} ({what}): answer it on Letters and certificates; type "
+                "\u201cNone\u201d when there is nothing to state."
+            )
     if not obj.unit_conditions_answer:
         out.append(UNIT_ANSWER)
     elif obj.unit_conditions_answer == "stated" and not obj.unit_conditions.strip():
@@ -612,7 +717,12 @@ def build(obj, today: datetime.date | None = None, *, seal_sha256: str = "") -> 
         f.signed["seal_sha256"] = seal_sha256
     with pdf.house_name(f.association):
         parts = [("flow", flow(letters.resale_certificate_blocks(f)), pdf.HOUSE_MARGIN)]
-        statement = letters.statement_document(obj.lot, as_of=today)
+        statement = letters.statement_document(
+            obj.lot,
+            as_of=today,
+            account=pinned_account(obj),
+            mode=letters.FOR_RESALE_CERTIFICATE,
+        )
         a = letters.resale_attachment(statement, "A", f)
         parts.append(("flow", a, letters.STATEMENT_MARGIN))
         statements = money.latest_closed_statements(today)
@@ -629,7 +739,9 @@ def build(obj, today: datetime.date | None = None, *, seal_sha256: str = "") -> 
         parts.append(("flow", letters.resale_attachment(d, "D", f), pdf.HOUSE_MARGIN))
         e = [*pdf.letterhead(), ("heading", ""), *letters.accompanying_paragraphs(f)]
         parts.append(("flow", letters.resale_attachment(e, "E", f), pdf.HOUSE_MARGIN))
-    data = pdf.render_parts(parts, title=f"Resale certificate {obj.pk}")
+    # B-11: a draft says so in its title, so Verify can tell it from the issued copy.
+    title = f"Resale certificate {obj.pk}" if f.signed else f"Resale certificate draft {obj.pk}"
+    data = pdf.render_parts(parts, title=title)
     return _append_documents(data)
 
 
@@ -662,9 +774,10 @@ def _append_documents(data: bytes) -> bytes:
     docs = [doc for _label, doc, _through in governing_documents()]
     files = []
     for doc in docs:
-        version = doc.current_version
-        if version is None or version.content_type != "application/pdf":
+        # B-1: a file that has not passed the scan is never opened or parsed.
+        if not _cleared(doc):
             continue
+        version = doc.current_version
         with version.file.open("rb") as fh:
             files.append(fh.read())
     if not files:

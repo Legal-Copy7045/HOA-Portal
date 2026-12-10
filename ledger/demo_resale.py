@@ -45,6 +45,13 @@ def ready(board, obj=None, *, preparer=None) -> None:
     profile = CommunityProfile.get()
     from ledger import resale
 
+    # C-8: items 1, 3, 5, 8 and 12 need an answer; "None" is one.
+    blank = [f for f, _n, _w in resale.EXPLICIT_ITEMS if not (getattr(profile, f) or "").strip()]
+    for field_name in blank:
+        setattr(profile, field_name, "None")
+    if blank:
+        profile.save(update_fields=blank)
+
     if not resale._reserve_known():
         profile.resale_reserves_cents = 2_500_000
         profile.save(update_fields=["resale_reserves_cents"])

@@ -168,8 +168,19 @@ def test_attached_account_is_the_owner_statement_document(w):
     as of the certificate's date: the two cannot diverge."""
     obj = _request(w)
     data = services.resale_certificate(obj)
+    from ledger.accounts import current_account_id
+
+    # Q2: the same builder, in its resale-certificate mode, for the pinned account.
     with pdf.house_name(LEGAL):
-        owner_copy = letters.statement_pdf(w["lot"], as_of=timezone.localdate())
+        owner_copy = pdf.render(
+            letters.statement_document(
+                w["lot"],
+                as_of=timezone.localdate(),
+                account=current_account_id(w["lot"].pk),
+                mode=letters.FOR_RESALE_CERTIFICATE,
+            ),
+            margin=letters.STATEMENT_MARGIN,
+        )
     statement = pdf_text(owner_copy)
     assert "Account statement as of" in statement and "Gate repair share (test)" in statement
     # Word for word, once the one line naming the certificate it is attached to is set aside.
@@ -180,7 +191,9 @@ def test_attached_account_is_the_owner_statement_document(w):
     )
     attached = pdf_text(data)
     assert note in attached
-    assert statement in attached.replace(note, "")
+    # B-8: the attachment's own heading, then the note, then the statement.
+    assert "Attachment A: Account statement " + note in attached
+    assert statement in attached.replace("Attachment A: Account statement " + note, "")
 
 
 def test_attached_account_follows_any_change_to_the_statement_builder(w, monkeypatch):

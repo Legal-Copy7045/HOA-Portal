@@ -1,0 +1,20 @@
+# Proposed regression IDs for the 0.89.0 resale certificate security-review fixes
+# (claude/b089-resale-fixes). Numbers follow the highest issued on the base (UNIT-21274);
+# the integrator assigns the final ones in regression/ids/unit.yaml.
+unit:
+  UNIT-21275: "ledger/tests/test_resale_fixes_089.py::test_the_request_pins_the_sellers_account"
+  UNIT-21276: "ledger/tests/test_resale_fixes_089.py::test_after_the_transfer_the_buyers_data_never_appears"
+  UNIT-21277: "ledger/tests/test_resale_fixes_089.py::test_attachment_a_is_the_statement_in_certificate_mode"
+  UNIT-21278: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_restraints]"
+  UNIT-21279: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_other_fees]"
+  UNIT-21280: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_reserve_designations]"
+  UNIT-21281: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_judgments]"
+  UNIT-21282: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_leaseholds]"
+  UNIT-21283: "ledger/tests/test_resale_fixes_089.py::test_none_typed_is_an_answer"
+  UNIT-21284: "ledger/tests/test_resale_fixes_089.py::test_item_2_states_assessments_and_other_amounts_separately"
+  UNIT-21285: "ledger/tests/test_resale_fixes_089.py::test_a_surplus_credit_is_not_netted_against_unpaid"
+  UNIT-21286: "ledger/tests/test_resale_fixes_089.py::test_an_unscanned_document_is_never_parsed_or_attached"
+  UNIT-21287: "ledger/tests/test_resale_fixes_089.py::test_amendments_follow_the_base_documents_in_date_order"
+  UNIT-21288: "ledger/tests/test_resale_fixes_089.py::test_attachment_a_always_has_its_heading"
+  UNIT-21289: "ledger/tests/test_resale_fixes_089.py::test_notice_dates_are_the_communitys_date"
+  UNIT-21290: "ledger/tests/test_resale_fixes_089.py::test_verify_calls_a_draft_not_the_issued_copy"

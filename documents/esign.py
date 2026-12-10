@@ -1442,22 +1442,24 @@ def _resale_check(data: bytes, digest: str) -> Verification | None:
                 fingerprint_matches=True,
                 seal=esign_seal.validate(data) if issued.sealed else None,
             )
-        found = re.search(rb"Resale certificate (\d{1,9})", data[-200_000:]) or re.search(
-            rb"Resale certificate (\d{1,9})", data[:200_000]
-        )
+        pattern = rb"Resale certificate (draft )?(\d{1,9})"
+        found = re.search(pattern, data[-200_000:]) or re.search(pattern, data[:200_000])
         if not found:
             return None
-        issued = (
-            ResaleRequest.objects.filter(pk=int(found.group(1)), state="issued")
-            .exclude(issued_sha256="")
-            .first()
-        )
-        if issued is None:
+        request = ResaleRequest.objects.filter(pk=int(found.group(2))).first()
+        if request is None:
             return None
+        if found.group(1) or request.state != "issued" or not request.issued_sha256:
+            # B-11: a draft for review is not the issued copy (nothing was tampered).
+            return Verification("resale_draft", resale=request)
         from ledger.services import issued_certificate
 
-        stored = issued_certificate(issued)
-        original = stored.file.open("rb").read() if stored is not None else b""
+        stored = issued_certificate(request)
+        original = b""
+        if stored is not None:
+            with stored.file.open("rb") as fh:  # B-11: closed after reading
+                original = fh.read()
+        issued = request
     out = Verification("resale_tampered", resale=issued)
     if original and data.startswith(original) and len(data) > len(original):
         out.differences.append(
