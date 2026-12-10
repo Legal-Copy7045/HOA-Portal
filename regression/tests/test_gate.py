@@ -38,12 +38,21 @@ def test_run_py_offers_the_gate():
     assert '"gate"' in text and "gate.main" in text
 
 
-def test_runuser_gets_the_environment_by_name_never_values_on_the_command_line(monkeypatch):
+def _as_root(monkeypatch, tmp_path):
+    """Pretend to be root, with scratch folders this user can write."""
+    monkeypatch.setattr(gate.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(gate.shutil, "which", lambda name: "/usr/sbin/" + name)
+    monkeypatch.setattr(gate, "HERE", tmp_path)
+    monkeypatch.setattr(gate.tempfile, "gettempdir", lambda: str(tmp_path))
+
+
+def test_runuser_gets_the_environment_by_name_never_values_on_the_command_line(
+    monkeypatch, tmp_path
+):
     """E-6 (0.90.0): `ps` shows a process's arguments to every user, so the
     database password in DATABASE_URL must never be one of them."""
     secret = "postgres://hoa_owner:" + "s3cret-pw" + "@db:5432/hoa"
-    monkeypatch.setattr(gate.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(gate.shutil, "which", lambda name: "/usr/sbin/" + name)
+    _as_root(monkeypatch, tmp_path)
     env = {"PATH": "/usr/bin", "DATABASE_URL": secret, "HOA_TEST_NOW": "2026-06-15"}
     cmd = gate._as_ci(["python", "-m", "pytest", "-q"], env)
     assert cmd[:3] == ["runuser", "-u", "nobody"]
@@ -56,11 +65,12 @@ def test_runuser_gets_the_environment_by_name_never_values_on_the_command_line(m
     assert [p for p in cmd if p.startswith("HOME=")] == [f"HOME={env['HOME']}"]
 
 
-def test_the_tests_step_passes_the_environment_to_the_process_not_the_arguments(monkeypatch):
+def test_the_tests_step_passes_the_environment_to_the_process_not_the_arguments(
+    monkeypatch, tmp_path
+):
     secret = "postgres://u:" + "pw-e6" + "@h/db"
     monkeypatch.setenv("DATABASE_URL", secret)
-    monkeypatch.setattr(gate.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(gate.shutil, "which", lambda name: "/usr/sbin/" + name)
+    _as_root(monkeypatch, tmp_path)
     seen = {}
 
     def fake_run(cmd, **kw):

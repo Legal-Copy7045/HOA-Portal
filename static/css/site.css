@@ -320,7 +320,7 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 
 /* ---------- Empty state ---------- */
 .empty { text-align: center; padding: 2rem 1rem; color: var(--muted); }
-.empty .icon { width: 30px; height: 30px; color: var(--faint); margin-bottom: .4rem; }
+.empty .icon { width: 30px; height: 30px; color: var(--muted); margin-bottom: .4rem; }
 .empty p { margin: .2rem 0; }
 
 /* ---------- Misc ---------- */
