@@ -2018,3 +2018,7 @@
   check: "On a resale certificate and a statement, Send by email and the mail class with Send by mail sit on one row on desktop; on a phone they wrap into two lines with no stretched select and no sideways scroll."
   steps: "Open Finance > Resale certificates > a certificate, and a home's statement; check on desktop and a phone."
   last: "not done yet"
+- key: "menu counts: the strip explains the number"
+  check: "As the president, the manager and an owner, every menu entry or tile with a number opens a page whose 'Waiting for you' strip shows the same number and says what each item is; a page whose number is 0 shows no strip."
+  steps: "Sign in as each demo persona; click each entry with a number (People, Inbox, Finance overview, Settings tiles) on desktop and a phone."
+  last: "not done yet"

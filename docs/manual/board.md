@@ -19,6 +19,9 @@ Three rules apply to everything on this page:
 | **Decisions waiting for you** | My items, the dashboard (shown first on a phone), the Board agenda | Every decision waiting on a board member, grouped by type (D134). Batch types (written consents, board seats, sysadmin nominations, delayed changes, invoices, disbursements, reimbursements, payment plans, vendor activations, capital projects) take one fresh passkey or authenticator check for many: choose approve, object or skip per item, read the summary, confirm once; each is recorded separately. Some types keep their own page (sign-in resets: "Approve and show code"; key changes; shorter recovery waits; owners' topic replies). Items you are recused from show as "Recused". Board only. |
 | **Board digest** | My profile → Email updates → Board emails | Immediately (default), Daily digest (07:05) or Weekly digest (Monday 07:10). Urgent and security emails are never held. |
 
+
+**Numbers in the menu** (0.89.0): a number beside a menu entry or Settings tile is what waits for you there. The page it opens starts with **Waiting for you**, the same number and each item, linked to where you deal with it; for People that can be the quarterly access review, suspended logins or sign-in methods.
+
 ## Board agenda and decisions (D124)
 
 **Where:** Board Mode → Publish and decide → **Board agenda**. Board and manager read and prepare; board members send and decide.
