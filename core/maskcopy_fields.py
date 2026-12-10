@@ -1095,6 +1095,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.ArcFileRemoval": {},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
+    # The lot map (owner 2026-12-10): street names typed by the board.
+    "community.LotMapSettings": {"street_names": JSON_TEXT},
     "community.CommunityVendor": {
         "name": ORG,
         "phone": PHONE,

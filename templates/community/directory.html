@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal static %}
 {% block title %}Neighbor directory · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "our_community" %}Neighbor directory</nav>
   <div class="page-head"><div><h1>Neighbor directory</h1><p class="subtitle">Owners who chose to be listed, the board, and the community's committees.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'my_profile' %}">{% icon "user" %} Change my listing</a></div></div>
+    <div class="actions">{% if lot_map %}<a class="btn secondary" href="?map=1" data-lot-map-open="lot-map-dialog" data-testid="lot-map-open">{% icon "map" %} Lot map</a>{% endif %}<a class="btn secondary" href="{% url 'my_profile' %}">{% icon "user" %} Change my listing</a></div></div>
+  {% if lot_map and map_page %}<section class="card" data-testid="lot-map-page"><h2>Lot map</h2>{% include "community/_lot_map.html" with map=lot_map %}{% if can_name_streets %}<p class="small"><a href="{% url 'lot_map_settings' %}">Name the streets</a></p>{% endif %}</section>
+  {% elif lot_map %}<dialog id="lot-map-dialog" class="lot-map-dialog" aria-labelledby="lot-map-title"><div class="lot-map-dialog-head"><h2 id="lot-map-title">Lot map</h2><button type="button" class="btn secondary" data-lot-map-close>Close</button></div>{% include "community/_lot_map.html" with map=lot_map %}</dialog>{% endif %}
   <nav class="subnav" aria-label="Directory">
     <a href="?tab=owners"{% if tab == "owners" %} aria-current="page"{% endif %}>Owners</a>
     <a href="?tab=board"{% if tab == "board" %} aria-current="page"{% endif %}>Board</a>
@@ -21,3 +23,4 @@
       {% if e.email %}<div class="small">{% icon "mail" %} <a href="mailto:{{ e.email }}">{{ e.email }}</a></div>{% endif %}{% if e.phone %}<div class="small">{{ e.phone|phone }}</div>{% endif %}</section>{% endfor %}</div>
   {% else %}<section class="card">{% include "partials/empty.html" with icon="users" title="Nobody has opted in yet" text="Listing is optional. You can add yourself from your profile." %}</section>{% endif %}
 {% endblock %}
+{% block extra_body %}{% if lot_map %}<script src="{% static 'js/lot-map.js' %}"></script>{% endif %}{% endblock %}

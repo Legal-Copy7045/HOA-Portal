@@ -8,6 +8,7 @@ from community import (
     config_views,
     help_views,
     home_picker_views,
+    lot_map_views,
     merge_views,
     name_views,
     profile_views,
@@ -120,6 +121,8 @@ urlpatterns = [
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
     path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
+    # The lot map on the Neighbor directory (owner 2026-12-10): street names.
+    path("board/lot-map/", lot_map_views.lot_map_settings, name="lot_map_settings"),
     path("branding/logo/", branding_views.branding_logo, name="branding_logo"),
     path("branding/icon-<int:size>.png", branding_views.branding_icon, name="branding_icon"),
     path(

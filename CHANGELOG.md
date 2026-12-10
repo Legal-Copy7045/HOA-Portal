@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.92.0 — 2026-12-10
+
+- New: a lot map on the Neighbor directory (owner 2026-12-10). The **Lot map** button opens our own drawing of the community's site plan; point at a lot, or tap it, to see its address, lot number and current owners' names, with your own home outlined. Email and phone show only for owners listed in the directory, as they chose there. On a phone the map scrolls sideways so each lot can be tapped. Optional feature Lot map, on by default.
+- New: Settings → Lot map (also on the setup wizard's Homes and owners step): a board member names the map's streets; each save is kept and audited.
+- Action needed: on Settings → Lot map, type the five street names and check that each drawn lot shows the right home.
+
 ## 0.90.0 — 2026-12-10
 
 - Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).

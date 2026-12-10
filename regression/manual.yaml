@@ -2078,3 +2078,7 @@
   check: "As the president, the manager and an owner, every menu entry or tile with a number opens a page whose 'Waiting for you' strip shows the same number and says what each item is; a page whose number is 0 shows no strip."
   steps: "Sign in as each demo persona; click each entry with a number (People, Inbox, Finance overview, Settings tiles) on desktop and a phone."
   last: "not done yet"
+- key: "lot map: hover, tap and the lightbox on a real phone and desktop"
+  check: "On a desktop, Neighbor directory, Lot map opens the lightbox; pointing at a lot shows its card beside the pointer, a click keeps it in the panel, Tab and Enter do the same, Escape closes it. On a phone the map scrolls sideways, a tap shows the lot below the map, and the page itself never scrolls sideways (MAN-902, 0.92.0)."
+  steps: "Dev site with demo data and street names set on Settings, Lot map; sign in as an owner on desktop and on a phone in portrait."
+  last: "not done yet"

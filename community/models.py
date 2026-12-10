@@ -1687,3 +1687,22 @@ class PersonMergeProposal(NeverDeleteMixin, ScopedModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.none()  # board pages only (person.merge)
+
+
+class LotMapSettings(models.Model):
+    """The lot map's street names (owner 2026-12-10). The lot shapes are the
+    portal's own drawing (``community/lot_map_layout.json``); the board types
+    the real street names here, so none are kept in the code. The newest row
+    is used; each save adds a row, so the history is kept."""
+
+    street_names = models.JSONField(default=dict, blank=True)
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    saved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-saved_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"lot map settings #{self.pk}"
