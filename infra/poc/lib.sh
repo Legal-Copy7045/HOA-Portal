@@ -276,6 +276,7 @@ pick_release_tag() {
 # claude/integ-* branch there. A preview runs on the local branch "preview",
 # so going back to the release is the normal install (it switches to main).
 PREVIEW_TAG_RE='^preview/([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})-([0-9]{1,4})$'
+# shellcheck disable=SC2034  # read by update-portal.sh, portal-agent.sh, make-production.sh
 PREVIEW_BRANCH=preview
 PREVIEW_INTEGRATION_REFS='refs/remotes/origin/claude/integ-*'
 
