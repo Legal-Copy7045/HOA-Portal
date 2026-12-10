@@ -137,8 +137,6 @@ if [ -n "$PREVIEW" ]; then
   fi
   g checkout --quiet -B "$PREVIEW_BRANCH" "$PREVIEW_SHA"
   BRANCH="$PREVIEW_BRANCH"
-  NEW="$(g rev-parse --short HEAD)"
-  AHEAD=0
 else
 # Releases are tags on main; --ref follows the named branch instead.
 WANT="${REF:-main}"
@@ -170,12 +168,14 @@ if [ "$BRANCH" != "$WANT" ]; then
   fi
   BRANCH="$WANT"
 fi
+fi
 
 AHEAD=0
 HERE="$(g rev-parse --short HEAD)"  # after a switch (from a preview, D198) not $OLD
 # Only for a commit GitHub's main has (0.80.0 R-1): a commit made on the
 # server itself is never built by a release install; it stops as diverged.
-if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
+# Not for a preview (D198): it is checked out above, never merged.
+if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
    && g merge-base --is-ancestor "$TARGET" HEAD \
    && g merge-base --is-ancestor HEAD "origin/$WANT"; then
   # main's tip was deployed on purpose (--ref main) after the newest release.
@@ -190,15 +190,14 @@ if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}"
   AHEAD=1
 fi
 
-if [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
+if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
   echo "The server's copy has commits that $LABEL doesn't; not overwriting them." >&2
   stop 7 diverged "Ask for help before going further (git log $TARGET..HEAD shows them)."
 fi
 
-[ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"
+[ -n "${PREVIEW:-}" ] || [ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"
 NEW="$(g rev-parse --short HEAD)"
 [ "$AHEAD" -eq 0 ] || LABEL="commit $NEW (newer than $LABEL)"
-fi
 
 if [ "$AHEAD" -eq 1 ]; then
   :  # rebuilt below

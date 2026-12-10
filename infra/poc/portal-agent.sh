@@ -383,7 +383,7 @@ SQL
   } >>"$LOG"
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
-  [ "$TRACK" = "main" ] || UPDATE_ARGS=(--ref "$TRACK")
+  [ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
   # Every path below sets RESULT; failed until the update says otherwise
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).

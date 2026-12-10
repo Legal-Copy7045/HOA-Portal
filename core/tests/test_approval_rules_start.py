@@ -139,6 +139,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "accounts.recovery_lock",
         "requests.household_private",
         "accounts.mfa_reset_contact",  # D193 addendum, owner 2026-12-09
+        "server.release_preview",  # D198 (0.90.0): Use preview on a test system
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 

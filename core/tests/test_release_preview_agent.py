@@ -431,7 +431,7 @@ def test_the_agent_tracks_main_while_a_preview_runs():
     assert 'TRACK="$BRANCH"\n[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main' in AGENT
     assert 'g fetch --quiet --tags origin "$TRACK"' in AGENT
     assert 'branch_allowed "$TRACK"' in AGENT
-    assert '[ "$TRACK" = "main" ] || UPDATE_ARGS=(--ref "$TRACK")' in AGENT
+    assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
     assert 'elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]' in AGENT
     # On a preview the release is offered even when it is an ancestor.
     assert '[ "$BRANCH" = "$PREVIEW_BRANCH" ] && [ "${behind:-0}" -eq 0 ]' in AGENT
