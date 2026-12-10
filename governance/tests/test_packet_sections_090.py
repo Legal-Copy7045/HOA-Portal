@@ -108,7 +108,7 @@ def _budget(w):
         budget,
         kind="income",
         name="Assessments",
-        annual_cents=2_640_000,
+        annual_cents=1_200_000,
         income_source="assessments",
         actor=w["board"],
     )
@@ -149,7 +149,10 @@ def test_board_packet_sections(world):
     assert "Minutes of the previous meeting (May 16), for approval" in text
     assert "Tonight's minutes are written during the meeting and published after it." in text
     assert "Financial summary and statements" in text
-    assert f"Item 1: Adopt the {budget}" in text or "Item 1: Adopt the" in text
+    import re
+
+    # (The governance calendar may put a topic first: numbers follow the agenda.)
+    assert re.search(r"Item \d+: Adopt the FY2027 budget", text)
     # The budget's own details: by line, change from last year, assessment
     # effect and the draft owner notice.
     for words in (
@@ -163,10 +166,11 @@ def test_board_packet_sections(world):
     ):
         assert words in text, words
     # A manual item: its description and motion, then "open in the portal".
-    assert "Item 2: Pond fountain repair" in text and "Resolved, that the board repairs" in text
+    assert re.search(r"Item \d+: Pond fountain repair", text)
+    assert "Resolved, that the board repairs" in text
     assert packet_sections.OPEN_IN_PORTAL in text
     # The executive session: a separate, sealed section in the board packet.
-    assert "Executive session (sealed): Item 3" in text and SECRET_TITLE in text
+    assert re.search(r"Executive session \(sealed\): Item \d+", text) and SECRET_TITLE in text
     assert "CONFIDENTIAL" in text
     # Page numbers: "Page x of n" footers and each contents line ends in one.
     assert "Page 1 of" in text
@@ -340,7 +344,7 @@ def test_arc_request_section_lists_scanned_files_only(world):
         actor=world["owner"],
     )
     owner_type, owner_id = _owner_key(req)
-    for name, scan in (("plans.pdf", "clean"), ("photo.jpg", "pending")):
+    for name, scan in (("plans.pdf", "clean"), ("photo.jpg", "unscanned")):
         Attachment.objects.create(
             owner_type=owner_type,
             owner_id=owner_id,

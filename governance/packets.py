@@ -651,6 +651,12 @@ def _item_rows(docs, *, start: int, role: str) -> list[dict]:
     for position, doc in enumerate(docs, start=start):
         version = doc.current_version
         reason = _skip_reason(version)
+        if not reason and role == "item":
+            # D197: an item's own documents only once a scan found them clean,
+            # whatever the download setting.
+            latest = version.scans.first()
+            if latest is None or latest.result != ScanResult.CLEAN:
+                reason = "waiting for a clean malware scan"
         rows.append(
             {
                 "position": position,

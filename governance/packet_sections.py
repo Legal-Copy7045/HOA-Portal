@@ -434,6 +434,7 @@ def _arc(item, ctx):
     from arc import services as arc
     from arc.models import ArcState, ReviewerVote, SignoffState
     from documents.attachments import attachments_for, current_scan
+    from documents.models import ScanResult
     from documents.services import scan_allows_download
 
     req = _arc_request(item)
@@ -456,7 +457,12 @@ def _arc(item, ctx):
     out += [("normal", ""), ("normal", "**Plans and photos** (files that passed the malware scan)")]
     removed = arc.removed_file_ids(req)
     files = [a for a in attachments_for(req) if a.pk not in removed]
-    clean = [a for a in files if scan_allows_download(current_scan(a))]
+    # D197: only files a scan found clean, whatever the download setting.
+    clean = [
+        a
+        for a in files
+        if scan_allows_download(current_scan(a)) and current_scan(a) == ScanResult.CLEAN
+    ]
     for a in clean[:MAX_ROWS]:
         label = f" ({a.label})" if a.label else ""
         out.append(
