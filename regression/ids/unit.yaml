@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21342
+# highest issued: UNIT-21346
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8824,6 +8824,10 @@ UNIT-2134: "arc/tests/test_signoff_ux.py::test_owner_arc_page_has_mine_and_asked
 UNIT-21340: "core/tests/test_waiting_strip.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[view_only]"
 UNIT-21341: "core/tests/test_waiting_strip.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[tenant]"
 UNIT-21342: "core/tests/test_waiting_strip.py::test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number[former_owner]"
+UNIT-21343: "core/tests/test_table_row_hover_089.py::test_no_hover_rule_sets_a_hard_coded_background_color"
+UNIT-21344: "core/tests/test_table_row_hover_089.py::test_the_table_row_highlight_is_only_for_a_real_hover"
+UNIT-21345: "core/tests/test_table_row_hover_089.py::test_the_bring_list_keeps_its_own_rows_plain"
+UNIT-21346: "core/tests/test_table_row_hover_089.py::test_every_dark_scheme_defines_the_hover_color"
 UNIT-2135: "arc/tests/test_signoff_ux.py::test_asked_of_me_shows_only_my_lots"
 UNIT-2136: "arc/tests/test_signoff_ux.py::test_board_review_list_has_no_owner_tabs"
 UNIT-2137: "ledger/tests/test_letters.py::test_auditor_sees_the_case_but_cannot_print_notices"
