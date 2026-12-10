@@ -180,12 +180,11 @@ GROUP_NOTES: dict[str, str] = {
     ),
     # D205
     "Insurance requirements": (
-        f"The Act requires property insurance on the common facilities and commercial general "
-        f"liability insurance, to the extent reasonably available, in amounts the board "
-        f"considers sufficient ({ACT} § 5312). The Declaration or Bylaws often set least limits "
-        f"and add directors' and officers' insurance or fidelity (crime) coverage, sometimes "
-        f"tied to the money the association holds. Enter each from the documents with its "
-        f"citation; the portal checks the policies in force against them."
+        f"The Act's insurance requirements ({ACT} § 5312) are built into the check and shown on "
+        f"each policy. Record here only what the Declaration, the Bylaws, the board (by "
+        f"resolution, with its date) or a lender add, each with its source; many Declarations "
+        f"are silent, and None is then the answer. Counsel should confirm that § 5312 applies "
+        f"to this community, given when it was created."
     ),
     "Document retention": (
         f"The association must keep financial and other records sufficiently detailed to "
@@ -217,14 +216,13 @@ GUIDES: dict[str, Guide] = {
     # D205: insurance requirements (no statutory amount: the documents say).
     "insurance.req.gl_occurrence_cents": Guide(
         DECLARATION,
-        f"The Act requires commercial general liability insurance to the extent reasonably "
-        f"available, in an amount the board considers sufficient ({ACT} § 5312); it names no "
-        "amount.",
+        f"The board sets the amount ({ACT} § 5312(a)(2)), not less than any amount in the "
+        "Declaration; the Act names no figure.",
         "$1,000,000 per occurrence: Declaration §11.2.",
     ),
     "insurance.req.gl_aggregate_cents": Guide(
         DECLARATION,
-        f"No amount in the Act ({ACT} § 5312).",
+        "No amount in the Act.",
         "$2,000,000 aggregate: Declaration §11.2.",
     ),
     "insurance.req.d_and_o": Guide(
@@ -255,11 +253,19 @@ GUIDES: dict[str, Guide] = {
         "assessments (the most money the association holds at one time).",
         "3: Declaration §11.5 (reserves plus three months of assessments).",
     ),
-    "insurance.req.property": Guide(
+    "insurance.req.documents": Guide(
         DECLARATION,
-        f"The Act requires property insurance on the common facilities to the extent "
-        f"reasonably available ({ACT} § 5312).",
-        "Required: Declaration §11.1.",
+        f"The Act's own insurance requirements ({ACT} § 5312) apply whatever the documents "
+        "say and are checked separately; this asks only whether the Declaration, the Bylaws "
+        "or the board add minimums.",
+        "None: the Declaration and Bylaws are silent on insurance.",
+    ),
+    "insurance.common_facilities_value_cents": Guide(
+        BOARD,
+        f"Used for the property check under {ACT} § 5312(a)(1); the Act names no figure, "
+        "so the value comes from an appraisal or the agent.",
+        "$40,000: Board resolution 2026-12-01 (agent's valuation of the entrance monument, "
+        "signs and lighting).",
     ),
     "dues.due_day": Guide(
         DECLARATION,

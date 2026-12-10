@@ -564,9 +564,11 @@ def _contract(item, ctx):
 
 @details("govcal:insurance_renewals")
 def _insurance(item, ctx):
-    """D205: the policies in force and each insurance requirement of the
-    Declaration or Bylaws, a gap flagged. The board's packet only: an
-    owner's copy gets the due date and authority (as any calendar topic)."""
+    """D205: the policies in force and every insurance check (the Act's,
+    68 Pa.C.S. § 5312, and any the Declaration, Bylaws, board or a lender
+    add), gaps and to-dos flagged, a lapse (§ 5312(c)) and the question for
+    counsel. The board's packet only: an owner's copy gets the due date and
+    authority (as any calendar topic)."""
     if ctx.owner:
         return _govcal(item, ctx)
     from documents import insurance
@@ -582,15 +584,24 @@ def _insurance(item, ctx):
     out += _more(policies)
     if not policies:
         out.append(("normal", "No policy in force is recorded under Renewals."))
-    reqs = insurance.requirements(ctx.as_of)
+    chk = insurance.check(ctx.as_of)
     out.append(("normal", "**Insurance requirements**"))
-    for r in reqs:
-        flag = "GAP: " if r.gap else ""
+    if chk.silent:
+        out.append(("normal", insurance.SILENT))
+    for r in chk.all:
+        flag = "GAP: " if r.gap else "TO DO: " if r.to_do else ""
         out.append(_row(f"{flag}{r.label}"[:40], r.status_label))
         out.append(("small", pdf.plain(f"Needs {r.needed}; in force: {r.found}. {r.citation}")))
-    if not reqs:
-        out.append(("normal", "No insurance requirement is entered (Community setup)."))
-    gaps = [r for r in reqs if r.gap]
+    if chk.lapsed:
+        out.append(
+            (
+                "normal",
+                "**Required insurance is not in force: every owner is to be told promptly "
+                "(\u00a7 5312(c)).** A draft letter is in Paper mail.",
+            )
+        )
+    out.append(("small", f"Question for counsel: {insurance.COUNSEL_QUESTION}"))
+    gaps = [r for r in chk.all if r.gap]
     if gaps:
         out.insert(0, ("normal", f"**{len(gaps)} insurance requirement(s) not met.**"))
     out.append(("small", _portal(_url("renewals"))))

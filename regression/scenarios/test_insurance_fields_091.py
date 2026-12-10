@@ -101,8 +101,11 @@ def test_each_board_member_sees_the_gap_in_my_items(world, as_, requirement, who
     from core.my_items import items_for
 
     as_("manager").post(reverse("renewal_policy_new"), _form())
-    [item] = [i for i in items_for(world.user(who)) if "below the requirement" in i.title]
-    assert "General liability aggregate" in item.title and item.tone == "danger"
+    mine = [i for i in items_for(world.user(who)) if "below the requirement" in i.title]
+    [item] = [i for i in mine if "General liability aggregate" in i.title]
+    assert item.tone == "danger"
+    # The Act's property check (§ 5312(a)(1)): this package records no property.
+    assert any("Property insurance on the common facilities" in i.title for i in mine)
     page = as_(who).get(reverse("my_items")).content.decode()
     assert "Insurance below the requirement" in page
 

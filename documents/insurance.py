@@ -78,8 +78,21 @@ DETAIL_FIELDS = (
     "forms_endorsements",
     "coverage_reduced",
     "coverage_reduced_note",
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
     "audit_type",
     "am_best_rating",
+)
+YES_NO = (
+    "additional_insureds",
+    "waiver_of_subrogation",
+    "coverage_reduced",
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
 )
 TEXT_LIMITS = {
     "insurer_group": 200,
@@ -132,7 +145,7 @@ def clean_details(fields: dict) -> dict:
             value = value or ("unknown" if name == "terrorism" else "")
             if value and value not in CHOICES[name]:
                 raise InsuranceError(f"Choose the {_label(name).lower()} from the list.")
-        elif name in ("additional_insureds", "waiver_of_subrogation", "coverage_reduced"):
+        elif name in YES_NO:
             if value not in (None, True, False):
                 raise InsuranceError(f"Answer yes or no for {_label(name).lower()}.")
         elif name == "issued_on" and value is not None and not isinstance(value, datetime.date):
@@ -166,6 +179,10 @@ _LABELS = {
     "forms_endorsements": "Forms and endorsements",
     "coverage_reduced": "Coverage reduced at renewal",
     "coverage_reduced_note": "What was reduced",
+    "owners_insured": "Owners insured (§ 5312(d)(1))",
+    "waiver_against_owners": "Waiver against owners (§ 5312(d)(2))",
+    "owner_acts_no_void": "Owner's act does not void (§ 5312(d)(3))",
+    "association_primary": "Association's policy primary (§ 5312(d)(4))",
     "audit_type": "Audit type",
     "am_best_rating": "AM Best rating",
 }
@@ -448,12 +465,22 @@ def best(
     return found
 
 
-# --- Requirements (governing rules, group "Insurance requirements") -------------------------
+# --- Requirements ---------------------------------------------------------------------------
+# Owner corrections (2026-12-10): the Act's own requirements (68 Pa.C.S. §
+# 5312) are built in and always shown; the Declaration, the Bylaws, a board
+# resolution or a lender may add minimums, each optional and cited with its
+# source (governing rules, group "Insurance requirements"). Nothing is
+# assumed: with no recorded minimum the page says the Declaration sets none.
+# The statute is referred to by section only; its wording is never quoted
+# here (counsel confirms against the official text).
 
-MET, NOT_MET, UNKNOWN = "met", "not_met", "unknown"
-STATUS_LABELS = {MET: "Met", NOT_MET: "Not met", UNKNOWN: "Unknown"}
-TONES = {MET: "success", NOT_MET: "danger", UNKNOWN: "warning"}
+MET, NOT_MET, UNKNOWN, TO_DO = "met", "not_met", "unknown", "to_do"
+STATUS_LABELS = {MET: "Met", NOT_MET: "Not met", UNKNOWN: "Unknown", TO_DO: "To do"}
+TONES = {MET: "success", NOT_MET: "danger", UNKNOWN: "warning", TO_DO: "info"}
+CONFIRM = "Confirm with your agent."
 REQUIRED = "required"
+ACT = "68 Pa.C.S. § 5312"
+# The optional requirements a source may add (each blank until recorded).
 RULE_KEYS = (
     "insurance.req.gl_occurrence_cents",
     "insurance.req.gl_aggregate_cents",
@@ -462,7 +489,33 @@ RULE_KEYS = (
     "insurance.req.fidelity",
     "insurance.req.fidelity_cents",
     "insurance.req.fidelity_months",
-    "insurance.req.property",
+)
+DOCUMENTS_ANSWER = "insurance.req.documents"
+FACILITIES_VALUE = "insurance.common_facilities_value_cents"
+SILENT = (
+    "The Declaration sets no extra insurance requirements; the Act's requirements "
+    "(§ 5312) are shown below."
+)
+COUNSEL_QUESTION = "Does § 5312 apply to this community, given when it was created?"
+# § 5312(g), shown as information on the policy page (no automation).
+INFO_LINES = (
+    "§ 5312(g): certificates of insurance go to owners and mortgagees on request.",
+    "§ 5312(g): the policy needs 30 days' notice before it is canceled.",
+)
+# § 5312(d)(1)-(4): the policy terms recorded on each policy.
+TERMS = (
+    ("owners_insured", "Each owner is an insured for liability as a member", "(d)(1)"),
+    (
+        "waiver_against_owners",
+        "The insurer waives subrogation against owners and their households",
+        "(d)(2)",
+    ),
+    (
+        "owner_acts_no_void",
+        "No owner's act outside their authority voids the policy",
+        "(d)(3)",
+    ),
+    ("association_primary", "The association's policy is primary", "(d)(4)"),
 )
 
 
@@ -474,6 +527,8 @@ class Requirement:
     status: str
     needed: str
     found: str
+    source: str = ""
+    act: bool = False
 
     @property
     def status_label(self) -> str:
@@ -487,6 +542,10 @@ class Requirement:
     def gap(self) -> bool:
         return self.status == NOT_MET
 
+    @property
+    def to_do(self) -> bool:
+        return self.status == TO_DO
+
 
 def _rule(key: str):
     from community.rules import rule_with_citation
@@ -495,10 +554,20 @@ def _rule(key: str):
     return value, citation or ""
 
 
+def source_of(citation: str) -> str:
+    """The source a requirement's citation names by its first words
+    (community.rules.INSURANCE_SOURCES), or "" when it names none."""
+    from community.rules import INSURANCE_SOURCES
+
+    text = (citation or "").strip()
+    return next((label for prefix, label in INSURANCE_SOURCES if text.startswith(prefix)), "")
+
+
 def _compare(key, label, citation, needed_cents: int, found: Found) -> Requirement:
     needed = f"at least {format_cents(needed_cents)}"
+    source = source_of(citation)
     if found.cents is not None and found.cents >= needed_cents:
-        return Requirement(key, label, citation, MET, needed, format_cents(found.cents))
+        return Requirement(key, label, citation, MET, needed, format_cents(found.cents), source)
     if found.text_only:
         return Requirement(
             key,
@@ -506,17 +575,18 @@ def _compare(key, label, citation, needed_cents: int, found: Found) -> Requireme
             citation,
             UNKNOWN,
             needed,
-            "a limit printed as text only (check the form)",
+            "a limit printed as text only. " + CONFIRM,
+            source,
         )
     shown = format_cents(found.cents) if found.cents is not None else "none recorded in force"
-    return Requirement(key, label, citation, NOT_MET, needed, shown)
+    return Requirement(key, label, citation, NOT_MET, needed, shown, source)
 
 
 def fidelity_needed(on: datetime.date) -> tuple[int | None, str, bool]:
-    """(the fidelity amount the requirement rules ask for, how it was worked
-    out, whether a part of it could not be worked out). The larger of the
-    fixed amount and the reserve balance plus N months of the assessments
-    of every home, each only when recorded."""
+    """(the fidelity amount the recorded requirements ask for, how it was
+    worked out, whether a part of it could not be worked out). The larger of
+    the fixed amount and the reserve balance plus N months of the
+    assessments of every home, each only when recorded."""
     from ledger import services as ledger
 
     fixed, _c = _rule("insurance.req.fidelity_cents")
@@ -541,27 +611,183 @@ def fidelity_needed(on: datetime.date) -> tuple[int | None, str, bool]:
     return (max(amounts) if amounts else None), "; ".join(parts), missing
 
 
-def requirements(on: datetime.date | None = None) -> list[Requirement]:
-    """Each insurance requirement the board has recorded (blank rules are
-    left out), met, not met or unknown against the policies in force."""
-    on = on or timezone.localdate()
-    out: list[Requirement] = []
-    if not any_requirement_recorded():
-        return out  # no query for the policies (My items asks on every page)
-    policies = in_force(on)
+def _policies(on: datetime.date) -> tuple[list[InsurancePolicy], list[InsurancePolicy]]:
+    """(every recorded policy term, those in force on ``on``), each with its
+    coverage lines: two queries, whatever the number of policies."""
+    from django.db.models import Prefetch
 
-    gl, cite = _rule("insurance.req.gl_occurrence_cents")
-    if gl:
-        found = best(policies, (LineKind.GL_OCCURRENCE,), PolicyKind.GENERAL_LIABILITY)
+    every = list(
+        InsurancePolicy.objects.prefetch_related(
+            Prefetch(
+                "coverage_lines",
+                queryset=InsuranceCoverageLine.objects.select_related("part"),
+            )
+        ).order_by("kind", "-starts_on", "-id")
+    )
+    return every, [p for p in every if p.starts_on <= on <= p.ends_on]
+
+
+def _property_found(policies) -> Found:
+    found = best(policies, (LineKind.PROPERTY_BLANKET,), PolicyKind.PROPERTY)
+    # A property schedule may list each location as its own line.
+    for p in policies:
+        for x in p.coverage_lines.all():
+            if x.kind in (LineKind.OTHER, LineKind.PROPERTY_BLANKET) and x.location:
+                if x.limit_cents:
+                    found.cents = max(found.cents or 0, x.limit_cents)
+                elif x.limit_text:
+                    found.text_only = True
+    return found
+
+
+def _covers(p: InsurancePolicy, coverage: str) -> bool:
+    if coverage == "property":
+        return p.kind == PolicyKind.PROPERTY or any(
+            x.kind == LineKind.PROPERTY_BLANKET or (x.location and (x.limit_cents or x.limit_text))
+            for x in p.coverage_lines.all()
+        )
+    return p.kind == PolicyKind.GENERAL_LIABILITY or any(
+        x.kind == LineKind.GL_OCCURRENCE for x in p.coverage_lines.all()
+    )
+
+
+def _act(on, policies) -> list[Requirement]:
+    out: list[Requirement] = []
+    # (a)(1) property on the common and controlled facilities.
+    cite = f"{ACT}(a)(1)"
+    label = "Property insurance on the common facilities"
+    found = _property_found(policies)
+    value, value_cite = _rule(FACILITIES_VALUE)
+    if not found.any:
         out.append(
-            _compare(
-                "insurance.req.gl_occurrence_cents",
-                "General liability per occurrence",
+            Requirement(
+                "act.a1",
+                label,
                 cite,
-                int(gl),
-                found,
+                NOT_MET,
+                "in force",
+                "none recorded in force",
+                "The Act",
+                True,
             )
         )
+    elif value:
+        needed = int(value) * 80 // 100
+        req = _compare("act.a1", label, cite, needed, found)
+        req.needed = (
+            f"at least {format_cents(needed)} (80% of the facilities' insurable value "
+            f"{format_cents(int(value))}{', ' + value_cite if value_cite else ''})"
+        )
+        req.source, req.act = "The Act", True
+        out.append(req)
+    else:
+        out.append(
+            Requirement(
+                "act.a1",
+                label,
+                cite,
+                UNKNOWN,
+                "at least 80% of the facilities' insurable value (not entered)",
+                (format_cents(found.cents) if found.cents is not None else "in force")
+                + ". "
+                + CONFIRM,
+                "The Act",
+                True,
+            )
+        )
+    # (a)(2) commercial general liability, including medical payments.
+    cite = f"{ACT}(a)(2)"
+    gl = best(policies, (LineKind.GL_OCCURRENCE,), PolicyKind.GENERAL_LIABILITY)
+    medical = any(x.kind == LineKind.GL_MEDICAL for p in policies for x in p.coverage_lines.all())
+    label = "Commercial general liability, including medical payments"
+    if not gl.any:
+        out.append(
+            Requirement(
+                "act.a2",
+                label,
+                cite,
+                NOT_MET,
+                "in force",
+                "none recorded in force",
+                "The Act",
+                True,
+            )
+        )
+    elif not medical:
+        out.append(
+            Requirement(
+                "act.a2",
+                label,
+                cite,
+                UNKNOWN,
+                "in force, with medical payments",
+                "medical payments not recorded. " + CONFIRM,
+                "The Act",
+                True,
+            )
+        )
+    else:
+        out.append(
+            Requirement(
+                "act.a2",
+                label,
+                cite,
+                MET,
+                "in force, with medical payments",
+                "in force",
+                "The Act",
+                True,
+            )
+        )
+    amount, amount_cite = _rule("insurance.req.gl_occurrence_cents")
+    label = "General liability amount the board sets"
+    if amount:
+        req = _compare("insurance.req.gl_occurrence_cents", label, amount_cite, int(amount), gl)
+        req.act = True
+        out.append(req)
+    else:
+        out.append(
+            Requirement(
+                "insurance.req.gl_occurrence_cents",
+                label,
+                cite,
+                TO_DO,
+                "an amount set by the board",
+                "The board hasn't set the amount (§ 5312(a)(2)).",
+                "The Act",
+                True,
+            )
+        )
+    # (d)(1)-(4): the policy terms, on the policies that carry the coverage.
+    carrying = [p for p in policies if _covers(p, "property") or _covers(p, "liability")]
+    if carrying:
+        for field_name, text, sub in TERMS:
+            answers = [getattr(p, field_name) for p in carrying]
+            if any(a is False for a in answers):
+                status, shown = NOT_MET, "a policy says no. Ask your agent."
+            elif all(a is True for a in answers):
+                status, shown = MET, "yes on every policy"
+            else:
+                status, shown = UNKNOWN, CONFIRM
+            out.append(
+                Requirement(
+                    f"act.{sub.strip('()').replace(')(', '')}",
+                    text,
+                    f"{ACT}{sub}",
+                    status,
+                    "yes",
+                    shown,
+                    "The Act",
+                    True,
+                )
+            )
+    return out
+
+
+def _recorded(on, policies) -> list[Requirement]:
+    """The minimums the Declaration, the Bylaws, the board or a lender add
+    (blank ones are left out)."""
+    out: list[Requirement] = []
     agg, cite = _rule("insurance.req.gl_aggregate_cents")
     if agg:
         found = best(
@@ -576,31 +802,22 @@ def requirements(on: datetime.date | None = None) -> list[Requirement]:
                 found,
             )
         )
-
     do_required, cite = _rule("insurance.req.d_and_o")
     do_min, cite_min = _rule("insurance.req.d_and_o_cents")
     if do_required == REQUIRED or do_min:
         found = best(policies, (LineKind.DO_CLAIM,), PolicyKind.DIRECTORS_OFFICERS)
+        label = "Directors and officers (D&O) insurance"
         if do_min:
             out.append(
-                _compare(
-                    "insurance.req.d_and_o_cents",
-                    "Directors and officers (D&O) insurance",
-                    cite_min or cite,
-                    int(do_min),
-                    found,
-                )
+                _compare("insurance.req.d_and_o_cents", label, cite_min or cite, int(do_min), found)
             )
         else:
-            out.append(
-                _presence("insurance.req.d_and_o", "Directors and officers (D&O)", cite, found)
-            )
-
+            out.append(_presence("insurance.req.d_and_o", label, cite, found))
     fid_required, cite = _rule("insurance.req.fidelity")
     needed, how, missing = fidelity_needed(on)
     if fid_required == REQUIRED or needed is not None or missing:
         found = best(policies, (LineKind.FIDELITY,), PolicyKind.FIDELITY)
-        cite_all = "; ".join(
+        cites = [
             c
             for c in dict.fromkeys(
                 [
@@ -610,7 +827,8 @@ def requirements(on: datetime.date | None = None) -> list[Requirement]:
                 ]
             )
             if c
-        )
+        ]
+        cite_all = "; ".join(cites)
         label = "Fidelity (crime) coverage"
         if needed is not None:
             req = _compare("insurance.req.fidelity", label, cite_all, needed, found)
@@ -628,34 +846,65 @@ def requirements(on: datetime.date | None = None) -> list[Requirement]:
                     UNKNOWN,
                     how,
                     format_cents(found.cents) if found.cents is not None else "none in force",
+                    source_of(cite_all),
                 )
             )
         else:
             out.append(_presence("insurance.req.fidelity", label, cite_all, found))
-
-    prop, cite = _rule("insurance.req.property")
-    if prop == REQUIRED:
-        found = best(policies, (LineKind.PROPERTY_BLANKET,), PolicyKind.PROPERTY)
-        if not found.any:
-            # A property schedule may list each location as its own line.
-            for p in policies:
-                for x in p.coverage_lines.all():
-                    if x.location and x.limit_cents:
-                        found.cents = max(found.cents or 0, x.limit_cents)
-                    elif x.location and x.limit_text:
-                        found.text_only = True
-        out.append(
-            _presence("insurance.req.property", "Property insurance (common areas)", cite, found)
-        )
     return out
 
 
 def _presence(key, label, citation, found: Found) -> Requirement:
+    source = source_of(citation)
     if found.cents is not None:
-        return Requirement(key, label, citation, MET, "required", format_cents(found.cents))
+        return Requirement(key, label, citation, MET, "required", format_cents(found.cents), source)
     if found.text_only:
-        return Requirement(key, label, citation, MET, "required", "in force (limit as printed)")
-    return Requirement(key, label, citation, NOT_MET, "required", "none recorded in force")
+        return Requirement(
+            key, label, citation, MET, "required", "in force (limit as printed)", source
+        )
+    return Requirement(key, label, citation, NOT_MET, "required", "none recorded in force", source)
+
+
+@dataclass
+class Check:
+    """The whole check for a page, My items or the packet."""
+
+    act: list[Requirement]
+    recorded: list[Requirement]
+    silent: bool
+    lapsed: list[tuple[str, datetime.date]]
+    any_policy: bool
+
+    @property
+    def all(self) -> list[Requirement]:
+        return [*self.act, *self.recorded]
+
+
+LAPSE_WORDS = {
+    "property": "property insurance on the common facilities",
+    "liability": "commercial general liability insurance",
+}
+
+
+def check(on: datetime.date | None = None) -> Check:
+    """The Act's requirements and the recorded ones against the policies in
+    force, whether the documents are silent, and each required coverage
+    that lapsed (in force before, none now: § 5312(c))."""
+    on = on or timezone.localdate()
+    every, current = _policies(on)
+    recorded = _recorded(on, current)
+    lapsed = []
+    for coverage in ("property", "liability"):
+        if any(_covers(p, coverage) for p in current):
+            continue
+        ended = [p.ends_on for p in every if p.ends_on < on and _covers(p, coverage)]
+        if ended:
+            lapsed.append((coverage, max(ended)))
+    return Check(_act(on, current), recorded, not any_requirement_recorded(), lapsed, bool(every))
+
+
+def requirements(on: datetime.date | None = None) -> list[Requirement]:
+    return check(on).all
 
 
 def gaps(on: datetime.date | None = None) -> list[Requirement]:
@@ -663,6 +912,29 @@ def gaps(on: datetime.date | None = None) -> list[Requirement]:
 
 
 def any_requirement_recorded() -> bool:
-    """Whether any insurance requirement has a value (a "not required"
-    answer counts: the check then shows nothing for it)."""
+    """Whether the documents, the board or a lender set any minimum."""
     return any(_rule(k)[0] not in (None, "") for k in RULE_KEYS)
+
+
+def lapse_letter(lapsed: list[tuple[str, datetime.date]]) -> tuple[str, str]:
+    """The draft letter to every owner when required insurance is not
+    maintained (§ 5312(c)): the subject and body for Paper mail, for the
+    board to check and change before anything is printed. No statute is
+    quoted; the section is named."""
+    what = " and ".join(LAPSE_WORDS[c] for c, _d in lapsed) or "insurance"
+    since = max((d for _c, d in lapsed), default=None)
+    when = ""
+    if since is not None:
+        day = since + datetime.timedelta(days=1)
+        when = f" since {day:%B} {day.day}, {day.year}"
+    subject = "Notice: the association's insurance is not in force"
+    body = (
+        f"The association's {what} is not in force{when}. Section 5312(c) of the "
+        "Pennsylvania Uniform Planned Community Act (68 Pa.C.S. § 5312(c)) calls for every "
+        "owner to be told promptly, by hand delivery or prepaid U.S. mail, when the "
+        "insurance the association must carry is not maintained.\n\n"
+        "The board is working to put coverage in place and will write again when it is. You "
+        "may wish to ask your own insurance agent whether this affects your policy.\n\n"
+        "If you have questions, please contact the board."
+    )
+    return subject, body

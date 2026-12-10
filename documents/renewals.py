@@ -412,11 +412,15 @@ def my_items(user, today=None) -> list:
 
     if not policy.can(user, "renewals.record"):
         return []
-    out = _insurance_gap_items(user, today)
+    items = tracked(today)
+    # D205: the insurance check only once a policy is recorded (every policy
+    # chain ends in a tracked term), so a board page without one pays no query.
+    any_policy = any(r.kind == POLICY for r in items)
+    out = _insurance_gap_items(user, today) if any_policy else []
     # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
     # record renewals but never decide (the manager) prepare it for the board.
     decides = policy.can(user, "renewals.decide")
-    for r in due(today):
+    for r in (r for r in items if r.due):
         verb = {
             POLICY: "Renew the policy or record the next term",
             VENDOR: "Ask the vendor for a new certificate",
@@ -447,10 +451,14 @@ def my_items(user, today=None) -> list:
 
 
 def _insurance_gap_items(user, today=None) -> list:
-    """D205: for the board, each insurance requirement (Declaration or
-    Bylaws, governing rules with citations) the policies in force do not
-    meet, the fidelity formula against the current reserve balance
-    included. Shown while the gap lasts."""
+    """D205: for the board, each insurance requirement (the Act's, § 5312,
+    and any the Declaration, the Bylaws, the board or a lender add) the
+    policies in force do not meet, the fidelity formula against the current
+    reserve balance included; the general liability amount while the board
+    has not set it (§ 5312(a)(2)); and, when required coverage has lapsed,
+    the task to notify every owner (§ 5312(c)) with a draft letter in Paper
+    mail (never sent by itself). Nothing before the first policy is
+    recorded. Shown while each lasts."""
     from core import policy
     from core.my_items import Item
     from documents import insurance
@@ -458,16 +466,51 @@ def _insurance_gap_items(user, today=None) -> list:
     if not policy.can(user, "renewals.decide"):
         return []
     today = today or timezone.localdate()
+    chk = insurance.check(today)
+    if not chk.any_policy:
+        return []
+    page = reverse("renewals") + "#insurance-requirements"
     out = []
-    for r in insurance.gaps(today):
+    for r in chk.all:
+        if r.gap:
+            out.append(
+                Item(
+                    "Renewals",
+                    f"Insurance below the requirement: {r.label}",
+                    f"Needs {r.needed}; in force: {r.found}"
+                    + (f" ({r.citation})" if r.citation else "")
+                    + ". Ask the agent for the coverage, or check the requirement.",
+                    page,
+                    "danger",
+                    today,
+                    nav="renewals",
+                    icon="shield",
+                )
+            )
+        elif r.to_do:
+            out.append(
+                Item(
+                    "Renewals",
+                    "Set the general liability amount (§ 5312(a)(2))",
+                    "The board hasn't set the amount. Adopt it by resolution and record it under "
+                    "Insurance requirements, with the resolution's date.",
+                    page,
+                    "info",
+                    today,
+                    nav="renewals",
+                    icon="shield",
+                )
+            )
+    if chk.lapsed and policy.can(user, "mail.print"):
+        words = " and ".join(insurance.LAPSE_WORDS[c] for c, _d in chk.lapsed)
         out.append(
             Item(
                 "Renewals",
-                f"Insurance below the requirement: {r.label}",
-                f"Needs {r.needed}; in force: {r.found}"
-                + (f" ({r.citation})" if r.citation else "")
-                + ". Ask the agent for the coverage, or check the requirement.",
-                reverse("renewals") + "#insurance-requirements",
+                "Notify all owners (§ 5312(c))",
+                f"The association's {words} is not in force. Every owner is to be told promptly "
+                "by hand delivery or prepaid U.S. mail: a draft letter to every owner is ready "
+                "in Paper mail to check, change and print. Nothing is sent by itself.",
+                reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1",
                 "danger",
                 today,
                 nav="renewals",

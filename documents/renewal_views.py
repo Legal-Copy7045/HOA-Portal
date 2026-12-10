@@ -108,6 +108,15 @@ class PolicyForm(forms.Form):
     )
     coverage_reduced = _yes_no("Coverage reduced at renewal")
     coverage_reduced_note = _text("What was reduced")
+    # 68 Pa.C.S. § 5312(d)(1)-(4): the policy terms, as the policy shows them.
+    owners_insured = _yes_no("Each owner is an insured for liability as a member (§ 5312(d)(1))")
+    waiver_against_owners = _yes_no(
+        "Subrogation waived against owners and their households (§ 5312(d)(2))"
+    )
+    owner_acts_no_void = _yes_no(
+        "No owner's act outside their authority voids the policy (§ 5312(d)(3))"
+    )
+    association_primary = _yes_no("The association's policy is primary (§ 5312(d)(4))")
     audit_type = forms.ChoiceField(choices=_choices(AuditType), required=False, label="Audit type")
     am_best_rating = forms.CharField(
         max_length=12, required=False, label="AM Best rating", help_text='e.g. "A+ XV".'
@@ -367,10 +376,10 @@ class DecisionForm(forms.Form):
     )
 
 
-def _insurance_requirements():
+def _insurance_check():
     from documents import insurance
 
-    return insurance.requirements()
+    return insurance.check()
 
 
 def _requirements_url(user) -> str:
@@ -408,7 +417,8 @@ def renewals_list(request):
             "policies": InsurancePolicy.objects.select_related("renews"),
             "can_record": policy.can(request.user, "renewals.record"),
             "rules": {k: renewals.reminder_days(k) for k in renewals.RULES},
-            "requirements": _insurance_requirements(),
+            "insurance_check": _insurance_check(),
+            "can_mail": policy.can(request.user, "mail.print"),
             "requirements_url": _requirements_url(request.user),
         },
     )
@@ -574,7 +584,8 @@ def policy_detail(request, pk):
             "line_set": line_set,
             "parts": obj.coverage_parts.all(),
             "lines": obj.coverage_lines.select_related("part"),
-            "requirements": insurance.requirements(),
+            "insurance_check": insurance.check(),
+            "can_mail": policy.can(request.user, "mail.print"),
             "requirements_url": _requirements_url(request.user),
             **(_declarations_context(request, reading, got, policy=obj.pk) if can_record else {}),
         },

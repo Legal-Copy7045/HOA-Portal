@@ -594,3 +594,17 @@ def send_standing_acknowledgements(seat) -> int:
             "esign.standing_failed", extra={"seat_id": getattr(seat, "pk", None)}
         )
         return 0
+
+
+def insurance_lapse_letter() -> dict | None:
+    """D205 (§ 5312(c)): the draft letter to every owner while required
+    insurance has lapsed, as Paper mail prefill ({"subject", "body"}), or
+    None when nothing has lapsed. The board checks and changes it before
+    anything is printed; nothing is sent by itself."""
+    from documents import insurance
+
+    chk = insurance.check()
+    if not chk.lapsed:
+        return None
+    subject, body = insurance.lapse_letter(chk.lapsed)
+    return {"subject": subject, "body": body}

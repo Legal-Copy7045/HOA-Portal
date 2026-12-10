@@ -104,6 +104,11 @@ class InsurancePolicy(models.Model):
     forms_endorsements = models.TextField(blank=True)
     coverage_reduced = models.BooleanField(null=True, blank=True)
     coverage_reduced_note = models.TextField(blank=True)
+    # 68 Pa.C.S. § 5312(d)(1)-(4) policy terms: yes, no or not confirmed (None).
+    owners_insured = models.BooleanField(null=True, blank=True)
+    waiver_against_owners = models.BooleanField(null=True, blank=True)
+    owner_acts_no_void = models.BooleanField(null=True, blank=True)
+    association_primary = models.BooleanField(null=True, blank=True)
     audit_type = models.CharField(max_length=12, choices=AuditType.choices, blank=True)
     am_best_rating = models.CharField(max_length=12, blank=True)
     # The term this one renews (recorded from that policy's page): the older

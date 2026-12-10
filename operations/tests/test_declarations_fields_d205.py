@@ -149,6 +149,9 @@ def package_answer(**over) -> dict:
         "coverage_reduced_note": v("Wind/hail deductible increases from $5,000 to $10,000."),
         "audit_type": v("none"),
         "am_best_rating": v("A+ XV"),
+        # § 5312(d): the page shows two of the four terms (an endorsement).
+        "owners_insured": v("yes"),
+        "waiver_against_owners": v("yes"),
         "coverages": [
             {
                 "kind": "general_liability",
@@ -345,6 +348,7 @@ def test_a_full_answer_is_kept_value_by_value():
     assert (p["policy_type"], p["new_or_renewal"], p["billing"]) == ("package", "renewal", "agency")
     assert (p["terrorism"], p["audit_type"], p["am_best_rating"]) == ("excluded", "none", "A+ XV")
     assert p["additional_insureds"] is True and p["coverage_reduced"] is True
+    assert p["owners_insured"] is True and "owner_acts_no_void" not in p
     assert p["issued_on"] == "2026-06-10" and p["agency_code"] == "TST-42"
     assert [x["premium_cents"] for x in p["parts"]] == [240_000, 180_000, 65_000, 31_000]
     building = p["lines"][0]
@@ -375,6 +379,8 @@ def test_hostile_values_never_pass():
         new_or_renewal=v("renewal", confidence=True),  # a bool is no confidence
         additional_insureds=v("maybe"),
         coverage_reduced=v(True),  # not the word yes or no
+        owners_insured=v("probably"),
+        association_primary=v("yes", confidence=50),
         agency_phone=v("call 555 now <script>"),
         agency_code=v("<img src=x>"),
         am_best_rating=v("AAA+ (best!)"),
@@ -434,6 +440,8 @@ def test_hostile_values_never_pass():
         "am_best_rating",
         "issued_on",
         "insurer_group",
+        "owners_insured",
+        "association_primary",
     ):
         assert key not in p, key
         assert key in p["unclear"], key
@@ -498,6 +506,9 @@ def test_a_package_page_prefills_one_policy_with_its_lines(client, board, reader
     assert (p.terrorism, p.coverage_reduced, p.term_kind) == ("excluded", True, "renewal")
     assert p.coverage_lines.count() == 11 and p.coverage_parts.count() == 4
     assert p.coverage_lines.get(kind="property_blanket").coinsurance_percent == 90
+    # § 5312(d): the two terms the page showed; the others wait for a person.
+    assert (p.owners_insured, p.waiver_against_owners) == (True, True)
+    assert p.owner_acts_no_void is None and p.association_primary is None
     assert p.document_id is not None
 
 

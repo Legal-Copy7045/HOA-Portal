@@ -428,7 +428,12 @@ DECLARATIONS_PROMPT = (
     "insured or a blanket waiver of subrogation endorsement applies), additional_insureds_text "
     "and waiver_of_subrogation_text (the endorsement's title as printed), coverage_reduced "
     "(yes or no: whether a notice says coverage is reduced at this renewal), "
-    "coverage_reduced_note (what the notice says is reduced, in one sentence), audit_type "
+    "coverage_reduced_note (what the notice says is reduced, in one sentence), "
+    "owners_insured, waiver_against_owners, owner_acts_no_void and association_primary (yes "
+    "or no, only where an endorsement or the policy wording shows it: each unit owner is an "
+    "insured for liability arising from membership in the association; the insurer waives "
+    "subrogation against unit owners and their households; no act of a unit owner outside "
+    "their authority voids the policy; the association's policy is primary), audit_type "
     "(none, annual, semi_annual, quarterly, monthly or other) and am_best_rating (e.g. "
     "'A+ XV'). Also: "
     # us-english: keep (the reply format the AI is asked for)
@@ -482,6 +487,10 @@ DECLARATIONS_VALUES = (
     "waiver_of_subrogation_text",
     "coverage_reduced",
     "coverage_reduced_note",
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
     "audit_type",
     "am_best_rating",
 )

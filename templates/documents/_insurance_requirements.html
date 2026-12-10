@@ -1,7 +1,18 @@
-{# D205: the Declaration's or Bylaws' insurance requirements against the policies in force. #}
+{# D205: the Act's insurance requirements (68 Pa.C.S. § 5312) and any the Declaration, Bylaws, board or a lender add, against the policies in force. #}
 {% load portal %}
+{% with chk=insurance_check %}
 <section class="card" id="insurance-requirements" data-testid="insurance-requirements"><h2>Insurance requirements</h2>
-  {% if requirements %}<ul class="list">{% for r in requirements %}<li data-testid="requirement-{{ r.key }}"><div class="grow"><strong>{{ r.label }}</strong><br><span class="small">Needs {{ r.needed }} · in force: {{ r.found }}</span>{% if r.citation %}<br><span class="small muted">{{ r.citation }}</span>{% endif %}</div><span class="status tone-{{ r.tone }}">{{ r.status_label }}</span></li>{% endfor %}</ul>
-  {% else %}<p class="muted">No insurance requirement is entered yet. The Declaration or Bylaws usually set them (liability limits, D&amp;O, fidelity coverage).</p>{% endif %}
-  {% if requirements_url %}<p class="small"><a href="{{ requirements_url }}">Enter the requirements from the Declaration and Bylaws</a> (Community setup, with each citation).</p>{% endif %}
+  {% if chk.silent %}<p data-testid="insurance-silent">{{ silent_text|default:"The Declaration sets no extra insurance requirements; the Act's requirements (§ 5312) are shown below." }}{% if requirements_url %} <a href="{{ requirements_url }}">Add a requirement</a> (from the Declaration, the Bylaws, a board resolution or a lender).{% endif %}</p>{% endif %}
+  <h3>The Act (68 Pa.C.S. § 5312)</h3>
+  <ul class="list">{% for r in chk.act %}<li data-testid="requirement-{{ r.key }}"><div class="grow"><strong>{{ r.label }}</strong><br><span class="small">Needs {{ r.needed }} · in force: {{ r.found }}</span><br><span class="small muted">{{ r.citation }}</span></div><span class="status tone-{{ r.tone }}">{{ r.status_label }}</span></li>{% endfor %}</ul>
+  {% if chk.recorded %}<h3>Recorded requirements</h3>
+  <ul class="list">{% for r in chk.recorded %}<li data-testid="requirement-{{ r.key }}"><div class="grow"><strong>{{ r.label }}</strong>{% if r.source %} <span class="small muted">({{ r.source }})</span>{% endif %}<br><span class="small">Needs {{ r.needed }} · in force: {{ r.found }}</span>{% if r.citation %}<br><span class="small muted">{{ r.citation }}</span>{% endif %}</div><span class="status tone-{{ r.tone }}">{{ r.status_label }}</span></li>{% endfor %}</ul>{% endif %}
+  {% if chk.lapsed %}<div class="alert danger" role="status" data-testid="insurance-lapsed">{% icon "alert" %}<span>Required insurance is not in force: every owner is to be told promptly by hand delivery or prepaid U.S. mail (§ 5312(c)). {% if can_mail %}<a href="{% url 'paper_mail_new' %}?notice=insurance_lapse&amp;everyone=1">Draft the letter to every owner</a> (nothing is sent until it is printed and mailed).{% endif %}</span></div>{% endif %}
+  <ul class="small muted" data-testid="insurance-info">
+    <li>§ 5312(g): certificates of insurance go to owners and mortgagees on request.</li>
+    <li>§ 5312(g): the policy needs 30 days' notice before it is canceled.</li>
+    <li>Question for counsel: Does § 5312 apply to this community, given when it was created? Until counsel answers, the Act's checks are shown.</li>
+  </ul>
+  {% if requirements_url and not chk.silent %}<p class="small"><a href="{{ requirements_url }}">Change the recorded requirements</a> (Community setup, each with its source and citation).</p>{% endif %}
 </section>
+{% endwith %}

@@ -69,7 +69,16 @@ CODES = {
     "terrorism": ("included", "excluded"),
     "audit_type": ("none", "annual", "semi_annual", "quarterly", "monthly", "other"),
 }
-YES_NO = ("additional_insureds", "waiver_of_subrogation", "coverage_reduced")
+YES_NO = (
+    "additional_insureds",
+    "waiver_of_subrogation",
+    "coverage_reduced",
+    # 68 Pa.C.S. § 5312(d)(1)-(4): filled only where the page shows them.
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
+)
 # Checked with the same patterns as a person's typing (documents.insurance).
 PATTERNS = ("agency_phone", "agency_code", "am_best_rating")
 LINE_KINDS = (
@@ -126,6 +135,10 @@ DETAIL_FORM_FIELDS = (
     "forms_endorsements",
     "coverage_reduced",
     "coverage_reduced_note",
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
     "audit_type",
     "am_best_rating",
 )
@@ -635,6 +648,10 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
         ("waiver_of_subrogation_text", "waiver_of_subrogation_text"),
         ("coverage_reduced", "coverage_reduced"),
         ("coverage_reduced_note", "coverage_reduced_note"),
+        ("owners_insured", "owners_insured"),
+        ("waiver_against_owners", "waiver_against_owners"),
+        ("owner_acts_no_void", "owner_acts_no_void"),
+        ("association_primary", "association_primary"),
         ("audit_type", "audit_type"),
         ("am_best_rating", "am_best_rating"),
         ("new_or_renewal", "term_kind"),

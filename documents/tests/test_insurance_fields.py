@@ -95,7 +95,7 @@ PARTS = [
 ]
 
 
-def _package(board, **over):
+def _package(board, lines=None, **over):
     return renewals.record_policy(
         actor=board,
         **_term(**over),
@@ -118,7 +118,7 @@ def _package(board, **over):
         issued_on=TODAY - datetime.timedelta(days=110),
         term_kind="renewal",
         parts=PARTS,
-        lines=LINES,
+        lines=LINES if lines is None else lines,
     )
 
 
@@ -295,40 +295,177 @@ def test_the_data_move_runs_over_recorded_policies(board):
 
 
 # --- The requirements check -----------------------------------------------------------------
+# The Act's own requirements (68 Pa.C.S. § 5312) are always checked; the
+# Declaration, the Bylaws, a board resolution or a lender may add minimums.
 
 
-def test_nothing_is_checked_until_a_requirement_is_entered(board):
+def _recorded(on=TODAY):
+    return {r.key: r for r in insurance.check(on).recorded}
+
+
+def _act(on=TODAY):
+    return {r.key: r for r in insurance.check(on).act}
+
+
+def _compliant(board, **over):
+    """A package that meets every § 5312 check: property, general liability
+    with medical payments, and the (d) terms all yes."""
+    medical = {"kind": "gl_medical", "limit_cents": 500_000, "limit_basis": "person"}
+    return _package(
+        board,
+        lines=[*LINES, medical],
+        owners_insured=True,
+        waiver_against_owners=True,
+        owner_acts_no_void=True,
+        association_primary=True,
+        **over,
+    )
+
+
+def test_the_silent_declaration_raises_no_flags_and_setup_is_complete(client, board):
+    from community.rules import rules_needing_attention
+    from core.my_items import items_for
+    from governance import packet_sections as ps
+
+    _compliant(board)
+    _rule(
+        "insurance.common_facilities_value_cents",
+        "50000000",
+        board,
+        "Board resolution 2026-06-01 (test)",
+    )
+    # Setup: the one question is answered None; every optional minimum stays blank.
+    needing = {s.key for s in rules_needing_attention()}
+    assert "insurance.req.documents" in needing
+    assert not needing & set(insurance.RULE_KEYS)
+    _rule("insurance.req.documents", "none", board, "Declaration (silent on insurance) (test)")
+    assert not {s.key for s in rules_needing_attention()} & {
+        "insurance.req.documents",
+        *insurance.RULE_KEYS,
+    }
+    chk = insurance.check(TODAY)
+    assert chk.silent and chk.recorded == [] and not chk.lapsed
+    assert [r.key for r in chk.all if r.gap] == []
+    # No gap flags anywhere: My items has only the board's amount to set.
+    items = [i for i in items_for(board) if i.area == "Renewals"]
+    assert [i.title for i in items] == ["Set the general liability amount (§ 5312(a)(2))"]
+    assert items[0].tone == "info"
+    summary, paragraphs = ps._insurance(_Item(), _ctx(board))
+    text = "\n".join(str(p[1]) for p in paragraphs)
+    assert "GAP" not in text and not summary.startswith("Insurance gaps")
+    assert insurance.SILENT in text
+    # The policy page says so.
+    client.force_login(board)
+    page = client.get(reverse("renewal_policy", args=[InsurancePolicy.objects.get().pk]))
+    body = page.content.decode()
+    assert 'data-testid="insurance-silent"' in body
+    assert "The Declaration sets no extra insurance requirements" in body
+    assert "Add a requirement" in body
+    assert insurance.COUNSEL_QUESTION in body and "30 days' notice" in body
+
+
+def test_a1_property_against_80_percent_of_the_facilities_value(board):
+    _package(board)  # property blanket limit $750,000
+    assert _act()["act.a1"].status == insurance.UNKNOWN
+    assert "Confirm with your agent" in _act()["act.a1"].found
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "90000000", board, cite)  # 80% = $720,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.MET and "$720,000.00" in a1.needed and cite in a1.needed
+    _rule("insurance.common_facilities_value_cents", "100000000", board, cite)  # 80% = $800,000
+    assert _act()["act.a1"].status == insurance.NOT_MET
+    # A monument and open space: a small value is normal, met with no warning.
+    _rule("insurance.common_facilities_value_cents", "4000000", board, cite)
+    assert _act()["act.a1"].status == insurance.MET
+
+
+def test_a1_and_a2_without_any_policy_are_not_met(board):
+    act = _act()
+    assert act["act.a1"].status == act["act.a2"].status == insurance.NOT_MET
+    assert act["insurance.req.gl_occurrence_cents"].status == insurance.TO_DO
+    assert not any(k.startswith("act.d") for k in act)  # no policy carries the terms yet
+
+
+def test_a2_needs_medical_payments_and_the_boards_amount(board):
+    _package(board)  # no medical payments line
+    assert _act()["act.a2"].status == insurance.UNKNOWN
+    amount = _act()["insurance.req.gl_occurrence_cents"]
+    assert amount.to_do and amount.found == "The board hasn't set the amount (§ 5312(a)(2))."
+    _compliant(board, policy_number="PKG-0000-09")
+    assert _act()["act.a2"].status == insurance.MET
+    _rule(
+        "insurance.req.gl_occurrence_cents",
+        "200000000",
+        board,
+        "Board resolution 2026-05-01 (test)",
+    )
+    req = _act()["insurance.req.gl_occurrence_cents"]
+    assert req.status == insurance.NOT_MET and req.source == "Board resolution"
+    _rule("insurance.req.gl_occurrence_cents", "100000000", board, "Declaration §11.2 (test)")
+    assert _act()["insurance.req.gl_occurrence_cents"].status == insurance.MET
+
+
+@pytest.mark.parametrize(
+    ("answers", "status"),
+    [
+        ((True, True, True, True), insurance.MET),
+        ((True, None, True, True), insurance.UNKNOWN),
+        ((True, False, True, None), insurance.NOT_MET),
+    ],
+)
+def test_d_policy_terms(board, answers, status):
+    names = ("owners_insured", "waiver_against_owners", "owner_acts_no_void", "association_primary")
+    _package(board, **dict(zip(names, answers, strict=True)))
+    act = _act()
+    assert act["act.d2"].status == status
+    assert act["act.d1"].status == insurance.MET
+    if status == insurance.UNKNOWN:
+        assert act["act.d2"].found == "Confirm with your agent."
+
+
+def test_recorded_requirements_carry_their_source(board):
     _package(board)
-    assert insurance.requirements(TODAY) == []
-    assert not insurance.any_requirement_recorded()
-    with CaptureQueriesContext(connection) as q:
-        insurance.requirements(TODAY)
-    assert not any("documents_insurancepolicy" in x["sql"] for x in q.captured_queries)
-
-
-def test_met_not_met_and_unknown(board):
-    _package(board)
-    _rule("insurance.req.gl_occurrence_cents", "100000000", board)  # $1,000,000: met
     _rule("insurance.req.gl_aggregate_cents", "300000000", board)  # $3,000,000: not met
     _rule("insurance.req.d_and_o", "required", board, "Bylaws Art. VIII (test)")
-    _rule("insurance.req.property", "required", board)
-    _rule("insurance.req.fidelity", "required", board)  # no fidelity line: not met
-    by_key = {r.key: r for r in insurance.requirements(TODAY)}
-    assert by_key["insurance.req.gl_occurrence_cents"].status == insurance.MET
-    agg = by_key["insurance.req.gl_aggregate_cents"]
-    assert (agg.status, agg.found, agg.needed) == (
+    _rule("insurance.req.fidelity", "required", board, "Lender: Sample Bank letter (test)")
+    rec = _recorded()
+    agg = rec["insurance.req.gl_aggregate_cents"]
+    assert (agg.status, agg.found, agg.needed, agg.source) == (
         insurance.NOT_MET,
         "$2,000,000.00",
         "at least $3,000,000.00",
+        "Declaration",
     )
-    do = by_key["insurance.req.d_and_o"]
-    assert do.status == insurance.MET and do.citation == "Bylaws Art. VIII (test)"
-    assert by_key["insurance.req.property"].status == insurance.MET
-    assert by_key["insurance.req.fidelity"].status == insurance.NOT_MET
-    assert {r.key for r in insurance.gaps(TODAY)} == {
-        "insurance.req.gl_aggregate_cents",
-        "insurance.req.fidelity",
-    }
+    assert rec["insurance.req.d_and_o"].status == insurance.MET
+    assert rec["insurance.req.d_and_o"].source == "Bylaws"
+    fid = rec["insurance.req.fidelity"]
+    assert fid.status == insurance.NOT_MET and fid.source == "Lender"
+    assert not insurance.check(TODAY).silent
+
+
+@pytest.mark.parametrize(
+    ("citation", "ok"),
+    [
+        ("Declaration §11.2", True),
+        ("Bylaws Art. VIII §4", True),
+        ("68 Pa.C.S. § 5312(a)(2)", True),
+        ("Board resolution 2026-12-01", True),
+        ("Board resolution of March 3, 2026", True),
+        ("Lender: Sample Bank, letter of 2026-01-05", True),
+        ("Other: master lease §3", True),
+        ("Board resolution", False),  # no date
+        ("per the treasurer", False),  # no source
+        ("", False),
+    ],
+)
+def test_a_requirement_names_its_source(board, citation, ok):
+    from community.services import CommunityError
+
+    if ok:
+        _rule("insurance.req.gl_aggregate_cents", "100000000", board, citation)
+    else:
+        with pytest.raises(CommunityError):
+            _rule("insurance.req.gl_aggregate_cents", "100000000", board, citation)
 
 
 def test_a_limit_printed_as_words_is_unknown_and_not_required_is_not_shown(board):
@@ -339,8 +476,8 @@ def test_a_limit_printed_as_words_is_unknown_and_not_required_is_not_shown(board
         parts=[],
     )
     _rule("insurance.req.d_and_o_cents", "100000000", board)
-    _rule("insurance.req.property", "not_required", board)
-    [req] = insurance.requirements(TODAY)
+    _rule("insurance.req.fidelity", "not_required", board)
+    [req] = insurance.check(TODAY).recorded
     assert req.key == "insurance.req.d_and_o_cents" and req.status == insurance.UNKNOWN
 
 
@@ -356,7 +493,7 @@ def test_policies_out_of_force_and_older_records_count_as_recorded(board):
         ends_on=TODAY - datetime.timedelta(days=1),
     )
     _rule("insurance.req.gl_occurrence_cents", "100000000", board)
-    [req] = insurance.requirements(TODAY)
+    req = _act()["insurance.req.gl_occurrence_cents"]
     assert (req.status, req.found) == (insurance.NOT_MET, "$500,000.00")
 
 
@@ -384,9 +521,10 @@ def test_fidelity_formula_uses_the_reserve_balance(board, monkeypatch, reserve, 
         lines=[{"kind": "fidelity", "limit_cents": 25_000_000}],
         parts=[],
     )
-    _rule("insurance.req.fidelity_months", "3", board)
-    [req] = insurance.requirements(TODAY)
+    _rule("insurance.req.fidelity_months", "3", board, "Board resolution 2026-06-01 (test)")
+    [req] = insurance.check(TODAY).recorded
     assert req.status == status and calls == [TODAY]
+    assert req.source == "Board resolution"
     if reserve is not None:
         from core.money import format_cents
 
@@ -405,7 +543,7 @@ def test_fidelity_takes_the_larger_of_the_amount_and_the_formula(board, monkeypa
     _rule("insurance.req.fidelity_months", "3", board)  # $100,000 + $15,000
     needed, how, missing = insurance.fidelity_needed(TODAY)
     assert needed == 25_000_000 and not missing and "fixed amount" in how
-    [req] = insurance.requirements(TODAY)
+    [req] = insurance.check(TODAY).recorded
     assert req.status == insurance.NOT_MET and req.found == "$200,000.00"
 
 
@@ -433,6 +571,74 @@ def _lots_before() -> int:
     return Lot.objects.unscoped("test: homes").count() - 4
 
 
+def test_the_check_reads_policies_in_two_queries(board):
+    for n in range(3):
+        _package(board, policy_number=f"PKG-Q-{n}")
+    with CaptureQueriesContext(connection) as q:
+        insurance.check(TODAY)
+    reads = [x for x in q.captured_queries if "documents_insurance" in x["sql"]]
+    assert len(reads) == 2, [x["sql"][:80] for x in reads]
+
+
+# --- § 5312(c): a lapse ---------------------------------------------------------------------
+
+
+def _lapsed(board):
+    return renewals.record_policy(
+        actor=board,
+        **_term(
+            kind="property",
+            starts_on=TODAY - datetime.timedelta(days=366),
+            ends_on=TODAY - datetime.timedelta(days=1),
+        ),
+    )
+
+
+def test_a_lapse_asks_the_board_to_notify_every_owner_never_sends(client, board, manager):
+    from comms.models import Mailing
+    from core.my_items import items_for
+
+    _lapsed(board)
+    chk = insurance.check(TODAY)
+    assert chk.lapsed == [("property", TODAY - datetime.timedelta(days=1))]
+    [item] = [i for i in items_for(board) if i.title == "Notify all owners (§ 5312(c))"]
+    assert item.tone == "danger" and "Nothing is sent by itself" in item.detail
+    assert item.url == reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1"
+    assert not [i for i in items_for(manager) if "Notify all owners" in i.title]
+    client.force_login(board)
+    page = client.get(item.url)
+    assert page.status_code == 200
+    body = page.content.decode()
+    assert "Notice: the association&#x27;s insurance is not in force" in body
+    assert "property insurance on the common facilities is not in force since" in body
+    assert "68 Pa.C.S. § 5312(c)" in body
+    assert 'value="all" checked' in body or 'value="all"\n' in body or "checked" in body
+    assert not Mailing.objects.unscoped("test: none prepared").exists()
+    renewals_page = client.get(reverse("renewals")).content.decode()
+    assert 'data-testid="insurance-lapsed"' in renewals_page
+
+
+def test_no_lapse_letter_while_the_coverage_is_in_force(client, board):
+    _lapsed(board)
+    _package(board)  # a package with a property blanket line, in force
+    assert insurance.check(TODAY).lapsed == []
+    client.force_login(board)
+    response = client.get(reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1")
+    assert response.status_code == 302  # back to Paper mail with the reason
+    from core.my_items import items_for
+
+    assert not [i for i in items_for(board) if "Notify all owners" in i.title]
+
+
+def test_the_lapse_letter_is_closed_to_those_who_may_not_see_insurance(client):
+    from documents.services import insurance_lapse_letter
+
+    assert insurance_lapse_letter() is None
+    client.force_login(make_member(lots=[LotFactory()]))
+    response = client.get(reverse("paper_mail_new") + "?notice=insurance_lapse")
+    assert response.status_code in (302, 403, 404)
+
+
 # --- My items and the board packet ----------------------------------------------------------
 
 
@@ -451,10 +657,19 @@ def test_a_gap_is_on_the_boards_my_items_only(board, manager, auditor):
     assert "Declaration §11 (test)" in mine[0].detail
     assert mine[0].url.endswith("#insurance-requirements")
     for other in (manager, auditor, make_member()):
-        assert not [i for i in items_for(other) if "below the requirement" in i.title]
+        assert not [
+            i for i in items_for(other) if i.area == "Renewals" and "insurance" in i.title.lower()
+        ]
     # Met again (the next renewal raised it): the item goes away.
     _rule("insurance.req.gl_aggregate_cents", "200000000", board)
     assert not [i for i in items_for(board) if "below the requirement" in i.title]
+
+
+def test_nothing_reaches_my_items_before_the_first_policy(board):
+    from core.my_items import items_for
+
+    assert insurance.check(TODAY).act  # the page still shows the Act's checks
+    assert not [i for i in items_for(board) if i.area == "Renewals"]
 
 
 def test_the_fidelity_formula_falling_below_reaches_my_items(board, monkeypatch):
@@ -467,13 +682,13 @@ def test_the_fidelity_formula_falling_below_reaches_my_items(board, monkeypatch)
         lines=[{"kind": "fidelity", "limit_cents": 25_000_000}],
         parts=[],
     )
-    _rule("insurance.req.fidelity_months", "3", board)
+    _rule("insurance.req.fidelity_months", "3", board, "Board resolution 2026-06-01 (test)")
     monkeypatch.setattr(ledger, "insurance_fidelity_basis", lambda day: (20_000_000, 1_000_000))
-    assert not [i for i in items_for(board) if "below the requirement" in i.title]
+    assert not [i for i in items_for(board) if "Fidelity" in i.title]
     # The reserve grew: the bond no longer covers the money held.
     monkeypatch.setattr(ledger, "insurance_fidelity_basis", lambda day: (30_000_000, 1_000_000))
-    [item] = [i for i in items_for(board) if "below the requirement" in i.title]
-    assert "Fidelity" in item.title and "$330,000.00" in item.detail
+    [item] = [i for i in items_for(board) if "Fidelity" in i.title]
+    assert "below the requirement" in item.title and "$330,000.00" in item.detail
 
 
 class _Item:
@@ -505,21 +720,33 @@ def test_the_packets_insurance_section_flags_gaps_for_the_board_only(board):
     assert summary.startswith("Insurance gaps flagged")
     assert "1 insurance requirement(s) not met" in text
     assert "GAP: General liability aggregate" in text
+    assert "TO DO: General liability amount" in text
     assert "Declaration §11 (test)" in text and "Package (several coverages)" in text
+    assert insurance.COUNSEL_QUESTION in text
     # An owner's copy: the date and authority only, no policy or gap.
     _summary, owner = details(item, _ctx(board, owner=True))
     owner_text = "\n".join(str(p[1]) for p in owner)
     assert "GAP" not in owner_text and CARRIER not in owner_text
 
 
-def test_the_packet_section_without_requirements_says_so(board):
+def test_the_packet_section_with_no_policy_flags_the_acts_gaps(board):
     from governance import packet_sections as ps
 
     summary, paragraphs = ps._insurance(_Item(), _ctx(board))
     text = "\n".join(str(p[1]) for p in paragraphs)
-    assert "No insurance requirement is entered" in text
+    assert insurance.SILENT in text
     assert "No policy in force is recorded" in text
-    assert not summary.startswith("Insurance gaps")
+    assert "GAP: Property insurance on the common" in text
+    assert summary.startswith("Insurance gaps flagged")
+
+
+def test_the_packet_names_a_lapse(board):
+    from governance import packet_sections as ps
+
+    _lapsed(board)
+    _summary, paragraphs = ps._insurance(_Item(), _ctx(board))
+    text = "\n".join(str(p[1]) for p in paragraphs)
+    assert "every owner is to be told promptly" in text
 
 
 # --- The resale certificate -----------------------------------------------------------------
@@ -717,18 +944,25 @@ def test_policy_page_query_budget_does_not_grow_with_lines(client, board):
 # --- Setup wizard -----------------------------------------------------------------------------
 
 
-def test_requirements_are_on_the_setup_step_blank_and_cited(client, board):
+def test_requirements_are_on_the_setup_step_optional_and_cited(client, board):
     from community.rules import REGISTRY, rules_needing_attention
 
-    for key in insurance.RULE_KEYS:
+    keys = (*insurance.RULE_KEYS, insurance.FACILITIES_VALUE, insurance.DOCUMENTS_ANSWER)
+    for key in keys:
         spec = REGISTRY[key]
         assert spec.group == "Insurance requirements" and spec.default is None and spec.cited
-    assert set(insurance.RULE_KEYS) <= {s.key for s in rules_needing_attention()}
+        assert spec.optional is (key != insurance.DOCUMENTS_ANSWER), key
+    needing = {s.key for s in rules_needing_attention()}
+    assert insurance.DOCUMENTS_ANSWER in needing and not needing & set(keys[:-1])
     client.force_login(board)
     page = client.get(reverse("setup_step", args=["records"])).content.decode()
-    for key in insurance.RULE_KEYS:
+    for key in keys:
         assert key in page, key
-    _rule("insurance.req.d_and_o", "required", board)
+    assert "None: the governing documents are silent" in page
+    # A minimum recorded without its citation needs attention again.
+    community.set_rule(
+        key="insurance.req.d_and_o", value="required", citation="Bylaws §4 (test)", actor=board
+    )
     assert "insurance.req.d_and_o" not in {s.key for s in rules_needing_attention()}
 
 
