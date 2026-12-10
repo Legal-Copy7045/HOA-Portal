@@ -32,5 +32,13 @@ unit:
   - "comms/tests/test_paper_mail_layout_090.py::test_the_list_filter_script_is_there"
   - "comms/tests/test_paper_mail_homes_090.py::test_the_homes_list_is_collapsed_after_the_send_choice"
 manual:
-  - "board packet sections printed"
-  - "email box below the signature on paper"
+  # Not in regression/manual.yaml on this branch (its IDs are the integrator's to issue);
+  # add these two entries with their MAN- IDs:
+  # - key: board packet sections printed
+  #   check: "A board packet with a budget, the annual meeting, the reserve plan, records past retention and an ARC request reads well printed and on a phone: the contents page's page numbers match, each item's section is complete, the executive section is clearly sealed (0.90.0, D197)."
+  #   steps: "On a test system: put those items on a board meeting, build the board packet with an owner copy, print both PDFs; compare with the approved mockup."
+  #   last: "not done yet"
+  # - key: email box below the signature on paper
+  #   check: "A printed owner notice shows the 'Save the association money' box after the signature, without 'It is your choice.' or 'Until you do...' (0.90.0)."
+  #   steps: "Paper mail: print a meeting notice to a paper home; check the letter and the QR code with a phone."
+  #   last: "not done yet"
