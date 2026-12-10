@@ -40,7 +40,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
 
 MAX_ITEMS = 100  # one page of a list at most; more is refused as a whole
 EMAIL_LOCK = "bulk-email"
@@ -278,9 +277,11 @@ def run(
         if target is None:
             result.skipped.append((pk, NOT_FOUND))
         else:
+            # No savepoint around the item: the service keeps its own
+            # transactions, and a refusal's own audit row (an own-matter
+            # refusal, D65) must stay, as when the single action is refused.
             try:
-                with transaction.atomic():
-                    action.handler(target, actor, request)
+                action.handler(target, actor, request)
             except (PermissionDenied, *action.refusals) as exc:
                 result.skipped.append((pk, _reason(exc)))
             else:
