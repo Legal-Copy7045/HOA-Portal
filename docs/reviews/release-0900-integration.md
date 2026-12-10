@@ -41,6 +41,11 @@ Every builder branched from `df8be245`, so each branch is merged as-is (`git mer
 - The branch also edits two existing manual entries (the Inbox's new names).
 - Changelog: one line written from the branch.
 
+## 5. Guards meet the later branches (integrator)
+
+- `gate --guards` on the inbox merge (`0aa90b47`): 3 failed. The inbox branch was built before the guards existed. `core/tests/test_scoping_inventory.py` (two tests): two allowlisted reads renamed (`comms/inbox_one.py` `_current_owner_ids` to `_current_owner_homes`, `email_rows` to `sort_conversations`; the same reads) and two new ones that only narrow the reader's own scoped rows (`comms/inbox_list.py` `_emails_from_homes`, email ids for search by home; `comms/inbox_views.py` `_folder_context`, a subquery of emails with files); each given its reason in `core/scoping_allowlist.yaml`. `core/tests/test_css_dark_mode_guard.py`: the More menu's shadow now uses `--shadow-lg`; the current view's white count on its `--green-700` chip keeps a reason (a mid or dark fill in every scheme's dark form, as `.board-badge`).
+- `core/tests/test_palettes.py::test_the_generated_stylesheet_is_current` (inbox areas): the guards branch added its dark state tokens (`--row-hover`, `--control-line` and others) to the generated `static/css/schemes.css` by hand, not in `core/palettes.py`, and wrapping hover rules moved one accent selector. The tokens are now `palettes.DARK_STATE_TOKENS`, written by `render_css()` in the same place; `schemes.css` regenerated (the token block is byte for byte the same; one selector's order follows `site.css`). The guards branch's own run had not included the palettes tests.
+
 ## Tests
 
 Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_connections=300`, no fsync), Python 3.13, 4 cores; the integrator's own database names (`hoa_integ0900*`). `gate --guards` with 3 workers, run as `nobody` as CI does.
