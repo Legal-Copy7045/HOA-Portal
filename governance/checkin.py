@@ -41,6 +41,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.models import Person
+from core import locks
 from core.policy import can, require
 from core.scoping import system_access
 from core.text import single_line
@@ -377,7 +378,12 @@ def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
     except (TypeError, ValueError):
         raise CheckInError("Choose who is not present.") from None
     with transaction.atomic():
-        arrival = _counted(meeting).select_for_update(of=("self",)).filter(pk=pk).first()
+        # MeetingArrival is append-only: the runtime role cannot take a row
+        # lock on it (no UPDATE grant), so serialise on an advisory lock for
+        # the arrival (core.locks.lock), then read it; the reversal's
+        # one-to-one key refuses a second one either way.
+        locks.lock(MeetingArrival, pk)
+        arrival = _counted(meeting).filter(pk=pk).first()
         if arrival is None:
             raise CheckInError("Choose who is not present.")
         reversal = MeetingArrivalReversal.objects.create(
