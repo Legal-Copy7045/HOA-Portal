@@ -20,6 +20,7 @@ from arc.views import ProjectForm
 from audit.models import AuditEvent
 from community.tests.factories import LotFactory, make_member
 from core.scoping import system_access
+from core.tests.page_parts import without_waiting_strip
 
 pytestmark = pytest.mark.django_db
 
@@ -214,7 +215,9 @@ def test_the_required_filter_leaves_sometimes_out(client, w, kinds):
     with system_access("test"):
         assert services.permit_required_ids(ArcRequest.objects.all()) == [needed.pk]
     client.force_login(w["reviewer"])
-    page = client.get(reverse("arc_list"), {"show": "open", "permit": "required"}).content.decode()
+    page = without_waiting_strip(
+        client.get(reverse("arc_list"), {"show": "open", "permit": "required"}).content.decode()
+    )
     assert f"/arc/{needed.pk}/" in page and f"/arc/{advice.pk}/" not in page
 
 
