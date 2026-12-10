@@ -1078,7 +1078,7 @@ RESALE_ITEMS = (
 RESALE_ATTACHMENTS = {
     "A": "Account statement",
     "B": "Balance sheet and income and expense statement",
-    "B-cash": "Cash position by fund (no regularly prepared statements exist)",
+    "B-cash": "Cash position by fund",  # item 6 itself says none exist (owner 2026-12-10)
     "C": "Current operating budget",
     "D": "Insurance coverage",
     "E": "Accompanying documents",

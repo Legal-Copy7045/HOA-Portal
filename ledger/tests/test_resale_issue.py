@@ -541,7 +541,7 @@ def test_attachments_are_lettered_and_documents_appended(ready):
     text = _text(data)
     for title in (
         "Attachment A to the resale certificate",
-        "Attachment B: Cash position by fund (no regularly prepared statements exist)",
+        "Attachment B: Cash position by fund",
         "Attachment D: Insurance coverage",
         "Attachment E: Accompanying documents",
     ):

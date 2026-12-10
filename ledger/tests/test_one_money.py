@@ -351,7 +351,8 @@ def test_resale_certificate_reads_the_books_and_attaches_statements_and_this_yea
     for n in range(1, 14):
         assert f"{n}. " in text, n
     assert "governmental requirements" in text and "leasehold estate" in text
-    assert "None (not applicable)" in text
+    # C-8 (0.89.0 review): a blank item 12 is unanswered, never a silent "None".
+    assert "[not yet answered: item 12]" in text
 
 
 def test_resale_certificate_before_the_books_keeps_the_typed_figures_labelled(w):  # noqa: F811
@@ -360,7 +361,9 @@ def test_resale_certificate_before_the_books_keeps_the_typed_figures_labelled(w)
     text = _certificate(w)
     assert "42,000.00" in text and "typed figures, before the books started" in text
     # Never labeled a regularly prepared statement (D192).
-    assert "Attachment B: Cash position by fund (no regularly prepared statements exist)" in text
+    # Owner 2026-12-10: the title is just "Cash position by fund"; item 6 says none exist.
+    assert "Attachment B: Cash position by fund" in text
+    assert "(no regularly prepared statements exist)" not in text
     assert "No regularly prepared balance sheet or income and expense statement" in text
     assert "no operating budget is adopted for the current fiscal year" in text
 
@@ -411,7 +414,8 @@ def test_resale_items_11_and_12_come_from_letters_and_certificates(client, w):  
     )
     text = _certificate(w)
     assert "Township notice about the culvert (test)" in text
-    assert "None (not applicable)" in text
+    # C-8 (0.89.0 review): a blank item 12 is unanswered, never a silent "None".
+    assert "[not yet answered: item 12]" in text
     # Owners never change the certificate facts.
     client.force_login(w["owner"])
     client.post(reverse("letters_settings"), {"section": "settings", "resale_leaseholds": "x"})
