@@ -181,15 +181,20 @@ publish_backup_points
 REPO_OWNER="$(stat -c %U "$APP_DIR")"
 g() { if [ "$REPO_OWNER" = "root" ]; then git -C "$APP_DIR" "$@"; else sudo -u "$REPO_OWNER" -H git -C "$APP_DIR" "$@"; fi; }
 BRANCH="$(g rev-parse --abbrev-ref HEAD)"
+# A preview of the next release (D198) runs on the local branch "preview";
+# for updates it counts as main: the release check goes on, and Install now
+# goes back to the newest release (update-portal.sh switches to main).
+TRACK="$BRANCH"
+[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main
 
 # What an update would install (D90): on main, the newest release tag
 # (v<VERSION>, created when a version bump merges); on the one other branch
 # ALLOW_BRANCH names, that branch's tip. Empty when main has no release yet.
 update_target() {
-  if [ "$BRANCH" = "main" ]; then
+  if [ "$TRACK" = "main" ]; then
     g tag --merged origin/main --list 'v*' | pick_release_tag || true
   else
-    echo "origin/$BRANCH"
+    echo "origin/$TRACK"
   fi
 }
 
@@ -212,7 +217,7 @@ SQL
 }
 
 check() {
-  g fetch --quiet --tags origin "$BRANCH" || return 0
+  g fetch --quiet --tags origin "$TRACK" || return 0
   local running latest behind changes version TARGET
   TARGET="$(update_target)"
   [ -n "$TARGET" ] || TARGET=HEAD  # no release yet: nothing to offer
@@ -232,8 +237,14 @@ check() {
   # The release number of the newer code (D37): digits and dots only.
   version="$(g show "$TARGET:VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
   behind="$(g rev-list --count "$RUN_BASE..$TARGET")"
+  # On a preview (D198) the release is usually an ancestor (0 commits
+  # "behind"), yet installing it is how the server goes back: offered as 1.
+  if [ "$BRANCH" = "$PREVIEW_BRANCH" ] && [ "${behind:-0}" -eq 0 ] \
+     && [ "$(g rev-parse "$RUN_BASE^{commit}")" != "$(g rev-parse "$TARGET^{commit}")" ]; then
+    behind=1
+  fi
   changes="$(g log --format='%s' "$RUN_BASE..$TARGET" | head -20 | cut -c1-150)"
-  psql_run -v branch="$BRANCH" -v running="$running" -v latest="$latest" \
+  psql_run -v branch="$TRACK" -v running="$running" -v latest="$latest" \
     -v behind="$behind" -v changes="$changes" -v version="$version" >/dev/null <<'SQL'
 UPDATE core_updatestatus
    SET branch = :'branch', running_commit = :'running', latest_commit = :'latest',
@@ -242,6 +253,47 @@ UPDATE core_updatestatus
  WHERE id = 1;
 SQL
   record_release_notes "$version"
+  record_preview
+}
+
+# record_preview (D198): on a test system (never DEPLOYMENT_STAGE=production),
+# the newest preview/<version>-<n> tag on GitHub that is on an integration
+# branch there, with its commit and the draft notes from that commit's
+# CHANGELOG "Unreleased" section; and the preview the checkout runs, if any.
+# Nothing typed on the website is read here. Tolerant of a database without
+# the column yet (an update pulls the agent before it migrates).
+record_preview() {
+  local offer="{}" running_tag="" refs="" tag sha
+  if [ "$BRANCH" = "$PREVIEW_BRANCH" ]; then
+    running_tag="$(g describe --tags --exact-match --match 'preview/*' "${RUN_BASE:-HEAD}" 2>/dev/null \
+      | head -1)" || running_tag=""
+    preview_tag_ok "$running_tag" || running_tag=""
+  fi
+  # The newest tag that checks out (a newer one on another branch is
+  # skipped, never offered); at most five tried per check.
+  if preview_allowed "$(env_value DEPLOYMENT_STAGE)" \
+     && refs="$(g ls-remote --tags origin 'refs/tags/preview/*' 2>/dev/null)"; then
+    while IFS= read -r tag; do
+      [ -n "$tag" ] || continue
+      sha="$(preview_sha_from_refs "$tag" <<<"$refs")" || continue
+      preview_fetch "$tag" && preview_verified "$tag" "$sha" || continue
+      offer="$(python3 "$APP_DIR/infra/poc/release_notes.py" --repo "$APP_DIR" \
+        --as-user "$REPO_OWNER" --preview-tag "$tag" --commit "$sha" 2>/dev/null)" || offer="{}"
+      break
+    done < <(preview_tags_from_refs <<<"$refs" | sort_preview_tags | head -5)
+  fi
+  psql_run -v offer="$offer" -v rt="$running_tag" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET preview = CASE
+         WHEN :'offer'::jsonb ? 'tag' THEN :'offer'::jsonb || jsonb_build_object('seen_at',
+           CASE WHEN coalesce(preview->>'tag', '') = :'offer'::jsonb->>'tag'
+                 AND coalesce(preview->>'commit', '') = :'offer'::jsonb->>'commit'
+                 AND preview ? 'seen_at'
+                THEN preview->'seen_at' ELSE to_jsonb(now()) END)
+         ELSE '{}'::jsonb END
+       || jsonb_build_object('running_tag', :'rt', 'checked_at', now())
+ WHERE id = 1;
+SQL
 }
 
 # soak_refusal: the reason the release on offer must not install yet
@@ -286,7 +338,7 @@ if [ "$STATE" = "running" ]; then
   # differ exactly when an update stopped before its rebuild.
   SHORT="$(g rev-parse --short HEAD)"
   if running_is_current HEAD; then
-    if NOW_TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
+    if NOW_TAG="$(g describe --tags --exact-match --match 'v*' HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
     else NOW="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
   else
     NOW="$(running_label)"
@@ -297,7 +349,7 @@ UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message
  WHERE id = 1 AND state = 'running';
 SQL
   record_host_tasks
-elif [ "$STATE" = "requested" ] && ! branch_allowed "$BRANCH" "$(env_value ALLOW_BRANCH)"; then
+elif [ "$STATE" = "requested" ] && ! branch_allowed "$TRACK" "$(env_value ALLOW_BRANCH)"; then
   # Only main receives CI-tested, reviewed merges (D25, review R2-011). Another
   # branch installs from here only when .env names it in ALLOW_BRANCH.
   echo "=== $(date -u +%FT%TZ) update refused: the checkout is on $BRANCH, not main" >>"$LOG"
@@ -306,7 +358,7 @@ UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message
  WHERE id = 1;
 SQL
   record_host_tasks
-elif [ "$STATE" = "requested" ] && [ "$BRANCH" = "main" ] \
+elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ] \
   && SOAK_MSG="$(soak_refusal)" && [ -n "$SOAK_MSG" ]; then
   # MASKCOPY-HOOK: releases test-first (D132). With releases.require_test_soak_hours
   # set, a release the test box has not reported running for that long is
@@ -331,7 +383,7 @@ SQL
   } >>"$LOG"
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
-  [ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")
+  [ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")
   # Every path below sets RESULT; failed until the update says otherwise
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).
@@ -344,7 +396,7 @@ SQL
     | grep -aoE '^REASON: [a-z-]{1,40}$' | tail -1 | cut -d' ' -f2 || true)"
   # Owner 2026-12-02: the version people know, with the commit beside it.
   SHORT="$(g rev-parse --short HEAD)"
-  if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then WANT_LABEL="$TAG ($SHORT)"
+  if TAG="$(g describe --tags --exact-match --match 'v*' HEAD 2>/dev/null)"; then WANT_LABEL="$TAG ($SHORT)"
   else WANT_LABEL="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
   # Task #91: succeeded only when the running web container reports the
   # version the checkout is at (update-portal.sh waits for it and exits 3

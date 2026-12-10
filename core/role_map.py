@@ -669,8 +669,8 @@ FRESH_MFA_ACTIONS = {
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
     "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
-    "fewer backups than the defaults, and making this the production site (routine tasks "
-    "never ask)",
+    "fewer backups than the defaults, making this the production site, and using a preview "
+    "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
     "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
     "records_retention.manage": "proposing or confirming a disposal of records",

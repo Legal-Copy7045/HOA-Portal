@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6474
+# highest issued: SCN-6484
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6123,7 +6123,17 @@ SCN-6471: "scenarios: community_089::test_board_members_are_listed_with_offices_
 SCN-6472: "scenarios: community_089::test_board_members_are_listed_with_offices_and_no_unshared_contacts[tenant]"
 SCN-6473: "scenarios: community_089::test_board_members_are_listed_with_offices_and_no_unshared_contacts[authorized]"
 SCN-6474: "scenarios: community_089::test_board_members_are_listed_with_offices_and_no_unshared_contacts[view_only]"
+SCN-6475: "scenarios: walks_090_preview::test_the_sysadmin_uses_the_preview_and_the_board_is_told"
+SCN-6476: "scenarios: walks_090_preview::test_while_a_preview_runs_status_names_it_with_back_to_the_release"
+SCN-6477: "scenarios: walks_090_preview::test_without_the_tick_or_with_a_changed_preview_nothing_starts"
+SCN-6478: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[president]"
+SCN-6479: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[treasurer]"
 SCN-648: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[former_owner]"
+SCN-6480: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[manager]"
+SCN-6481: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[auditor]"
+SCN-6482: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[sole_owner]"
+SCN-6483: "scenarios: walks_090_preview::test_a_visitor_never_reaches_a_preview"
+SCN-6484: "scenarios: walks_090_preview::test_on_the_production_stage_it_is_gone"
 SCN-649: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[joint_a]"
 SCN-650: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[joint_b]"
 SCN-651: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[manager]"

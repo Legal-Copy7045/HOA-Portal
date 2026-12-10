@@ -13,6 +13,7 @@ adds an entry here.
 - Fixed: a refused upload shows its error in place on the same page, and buttons, panels and confirmations keep working after it; a retry saves and opens the saved page.
 - Fixed: in dark mode, tapped rows, tiles and buttons no longer stay lit white on phones; hard-coded light colors now follow the color scheme.
 - New: Record a policy takes the insurance declarations page; with the AI key on, a page that passed the malware scan is read by AI and fills in the form, each filled field marked to check and nothing saved until Record policy; the page is filed with the policy (D199). With AI off the page is attached and the form stays manual.
+- New: Use preview on System status (test systems only, never production): a sysadmin with a fresh check can install the next release's combined code from a published preview, the board is emailed, and Back to the release returns to the newest release; a new Approval rules row starts at one sysadmin (D198). A preview's database changes stay after going back, so take a backup first.
 - Tooling: new guards list every read that skips scoping and every piece of unescaped HTML with its reason; a dark-mode color guard; `run.py gate --guards` runs only the whole-project guards (about two minutes); the gate never puts environment values on a command line (review E-6).
 
 ## Unreleased: 0.89.0 (draft)

@@ -2537,6 +2537,8 @@ _SPECS = [
         "dataset",
         "backup",
         "requested_by_user_id",
+        "preview_tag",  # D198: the preview's tag and commit (ids and labels only)
+        "preview_commit",
     ),
     # Backup schedule and retention (D118): the settings only, no times of runs.
     _spec(
@@ -2966,6 +2968,16 @@ _SPECS = [
         "Held messages over the age limit discarded automatically",
         "expired",
         "days",
+    ),
+    # D198: Use preview (a test system only): the preview's tag, version and
+    # commit, and whether it waits for an approval. Ids and labels only.
+    _spec(
+        "system.preview_requested",
+        "Asked for a preview of the next release on this test system",
+        "tag",
+        "version",
+        "commit",
+        "waits_for_approval",
     ),
     # D178: Make this the production site (the server settings by name).
     _spec(

@@ -57,6 +57,9 @@ variants:
   server.guarded_task:
     persona: "sysadmin"
     variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro, removing local file copies or a new records integrity run: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+  server.release_preview:
+    persona: "sysadmin"
+    variant: "Use a preview of the next release on a test system: set Who approves to 'one sysadmin who did not start it' (stricter than its starting value, at once); Use preview waits, the sysadmin who asked cannot approve it, and another sysadmin approves it on the task's page."
   server.backups_fewer:
     persona: "sysadmin"
     variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

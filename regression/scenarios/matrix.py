@@ -2162,6 +2162,14 @@ FUNCTIONS += (
             "anonymous",
         ),
     ),
+    # 0.90.0 (D198): Use preview of the next release (test_walks_090_preview.py)
+    F(
+        "server.release_preview",
+        "Staff",
+        "D198: Use preview: sysadmin, fresh check, a test system only; the board told",
+        ("release_preview_198.yaml",),
+        ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -5094,6 +5102,16 @@ DECISIONS.update(
             ),
         ),
     }
+)
+# 0.90.0 (D198)
+DECISIONS["server.release_preview"] = D(
+    ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    _B087_NA,
+    ("system.run_task",),
+    targets=(
+        ("grant", "system.run_task", "president"),
+        ("revoke", "system.run_task", "sysadmin"),
+    ),
 )
 
 

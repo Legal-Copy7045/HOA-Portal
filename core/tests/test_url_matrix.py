@@ -515,6 +515,9 @@ PROTECTED = {
     # D178: Make this the production site (sysadmins; a POC install only,
     # 404 elsewhere; then a fresh second factor; core/tests/test_make_production.py).
     "make_production": ("POST", None),
+    # D198: Use preview (sysadmins; 404 on the production stage; then a fresh
+    # second factor; core/tests/test_release_preview.py).
+    "system_preview": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -2250,6 +2253,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "system_preview",
                 "invitations",
                 "approvals",
                 "board_permissions",
@@ -2300,6 +2304,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "system_preview",
                 "error_reports",
                 "people_signin_methods",
                 "my_lot",

@@ -243,6 +243,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "agent_public_key": CLEAR,
         "release_notes": K,
         "releases_url": K,
+        # D198: a preview's tag, commit and draft notes (the repository's own text).
+        "preview": K,
     },
     "core.HostTask": {
         "kind": K,
@@ -253,6 +255,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "output_tail": K,
         "progress": K,
         "reason": TEXT,  # 0.88.0: typed by the sysadmin (Start a new records integrity run)
+        # D198: the preview tag and commit the agent found (identifiers, never typed).
+        "preview_tag": K,
+        "preview_commit": K,
         # Sealed for production's agent (a token, a passphrase, a kit): never copied.
         "payload": CLEAR,
         "sealed_input": CLEAR,

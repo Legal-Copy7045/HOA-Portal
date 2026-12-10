@@ -107,6 +107,8 @@ urlpatterns = [
     path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
     # D178: Make this the production site (POC installs only).
     path("ops/tasks/make-production/", ops_views.make_production_page, name="make_production"),
+    # D198: Use preview of the next release (off the production stage only).
+    path("ops/tasks/preview/", ops_views.preview_page, name="system_preview"),
     # The test box (D132): the masked copy, and paused jobs run by hand.
     path("ops/tasks/test-box/", test_copy, name="test_copy"),
     path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),

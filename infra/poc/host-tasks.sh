@@ -21,6 +21,13 @@
 # script gets "--local <stamp>" or "--offsite <stamp>", never a path. The
 # restored database holds the backup's task history, so this task's own row
 # is written back into it afterwards (host_task_finish_restore).
+#
+# install_preview (D198) needs the preview tag the portal copied from the
+# agent's own check: read back the same way, it must be preview/<version>-<n>
+# (lib.sh preview_tag_ok), and this server must not be on the production
+# stage (.env DEPLOYMENT_STAGE; refused here as well as in the portal and in
+# update-portal.sh, which also checks the tag is on GitHub and on an
+# integration branch there). The fixed script gets "--preview-tag <tag>".
 
 HOST_TASK_LOG="${HOST_TASK_LOG:-/var/log/hoa-portal-tasks.log}"
 HOST_BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
@@ -68,6 +75,8 @@ host_task_command() {
   # 0.80.0: 1 = the output is the result itself (update_log: up to 200 lines
   # of 300 characters, already cleaned by the task), not the last 40 lines.
   TASK_FULL_OUTPUT=0
+  # D198: 1 = the row's preview tag is checked and passed (install_preview).
+  TASK_NEEDS_PREVIEW=0
   local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
@@ -166,6 +175,12 @@ host_task_command() {
     # them back when the portal does not come up healthy.
     make_production)
       TASK_MINUTES=10; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/make-production.sh") ;;
+    # D198: a preview of the next release on a test system (never the
+    # production stage). The update script with a checked tag; within the
+    # agent's 30-minute limit, never alongside a backup or a restore.
+    install_preview)
+      TASK_MINUTES=28; TASK_IDLE=1; TASK_NEEDS_PREVIEW=1
+      TASK_CMD=(bash "$APP_DIR/infra/poc/update-portal.sh") ;;
     *)
       return 1 ;;
   esac
@@ -223,6 +238,27 @@ SQL
   TASK_DATASET="$value"
   [ "$attach" = "t" ] && TASK_ATTACH=1
   return 0
+}
+
+# host_task_preview <id>: set TASK_PREVIEW_TAG to the task's preview tag when
+# this server may take a preview (not the production stage) and the tag has
+# the preview/<version>-<n> shape (and TASK_PREVIEW_COMMIT to its 40-hex
+# commit); fail otherwise. env_value is the agent's
+# .env reader: without it the stage is unknown, so the task is refused.
+host_task_preview() {
+  local row value commit stage
+  TASK_PREVIEW_TAG=""; TASK_PREVIEW_COMMIT=""
+  declare -F env_value >/dev/null || return 1
+  stage="$(env_value DEPLOYMENT_STAGE)" || stage=""
+  preview_allowed "$stage" || return 1
+  row="$(psql_run -v id="$1" <<'SQL'
+SELECT preview_tag, preview_commit FROM core_hosttask WHERE id = :'id'::bigint;
+SQL
+)" || return 1
+  IFS='|' read -r value commit <<<"$row"
+  preview_tag_ok "$value" || return 1
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
+  TASK_PREVIEW_TAG="$value"; TASK_PREVIEW_COMMIT="$commit"
 }
 
 # host_task_approved <id>: a board member's approval of this task is on
@@ -491,6 +527,8 @@ host_task_summary() {
         echo "$(grep -c '^OK ' "$out") checks OK, $(grep -c '^FAIL' "$out") failing" ;;
       free_disk:0)
         grep '^Freed ' "$out" | tail -1 ;;
+      install_preview:0)
+        grep -E '^(Done|Nothing to do|Only documentation)' "$out" | tail -1 ;;
       update_log:0)
         echo "The last update's log: $(grep -c '' "$out") lines (shown on Show the last update log)." ;;
       restore_backup:[1-9]*)
@@ -629,6 +667,16 @@ SQL
     # A fixed flag and a checked stamp: never a path, never other text.
     TASK_CMD+=("--$TASK_BACKUP_WHERE" "$TASK_BACKUP_STAMP")
   fi
+  if [ "$TASK_NEEDS_PREVIEW" -eq 1 ]; then
+    if ! host_task_preview "$id"; then
+      echo "=== $(date -u +%FT%TZ) server task #$id refused: not a preview this server takes" >>"$HOST_TASK_LOG"
+      host_task_finish "$id" refused "Refused: previews are only for a test system, and only a preview tag the server found itself." ""
+      record_host_tasks
+      return 0
+    fi
+    # A fixed flag and a checked tag: never a branch, never other text.
+    TASK_CMD+=(--preview-tag "$TASK_PREVIEW_TAG" --preview-commit "$TASK_PREVIEW_COMMIT")
+  fi
   if [ "$TASK_NEW_SERVER" -eq 1 ] && ! host_task_server_is_new; then
     echo "=== $(date -u +%FT%TZ) server task #$id refused: the server is already set up" >>"$HOST_TASK_LOG"
     host_task_finish "$id" refused "Refused: this server is already set up, so a recovery kit cannot replace its keys. Restore from a recovery kit is only for a new server." ""
@@ -709,6 +757,13 @@ SQL
     host_task_finish_restore "$id" "$state" "$summary" "$tail"
   else
     host_task_finish "$id" "$state" "$summary" "$tail"
+  fi
+  # D198: after a preview install (or a refusal of one) the release check
+  # runs again on the next minute, so System status shows what now runs.
+  if [ "$TASK_NEEDS_PREVIEW" -eq 1 ]; then
+    psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET check_requested_at = now() WHERE id = 1;
+SQL
   fi
   record_host_tasks
   publish_backup_points

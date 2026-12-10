@@ -11,7 +11,7 @@ from documents import scan_queue
 def test_every_label_a_signed_form_ever_had_is_hidden_from_neighbors():
     for label in (
         "Signed acknowledgment form",
-        "Signed acknowledgement form",
+        "Signed acknowledgment form",
         "Signed sign-off form",
     ):
         assert label in signoff_views.SIGNED_FORM_LABELS

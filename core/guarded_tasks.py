@@ -33,6 +33,8 @@ class Guarded:
     poc_only: bool = False
     # A reason is typed with the request (shown on it, emailed to the board).
     reason: bool = False
+    # D198: offered only off the production stage (the POC and the test box).
+    preview_only: bool = False
 
 
 GUARDED: dict[str, Guarded] = {
@@ -282,6 +284,22 @@ GUARDED: dict[str, Guarded] = {
             word="RESTART",
             reason=True,
         ),
+        # D198 (0.90.0, owner): try the next release's combined code on a test
+        # system while its full test suite runs. Started only from its own page
+        # (core.release_preview, which reads the approval rule
+        # server.release_preview); never on the production stage.
+        Guarded(
+            Kind.INSTALL_PREVIEW,
+            "Use a preview of the next release",
+            "The server installs the newest preview of the next release that the "
+            "coordinator published, in place of the release it runs now, the same way as "
+            "an update (a few minutes; the site may be unavailable for a few seconds at "
+            "the end). A preview may change before release, and may change the database "
+            "the way the release will. Back to the release on System status installs the "
+            "newest release again.",
+            approval=False,  # core.release_preview reads its own approval rule
+            preview_only=True,
+        ),
     )
 }
 
@@ -302,6 +320,7 @@ OWN_PAGE = {
     Kind.SEND_TEST_COPY: "test_copy",
     Kind.REFRESH_TEST_COPY: "test_copy",
     Kind.MAKE_PRODUCTION: "make_production",
+    Kind.INSTALL_PREVIEW: "system_preview",
 }
 
 

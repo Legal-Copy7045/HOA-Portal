@@ -3125,6 +3125,14 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 
 **Trade-off**: existing home documents become seller-only until the board checks the ones that should pass on (an "Action needed" line in the release notes). A document added on the day of a sale is seen by both the seller and the buyer (the era rule counts whole days). A former owner with no home left and no role still reads no documents at all (unchanged).
 
+## D198. Use preview: the next release's combined code on a test system (owner, 0.90.0)
+
+**Owner's request**: a "Use preview" button, so the owner can try the next release's combined code on the dev site while the full test suite runs.
+
+**How**: never on the production stage (`DEPLOYMENT_STAGE=production`), refused at every layer (page, service, server-task allowlist, update script). The coordinator publishes a preview by pushing a lightweight tag `preview/<version>-<n>` at a gated integration head; the server's update check records the newest such tag that is on a `claude/integ-*` branch on GitHub, with its draft notes (the commit's CHANGELOG "Unreleased" section). No branch is ever typed, and the web app never sends one: the request copies the tag and commit the server found, and the server checks both again. A sysadmin with a fresh check asks, as a new Approval rules row says (`server.release_preview`, one sysadmin to start); the board is emailed; audited with ids and labels only. The preview runs on its own local branch, so "Back to the release" is the normal Install now of the newest release.
+
+**Trade-off, in plain words**: a preview is unreleased code and may change before release; it may apply migrations the release will also have, and going back does not reverse them. The integrator rule "migrations in a pushed preview are frozen" keeps the release compatible with a server that ran a preview; the page asks for a backup first.
+
 ## D199. Insurance details from the declarations page, read by AI and checked by a person (owner, 2026-12-10)
 
 **Owner's request**: "Record a policy should allow for upload of a declarations page and use AI to populate the insurance details."

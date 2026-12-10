@@ -506,6 +506,22 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D136",
         note=_ONE_IS_BOARD.strip() + _SOLE_IS_NOBODY_ELSE,
     ),
+    # D198 (0.90.0): System status -> Use preview, off the production stage only.
+    _entry(
+        "server.release_preview",
+        A_KEYS,
+        "Use a preview of the next release on a test system",
+        "Unreleased code replacing the release on a test system without anyone else knowing.",
+        approvers=ONE,
+        fresh=True,
+        setup=None,
+        escalate=False,
+        allowed=(ONE, OTHER),
+        role="sysadmin",
+        decision="D198",
+        note="Never offered on the production site. Set to a second person, another sysadmin "
+        "or a board member who did not ask approves it; the board is emailed either way.",
+    ),
     _entry(
         "server.backups_fewer",
         A_KEYS,
