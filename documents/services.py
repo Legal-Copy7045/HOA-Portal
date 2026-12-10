@@ -608,3 +608,32 @@ def insurance_lapse_letter() -> dict | None:
         return None
     subject, body = insurance.lapse_letter(chk.lapsed)
     return {"subject": subject, "body": body}
+
+
+def record_insurance_lapse_mailing(mailing_id: int, *, actor, request=None) -> int:
+    """D205 (§ 5312(c)): the Paper mail mailing just prepared from the
+    lapse letter carries the notice for each coverage lapsed now; the task
+    closes once it is marked mailed. Returns the rows recorded."""
+    from documents import insurance
+    from documents.models import InsuranceLapseNotice
+
+    require(actor, "mail.print")
+    chk = insurance.check()
+    made = 0
+    with transaction.atomic():
+        for coverage, lapsed_on in chk.lapsed:
+            _row, created = InsuranceLapseNotice.objects.get_or_create(
+                coverage=coverage,
+                lapsed_on=lapsed_on,
+                mailing_id=mailing_id,
+                defaults={"recorded_by": actor},
+            )
+            made += int(created)
+        if made:
+            record_event(
+                "renewals.lapse_notice_prepared",
+                actor=actor,
+                request=request,
+                metadata={"mailing_id": mailing_id, "coverages": made},
+            )
+    return made

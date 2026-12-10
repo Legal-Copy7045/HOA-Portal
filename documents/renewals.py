@@ -501,16 +501,45 @@ def _insurance_gap_items(user, today=None) -> list:
                     icon="shield",
                 )
             )
-    if chk.lapsed and policy.can(user, "mail.print"):
-        words = " and ".join(insurance.LAPSE_WORDS[c] for c, _d in chk.lapsed)
+    step = insurance.lapse_step(chk, today) if policy.can(user, "mail.print") else None
+    words = " and ".join(insurance.LAPSE_WORDS[c] for c, _d in chk.lapsed)
+    if step is not None and step.notify:
+        # § 5312(c): open until the letter to every owner is marked mailed.
+        if step.waiting_mailing is not None:
+            detail = (
+                f"The letter to every owner is prepared in Paper mail (mailing "
+                f"#{step.waiting_mailing}): print it and mark it mailed. This task closes then."
+            )
+            url = reverse("paper_mail_detail", args=[step.waiting_mailing])
+        else:
+            detail = (
+                f"The association's {words} is not in force. Every owner is to be told "
+                "promptly by hand delivery or prepaid U.S. mail: a draft letter to every owner "
+                "is ready in Paper mail to check, change and print. Nothing is sent by itself."
+            )
+            url = reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1"
         out.append(
             Item(
                 "Renewals",
                 "Notify all owners (§ 5312(c))",
-                f"The association's {words} is not in force. Every owner is to be told promptly "
-                "by hand delivery or prepaid U.S. mail: a draft letter to every owner is ready "
-                "in Paper mail to check, change and print. Nothing is sent by itself.",
-                reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1",
+                detail,
+                url,
+                "danger",
+                today,
+                nav="renewals",
+                icon="shield",
+            )
+        )
+    elif step is not None and step.still_missing:
+        out.append(
+            Item(
+                "Renewals",
+                "Coverage still missing",
+                f"Owners were told on {step.mailed_on:%B} {step.mailed_on.day}, "
+                f"{step.mailed_on.year} (mailing #{step.mailed_mailing}) and the association's "
+                f"{words} is still not in force. Record the new policy under Renewals; no new "
+                "letter is needed.",
+                page,
                 "danger",
                 today,
                 nav="renewals",

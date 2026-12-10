@@ -269,6 +269,14 @@ def paper_mail_new(request):
             try:
                 if request.POST.get("step") == "create":
                     mailing = papermail.create_mailing(request=request, **args)
+                    if data.get("notice") == "insurance_lapse":
+                        # D205 (§ 5312(c)): this mailing is the notice; the
+                        # board's task closes once it is marked mailed.
+                        from documents.services import record_insurance_lapse_mailing
+
+                        record_insurance_lapse_mailing(
+                            mailing.pk, actor=request.user, request=request
+                        )
                     messages.success(
                         request,
                         f"Mailing prepared: {mailing.letters_count} letter(s). Print them below.",

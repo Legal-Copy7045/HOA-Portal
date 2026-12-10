@@ -2805,6 +2805,13 @@ _SPECS = [
         "renews",
         "details",
     ),
+    # D205 (§ 5312(c)): the Paper mail mailing carrying the lapse notice.
+    _spec(
+        "renewals.lapse_notice_prepared",
+        "Insurance lapse notice prepared in Paper mail",
+        "mailing_id",
+        "coverages",
+    ),
     # D205: how many coverage parts and lines (never their values).
     _spec("renewals.coverage_saved", "Insurance coverage lines saved", "parts", "lines"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),

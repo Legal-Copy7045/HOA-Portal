@@ -938,3 +938,54 @@ def lapse_letter(lapsed: list[tuple[str, datetime.date]]) -> tuple[str, str]:
         "If you have questions, please contact the board."
     )
     return subject, body
+
+
+STILL_MISSING_DAYS = 30
+
+
+@dataclass
+class LapseStep:
+    """Where the § 5312(c) notice stands for the lapses now: ``notify``
+    (no letter mailed yet for some coverage; ``waiting_mailing`` names a
+    prepared one not yet marked mailed), else ``still_missing`` (mailed
+    ``STILL_MISSING_DAYS`` or more days ago and still no coverage)."""
+
+    notify: bool
+    waiting_mailing: int | None
+    mailed_mailing: int | None
+    mailed_on: datetime.date | None
+    still_missing: bool
+
+
+def lapse_step(chk: Check, today: datetime.date) -> LapseStep | None:
+    """None while nothing has lapsed. A mailing counts as the notice once it
+    is marked mailed or sent through a live print-and-mail service; one
+    marked not sent (or a service's test mode) does not."""
+    if not chk.lapsed:
+        return None
+    from comms.services import mailing_outcome
+    from documents.models import InsuranceLapseNotice
+
+    rows = list(
+        InsuranceLapseNotice.objects.filter(
+            coverage__in=[c for c, _d in chk.lapsed],
+            lapsed_on__in=[d for _c, d in chk.lapsed],
+        ).order_by("recorded_at", "id")
+    )
+    outcomes = {r.mailing_id: mailing_outcome(r.mailing_id) for r in rows}
+    notify, waiting, mailed, mailed_on = False, None, None, None
+    for coverage, lapsed_on in chk.lapsed:
+        mine = [r for r in rows if r.coverage == coverage and r.lapsed_on == lapsed_on]
+        done = [r for r in mine if outcomes[r.mailing_id]["state"] in ("mailed", "service")]
+        if done:
+            first = min(done, key=lambda r: outcomes[r.mailing_id]["on"])
+            on = outcomes[first.mailing_id]["on"]
+            if mailed_on is None or on > mailed_on:
+                mailed, mailed_on = first.mailing_id, on
+            continue
+        notify = True
+        open_ = [r for r in mine if outcomes[r.mailing_id]["state"] == "waiting"]
+        if open_:
+            waiting = open_[-1].mailing_id
+    still = not notify and mailed_on is not None and (today - mailed_on).days >= STILL_MISSING_DAYS
+    return LapseStep(notify, waiting, mailed, mailed_on, still)

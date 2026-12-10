@@ -741,6 +741,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "am_best_rating": K,
     },
     "documents.InsuranceCoveragePart": {"name": K},
+    "documents.InsuranceLapseNotice": {"coverage": K},
     "documents.InsuranceCoverageLine": {
         "kind": K,
         "name": K,

@@ -383,6 +383,32 @@ class RenewalSetAside(AppendOnlyModel):
         return f"renewal set aside #{self.pk}"
 
 
+class InsuranceLapseNotice(AppendOnlyModel):
+    """D205 (§ 5312(c)): the Paper mail mailing that carries the notice to
+    every owner that required coverage lapsed (one row per coverage the
+    letter covers). The task closes once that mailing is marked mailed;
+    ids and dates only (the letter's text is the mailing's)."""
+
+    coverage = models.CharField(max_length=10)  # property, liability
+    lapsed_on = models.DateField()  # the last day the coverage was in force
+    mailing_id = models.PositiveBigIntegerField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["coverage", "lapsed_on", "mailing_id"], name="insurance_lapse_notice_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"insurance lapse notice #{self.pk}"
+
+
 class RenewalReminder(AppendOnlyModel):
     """One reminder email sent to the board (ids and dates only)."""
 

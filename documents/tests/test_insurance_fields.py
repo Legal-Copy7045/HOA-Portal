@@ -618,6 +618,82 @@ def test_a_lapse_asks_the_board_to_notify_every_owner_never_sends(client, board,
     assert 'data-testid="insurance-lapsed"' in renewals_page
 
 
+def test_the_lapse_task_closes_once_the_letter_is_mailed_and_returns_after_30_days(client, board):
+    from comms import papermail
+    from comms.models import Mailing
+    from documents.models import InsuranceLapseNotice
+
+    make_member(lots=[LotFactory()])  # an owner to write to
+    _lapsed(board)
+    client.force_login(board)
+    url = reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1"
+    subject, body = insurance.lapse_letter(insurance.check(TODAY).lapsed)
+    response = client.post(
+        url,
+        {
+            "subject": subject,
+            "body": body,
+            "audience": "all",
+            "step": "create",
+            "notice": "insurance_lapse",
+        },
+    )
+    assert response.status_code == 302, response.content.decode()[:2000]
+    mailing = Mailing.objects.unscoped("test: the lapse letter").get()
+    notice = InsuranceLapseNotice.objects.get()
+    assert (notice.mailing_id, notice.coverage) == (mailing.pk, "property")
+    event = AuditEvent.objects.get(action="renewals.lapse_notice_prepared")
+    assert event.metadata == {"mailing_id": mailing.pk, "coverages": 1}
+
+    def mine(day):
+        return [
+            i
+            for i in renewals.my_items(board, day)
+            if i.title in ("Notify all owners (§ 5312(c))", "Coverage still missing")
+        ]
+
+    # Prepared, not yet mailed: the task stays, pointing at the mailing.
+    [task] = mine(TODAY)
+    assert task.url == reverse("paper_mail_detail", args=[mailing.pk])
+    assert f"mailing #{mailing.pk}" in task.detail
+    # Marked mailed: the task closes.
+    papermail.record_mailed(mailing, actor=board, mailed_on=TODAY)
+    assert mine(TODAY) == []
+    assert mine(TODAY + datetime.timedelta(days=29)) == []
+    # 30 days on and still no coverage: a fresh reminder, no new letter.
+    [again] = mine(TODAY + datetime.timedelta(days=30))
+    assert again.title == "Coverage still missing"
+    assert f"mailing #{mailing.pk}" in again.detail and "no new letter" in again.detail
+    assert "paper_mail" not in again.url
+    # Coverage recorded again: nothing.
+    _package(board, ends_on=TODAY + datetime.timedelta(days=400))
+    assert mine(TODAY + datetime.timedelta(days=30)) == []
+
+
+def test_a_letter_marked_not_sent_leaves_the_task_open(client, board):
+    from comms import papermail
+    from comms.models import Mailing
+
+    make_member(lots=[LotFactory()])
+    _lapsed(board)
+    client.force_login(board)
+    subject, body = insurance.lapse_letter(insurance.check(TODAY).lapsed)
+    client.post(
+        reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1",
+        {
+            "subject": subject,
+            "body": body,
+            "audience": "all",
+            "step": "create",
+            "notice": "insurance_lapse",
+        },
+    )
+    mailing = Mailing.objects.unscoped("test: the lapse letter").get()
+    papermail.record_mailed(mailing, actor=board, discard=True)
+    [task] = [i for i in renewals.my_items(board, TODAY) if "Notify all owners" in i.title]
+    assert "notice=insurance_lapse" in task.url  # draft it again
+
+
 def test_no_lapse_letter_while_the_coverage_is_in_force(client, board):
     _lapsed(board)
     _package(board)  # a package with a property blanket line, in force
