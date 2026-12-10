@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## Unreleased: 0.89.0 (draft)
+## 0.89.0 — 2026-12-10
 
 - New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.
 - New: a vendor is emailed once its onboarding (or an update of its documents) is approved and it is active, at the address its onboarding link went to.
@@ -25,6 +25,7 @@ adds an entry here.
 - New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
 - Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
 - New: governing documents record their amended-through date and recording reference.
+- Action needed (before the first resale certificate): answer the resale setup questions, record the association's insurance under Renewals, and give each governing document its amended-through date and recording reference.
 - Fixed (security review): a resale certificate always uses the requesting owner's own account and cannot be issued after the home changes hands; unscanned governing documents are never included; Attachment A shows only what is due, without the account number or history.
 - New: every page whose menu entry or tile shows a count opens with a "Waiting for you" strip saying what the number counts and what to do first (owner feedback on the preview).
 - Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
