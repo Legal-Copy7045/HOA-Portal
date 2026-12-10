@@ -13,6 +13,7 @@
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
   test_quality_089.yaml: tooling  # the gate, shuffled order, readiness, fixed dates, budgets
+  walk_findings_089.yaml: layout_or_wording  # links drawn only where the view's own check passes (access unchanged); chips, tap target, names, send row; every role's menu and links: core/tests/test_walk_findings_089.py
   nightly_walkthrough_088.yaml: tooling
   polish_088.yaml: layout_or_wording  # the bring list's visibility by role: governance/tests/test_social_committee.py
   compact_pdfs_086.yaml: layout_or_wording

@@ -1061,7 +1061,7 @@ FUNCTIONS += (
         "flow.resale",
         "Finance",
         "Resale certificate end to end: request, prepare, issue, the owner told and downloading it",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "resale_pdf_089.yaml"),  # 0.89.0: Issue needs every § 5407(a) answer
         ("sole_owner",),
     ),
     F(
