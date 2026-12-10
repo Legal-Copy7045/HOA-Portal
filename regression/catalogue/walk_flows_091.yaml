@@ -1,0 +1,14 @@
+# The nightly walk's multi-person flows and dark-mode phone pass (D201, owner 2026-12-10;
+# docs/claude/development.md, regression/flows/). `match` runs over "<stage>:<check>".
+- feature: "Nightly flows: every multi-person process end to end in a real browser after the crawl, each demo person signed in as themselves (password and authenticator code) in their own context, real form posts through the pages, what each person sees and must not see asserted at each step, the first failed step reported with 1x screenshots of every person's page; one check per flow; a failed flow makes the walk red"
+  since: "0.91.0"
+  docs: docs/claude/development.md
+  match: ["^walkthrough:flow: ", "^unit:regression/tests/test_walk_flows\\.py::test_(every_flow_the_owner|each_flow_file|each_flow_has|steps_go_through|scene_modules|flows_are_fictional|the_authenticator_code|lib_signs_in|the_walkthrough_stage_runs)"]
+- feature: "Nightly dark-mode phone pass: every page the crawl and the flows opened, in dark mode at 390 px, checked with axe-core color-contrast (WCAG AA), violations per page as warnings with elements, ratios and colors"
+  since: "0.91.0"
+  docs: docs/claude/development.md
+  match: ["^walkthrough:dark phone: ", "^unit:regression/tests/test_walk_flows\\.py::test_dark_mode_contrast"]
+- feature: "Nightly report: a Flows section (each flow, result, time, steps, the failed step and its shots under shots/flows/) and a Dark mode on a phone section; walkthrough.json carries flows, dark_mode and their counts; the summary lists each flow; the verdict is red for a failed flow; the flows' sign-ins never reach the artifact"
+  since: "0.91.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_flows\\.py::test_(the_report_shows|a_night_with_every|a_failed_flow_alone|the_summary_lists|the_flows_sign_ins|the_report_never_gets)"]

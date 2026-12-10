@@ -8,6 +8,9 @@ os.environ.setdefault("DJANGO_SECRET_KEY", "dev-insecure-regression-pages")
 os.environ.setdefault("AUDIT_HASH_KEY", "dev-insecure-regression-audit-key-0000000000")
 os.environ.setdefault("SEED_DEMO_ALLOWED", "true")
 os.environ.setdefault("DJANGO_DEBUG", "false")
+# Vendor onboarding's file key (D79): a fictional one, so the nightly flows can onboard a vendor
+# on the throwaway demo site (D201). Never a real key.
+os.environ.setdefault("VENDOR_DOCUMENT_KEY", "dev-insecure-regression-vendor-file-key-0000")
 
 from core.settings.local import *  # noqa: F403
 

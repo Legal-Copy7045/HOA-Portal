@@ -177,7 +177,7 @@ jobs:
       - name: Playwright package (the image's browser)
         if: steps.due.outputs.run == 'true'
         run: npm ci --prefix regression --ignore-scripts --no-audit --no-fund
-      - name: Walkthrough (every role, desktop and phone, UX and layout checks)
+      - name: Walkthrough (every role, desktop and phone, UX and layout checks; every multi-person flow; dark-mode phone contrast)
         id: walk
         if: steps.due.outputs.run == 'true'
         # run.py exits 1 when a check fails: that is what the report is for, so the report still follows.
@@ -253,7 +253,7 @@ jobs:
         shell: bash
         run: |
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/page-sessions.json \
-            regression/out/passkey-user.json regression/out/effort-spec.json
+            regression/out/passkey-user.json regression/out/effort-spec.json regression/out/flow-people.json
           rm -rf .venv regression/node_modules
           if [ -d "$RUNNER_TOOL_CACHE" ] && [ -f "$RUNNER_TEMP/tool-cache-before.txt" ]; then
             find "$RUNNER_TOOL_CACHE" -mindepth 1 -maxdepth 3 | sort | comm -13 "$RUNNER_TEMP/tool-cache-before.txt" - \
