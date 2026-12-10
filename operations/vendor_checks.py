@@ -263,7 +263,7 @@ def issue(
                 # a transfer tells them (sent after the commit, no bank details).
                 from operations.reimbursements import tell_claimant
 
-                tell_claimant(p.claim, "paid", check_number=number)
+                tell_claimant(p.claim, "paid", check_number=number, paid_cents=check.amount_cents)
     return out
 
 

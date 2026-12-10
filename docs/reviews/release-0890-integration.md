@@ -14,6 +14,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 6 | `claude/b089-community` | `07ac41bb` | Our community and About the community as one page, Board and committees card, Neighbor directory, board members' photos and shared contacts |
 | 7 | `claude/b089-walk-fixes` | `71336800` | Security review E-1, E-3, E-4, E-5: red walks stay red and are kept 7 days, a refused cache trim explained, errors recorded by name |
 | 8 | `claude/b089-resale-fixes` | `3b0cf134` | Security review C-1, B-1, Q2, C-8, B-6 to B-9, B-11: the certificate pinned to the seller's account, no issue after a sale, unscanned documents never attached, Attachment A without account number or history |
+| 9 | `claude/b089-gaps-fixes` | `1138543f` | Security review B-4, Q3, B-5, C-2 to C-4, B-12, Q4: Goes with the home a board decision, former owners' documents to the recorded sale day, records integrity health, claim amounts, D193 fallbacks |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -99,6 +100,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - ci stage: CI-003 (bandit B608) on `core/tests/test_sequences_kept.py`'s f-string query (review B-13); the query is now built with psycopg's `sql.Identifier` (`4c93d6cf`). 14/14.
 - `claude/b089-walk-fixes` (`71336800`, review E-1, E-3 to E-5): merged cleanly. IDs UNIT-21275..21289; UNIT-21264 and UNIT-21265 retired (folded into the parametrized plain-words test), never reused. Three changelog lines; the earlier retention line now says green 2 days, red 7.
 - `claude/b089-resale-fixes` (`3b0cf134`): merged cleanly. New migration `ledger/0070_resale_account` (AddField and a backfill; after `0069`, the only leaf; migrations in the pushed head untouched). A D192 addendum. IDs UNIT-21290..21305 (the handback's order). One changelog line folded under the resale lines.
+- `claude/b089-gaps-fixes` (`1138543f`): conflict in `docs/decisions.md` (the D192 addendum from resale-fixes and this branch's D194 security-review addendum at the same place; both kept). No migration. IDs: UNIT-21185 keeps its ID under its new name (`test_the_setting_is_a_board_decision_audited_and_read_only_for_the_manager`, the rule now board-only); new UNIT-21306..21318. One changelog line written from the branch's commit (none was relayed).
 
 ## Tests
 

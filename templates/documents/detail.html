@@ -23,7 +23,8 @@
         <select name="folder" aria-label="Folder"><option value="">(no folder)</option>{% for f in folders %}<option value="{{ f.pk }}"{% if f.pk == document.folder_id %} selected{% endif %}>{{ f.name }} · {{ f.get_visibility_display }}</option>{% endfor %}</select>
         <button type="submit" class="secondary">File</button></form></div></details>
   {% endif %}
-  {% if can_manage and document.visibility == "lot" %}
+  {% if can_manage and document.visibility == "lot" and not can_set_goes %}<p class="small muted" data-testid="goes-with-home-readonly">Goes with the home: {% if document.transfers_with_lot %}yes{% else %}no{% endif %} (a board member decides).</p>{% endif %}
+  {% if can_set_goes %}
     <details class="panel" data-testid="goes-with-home"><summary>Goes with the home{% if document.transfers_with_lot %} (now: yes){% else %} (now: no){% endif %}</summary><div class="panel-body">
       <form method="post" action="{% url 'document_transfers_with_lot' document.pk %}" class="inline-form">{% csrf_token %}<label class="choice" for="goes-with-home"><input type="checkbox" id="goes-with-home" name="transfers_with_lot"{% if document.transfers_with_lot %} checked{% endif %}> Goes with the home</label><button type="submit" class="secondary">Save</button></form>
       <p class="small muted">For property records such as a survey, permit or recorded easement; the next owner can see it. Unchecked, only the owners of the home when it was added see it.</p></div></details>

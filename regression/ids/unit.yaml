@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21305
+# highest issued: UNIT-21318
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8648,7 +8648,7 @@ UNIT-21181: "documents/tests/test_lot_documents_era_089.py::test_a_document_mark
 UNIT-21182: "documents/tests/test_lot_documents_era_089.py::test_a_joint_owner_who_joined_later_sees_only_their_own_era"
 UNIT-21183: "documents/tests/test_lot_documents_era_089.py::test_the_board_and_the_manager_are_unaffected"
 UNIT-21184: "documents/tests/test_lot_documents_era_089.py::test_other_homes_owners_see_none_of_it"
-UNIT-21185: "documents/tests/test_lot_documents_era_089.py::test_the_setting_is_board_and_manager_only_and_audited"
+UNIT-21185: "documents/tests/test_lot_documents_era_089.py::test_the_setting_is_a_board_decision_audited_and_read_only_for_the_manager"
 UNIT-21186: "documents/tests/test_lot_documents_era_089.py::test_only_a_home_document_can_go_with_the_home"
 UNIT-21187: "documents/tests/test_lot_documents_era_089.py::test_existing_home_documents_default_to_the_owners_of_their_period"
 UNIT-21188: "documents/tests/test_lot_documents_era_089.py::test_a_records_request_never_offers_the_buyer_the_sellers_document"
@@ -8783,7 +8783,20 @@ UNIT-21302: "ledger/tests/test_resale_fixes_089.py::test_amendments_follow_the_b
 UNIT-21303: "ledger/tests/test_resale_fixes_089.py::test_attachment_a_always_has_its_heading"
 UNIT-21304: "ledger/tests/test_resale_fixes_089.py::test_notice_dates_are_the_communitys_date"
 UNIT-21305: "ledger/tests/test_resale_fixes_089.py::test_verify_calls_a_draft_not_the_issued_copy"
+UNIT-21306: "accounts/tests/test_mfa_reset_contact_089.py::test_the_sole_board_member_falls_back_alone_recorded"
+UNIT-21307: "core/tests/test_approval_rules.py::test_raising_an_approval_amount_is_audited_naming_the_rule_and_the_board_member"
+UNIT-21308: "core/tests/test_chain_new_run_089.py::test_a_new_run_never_checked_fails_the_health_check_after_the_stale_window"
+UNIT-21309: "core/tests/test_chain_new_run_089.py::test_the_card_names_the_mismatch_before_the_new_run"
 UNIT-2131: "community/tests/test_board_and_committees.py::test_committees_section_follows_the_feature"
+UNIT-21310: "core/tests/test_chain_new_run_089.py::test_the_restart_task_is_a_row_of_the_approval_rules_page"
+UNIT-21311: "documents/tests/test_home_documents_at_a_sale_089.py::test_only_the_documents_the_page_showed_change"
+UNIT-21312: "documents/tests/test_home_documents_at_a_sale_089.py::test_the_manager_cannot_save_the_list"
+UNIT-21313: "documents/tests/test_lot_documents_era_089.py::test_on_the_sale_day_both_sides_see_that_days_documents"
+UNIT-21314: "documents/tests/test_lot_documents_era_089.py::test_a_back_dated_transfer_leaves_the_seller_what_came_before_it_was_recorded"
+UNIT-21315: "documents/tests/test_lot_documents_era_089.py::test_a_seller_recorded_on_time_sees_nothing_added_after_the_sale_day"
+UNIT-21316: "documents/tests/test_lot_documents_era_089.py::test_a_former_owner_downloads_only_a_version_from_their_time"
+UNIT-21317: "documents/tests/test_lot_documents_era_089.py::test_nobody_decides_what_goes_with_their_own_home"
+UNIT-21318: "operations/tests/test_notices_089.py::test_after_a_partial_payment_the_email_states_the_checks_amount"
 UNIT-2132: "community/tests/test_board_and_committees.py::test_service_refuses_without_the_permission"
 UNIT-2133: "community/tests/test_board_and_committees.py::test_coverage_and_audit_unchanged"
 UNIT-2134: "arc/tests/test_signoff_ux.py::test_owner_arc_page_has_mine_and_asked_of_me_tabs"
