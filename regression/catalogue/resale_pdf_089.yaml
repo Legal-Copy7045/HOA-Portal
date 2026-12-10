@@ -46,3 +46,23 @@
   since: "0.89.0"
   manual_only: true
   match: ["^manual:resale certificate: (printed|counsel confirms against § 5407|issue signs and seals)"]
+# 0.89.0 security-review fixes (ledger/tests/test_resale_fixes_089.py; reviewer ids in the tests).
+- feature: "A resale certificate is built from the selling owners' account pinned when it was requested; after a transfer the buyer's figures and name never appear, and Issue is refused (the home has changed hands)"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(the_request_pins|after_the_transfer)"]
+- feature: "Attachment A is the owner statement in its resale-certificate mode: open charges and the balance as of the certificate's date, no account number, no payment history, always with its attachment heading"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(attachment_a_is_the_statement|attachment_a_always_has)", "^unit:ledger/tests/test_resale_pdf\\.py::test_attached_account_is_the_owner_statement_document"]
+- feature: "Items 1, 3, 5, 8 and 12 need an answer (None typed is one); item 2 states common expense and special assessments currently due, gross of credits; other amounts due and a surplus credit are stated separately"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(a_blank_explicit_item|none_typed_is|item_2_states|a_surplus_credit_is_not)"]
+- feature: "A governing document or amendment that has not passed the virus scan is never opened, parsed or attached; drafts mark it and Issue is refused; amendments follow the base documents in date order"
+  since: "0.89.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(an_unscanned_document|amendments_follow)"]
+- feature: "Notice dates on the certificate are the community's dates; Verify a signed document calls a draft certificate a draft, not the issued copy"
+  since: "0.89.0"
+  match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(notice_dates_are|verify_calls_a_draft)"]

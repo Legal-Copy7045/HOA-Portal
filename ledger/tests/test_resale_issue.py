@@ -91,6 +91,10 @@ def _answer_all(board, skip=()):
     # Item 5's figure (Letters and certificates, before the books start).
     profile = CommunityProfile.get()
     profile.resale_reserves_cents = 2_500_000
+    # C-8: items 1, 3, 5, 8 and 12 answered explicitly ("None" is an answer).
+    for field_name, _n, _w in resale.EXPLICIT_ITEMS:
+        if not (getattr(profile, field_name) or "").strip():
+            setattr(profile, field_name, "None")
     profile.save()
     for key, value in ANSWERS.items():
         if key not in skip:
@@ -537,7 +541,7 @@ def test_attachments_are_lettered_and_documents_appended(ready):
     text = _text(data)
     for title in (
         "Attachment A to the resale certificate",
-        "Attachment B: Cash position by fund (no regularly prepared statements exist)",
+        "Attachment B: Cash position by fund",
         "Attachment D: Insurance coverage",
         "Attachment E: Accompanying documents",
     ):
@@ -554,7 +558,7 @@ def test_special_assessments_are_disclosed_as_additional_information(ready, monk
     monkeypatch.setattr(
         resale,
         "special_assessment_schedule",
-        lambda lot: [
+        lambda lot, account=None: [
             {
                 "title": "Pool repair (test)",
                 "share_cents": 60000,
@@ -627,11 +631,13 @@ def test_requested_date_and_item_4_by_year(ready):
 def test_surplus_credits_are_only_surplus_distributions(ready, monkeypatch):
     """Item 2 states § 5313 surplus credits (always, "None" when none); any
     other credit is on Attachment A, not item 2."""
-    monkeypatch.setattr(services, "balance", lambda *a, **k: -5000)
+    from ledger import allocation
+
+    monkeypatch.setattr(allocation, "unapplied_credit", lambda *a, **k: 5000)
     text = _text(services.resale_certificate(ready["obj"]))
     assert "pursuant to section 5313: None." in text
     assert "Account credit (not a surplus fund credit): $50.00." in text
-    monkeypatch.setattr(resale, "surplus_credit_cents", lambda lot: 3000)
+    monkeypatch.setattr(resale, "surplus_credit_cents", lambda lot, account=None: 3000)
     text = _text(services.resale_certificate(ready["obj"]))
     assert "pursuant to section 5313: $30.00." in text
     assert "Account credit (not a surplus fund credit): $20.00." in text
