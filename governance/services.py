@@ -70,12 +70,17 @@ def create_meeting(
     join_url="",
     ends_at=None,
     agenda="",
+    committee=None,
     actor,
     request=None,
 ):
     require(actor, "meeting.manage")
     if kind not in MeetingKind.values or not single_line(title):
         raise GovernanceError("A meeting needs a title and a type.")
+    # 0.90.0 review C-4: a committee meeting belongs to its committee (whose
+    # chair runs its check-in); no other kind has one.
+    if committee is not None and kind != MeetingKind.COMMITTEE:
+        raise GovernanceError("Only a committee meeting belongs to a committee.")
     location, join_url = _clean_where(location, join_url, starts_at, ends_at)
     with transaction.atomic():
         meeting = Meeting.objects.create(
@@ -86,6 +91,7 @@ def create_meeting(
             location=location,
             join_url=join_url,
             agenda=agenda,
+            committee=committee,
             created_by=actor,
         )
         record_event(

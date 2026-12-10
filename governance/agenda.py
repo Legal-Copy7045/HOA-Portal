@@ -160,6 +160,21 @@ def _set_state(item, state, note=None, **fields):
     _items().filter(pk=item.pk).update(**values)
     for key, value in values.items():
         setattr(item, key, value)
+    if item.meeting_id:
+        recusal_check(item.meeting_id)
+
+
+def recusal_check(meeting_id) -> None:
+    """0.90.0 review C-9: once the change commits, a meeting whose board
+    packet is built gets it rebuilt when a member is now recused from one
+    of its items without their own copy (governance.packets)."""
+
+    def _check():
+        from governance import packets
+
+        packets.rebuild_for_new_recusals(meeting_id)
+
+    transaction.on_commit(_check)
 
 
 # --- Rules ---------------------------------------------------------------------------------
@@ -465,6 +480,8 @@ def add_item(
                 "at_meeting": item.added_at_meeting,
             },
         )
+        if meeting is not None:
+            recusal_check(meeting.pk)
     return item
 
 
@@ -2009,10 +2026,12 @@ def _decision_summary(item, *, with_names: bool) -> dict | None:
     return out
 
 
-def previous_board_meeting(meeting):
+def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXECUTIVE)):
+    """The board meeting before this one (``kinds``: the owners' minutes
+    line takes board meetings only, never an executive session)."""
     return (
         Meeting.objects.filter(
-            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+            kind__in=list(kinds),
             starts_at__lt=meeting.starts_at,
         )
         .exclude(status=MeetingStatus.CANCELLED)

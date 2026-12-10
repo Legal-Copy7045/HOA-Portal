@@ -74,6 +74,11 @@ class Meeting(models.Model):
     # told its packet is ready (governance.packet_notice; once per meeting).
     owner_packet_with_board = models.BooleanField(default=False)
     packet_ready_notified_at = models.DateTimeField(null=True, blank=True)
+    # 0.90.0 review C-4: the committee a committee meeting belongs to (its
+    # chair runs the check-in code); empty for other kinds.
+    committee = models.ForeignKey(
+        "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     minutes_document = models.ForeignKey(
         "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -1396,6 +1401,7 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     LiveOutcome,
     LivePhase,
     MeetingArrival,
+    MeetingArrivalReversal,
     MeetingCheckIn,
     MeetingQR,
     MinutesMode,

@@ -15,9 +15,11 @@
 
 from __future__ import annotations
 
+import re
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -30,6 +32,9 @@ from governance import agenda, checkin, live_chair
 from governance import live_meeting as live
 from governance import live_minutes as minutes_service
 from governance.models import DisputeOutcome, Meeting
+
+# The meeting's check-in code: "<minute>.<hex mac>" (governance.checkin).
+CODE_RE = re.compile(r"\d+\.[0-9a-f]+")
 
 ACTIONS = (
     "start",
@@ -168,7 +173,9 @@ def meeting_live_action(request, pk, action):
                 request=request,
             )
         elif action == "end":
-            live.end(meeting, actor=user, request=request)
+            # 0.90.0 review B-3: the legacy "end" ends and assembles too.
+            live_chair.end_and_review(meeting, actor=user, request=request)
+            target = reverse("live_minutes", args=[meeting.pk])
         elif action == "save_item":
             live_chair.save_item(
                 meeting,
@@ -332,6 +339,11 @@ def meeting_here(request, pk, code):
     policy.require(request.user, "meeting.arrive")
     meeting = _visible_meeting(request, pk)
     if request.method == "POST":
+        posted = request.POST.get("code", "")
+        # 0.90.0 review C-7: a code is "<minute>.<hex>"; anything else is a
+        # bad request, never an address that can't be built.
+        if not CODE_RE.fullmatch(posted) or len(posted) > 80:
+            return HttpResponseBadRequest("This check-in code is not valid: scan the code again.")
         try:
             arrival, new = checkin.arrive(
                 meeting, request.POST.get("code", ""), actor=request.user, request=request
@@ -419,6 +431,15 @@ def meeting_checkin_action(request, pk, action):
             messages.success(
                 request, "Check-in code on." if action == "code_on" else "Check-in code off."
             )
+        elif action == "not_present":
+            checkin.not_present(
+                meeting,
+                request.POST.get("arrival"),
+                reason=request.POST.get("reason", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Marked not present: not counted toward quorum.")
         else:
             checkin.add_walk_in(
                 meeting, request.POST.get("person"), actor=request.user, request=request
@@ -465,13 +486,25 @@ def live_minutes(request, pk):
                 m = minutes_service.approve(
                     meeting, sha=request.POST.get("sha", ""), actor=request.user, request=request
                 )
-                messages.success(
-                    request,
-                    "Approved. A majority has approved: the minutes are published and sent "
-                    "to owners."
-                    if m.published_at
-                    else "Approved. They are published once a majority of the board approves.",
-                )
+                if m.published_at:
+                    messages.success(
+                        request,
+                        "Approved. A majority has approved: the minutes are published and sent "
+                        "to owners.",
+                    )
+                elif getattr(m, "publish_error", ""):
+                    messages.warning(request, f"Approved, but not yet published: {m.publish_error}")
+                else:
+                    messages.success(
+                        request,
+                        "Approved. They are published once a majority of the board approves.",
+                    )
+            elif what == "publish":
+                minutes_service.publish_now(meeting, actor=request.user, request=request)
+                messages.success(request, "Published.")
+            elif what == "assemble":
+                live_chair.assemble_after_end(meeting, actor=request.user, request=request)
+                messages.success(request, "Minutes assembled. Review them below.")
             else:
                 raise Http404
         except agenda.AgendaError as exc:

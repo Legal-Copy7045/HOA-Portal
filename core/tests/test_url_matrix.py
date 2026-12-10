@@ -2625,3 +2625,29 @@ def test_inbox_views_follow_the_permission(client, world, view):
     assert client.get(reverse("inbox") + f"?tab={view}").status_code == 403
     client.force_login(world["board"])
     assert client.get(url).status_code == 200
+
+
+def test_the_auditor_never_reaches_a_recused_members_packet_copy(client, world):
+    """0.90.0 review C-1: a recused member's own packet copy (D197) is that
+    member's only; the auditor gets 404 on its library entry, its download
+    and its .zip."""
+    from governance import agenda, packets
+    from governance.models import Meeting, MeetingPacket
+
+    lot = LotFactory(street_address="5 Recusal Row")
+    member = make_member(board=True, lots=[lot])
+    meeting = Meeting.objects.get(pk=world["targets"]["packet_meeting"])
+    agenda.add_item(
+        title="Fictional fence question", meeting=meeting, subject_lot=lot, actor=world["board"]
+    )
+    packets.build_packet(meeting, variant="board", actor=world["board"])
+    copy = MeetingPacket.objects.get(meeting=meeting, variant="recused", member=member)
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    for url in (
+        reverse("document_detail", args=[copy.document_id]),
+        reverse("document_download", args=[copy.document_id]),
+        reverse("meeting_packet_zip", args=[meeting.pk, copy.pk]),
+    ):
+        assert client.get(url).status_code == 404, url
+    client.force_login(member)
+    assert client.get(reverse("document_detail", args=[copy.document_id])).status_code == 200

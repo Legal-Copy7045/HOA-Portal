@@ -216,7 +216,9 @@ def _attendance_lines(meeting, live_row) -> list[str]:
 
 
 def _previous_minutes_line(meeting) -> str:
-    previous = agenda.previous_board_meeting(meeting)
+    # 0.90.0 review B-6: the previous board meeting, never an executive
+    # session (the open minutes go to owners).
+    previous = agenda.previous_board_meeting(meeting, kinds=(MeetingKind.BOARD,))
     if previous is None:
         return ""
     when = _day(previous.starts_at)
@@ -233,6 +235,15 @@ def _previous_minutes_line(meeting) -> str:
             f"({approved} of {len(agenda.serving_people())} approved so far)."
         )
     return f"Minutes of the previous meeting ({when}): not yet approved."
+
+
+def undraft(text: str) -> str:
+    """The text without the title's "(draft)" (0.90.0 review B-7): only the
+    first line's, never the words "(draft)" in the body."""
+    first, sep, rest = (text or "").partition("\n")
+    if first.rstrip().endswith("(draft)"):
+        first = first.rstrip()[: -len("(draft)")].rstrip()
+    return (first + sep + rest).rstrip()
 
 
 def assemble_texts(meeting) -> tuple[str, str]:
@@ -275,15 +286,28 @@ def assemble_texts(meeting) -> tuple[str, str]:
                 f"Executive session: {spans}. Its business is recorded in the board's "
                 "confidential minutes.",
             ]
+        # 0.90.0 review B-4: numbered with a counter (an item's block has
+        # any number of lines).
+        number = 0
         for item in items:
             if not item.private:
                 continue
+            number += 1
             private_lines += [
                 "",
-                *_item_block(
-                    len(private_lines) // 3 + 1, item, works.get(item.pk), meeting, live_row
-                ),
+                *_item_block(number, item, works.get(item.pk), meeting, live_row),
             ]
+        # C-3: what the chair noted during the executive session, and its
+        # action items, are the board's only.
+        if live_row.private_notes:
+            private_lines += ["", f"General (executive session): {live_row.private_notes}"]
+        secret = [a for a in live_chair.meeting_actions(meeting) if a.item_id is None and a.private]
+        if secret:
+            private_lines += ["", "Action items (executive session):"]
+            for a in secret:
+                private_lines.append(
+                    f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
+                )
     for row in live_chair.owner_votes_since(meeting):
         open_lines += [
             "",
@@ -298,7 +322,11 @@ def assemble_texts(meeting) -> tuple[str, str]:
             open_lines.append(f"- {item.title}: {item.get_state_display()}.")
     if live_row.general_notes:
         open_lines += ["", f"General: {live_row.general_notes}"]
-    loose = [a for a in live_chair.meeting_actions(meeting) if a.item_id is None]
+    loose = [
+        a
+        for a in live_chair.meeting_actions(meeting)
+        if a.item_id is None and (whole_executive or not a.private)
+    ]
     if loose:
         open_lines += ["", "Action items:"]
         for a in loose:
@@ -382,6 +410,11 @@ def edit(meeting, *, text, private="", actor, request=None) -> LiveMinutes:
             edited_by=actor,
             sha256=sha256(text + "\n\n" + private) if sent else "",
         )
+        minutes.refresh_from_db()
+        if minutes.mode == MinutesMode.NEXT and minutes.document_id:
+            # 0.90.0 review B-2: the filed draft follows every edit, so the
+            # next packet carries the current text.
+            _refile_draft(meeting, minutes, actor, request)
         record_event(
             "meeting.minutes_edited",
             actor=actor,
@@ -417,8 +450,10 @@ def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
         )
         minutes.refresh_from_db()
         if mode == MinutesMode.NEXT and minutes.document_id is None:
-            document = _file_draft(meeting, minutes, actor, request)
-            LiveMinutes.objects.filter(pk=minutes.pk).update(document=document)
+            document, private_document = _file_draft(meeting, minutes, actor, request)
+            LiveMinutes.objects.filter(pk=minutes.pk).update(
+                document=document, private_document=private_document
+            )
         record_event(
             "meeting.minutes_sent_for_approval",
             actor=actor,
@@ -508,10 +543,55 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
                 "approval_id": approval.pk,
             },
         )
+    minutes.publish_error = ""
     if len(_approvers(minutes)) >= needed():
-        publish(meeting, actor=actor, request=request)
+        # 0.90.0 review B-1: the approval stands even when publishing can't
+        # happen yet (a disputed phone vote): the minutes are published when
+        # the dispute is settled, or with the chair's "Publish now".
+        try:
+            publish(meeting, actor=actor, request=request)
+        except MinutesError as exc:
+            minutes.publish_error = str(exc)
+    error = minutes.publish_error
     minutes.refresh_from_db()
+    minutes.publish_error = error
     return minutes
+
+
+def ready_to_publish(minutes) -> bool:
+    """A majority approved the current text and it is not yet published."""
+    return bool(
+        minutes is not None
+        and minutes.sha256
+        and not minutes.published_at
+        and len(_approvers(minutes)) >= needed()
+    )
+
+
+def publish_now(meeting, *, actor, request=None) -> LiveMinutes:
+    """ "Publish now" (B-1): the chair retries publishing minutes a majority
+    already approved (held back by a dispute settled since, or a failure)."""
+    require(actor, "minutes.adopt", request=request)
+    if not _may_edit(meeting, actor):
+        raise MinutesError("Only the chair publishes the approved minutes.")
+    minutes = minutes_of(meeting)
+    if not ready_to_publish(minutes):
+        raise MinutesError("A majority of the board has not approved these minutes yet.")
+    return publish(meeting, actor=actor, request=request)
+
+
+def publish_after_dispute(meeting, *, actor, request=None) -> bool:
+    """A phone-vote dispute was settled (live_meeting.resolve_dispute):
+    minutes a majority already approved are published now. Whether they
+    were."""
+    minutes = minutes_of(meeting)
+    if not ready_to_publish(minutes):
+        return False
+    try:
+        publish(meeting, actor=actor, request=request)
+    except MinutesError:
+        return False
+    return True
 
 
 # --- Publishing ---------------------------------------------------------------------------------
@@ -528,16 +608,42 @@ def _pdf(title: str, text: str) -> bytes:
 
 
 def _file_draft(meeting, minutes, actor, request):
-    """The draft for the next meeting: a board-only document in Meeting
-    minutes (the packet builder offers it as the draft to approve)."""
+    """The draft for the next meeting: (the open minutes, the executive
+    part or None), board-only documents in Meeting minutes. The packet
+    builder offers the open part as the draft to approve; the executive
+    part is its own document, an executive-session document
+    (documents.models.executive_session_document_ids), so the auditor and
+    owners never read it and a packet carries the open part only (0.90.0
+    review C-2)."""
     from documents.models import Visibility
 
     when = timezone.localtime(meeting.starts_at)
-    text = minutes.text + ("\n\n" + minutes.private if minutes.private else "")
-    return agenda._file_pdf(
-        _pdf(f"Draft minutes: {meeting.title}", text),
+    folder = agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD)
+    document = agenda._file_pdf(
+        _pdf(f"Draft minutes: {meeting.title}", minutes.text),
         title=f"Draft minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
         filename=f"draft-minutes-{when:%Y-%m-%d}.pdf",
+        folder=folder,
+        earlier=None,
+        actor=actor,
+        request=request,
+    )
+    private_document = (
+        _file_private_draft(meeting, minutes.private, actor, request) if minutes.private else None
+    )
+    return document, private_document
+
+
+def _file_private_draft(meeting, private: str, actor, request):
+    from documents.models import Visibility
+
+    when = timezone.localtime(meeting.starts_at)
+    return agenda._file_pdf(
+        _pdf(f"Draft executive session minutes: {meeting.title}", private),
+        title=(
+            f"Draft executive session minutes: {meeting.title} ({when:%b} {when.day}, {when.year})"
+        ),
+        filename=f"draft-executive-minutes-{when:%Y-%m-%d}.pdf",
         folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
         earlier=None,
         actor=actor,
@@ -545,9 +651,60 @@ def _file_draft(meeting, minutes, actor, request):
     )
 
 
+def _refile_draft(meeting, minutes, actor, request) -> None:
+    """A new version of each filed draft with the edited text (B-2); the
+    executive part filed now if it was empty before."""
+    from documents.models import Document
+
+    when = timezone.localtime(meeting.starts_at)
+    with system_access("live minutes: the filed draft"):
+        document = Document.objects.get(pk=minutes.document_id)
+        private_document = (
+            Document.objects.get(pk=minutes.private_document_id)
+            if minutes.private_document_id
+            else None
+        )
+    agenda._file_pdf(
+        _pdf(f"Draft minutes: {meeting.title}", minutes.text),
+        title=document.title,
+        filename=f"draft-minutes-{when:%Y-%m-%d}.pdf",
+        folder=None,
+        earlier=document,
+        actor=actor,
+        request=request,
+    )
+    if not minutes.private:
+        return
+    if private_document is not None:
+        agenda._file_pdf(
+            _pdf(f"Draft executive session minutes: {meeting.title}", minutes.private),
+            title=private_document.title,
+            filename=f"draft-executive-minutes-{when:%Y-%m-%d}.pdf",
+            folder=None,
+            earlier=private_document,
+            actor=actor,
+            request=request,
+        )
+    else:
+        LiveMinutes.objects.filter(pk=minutes.pk).update(
+            private_document=_file_private_draft(meeting, minutes.private, actor, request)
+        )
+
+
 def publish(meeting, *, actor, request=None) -> LiveMinutes:
     """File, attach, record approved and send (after the majority's
-    approval). Internal: called by ``approve``."""
+    approval). Internal: called by ``approve``, ``publish_now`` and
+    ``publish_after_dispute``. A refusal from the meetings service is a
+    MinutesError (0.90.0 review B-1: a message, never a server error)."""
+    from governance import services
+
+    try:
+        return _publish(meeting, actor=actor, request=request)
+    except services.GovernanceError as exc:
+        raise MinutesError(str(exc)) from exc
+
+
+def _publish(meeting, *, actor, request=None) -> LiveMinutes:
     from documents.models import Visibility
     from governance import services
 
@@ -561,7 +718,7 @@ def publish(meeting, *, actor, request=None) -> LiveMinutes:
             raise MinutesError("A majority of the board has not approved these minutes yet.")
         live.refuse_minutes_with_disputes(meeting, MinutesError)
         when = timezone.localtime(meeting.starts_at)
-        text = minutes.text.replace("(draft)", "").rstrip()
+        text = undraft(minutes.text)
         on = timezone.localdate()
         names = _names(approvers)
         footer = (
@@ -681,7 +838,7 @@ def deliver(minutes_id: int, *, actor) -> dict:
         when = _day(meeting.starts_at)
         link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
         subject = f"[{short_name()}] Minutes of the {when} board meeting"
-        text = minutes.text.replace("(draft)", "").rstrip()
+        text = undraft(minutes.text)
         body = (
             f"The board approved the minutes of its meeting on {when}. They are below and in "
             f"Documents (sign in first):\n{link}\n\n{text}\n\n-- \n{settings.SITE_NAME}"
@@ -771,7 +928,22 @@ def review_context(meeting, user) -> dict:
         "stale": stale,
         "owners": owners_meeting(meeting),
         "private_visible": can(user, "meeting.view_executive"),
+        # B-1 and B-3: the chair's retry and the assembly offered here.
+        "may_publish": bool(
+            ready_to_publish(minutes) and _may_edit(meeting, user) and can(user, "minutes.adopt")
+        ),
+        "may_assemble": minutes is None and _may_assemble(meeting, user),
     }
+
+
+def _may_assemble(meeting, user) -> bool:
+    live_row = live.live_of(meeting)
+    return bool(
+        live_row is not None
+        and live_row.ended_at is not None
+        and can(user, "agenda.decide")
+        and _may_edit(meeting, user)
+    )
 
 
 def waiting_for(user) -> list[LiveMinutes]:
@@ -809,6 +981,7 @@ __all__ = [
     "deliver",
     "edit",
     "publish",
+    "publish_now",
     "review_context",
     "send_for_approval",
     "waiting_for",

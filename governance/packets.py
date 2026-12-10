@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime
 import zipfile
 
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.utils import timezone
@@ -455,6 +456,7 @@ def render_packet(
     finance: dict,
     counts: dict | None,
     sections: tuple[list, list] = ([], []),
+    member=None,
 ) -> bytes:
     """The packet PDF: a cover with a contents page (page numbers), the
     agenda, the minutes of the previous meeting, the financial summary and
@@ -511,7 +513,7 @@ def render_packet(
         # since the previous meeting (board packet only).
         from governance.live_chair import packet_action_lines
 
-        actions = packet_action_lines(meeting)
+        actions = packet_action_lines(meeting, member=member)
         if actions:
             minutes += [("normal", ""), ("normal", "**Action items from earlier meetings**")]
             minutes += [("normal", pdf.plain(f"- {line}")) for line in actions]
@@ -875,6 +877,7 @@ def _recused_copies(
             finance=finance,
             counts=counts,
             sections=mine,
+            member=member,
         )
         _save(
             meeting,
@@ -888,6 +891,50 @@ def _recused_copies(
         )
         built += 1
     return built
+
+
+def rebuild_for_new_recusals(meeting_id) -> bool:
+    """0.90.0 review C-9: a member recused (D65) from an item after the board
+    packet was built has no copy of their own yet, so the full packet would
+    still reach them: rebuild it now with the earlier build's choices (its
+    builder, attachments and minutes), which makes their copy and hides the
+    full packet from them. Whether it rebuilt."""
+    import logging
+
+    from governance import packet_sections
+
+    latest = MeetingPacket.objects.filter(
+        meeting_id=meeting_id, variant=PacketVariant.BOARD
+    ).first()
+    if latest is None or latest.built_by is None:
+        return False
+    meeting = Meeting.objects.get(pk=meeting_id)
+    if meeting.status == MeetingStatus.CANCELLED:
+        return False
+    recused = packet_sections.recused_members(meeting)
+    have = set(
+        MeetingPacket.objects.filter(
+            meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
+        ).values_list("member_id", flat=True)
+    )
+    if all(user.pk in have for user in recused):
+        return False
+    rows = list(latest.items.all())
+    minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
+    try:
+        build_packet(
+            meeting,
+            variant=PacketVariant.BOARD,
+            attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
+            minutes_id=minutes,
+            actor=latest.built_by,
+        )
+    except (PacketError, PermissionDenied):
+        logging.getLogger(__name__).warning(
+            "packet rebuild for a new recusal failed: meeting %s", meeting_id
+        )
+        return False
+    return True
 
 
 def _needs_auditor_copy(meeting, items) -> bool:

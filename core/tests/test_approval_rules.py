@@ -272,6 +272,9 @@ NOT_ELEVATIONS = {
     "core/background.py": "a person sees their own background run",
     "core/decisions.py": "Decisions waiting lists items (the services decide)",
     "core/my_items.py": "My items lists items (the services decide)",
+    # 0.90.0 review E-3: "Not present" (a reversing record of a QR check-in)
+    # and walk-ins are the meeting chair's ordinary duty, no second person.
+    "governance/checkin.py": "the chair marks a check-in not present or adds a walk-in",
 }
 
 

@@ -1230,12 +1230,13 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.PhoneVoteAnswer": {"note": TEXT},
     # 0.90.0 (D195, D196): the chair's notes and the minutes are free text; the
     # check-in code's key is a secret (a masked copy gets a new one).
-    "governance.LiveMeeting": {"general_notes": TEXT},
+    "governance.LiveMeeting": {"general_notes": TEXT, "private_notes": TEXT},
     "governance.LiveItemWork": {"notes": TEXT, "outcome": K, "record_outcome": K},
     "governance.LiveMinutes": {"text": TEXT, "private": TEXT, "mode": K, "sha256": K},
     "governance.LiveMinutesApproval": {"sha256": K},
     "governance.ActionItem": {"text": TEXT},
     "governance.MeetingArrival": {"how": K},
+    "governance.MeetingArrivalReversal": {"reason": TEXT},
     "governance.MeetingQR": {"key": HASH},
     "governance.PhoneVoteDisputeResolution": {"outcome": K, "note": TEXT},
     "core.BackgroundRun": {

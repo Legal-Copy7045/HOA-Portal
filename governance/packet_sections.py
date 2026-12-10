@@ -440,6 +440,10 @@ def _arc(item, ctx):
     from documents.models import ScanResult
     from documents.services import scan_allows_download
 
+    if ctx.owner:
+        # 0.90.0 review C-5: an ARC request (private) never reaches the
+        # owner packet; guard in depth.
+        return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]
     req = _arc_request(item)
     if req is None:
         return OPEN_IN_PORTAL, [("normal", OPEN_IN_PORTAL + ".")]

@@ -49,6 +49,9 @@ class LiveMeeting(models.Model):
     # The chair's general minutes (0.90.0, D195): owner comments,
     # announcements, anything not under one item; autosaved.
     general_notes = models.TextField(blank=True)
+    # 0.90.0 review C-3: what the chair notes while the executive session is
+    # on goes to the board-only part of the minutes, never the open minutes.
+    private_notes = models.TextField(blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -274,6 +277,26 @@ class MeetingArrival(AppendOnlyModel):
         return f"meeting arrival #{self.pk}"
 
 
+class MeetingArrivalReversal(AppendOnlyModel):
+    """E-3 (owner 2026-12-10: QR check-ins count toward quorum): the person
+    running the meeting marks a check-in "Not present" (someone checked in
+    who is not there), with a reason. The arrival itself stays; quorum, the
+    attendance list and the minutes leave out a reversed one. Once per
+    arrival."""
+
+    arrival = models.OneToOneField(
+        MeetingArrival, on_delete=models.PROTECT, related_name="reversal"
+    )
+    reason = models.CharField(max_length=300)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"meeting arrival reversal #{self.pk}"
+
+
 class MinutesMode(models.TextChoices):
     NOW = "now", "Approve now"
     NEXT = "next", "Approve at the next meeting"
@@ -300,6 +323,12 @@ class LiveMinutes(models.Model):
     )
     sha256 = models.CharField(max_length=64, blank=True)
     document = models.ForeignKey(
+        "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # 0.90.0 review C-2: the executive part of a draft filed for the next
+    # meeting, as its own board-only document (an executive-session
+    # document: never the auditor's or an owner's).
+    private_document = models.ForeignKey(
         "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     published_at = models.DateTimeField(null=True, blank=True)
@@ -343,6 +372,8 @@ class ActionItem(models.Model):
         "governance.AgendaItem", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     text = models.CharField(max_length=300)
+    # 0.90.0 review C-3: added during the executive session (board only).
+    private = models.BooleanField(default=False)
     assignee = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
