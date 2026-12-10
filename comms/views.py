@@ -391,6 +391,9 @@ def _meeting_row(meeting, event=None) -> dict:
         "place": meeting.location,
         "online": bool(meeting.join_url),
         "cancelled": meeting.status == "cancelled",
+        # 0.89.0 (owner): a held meeting stays on the Calendar, labeled Held, but
+        # leaves Coming up and This week.
+        "held": meeting.status == "held",
         "url": reverse("meeting_detail", args=[meeting.pk]),
         "item": calendar_links.item_for_meeting(meeting),
         "ics_url": reverse("meeting_ics", args=[meeting.pk]),

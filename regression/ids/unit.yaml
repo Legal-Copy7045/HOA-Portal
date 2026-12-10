@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21346
+# highest issued: UNIT-21354
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8828,7 +8828,15 @@ UNIT-21343: "core/tests/test_table_row_hover_089.py::test_no_hover_rule_sets_a_h
 UNIT-21344: "core/tests/test_table_row_hover_089.py::test_the_table_row_highlight_is_only_for_a_real_hover"
 UNIT-21345: "core/tests/test_table_row_hover_089.py::test_the_bring_list_keeps_its_own_rows_plain"
 UNIT-21346: "core/tests/test_table_row_hover_089.py::test_every_dark_scheme_defines_the_hover_color"
+UNIT-21347: "core/tests/test_held_meetings_089.py::test_coming_up_skips_a_held_meeting_and_keeps_the_next_one"
+UNIT-21348: "core/tests/test_held_meetings_089.py::test_this_week_skips_a_held_meeting"
+UNIT-21349: "core/tests/test_held_meetings_089.py::test_homeowner_coming_up_skips_a_held_meeting"
 UNIT-2135: "arc/tests/test_signoff_ux.py::test_asked_of_me_shows_only_my_lots"
+UNIT-21350: "core/tests/test_held_meetings_089.py::test_no_home_page_lists_a_held_meeting[board-board]"
+UNIT-21351: "core/tests/test_held_meetings_089.py::test_no_home_page_lists_a_held_meeting[board-home]"
+UNIT-21352: "core/tests/test_held_meetings_089.py::test_no_home_page_lists_a_held_meeting[owner-None]"
+UNIT-21353: "core/tests/test_held_meetings_089.py::test_the_calendar_still_lists_a_held_meeting_labeled_held"
+UNIT-21354: "core/tests/test_held_meetings_089.py::test_a_canceled_meeting_still_stays_out_as_before"
 UNIT-2136: "arc/tests/test_signoff_ux.py::test_board_review_list_has_no_owner_tabs"
 UNIT-2137: "ledger/tests/test_letters.py::test_auditor_sees_the_case_but_cannot_print_notices"
 UNIT-2138: "accounts/tests/test_onboarding.py::test_onboarding_redirects_to_invitations_and_keeps_the_query"

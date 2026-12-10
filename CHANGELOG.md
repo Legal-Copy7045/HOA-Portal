@@ -29,6 +29,7 @@ adds an entry here.
 - New: every page whose menu entry or tile shows a count opens with a "Waiting for you" strip saying what the number counts and what to do first (owner feedback on the preview).
 - Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
 - Fixed: on phones in dark mode, a tapped table row no longer turns white.
+- Fixed: Coming up and This week no longer list a meeting once it has been held; the Calendar still shows it, labeled Held.
 - Fixed: status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
 - Fixed: the homeowner banner's payment slip link is easier to tap on a phone.
 - Changed: Settings > Features opens a page headed Features.

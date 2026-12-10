@@ -392,7 +392,7 @@ def coming_up(
     if policy.can(user, "calendar.view"):
         for r in calendar_rows(user):
             day = timezone.localtime(r["starts_at"]).date()
-            if r["cancelled"] or not today <= day <= end:
+            if r["cancelled"] or r.get("held") or not today <= day <= end:
                 continue
             rows.append(
                 {
@@ -831,7 +831,7 @@ def home_coming(user, *, today: datetime.date | None = None) -> list[dict]:
     rows: list[dict] = []
     for r in calendar_rows(user):
         day = timezone.localtime(r["starts_at"]).date()
-        if r["cancelled"] or not today <= day <= end:
+        if r["cancelled"] or r.get("held") or not today <= day <= end:
             continue
         rows.append(
             {
