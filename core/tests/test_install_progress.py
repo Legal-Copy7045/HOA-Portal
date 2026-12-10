@@ -18,6 +18,22 @@ POC = Path("infra/poc")
 BASH = shutil.which("bash") or "/bin/bash"
 
 
+@pytest.fixture(autouse=True)
+def _signals_not_ignored():
+    """bash can neither trap nor reset a signal that was ignored when it started,
+    and a process started in the background from a non-interactive shell starts
+    with SIGINT ignored, its children too (0.89.0: a gate run started that way
+    failed the Ctrl-C and trap tests with ``trap -- '' SIGINT``). These tests are
+    about phase_run's own traps, so the bash they start gets the default
+    handling, as at a terminal; the test process's own setting comes back after."""
+    ignored = [s for s in (signal.SIGINT, signal.SIGTERM) if signal.getsignal(s) == signal.SIG_IGN]
+    for sig in ignored:
+        signal.signal(sig, signal.SIG_DFL)
+    yield
+    for sig in ignored:
+        signal.signal(sig, signal.SIG_IGN)
+
+
 def _run(snippet: str, **env: str) -> subprocess.CompletedProcess:
     script = f"set -uo pipefail\nsource infra/poc/lib.sh\n{snippet}\n"
     return subprocess.run(  # noqa: S603  # nosec B603
