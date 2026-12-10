@@ -8,6 +8,8 @@ adds an entry here.
 
 ## Unreleased: 0.91.0 (draft)
 
+- Bulk actions for low-risk board items (D203): check several homes due a reminder on Collections, several Inbox emails ("Assign the selected to me") or several resolutions ("Mark the selected read"), see the count, confirm what will happen and get a result listing anything skipped and why. Each item goes through its own single action (permissions, own matters and audit as one by one); reminders go out on the worker's email queue; decisions, approvals, money and anything on the Approval rules page are never offered in bulk.
+- Security review C-6 (0.90.0): a new scoping-allowlist reason must say more than the code's own label; today's label-only reasons are frozen and that list only shrinks.
 - Tooling: the Lean test passes table is restored (one shuffled whole-suite run before freeze, no local CI-order shards) with the 0.90.0 lessons (install shellcheck before infra tests; a narrowed task list re-runs its list tests).
 
 ## 0.90.0 — 2026-12-10
