@@ -16,6 +16,10 @@ adds an entry here.
 - Fixed (privacy): after a home is sold, the new owner no longer sees documents the board shared with the previous owner; a new "Goes with the home" setting passes property records on, chosen at a sale on the transfer pages or reviewed in Documents with This home only.
 - Action needed: check "Goes with the home" on any home documents the next owner should see.
 - New: Approval rules has a rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193).
+- Changed: Our community and About the community are one page: /community-info/ forwards to Our community, and Board and committees and the Neighbor directory are cards on it (owner 2026-12-09).
+- Changed: the Board and committees card lists the Board, then each committee, as links, with one short line each and no member list or message button.
+- Changed: Owner directory is now called Neighbor directory.
+- New: Board and committees shows each board member's office and photo (otherwise initials). Contact details appear only as that member shares them in the Neighbor directory, and only to people who may open it.
 - New: the resale certificate answers items 1-17 of 68 Pa.C.S. § 5407(a), with the accompanying documents, special assessments in full and a notice to the purchaser; Issue is refused until every answer is given (owner 2026-12-09).
 - New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
 - Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.

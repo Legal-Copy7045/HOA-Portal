@@ -11,6 +11,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
 | 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
 | 5 | `claude/b089-test-quality` | `acd2503f` | Wider gate, shuffled order with a printed seed, frozen-date guard, query budgets from a fixed start, id sequences put back, `run.py readiness` |
+| 6 | `claude/b089-community` | `07ac41bb` | Our community and About the community as one page, Board and committees card, Neighbor directory, board members' photos and shared contacts |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -76,6 +77,12 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Restores the nightly-walkthrough bullet in `docs/claude/development.md` (`test_documented_for_the_owner_and_in_the_development_rules`).
 - IDs: the handback's UNIT-21008..21030 became UNIT-21201..21223 (same order).
 - Changelog: the handback's five tooling lines, the fifth extended with the integrator's two seeded-rows fixes, and one for the install-progress timing fix.
+
+## 9. Our community (`claude/b089-community`)
+
+- Merged cleanly; no migration. `/community-info/` is a 301 to Our community keeping the query string (URL matrix group `MERGED_REDIRECTS`). New query budgets (owner, board_and_committees) 60 and (board, board_and_committees) 190. Menu tests changed on purpose (owner 15 to 14 entries, board 33 to 32).
+- IDs: renamed tests keep their IDs (keys edited): UNIT-2128, UNIT-18240, UNIT-18241, UNIT-20597, UNIT-7839, and the three hub-crumb cases UNIT-3698..3700 whose parameters changed. Retired, never reused: UNIT-1151 and UNIT-1154 (`community_info` is now a merged redirect) and UNIT-2088 (replaced). New: UNIT-21224..21258 (the handback's list, its two parametrized tests one ID per case); persona scenarios `test_community_089.py` SCN-6424..6474 (one per persona case). No new manual check (folded into MAN-615, per the handback).
+- Changelog: the four lines the coordinator relayed.
 
 ## Tests
 
