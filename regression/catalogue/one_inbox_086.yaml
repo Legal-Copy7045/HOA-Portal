@@ -4,7 +4,7 @@
   since: "0.86.0"
   docs: docs/claude/inbox.md
   match: ["^unit:comms/tests/test_one_inbox.py::test_(every_role_on_the_inbox|auditor_reads_email_filters|arc_reviewer_sees_only_arc_email|feature_off_keeps_owner_questions|owners_reach_nothing|one_inbox_entry_and_no_owner_questions|a_question_page_marks_the_inbox_current|hub_tile_is_one_inbox)", "^unit:core/tests/test_walkthrough_068_words.py::test_board_requests_page_is_the_one_inbox$", "^unit:core/tests/test_url_matrix.py::test_.*\\[inbox_to_question\\]", "^manual:one inbox on desktop and phone$"]
-- feature: "Inbox filters Needs reply, Mine, Owners (with Closed questions), Vendors and other, Unmatched senders and Records requests (each with its 68 Pa.C.S. § 5316 deadline, never in Needs reply), search over questions and email, the email folders below unchanged, filters swapping the list in place, each row labeled Portal form or Email"
+- feature: "Inbox views Needs reply, Mine, Owners (with Closed questions), Vendors, Unknown senders and Records requests (each with its 68 Pa.C.S. § 5316 deadline, never in Needs reply; the 0.86.0 filters, renamed and reshaped by D200 in 0.90.0), search over questions and email, views swapping the list in place, each row labeled Portal form or Email"
   since: "0.86.0"
   docs: docs/claude/inbox.md
   match: ["^unit:comms/tests/test_one_inbox.py::test_(every_filter_opens|email_folders_still_open|needs_reply_holds|each_row_shows_where|mine_is_assigned|owners_vendors_and_unmatched|records_requests_keep|deadline_words|search_finds|closed_questions_under_owners)", "^unit:core/tests/test_phone_layout.py::test_filter_navs_swap_the_list_in_place\\[board-/board/inbox/\\]"]

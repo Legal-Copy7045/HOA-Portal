@@ -508,6 +508,22 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D136",
         note=_ONE_IS_BOARD.strip() + _SOLE_IS_NOBODY_ELSE,
     ),
+    # D198 (0.90.0): System status -> Use preview, off the production stage only.
+    _entry(
+        "server.release_preview",
+        A_KEYS,
+        "Use a preview of the next release on a test system",
+        "Unreleased code replacing the release on a test system without anyone else knowing.",
+        approvers=ONE,
+        fresh=True,
+        setup=None,
+        escalate=False,
+        allowed=(ONE, OTHER),
+        role="sysadmin",
+        decision="D198",
+        note="Never offered on the production site. Set to a second person, another sysadmin "
+        "or a board member who did not ask approves it; the board is emailed either way.",
+    ),
     _entry(
         "server.backups_fewer",
         A_KEYS,
@@ -939,6 +955,34 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D-LIVE",
         note="The member whose vote is disputed never settles it: that is their own matter "
         "(fixed). Only the fresh check is a setting here.",
+    ),
+    _entry(
+        "live.owner_vote",
+        A_GOV,
+        "Send a meeting's question to an owner vote",
+        "One board member putting a question to every owner without the board's approval.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=False,
+        escalate=False,
+        decision="D195",
+        note="The board approves sending it by its vote at the meeting (a majority of the "
+        "members present, with a quorum), then the owner vote opens with the governing rules' "
+        "notice and voting period. Only the fresh check is a setting here.",
+    ),
+    _entry(
+        "live.minutes_publish",
+        A_GOV,
+        "Approve and publish a live meeting's minutes",
+        "One board member publishing minutes the board has not approved.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=False,
+        escalate=False,
+        decision="D195",
+        note="Each board member approves on their own device; the minutes are published when "
+        "a majority of the serving board has approved the same text. Only the fresh check is a "
+        "setting here.",
     ),
     # --- Rules and controls ----------------------------------------------------------------
     _entry(

@@ -22,7 +22,15 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from comms import inbox as inbox_svc
-from comms import inbox_filing, inbox_one, inbox_phishing, inbox_speed, inbox_tags, inbox_ui
+from comms import (
+    inbox_filing,
+    inbox_list,
+    inbox_one,
+    inbox_phishing,
+    inbox_speed,
+    inbox_tags,
+    inbox_ui,
+)
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -39,176 +47,210 @@ def _error(request, exc) -> None:
 
 
 def _list_context(request, params, *, selected=(), find="", results=None) -> dict:
-    """The Inbox list's context, from GET (the page) or the bulk form's POST
-    (its hidden copy of tab, show, q and page)."""
+    """The Inbox page's context (D200), from GET (the page) or the bulk
+    form's POST (its hidden copy of view, show, q, sort, tag and page): the
+    views with what waits in each, one toolbar, and the rows of the view."""
     user = request.user
-    tabs = inbox_ui.tabs(user)
-    if not tabs:
+    main, more = inbox_list.view_keys(user, request)
+    keys = main + more
+    if not keys:
         raise Http404
-    key = params.get("tab") or tabs[0].key
+    view = params.get("view") or keys[0]
+    if view == "snoozed" and inbox_one.email_on(user, request):
+        keys = [*keys, "snoozed"]  # opens with nothing snoozed too, as the old tab did
+    if view not in keys:
+        src = inbox_list.source(view)
+        if src and src[0] == "folder" and inbox_one.email_on(user, request):
+            raise Http404  # an email folder this person does not have (as the old tabs)
+        view = keys[0]  # asking for a view never widens it: the first one
+    kind, src = inbox_list.source(view)
+    closed = view == "owners" and params.get("closed") == "1"
+    sort = inbox_list.clean_sort(params.get("sort"), view, closed=closed)
+    show = inbox_list.clean_show(params.get("show"))
+    q = " ".join(params.get("q", "").split())[: inbox_one.QUERY_MAX]
+    context = {
+        "view": view,
+        "views": inbox_list.views(user, request),
+        "sort": sort,
+        "default_sort": inbox_list.default_sort(view, closed=closed),
+        "show": show,
+        "q": q,
+        "closed": closed,
+        "sorts": inbox_list.SORTS,
+        "shows": inbox_list.SHOWS,
+        "intro": inbox_list.INTRO,
+        "footnote": inbox_list.FOOTNOTE,
+        "records_citation": inbox_one.RECORDS_CITATION,
+        "may_export": inbox_one.portal_on(user),
+        "email_on": inbox_one.email_on(user, request),
+        "pending": inbox_ui.pending_addresses(user) if inbox_one.email_on(user, request) else [],
+        "digest": {"on": inbox_speed.digest_on(user)}
+        if inbox_one.email_on(user, request) and policy.can(user, "inbox.digest")
+        else None,
+        "waiting_view": view not in inbox_list.NOT_WAITING,
+        "may_file_many": False,
+        "may_act": inbox_ui.may_act(user),
+    }
+    context["has_more"] = any(v.more for v in context["views"])
+    context["current"] = next((v for v in context["views"] if v.key == view), None)
+    context["more_current"] = bool(context["current"] and context["current"].more)
+    if kind == "one":
+        rows = inbox_one.rows_for(user, request, key=src, q=q, closed=closed)
+        rows = inbox_list.sort_rows(inbox_list.show_rows(rows, show), sort)
+        page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
+        context.update({"rows": list(page), "page": page, "total": len(rows)})
+    else:
+        context.update(
+            _folder_context(
+                request,
+                params,
+                view,
+                src,
+                sort=sort,
+                show=show,
+                q=q,
+                selected=selected,
+                find=find,
+                results=results,
+            )
+        )
+    days = inbox_speed.response_days()
+    now = timezone.now()
+    for r in context["rows"]:
+        r.wait = inbox_list.waiting_words(r, days, now) if context["waiting_view"] else None
+    context["response_days"] = days
+    context["late_days"] = days or inbox_list.LATE_DAYS
+    keep = {
+        "sort": sort if sort != context["default_sort"] else "",
+        "show": show,
+        "q": q,
+        "closed": "1" if closed else "",
+        "tag": context.get("tag", ""),
+        "group": params.get("group", "") if kind == "folder" else "",
+    }
+    context["keep"] = {k: v for k, v in keep.items() if v}
+    page = context["page"]
+    if page.has_next():
+        context["next_url"] = inbox_list.address(
+            view, **context["keep"], page=page.next_page_number()
+        )
+    if page.has_previous():
+        context["previous_url"] = inbox_list.address(
+            view, **context["keep"], page=page.previous_page_number()
+        )
+    return context
+
+
+def _folder_context(request, params, view, key, *, sort, show, q, selected, find, results):
+    """An email folder view (Held replies, Not yet sorted, Filed, Junk,
+    Everything, a topic address, Snoozed): grouped conversations or each
+    email, the bulk "File the selected…" and Filed's tags, as before."""
+    user = request.user
     rows = inbox_ui.tab_rows(user, key)
     if rows is None:
         raise Http404
-    show = params.get("show", "") if key == "filed" else ""
-    if show == "bulk":
+    if view == "junk":
         rows = inbox_ui.filed_bulk(rows)
-    else:
-        show = ""
-    q = params.get("q", "")
-    rows = inbox_ui.search(rows, q)
+    rows = inbox_list.email_search(rows, q)
     # Tags (0.73.0): Filed shows the counts per tag and filters by one ("none":
     # filed before tags, or never tagged).
-    tag = params.get("tag", "") if key == "filed" else ""
-    tag_counts, untagged = inbox_tags.counts(rows) if key == "filed" else ([], 0)
+    tag = params.get("tag", "") if view == "filed" else ""
+    tag_counts, untagged = inbox_tags.counts(rows) if view == "filed" else ([], 0)
     if tag:
         rows = inbox_tags.filter_by_tag(rows, tag)
-    # 0.74.0: emails of one conversation in one row (``group=0`` shows each),
-    # waiting mail oldest first with its age, and who is handling it.
-    default_sort = "newest" if key == "filed" else "oldest"
-    sort = params.get("sort") if params.get("sort") in ("oldest", "newest") else default_sort
-    # Filed (which takes all bulk mail) shows each email unless asked; a
-    # grouped list reads at most GROUP_ROWS_MAX rows and says so (review B4).
-    grouped = params.get("group") == "1" if key == "filed" else params.get("group") != "0"
+    if show == "files":
+        from comms.models import InboundAttachment
+
+        with_files = InboundAttachment.objects.unscoped("inbox list files").values("email_id")
+        rows = rows.filter(pk__in=with_files)
+    elif show in ("assigned", "unassigned"):
+        held = list(inbox_speed.claims_for(list(rows.values_list("pk", flat=True)[:5000])))
+        rows = rows.filter(pk__in=held) if show == "assigned" else rows.exclude(pk__in=held)
+    order = "newest" if sort == "newest" else "oldest"  # "due" follows the waiting order
+    # Waiting folders group conversations unless group=0; Filed, Junk and
+    # Everything show each email unless group=1 (review B4: at most
+    # GROUP_ROWS_MAX rows grouped, and the page says so).
+    waits = view not in inbox_list.NOT_WAITING or view == "snoozed"
+    grouped = params.get("group") != "0" if waits else params.get("group") == "1"
     capped = False
     if grouped:
         light = list(rows.values(*inbox_speed.LIGHT)[: inbox_speed.GROUP_ROWS_MAX + 1])
         capped = len(light) > inbox_speed.GROUP_ROWS_MAX
         light = light[: inbox_speed.GROUP_ROWS_MAX]
-        groups = inbox_speed.sort_groups(inbox_speed.group(light), sort)
+        groups = inbox_speed.sort_groups(inbox_speed.group(light), order)
         page = Paginator(groups, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
         found = {e.pk: e for e in rows.filter(pk__in=[g.newest for g in page])}
         entries = [(found[g.newest], g) for g in page if g.newest in found]
+        total = len(groups)
     else:
         rows = (
             rows.order_by("imported_at", "id")
-            if sort == "oldest"
+            if order == "oldest"
             else rows.order_by("-received_at", "-id")
         )
         page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
         entries = [(e, None) for e in page]
+        total = page.paginator.count
     all_ids = [i for e, g in entries for i in (g.ids if g else [e.pk])]
-    tags_of = inbox_tags.current_tags([e for e, _ in entries])
-    # 0.77.0: the phishing check (a warning only), for the row's email.
-    phishing = inbox_phishing.warnings_for([e for e, _ in entries])
     see_claims = inbox_speed.may_see_claims(user)
-    claims = inbox_speed.claims_for(all_ids) if see_claims else {}
-    days = inbox_speed.response_days()
+    out_rows = inbox_list.folder_rows(
+        user,
+        entries,
+        view,
+        claims=inbox_speed.claims_for(all_ids) if see_claims else {},
+        see_claims=see_claims,
+        files=inbox_one.files_by_email(user, all_ids),
+        tags_of=inbox_tags.current_tags([e for e, _ in entries]),
+        # 0.77.0: the phishing check (a warning only), for the row's email.
+        phishing=inbox_phishing.warnings_for([e for e, _ in entries]),
+    )
     selected = set(selected)
-    items = []
-    for e, g in entries:
-        ids = g.ids if g else [e.pk]
-        holder = next((claims[i] for i in ids if i in claims), None)
-        items.append(
-            {
-                "email": e,
-                "people": inbox_ui.people_of(e),
-                "first_line": inbox_ui.first_line(e),
-                "files": len(inbox_ui.files_of(e, user)),
-                "bulk": inbox_ui.filed_automatically(e),
-                "selected": any(i in selected for i in ids),
-                "tags": tags_of.get(e.pk, []),
-                "phishing": phishing.get(e.pk, []),
-                "count": len(ids),
-                "value": ",".join(str(i) for i in ids),
-                "ids": ids,
-                "age": inbox_speed.age(g.oldest_at if g else e.imported_at, days)
-                if key != "filed"
-                else None,
-                "holder": inbox_speed.holder_name(holder, user) if holder else "",
-                "snoozed_until": getattr(e, "_snooze_until", None) if key == "snoozed" else None,
-            }
-        )
+    for r in out_rows:
+        r.selected = any(i in selected for i in r.ids)
     return {
-        "tabs": tabs,
-        "folders": tabs,  # D179: the email folders under the Inbox's filters
-        "tab": key,
-        "current": next((t for t in tabs if t.key == key), None),
-        "items": items,
+        "rows": out_rows,
         "page": page,
-        "q": q,
-        "show": show,
+        "total": total,
+        "tab": key,
+        "tag": tag,
+        "tag_counts": tag_counts,
+        "untagged": untagged,
         "bulk_label": inbox_ui.BULK_LABEL,
-        "pending": inbox_ui.pending_addresses(user),
         "may_act": inbox_ui.may_act(user),
         "sees_all": inbox_ui.sees_all(user),
-        # "File under..." (0.73.0): board and manager.
+        # "File under..." (0.73.0): board and manager, on the email folder views.
         "may_file_many": inbox_filing.may_file_many(user),
         "find": find,
         "find_results": results,
         "selected_count": len(selected),
-        "tag": tag,
-        "tag_counts": tag_counts,
-        "untagged": untagged,
         "tag_choices": list(inbox_tags.active_tags()) if inbox_ui.may_act(user) else [],
         "chosen_tags": set(_int_list(params.getlist("tags")))
         if hasattr(params, "getlist")
         else set(),
         "may_create_tag": inbox_tags.may_manage(user),
-        # 0.74.0
-        "sort": sort,
-        "default_sort": default_sort,
         "grouped": grouped,
+        "group_toggle": True,
         "capped": capped,
         "group_max": inbox_speed.GROUP_ROWS_MAX,
-        "keep": _list_query(params, with_page=False).lstrip("?"),
         "see_claims": see_claims,
-        "response_days": days,
-        "digest": {"on": inbox_speed.digest_on(user)} if policy.can(user, "inbox.digest") else None,
     }
 
 
 @login_required
 def inbox(request):
-    """The one Inbox (D179): owner questions from the portal and email, by
-    filter (``?f=``), and the email folders (``?tab=``, as before). An ARC
-    reviewer who is nothing else keeps the ARC email tabs only."""
+    """The Inbox (D179, D200): one row of views over one toolbar. Owner
+    questions and email by view (``?view=``), the email folders under
+    "More"; the old ``?f=`` and ``?tab=`` addresses redirect. An ARC reviewer
+    who is nothing else keeps the ARC email views only."""
     user = request.user
     if not inbox_one.may_open(user, request):
         if policy.can(user, "inbox.view"):
             raise Http404  # email only, feature "inbox" off: as before D179
         policy.require(user, "request.manage")
-    email_on = inbox_one.email_on(user, request)
-    unified = inbox_one.unified(user, request)
-    if email_on and (request.GET.get("tab") or not unified):
-        context = _list_context(request, request.GET)
-        context.update(_one_nav(request, current="email", unified=unified))
-        return render(request, "comms/inbox.html", context)
-    q = " ".join(request.GET.get("q", "").split())[: inbox_one.QUERY_MAX]
-    closed = request.GET.get("closed") == "1"
-    key, filters, rows = inbox_one.listing(
-        user, request, key=request.GET.get("f", "needs"), q=q, closed=closed
-    )
-    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(request.GET.get("page"))
-    context = {
-        **_one_nav(request, current=key, unified=True, filters=filters),
-        "f": key,
-        "current_filter": next((x for x in filters if x.key == key), None),
-        "rows": page,
-        "page": page,
-        "q": q,
-        "closed": closed and key == "owners",
-        "records_citation": inbox_one.RECORDS_CITATION,
-        "may_export": inbox_one.portal_on(user),
-        "email_on": email_on,
-        "pending": inbox_ui.pending_addresses(user) if email_on else [],
-        "digest": {"on": inbox_speed.digest_on(user)}
-        if email_on and policy.can(user, "inbox.digest")
-        else None,
-    }
-    return render(request, "comms/inbox_one.html", context)
-
-
-def _one_nav(request, *, current: str, unified: bool, filters=None) -> dict:
-    """The filters (with counts) and the email folders above both lists."""
-    user = request.user
-    if unified and filters is None:
-        _key, filters, _rows = inbox_one.listing(user, request)
-    folders = inbox_ui.tabs(user) if inbox_one.email_on(user, request) else []
-    return {
-        "one_filters": filters or [],
-        "one_current": current,
-        "folders": folders,
-    }
+    new = inbox_list.new_address(request.GET)
+    if new is not None:
+        return redirect(new)
+    return render(request, "comms/inbox_one.html", _list_context(request, request.GET))
 
 
 @login_required
@@ -281,7 +323,7 @@ def inbox_bulk(request):
             find=find,
             results=inbox_filing.search(find, user) if find else None,
         )
-        return render(request, "comms/inbox.html", ctx)
+        return render(request, "comms/inbox_one.html", ctx)
     if step == "file_tags":
         back = reverse("inbox") + _list_query(request.POST)
         if not ids:
@@ -310,7 +352,7 @@ def inbox_bulk(request):
             find=find,
             results=inbox_filing.search(find, user),
         )
-        return render(request, "comms/inbox.html", ctx)
+        return render(request, "comms/inbox_one.html", ctx)
     back = reverse("inbox") + _list_query(request.POST)
     if not ids:
         messages.error(request, "Check at least one email first.")
@@ -391,8 +433,14 @@ def _int_list(values) -> list[int]:
 def _list_query(params, *, with_page: bool = True) -> str:
     from urllib.parse import urlencode
 
-    names = ("tab", "show", "q", "tag", "sort", "group") + (("page",) if with_page else ())
+    names = ("view", "show", "q", "tag", "sort", "group", "closed") + (
+        ("page",) if with_page else ()
+    )
     keep = {k: params.get(k) for k in names if params.get(k)}
+    # An old form or link (``tab``) still lands on its view (D200).
+    if not keep.get("view") and params.get("tab"):
+        new = inbox_list.new_address(params)
+        return new[len(reverse("inbox")) :] if new else ""
     return ("?" + urlencode(keep)) if keep else ""
 
 
@@ -490,6 +538,7 @@ def inbox_email(request, pk):
         "comms/inbox_email.html",
         {
             "email": email,
+            "hold_label": inbox_ui.hold_label(email),
             "state": state,
             "rules": rules,
             "rule_ticked": ticked,
@@ -1052,8 +1101,8 @@ def _list_after(email) -> str:
     from comms.models import InboxState
 
     if current_state(email) == InboxState.FILED:
-        return reverse("inbox") + "?tab=filed"
-    return reverse("inbox") + "?tab=other"
+        return inbox_list.address("filed")
+    return inbox_list.address("unsorted")
 
 
 @login_required
@@ -1312,4 +1361,4 @@ def inbox_move_topic(request, pk):
         _error(request, exc)
         return redirect(_back(email))
     messages.success(request, f"Moved to {action.topic.local_part}@.")
-    return redirect(reverse("inbox") + f"?tab=t-{action.topic.local_part}")
+    return redirect(inbox_list.address(f"t-{action.topic.local_part}"))

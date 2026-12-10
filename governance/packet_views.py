@@ -17,8 +17,22 @@ class PacketForm(forms.Form):
     minutes = forms.ModelChoiceField(
         queryset=Document.objects.none(),
         required=False,
-        label="Draft minutes for approval",
-        help_text="From Documents, category Minutes. Listed first in the attachment index.",
+        label="Minutes of the previous meeting, for approval",
+        help_text=(
+            "The minutes the board approves at this meeting: the last minutes not yet approved "
+            "are chosen to start with (Documents, category Minutes; listed first in the "
+            "attachment index). Tonight's minutes are written during the meeting and published "
+            "after it."
+        ),
+    )
+    owner_copy = forms.BooleanField(
+        required=False,
+        label="Also publish an owner packet with each board packet for this meeting",
+        help_text=(
+            "Owners can then open it from the meeting page before the meeting. It has only the "
+            "public items, owner-wide documents and totals: never the executive session, "
+            "receivables or open-item counts. Your choice is kept for this meeting."
+        ),
     )
     attachments = forms.ModelMultipleChoiceField(
         queryset=Document.objects.none(),
@@ -41,8 +55,13 @@ class PacketForm(forms.Form):
         if variant == PacketVariant.BOARD:
             self.fields["minutes"].queryset = packets.minutes_choices(user)
             self.fields["minutes"].initial = packets.default_draft_minutes(user, meeting)
+            if meeting.kind == MeetingKind.EXECUTIVE:
+                del self.fields["owner_copy"]
+            else:
+                self.fields["owner_copy"].initial = meeting.owner_packet_with_board
         else:
             del self.fields["minutes"]
+            del self.fields["owner_copy"]
             self.fields["attachments"].help_text = "Only documents every owner can already see."
 
     def clean_attachments(self):
@@ -72,8 +91,10 @@ def packet_context(user, meeting, *, forms_by_variant=None, posted=None) -> dict
     return {
         "packet_forms": [(v, PacketVariant(v).label, f) for v, f in forms_by_variant.items()],
         "open_variant": posted,
-        "packet_history": MeetingPacket.objects.filter(meeting=meeting)
-        .exclude(variant=PacketVariant.AUDITOR)
+        "packet_history": MeetingPacket.objects.filter(
+            meeting=meeting, document__in=Document.objects.for_user(user)
+        )
+        .exclude(variant__in=[PacketVariant.AUDITOR, PacketVariant.RECUSED])
         .select_related("version", "built_by")
         .prefetch_related("items"),
     }
@@ -103,18 +124,25 @@ def meeting_packet(request, pk):
                 variant=posted,
                 attachment_ids=[d.pk for d in form.cleaned_data["attachments"]],
                 minutes_id=minutes.pk if minutes else None,
+                owner_copy=form.cleaned_data.get("owner_copy")
+                if "owner_copy" in form.fields
+                else None,
                 actor=request.user,
                 request=request,
             )
         except packets.PacketError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(
-                request,
-                "Board packet saved in Documents (board only)."
-                if posted == PacketVariant.BOARD
-                else "Owner packet published: owners can open it from the meeting page.",
-            )
+            if posted == PacketVariant.OWNER:
+                words = "Owner packet published: owners can open it from the meeting page."
+            elif meeting.owner_packet_with_board and meeting.kind != MeetingKind.EXECUTIVE:
+                words = (
+                    "Board packet saved in Documents (board only), and the owner packet "
+                    "published with it: owners can open it from the meeting page."
+                )
+            else:
+                words = "Board packet saved in Documents (board only)."
+            messages.success(request, words)
             return redirect(workspace_url(meeting, "packet"))
     from governance.views import render_meeting
 

@@ -30,6 +30,7 @@ from __future__ import annotations
 import datetime
 import zipfile
 
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.utils import timezone
@@ -64,6 +65,7 @@ FOLDER_NAMES = {
     PacketVariant.OWNER: ("Meeting packets", Visibility.OWNERS),
     PacketVariant.BOARD: ("Meeting packets (board)", Visibility.BOARD),
     PacketVariant.AUDITOR: ("Meeting packets (board)", Visibility.BOARD),
+    PacketVariant.RECUSED: ("Meeting packets (board)", Visibility.BOARD),
 }
 # The variants a person builds; the auditor's copy is built with the board's.
 BUILT_BY_HAND = (PacketVariant.BOARD, PacketVariant.OWNER)
@@ -168,13 +170,31 @@ def agenda_document_ids(meeting: Meeting, *, owners: bool) -> set[int]:
 
 
 def default_draft_minutes(user, meeting: Meeting) -> Document | None:
-    previous = previous_meeting(meeting)
+    """The minutes the board approves at this meeting (0.90.0: "Minutes of
+    the previous meeting, for approval"): the last unapproved draft minutes,
+    that is the latest earlier held meeting of this kind whose minutes are
+    attached and not yet approved; else, with none attached, a Minutes
+    document filed since the previous meeting."""
+    from governance.services import minutes_approval
+
     choices = minutes_choices(user)
-    if previous and previous.minutes_document_id:
-        found = choices.filter(pk=previous.minutes_document_id).first()
-        if found:
-            return found
-    if previous:
+    earlier = (
+        Meeting.objects.filter(
+            kind=meeting.kind,
+            status=MeetingStatus.HELD,
+            starts_at__lt=meeting.starts_at,
+            minutes_document__isnull=False,
+        )
+        .exclude(pk=meeting.pk)
+        .order_by("-starts_at")[:12]
+    )
+    for held in earlier:
+        if minutes_approval(held) is None:
+            found = choices.filter(pk=held.minutes_document_id).first()
+            if found:
+                return found
+    previous = previous_meeting(meeting)
+    if previous and not previous.minutes_document_id:
         return choices.filter(created_at__gte=previous.starts_at).first()
     return None
 
@@ -317,66 +337,25 @@ def _skip_reason(version: DocumentVersion) -> str:
     return "waiting for a clean malware scan"
 
 
-def render_packet(
-    meeting: Meeting,
-    variant: str,
-    items: list[dict],
-    *,
-    minutes_note: str,
-    finance: dict,
-    counts: dict | None,
-) -> bytes:
-    from community.models import CommunityProfile
+MINUTES_HELP = (
+    "These are the minutes of the previous meeting, which the board approves at this meeting. "
+    "Tonight's minutes are written during the meeting and published after it."
+)
 
-    # The auditor's copy is a board packet without the executive session.
-    board = variant in (PacketVariant.BOARD, PacketVariant.AUDITOR)
-    private = variant == PacketVariant.BOARD
-    name = "Board packet" if board else "Owner packet"
-    when = timezone.localtime(meeting.starts_at)
-    p: list[tuple[str, str]] = [
-        *pdf.letterhead(CommunityProfile.get().legal_name),
-        ("heading", name),
-        ("normal", ""),
-        ("heading", pdf.plain(meeting.title)),
-        ("normal", pdf.plain(meeting.get_kind_display())),
-        ("normal", f"{_day(when)} at {when:%-I:%M %p}"),
-    ]
-    if meeting.location:
-        p.append(("normal", pdf.plain(f"Location: {meeting.location}")))
-    p += [("normal", ""), ("small", f"Prepared {_day(timezone.localdate())}.")]
-    if board:
-        p += [
-            ("normal", ""),
-            ("heading", CONFIDENTIAL.upper()),
-            ("normal", "For the board. Do not share with owners or post to the owner library."),
-        ]
-    contents = ["Agenda", "Minutes", "Financial summary"]
-    if board:
-        contents.append(f"Open items ({CONFIDENTIAL.lower()})")
-    contents.append("Attachment index")
-    if finance.get("statements"):
-        contents.append(f"Financial statements: {finance['statements_label']}")
-    p += [("normal", ""), ("normal", "**Contents**")]
-    p += [("normal", f"{i}. {c}") for i, c in enumerate(contents, start=1)]
 
-    p += [("pagebreak", ""), ("heading", "1. Agenda")]
-    # D124: the board agenda's items for this meeting; the owner packet
-    # lists only public items and one generic line for private business.
-    from governance.agenda import packet_agenda_lines, text_agenda
+def minutes_heading(meeting: Meeting, *, board: bool) -> str:
+    """ "Minutes of the previous meeting (Nov 11), for approval" (0.90.0,
+    owner: "Minutes for approval" read as tonight's minutes)."""
+    previous = previous_meeting(meeting)
+    on = ""
+    if previous is not None:
+        d = timezone.localdate(previous.starts_at)
+        on = f" ({d:%b} {d.day})"
+    return f"Minutes of the previous meeting{on}" + (", for approval" if board else "")
 
-    lines = packet_agenda_lines(meeting, board=board, private=private)
-    # A typed list agenda is numbered with the items (WD-BOARD-022); prose
-    # stays above them as typed.
-    intro, _typed = text_agenda(meeting.agenda)
-    if intro or not lines:
-        p.append(("normal", pdf.plain(intro) if intro else "No agenda yet."))
-    for line in lines:
-        p.append(("normal", pdf.plain(line)))
 
-    p += [("normal", ""), ("heading", "2. Minutes"), ("normal", minutes_note)]
-
-    p += [("pagebreak", ""), ("heading", "3. Financial summary")]
-    p.append(("small", f"As of {_day(finance['as_of'])}. Totals only."))
+def _finance_paragraphs(finance: dict, *, board: bool) -> list:
+    p = [("small", f"As of {_day(finance['as_of'])}. Totals only.")]
     p.append(("small", pdf.plain(f"Money: {finance['money_label']}.")))
     p.append(("mono", _row("Operating fund", format_cents(finance["operating"]))))
     p.append(("mono", _row("Reserve fund", format_cents(finance["reserves"]))))
@@ -427,25 +406,168 @@ def render_packet(
             p.append(("mono", _row(label, format_cents(cents))))
         p.append(("mono", _row("Total owed", format_cents(aging["total"]))))
         p.append(("mono", _row("Credits on account", format_cents(aging["credit"]))))
+    if finance.get("statements"):
+        # D147: the last closed month's statements from the books, generated
+        # here (totals only: no unpaid balances by age).
+        p += [
+            ("normal", ""),
+            ("normal", f"**Financial statements: {finance['statements_label']}**"),
+        ]
+        p += finance["statements"]
+    else:
+        p += [
+            ("normal", ""),
+            ("small", "No closed month in the books yet: no financial statements attached."),
+        ]
+    return p
 
-    section = 4
+
+def _section_paragraphs(section, positions: dict[int, int]) -> list:
+    """An item's own section: its details, then the documents the board
+    added to it (their numbers in the attachment index)."""
+    p = list(section.paragraphs)
+    if section.documents:
+        p += [("normal", ""), ("normal", "**Documents for this item**")]
+        for doc in section.documents:
+            at = positions.get(doc.pk)
+            where = f", attachment {at} in the index" if at else ""
+            p.append(("normal", pdf.plain(doc.title) + where))
+    return p
+
+
+CONTENTS_PAGE_W = 4  # the page-number column of the contents
+
+
+def _contents_row(label: str, page: int | None) -> tuple[str, str]:
+    return (
+        "mono",
+        pdf.label_values(
+            pdf.plain(label), "" if page is None else str(page), value_w=CONTENTS_PAGE_W
+        ),
+    )
+
+
+def render_packet(
+    meeting: Meeting,
+    variant: str,
+    items: list[dict],
+    *,
+    minutes_note: str,
+    finance: dict,
+    counts: dict | None,
+    sections: tuple[list, list] = ([], []),
+    member=None,
+) -> bytes:
+    """The packet PDF: a cover with a contents page (page numbers), the
+    agenda, the minutes of the previous meeting, the financial summary and
+    statements, one section per agenda item (D197) with its own details,
+    the board packet's sealed executive-session sections, the open-item
+    counts (board) and the attachment index."""
+    from community.models import CommunityProfile
+
+    # The auditor's copy is a board packet without the executive session.
+    board = variant in (PacketVariant.BOARD, PacketVariant.AUDITOR, PacketVariant.RECUSED)
+    private = variant in (PacketVariant.BOARD, PacketVariant.RECUSED)
+    name = "Board packet" if board else "Owner packet"
+    when = timezone.localtime(meeting.starts_at)
+    cover: list[tuple[str, str]] = [
+        *pdf.letterhead(CommunityProfile.get().legal_name),
+        ("heading", name),
+        ("normal", ""),
+        ("heading", pdf.plain(meeting.title)),
+        ("normal", pdf.plain(meeting.get_kind_display())),
+        ("normal", f"{_day(when)} at {when:%-I:%M %p}"),
+    ]
+    if meeting.location:
+        cover.append(("normal", pdf.plain(f"Location: {meeting.location}")))
+    cover += [("normal", ""), ("small", f"Prepared {_day(timezone.localdate())}.")]
+    if board:
+        cover += [
+            ("normal", ""),
+            ("heading", CONFIDENTIAL.upper()),
+            ("normal", "For the board. Do not share with owners or post to the owner library."),
+        ]
+
+    # The parts after the cover, each from a new page: (contents label,
+    # contents sub-line, paragraphs).
+    parts: list[tuple[str, str, list]] = []
+    from governance.agenda import packet_agenda_lines, text_agenda
+
+    agenda = []
+    # D124: the board agenda's items for this meeting; the owner packet
+    # lists only public items and one generic line for private business.
+    lines = packet_agenda_lines(meeting, board=board, private=private)
+    # A typed list agenda is numbered with the items (WD-BOARD-022); prose
+    # stays above them as typed.
+    intro, _typed = text_agenda(meeting.agenda)
+    if intro or not lines:
+        agenda.append(("normal", pdf.plain(intro) if intro else "No agenda yet."))
+    agenda += [("normal", pdf.plain(line)) for line in lines]
+    parts.append(("Agenda", "", agenda))
+
+    minutes = [("normal", minutes_note)]
+    if board:
+        minutes += [("normal", ""), ("small", MINUTES_HELP)]
+    if private:
+        # 0.90.0 (D195): action items from earlier meetings, open or done
+        # since the previous meeting (board packet only).
+        from governance.live_chair import packet_action_lines
+
+        actions = packet_action_lines(meeting, member=member)
+        if actions:
+            minutes += [("normal", ""), ("normal", "**Action items from earlier meetings**")]
+            minutes += [("normal", pdf.plain(f"- {line}")) for line in actions]
+    parts.append((minutes_heading(meeting, board=board), "", minutes))
+    parts.append(
+        ("Financial summary and statements", "", _finance_paragraphs(finance, board=board))
+    )
+
+    positions = {i["document"].pk: i["position"] for i in items}
+    public, sealed = sections
+    for section in public:
+        parts.append(
+            (
+                f"Item {section.number}: {section.title}",
+                section.summary,
+                _section_paragraphs(section, positions),
+            )
+        )
+    if private:
+        from governance.packet_sections import SEALED_HEADING, SEALED_WORDS
+
+        for section in sealed:
+            parts.append(
+                (
+                    f"{SEALED_HEADING}: Item {section.number}, {section.title}",
+                    section.summary,
+                    [
+                        ("heading", SEALED_WORDS.split(".")[0].upper()),
+                        ("small", SEALED_WORDS),
+                        *_section_paragraphs(section, positions),
+                    ],
+                )
+            )
+
     if board and counts is not None:
-        p += [("pagebreak", ""), ("heading", f"4. Open items \u2013 {CONFIDENTIAL.lower()}")]
-        p.append(("small", "Counts only. Details are on each page of the portal."))
-        p.append(("mono", _row("ARC requests awaiting a decision", str(len(counts["arc"])))))
+        open_items_p = [("small", "Counts only. Details are on each page of the portal.")]
+        open_items_p.append(
+            ("mono", _row("ARC requests awaiting a decision", str(len(counts["arc"]))))
+        )
         for pk, due in counts["arc"][:15]:
-            p.append(("mono", f"    Request {pk}: due {_day(due) if due else 'no date set'}"))
+            open_items_p.append(
+                ("mono", f"    Request {pk}: due {_day(due) if due else 'no date set'}")
+            )
         if len(counts["arc"]) > 15:
-            p.append(("mono", f"    and {len(counts['arc']) - 15} more"))
-        p.append(("mono", _row("Violations open", str(counts["violations"]))))
-        p.append(("mono", _row("Owner requests open", str(counts["requests"]))))
-        p.append(("mono", _row("Invoices awaiting approval", str(counts["invoices"]))))
-        p.append(("mono", _row("Collection cases open", str(counts["collections"]))))
-        section = 5
+            open_items_p.append(("mono", f"    and {len(counts['arc']) - 15} more"))
+        open_items_p.append(("mono", _row("Violations open", str(counts["violations"]))))
+        open_items_p.append(("mono", _row("Owner requests open", str(counts["requests"]))))
+        open_items_p.append(("mono", _row("Invoices awaiting approval", str(counts["invoices"]))))
+        open_items_p.append(("mono", _row("Collection cases open", str(counts["collections"]))))
+        parts.append((f"Open items (counts, {CONFIDENTIAL.lower()})", "", open_items_p))
 
-    p += [("pagebreak", ""), ("heading", f"{section}. Attachment index")]
+    index: list = []
     if items:
-        p.append(
+        index.append(
             (
                 "small",
                 "Attachments are separate files, not reproduced here. Download "
@@ -454,7 +576,7 @@ def render_packet(
         )
         for item in items:
             v = item["version"]
-            p.append(
+            index.append(
                 (
                     "normal",
                     f"{item['position']}. {pdf.plain(item['document'].title)}"
@@ -463,25 +585,39 @@ def render_packet(
                 )
             )
             if item["included"]:
-                p.append(("small", "    Included in the .zip."))
+                index.append(("small", "    Included in the .zip."))
             else:
-                p.append(("small", f"    Not included: {item['skipped_reason']}."))
+                index.append(("small", f"    Not included: {item['skipped_reason']}."))
     else:
-        p.append(("normal", "No attachments."))
-    if finance.get("statements"):
-        # D147: the last closed month's statements from the books, generated
-        # here (totals only: no unpaid balances by age).
-        p += [("pagebreak", ""), ("heading", f"{section + 1}. Financial statements")]
-        p += finance["statements"]
-    else:
-        p += [
-            ("normal", ""),
-            ("small", "No closed month in the books yet: no financial statements attached."),
-        ]
-    return pdf.render(p, title=f"{name}: {meeting.title}")
+        index.append(("normal", "No attachments."))
+    parts.append(("Attachment index", "", index))
+
+    def contents(pages: list[int | None]) -> list:
+        out = [("normal", ""), ("normal", "**Contents**"), _contents_row("", None)]
+        for n, ((label, sub, _p), page) in enumerate(zip(parts, pages, strict=True), start=1):
+            out.append(_contents_row(f"{n}. {label}", page))
+            if sub:
+                out.append(("small", pdf.plain(f"      {sub}")))
+        return out
+
+    def assemble(pages: list[int | None]) -> tuple[list, list[int]]:
+        doc = cover + contents(pages)
+        starts = []
+        for n, (label, _sub, body) in enumerate(parts, start=1):
+            starts.append(pdf.page_count(doc) + 1)
+            doc = [*doc, ("pagebreak", ""), ("heading", pdf.plain(f"{n}. {label}")), *body]
+        return doc, starts
+
+    # Two passes: the page numbers take the same room as the blanks, so the
+    # second layout is the first one with its numbers filled in.
+    _doc, starts = assemble([None] * len(parts))
+    doc, _starts = assemble(starts)
+    return pdf.render(doc, title=f"{name}: {meeting.title}")
 
 
 # --- Building and saving ------------------------------------------------------------------
+
+BOARD_AUDIENCE, OWNER_AUDIENCE = "board", "owner"  # packet_sections.BOARD / OWNER
 
 
 def _folder(variant: str) -> Folder:
@@ -502,7 +638,7 @@ def _minutes_note(meeting, variant, minutes_doc) -> str:
     previous = previous_meeting(meeting)
     if minutes_doc is None:
         if variant == PacketVariant.BOARD:
-            return "No draft minutes were chosen for approval."
+            return "No draft minutes of the previous meeting were chosen for approval."
         return "No approved minutes from a previous meeting of this type are on file."
     of = (
         f" of {pdf.plain(previous.title)} on {_day(timezone.localdate(previous.starts_at))}"
@@ -522,17 +658,71 @@ def _minutes_note(meeting, variant, minutes_doc) -> str:
     return f"Approved minutes{of}: {title}{on}, attachment 1 in the index."
 
 
+def _item_rows(docs, *, start: int, role: str) -> list[dict]:
+    rows = []
+    for position, doc in enumerate(docs, start=start):
+        version = doc.current_version
+        reason = _skip_reason(version)
+        if not reason and role == "item":
+            # D197: an item's own documents only once a scan found them clean,
+            # whatever the download setting.
+            latest = version.scans.first()
+            if latest is None or latest.result != ScanResult.CLEAN:
+                reason = "waiting for a clean malware scan"
+        rows.append(
+            {
+                "position": position,
+                "document": doc,
+                "version": version,
+                "role": role,
+                "included": not reason,
+                "skipped_reason": reason,
+            }
+        )
+    return rows
+
+
+def _sections(meeting, actor, audience):
+    from governance import packet_sections
+
+    ctx = packet_sections.Context(
+        meeting=meeting, actor=actor, audience=audience, as_of=_as_of(meeting)
+    )
+    return packet_sections.sections(meeting, ctx)
+
+
+def _attachments(minutes_doc, chosen, sections) -> list[dict]:
+    """The index: the minutes first, then the builder's attachments, then
+    the documents the board added to the agenda's items (D197), once each."""
+    docs = ([minutes_doc] if minutes_doc else []) + [d for d in chosen if d != minutes_doc]
+    seen = {d.pk for d in docs}
+    extra = []
+    for section in [*sections[0], *sections[1]]:
+        for doc in section.documents:
+            if doc.pk not in seen:
+                seen.add(doc.pk)
+                extra.append(doc)
+    rows = _item_rows(docs, start=1, role="attachment")
+    if minutes_doc is not None and rows:
+        rows[0]["role"] = "minutes"
+    return rows + _item_rows(extra, start=len(rows) + 1, role="item")
+
+
 def build_packet(
     meeting: Meeting,
     *,
     variant: str,
     attachment_ids=(),
     minutes_id=None,
+    owner_copy: bool | None = None,
     actor,
     request=None,
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
-    ``meeting`` must have been fetched through ``Meeting.objects.for_user``."""
+    ``meeting`` must have been fetched through ``Meeting.objects.for_user``.
+    ``owner_copy`` (board packet, open meetings): publish an owner-safe copy
+    with it now and with every rebuild (saved on the meeting, D197); None
+    keeps the meeting's choice."""
 
     require(actor, "meeting.packet_build")
     if variant not in BUILT_BY_HAND:
@@ -555,33 +745,58 @@ def build_packet(
                 raise PacketError("Choose minutes from the Minutes documents.")
     else:
         minutes_doc = approved_minutes(meeting)
-    docs = ([minutes_doc] if minutes_doc else []) + [d for d in chosen if d != minutes_doc]
-    items = []
-    for position, doc in enumerate(docs, start=1):
-        version = doc.current_version
-        reason = _skip_reason(version)
-        items.append(
-            {
-                "position": position,
-                "document": doc,
-                "version": version,
-                "role": "minutes" if doc == minutes_doc else "attachment",
-                "included": not reason,
-                "skipped_reason": reason,
-            }
-        )
     board = variant == PacketVariant.BOARD
+    if (
+        board
+        and owner_copy is not None
+        and meeting.kind != MeetingKind.EXECUTIVE
+        and bool(owner_copy) != meeting.owner_packet_with_board
+    ):
+        Meeting.objects.filter(pk=meeting.pk).update(owner_packet_with_board=bool(owner_copy))
+        meeting.owner_packet_with_board = bool(owner_copy)
+    sections = _sections(meeting, actor, BOARD_AUDIENCE if board else OWNER_AUDIENCE)
+    items = _attachments(minutes_doc, chosen, sections)
     finance = financial_summary(_as_of(meeting), board=board)
     counts = open_items() if board else None
     note = _minutes_note(meeting, variant, minutes_doc)
-    data = render_packet(meeting, variant, items, minutes_note=note, finance=finance, counts=counts)
+    data = render_packet(
+        meeting,
+        variant,
+        items,
+        minutes_note=note,
+        finance=finance,
+        counts=counts,
+        sections=sections,
+    )
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
-        packet = _save(meeting, variant, data, items, actor=actor, request=request)
+        packet = _save(
+            meeting,
+            variant,
+            data,
+            items,
+            actor=actor,
+            request=request,
+            files=_item_files(sections),
+        )
+        if board:
+            _recused_copies(
+                meeting,
+                sections,
+                items,
+                actor=actor,
+                request=request,
+                minutes_note=note,
+                finance=finance,
+                counts=counts,
+            )
         if board and _needs_auditor_copy(meeting, items):
             # 0.85.0 review: the same packet without the executive session, for
             # people without meeting.view_executive (the auditor).
             hidden = set(executive_session_document_ids())
+            private_docs = {d.pk for s in sections[1] for d in s.documents}
+            public_docs = {d.pk for s in sections[0] for d in s.documents}
+            hidden |= private_docs - public_docs - {d.pk for d in chosen}
             kept = [
                 {**item, "position": position}
                 for position, item in enumerate(
@@ -594,12 +809,132 @@ def build_packet(
                 kept,
                 minutes_note=note
                 if minutes_doc is None or minutes_doc.pk not in hidden
-                else "No draft minutes were chosen for approval.",
+                else "No draft minutes of the previous meeting were chosen for approval.",
                 finance=finance,
                 counts=counts,
+                sections=(sections[0], []),
             )
             _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
+    if board and meeting.owner_packet_with_board and meeting.kind != MeetingKind.EXECUTIVE:
+        # D197: the board chose to publish the owner packet with each board
+        # packet for this meeting: owner-wide documents only, public items.
+        owner_ids = set(
+            attachment_choices(actor, PacketVariant.OWNER)
+            .filter(pk__in=[d.pk for d in chosen])
+            .values_list("pk", flat=True)
+        )
+        build_packet(
+            meeting,
+            variant=PacketVariant.OWNER,
+            attachment_ids=owner_ids,
+            actor=actor,
+            request=request,
+        )
     return packet
+
+
+def _recused_copies(
+    meeting, sections, items, *, actor, request, minutes_note, finance, counts
+) -> int:
+    """D197 (coordinator's decision): the board packet carries every item's
+    details; each serving member recused from an item (their own matter,
+    D65) gets their own copy without that item's details, documents or
+    files, and the library then serves them that copy instead of the full
+    packet (documents.models.packets_with_recused_copy_document_ids). A
+    member who had a copy of this meeting's packet keeps getting one on
+    every rebuild. Returns how many copies were built."""
+    from governance import packet_sections
+
+    recused = packet_sections.recused_members(meeting)
+    earlier = (
+        MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.RECUSED)
+        .exclude(member__isnull=True)
+        .select_related("member")
+    )
+    for old in earlier:
+        recused.setdefault(old.member, set())
+    built = 0
+    for member, own in sorted(recused.items(), key=lambda kv: kv[0].pk):
+        mine = tuple(
+            [packet_sections.withheld(x) if x.item.pk in own else x for x in part]
+            for part in sections
+        )
+        hidden = {
+            d.pk for part in sections for x in part if x.item.pk in own for d in x.documents
+        } - {d.pk for part in mine for x in part for d in x.documents}
+        kept = [
+            {**item, "position": position}
+            for position, item in enumerate(
+                (i for i in items if i["role"] != "item" or i["document"].pk not in hidden),
+                start=1,
+            )
+        ]
+        data = render_packet(
+            meeting,
+            PacketVariant.RECUSED,
+            kept,
+            minutes_note=minutes_note,
+            finance=finance,
+            counts=counts,
+            sections=mine,
+            member=member,
+        )
+        _save(
+            meeting,
+            PacketVariant.RECUSED,
+            data,
+            kept,
+            actor=actor,
+            request=request,
+            member=member,
+            files=_item_files(mine),
+        )
+        built += 1
+    return built
+
+
+def rebuild_for_new_recusals(meeting_id) -> bool:
+    """0.90.0 review C-9: a member recused (D65) from an item after the board
+    packet was built has no copy of their own yet, so the full packet would
+    still reach them: rebuild it now with the earlier build's choices (its
+    builder, attachments and minutes), which makes their copy and hides the
+    full packet from them. Whether it rebuilt."""
+    import logging
+
+    from governance import packet_sections
+
+    latest = MeetingPacket.objects.filter(
+        meeting_id=meeting_id, variant=PacketVariant.BOARD
+    ).first()
+    if latest is None or latest.built_by is None:
+        return False
+    meeting = Meeting.objects.get(pk=meeting_id)
+    if meeting.status == MeetingStatus.CANCELLED:
+        return False
+    recused = packet_sections.recused_members(meeting)
+    have = set(
+        MeetingPacket.objects.filter(
+            meeting=meeting, variant=PacketVariant.RECUSED, built_at__gte=latest.built_at
+        ).values_list("member_id", flat=True)
+    )
+    if all(user.pk in have for user in recused):
+        return False
+    rows = list(latest.items.all())
+    minutes = next((r.document_id for r in rows if r.role == "minutes"), None)
+    try:
+        build_packet(
+            meeting,
+            variant=PacketVariant.BOARD,
+            attachment_ids=[r.document_id for r in rows if r.role == "attachment"],
+            minutes_id=minutes,
+            actor=latest.built_by,
+        )
+    except (PacketError, PermissionDenied):
+        logging.getLogger(__name__).warning(
+            "packet rebuild for a new recusal failed: meeting %s", meeting_id
+        )
+        return False
+    return True
 
 
 def _needs_auditor_copy(meeting, items) -> bool:
@@ -618,7 +953,16 @@ def _needs_auditor_copy(meeting, items) -> bool:
     return any(i["document"].pk in hidden for i in items)
 
 
-def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
+def _item_files(sections) -> list[dict]:
+    """The workflow files bundled per item (D197): [{"item", "attachment"}]."""
+    return [
+        {"item": section.number, "attachment": f.pk}
+        for section in [*sections[0], *sections[1]]
+        for f in section.files
+    ]
+
+
+def _save(meeting, variant, data, items, *, actor, request, member=None, files=()) -> MeetingPacket:
     """File the PDF as a new version of the meeting's document of this variant
     and record the build (inside the caller's transaction)."""
     from documents import services as documents
@@ -631,8 +975,9 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
         PacketVariant.BOARD: "Board packet",
         PacketVariant.OWNER: "Owner packet",
         PacketVariant.AUDITOR: "Board packet (without the executive session)",
+        PacketVariant.RECUSED: "Board packet (a recused member's copy)",
     }[variant]
-    earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant).first()
+    earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant, member=member).first()
     try:
         if earlier is not None:
             version = documents.add_version(
@@ -658,6 +1003,8 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
         document=document,
         version=version,
         built_by=_user(actor),
+        member=member,
+        item_files=list(files),
     )
     MeetingPacketItem.objects.bulk_create(
         MeetingPacketItem(
@@ -682,6 +1029,11 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
             "version": version.number,
             "attachments": len(items),
             "skipped": sum(1 for i in items if not i["included"]),
+            "owner_copy": bool(variant == PacketVariant.BOARD and meeting.owner_packet_with_board),
+            # D197: which member a recused copy is for (an id, no name), and
+            # the workflow files bundled per item; only when there are any.
+            **({"member": member.pk} if member is not None else {}),
+            **({"item_files": len(files)} if files else {}),
         },
     )
     return packet
@@ -702,6 +1054,17 @@ def visible_packets(user, meeting: Meeting) -> dict[str, MeetingPacket]:
         packet = latest.select_related("document", "version").first()
         if packet is not None and not visible.filter(pk=packet.document_id).exists():
             packet = None
+        if packet is None and variant == PacketVariant.BOARD:
+            # D197: a recused member's own copy, shown as the board packet.
+            packet = (
+                MeetingPacket.objects.filter(
+                    meeting=meeting, variant=PacketVariant.RECUSED, member_id=user.pk
+                )
+                .select_related("document", "version")
+                .first()
+            )
+            if packet is not None and not visible.filter(pk=packet.document_id).exists():
+                packet = None
         if packet is None and variant == PacketVariant.BOARD:
             packet = (
                 MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.AUDITOR)
@@ -748,6 +1111,25 @@ def packet_for(user, meeting: Meeting, packet_id) -> MeetingPacket | None:
         if latest.pk != packet.pk or packet.document.current_version_id != packet.version_id:
             return None
     return packet
+
+
+def _item_file(row: dict):
+    """(attachment, why it is left out or "") for a bundled workflow file."""
+    from documents.attachments import current_scan
+    from documents.models import Attachment
+
+    attachment = Attachment.objects.filter(pk=row.get("attachment")).first()
+    if attachment is None:
+        return None, "no longer available"
+    if current_scan(attachment) != ScanResult.CLEAN:
+        return None, "waiting for a clean malware scan"
+    return attachment, ""
+
+
+def _file_name(attachment) -> str:
+    from documents.validation import download_filename
+
+    return download_filename(attachment.original_filename, attachment.content_type)
 
 
 def _zip_name(position: int, version: DocumentVersion) -> str:
@@ -974,6 +1356,23 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
             entries.append((_zip_name(item.position, item.version), item.version))
             total += item.version.size
             included.append(item)
+        # D197: workflow files bundled under their item's folder (an ARC
+        # request's plans and photos), checked again now: a clean scan only.
+        bundled = 0
+        for row in packet.item_files or []:
+            attachment, reason = _item_file(row)
+            name = f"item-{int(row.get('item') or 0):02d}"
+            if attachment is not None and not reason:
+                if total + attachment.size > ZIP_MAX_BYTES:
+                    reason = "too large to bundle; open it in the portal"
+                elif not _readable(attachment):
+                    reason = UNREADABLE
+            if reason:
+                skipped.append((f"{name} file", reason))
+                continue
+            entries.append((f"{name}/{_file_name(attachment)}", attachment))
+            total += attachment.size
+            bundled += 1
         notice = ""
         if skipped:
             lines = [f"{pos}. Not included: {why}." for pos, why in skipped]
@@ -996,6 +1395,7 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
                 "packet_id": packet.pk,
                 "files": len(entries),
                 "skipped": len(skipped),
+                **({"item_files": bundled} if bundled else {}),
             },
         )
     except BaseException:

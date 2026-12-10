@@ -331,6 +331,8 @@ NOTHING_WAITS = {
     "event.bring_for_others": "a sign-up line on an event; the committee reads the sheet",
     "event.rsvp": "an RSVP; counted, nobody approves it",
     "help.checklist": "one's own Getting started list",
+    "meeting.arrive": "an owner's \"I'm here\" at a meeting's check-in: counted on the "
+    "chair's screen during the meeting; nobody approves it",
     "meetings.archive": "reads past meetings",
     "payment_plan.acknowledge": "the owner's own step on a plan the board made",
     "payments.pay": "a payment; failures and reviews reach the board through Stripe's own items",

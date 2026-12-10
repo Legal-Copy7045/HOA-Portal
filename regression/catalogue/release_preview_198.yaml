@@ -1,0 +1,35 @@
+# System status -> Use preview of the next release (D198, 0.90.0). `match`
+# runs over "<stage>:<check>". Person-only checks: MAN-891..893 (a real preview
+# installed on the POC from a pushed preview tag, Back to the release, never on production).
+- feature: "Use preview is offered only off the production stage (the POC and the test box): on the production stage the page 404s, the buttons are hidden, the service and the approval refuse, and the server-task list leaves it out; never from the plain Start button or the guarded request"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview.py::test_offered_only", "^unit:core/tests/test_release_preview.py::test_the_production_stage", "^unit:core/tests/test_release_preview.py::test_a_waiting_request_cannot", "^unit:core/tests/test_release_preview.py::test_never_through", "^unit:core/tests/test_url_matrix.py::.*system_preview"]
+- feature: "The page shows the preview the server found (version, build, when it was published, the draft notes), the warning with a Backup now link, and names no script or command; sysadmins only, with a fresh check"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview.py::test_only_sysadmins", "^unit:core/tests/test_release_preview.py::test_the_page_", "^unit:core/tests/test_release_preview.py::test_only_a_well_formed"]
+- feature: "Asking copies the tag and commit from the server's check (never the form), needs the tick and a fresh check, refuses a preview that changed meanwhile, one already running, a busy server or a silent agent; audited with ids and labels only; the board is emailed"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview.py::test_one_sysadmin_asks", "^unit:core/tests/test_release_preview.py::test_the_tag_comes_from", "^unit:core/tests/test_release_preview.py::test_a_fresh_check", "^unit:core/tests/test_release_preview.py::test_a_preview_that_changed", "^unit:core/tests/test_release_preview.py::test_blockers", "^unit:core/tests/test_release_preview.py::test_only_sysadmins_may_ask", "^unit:core/tests/test_release_preview.py::test_the_result_is_audited"]
+- feature: "Approval rule server.release_preview starts at one sysadmin with a fresh check; tightened, another sysadmin or a board member who did not ask approves it, never the requester, and not after a newer preview"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview.py::test_the_rule_starts", "^unit:core/tests/test_release_preview.py::test_tightened", "^unit:core/tests/test_release_preview.py::test_a_board_member_may", "^unit:core/tests/test_release_preview.py::test_an_approval_after", "^unit:core/tests/test_release_preview.py::test_an_owner_never", "^unit:core/tests/test_approval_rules.py::"]
+- feature: "System status and Server tasks offer Use preview with the warning, and while a preview runs show Preview of <version> (<build>) with Back to the release, which is the normal Install now with the release notes"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview.py::test_system_status_and", "^unit:core/tests/test_release_preview.py::test_while_a_preview", "^unit:core/tests/test_release_preview.py::test_back_to_the_release", "^unit:core/tests/test_release_preview.py::test_the_board_sees"]
+- feature: "The update script installs only a preview/<version>-<n> tag that exists on GitHub and is on an integration branch there, at the commit chosen, on its own branch; refuses the production stage, a branch, another shape, a tag elsewhere or a moved tag; and the plain update goes back to the release (preview newer than the release, or diverged)"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview_agent.py::test_a_preview_installs", "^unit:core/tests/test_release_preview_agent.py::test_back_to_the_release", "^unit:core/tests/test_release_preview_agent.py::test_a_second_preview", "^unit:core/tests/test_release_preview_agent.py::test_the_same_preview", "^unit:core/tests/test_release_preview_agent.py::test_the_production_stage", "^unit:core/tests/test_release_preview_agent.py::test_a_tag_", "^unit:core/tests/test_release_preview_agent.py::test_never_a_branch", "^unit:core/tests/test_release_preview_agent.py::test_the_plain_update_on_main", "^unit:core/tests/test_release_preview_agent.py::test_preview_allowed", "^unit:core/tests/test_release_preview_agent.py::test_the_newest_preview_tag", "^unit:core/tests/test_release_preview_agent.py::test_tags_and_commits", "^unit:core/tests/test_release_preview_agent.py::test_verified_only"]
+- feature: "The agent's check records the newest preview on an integration branch with its draft notes (never one elsewhere, never on the production stage) and the preview that runs, and keeps the release check working on a preview; the server-task allowlist passes a checked tag and commit and refuses the production stage and anything else"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_release_preview_agent.py::test_the_check_", "^unit:core/tests/test_release_preview_agent.py::test_the_agent_tracks_main", "^unit:core/tests/test_release_preview_agent.py::test_the_release_check_counts", "^unit:core/tests/test_release_preview_agent.py::test_the_task_", "^unit:core/tests/test_release_preview_agent.py::test_the_kind_maps", "^unit:core/tests/test_release_preview_agent.py::test_the_release_notes_helper"]
+- feature: "Persona walk (D198): the sysadmin sees the preview with the warning and uses it (tag and commit from the check, audited, the board emailed), sees Preview of <version> with Back to the release while it runs; no tick or a changed preview starts nothing; board, manager, auditor, owner and visitors refused; gone on the production stage"
+  since: "0.90.0"
+  docs: regression/scenarios/README.md
+  match: ["^scenarios:scenarios: walks_090_preview::test_(the_sysadmin_uses_the_preview|while_a_preview_runs|without_the_tick|nobody_but_a_sysadmin|a_visitor_never_reaches|on_the_production_stage)"]
+- feature: "On the POC a pushed preview tag shows as Use preview and installs; Back to the release puts the newest release back; the production site offers no preview anywhere (person-only)"
+  since: "0.90.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^manual:preview 090: "]
+- feature: "Security review 0.90.0 (E-2, E-5): the server scripts read the stage through one helper (the one DEPLOYMENT_STAGE line, comments, quotes and spaces removed; two lines or none refused) and allow a preview only on exactly poc; the production switch is blocked while a preview runs, and its script refuses a checkout on the preview branch"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_infra_scripts.py::test_env_stage", "^unit:core/tests/test_infra_scripts.py::test_the_preview_scripts_read_the_stage", "^unit:core/tests/test_make_production.py::test_a_running_preview_blocks", "^unit:core/tests/test_make_production.py::test_the_script_refuses_on_a_preview"]

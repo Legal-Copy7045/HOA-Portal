@@ -167,6 +167,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
             "meeting.check_in": "Check in at a live board meeting (I'm here) to vote on your "
             "own device",
+            "meeting.arrive": "Check in at a meeting with its QR code (I'm here)",
+            "meeting.walk_in": "Add a walk-in to a meeting's attendance by hand",
+            "meeting.action_items": "Turn a meeting note into an action item and mark it done",
             "agenda.publish": "Publish agendas and minutes, and accept owners' topics",
             "vote.turnout": "See live turnout and who has voted (never the choices)",
             "survey.view": "See surveys",
@@ -670,8 +673,8 @@ FRESH_MFA_ACTIONS = {
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
     "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
-    "fewer backups than the defaults, and making this the production site (routine tasks "
-    "never ask)",
+    "fewer backups than the defaults, making this the production site, and using a preview "
+    "of the next release on a test system (routine tasks never ask)",
     # D178: opening mail may send what waited to the whole community.
     "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
     "records_retention.manage": "proposing or confirming a disposal of records",

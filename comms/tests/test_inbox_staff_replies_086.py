@@ -286,7 +286,7 @@ def test_a_waiting_staff_reply_is_hidden_from_everyone_else(w, client):
         assert not _visible(other, email)
         client.force_login(other)
         assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
-        listing = client.get(reverse("inbox") + "?tab=held").content.decode()
+        listing = client.get(reverse("inbox") + "?view=held").content.decode()
         assert "fence is still down" not in listing
     # After "Not from me" the board can sort it.
     inbox_staff_reply.not_mine(email, w["staff"])

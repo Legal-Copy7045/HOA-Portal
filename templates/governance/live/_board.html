@@ -1,4 +1,4 @@
-{% load portal %}{# The board's live meeting (D-LIVE). Refreshed every few seconds; each button is checked by its service (core.policy, the chair, own matters, the check-in). The manager reads only. #}
+{% load portal %}{# The live meeting (D-LIVE; the chair's and members' screens of 0.90.0, D195). Refreshed every few seconds, never while a field in it is being edited (live-poll.js). Each button is checked by its service (core.policy, the chair, own matters, the check-in). The manager reads only. While a vote is open everyone sees how many have voted, never the choices. #}
 {% if not live %}
   <section class="card stack" data-testid="live-not-started"><h2>Not started</h2>
     {% if can_decide and serving and m.status == "scheduled" %}<form method="post" action="{% url 'meeting_live_action' m.pk 'start' %}" data-confirm="Start the meeting? You chair it; members then check in on their own devices.">{% csrf_token %}<button type="submit" data-testid="live-start">Start meeting</button></form>
@@ -6,49 +6,81 @@
     {% else %}<p class="muted">A board member starts the meeting; this page then follows it.</p>{% endif %}
   </section>
 {% else %}
-  <div class="split">
-  <section class="card stack" data-testid="live-main">
-    <div class="card-head"><h2>{% if not running %}Ended{% elif live.executive %}Executive session (board only){% else %}Open session{% endif %}</h2>
-      <span class="small muted">Chair: <strong data-testid="live-chair">{{ chair_name }}</strong></span></div>
-    {% if running and live.executive and m.kind != "executive" %}<p class="alert warning small" data-testid="live-executive">Board only. Owners watching see "Executive session: confidential matters".</p>{% endif %}
-    <ol class="list small" data-testid="live-agenda">{% for r in agenda %}<li{% if r.item and r.item == live.current_item %} aria-current="step" class="is-current"{% endif %}><span class="grow">{{ r.n }}. {{ r.title }}{% if r.item.private %} <span class="badge tone-warning">Private</span>{% endif %}{% if r.item and r.item == live.current_item %} <strong>(now)</strong>{% endif %}</span>
-      {% if r.item and is_chair and running and not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'item' %}" class="inline">{% csrf_token %}<input type="hidden" name="item" value="{{ r.item.pk }}"><button type="submit" class="secondary small" aria-label="Take up {{ r.title }}">Take up</button></form>{% endif %}</li>{% empty %}<li class="muted">No items on this meeting.</li>{% endfor %}</ol>
-
-    {% if running and live.current_item %}<div class="stack" data-testid="live-current"><h3>Now: {{ live.current_item.title }}</h3>
-      {% if decision %}
-        <p><strong>Motion:</strong> {{ decision.text }}</p>
-        <p class="small">Quorum for this vote: {{ quorum.present }} present of {{ quorum.of }}, {{ quorum.needed }} needed {% if quorum.met %}<span class="badge tone-success">met</span>{% else %}<span class="badge tone-warning">not met</span>{% endif %}</p>
-        {% if recused %}<p class="alert info" data-testid="live-recused">You're recused: this is your own matter. You don't vote on it.</p>
-        {% elif may_vote %}<div class="stack" data-testid="live-vote"><p>Your vote{% if my_choice %}: <strong data-testid="live-my-choice">{{ my_choice }}</strong> (you can change it until the chair closes the vote){% endif %}</p>
-          <form method="post" action="{% url 'meeting_live_action' m.pk 'cast' %}" class="inline">{% csrf_token %}<input type="hidden" name="decision" value="{{ decision.pk }}">{% for value, word in choices.items %}<button type="submit" name="choice" value="{{ value }}" class="{% if word == my_choice %}{% else %}secondary{% endif %}">{{ word }}</button>{% endfor %}</form></div>
-        {% elif can_decide and serving %}<p class="alert warning small" data-testid="live-need-checkin">Check in on this device (I'm here) to vote.</p>{% endif %}
-        {# data-wide: two short columns (member, vote) fit a phone #}<table class="table small" data-wide data-testid="live-tally"><thead><tr><th>Member</th><th>Vote</th></tr></thead><tbody>{% for row in tally.rows %}<tr><td>{{ row.name }}{% if row.by_phone %} <span class="muted">(by phone)</span>{% endif %}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>
-        <p class="small">For {{ tally.counts.For }} · Against {{ tally.counts.Against }} · Abstain {{ tally.counts.Abstain }}</p>
-        {% if is_chair %}{% if phone_people %}<div class="stack" data-testid="live-phone-votes"><h4>Votes said by phone</h4>{% for p in phone_people %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phone_vote' %}" class="inline">{% csrf_token %}<input type="hidden" name="decision" value="{{ decision.pk }}"><input type="hidden" name="person" value="{{ p.pk }}"><span>{{ p.name }}:</span>{% for value, word in choices.items %}<button type="submit" name="choice" value="{{ value }}" class="secondary small">{{ word }}</button>{% endfor %}</form>{% endfor %}<p class="help">Only what each member says aloud on the call. They confirm it at their next sign-in.</p></div>{% endif %}
-        <div class="wf-actions"><form method="post" action="{% url 'meeting_live_action' m.pk 'close_vote' %}" class="wf-action" data-confirm="Close the vote? Members who checked in and did not vote are recorded as present, did not vote.">{% csrf_token %}<button type="submit" data-testid="live-close">Close the vote</button></form>
-          <form method="post" action="{% url 'meeting_live_action' m.pk 'withdraw_vote' %}" class="wf-action" data-confirm="Withdraw the vote? No votes are counted and the item stays on the agenda.">{% csrf_token %}<button type="submit" class="secondary">Withdraw the vote</button></form></div>{% endif %}
-      {% else %}
-        <p><strong>Motion:</strong> {% if live.current_item.motion_text %}{{ live.current_item.motion_text }}{% else %}<span class="muted">(the draft motion is used)</span>{% endif %}</p>
-        {% if is_chair and live.current_item.needs_decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'amend' %}" class="stack">{% csrf_token %}<label for="live-motion">Amend the motion before the vote</label><textarea id="live-motion" name="motion" rows="3" maxlength="5000">{{ live.current_item.motion_text }}</textarea><div><button type="submit" class="secondary small">Save the motion</button></div></form>
-          <form method="post" action="{% url 'meeting_live_action' m.pk 'open_vote' %}" data-confirm="Open the vote on this motion? It can no longer change.">{% csrf_token %}<button type="submit" data-testid="live-open">Open the vote</button></form>{% endif %}
-      {% endif %}</div>{% endif %}
-
-    {% if results %}<div class="stack" data-testid="live-results"><h3>Results</h3><ul class="list small">{% for r in results %}<li><span class="grow"><strong>{{ r.title }}</strong>: {{ r.outcome }}{% if r.resolution %} (Resolution {{ r.resolution }}){% endif %}. For {{ r.approvals }}, against {{ r.objections }}, abstaining {{ r.abstentions }}{% if r.not_voting %}, present and not voting {{ r.not_voting }}{% endif %}.</span></li>{% endfor %}</ul></div>{% endif %}
+  <div class="live-bar" data-testid="live-bar">
+    <p class="meta"><span>{% if not running %}Ended{% elif live.executive %}Executive session (board only){% else %}Open session{% endif %}</span><span>Started {{ live.started_at|date:"g:i A" }}</span><span>Chair: <strong data-testid="live-chair">{{ chair_name }}</strong></span>{% if checkin %}<span data-testid="live-checked-in">{% icon "check" %} You're checked in</span>{% endif %}</p>
+    {% if running and is_chair and not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'end_review' %}" data-confirm="End the meeting and review the minutes? Check-ins stop covering votes, tabled items move to the next meeting and the meeting is marked held.">{% csrf_token %}<button type="submit" class="danger" data-testid="live-end">End meeting and review minutes</button></form>{% endif %}
+    {% if not running and can_decide %}<a class="btn secondary" href="{% url 'live_minutes' m.pk %}" data-testid="live-minutes-link">Review the minutes</a>{% endif %}
+  </div>
+  {% if running and live.executive and m.kind != "executive" %}<p class="alert warning small" data-testid="live-executive">Board only. Owners watching see "Executive session: confidential matters".</p>{% endif %}
+  {% if decision and not is_chair %}{% include "governance/live/_vote_card.html" %}{% endif %}
+  <div class="live-grid">
+  <section class="card stack" data-testid="live-agenda-card"><h2>Agenda</h2>
+    <ol class="live-agenda" data-testid="live-agenda">{% for r in items %}<li{% if r.item and r.item == live.current_item %} aria-current="step" class="is-current"{% endif %}>
+      {% if r.item and is_chair and running and not decision and r.state != "Now" %}<form method="post" action="{% url 'meeting_live_action' m.pk 'item' %}">{% csrf_token %}<input type="hidden" name="item" value="{{ r.item.pk }}"><button type="submit" class="live-item" aria-label="Discuss {{ r.title }}"><span>{{ r.n }}. {{ r.title }}{% if r.item.private %} <span class="badge tone-warning">Private</span>{% endif %}</span>{% if r.state %}<span class="badge tone-{{ r.tone }}">{{ r.state }}</span>{% endif %}</button></form>
+      {% else %}<span class="live-item"><span>{{ r.n }}. {{ r.title }}{% if r.item.private %} <span class="badge tone-warning">Private</span>{% endif %}</span>{% if r.state %}<span class="badge tone-{{ r.tone }}" data-testid="live-state">{{ r.state }}</span>{% endif %}</span>{% endif %}</li>{% empty %}<li class="muted">No items on this meeting.</li>{% endfor %}</ol>
+    {% if is_chair and running %}<details class="live-floor"><summary>Add an item from the floor</summary>
+      <form method="post" action="{% url 'meeting_live_action' m.pk 'floor' %}" class="stack">{% csrf_token %}<label for="floor-title">Title</label><input id="floor-title" name="title" maxlength="200" required><label for="floor-motion">Motion (leave empty for a discussion only)</label><textarea id="floor-motion" name="motion" rows="2" maxlength="5000"></textarea><div><button type="submit" class="secondary small" data-testid="live-floor-add">Add to the agenda</button></div>{% if live.executive %}<p class="help">Added as a private item of the executive session.</p>{% endif %}</form></details>{% endif %}
   </section>
 
-  <aside class="stack">
-    <section class="card stack" data-testid="live-attendance"><h3>Who's here</h3>
-      <p class="small">Quorum: <strong>{{ quorum.present }}</strong> present of {{ quorum.of }} serving, {{ quorum.needed }} needed {% if quorum.met %}<span class="badge tone-success">met</span>{% else %}<span class="badge tone-warning">not met</span>{% endif %}</p>
-      <ul class="list small">{% for a in attendance %}<li><span class="grow">{{ a.name }}</span><span>{% if a.present %}{{ a.how }}{% else %}<span class="muted">Not here</span>{% endif %}</span></li>{% endfor %}</ul>
-      {% if running and can_decide and serving %}{% if checkin %}<p class="small" data-testid="live-checked-in">{% icon "check" %} You're checked in on this device until {{ checkin.expires_at|date:"g:i A" }} or the end of the meeting.</p>
-      {% else %}<form method="post" action="{% url 'meeting_live_action' m.pk 'check_in' %}">{% csrf_token %}<button type="submit" data-testid="live-checkin">I'm here</button></form><p class="help">Asks for your passkey or authenticator app once. It covers your votes in this meeting on this device until the meeting ends or 6 hours pass; signing out or another device needs a new check-in.</p>{% endif %}{% endif %}
-      {% if is_chair and running and absent_people %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phone_present' %}" class="stack">{% csrf_token %}<label for="live-phone">Present by phone (on the call, can't use the portal)</label><select id="live-phone" name="person">{% for p in absent_people %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select><div><button type="submit" class="secondary small">Mark present by phone</button></div></form>{% endif %}
+  <div class="stack">
+  {% if running and live.current_item %}{% with item=live.current_item %}
+    {% if is_chair %}
+    <section class="card stack" data-testid="live-current"><div class="card-head"><h2>{{ item.title }}</h2>{% if current_documents %}<span class="small">{% for d in current_documents %}<a href="{% url 'document_detail' d.pk %}" target="_blank" rel="noopener">{{ d.title }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}</div>
+      {% if item.description %}<p class="small muted">{{ item.description|truncatechars:400 }}</p>{% endif %}
+      <form method="post" action="{% url 'meeting_live_action' m.pk 'save_item' %}" class="stack" data-autosave data-testid="live-item-form">{% csrf_token %}<input type="hidden" name="item" value="{{ item.pk }}">
+        {% if item.needs_decision %}{% if decision %}<p><strong>Motion:</strong> {{ decision.text }}</p>{% else %}<label for="live-motion">Motion</label><textarea id="live-motion" name="motion" rows="3" maxlength="5000" data-testid="live-motion">{% if item.motion_text %}{{ item.motion_text }}{% endif %}</textarea>{% endif %}{% endif %}
+        {% if record_choices %}<label for="live-record">ARC outcome the motion decides</label><select id="live-record" name="record_outcome"><option value="">Choose</option>{% for value, label in record_choices %}<option value="{{ value }}"{% if current_work.record_outcome == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}
+        <label for="live-notes">Discussion notes (go into the minutes under this item)</label><textarea id="live-notes" name="notes" rows="5" maxlength="20000" data-testid="live-notes">{% if current_work %}{{ current_work.notes }}{% endif %}</textarea>
+        <p class="small muted" data-autosave-status role="status">{% if current_work %}Saved {{ current_work.updated_at|date:"g:i A" }}{% endif %}</p>
+        <noscript><button type="submit" class="secondary small">Save</button></noscript>
+      </form>
+      {% if not decision %}<div class="wf-actions">
+        {% if item.needs_decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'open_vote' %}" class="wf-action" data-confirm="Ask the board to approve this motion? It can no longer change.">{% csrf_token %}<button type="submit" data-testid="live-open">Ask the board to approve</button></form>
+        {% if may_owner_vote %}<form method="post" action="{% url 'meeting_live_action' m.pk 'owner_vote' %}" class="wf-action" data-confirm="Ask the board to approve sending this question to an owner vote? Once approved, the owner vote opens with the notice and voting period of the governing rules.">{% csrf_token %}<button type="submit" class="secondary" data-testid="live-owner-vote">Put to an owner vote</button></form>{% endif %}{% endif %}
+        <form method="post" action="{% url 'meeting_live_action' m.pk 'table' %}" class="wf-action">{% csrf_token %}<button type="submit" class="secondary" data-testid="live-table">Table to next meeting</button></form>
+        <form method="post" action="{% url 'meeting_live_action' m.pk 'no_action' %}" class="wf-action">{% csrf_token %}<button type="submit" class="secondary" data-testid="live-no-action">No action needed</button></form>
+      </div>{% endif %}
     </section>
-    {% if running and can_decide and serving %}<section class="card stack" data-testid="live-chair-tools"><h3>Chair</h3>
-      {% if is_chair %}{% if m.kind != "executive" and not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phase' %}">{% csrf_token %}<input type="hidden" name="executive" value="{% if live.executive %}0{% else %}1{% endif %}"><button type="submit" class="secondary">{% if live.executive %}Return to the open session{% else %}Start the executive session{% endif %}</button></form>{% endif %}
-        {% if not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'end' %}" data-confirm="End the meeting? Check-ins stop covering votes and the meeting is marked held.">{% csrf_token %}<button type="submit" class="danger" data-testid="live-end">End the meeting</button></form>{% endif %}
-      {% else %}<form method="post" action="{% url 'meeting_live_action' m.pk 'take_chair' %}" data-confirm="Take the chair from {{ chair_name }}?">{% csrf_token %}<button type="submit" class="secondary">Take the chair</button></form><p class="help">For an item that is the chair's own matter, or when the chair leaves.</p>{% endif %}
-    </section>{% endif %}
+    {% else %}
+    <section class="card stack" data-testid="live-current"><p class="eyebrow">Now discussing</p><h2>{{ item.title }}</h2>
+      {% if item.description %}<p class="small">{{ item.description|truncatechars:400 }}</p>{% endif %}
+      {% if current_documents %}<p class="small">From the packet: {% for d in current_documents %}<a href="{% url 'document_detail' d.pk %}" target="_blank" rel="noopener">{{ d.title }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+      {% if not decision and item.needs_decision %}<p><strong>Motion:</strong> {% if item.motion_text %}{{ item.motion_text }}{% else %}<span class="muted">(being written)</span>{% endif %}</p>{% endif %}
+    </section>
+    {% endif %}
+  {% endwith %}{% endif %}
+
+  {% if decision and is_chair %}{% include "governance/live/_vote_card.html" %}
+  {% elif running and not live.current_item and can_decide and serving %}
+    <section class="card" data-testid="live-waiting"><p class="muted">{% if is_chair %}Choose an item in the agenda to discuss.{% else %}The chair chooses the next item.{% endif %}</p></section>
+  {% endif %}
+
+  {% if results %}<section class="card stack" data-testid="live-results"><h2>Results</h2><ul class="list small">{% for r in results %}<li><span class="grow"><strong>{{ r.title }}</strong>: {{ r.outcome }}{% if r.resolution %} (Resolution {{ r.resolution }}){% endif %}. For {{ r.approvals }}, against {{ r.objections }}, abstaining {{ r.abstentions }}{% if r.not_voting %}, present and not voting {{ r.not_voting }}{% endif %}.{% if r.rows %} <span class="muted">{% for row in r.rows %}{{ row.name }}: {{ row.choice }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+
+  {% if is_chair and running %}
+    <section class="card stack" data-testid="live-general"><form method="post" action="{% url 'meeting_live_action' m.pk 'save_general' %}" class="stack" data-autosave>{% csrf_token %}<label for="live-general">{% if general_private %}Executive session notes (board only, never in the open minutes){% else %}General minutes (owner comments, announcements, anything not under one item){% endif %}</label><textarea id="live-general" name="general" rows="3" maxlength="20000" data-testid="live-general-notes">{{ general_notes }}</textarea><p class="small muted" data-autosave-status role="status"></p><noscript><button type="submit" class="secondary small">Save</button></noscript></form></section>
+    <section class="card stack" data-testid="live-actions"><h2>Action items</h2>
+      {% if actions %}<ul class="list small">{% for a in actions %}<li><span class="grow">{{ a.text }}</span><span class="muted">due {{ a.due_on|date:"M j" }}{% if a.done_at %} · done{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+      <details><summary>Turn a note into an action item</summary><form method="post" action="{% url 'meeting_live_action' m.pk 'action_add' %}" class="stack">{% csrf_token %}{% if live.current_item %}<input type="hidden" name="item" value="{{ live.current_item.pk }}">{% endif %}<label for="act-text">What needs doing</label><input id="act-text" name="text" maxlength="300" required><label for="act-who">Who</label><select id="act-who" name="assignee">{% for p in assignees %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select><label for="act-due">Due</label><input id="act-due" type="date" name="due_on" required><div><button type="submit" class="secondary small" data-testid="live-action-add">Add action item</button></div><p class="help">It appears in that person's My items and in the next board packet.</p></form></details>
+    </section>
+  {% endif %}
+  </div>
+
+  <aside class="stack">
+    <section class="card stack" data-testid="live-attendance"><h2>Who's here</h2>
+      <p class="small">Quorum: <strong>{{ quorum.present }}</strong> of {{ quorum.of }} serving, {{ quorum.needed }} needed {% if quorum.met %}<span class="badge tone-success">met</span>{% else %}<span class="badge tone-warning">not met</span>{% endif %}</p>
+      <ul class="list small">{% for a in attendance %}<li><span class="grow">{{ a.name }}</span><span>{% if a.present %}{{ a.how }}{% else %}<span class="muted">Not here</span>{% endif %}</span></li>{% endfor %}</ul>
+      {% if arrivals %}<p class="small" data-testid="live-arrivals">{{ arrivals|length }} checked in by QR code or added by the chair{% if can_decide %}: {% for r in arrivals %}{{ r.name }} ({{ r.at|date:"g:i A" }}){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
+      {% if running and can_decide and serving and not checkin %}<form method="post" action="{% url 'meeting_live_action' m.pk 'check_in' %}">{% csrf_token %}<button type="submit" data-testid="live-checkin">I'm here</button></form><p class="help">Asks for your passkey or authenticator app once. It covers your votes in this meeting on this device until the meeting ends or 6 hours pass; signing out or another device needs a new check-in.</p>{% endif %}
+      {% if is_chair and running and absent_people %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phone_present' %}" class="stack">{% csrf_token %}<label for="live-phone">Present by phone (on the call, can't use the portal)</label><select id="live-phone" name="person">{% for p in absent_people %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select><div><button type="submit" class="secondary small">Mark present by phone</button></div></form>{% endif %}
+      {% if walk_ins %}<form method="post" action="{% url 'meeting_live_action' m.pk 'walk_in' %}" class="stack">{% csrf_token %}<label for="live-walkin">Add a walk-in by hand</label><select id="live-walkin" name="person">{% for p in walk_ins %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select><div><button type="submit" class="secondary small" data-testid="live-walk-in">Add to the attendance</button></div></form>{% endif %}
+    </section>
+    <section class="card stack" data-testid="live-progress"><h2>Progress</h2>
+      <p class="small">{{ progress.approved }} approved · {{ progress.now }} in discussion · {{ progress.to_go }} to go</p>
+      {% if m.kind != "executive" %}<p class="small">Executive session: {% for a, b in exec_times %}{{ a|date:"g:i A" }}{% if b %} to {{ b|date:"g:i A" }}{% else %} (now){% endif %}{% if not forloop.last %}; {% endif %}{% empty %}not started{% endfor %}</p>
+      {% if is_chair and running and not decision %}<form method="post" action="{% url 'meeting_live_action' m.pk 'phase' %}">{% csrf_token %}<input type="hidden" name="executive" value="{% if live.executive %}0{% else %}1{% endif %}"><button type="submit" class="secondary" data-testid="live-phase">{% if live.executive %}End the executive session{% else %}Start the executive session{% endif %}</button></form>{% endif %}{% endif %}
+      {% if running and can_decide and serving and not is_chair %}<form method="post" action="{% url 'meeting_live_action' m.pk 'take_chair' %}" data-confirm="Take the chair from {{ chair_name }}?">{% csrf_token %}<button type="submit" class="secondary">Take the chair</button></form><p class="help">For an item that is the chair's own matter, or when the chair leaves.</p>{% endif %}
+    </section>
   </aside>
   </div>
 {% endif %}

@@ -45,7 +45,16 @@ def test_the_table_row_highlight_is_only_for_a_real_hover():
     assert rows, "the table row highlight is still defined"
     for media, body in rows:
         assert "(hover: hover)" in media, media
-        assert "var(--surface-2)" in body
+        # 0.90.0 (guards): the highlight reads the --row-hover token, which
+        # every dark mode sets to the scheme's --surface-2 (palettes.py).
+        assert "var(--row-hover)" in body
+
+
+def test_dark_mode_row_hover_is_the_schemes_surface():
+    schemes = Path("static/css/schemes.css").read_text(encoding="utf-8")
+    dark = re.findall(r"\{([^{}]*--row-hover[^{}]*)\}", schemes)
+    assert dark
+    assert all("--row-hover: var(--surface-2)" in body for body in dark)
 
 
 def test_the_bring_list_keeps_its_own_rows_plain():

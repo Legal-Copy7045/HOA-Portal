@@ -57,6 +57,9 @@ variants:
   server.guarded_task:
     persona: "sysadmin"
     variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro, removing local file copies or a new records integrity run: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+  server.release_preview:
+    persona: "sysadmin"
+    variant: "Use a preview of the next release on a test system: set Who approves to 'one sysadmin who did not start it' (stricter than its starting value, at once); Use preview waits, the sysadmin who asked cannot approve it, and another sysadmin approves it on the task's page."
   server.backups_fewer:
     persona: "sysadmin"
     variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
@@ -168,6 +171,12 @@ variants:
   live.dispute:
     persona: "board member"
     variant: "Settle a disputed phone vote: switch the fresh check off; the step no longer asks for a passkey or app check."
+  live.owner_vote:
+    persona: "board member"
+    variant: "Send a meeting's question to an owner vote: switch the fresh check on; Put to an owner vote then asks for a passkey or app check first."
+  live.minutes_publish:
+    persona: "board member"
+    variant: "Approve and publish a live meeting's minutes: switch the fresh check on; Approve these minutes then asks for a passkey or app check first."
   security.lower:
     persona: "board member"
     variant: "Lower the security level: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

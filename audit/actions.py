@@ -1596,6 +1596,110 @@ _SPECS = [
         "answer_id",
         "outcome",
     ),
+    # The chair's live meeting, QR check-in and minutes (0.90.0, D195, D196):
+    # ids, flags, field names and counts only.
+    _spec(
+        "meeting.item_notes_saved",
+        "Live meeting: chair's notes saved",
+        "meeting_id",
+        "item_id",
+        "fields",
+    ),
+    _spec("meeting.general_notes_saved", "Live meeting: general minutes saved", "meeting_id"),
+    _spec("meeting.item_tabled", "Live meeting: item tabled", "meeting_id", "item_id"),
+    _spec("meeting.item_no_action", "Live meeting: no action needed", "meeting_id", "item_id"),
+    _spec("meeting.item_from_floor", "Live meeting: item from the floor", "meeting_id", "item_id"),
+    _spec(
+        "meeting.owner_vote_asked",
+        "Live meeting: board asked to send a question to an owner vote",
+        "meeting_id",
+        "item_id",
+        "decision_id",
+    ),
+    _spec(
+        "meeting.owner_vote_opened",
+        "Live meeting: owner vote opened on the board's approval",
+        "meeting_id",
+        "item_id",
+        "decision_id",
+        "vote_id",
+    ),
+    _spec(
+        "meeting.owner_vote_result",
+        "Owner vote's result returned to its agenda item",
+        "item_id",
+        "vote_id",
+    ),
+    _spec(
+        "meeting.action_item_added",
+        "Meeting action item added",
+        "meeting_id",
+        "action_id",
+        "item_id",
+        "assignee_id",
+    ),
+    _spec("meeting.action_item_done", "Meeting action item done", "meeting_id", "action_id"),
+    _spec(
+        "meeting.arrived",
+        "Meeting check-in (QR code or walk-in)",
+        "meeting_id",
+        "arrival_id",
+        "how",
+    ),
+    _spec(
+        "meeting.arrival_reversed",
+        "Meeting check-in marked not present",
+        "meeting_id",
+        "arrival_id",
+        "reversal_id",
+    ),
+    _spec(
+        "meeting.checkin_code_set",
+        "Committee meeting's check-in code turned on or off",
+        "meeting_id",
+        "committee_id",
+        "on",
+    ),
+    _spec(
+        "meeting.minutes_assembled", "Live meeting: minutes assembled", "meeting_id", "minutes_id"
+    ),
+    _spec(
+        "meeting.minutes_edited",
+        "Live meeting: draft minutes edited",
+        "meeting_id",
+        "minutes_id",
+        "after_sent",
+    ),
+    _spec(
+        "meeting.minutes_sent_for_approval",
+        "Live meeting: minutes sent for approval",
+        "meeting_id",
+        "minutes_id",
+        "mode",
+    ),
+    _spec(
+        "meeting.minutes_approval",
+        "Live meeting: a board member approved the minutes",
+        "meeting_id",
+        "minutes_id",
+        "approval_id",
+    ),
+    _spec(
+        "meeting.minutes_published",
+        "Live meeting: minutes published at a majority",
+        "meeting_id",
+        "minutes_id",
+        "document_id",
+        "approvals",
+    ),
+    _spec(
+        "meeting.minutes_sent_to_owners",
+        "Live meeting: published minutes sent to owners",
+        "meeting_id",
+        "minutes_id",
+        "emailed",
+        "letters",
+    ),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
     _spec("records_request.submitted", "Records request submitted", "due_on"),
     _spec(
@@ -1632,6 +1736,13 @@ _SPECS = [
     _spec("arc.position_recorded", "ARC reviewer position recorded"),
     _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),
     _spec("arc.referred_to_meeting", "ARC request referred to the next board meeting", "stage"),
+    _spec(
+        "arc.board_meeting_votes",
+        "ARC: a board meeting's adopted motion recorded as the For voters' votes",
+        "stage",
+        "outcome",
+        "votes",
+    ),
     _spec(
         "arc.reviewer_shortfall",
         "ARC review short of reviewers: board asked to appoint",
@@ -1936,6 +2047,13 @@ _SPECS = [
         "version",
         "attachments",
         "skipped",
+        "owner_copy",
+        "member",
+        "item_files",
+    ),
+    # D197 (0.90.0): the board told its packet is ready (counts only).
+    _spec(
+        "meeting.packet_ready_sent", "Board told the meeting packet is ready", "recipients", "days"
     ),
     _spec(
         "meeting.packet_zip_downloaded",
@@ -1944,6 +2062,7 @@ _SPECS = [
         "packet_id",
         "files",
         "skipped",
+        "item_files",
     ),
     # --- Surveys (M5) ---
     _spec("survey.created", "Survey created", "audience", "anonymous", "committee"),
@@ -2537,6 +2656,8 @@ _SPECS = [
         "dataset",
         "backup",
         "requested_by_user_id",
+        "preview_tag",  # D198: the preview's tag and commit (ids and labels only)
+        "preview_commit",
     ),
     # Backup schedule and retention (D118): the settings only, no times of runs.
     _spec(
@@ -2677,6 +2798,14 @@ _SPECS = [
     # Renewals and records retention (D72): ids, kinds, dates and counts only.
     _spec("renewals.policy_recorded", "Insurance policy recorded", "kind", "ends_on", "renews"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),
+    # D199: field names and the model only, never a value from the page.
+    _spec(
+        "renewals.declarations_read",
+        "Insurance declarations page uploaded",
+        "state",
+        "fields",
+        "model",
+    ),
     _spec(
         "renewals.certificate_recorded",
         "Vendor insurance certificate recorded",
@@ -2958,6 +3087,16 @@ _SPECS = [
         "Held messages over the age limit discarded automatically",
         "expired",
         "days",
+    ),
+    # D198: Use preview (a test system only): the preview's tag, version and
+    # commit, and whether it waits for an approval. Ids and labels only.
+    _spec(
+        "system.preview_requested",
+        "Asked for a preview of the next release on this test system",
+        "tag",
+        "version",
+        "commit",
+        "waits_for_approval",
     ),
     # D178: Make this the production site (the server settings by name).
     _spec(

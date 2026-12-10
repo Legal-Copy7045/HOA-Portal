@@ -1,0 +1,21 @@
+# Unescaped HTML, each with its reason (core/guard_inventory.py): mark_safe in Python
+# (keyed by file and function) and |safe in templates (keyed by template and expression).
+# Every piece must be escaped or built by our own code. New entry: python3 -m
+# core.guard_inventory --write, then replace TODO.
+
+"community/help.py":
+  "render_text": {uses: 1, reason: "owner help: built from escaped text with fixed tags only"}
+"governance/letter_draft.py":
+  "highlighted": {uses: 1, reason: "letter draft: every heading, paragraph and item escaped before the fixed tags"}
+"ledger/charts.py":
+  "budget_bars": {uses: 1, reason: "SVG chart from numbers and escaped labels"}
+  "line_chart": {uses: 1, reason: "SVG chart from numbers and escaped labels"}
+  "paired_bars": {uses: 1, reason: "SVG chart from numbers and escaped labels"}
+"templates/core/recovery_kit_qr.html":
+  "code": {uses: 1, reason: "recovery kit QR codes: SVG made by the server's QR library from the encrypted kit, no person's words"}
+"templates/django/forms/field.html":
+  "field.help_text": {uses: 2, reason: "form help text written in our own code (Django's field template); never a person's words"}
+"templates/governance/live/_checkin.html":
+  "qr": {uses: 1, reason: "the check-in QR code: an SVG checkin.qr_svg makes (segno) from the portal's own address and a signed code"}
+"templates/governance/live/_present.html":
+  "p.qr.svg": {uses: 1, reason: "the check-in QR code on the screen-share window: checkin.qr_svg (segno), the portal's own address and a signed code"}

@@ -111,6 +111,25 @@ def changed_contact_recently(actor, subject: User) -> bool:
         )
 
 
+def approved_reset_pending(actor, user_id) -> bool:
+    """C-7 (0.89.0 security review, D193 addendum): ``actor`` approved a reset
+    of this login whose code is still usable (not redeemed, canceled, locked
+    or expired). While it is, ``actor`` may not change that person's email,
+    phone or mailing address: approving alone and then redirecting the
+    person's contact details would hide the takeover from them."""
+    if actor is None or not getattr(actor, "pk", None) or not user_id:
+        return False
+    with system_access("mfa reset: the approver's pending code"):
+        return MfaReset.objects.filter(
+            subject_id=user_id,
+            approved_by_id=actor.pk,
+            code_used_at__isnull=True,
+            cancelled_at__isnull=True,
+            code_expires_at__gt=timezone.now(),
+            failed_attempts__lt=MfaReset.MAX_CODE_ATTEMPTS,
+        ).exists()
+
+
 def start_reset(*, subject: User, verification_method: str, actor, request=None) -> MfaReset:
     require(actor, "mfa_reset.start")
     _refuse_real_login(subject.pk)

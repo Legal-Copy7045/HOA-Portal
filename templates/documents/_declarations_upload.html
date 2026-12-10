@@ -1,0 +1,16 @@
+{# D199: upload the declarations page; read by AI when on. Nothing is saved to the policy here. #}
+{% load portal %}
+<section class="card" data-testid="declarations-upload"><h2>Upload the declarations page</h2>
+  {% if reading %}
+    <p data-testid="declarations-status">{% if reading.state == "read" %}{% icon "check" %} Filled in from <a href="{% url 'renewal_declarations_file' reading.pk %}" target="_blank" rel="noopener">{{ reading_file.original_filename|default:"the declarations page" }}</a>. Fields marked “From the declarations page — check this” came from the page: compare each with it before you save. Nothing is saved until you do.{% else %}{{ reading.message }}{% if reading_file %} <a href="{% url 'renewal_declarations_file' reading.pk %}" target="_blank" rel="noopener">Open the file</a>.{% endif %}{% endif %}</p>
+    {% if reading_got.kind_not_found %}<p class="small muted">The page lists no coverage of this policy's type: its amounts are not filled in.</p>{% endif %}
+    {% if reading_got.others and not renews and not obj %}<p class="small">This page also lists {% for c in reading_got.others %}<a href="{% url 'renewal_policy_new' %}?reading={{ reading.pk }}&amp;coverage={{ c.index }}">{{ c.label }} ({{ c.coverage_cents|cents }})</a>{% if not forloop.last %}, {% endif %}{% endfor %}. Record each coverage as its own policy: the same file is linked.</p>{% endif %}
+    <p class="small muted">The page is filed with the policy when you save.</p>
+  {% else %}
+    <form method="post" action="{% url 'renewal_declarations_read' %}" enctype="multipart/form-data">{% csrf_token %}
+      {{ declarations_form }}
+      <div class="form-actions"><button type="submit" class="secondary">{% if ai_ready %}Upload and fill in{% else %}Upload{% endif %}</button></div>
+    </form>
+    {% if ai_ready %}<p class="small">After its malware scan, <strong>the page is sent to Google Gemini</strong> to read the policy details, with a fixed instruction and nothing else. You check every value before anything is saved.</p>{% else %}<p class="small muted">AI reading is off (a sysadmin adds the AI key on Keys and connections): the page is attached and you enter the details by hand.</p>{% endif %}
+  {% endif %}
+</section>

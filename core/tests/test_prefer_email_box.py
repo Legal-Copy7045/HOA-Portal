@@ -86,6 +86,13 @@ def _has_box(data: bytes) -> bool:
     return TITLE in text and SHORT in text
 
 
+def _box_after_signature(data: bytes) -> bool:
+    """Owner request (0.90.0): the box comes below the letter, after its
+    signature ("Sincerely,"), never above the letter's text."""
+    text = " ".join(_pages(data))
+    return text.index("Sincerely,") < text.index(TITLE)
+
+
 # --- The one rule ---------------------------------------------------------------------------
 
 
@@ -211,8 +218,9 @@ def test_box_letters_carry_the_box(_defer, base):
     docs["paper statement"] = pdf.render(paras, margin=letters.STATEMENT_MARGIN)
     for label, data in docs.items():
         assert _has_box(data), label
-        # Owner 2026-12-07: prominent, on the first page, not at the end.
-        assert TITLE in _pages(data)[0], label
+        if "statement" not in label:  # a statement is not signed
+            # Owner request (0.90.0): below the letter, after the signature.
+            assert _box_after_signature(data), label
     # The invitation: the box is on page 1 (the letter), which stays one page.
     first, second = _pages(docs["invitation"])
     assert TITLE in first and TITLE not in second
@@ -258,7 +266,7 @@ def test_arc_decision_letter_carries_the_box(base, w):
     req = submitted(w)
     decision = services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
     data = services.decision_letter(req, decision)
-    assert _has_box(data) and TITLE in _pages(data)[0]
+    assert _has_box(data) and _box_after_signature(data)
 
 
 # --- Paper mail ------------------------------------------------------------------------------
@@ -283,7 +291,7 @@ def test_paper_mail_letters_get_the_box_by_kind(base):
         lot_id=lot.pk,
     )
     data, _n = papermail.letters_pdf(letter, duplex=False)
-    assert _has_box(data) and TITLE in _pages(data)[0]
+    assert _has_box(data) and _box_after_signature(data)
     one, _n = papermail.one_letter_pdf(letter, papermail.letters(letter)[0])
     assert _has_box(one)
     delinquency = papermail.source_defaults(template="first")
@@ -299,7 +307,7 @@ def test_paper_mail_letters_get_the_box_by_kind(base):
     assert TITLE not in pdf_text(data)
 
 
-def test_a_long_paper_mail_letter_keeps_the_box_on_its_first_page(base):
+def test_a_long_paper_mail_letter_ends_with_the_box_after_its_signature(base):
     board, lot = _paper_mail_world()
     mailing = papermail.create_mailing(
         actor=board,
@@ -311,7 +319,8 @@ def test_a_long_paper_mail_letter_keeps_the_box_on_its_first_page(base):
     )
     data, pages = papermail.letters_pdf(mailing, duplex=False)
     texts = _pages(data)
-    assert pages >= 2 and sum(TITLE in t for t in texts) == 1 and TITLE in texts[0]
+    assert pages >= 2 and sum(TITLE in t for t in texts) == 1 and TITLE in texts[-1]
+    assert TITLE not in texts[0] and _box_after_signature(data)
     assert all(f"of {pages}" in t for t in texts)  # numbered as one letter
     # Nothing of the letter is lost: every paragraph is printed.
     whole = " ".join(texts)
@@ -323,10 +332,12 @@ def test_the_box_invites_and_never_decides(base, settings):
     and names no script or command (D117)."""
     box = pdf.prefer_email_block("letter")
     words = " ".join(text for _f, _s, text, _step in box.lines()).lower()
-    assert "your choice" in words and "sign in" in words and "email notices" in words
+    assert "sign in" in words and "email notices" in words
     for banned in ("required", "must", "will be switched", "automatically", "manage.py"):
         assert banned not in words
-    assert "until you do, your letters keep coming" in words
+    # Owner request (0.90.0): these two sentences are gone.
+    assert "it is your choice" not in words
+    assert "until you do" not in words and "letters keep coming" not in words
 
 
 def test_the_box_states_the_cost_only_when_known(base):

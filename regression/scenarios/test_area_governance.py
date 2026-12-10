@@ -2712,6 +2712,106 @@ def test_b_owner_keeps_the_public_meeting_page_and_gets_403_on_every_step(world,
     assert _b_audited(effects) == [] and effects.emails == []
 
 
+# --- 0.90.0 (D197): the packet with each item's details, the ready notice, a suggestion ------
+
+
+def _b_packet_pdf_text(packet) -> str:
+    from core.tests.pdftext import pdf_text
+
+    with packet.version.file.open("rb") as f:
+        return " ".join(pdf_text(f.read()).split())
+
+
+def _b_build_board_packet(as_, m, *, owner_copy=True):
+    from governance.models import MeetingPacket
+
+    data = {"variant": "board"}
+    if owner_copy:
+        data["board-owner_copy"] = "on"
+    response = as_("president").post(reverse("meeting_packet", args=[m.pk]), data)
+    assert response.status_code == 302
+    return MeetingPacket.objects.filter(meeting=m, variant="board").first()
+
+
+@pytest.mark.scenario("board.meeting_workspace")
+@pytest.mark.parametrize("who", [*B_HOMEOWNERS, *B_HOUSEHOLD])
+def test_b_board_packet_carries_each_items_details_and_owners_get_only_the_owner_copy(
+    world, as_, who
+):
+    from governance.models import MeetingPacket
+
+    m = _b_meeting(world, days=5)
+    _b_item(world, title="Pond repairs (persona)", meeting=m)
+    _b_item(world, title=B_PRIVATE, meeting=m, private=True)
+    board = _b_build_board_packet(as_, m)
+    text = _b_packet_pdf_text(board)
+    assert "Contents" in text and "Moved: Pond repairs (persona)." in text
+    assert "Executive session (sealed)" in text and B_PRIVATE in text
+    owner = MeetingPacket.objects.get(meeting=m, variant="owner")
+    owner_text = _b_packet_pdf_text(owner)
+    assert "Pond repairs (persona)" in owner_text and B_PRIVATE not in owner_text
+    c = as_(who)
+    page = c.get(reverse("meeting_detail", args=[m.pk])).content.decode()
+    assert "Zebra" not in page
+    assert c.get(reverse("document_download", args=[board.document_id])).status_code == 404
+    assert c.get(reverse("meeting_packet_zip", args=[m.pk, board.pk])).status_code == 404
+
+
+@pytest.mark.scenario("board.meeting_workspace")
+def test_b_the_board_is_told_the_packet_is_ready_and_owners_are_not(world, as_, effects):
+    from community import services as community
+    from core.policy import SYSTEM
+    from governance import packet_notice
+
+    community.set_rule(
+        key="meeting.packet_notice_days", value="7", citation="Bylaws (persona)", actor=SYSTEM
+    )
+    m = _b_meeting(world, days=5)
+    _b_item(world, title=B_PRIVATE, meeting=m, private=True)
+    _b_build_board_packet(as_, m, owner_copy=False)
+    effects.mark()
+    assert packet_notice.send_due() == 1
+    for key in P.BOARD:
+        mails = [x for x in effects.emailed(key) if "Board packet ready" in x.subject]
+        assert len(mails) == 1, key
+        assert B_PRIVATE not in mails[0].subject + mails[0].body
+    for key in (*B_HOMEOWNERS, *B_HOUSEHOLD, "manager"):
+        assert not [x for x in effects.emailed(key) if "Board packet ready" in x.subject], key
+    assert effects.audit("meeting.packet_ready_sent")
+    assert packet_notice.send_due() == 0  # once
+
+
+@pytest.mark.scenario("board.meeting_workspace")
+def test_b_an_owners_topic_is_suggested_and_the_board_adds_it(world, as_, effects):
+    from governance import agenda
+    from governance.models_agenda import TopicRequest
+
+    owner = B_HOMEOWNERS[0]
+    req = agenda.request_topic(
+        lot=world[owner].lot, title="Speed bumps (persona)", actor=world.user(owner)
+    )
+    m = _b_meeting(world, days=5)
+    page = as_("president").get(reverse("meeting_detail", args=[m.pk]) + "?step=agenda")
+    html = page.content.decode()
+    assert 'data-testid="suggested-agenda"' in html and "Speed bumps (persona)" in html
+    effects.mark()
+    response = as_("president").post(
+        reverse("meeting_agenda", args=[m.pk]),
+        {"action": "add_suggested", "suggested": [f"topic:{req.pk}"]},
+    )
+    assert response.status_code == 302
+    assert TopicRequest.objects.unscoped("persona").get(pk=req.pk).state == "accepted"
+    assert "Speed bumps (persona)" in {i.title for i in agenda.meeting_items(m)}
+    assert effects.emailed(owner), "the owner is told the date"
+    # The manager reads suggestions but cannot add them (board only).
+    response = as_("manager").post(
+        reverse("meeting_agenda", args=[m.pk]),
+        {"action": "add_suggested", "suggested": ["topic:0"]},
+    )
+    assert response.status_code in (302, 403, 404)
+    assert len(agenda.meeting_items(m)) == 1
+
+
 @pytest.mark.scenario("board.meeting_workspace")
 @pytest.mark.parametrize("who", [*B_HOMEOWNERS, *B_HOUSEHOLD])
 def test_b_owner_gets_404_on_an_executive_session(world, as_, who):

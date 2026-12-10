@@ -190,6 +190,24 @@ def test_a_silent_agent_or_a_busy_server_blocks(poc, admin):
         assert "update is being installed" in make_production.preflight_problem()
 
 
+def test_a_running_preview_blocks(poc, admin):
+    """Security review E-2: never from a preview of the next release."""
+    status = UpdateStatus.objects.get(pk=1)
+    status.preview = {"running_tag": "preview/0.90.0-2", "checked_at": "2026-12-10T08:00:00Z"}
+    status.running_commit = "abc1234"
+    status.save(update_fields=["preview", "running_commit"])
+    with _no_demo():
+        found = {c.key: c for c in make_production.checks()}
+        assert found["preview"].state == make_production.BLOCK
+        assert "Preview of 0.90.0" in found["preview"].words
+        problem = make_production.preflight_problem()
+    assert problem and "not a release" in problem
+    status.preview = {}
+    status.save(update_fields=["preview"])
+    with _no_demo():
+        assert "preview" not in {c.key for c in make_production.checks()}
+
+
 # --- The request -----------------------------------------------------------------------------
 
 
@@ -400,6 +418,20 @@ def test_a_failure_keeps_other_scripts_changes_made_meanwhile(vm):
     result = _run_script(vm, fail_ups=1)
     assert result.returncode == 1
     assert "OTHER_SETTING=kept as it is" in (vm / ".env").read_text()
+
+
+@needs_bash
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_the_script_refuses_on_a_preview(vm):
+    """Security review E-2: a checkout on the local branch "preview" (a
+    preview of the next release) is never made the production site."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-C", str(vm)]
+    for args in (["init", "-q", "-b", "preview"], ["commit", "-q", "--allow-empty", "-m", "x"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)  # noqa: S603  # nosec B603
+    result = _run_script(vm)
+    assert result.returncode == 3 and "preview of the next release" in result.stderr
+    assert "DEPLOYMENT_STAGE=poc" in (vm / ".env").read_text()
+    assert not (vm / "docker.log").exists()
 
 
 @needs_bash

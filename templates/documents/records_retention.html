@@ -32,6 +32,7 @@
     <div class="wf-actions">
       {% if req.proposed_by_id != user.pk or setup_mode_on %}<form method="post" action="{% url 'records_disposal_decide' req.pk %}" class="wf-action" data-confirm="Dispose of these files now? The stored files are removed for good; their records are kept.">{% csrf_token %}<input type="hidden" name="decision" value="confirm"><label class="wf-label" for="note-{{ req.pk }}">Note (optional)</label><div class="wf-row"><input id="note-{{ req.pk }}" name="note" maxlength="300"><button type="submit" class="danger">Confirm disposal</button></div></form>{% elif not req.notice %}<p class="small muted">A different board member must confirm a disposal you proposed.</p>{% endif %}
       <form method="post" action="{% url 'records_disposal_decide' req.pk %}" class="wf-action" data-confirm="Decline this disposal? Nothing is removed; the files can be proposed again.">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">{% if req.proposed_by_id == user.pk %}Withdraw{% else %}Decline{% endif %}</button></form>
+      <form method="post" action="{% url 'records_disposal_agenda' req.pk %}" class="wf-action">{% csrf_token %}<button type="submit" class="secondary" data-testid="disposal-agenda">Put on the board agenda</button></form>
     </div></section>{% endfor %}
 
   <section class="card"><h2>Past the retention period ({{ preview.ready|length }})</h2>

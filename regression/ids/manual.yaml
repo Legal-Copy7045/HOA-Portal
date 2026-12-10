@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-887
+# highest issued: MAN-901
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -513,3 +513,17 @@ MAN-884: "walk 089: no dead-end links"
 MAN-885: "walk 089: chips on a phone"
 MAN-886: "walk 089: send row on a phone"
 MAN-887: "menu counts: the strip explains the number"
+MAN-888: "guards 090: a refused upload on a phone"
+MAN-889: "guards 090: dark mode taps on a phone"
+MAN-890: "declarations page read by AI"
+MAN-891: "preview 090: use a preview on the POC"
+MAN-892: "preview 090: back to the release"
+MAN-893: "preview 090: never on production"
+MAN-894: "inbox views and toolbar on desktop and phone"
+MAN-895: "live meeting 090: the chair runs a meeting from a laptop"
+MAN-896: "live meeting 090: voting on a phone"
+MAN-897: "live meeting 090: QR check-in from a phone"
+MAN-898: "live meeting 090: minutes reach owners"
+MAN-899: "board packet sections printed"
+MAN-900: "email box below the signature on paper"
+MAN-901: "live meeting 090: the chair marks a QR check-in Not present on a phone; the count and the minutes drop it"

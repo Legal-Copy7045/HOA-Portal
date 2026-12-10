@@ -160,20 +160,21 @@ def test_every_role_on_the_inbox(client, world, role, status):
 @pytest.mark.parametrize("key", ["needs", "mine", "owners", "vendors", "unmatched", "records"])
 @pytest.mark.parametrize("role", ["board", "manager"])
 def test_every_filter_opens_for_board_and_manager(client, world, role, key):
-    response = page(client, world[role], f=key)
+    key = {"unmatched": "unknown"}.get(key, key)  # D200: Unknown senders
+    response = page(client, world[role], view=key)
     assert response.status_code == 200
     html = response.content.decode()
-    assert f'data-testid="inbox-filter-{key}"' in html
-    assert 'data-testid="inbox-filter-records"' in html
+    assert f'data-testid="inbox-view-{key}"' in html
+    assert 'data-testid="inbox-view-records"' in html
 
 
 def test_auditor_reads_email_filters_but_no_owner_questions(client, world):
     req = question(world)
-    response = page(client, world["auditor"], f="owners")
+    response = page(client, world["auditor"], view="owners")
     html = response.content.decode()
     assert f"row-request-{req.pk}" not in _rows(response)
-    assert 'data-testid="inbox-filter-unmatched"' in html
-    assert 'data-testid="inbox-filter-records"' not in html  # board and manager only
+    assert 'data-testid="inbox-view-unknown"' in html
+    assert 'data-testid="inbox-view-records"' not in html  # board and manager only
     assert "inbox_to_question" not in html
 
 
@@ -183,12 +184,13 @@ def test_arc_reviewer_sees_only_arc_email(client, world):
     other = mail(subject="Not for the ARC")
     response = page(client, world["arc"])
     html = response.content.decode()
-    assert 'data-testid="inbox-filters"' not in html  # the ARC tabs only, as before
+    assert 'data-testid="inbox-view-needs"' not in html  # the ARC views only, as before
+    assert 'data-testid="inbox-view-t-arc"' in html
     assert "My fence plans" in html
     assert "Not for the ARC" not in html
     assert f"#{req.pk} " not in html
     # Asking for a filter does not widen it: still the ARC tab.
-    html = page(client, world["arc"], f="owners").content.decode()
+    html = page(client, world["arc"], view="owners").content.decode()
     assert "Not for the ARC" not in html and "Streetlight out" not in html
     client.force_login(world["arc"])
     assert client.get(reverse("inbox_email", args=[other.pk])).status_code == 404
@@ -203,21 +205,21 @@ def test_feature_off_keeps_owner_questions_for_the_board(client, world):
     assert response.status_code == 200
     assert f"request-{req.pk}" in _rows(response)
     html = response.content.decode()
-    assert 'data-testid="inbox-filter-unmatched"' not in html  # no email filters
-    assert 'data-testid="inbox-tabs"' not in html
+    assert 'data-testid="inbox-view-unknown"' not in html  # no email filters
+    assert 'data-testid="inbox-more"' not in html
     # Email alone needs the feature: as before D179.
     assert page(client, world["arc"]).status_code == 404
     assert page(client, world["auditor"]).status_code == 404
-    assert page(client, world["board"], tab="filed").status_code == 200  # owner questions
+    assert page(client, world["board"], view="filed").status_code == 200  # owner questions
 
 
 def test_email_folders_still_open(client, world):
     mail(subject="Junk offer")
-    response = page(client, world["board"], tab="other")
+    response = page(client, world["board"], view="unsorted")
     html = response.content.decode()
     assert response.status_code == 200
     assert "Junk offer" in html
-    assert 'data-testid="inbox-filters"' in html  # the filters stay on top
+    assert 'data-testid="inbox-views"' in html  # the filters stay on top
 
 
 # --- What each filter holds --------------------------------------------------------------------
@@ -258,7 +260,7 @@ def test_mine_is_assigned_questions_and_claimed_email(client, world):
     operations.assign_request(req, _person(board), actor=board)
     email = mail(people=[world["person_a"]])
     inbox_speed.claim(email, board)
-    rows = _rows(page(client, board, f="mine"))
+    rows = _rows(page(client, board, view="mine"))
     assert rows == {f"request-{req.pk}", f"email-{email.pk}"}
     assert f"request-{other.pk}" not in rows
 
@@ -273,17 +275,18 @@ def test_owners_vendors_and_unmatched_are_kept_apart(client, world):
     vendor_mail = mail(sender="office@greenlawns.example")
     tenant_mail = mail(sender="lee@renters.example", people=[_person(tenant)])
     stranger = mail(sender="nobody@else.example")
-    owners = _rows(page(client, world["board"], f="owners"))
-    vendors = _rows(page(client, world["board"], f="vendors"))
-    unmatched = _rows(page(client, world["board"], f="unmatched"))
+    owners = _rows(page(client, world["board"], view="owners"))
+    vendors = _rows(page(client, world["board"], view="vendors"))
+    unmatched = _rows(page(client, world["board"], view="unknown"))
     assert f"email-{owner_mail.pk}" in owners
     assert {f"email-{vendor_mail.pk}", f"email-{tenant_mail.pk}"} <= vendors
     assert f"email-{stranger.pk}" in unmatched
     # An unmatched sender is never an owner until matched.
     assert f"email-{stranger.pk}" not in owners | vendors
     assert f"email-{owner_mail.pk}" not in unmatched | vendors
-    html = page(client, world["board"], f="unmatched").content.decode()
-    assert f'data-testid="unmatched-{stranger.pk}"' in html
+    html = page(client, world["board"], view="unknown").content.decode()
+    assert f'data-testid="role-email-{stranger.pk}">Unknown sender<' in html
+    assert f'data-testid="match-{stranger.pk}"' in html  # match it to a person or home
 
 
 def test_unmatched_sender_cannot_become_an_owner_question(client, world):
@@ -308,11 +311,11 @@ def test_records_requests_keep_their_deadline(client, world):
     records = governance.submit_records_request(
         description="The 2025 minutes", actor=world["owner_a"]
     )
-    response = page(client, world["board"], f="records")
+    response = page(client, world["board"], view="records")
     html = response.content.decode()
     assert f"records-{records.pk}" in _rows(response)
     assert "68 Pa.C.S. § 5316" in html
-    text = re.search(rf'data-testid="detail-records-{records.pk}">([^<]+)<', html).group(1)
+    text = re.search(rf'data-testid="due-{records.pk}">Records request · ([^<]+)<', html).group(1)
     if records.due_on:
         assert f"{records.due_on:%b %-d, %Y}" in text
     else:
@@ -445,9 +448,9 @@ def test_own_household_email_is_refused_and_audited(client, world):
 
 def test_own_households_question_is_marked_on_the_list(client, world):
     own = question(world, owner="board_owner", lot="lot_c", subject="My own fence")
-    html = page(client, world["board_owner"], f="owners").content.decode()
+    html = page(client, world["board_owner"], view="owners").content.decode()
     assert f'data-testid="own-request-{own.pk}"' in html
-    html = page(client, world["board"], f="owners").content.decode()
+    html = page(client, world["board"], view="owners").content.decode()
     assert f'data-testid="own-request-{own.pk}"' not in html
 
 
@@ -476,10 +479,10 @@ def test_owners_reach_nothing_of_the_board_inbox(client, world):
 @pytest.mark.parametrize(
     ("params", "target"),
     [
-        ({}, "?f=owners"),
-        ({"assigned": "1"}, "?f=mine"),
-        ({"show": "closed"}, "?f=owners&closed=1"),
-        ({"q": "drain"}, "?f=owners&q=drain"),
+        ({}, "?view=owners"),
+        ({"assigned": "1"}, "?view=mine"),
+        ({"show": "closed"}, "?view=owners&closed=1"),
+        ({"q": "drain"}, "?view=owners&q=drain"),
     ],
 )
 def test_old_requests_address_redirects_to_the_inbox(client, world, params, target):
@@ -503,8 +506,8 @@ def test_closed_questions_under_owners(client, world):
     req = question(world)
     with system_access("t"):
         OwnerRequest.objects.filter(pk=req.pk).update(state="closed")
-    assert f"request-{req.pk}" not in _rows(page(client, world["board"], f="owners"))
-    assert f"request-{req.pk}" in _rows(page(client, world["board"], f="owners", closed="1"))
+    assert f"request-{req.pk}" not in _rows(page(client, world["board"], view="owners"))
+    assert f"request-{req.pk}" in _rows(page(client, world["board"], view="owners", closed="1"))
 
 
 def _labels(client, user) -> list[str]:
@@ -537,7 +540,7 @@ def test_a_question_page_marks_the_inbox_current(client, world):
         if i.get("current")
     ]
     assert current == ["Inbox"]
-    assert 'href="/board/inbox/?f=owners">Inbox</a>' in response.content.decode()
+    assert 'href="/board/inbox/?view=owners">Inbox</a>' in response.content.decode()
 
 
 def test_counts_each_conversation_once(world):

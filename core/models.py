@@ -273,6 +273,11 @@ class UpdateStatus(models.Model):
     # that repairs a stopped agent). Nullable for the agent's INSERT.
     agent_public_key = models.TextField(blank=True, default="", db_default="")
     watchdog_seen_at = models.DateTimeField(null=True, blank=True)
+    # D198: the newest preview of the next release the agent found on a test
+    # system ({"tag", "version", "commit", "notes", "seen_at"}; {} for none),
+    # and "running_tag" when the checkout runs one. Written by the agent's
+    # check, only read here. Nullable for the agent's INSERT.
+    preview = models.JSONField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"update status ({self.state})"
@@ -348,6 +353,10 @@ class HostTask(models.Model):
         # 0.88.0: after a migration that changed an append-only table's sealed
         # columns (core.chain_restarts.KNOWN), a new record chain run.
         RESTART_RECORD_CHAIN = "restart_record_chain", "Start a new records integrity run"
+        # D198 (0.90.0): try the next release's combined code on a test system
+        # (never DEPLOYMENT_STAGE=production): the preview/<version>-<n> tag
+        # the agent recorded, installed by the agent from a fixed command.
+        INSTALL_PREVIEW = "install_preview", "Use a preview of the next release"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -412,6 +421,12 @@ class HostTask(models.Model):
     reason = models.CharField(max_length=300, blank=True, default="", db_default="")
     # Progress a long task reports while it runs (R2 move: counts only).
     progress = models.CharField(max_length=200, blank=True, default="", db_default="")
+    # install_preview only (D198): the preview tag and commit the agent had
+    # recorded when the sysadmin asked, copied from UpdateStatus.preview,
+    # never typed. The agent checks the tag again (shape, on GitHub, on an
+    # integration branch) before it installs anything.
+    preview_tag = models.CharField(max_length=40, blank=True, default="", db_default="")
+    preview_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
     approved_at = models.DateTimeField(null=True, blank=True)
     # A scheduled task (Restart the server tonight): when the agent may start it.
     run_after = models.DateTimeField(null=True, blank=True)

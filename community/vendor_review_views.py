@@ -280,7 +280,9 @@ def vendor_review_vendor(request, pk):
             "can_report": policy.can(request.user, "vendor_review.report"),
             "can_manage": policy.can(request.user, "vendor_review.manage"),
             "can_merge": policy.can(request.user, "vendor_review.merge"),
-            "merged_entries": svc.merged_entries(vendor) if svc.is_staff_view(request.user) else [],
+            "merged_entries": svc.merged_entries(vendor, request.user)
+            if svc.is_staff_view(request.user)
+            else [],
             "report_max": REPORT_REASON_MAX,
             "waiting": waiting,
             **_board_context(request.user),
@@ -481,7 +483,7 @@ def vendor_review_mine(request):
     policy.require(request.user, "vendor_review.view")
     rows = []
     for review in svc.my_reviews(request.user):
-        decision = svc.decision_of(review.latest_revision)
+        decision = svc.decision_of(review.latest_revision, request.user)
         rows.append(
             {
                 "review": review,
@@ -539,7 +541,7 @@ def vendor_review_moderation(request):
                 "rev": review.shown_revision,
                 "writer": svc.writer_label(review, user),
                 "photos": photos.shown_photos(review, user),
-                "reports": list(svc.reports_for(review)),
+                "reports": list(svc.reports_for(review, user)),
                 "own": own,
                 "own_note": conflicts.note_for(review, user) if own else "",
             }

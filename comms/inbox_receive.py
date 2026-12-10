@@ -791,7 +791,7 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
             raise inbox.InboxError("Not found.")
         if not deletable(email):
             raise inbox.InboxError(
-                "Only junk can be deleted (Other email, or bulk mail filed automatically); "
+                "Only junk can be deleted (Not yet sorted, or bulk mail filed automatically); "
                 "this one is a record."
             )
         action = InboxAction.objects.create(

@@ -305,14 +305,56 @@ def three_mails(world, inbox_on):
 def test_board_manager_and_auditor_read_every_inbox_tab_and_email(world, as_, three_mails, who):
     client = as_(who)
     html = page(client, reverse("inbox"))
-    for label in ("arc@", "finance@", "Held replies", "Other email", "Filed"):
+    for label in ("arc@", "finance@", "Held replies", "Not yet sorted", "Filed"):
         assert label in html, label
-    assert "Deck plans (persona)" in html  # the first tab: arc@
-    assert "Cheap pills (persona)" in page(client, reverse("inbox"), {"tab": "other"})
+    assert "Deck plans (persona)" in html  # Needs reply holds every waiting email
+    assert "Cheap pills (persona)" in page(client, reverse("inbox"), {"view": "unsorted"})
     for email in three_mails.values():
         assert email.subject in page(client, reverse("inbox_email", args=[email.pk]))
     assert f'href="{reverse("inbox")}"' in page(client, reverse("home"))
     assert inbox_actions() == []  # reading records nothing
+
+
+@pytest.mark.scenario("inbox.access")
+@pytest.mark.parametrize("who", INBOX_READERS)
+def test_inbox_views_090_each_reader_sees_the_views_and_what_waits(
+    world, as_, effects, three_mails, who
+):
+    """D200 (0.90.0): one row of views and More, Unknown senders with "Match
+    to a person or home" for those who sort, an old address redirected, and
+    the menu's count the Needs reply number (none for the auditor)."""
+    from comms import inbox_list
+    from core import my_items
+
+    effects.mark()
+    client = as_(who)
+    html = page(client, reverse("inbox"))
+    assert inbox_list.INTRO in html
+    for key in (
+        "needs",
+        "mine",
+        "owners",
+        "vendors",
+        "unknown",
+        "held",
+        "unsorted",
+        "filed",
+        "junk",
+        "all",
+        "t-arc",
+        "t-finance",
+    ):
+        assert f'data-testid="inbox-view-{key}"' in html, key
+    unknown = page(client, reverse("inbox"), {"view": "unknown"})
+    assert "Cheap pills (persona)" in unknown and "Deck plans (persona)" not in unknown
+    match = f'data-testid="match-{three_mails["other"].pk}"'
+    assert (match in unknown) == (who != "auditor")
+    response = client.get(reverse("inbox"), {"tab": "other"})
+    assert response.status_code == 302 and response["Location"].endswith("?view=unsorted")
+    user = world.user(who)
+    count = my_items.nav_counts(user).get("inbox", 0)
+    assert count == (0 if who == "auditor" else inbox_list.counts(user)["needs"])
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("inbox.access", persona="auditor")
@@ -331,10 +373,10 @@ def test_the_arc_reviewer_reads_the_arc_tab_and_gets_404_elsewhere(
     client = as_("arc_reviewer")
     html = page(client, reverse("inbox"))
     assert "Deck plans (persona)" in html
-    for hidden in ("finance@", "Other email", "Held replies", "Payoff", "Cheap pills"):
+    for hidden in ("finance@", "Not yet sorted", "Held replies", "Payoff", "Cheap pills"):
         assert hidden not in html, hidden
-    for tab in ("t-finance", "other", "held", "filed"):
-        assert client.get(reverse("inbox"), {"tab": tab}).status_code == 404, tab
+    for view in ("t-finance", "unsorted", "held", "filed", "junk", "all"):
+        assert client.get(reverse("inbox"), {"view": view}).status_code == 404, view
     assert page(client, reverse("inbox_email", args=[three_mails["arc"].pk]))
     for key in ("finance", "other"):
         assert client.get(reverse("inbox_email", args=[three_mails[key].pk])).status_code == 404
@@ -539,7 +581,7 @@ def test_an_owners_reply_the_provider_could_not_confirm_is_held_as_not_checked(
         InboxState.INBOX,
     )
     assert messages_on(req) == []
-    held = page(as_("president"), reverse("inbox"), {"tab": "held", "group": "0"})
+    held = page(as_("president"), reverse("inbox"), {"view": "held", "group": "0"})
     assert reverse("inbox_email", args=[email.pk]) in held and "Not checked" in held
 
 
@@ -1339,9 +1381,9 @@ def test_board_and_manager_file_an_email_and_it_stays_searchable(
     assert state_of(email) == InboxState.FILED
     (action,) = inbox_actions(email)
     assert (action.kind, action.actor_id) == (InboxActionKind.FILE, world.user(who).pk)
-    assert "Newsletter (persona)" not in page(client, reverse("inbox"), {"tab": "other"})
+    assert "Newsletter (persona)" not in page(client, reverse("inbox"), {"view": "unsorted"})
     assert "Newsletter (persona)" in page(
-        client, reverse("inbox"), {"tab": "filed", "q": "newsletter"}
+        client, reverse("inbox"), {"view": "filed", "q": "newsletter"}
     )
     (event,) = effects.audit("inbox.filed")
     assert "letters.example" not in str(event.metadata)
@@ -1682,9 +1724,12 @@ def test_board_and_manager_claim_an_email_and_others_see_who_handles_it(
     assert (claim.kind, claim.actor_id) == (InboxActionKind.CLAIM, world.user(who).pk)
     (event,) = effects.audit("inbox.claimed")
     assert event.actor_id == world.user(who).pk
-    assert "You're handling this" in page(as_(who), reverse("inbox"), {"tab": "other"})
+    mine = page(as_(who), reverse("inbox"), {"view": "unsorted"})
+    assert f'data-testid="assigned-email-{email.pk}">You<' in mine  # Assigned to (D200)
     viewer = "secretary" if who != "secretary" else "president"
-    assert "is handling this" in page(as_(viewer), reverse("inbox"), {"tab": "other"})
+    theirs = page(as_(viewer), reverse("inbox"), {"view": "unsorted", "show": "assigned"})
+    assert "Pool vendor invoice (persona)" in theirs
+    assert f'data-testid="assigned-email-{email.pk}"><span class="muted">' not in theirs
 
 
 @pytest.mark.scenario("inbox.speed")
@@ -1704,7 +1749,7 @@ def test_board_and_manager_snooze_an_email_off_the_waiting_tabs_until_its_date(
     assert snooze.actor_id == world.user(who).pk and effects.audit("inbox.snoozed")
     assert not inbox_ui._waiting(world.user("treasurer")).filter(pk=email.pk).exists()
     assert f'data-testid="snoozed-{email.pk}"' in page(
-        as_(who), reverse("inbox"), {"tab": "snoozed"}
+        as_(who), reverse("inbox"), {"view": "snoozed"}
     )
 
 
@@ -2022,7 +2067,7 @@ def test_a_look_alike_sender_shows_possible_phishing_with_reasons_and_is_never_m
 
     html = page(as_(who), reverse("inbox_email", args=[phishing.pk]))
     assert "Possible phishing" in html
-    assert "Possible phishing" in page(as_(who), reverse("inbox"), {"tab": "other"})
+    assert "Possible phishing" in page(as_(who), reverse("inbox"), {"view": "unsorted"})
     assert state_of(phishing) == InboxState.INBOX and inbox_actions(phishing) == []
 
 
@@ -2872,7 +2917,9 @@ def test_click2mail_staging_sends_and_closes_the_mailing_without_an_invoice(
 
     mailing = _arrears_notice(world)
     html = page(as_(who), reverse("paper_mail_detail", args=[mailing.pk]))
-    assert "Print and mail service (Click2Mail)" in html and "Send through Click2Mail" in html
+    assert (
+        "Send through the mail service (Click2Mail)" in html and "Send through Click2Mail" in html
+    )
     _press(as_(who), mailing, service)
     _run_worker(mailing)
     assert len(click2mail_on.submitted()) == 1
@@ -2935,7 +2982,8 @@ def test_a_letter_to_a_paper_home_carries_the_prefer_email_box_on_its_first_page
     world, as_, service, who
 ):
     """From the mailing's letters PDF: the box's title and the portal's own
-    host + /email, on the first page of that home's letter."""
+    host + /email, on the first page of that home's (one-page) letter, below
+    its signature (owner request, 0.90.0)."""
     from django.conf import settings
 
     from core import pdf
@@ -2949,6 +2997,7 @@ def test_a_letter_to_a_paper_home_carries_the_prefer_email_box_on_its_first_page
     (first,) = [p for p in pages if first_line in p and "Dear" in p]
     host = settings.PORTAL_BASE_URL.split("://", 1)[-1].removeprefix("www.").rstrip("/")
     assert pdf.PE_TITLE in first and f"{host}/email" in first
+    assert first.index("Sincerely,") < first.index(pdf.PE_TITLE)
 
 
 @pytest.mark.scenario("paper.prefer_email", persona="arrears_owner")
@@ -3487,7 +3536,7 @@ def test_the_president_has_the_inbox_only_while_the_feature_is_on(world, as_, ef
     on = variant.on("feature:inbox")
     response = as_("president").get(reverse("inbox"))
     assert response.status_code == 200
-    assert ('data-testid="inbox-tabs"' in response.content.decode()) is on
+    assert ('data-testid="inbox-more"' in response.content.decode()) is on  # D200: More
     assert f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))
     assert effects.nothing_changed(), effects.changes()
 

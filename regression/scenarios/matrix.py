@@ -784,6 +784,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "inbox_ui_070.yaml",
             "inbox_receiving_070.yaml",
             "one_inbox_086.yaml",
+            "inbox_views_090.yaml",
         ),
         (*_WITH_MFA, "anonymous"),
     ),
@@ -1824,11 +1825,19 @@ FUNCTIONS += (
         (*SIGNED_IN, "anonymous"),
     ),
     F(
+        "board.live_meeting_090",
+        "Board meetings",
+        "The chair's live meeting (0.90.0): notes, owner votes, QR check-in, minutes approved "
+        "on each device and sent to owners, action items",
+        ("live_meeting_090.yaml",),
+        (*_BOARD, "manager", "sole_owner", "joint_a"),
+    ),
+    F(
         "board.meeting_workspace",
         "Board meetings",
         "Meeting workspace: five steps, notice drafted and approved by another board member, "
         "owners' public page",
-        ("meeting_workspace_069.yaml",),
+        ("meeting_workspace_069.yaml", "packet_sections_090.yaml"),
         (*SIGNED_IN, "anonymous", "sole_no_login", "paper_no_login", "household_no_login"),
     ),
     F(
@@ -2162,6 +2171,14 @@ FUNCTIONS += (
             "anonymous",
         ),
     ),
+    # 0.90.0 (D198): Use preview of the next release (test_walks_090_preview.py)
+    F(
+        "server.release_preview",
+        "Staff",
+        "D198: Use preview: sysadmin, fresh check, a test system only; the board told",
+        ("release_preview_198.yaml",),
+        ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -2452,6 +2469,12 @@ MODULES: dict[str, tuple[str, ...]] = {
     # --- governance area part B (B084, fork b) ---
     "board.agenda": ("governance/agenda.py", "governance/govcal.py", "core/batch_decisions.py"),
     "board.guided_meeting": ("governance/live_meeting.py", "governance/live_views.py"),
+    "board.live_meeting_090": (
+        "governance/live_chair.py",
+        "governance/live_minutes.py",
+        "governance/checkin.py",
+        "governance/live_views.py",
+    ),
     "board.meeting_workspace": ("governance/services.py", "comms/owner_comms.py"),
     "governance.voting_page": ("governance/voting_views.py", "governance/views.py"),
     "board.actions": ("documents/renewals.py", "core/decisions.py"),
@@ -2629,6 +2652,12 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "the private-item scenarios use a topic in the default list",
         "feature:reserves": "the calendar's reserve-plan topic and the reserve plan's own "
         "switch: on as the scene of the reserve-plan scenario",
+    },
+    "board.live_meeting_090": {
+        "rule:meeting.owner_notice_days": "how long the owner vote put from the chair's "
+        "screen stays open (a date window), not who may act; walked in "
+        "governance/tests/test_live_meeting_090.py::"
+        "test_owner_vote_window_is_at_least_the_owners_notice_days",
     },
     "board.meeting_workspace": {
         "rule:records.response_days": "records requests (governance/services.py), not meetings",
@@ -4544,6 +4573,30 @@ DECISIONS_B = {
             ("revoke", "meeting.check_in", "president"),
         ),
     ),
+    "board.live_meeting_090": Decision(
+        refused=(),
+        na=_B_NO_LOGIN_NA + "; the other owners, household, the auditor, the sysadmin and the "
+        "committees take the same check-in path as the two owners walked (meeting.arrive) and get "
+        "the same 404 on the board pages as board.guided_meeting walks for every persona",
+        permissions=(
+            "agenda.decide",
+            "minutes.adopt",
+            "meeting.arrive",
+            "meeting.action_items",
+            "meeting.view",
+        ),
+        equivalent=(),
+        # The chair's steps also need the chair's seat, so a grant to the manager is refused by
+        # the chair check (403 becomes a refusal message): the manager's test sees it; an owner
+        # without meeting.arrive cannot check in.
+        targets=(
+            ("grant", "agenda.decide", "manager"),
+            ("revoke", "agenda.decide", "president"),
+            ("revoke", "minutes.adopt", "treasurer"),
+            ("revoke", "meeting.arrive", "sole_owner"),
+            ("revoke", "meeting.action_items", "president"),
+        ),
+    ),
     "board.meeting_workspace": Decision(
         refused=(
             *_B_OWNERS_AND_HOUSEHOLD,
@@ -5094,6 +5147,16 @@ DECISIONS.update(
             ),
         ),
     }
+)
+# 0.90.0 (D198)
+DECISIONS["server.release_preview"] = D(
+    ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    _B087_NA,
+    ("system.run_task",),
+    targets=(
+        ("grant", "system.run_task", "president"),
+        ("revoke", "system.run_task", "sysadmin"),
+    ),
 )
 
 

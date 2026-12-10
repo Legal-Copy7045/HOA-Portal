@@ -18,7 +18,16 @@ from django.utils import timezone
 from django.utils.html import escape
 
 from community import demo
-from core import backup_points, demo_reseed, environment, fresh_mfa, host_tasks, offsite, policy
+from core import (
+    backup_points,
+    demo_reseed,
+    environment,
+    fresh_mfa,
+    host_tasks,
+    offsite,
+    policy,
+    release_preview,
+)
 from core.models import HostTask
 
 HISTORY_ROWS = 50
@@ -93,6 +102,8 @@ def server_tasks(request):
             "schedule": _schedule_summary(),
             "dr": dr,
             "update": _update_summary(),
+            # D198: a preview running or on offer (never on the production stage).
+            "release_preview": release_preview.summary(request.user),
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
                 for g in browser_ops.GUARDED.values()
@@ -141,6 +152,7 @@ TASK_GROUPS = (
     (
         "Updates, restarts and repairs",
         (
+            "install_preview",
             "harden_host",
             "livepatch_on",
             "livepatch_off",

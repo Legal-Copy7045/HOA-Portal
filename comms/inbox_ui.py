@@ -163,6 +163,8 @@ def tab_rows(user, key: str):
         return waiting.filter(topic__isnull=True).exclude(hold=InboxHold.OTHER)
     if key == "filed":
         return in_state(visible_emails(user), InboxState.FILED)
+    if key == "all":
+        return visible_emails(user)  # D200: "Everything" (junk deletes stay hidden)
     return None
 
 
@@ -183,7 +185,7 @@ def tabs(user) -> list[Tab]:
         out.append(
             Tab(
                 "other",
-                "Other email",
+                "Not yet sorted",  # D200 (0.90.0): was "Other email"
                 tab_rows(user, "other").count(),
                 "Not to a topic address and not from a known person",
             )
@@ -247,6 +249,19 @@ def files_of(email: InboundEmail, user) -> list:
             row.scan = inbox_receive.current_scan(row)
             row.released = inbox_receive.downloadable(row)
     return rows
+
+
+# D200 (0.90.0): the words shown for a hold, matching the Inbox's views. The
+# stored choice labels stay as they are (changing them would need a
+# migration); every page that names a hold reads this.
+HOLD_WORDS = {InboxHold.OTHER: "Not yet sorted"}
+
+
+def hold_label(email: InboundEmail) -> str:
+    """Why an email waits, in the Inbox's words ("" when it is not held)."""
+    if not email.hold:
+        return ""
+    return HOLD_WORDS.get(email.hold) or email.get_hold_display()
 
 
 def is_other(email: InboundEmail) -> bool:

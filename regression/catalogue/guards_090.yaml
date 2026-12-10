@@ -1,0 +1,30 @@
+# Whole-project guards and review fixes (0.90.0, claude/b090-guards). IDs issued at
+# integration; `match` runs over "<stage>:<check>".
+- feature: "Scoping inventory: every read that bypasses core/scoping has a reason in core/scoping_allowlist.yaml; new, changed, stale and to-do entries fail"
+  since: "0.90.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_scoping_inventory\\.py::"]
+- feature: "Safe-HTML inventory: every mark_safe and |safe/|safeseq has a reason in core/safe_html_allowlist.yaml"
+  since: "0.90.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_safe_html_inventory\\.py::"]
+- feature: "Read paths through for_user: vendor reviews, topic homes and requests, offline items and the roster read through scoping; owners see only their own"
+  since: "0.90.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_scoped_reads_090\\.py::"]
+- feature: "Upload progress: a refused upload shows its error in place and a retry works; the saved page opens by redirect; app.js sets up swapped-in content once per element"
+  since: "0.90.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_upload_progress_browser\\.py::", "^manual:guards 090: a refused upload on a phone"]
+- feature: "C-7: the approver of a pending two-step sign-in reset may not change that person's contact details until the code is used, canceled, locked or expired"
+  since: "0.90.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_mfa_reset_contact_090\\.py::"]
+- feature: "Dark-mode colors: hard-coded colors are tokens or have a reason, every token has a dark value, hover backgrounds only on devices that hover"
+  since: "0.90.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_css_dark_mode_guard\\.py::", "^manual:guards 090: dark mode taps on a phone"]
+- feature: "E-6 and gate --guards: the gate passes its environment to the process by name, never values on the command line; the summary names the gate that ran; every guard test is also in the full gate"
+  since: "0.90.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_gate\\.py::"]

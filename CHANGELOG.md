@@ -6,6 +6,26 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.90.0 — 2026-12-10
+
+- Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).
+- Security: vendor reviews, agenda topic homes and requests, offline items and the roster now read through the portal's per-person scoping; owners see only their own.
+- Fixed: a refused upload shows its error in place on the same page, and buttons, panels and confirmations keep working after it; a retry saves and opens the saved page.
+- Fixed: in dark mode, tapped rows, tiles and buttons no longer stay lit white on phones; hard-coded light colors now follow the color scheme.
+- New: the chair's live meeting (D195): per item the chair records the motion and notes (saved as they type), asks the board to approve, puts an item to an owner vote, tables it or adds one from the floor, and times the executive session; board members vote on their own device (the count shows, never the choices); action items go to the assignee's My items and the next packet. Minutes are assembled from the record, each board member approves on their own device, and at a majority they publish to owners in Documents, by email or Paper mail (the executive part stays with the board).
+- New: QR check-in at meetings (D196): the screen-share window shows a signed code that changes every minute; scanning leads to sign-in and I'm here, recorded once per person and counted for an owners' meeting's quorum; refused once the meeting ends; the chair can add a walk-in.
+- Changed: live meeting pages never lose what you are typing when they update.
+- New: Record a policy takes the insurance declarations page; with the AI key on, a page that passed the malware scan is read by AI and fills in the form, each filled field marked to check and nothing saved until Record policy; the page is filed with the policy (D199). With AI off the page is attached and the form stays manual.
+- New: the meeting packet carries one section per agenda item with its details (D197), a contents page with page numbers, and the minutes of the previous meeting for approval; executive-session items are in a sealed section of the board packet only; a recused member gets their own copy without their matter; the board can publish an owner packet with each board packet; the board is told once when the packet is ready; suggested agenda items (owners' topics, ARC requests near their deadline) can be added; ARC plans and an item's documents are bundled in the .zip after a clean scan.
+- Action needed: in Community settings → Meetings, check "Days before a meeting the board packet is ready" (default 7; 0 turns the notice off) and record where it comes from.
+- Changed: owner letters no longer say "It is your choice." or "Until you do, your letters keep coming."
+- Changed: Paper mail's batch page shows the summary and send choice first, the mail service before printing yourself, and the homes list collapsed with a filter; the "Save the association money" box now follows the letter's signature; a background job's finished card links to its result.
+- New: Use preview on System status (test systems only, never production): a sysadmin with a fresh check can install the next release's combined code from a published preview, the board is emailed, and Back to the release returns to the newest release; a new Approval rules row starts at one sysadmin (D198). A preview's database changes stay after going back, so take a backup first.
+- Security: a preview installs only on a server whose settings name it a test install (exactly one stage line, read the same way by every server script), and a server running a preview can't be made the production site until it goes back to the release (review E-2, E-5).
+- Security: from the 0.90.0 review: a recused member's packet copy and the board-only part of draft minutes are never shown to the auditor or owners; executive-session notes and action items stay in the board-only minutes; committee meetings belong to their committee, so another committee's chair can't take one over; the chair can mark a QR check-in Not present (kept on record, left out of the count and the minutes); ending a meeting and publishing minutes either finish completely or change nothing.
+- Changed: the Inbox has one row of views (Needs reply, Mine, Owners, Vendors, Unknown senders, Records requests, with More for the rest), one toolbar to search, sort and show, and one list whose rows name the sender's role and home; counts show what waits; old Inbox addresses still open the matching view; the hold for unknown senders is called Not yet sorted (D200).
+- Tooling: new guards list every read that skips scoping and every piece of unescaped HTML with its reason; a dark-mode color guard; `run.py gate --guards` runs only the whole-project guards (about two minutes); the gate never puts environment values on a command line (review E-6).
+
 ## 0.89.0 — 2026-12-10
 
 - New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.

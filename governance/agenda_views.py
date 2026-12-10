@@ -130,6 +130,7 @@ def _schedule_form_class():
             ]
             self.fields["title"].initial = "Board meeting"
             del self.fields["agenda"]
+            del self.fields["committee"]  # board meetings and executive sessions only
 
     return ScheduleForm
 
@@ -688,6 +689,17 @@ def meeting_agenda(request, pk):
             ),
             f"Put {n} item{'s' if n != 1 else ''} on this meeting's agenda.",
         )
+    elif action == "add_suggested":
+        # D197: the suggested agenda; the board picks which to add.
+        from governance import agenda_suggest
+
+        keys = [k for k in request.POST.getlist("suggested") if k][:60]
+        _ok(
+            request,
+            lambda: agenda_suggest.add(meeting, keys, actor=user, request=request) and None,
+            f"Added {len(keys)} suggestion{'s' if len(keys) != 1 else ''} to this meeting's "
+            "agenda.",
+        )
     elif action == "publish":
         step = "minutes"
         if _ok(
@@ -699,6 +711,16 @@ def meeting_agenda(request, pk):
     else:
         raise Http404
     return redirect(workspace_url(meeting, step))
+
+
+def _suggested(meeting, user) -> list:
+    """The suggested agenda (D197), grouped: [(group, [suggestions])]."""
+    from governance import agenda_suggest
+
+    groups: dict[str, list] = {}
+    for s in agenda_suggest.suggestions(meeting, user):
+        groups.setdefault(s.group, []).append(s)
+    return list(groups.items())
 
 
 def workspace_url(meeting, step: str, extra: str = "") -> str:
@@ -732,6 +754,7 @@ def meeting_agenda_context(request, meeting) -> dict:
         "topic_labels": agenda.TOPIC_LABELS,
         # Add several waiting items at once (owner 2026-11-30), while the
         # meeting is still ahead; the item page adds one during it.
+        "suggested": _suggested(meeting, user),
         "add_rows": _waiting_rows(user)
         if policy.can(user, "agenda.send")
         and meeting.status == MeetingStatus.SCHEDULED

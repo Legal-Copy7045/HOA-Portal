@@ -969,6 +969,10 @@ def quorum_status(meeting: Meeting) -> dict:
                 "person_id", flat=True
             )
         )
+        # QR check-in (0.90.0, D196): owners who checked in are present.
+        from governance.checkin import arrived_person_ids
+
+        present |= arrived_person_ids(meeting)
         on = timezone.localtime(meeting.starts_at).date()
         # D175: homes with no owner on the meeting's date are not counted
         # (the same date the attendance and proxies are counted on).

@@ -398,7 +398,9 @@ def test_updates_install_only_from_main_unless_allowed(branch, allow, ok):
 
 def test_agent_checks_the_branch_before_installing_and_vm_defaults_to_main():
     agent = Path(POC, "portal-agent.sh").read_text()
-    refuse = agent.index('branch_allowed "$BRANCH" "$(env_value ALLOW_BRANCH)"')
+    # D198 (0.90.0): a preview checks as main (TRACK); any other branch as itself.
+    assert 'TRACK="$BRANCH"\n[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main' in agent
+    refuse = agent.index('branch_allowed "$TRACK" "$(env_value ALLOW_BRANCH)"')
     assert refuse < agent.index('update-portal.sh" "${UPDATE_ARGS[@]}" >>')
     # The VM starts on main at the newest release tag (D90, D94); a branch only on purpose.
     provision = Path(POC, "provision-vm.sh").read_text()
@@ -709,7 +711,7 @@ def test_update_script_and_agent_follow_release_tags():
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
     assert 'g rev-list --count "$RUN_BASE..$TARGET"' in agent
-    assert '[ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")' in agent
+    assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in agent
 
 
 def test_no_script_installs_from_dev_stdin():
@@ -727,7 +729,8 @@ def test_the_update_message_names_the_release_version():
     """Owner 2026-12-02: "Update installed: Running 912d69ff" should say the
     version: the release tag with the commit beside it."""
     text = (POC / "portal-agent.sh").read_text()
-    assert "g describe --tags --exact-match HEAD" in text
+    # Only a release tag names the version (a preview/* tag never does, D198).
+    assert "g describe --tags --exact-match --match 'v*' HEAD" in text
     assert 'WANT_LABEL="$TAG ($SHORT)"' in text
     assert 'MESSAGE="Running $WANT_LABEL"' in text
     assert "pre-release ($SHORT)" in text
@@ -785,3 +788,47 @@ def test_save_private_file_is_never_readable_by_others_even_with_a_loose_umask(t
     result = _lib('umask 022; save_private "$1" echo secret; stat -c %a "$1"', str(kept))
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "600"
+
+
+# --- Security review E-5: one strict reader of the server's stage for previews -----------------
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+@pytest.mark.parametrize(
+    ("env", "stage"),
+    [
+        ("DEPLOYMENT_STAGE=poc\n", "poc"),
+        ('  DEPLOYMENT_STAGE="poc"  # the POC\n', "poc"),
+        ("OTHER=1\nDEPLOYMENT_STAGE='poc'\r\n", "poc"),
+        ("DEPLOYMENT_STAGE=production\n", "production"),
+        ("DEPLOYMENT_STAGE=poc\nDEPLOYMENT_STAGE=production\n", ""),
+        ("DEPLOYMENT_STAGE=production\nDEPLOYMENT_STAGE=poc\n", ""),
+        ("# DEPLOYMENT_STAGE=poc\nOTHER=1\n", ""),
+        ("XDEPLOYMENT_STAGE=poc\n", ""),
+        ("", ""),
+    ],
+)
+def test_env_stage_reads_the_one_stage_line(tmp_path, env, stage):
+    (tmp_path / ".env").write_text(env)
+    done = _lib('env_stage "$1"', str(tmp_path / ".env"))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == stage
+    allowed = _lib('preview_allowed "$(env_stage "$1")"', str(tmp_path / ".env"))
+    assert (allowed.returncode == 0) is (stage == "poc")
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+def test_env_stage_of_a_missing_file_is_empty_and_refused(tmp_path):
+    done = _lib('env_stage "$1"; preview_allowed "$(env_stage "$1")"', str(tmp_path / "none"))
+    assert done.stdout == "" and done.returncode != 0
+
+
+def test_the_preview_scripts_read_the_stage_through_env_stage():
+    """update-portal.sh, host-tasks.sh and portal-agent.sh decide on a
+    preview through lib.sh env_stage only, never their own .env parsing."""
+    for name in ("update-portal.sh", "host-tasks.sh", "portal-agent.sh"):
+        text = (POC / name).read_text()
+        assert "env_stage" in text, name
+        for line in text.splitlines():
+            if "preview_allowed" in line or "STAGE=" in line:
+                assert "env_value" not in line and "grep" not in line, (name, line)

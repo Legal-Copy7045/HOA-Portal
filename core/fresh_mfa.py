@@ -299,6 +299,8 @@ REGISTRY: dict[str, str] = {
     # D178 (owner 2026-12-08): the production switch, and opening mail with
     # the held messages reviewed.
     "core.browser_ops_views:make_production_page": "Make this the production site",
+    # D198: a preview of the next release on a test system (its approval rule's check).
+    "core.browser_ops_views:preview_page": "Use a preview of the next release (a test system only)",
     "comms.mailhold:fresh_needed": "Open mail to the community and decide which held "
     "messages are sent",
     "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "

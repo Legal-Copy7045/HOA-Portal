@@ -243,6 +243,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "agent_public_key": CLEAR,
         "release_notes": K,
         "releases_url": K,
+        # D198: a preview's tag, commit and draft notes (the repository's own text).
+        "preview": K,
     },
     "core.HostTask": {
         "kind": K,
@@ -253,6 +255,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "output_tail": K,
         "progress": K,
         "reason": TEXT,  # 0.88.0: typed by the sysadmin (Start a new records integrity run)
+        # D198: the preview tag and commit the agent found (identifiers, never typed).
+        "preview_tag": K,
+        "preview_commit": K,
         # Sealed for production's agent (a token, a passphrase, a kit): never copied.
         "payload": CLEAR,
         "sealed_input": CLEAR,
@@ -624,6 +629,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "adjuster_contact": CONTACT,
         "state": K,
     },
+    # D199: values read from an insurance declarations page (the association's
+    # policy): names in the proposal become placeholder text.
+    "operations.DeclarationsReading": {
+        "state": K,
+        "proposal": JSON_TEXT,
+        "fields_found": K,
+        "model_name": K,
+        "message": K,
+    },
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},
@@ -763,7 +777,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.Candidate": {"statement": TEXT},
     "governance.ConsentRequest": {"title": K, "text": TEXT, "citation": K, "state": K},
     "governance.BallotLink": {"token_hash": HASH},
-    "governance.MeetingPacket": {"variant": K},
+    "governance.MeetingPacket": {"variant": K, "item_files": JSON_TEXT},
     "governance.MeetingPacketItem": {"role": K, "skipped_reason": K},
     "governance.MinutesApproval": {"note": TEXT},
     "governance.Survey": {"title": K, "intro": TEXT, "audience": K, "status": K},
@@ -1214,6 +1228,16 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.LiveBallot": {"choice": K, "how": K},
     "governance.MeetingCheckIn": {"how": K, "token_hash": HASH, "fresh_method": K},
     "governance.PhoneVoteAnswer": {"note": TEXT},
+    # 0.90.0 (D195, D196): the chair's notes and the minutes are free text; the
+    # check-in code's key is a secret (a masked copy gets a new one).
+    "governance.LiveMeeting": {"general_notes": TEXT, "private_notes": TEXT},
+    "governance.LiveItemWork": {"notes": TEXT, "outcome": K, "record_outcome": K},
+    "governance.LiveMinutes": {"text": TEXT, "private": TEXT, "mode": K, "sha256": K},
+    "governance.LiveMinutesApproval": {"sha256": K},
+    "governance.ActionItem": {"text": TEXT},
+    "governance.MeetingArrival": {"how": K},
+    "governance.MeetingArrivalReversal": {"reason": TEXT},
+    "governance.MeetingQR": {"key": HASH},
     "governance.PhoneVoteDisputeResolution": {"outcome": K, "note": TEXT},
     "core.BackgroundRun": {
         "kind": K,

@@ -67,6 +67,14 @@ case "$stage" in
   production) echo "Refusing: this server is already the production site." >&2; exit 3 ;;
   *) echo "Refusing: this server is not a POC install (DEPLOYMENT_STAGE is not poc)." >&2; exit 3 ;;
 esac
+# Security review E-2: never from a preview of the next release (the local
+# branch "preview", lib.sh PREVIEW_BRANCH); the production site starts only
+# from a release.
+branch="$(git -c safe.directory="$APP_DIR" -C "$APP_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+if [ "$branch" = "$PREVIEW_BRANCH" ]; then
+  echo "Refusing: this server runs a preview of the next release. Go back to the release first." >&2
+  exit 3
+fi
 if [ "$(value ENVIRONMENT)" = "test" ]; then
   echo "Refusing: this is the test box, which never becomes the production site." >&2
   exit 3

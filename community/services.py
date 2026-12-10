@@ -816,6 +816,8 @@ def add_contact_method(
 
     _may_edit_methods(actor, person.pk)
     by_staff = _refuse_staff_change_without_fresh(actor, person.pk, request)
+    if by_staff:
+        _refuse_after_own_reset(actor, person, request)
     value = (value or "").strip()
     if kind == ContactMethodKind.ADDRESS:
         raise CommunityError("Mailing addresses go in the Mailing address section.")
@@ -912,6 +914,8 @@ def remove_contact_method(
 ) -> None:
     _may_edit_methods(actor, method.person_id)
     by_staff = _refuse_staff_change_without_fresh(actor, method.person_id, request)
+    if by_staff:
+        _refuse_after_own_reset(actor, method.person, request)
     if method.kind == ContactMethodKind.EMAIL:
         _refuse_stale_email_change(request, method.person.user_id)
     with transaction.atomic(), system_access("remove contact method"):
@@ -980,6 +984,35 @@ def _refuse_staff_change_without_fresh(actor, person_id: int, request) -> bool:
             )
         )
     return True
+
+
+OWN_RESET_PENDING = (
+    "You approved a sign-in reset for this person and its code has not been used yet. "
+    "Another board member makes this change, or make it once the code is used or expires."
+)
+
+
+def _refuse_after_own_reset(actor, person, request) -> None:
+    """C-7 (D193 addendum): a board member who approved this person's sign-in
+    reset may not change their email, phone or mailing address while the
+    reset code is still usable (refused and audited, ids only)."""
+    from accounts.mfa_reset import approved_reset_pending
+
+    if actor is SYSTEM or not person.user_id:
+        return
+    if not approved_reset_pending(_user(actor), person.user_id):
+        return
+    from audit.models import Outcome
+
+    record_event(
+        "contact.staff_change_refused",
+        actor=_user(actor),
+        request=request,
+        outcome=Outcome.DENIED,
+        metadata={"person_id": person.pk, "reason": "own_reset_pending"},
+        channel=Channel.WEB if request is not None else Channel.CLI,
+    )
+    raise CommunityError(OWN_RESET_PENDING)
 
 
 STAFF_CHANGE_WORDS = {
@@ -1370,6 +1403,7 @@ def record_mailing_address(
         raise CommunityError("Change your own mailing address on My profile.")
     if not fresh_checked:
         _refuse_staff_change_without_fresh(actor, person.pk, request)
+    _refuse_after_own_reset(actor, person, request)
     street, unit, city = (" ".join((v or "").split()) for v in (street, unit, city))
     state = (state or "").strip().upper()
     zip_code = (zip_code or "").strip()
@@ -3680,19 +3714,24 @@ def roster_rows(*, actor, include_dormant: bool = False) -> list[dict]:
     from community.models import ContactProfile
     from ledger.services import account_balances
 
-    with system_access("board roster"):
-        accounts = Account.objects.select_related("lot").order_by("lot__number", "-opened_on")
-        if not include_dormant:
-            accounts = accounts.filter(closed_on__isnull=True)
-        accounts = sorted(accounts, key=lambda a: a.lot.sort_key)  # address order (D40)
-        ownerships = list(
-            Ownership.objects.filter(account__in=accounts).select_related("person", "account")
-        )
-        contacts = list(
-            AccountContact.objects.filter(account__in=accounts).select_related("person")
-        )
-        phones = dict(ContactProfile.objects.values_list("person_id", "phone"))
-        owed = account_balances()
+    # Read as the actor (roster.view holders read every home, lot.view_all):
+    # a role that loses lot.view_all reads its own rows only, never more.
+    accounts = (
+        Account.objects.for_user(actor).select_related("lot").order_by("lot__number", "-opened_on")
+    )
+    if not include_dormant:
+        accounts = accounts.filter(closed_on__isnull=True)
+    accounts = sorted(accounts, key=lambda a: a.lot.sort_key)  # address order (D40)
+    ownerships = list(
+        Ownership.objects.for_user(actor)
+        .filter(account__in=accounts)
+        .select_related("person", "account")
+    )
+    contacts = list(
+        AccountContact.objects.for_user(actor).filter(account__in=accounts).select_related("person")
+    )
+    phones = dict(ContactProfile.objects.for_user(actor).values_list("person_id", "phone"))
+    owed = account_balances()
     by_account: dict[int, dict] = {a.pk: {"owners": [], "contacts": []} for a in accounts}
     for o in ownerships:
         if o.account_id in by_account and (o.end_date is None or not o.account.is_active):

@@ -188,6 +188,10 @@ def request(
     spec = GUARDED.get(kind)
     if spec is None:
         raise HostTaskRefused("That task is not offered on this server.")
+    if kind == Kind.INSTALL_PREVIEW:
+        # D198: only through core.release_preview (the tag the agent found,
+        # its own approval rule, never the production stage).
+        raise HostTaskRefused("Start this from its own page.")
     _check_person(actor, request, spec)
     if spec.word and confirmation != spec.word:
         raise HostTaskRefused(f"Type {spec.word} in capitals to confirm.")
@@ -372,12 +376,21 @@ def expire_stale(now=None) -> int:
     return lapsed
 
 
+def _may_decide(user, task) -> bool:
+    """Board members decide guarded tasks; a preview of the next release
+    (D198, its approval rule set to a second person) may also be approved
+    by another sysadmin."""
+    if policy.can(user, "system.approve_keys"):
+        return True
+    return task.kind == Kind.INSTALL_PREVIEW and policy.can(user, "system.run_task")
+
+
 def can_decide(user, task) -> bool:
     from core import conflicts
 
     return (
         task.state == State.APPROVAL
-        and policy.can(user, "system.approve_keys")
+        and _may_decide(user, task)
         and not conflicts.own_matter(user, task)
         and not HostTaskDecision.objects.filter(task=task, by=user).exists()
     )
@@ -407,7 +420,8 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
         if task.state not in (*OPEN_STATES, State.SCHEDULED):
             raise HostTaskRefused("It can no longer be canceled.")
     elif decision in ("approve", "reject"):
-        policy.require(actor, "system.approve_keys")
+        if not _may_decide(actor, task):
+            policy.require(actor, "system.approve_keys")
         conflicts.refuse(
             actor,
             task,
@@ -425,6 +439,12 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
             from core import testcopy_tasks
 
             problem = testcopy_tasks.send_ready()
+            if problem:
+                raise HostTaskRefused(problem)
+        if decision == "approve" and task.kind == Kind.INSTALL_PREVIEW:
+            from core import release_preview
+
+            problem = release_preview.approve_problem(task)
             if problem:
                 raise HostTaskRefused(problem)
         if decision == "approve" and task.kind == Kind.RESTORE_KIT:

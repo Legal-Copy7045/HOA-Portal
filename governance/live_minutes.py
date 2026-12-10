@@ -1,0 +1,988 @@
+"""Minutes from the live meeting (0.90.0, owner-approved mockup, D195).
+
+When the chair ends the meeting the minutes are assembled (``assemble``)
+from the record: the call to order, attendance with arrival times (board
+members' check-ins and the QR arrivals, D196), the quorum, the previous
+minutes' approval, each item (motion, vote with names and time, the
+chair's notes, the outcome), the executive session (its times only),
+the general minutes and the adjournment. The executive session's business
+goes into a separate board-only part (``LiveMinutes.private``).
+
+"Review and publish": the chair edits the draft, then either
+
+* **Approve now**: each board member approves on their own device (bound to
+  the text's SHA-256; an edit afterwards needs new approvals); published
+  when a majority of the serving board has approved the same text; or
+* **Approve at the next meeting**: the draft is filed for the board (it is
+  in the next board packet), and the board approves it the same way then.
+
+Published: the open minutes are filed in Documents (Meeting minutes, the
+owners' folder, so every owner can open them), attached to the meeting and
+recorded approved (``governance.services.approve_minutes``); the board-only
+part is filed in the board's folder. Every owner is then sent them by their
+chosen way (``community.services.owner_notice_plan``: email, or a Paper
+mail letter, D55). An executive-session meeting's minutes stay board only
+and are sent to nobody. Approvals are append-only; audit by ids only.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+
+from django.conf import settings
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from core import locks
+from core.policy import SYSTEM, can, require
+from core.scoping import system_access
+from governance import agenda
+from governance import live_meeting as live
+from governance.models import (
+    BoardDecisionResult,
+    BoardVote,
+    DecisionOutcome,
+    DecisionPath,
+    LiveItemWork,
+    LiveMinutes,
+    LiveMinutesApproval,
+    LiveOutcome,
+    MeetingKind,
+    MeetingStatus,
+    MinutesApproval,
+    MinutesMode,
+    VoteChoice,
+)
+
+TEXT_MAX = 60000
+APPROVE_RULE = "live.minutes_publish"  # its approval rule (D181, core.approval_rules)
+
+
+class MinutesError(live.LiveMeetingError):
+    pass
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256((text or "").encode()).hexdigest()
+
+
+def _time(value) -> str:
+    return f"{timezone.localtime(value):%-I:%M %p}" if value else ""
+
+
+def _day(value) -> str:
+    d = timezone.localtime(value).date() if isinstance(value, datetime.datetime) else value
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _names(ids) -> dict[int, str]:
+    return live._names(ids)
+
+
+def minutes_of(meeting) -> LiveMinutes | None:
+    return LiveMinutes.objects.filter(meeting=meeting).first()
+
+
+def owners_meeting(meeting) -> bool:
+    """Whether owners get these minutes (an executive session's never)."""
+    return meeting.kind != MeetingKind.EXECUTIVE
+
+
+# --- Assembling ----------------------------------------------------------------------------------
+
+
+def _vote_line(decision, result) -> list[str]:
+    """ "Approved 3-0 at 7:14 PM. For: A, B, C. Against: none. ..." with
+    names, and the recused named as such."""
+    names = _names(list(decision.eligible) + list(decision.excluded))
+    by_choice: dict[str, list[str]] = {"For": [], "Against": [], "Abstain": []}
+    other: list[str] = []
+    by_phone = set(decision.live_ballots.filter(how="recorded").values_list("person_id", flat=True))
+    for v in BoardVote.objects.filter(decision=decision).order_by("pk"):
+        name = names.get(v.person_id, "") + (" (by phone)" if v.person_id in by_phone else "")
+        word = live.CHOICES.get(v.choice)
+        if word:
+            by_choice[word].append(name)
+        elif v.choice == VoteChoice.NOT_VOTING:
+            other.append(f"{name} (present, did not vote)")
+        else:
+            other.append(f"{name} (absent)")
+    word = "Approved" if result.outcome == DecisionOutcome.ADOPTED else "Not approved"
+    lines = [
+        f"{word} {result.approvals}-{result.objections}"
+        f"{'-' + str(result.abstentions) if result.abstentions else ''}"
+        f" at {_time(result.decided_at)}."
+        + "".join(
+            f" {label}: {', '.join(people) if people else 'none'}."
+            for label, people in by_choice.items()
+        )
+    ]
+    if other:
+        lines.append("Also: " + "; ".join(other) + ".")
+    if decision.excluded:
+        lines.append(
+            "Recused (own matter): "
+            + ", ".join(names.get(pk, "") for pk in decision.excluded)
+            + "."
+        )
+    if result.resolution_id:
+        lines.append(f"Resolution {result.resolution.number}.")
+    elif result.executive_number:
+        lines.append(f"{result.executive_number}.")
+    return lines
+
+
+def _item_block(n, item, work, meeting, live_row) -> list[str]:
+    from governance import live_chair
+
+    lines = [f"{n}. {item.title}" + (" (added at the meeting)" if item.added_at_meeting else "")]
+    results = list(
+        BoardDecisionResult.objects.filter(
+            decision__item=item,
+            decision__meeting=meeting,
+            decision__path=DecisionPath.MEETING,
+            outcome__in=[DecisionOutcome.ADOPTED, DecisionOutcome.FAILED],
+        )
+        .select_related("decision", "resolution")
+        .order_by("decided_at", "pk")
+    )
+    for result in results:
+        lines.append(f"Motion: {result.decision.text}")
+        lines += _vote_line(result.decision, result)
+    if work is not None and work.owner_vote_id:
+        lines.append(live_chair.owner_vote_line(work.owner_vote) + ".")
+    if work is not None and work.outcome == LiveOutcome.TABLED:
+        where = (
+            f"the meeting on {_day(work.tabled_to.starts_at)}"
+            if work.tabled_to_id
+            else "a later meeting"
+        )
+        lines.append(f"Tabled to {where}.")
+    elif work is not None and work.outcome == LiveOutcome.NO_ACTION:
+        lines.append("No action needed.")
+    elif not results and not (work and work.owner_vote_id):
+        lines.append("Discussed." if not item.needs_decision else "No vote taken.")
+    if work is not None and work.notes:
+        lines.append(f"Notes: {work.notes}")
+    for a in live_chair.meeting_actions(meeting):
+        if a.item_id == item.pk:
+            from core.people import display_name
+
+            lines.append(
+                f"Action item: {a.text} ({display_name(a.assignee) or 'someone'}, due "
+                f"{_day(a.due_on)})."
+            )
+    return lines
+
+
+def _attendance_lines(meeting, live_row) -> list[str]:
+    from governance import checkin
+
+    board = live.attendance(meeting)
+    present = [a for a in board if a["present"]]
+    absent = [a for a in board if not a["present"]]
+    lines = []
+    if present:
+        lines.append(
+            "Present (board): "
+            + "; ".join(
+                f"{a['name']} ({'by phone' if a['by_phone'] else 'own device'}, {_time(a['at'])})"
+                for a in present
+            )
+            + "."
+        )
+    if absent:
+        lines.append("Absent (board): " + ", ".join(a["name"] for a in absent) + ".")
+    board_ids = {a["person_id"] for a in board}
+    others = [r for r in checkin.arrivals(meeting) if r["person_id"] not in board_ids]
+    if others:
+        lines.append(
+            "Also present: "
+            + "; ".join(
+                f"{r['name']} ({_time(r['at'])}{', added by the chair' if r['walk_in'] else ''})"
+                for r in others
+            )
+            + "."
+        )
+    q = live.quorum(meeting)
+    lines.append(
+        f"Quorum: {q['present']} of {q['of']} serving board members present, {q['needed']} "
+        f"needed: {'met' if q['met'] else 'not met'}."
+    )
+    return lines
+
+
+def _previous_minutes_line(meeting) -> str:
+    # 0.90.0 review B-6: the previous board meeting, never an executive
+    # session (the open minutes go to owners).
+    previous = agenda.previous_board_meeting(meeting, kinds=(MeetingKind.BOARD,))
+    if previous is None:
+        return ""
+    when = _day(previous.starts_at)
+    from governance.services import minutes_approval
+
+    approval = minutes_approval(previous)
+    if approval is not None:
+        return f"Minutes of the previous meeting ({when}): approved {_day(approval.approved_on)}."
+    draft = minutes_of(previous)
+    if draft is not None and draft.mode:
+        approved = len(_approvers(draft))
+        return (
+            f"Minutes of the previous meeting ({when}): before the board for approval "
+            f"({approved} of {len(agenda.serving_people())} approved so far)."
+        )
+    return f"Minutes of the previous meeting ({when}): not yet approved."
+
+
+def undraft(text: str) -> str:
+    """The text without the title's "(draft)" (0.90.0 review B-7): only the
+    first line's, never the words "(draft)" in the body."""
+    first, sep, rest = (text or "").partition("\n")
+    if first.rstrip().endswith("(draft)"):
+        first = first.rstrip()[: -len("(draft)")].rstrip()
+    return (first + sep + rest).rstrip()
+
+
+def assemble_texts(meeting) -> tuple[str, str]:
+    """(open minutes, the board-only executive part) from the record."""
+    from core.people import display_name
+    from governance import live_chair
+
+    live_row = live.live_of(meeting)
+    if live_row is None:
+        raise MinutesError("This meeting was not run live.")
+    works = live_chair.works(meeting)
+    whole_executive = meeting.kind == MeetingKind.EXECUTIVE
+    kind = "executive session" if whole_executive else "board meeting"
+    title = f"Minutes of the {kind}, {_day(meeting.starts_at)} (draft)"
+    chair = display_name(live_row.chair) or "the chair"
+    open_lines = [title, ""]
+    open_lines.append(f"Called to order {_time(live_row.started_at)} by {chair}.")
+    if meeting.location:
+        open_lines.append(f"Place: {meeting.location}.")
+    open_lines += _attendance_lines(meeting, live_row)
+    previous = _previous_minutes_line(meeting)
+    if previous:
+        open_lines += ["", previous]
+    private_lines: list[str] = []
+    items = agenda.meeting_items(meeting)
+    n = 0
+    for item in items:
+        if item.private and not whole_executive:
+            continue
+        n += 1
+        open_lines += ["", *_item_block(n, item, works.get(item.pk), meeting, live_row)]
+    if not whole_executive:
+        times = live_chair.executive_times(meeting)
+        if times:
+            spans = "; ".join(
+                f"{_time(a)} to {_time(b)}" if b else f"from {_time(a)}" for a, b in times
+            )
+            open_lines += [
+                "",
+                f"Executive session: {spans}. Its business is recorded in the board's "
+                "confidential minutes.",
+            ]
+        # 0.90.0 review B-4: numbered with a counter (an item's block has
+        # any number of lines).
+        number = 0
+        for item in items:
+            if not item.private:
+                continue
+            number += 1
+            private_lines += [
+                "",
+                *_item_block(number, item, works.get(item.pk), meeting, live_row),
+            ]
+        # C-3: what the chair noted during the executive session, and its
+        # action items, are the board's only.
+        if live_row.private_notes:
+            private_lines += ["", f"General (executive session): {live_row.private_notes}"]
+        secret = [a for a in live_chair.meeting_actions(meeting) if a.item_id is None and a.private]
+        if secret:
+            private_lines += ["", "Action items (executive session):"]
+            for a in secret:
+                private_lines.append(
+                    f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
+                )
+    for row in live_chair.owner_votes_since(meeting):
+        open_lines += [
+            "",
+            f"Owner vote sent at the meeting of {row['meeting']}: {row['title']}. "
+            f"Result: {row['result']}.",
+        ]
+    without = agenda.actions_without_meeting(meeting)
+    public_without = [i for i in without if not i.private]
+    if public_without:
+        open_lines += ["", "Actions taken without a meeting since the last meeting:"]
+        for item in public_without:
+            open_lines.append(f"- {item.title}: {item.get_state_display()}.")
+    if live_row.general_notes:
+        open_lines += ["", f"General: {live_row.general_notes}"]
+    loose = [
+        a
+        for a in live_chair.meeting_actions(meeting)
+        if a.item_id is None and (whole_executive or not a.private)
+    ]
+    if loose:
+        open_lines += ["", "Action items:"]
+        for a in loose:
+            open_lines.append(
+                f"- {a.text} ({display_name(a.assignee) or 'someone'}, due {_day(a.due_on)})"
+            )
+    ended = live_row.ended_at
+    open_lines += ["", f"Adjourned {_time(ended)}." if ended else "Not yet adjourned."]
+    private = ""
+    if private_lines:
+        private = "\n".join(
+            [f"Executive session minutes, {_day(meeting.starts_at)} (board only)", *private_lines]
+        ).strip()
+    return "\n".join(open_lines).strip()[:TEXT_MAX], private[:TEXT_MAX]
+
+
+def assemble(meeting, *, actor, request=None) -> LiveMinutes:
+    """Assemble the draft when the meeting ends (once; an assembled draft
+    is the chair's to edit from then on)."""
+    require(actor, "agenda.decide", request=request)
+    existing = minutes_of(meeting)
+    if existing is not None:
+        return existing
+    text, private = assemble_texts(meeting)
+    minutes = LiveMinutes.objects.create(
+        meeting=meeting, text=text, private=private, edited_by=actor
+    )
+    record_event(
+        "meeting.minutes_assembled",
+        actor=actor,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, "minutes_id": minutes.pk},
+    )
+    return minutes
+
+
+# --- Review and approve ----------------------------------------------------------------------
+
+
+def _may_edit(meeting, actor) -> bool:
+    """The chair who ended the meeting edits the draft (another serving
+    board member if that person no longer serves)."""
+    live_row = live.live_of(meeting)
+    me = agenda._person(actor)
+    serving = {p.pk for p in agenda.serving_people()}
+    if me is None or me.pk not in serving:
+        return False
+    if live_row is None:
+        return False
+    chair_person = agenda._person(live_row.chair)
+    if chair_person is not None and chair_person.pk in serving:
+        return live_row.chair_id == actor.pk
+    return True
+
+
+def edit(meeting, *, text, private="", actor, request=None) -> LiveMinutes:
+    """The chair edits the draft. Approvals already given were for the old
+    text: they no longer count once it changes."""
+    require(actor, "minutes.adopt", request=request)
+    if not _may_edit(meeting, actor):
+        raise MinutesError("Only the chair edits the draft minutes.")
+    text = (text or "").replace("\r\n", "\n").strip()[:TEXT_MAX]
+    private = (private or "").replace("\r\n", "\n").strip()[:TEXT_MAX]
+    if not text:
+        raise MinutesError("The minutes can't be empty.")
+    with transaction.atomic():
+        locks.lock(LiveMinutes, meeting.pk)
+        minutes = LiveMinutes.objects.select_for_update().filter(meeting=meeting).first()
+        if minutes is None:
+            raise MinutesError("End the meeting first: the minutes are assembled then.")
+        if minutes.published_at:
+            raise MinutesError("These minutes are published: a correction is a new version.")
+        if text == minutes.text and private == minutes.private:
+            return minutes
+        sent = bool(minutes.sent_at)
+        LiveMinutes.objects.filter(pk=minutes.pk).update(
+            text=text,
+            private=private,
+            edited_at=timezone.now(),
+            edited_by=actor,
+            sha256=sha256(text + "\n\n" + private) if sent else "",
+        )
+        minutes.refresh_from_db()
+        if minutes.mode == MinutesMode.NEXT and minutes.document_id:
+            # 0.90.0 review B-2: the filed draft follows every edit, so the
+            # next packet carries the current text.
+            _refile_draft(meeting, minutes, actor, request)
+        record_event(
+            "meeting.minutes_edited",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={"meeting_id": meeting.pk, "minutes_id": minutes.pk, "after_sent": sent},
+        )
+    minutes.refresh_from_db()
+    return minutes
+
+
+def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
+    """ "Approve now" (each board member approves on their own device) or
+    "Approve at the next meeting" (the draft is filed for the next packet).
+    The board is told; each member sees it in My items."""
+    require(actor, "minutes.adopt", request=request)
+    if mode not in MinutesMode.values:
+        raise MinutesError("Choose: approve now, or at the next meeting.")
+    if not _may_edit(meeting, actor):
+        raise MinutesError("Only the chair sends the minutes for approval.")
+    with transaction.atomic():
+        locks.lock(LiveMinutes, meeting.pk)
+        minutes = LiveMinutes.objects.select_for_update().filter(meeting=meeting).first()
+        if minutes is None:
+            raise MinutesError("End the meeting first: the minutes are assembled then.")
+        if minutes.published_at:
+            raise MinutesError("These minutes are already published.")
+        LiveMinutes.objects.filter(pk=minutes.pk).update(
+            mode=mode,
+            sent_at=timezone.now(),
+            sent_by=actor,
+            sha256=sha256(minutes.text + "\n\n" + minutes.private),
+        )
+        minutes.refresh_from_db()
+        if mode == MinutesMode.NEXT and minutes.document_id is None:
+            document, private_document = _file_draft(meeting, minutes, actor, request)
+            LiveMinutes.objects.filter(pk=minutes.pk).update(
+                document=document, private_document=private_document
+            )
+        record_event(
+            "meeting.minutes_sent_for_approval",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={"meeting_id": meeting.pk, "minutes_id": minutes.pk, "mode": mode},
+        )
+    minutes.refresh_from_db()
+    _tell_board(meeting, minutes, actor)
+    return minutes
+
+
+def _tell_board(meeting, minutes, actor) -> None:
+    when = _day(meeting.starts_at)
+    todo = (
+        "Read them and approve on your own device; they are published when a majority of the "
+        "board approves."
+        if minutes.mode == MinutesMode.NOW
+        else "They are in the next board packet; approve them at the next meeting."
+    )
+    from comms.notify import send_now
+
+    send_now(
+        [agenda._email(p) for p in agenda.serving_people() if p.user_id != actor.pk],
+        subject=f"Board agenda: the minutes of the {when} meeting are ready for approval",
+        body=(
+            f"{agenda._who(actor)} sent the draft minutes of the meeting on {when}.\n\n"
+            f"What to do: {todo}\n\nOpen the minutes:\n"
+            f"{agenda._link('live_minutes', meeting.pk)}\n"
+        ),
+        board=True,
+        area="Board agenda",
+    )
+
+
+def _approvers(minutes) -> set[int]:
+    """Serving board members who approved the current text."""
+    if not minutes.sha256:
+        return set()
+    serving = {p.pk for p in agenda.serving_people()}
+    return {
+        a.person_id
+        for a in LiveMinutesApproval.objects.filter(minutes=minutes, sha256=minutes.sha256)
+        if a.person_id in serving
+    }
+
+
+def needed() -> int:
+    return len(agenda.serving_people()) // 2 + 1
+
+
+def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
+    """A board member approves the text they read (its SHA-256 from the
+    page), on their own device. Published once a majority of the serving
+    board has approved the same text."""
+    from core import approval_rules
+
+    require(actor, "minutes.adopt", request=request)
+    approval_rules.require_fresh(APPROVE_RULE, request, error=MinutesError)
+    me = agenda._person(actor)
+    if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
+        raise MinutesError("Only serving board members approve the minutes.")
+    with transaction.atomic():
+        locks.lock(LiveMinutes, meeting.pk)
+        minutes = LiveMinutes.objects.filter(meeting=meeting).first()
+        if minutes is None or not minutes.mode or not minutes.sha256:
+            raise MinutesError("These minutes have not been sent for approval.")
+        if minutes.published_at:
+            raise MinutesError("These minutes are already published.")
+        if sha != minutes.sha256:
+            raise MinutesError(
+                "The minutes changed after you opened this page: read them again, then approve."
+            )
+        if me.pk in _approvers(minutes):
+            raise MinutesError("You have already approved these minutes.")
+        approval = LiveMinutesApproval.objects.create(
+            minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor
+        )
+        record_event(
+            "meeting.minutes_approval",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={
+                "meeting_id": meeting.pk,
+                "minutes_id": minutes.pk,
+                "approval_id": approval.pk,
+            },
+        )
+    minutes.publish_error = ""
+    if len(_approvers(minutes)) >= needed():
+        # 0.90.0 review B-1: the approval stands even when publishing can't
+        # happen yet (a disputed phone vote): the minutes are published when
+        # the dispute is settled, or with the chair's "Publish now".
+        try:
+            publish(meeting, actor=actor, request=request)
+        except MinutesError as exc:
+            minutes.publish_error = str(exc)
+    error = minutes.publish_error
+    minutes.refresh_from_db()
+    minutes.publish_error = error
+    return minutes
+
+
+def ready_to_publish(minutes) -> bool:
+    """A majority approved the current text and it is not yet published."""
+    return bool(
+        minutes is not None
+        and minutes.sha256
+        and not minutes.published_at
+        and len(_approvers(minutes)) >= needed()
+    )
+
+
+def publish_now(meeting, *, actor, request=None) -> LiveMinutes:
+    """ "Publish now" (B-1): the chair retries publishing minutes a majority
+    already approved (held back by a dispute settled since, or a failure)."""
+    require(actor, "minutes.adopt", request=request)
+    if not _may_edit(meeting, actor):
+        raise MinutesError("Only the chair publishes the approved minutes.")
+    minutes = minutes_of(meeting)
+    if not ready_to_publish(minutes):
+        raise MinutesError("A majority of the board has not approved these minutes yet.")
+    return publish(meeting, actor=actor, request=request)
+
+
+def publish_after_dispute(meeting, *, actor, request=None) -> bool:
+    """A phone-vote dispute was settled (live_meeting.resolve_dispute):
+    minutes a majority already approved are published now. Whether they
+    were."""
+    minutes = minutes_of(meeting)
+    if not ready_to_publish(minutes):
+        return False
+    try:
+        publish(meeting, actor=actor, request=request)
+    except MinutesError:
+        return False
+    return True
+
+
+# --- Publishing ---------------------------------------------------------------------------------
+
+
+def _pdf(title: str, text: str) -> bytes:
+    from community.models import CommunityProfile
+    from core import pdf
+
+    parts = [*pdf.letterhead(CommunityProfile.get().legal_name)]
+    for line in text.splitlines():
+        parts.append(("normal", pdf.plain(line) if line.strip() else ""))
+    return pdf.render(parts, title=title)
+
+
+def _file_draft(meeting, minutes, actor, request):
+    """The draft for the next meeting: (the open minutes, the executive
+    part or None), board-only documents in Meeting minutes. The packet
+    builder offers the open part as the draft to approve; the executive
+    part is its own document, an executive-session document
+    (documents.models.executive_session_document_ids), so the auditor and
+    owners never read it and a packet carries the open part only (0.90.0
+    review C-2)."""
+    from documents.models import Visibility
+
+    when = timezone.localtime(meeting.starts_at)
+    folder = agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD)
+    document = agenda._file_pdf(
+        _pdf(f"Draft minutes: {meeting.title}", minutes.text),
+        title=f"Draft minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
+        filename=f"draft-minutes-{when:%Y-%m-%d}.pdf",
+        folder=folder,
+        earlier=None,
+        actor=actor,
+        request=request,
+    )
+    private_document = (
+        _file_private_draft(meeting, minutes.private, actor, request) if minutes.private else None
+    )
+    return document, private_document
+
+
+def _file_private_draft(meeting, private: str, actor, request):
+    from documents.models import Visibility
+
+    when = timezone.localtime(meeting.starts_at)
+    return agenda._file_pdf(
+        _pdf(f"Draft executive session minutes: {meeting.title}", private),
+        title=(
+            f"Draft executive session minutes: {meeting.title} ({when:%b} {when.day}, {when.year})"
+        ),
+        filename=f"draft-executive-minutes-{when:%Y-%m-%d}.pdf",
+        folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
+        earlier=None,
+        actor=actor,
+        request=request,
+    )
+
+
+def _refile_draft(meeting, minutes, actor, request) -> None:
+    """A new version of each filed draft with the edited text (B-2); the
+    executive part filed now if it was empty before."""
+    from documents.models import Document
+
+    when = timezone.localtime(meeting.starts_at)
+    with system_access("live minutes: the filed draft"):
+        document = Document.objects.get(pk=minutes.document_id)
+        private_document = (
+            Document.objects.get(pk=minutes.private_document_id)
+            if minutes.private_document_id
+            else None
+        )
+    agenda._file_pdf(
+        _pdf(f"Draft minutes: {meeting.title}", minutes.text),
+        title=document.title,
+        filename=f"draft-minutes-{when:%Y-%m-%d}.pdf",
+        folder=None,
+        earlier=document,
+        actor=actor,
+        request=request,
+    )
+    if not minutes.private:
+        return
+    if private_document is not None:
+        agenda._file_pdf(
+            _pdf(f"Draft executive session minutes: {meeting.title}", minutes.private),
+            title=private_document.title,
+            filename=f"draft-executive-minutes-{when:%Y-%m-%d}.pdf",
+            folder=None,
+            earlier=private_document,
+            actor=actor,
+            request=request,
+        )
+    else:
+        LiveMinutes.objects.filter(pk=minutes.pk).update(
+            private_document=_file_private_draft(meeting, minutes.private, actor, request)
+        )
+
+
+def publish(meeting, *, actor, request=None) -> LiveMinutes:
+    """File, attach, record approved and send (after the majority's
+    approval). Internal: called by ``approve``, ``publish_now`` and
+    ``publish_after_dispute``. A refusal from the meetings service is a
+    MinutesError (0.90.0 review B-1: a message, never a server error)."""
+    from governance import services
+
+    try:
+        return _publish(meeting, actor=actor, request=request)
+    except services.GovernanceError as exc:
+        raise MinutesError(str(exc)) from exc
+
+
+def _publish(meeting, *, actor, request=None) -> LiveMinutes:
+    from documents.models import Visibility
+    from governance import services
+
+    with transaction.atomic():
+        locks.lock(LiveMinutes, meeting.pk)
+        minutes = LiveMinutes.objects.select_for_update().get(meeting=meeting)
+        if minutes.published_at:
+            return minutes
+        approvers = _approvers(minutes)
+        if len(approvers) < needed():
+            raise MinutesError("A majority of the board has not approved these minutes yet.")
+        live.refuse_minutes_with_disputes(meeting, MinutesError)
+        when = timezone.localtime(meeting.starts_at)
+        text = undraft(minutes.text)
+        on = timezone.localdate()
+        names = _names(approvers)
+        footer = (
+            f"\n\nApproved by the board on {_day(on)}: " + ", ".join(sorted(names.values())) + "."
+        )
+        owners = owners_meeting(meeting)
+        meeting.refresh_from_db()
+        if meeting.status != MeetingStatus.HELD:
+            raise MinutesError("Only minutes of a held meeting can be approved.")
+        title = f"Minutes: {meeting.title} ({when:%b} {when.day}, {when.year})"
+        public_pdf = _pdf(title, text + footer)
+        private_pdf = (
+            _pdf(f"Executive session minutes: {meeting.title}", minutes.private + footer)
+            if minutes.private
+            else None
+        )
+        if owners:
+            # One path (coordinator 2026-12-10): the same service as Publish,
+            # so the owners' archive lists it once, with this text.
+            publication = agenda.publish(
+                meeting,
+                actor=actor,
+                request=request,
+                minutes_pdf=public_pdf,
+                private_pdf=private_pdf,
+                minutes_text=text,
+            )
+            document = publication.document
+        else:
+            # An executive session is never published: board-only filing.
+            document = agenda._file_pdf(
+                public_pdf,
+                title=title,
+                filename=f"minutes-{when:%Y-%m-%d}.pdf",
+                folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
+                earlier=None,
+                actor=actor,
+                request=request,
+            )
+        with system_access("live minutes: the meeting's minutes"):
+            from documents import services as documents
+            from documents.models import Document
+
+            attached = (
+                Document.objects.filter(pk=meeting.minutes_document_id).first()
+                if meeting.minutes_document_id
+                else None
+            )
+        if attached is None:
+            services.attach_minutes(meeting, document, actor=actor, request=request)
+        elif attached.pk != document.pk:
+            # Minutes uploaded earlier: the approved text is their new version.
+            from django.core.files.uploadedfile import SimpleUploadedFile
+
+            documents.add_version(
+                attached,
+                file=SimpleUploadedFile(
+                    f"minutes-{when:%Y-%m-%d}.pdf", public_pdf, content_type="application/pdf"
+                ),
+                note="Approved minutes from the live meeting",
+                actor=actor,
+                request=request,
+            )
+            document = attached
+        document.refresh_from_db()
+        services.approve_minutes(
+            meeting,
+            version_id=document.current_version_id,
+            note="Approved on each board member's own device",
+            actor=actor,
+            request=request,
+        )
+        LiveMinutes.objects.filter(pk=minutes.pk).update(
+            published_at=timezone.now(), document=document
+        )
+        record_event(
+            "meeting.minutes_published",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={
+                "meeting_id": meeting.pk,
+                "minutes_id": minutes.pk,
+                "document_id": document.pk,
+                "approvals": len(approvers),
+            },
+        )
+        if owners:
+            minutes_id = minutes.pk
+            mailing_actor = actor
+
+            def _send():
+                deliver(minutes_id, actor=mailing_actor)
+
+            transaction.on_commit(_send)
+    minutes.refresh_from_db()
+    return minutes
+
+
+def deliver(minutes_id: int, *, actor) -> dict:
+    """Send the published minutes to every owner by their chosen way: email
+    (official notices by email, ``owner_notice_plan``) or a Paper mail
+    letter (one per home and address, D55). Once only."""
+    from django.core.mail import EmailMessage
+
+    from comms import papermail
+    from community.services import owner_notice_plan
+    from core.email import NOTICE, mail_about, mail_kind
+    from core.site_name import short_name
+
+    with transaction.atomic():
+        locks.lock(LiveMinutes, minutes_id)
+        minutes = LiveMinutes.objects.select_related("meeting").get(pk=minutes_id)
+        if minutes.delivered_at or not minutes.published_at:
+            return {"emailed": 0, "letters": 0, "skipped": True}
+        meeting = minutes.meeting
+        when = _day(meeting.starts_at)
+        link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[minutes.document_id])
+        subject = f"[{short_name()}] Minutes of the {when} board meeting"
+        text = undraft(minutes.text)
+        body = (
+            f"The board approved the minutes of its meeting on {when}. They are below and in "
+            f"Documents (sign in first):\n{link}\n\n{text}\n\n-- \n{settings.SITE_NAME}"
+        )
+        emails = sorted(
+            {e for row in owner_notice_plan() if row["channel"] == "email" for e in row["emails"]}
+        )
+        sent = 0
+        with mail_kind(NOTICE), mail_about("live_minutes", minutes.pk):
+            for address in emails:
+                sent += EmailMessage(subject, body, None, [address]).send(fail_silently=True)
+        letters = 0
+        if papermail.who_gets_paper():
+            letter = f"The board approved the minutes of its meeting on {when}.\n\n{text}"
+            if len(letter) > papermail.MAX_BODY:
+                letter = (
+                    letter[: papermail.MAX_BODY - 200].rsplit("\n", 1)[0]
+                    + "\n\n(The minutes continue: the full text is in the owner portal's "
+                    "Documents, or ask the board for a copy.)"
+                )
+            mailing_actor = actor if actor is not SYSTEM and can(actor, "mail.print") else None
+            if mailing_actor is not None:
+                mailing = papermail.create_mailing(
+                    actor=mailing_actor,
+                    defaults=papermail.source_defaults(),
+                    subject=f"Minutes of the {when} board meeting",
+                    body=letter,
+                )
+                letters = mailing.letters_count
+        LiveMinutes.objects.filter(pk=minutes.pk).update(delivered_at=timezone.now())
+        record_event(
+            "meeting.minutes_sent_to_owners",
+            actor=None if actor is SYSTEM else actor,
+            target=meeting,
+            metadata={
+                "meeting_id": meeting.pk,
+                "minutes_id": minutes.pk,
+                "emailed": sent,
+                "letters": letters,
+            },
+        )
+    return {"emailed": sent, "letters": letters}
+
+
+# --- Reading -----------------------------------------------------------------------------------
+
+
+def review_context(meeting, user) -> dict:
+    minutes = minutes_of(meeting)
+    me = agenda._person(user)
+    approvers = _approvers(minutes) if minutes is not None else set()
+    plan = []
+    if minutes is not None and owners_meeting(meeting):
+        from comms import papermail
+        from community.services import owner_notice_plan
+
+        rows = owner_notice_plan()
+        plan = {
+            "emailed": sum(1 for r in rows if r["channel"] == "email"),
+            "letters": len(papermail.who_gets_paper()) if can(user, "mail.print") else None,
+        }
+    stale = 0
+    if minutes is not None and minutes.sha256:
+        stale = (
+            LiveMinutesApproval.objects.filter(minutes=minutes)
+            .exclude(sha256=minutes.sha256)
+            .values("person_id")
+            .distinct()
+            .count()
+        )
+    return {
+        "minutes": minutes,
+        "may_edit": minutes is not None and _may_edit(meeting, user) and not minutes.published_at,
+        "approvers": sorted(_names(approvers).values()),
+        "approved_by_me": me is not None and me.pk in approvers,
+        "may_approve": bool(
+            minutes is not None
+            and minutes.sha256
+            and not minutes.published_at
+            and can(user, "minutes.adopt")
+            and me is not None
+            and me.pk in {p.pk for p in agenda.serving_people()}
+        ),
+        "needed": needed(),
+        "serving": len(agenda.serving_people()),
+        "plan": plan,
+        "stale": stale,
+        "owners": owners_meeting(meeting),
+        "private_visible": can(user, "meeting.view_executive"),
+        # B-1 and B-3: the chair's retry and the assembly offered here.
+        "may_publish": bool(
+            ready_to_publish(minutes) and _may_edit(meeting, user) and can(user, "minutes.adopt")
+        ),
+        "may_assemble": minutes is None and _may_assemble(meeting, user),
+    }
+
+
+def _may_assemble(meeting, user) -> bool:
+    live_row = live.live_of(meeting)
+    return bool(
+        live_row is not None
+        and live_row.ended_at is not None
+        and can(user, "agenda.decide")
+        and _may_edit(meeting, user)
+    )
+
+
+def waiting_for(user) -> list[LiveMinutes]:
+    """Minutes sent for approval that this board member has not approved
+    (My items)."""
+    if not can(user, "minutes.adopt"):
+        return []
+    waiting = list(
+        LiveMinutes.objects.filter(published_at__isnull=True)
+        .exclude(sha256="")
+        .select_related("meeting")
+    )
+    if not waiting:
+        return []
+    me = agenda._person(user)
+    if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
+        return []
+    out = []
+    for m in waiting:
+        if m.mode and me.pk not in _approvers(m):
+            out.append(m)
+    return out
+
+
+def approved_at_meeting(meeting) -> MinutesApproval | None:
+    from governance.services import minutes_approval
+
+    return minutes_approval(meeting)
+
+
+__all__ = [
+    "LiveItemWork",
+    "approve",
+    "assemble",
+    "deliver",
+    "edit",
+    "publish",
+    "publish_now",
+    "review_context",
+    "send_for_approval",
+    "waiting_for",
+]

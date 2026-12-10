@@ -766,7 +766,7 @@ def test_the_mailing_page_shows_staging_and_the_send_form(client, c):
     _, _, mailing = _case_copy(c)
     client.force_login(c["board"])
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
-    assert "Print and mail service (Click2Mail)" in page
+    assert "Send through the mail service (Click2Mail)" in page
     assert "Test mode (Click2Mail&#x27;s staging site)" in page or (
         "Test mode (Click2Mail's staging site)" in page
     )

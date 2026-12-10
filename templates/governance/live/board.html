@@ -9,4 +9,5 @@
   </div>
   <div id="live" data-live-url="{% url 'meeting_live' m.pk %}?part=1" data-live-every="3" data-testid="live-region">{% include "governance/live/_board.html" %}</div>
   <script src="{% static 'js/live-poll.js' %}"></script>
+  <script src="{% static 'js/live-autosave.js' %}"></script>
 {% endblock %}

@@ -1,0 +1,37 @@
+# The chair's live meeting, QR check-in and minutes (0.90.0, owner-approved mockup; D195, D196).
+# `match` runs over "<stage>:<check>".
+- feature: "The chair's live meeting: agenda with each item's state (Approved, Now, Tabled, No action, Owner vote open until a date); per-item motion and discussion notes autosaved (JSON for the script, the chair only, audited by field names); Ask the board to approve; Table to next meeting (moved when the meeting ends); No action needed; Add an item from the floor (private in the executive session); general minutes; who's here, quorum and progress; the executive session's start and end; End meeting and review minutes"
+  since: "0.90.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_(the_chair_autosaves|table_no_action|the_executive_session_has_times)"]
+- feature: "Board members' live screens on desktop and phone: read-only agenda, The chair asks for your vote with the motion and For/Against/Abstain, packet details; votes by name and changeable until the close; while open only how many have voted, never the choices (live page and screen-share window); recused: You're recused and no buttons"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_(members_see_the_count|a_recused_member)", "^unit:governance/tests/test_guided_meeting_071.py::test_a_meeting_from_start"]
+- feature: "Put to an owner vote: the board first approves sending the question; then a formal owner vote opens with the existing voting feature (For/Against, the motion as the ballot, the governing rules' window), the source is not applied, the item shows Owner vote open until a date, and the result returns to the item and the next minutes when it closes; needs the quorum and pass rules and a public item"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_(put_to_an_owner_vote|an_owner_vote_needs)"]
+- feature: "QR check-in: one code per meeting on the screen-share window and check-in screen, an HMAC under a random key per meeting that changes every minute, tied to the meeting, accepted 10 minutes, refused after the end; scanning needs sign-in (D79), I'm here records name and arrival time once (append-only); board and owners' meetings always, counted for an owners' quorum; committee meetings only when the committee's chair turns it on, members see the list; walk-ins added by hand by the person running it"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_(the_code_changes|im_here_after|owners_meeting_arrivals|a_committee_meeting_has)"]
+- feature: "Minutes from the record: assembled at the end (call to order, attendance with arrival times, quorum, previous minutes, each item's motion, vote with names and time, notes and outcome, executive session times only, general minutes, adjournment); the chair edits; Approve now on each board member's device, bound to the text's SHA-256, published at a majority (owners' folder, approve_minutes, email and Paper mail by each owner's choice); an edit needs new approvals; Approve at the next meeting files a board-only draft for the packet; executive notes board-only"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_(minutes_are_assembled|an_edit_after_sending|approve_at_the_next_meeting|arrivals_approvals_and_phases)"]
+- feature: "Action items: a note becomes a task with a board member or the manager and a due date, emailed to them, in their My items and the next board packet; marked done by them; anyone else 404"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_an_action_item", "^unit:core/tests/test_url_matrix.py"]
+- feature: "A board approval updates its record: budget adopted with its owner notice drafted, an ARC request referred to the meeting records the chair's ARC outcome as the For voters' votes, a records disposal goes on to its confirmation step; these sources are never added by the agenda sync"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_a_records_disposal_vote"]
+- feature: "live-poll.js never loses typing: no swap while a field in the region is dirty (value, checked, select, contenteditable), focused or mid IME composition, with Updates paused while you edit; unchanged HTML is not swapped (hash); open details and scroll kept; autosave makes the saved value the default so updates resume"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_poll_js.py"]
+- feature: "Live meeting authorization: owners get 404 on the live page, minutes review, check-in screen of a board meeting and every chair step; the manager reads the live page and the check-in screen and never acts; approval rules rows live.owner_vote and live.minutes_publish"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_meeting_090.py::test_owners_and_former_roles", "^unit:core/tests/test_url_matrix.py", "^unit:core/tests/test_approval_rules.py"]
+- feature: "0.90.0 review fixes: a recused member's packet copy and the executive part of a next-meeting draft are never the auditor's or an owner's; every edit refiles the draft; executive-session notes and action items go to the board-only part; executive items numbered one by one; the owners' minutes line names the previous board meeting, never an executive session; only the title's (draft) is removed; a refused publish keeps the approval with a message, publishes when the dispute is settled, and the chair's Publish now retries; end and review is all or nothing and the minutes page offers Assemble minutes; the owner vote opens with the close or nothing closes; committee meetings belong to their committee; a malformed check-in code is a 400; a recused copy leaves out the member's own action items and a recusal after the build rebuilds the packet; the chair marks a check-in Not present (append-only, with a reason), left out of quorum and the minutes"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_review_fixes_090.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_a_recused"]
+- feature: "Live meeting by a person (MAN-895..898): the chair runs a meeting from a laptop, voting on a phone, QR check-in from a phone through a shared screen, the approved minutes reach owners by Documents, email and Paper mail"
+  since: "0.90.0"
+  docs: docs/decisions.md
+  match: ["^manual:live meeting 090: "]

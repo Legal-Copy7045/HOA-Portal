@@ -285,16 +285,19 @@ def items_for(user) -> list[Item]:
 
         from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
-        mine = Q(assignee__isnull=True)
-        if roles.person_id:
-            mine |= Q(assignee_id=roles.person_id)
-        open_requests = list(
+        # Every open question in scope is read once: the Inbox entry's count
+        # (D200, "Needs reply") takes their number from here, so the menu
+        # costs no extra query; My items keeps those assigned to me or nobody.
+        every_open = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
-            .filter(mine)
             .select_related("lot")
             .order_by("respond_by", "created_at")
         )
+        user._open_question_count = len(every_open)
+        open_requests = [
+            r for r in every_open if r.assignee_id is None or r.assignee_id == roles.person_id
+        ]
         from operations.services import asker_names
 
         names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)
@@ -757,6 +760,21 @@ def items_for(user) -> list[Item]:
                     decision=("resolution_consent", c.pk),
                 )
             )
+    # 0.90.0 (D195): action items from a meeting, assigned to me.
+    from governance import live_chair
+
+    for action in live_chair.my_actions(user):
+        out.append(
+            Item(
+                "Board agenda",
+                action.text,
+                "Action item from the meeting of "
+                + short_date(timezone.localtime(action.meeting.starts_at).date()),
+                reverse("action_item", args=[action.pk]),
+                _due_tone(action.due_on, today),
+                action.due_on,
+            )
+        )
     # D124: the board agenda (board members only; private items are the
     # board's, so their titles may show here).
     if can(user, "agenda.decide"):
@@ -825,6 +843,22 @@ def items_for(user) -> list[Item]:
                     f"{len(mine)} vote{'s' if len(mine) != 1 else ''} said by phone at a "
                     "meeting: confirm, or say it's not what you said",
                     reverse("phone_votes"),
+                    "warning",
+                )
+            )
+        # 0.90.0 (D195): minutes waiting for my approval on my own device.
+        from governance import live_minutes
+
+        for minutes in live_minutes.waiting_for(user):
+            when = timezone.localtime(minutes.meeting.starts_at).date()
+            out.append(
+                Item(
+                    "Board agenda",
+                    "Approve the minutes of " + short_date(when),
+                    "Read them and approve on your own device; published at a majority"
+                    if minutes.mode == "now"
+                    else "In the next packet: approve them at the next meeting",
+                    reverse("live_minutes", args=[minutes.meeting_id]),
                     "warning",
                 )
             )
@@ -2423,14 +2457,16 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
-    # The association inbox (0.73.0): email conversations waiting to be sorted,
-    # on the Inbox menu entry and its hub tile only (never in My items or its
-    # total). D179: the entry also counts owner questions (My items, area
-    # "Owner requests"); an email on a question's thread is no longer waiting,
-    # so nothing counts twice.
-    waiting = inbox_waiting(user, request)
+    # The Inbox entry, its hub tile and the phone tab (D200, 0.90.0): the same
+    # number as the page's "Needs reply" view, open owner questions and waiting
+    # email conversations, each once (never part of My items or its total; the
+    # My items rows filed under the Inbox still count in My items).
+    from comms import inbox_list
+
+    counts.pop("inbox", None)
+    waiting = inbox_list.sidebar_count(user, request)
     if waiting:
-        counts["inbox"] = counts.get("inbox", 0) + waiting
+        counts["inbox"] = waiting
     return counts
 
 

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Use preview · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Use preview</div>
+  <div class="page-head"><div><h1>Use preview</h1>
+    <p class="subtitle">Try the next release's combined code on this test system while its full test suite runs. Never offered on the production site.</p></div></div>
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
+  {% if running %}<section class="card" id="preview-running" data-testid="preview-running"><h2>Running now</h2>
+    <p><span class="status tone-warning">{{ running.label }}</span> This server runs a preview, not a release.</p>
+    <p class="link-row"><a class="btn secondary small" href="{% url 'system_update_review' %}" data-testid="preview-back">Back to the release</a></p></section>{% endif %}
+  <section class="card" id="preview-offer" data-testid="preview-offer"><h2>The preview</h2>
+    {% if offer %}<ul class="stat-list">
+      <li data-testid="preview-version"><span>Version</span><span>{{ offer.version }} <span class="small muted">(preview {{ offer.number }})</span></span></li>
+      <li data-testid="preview-commit"><span>Build</span><span><code>{{ offer.short }}</code></span></li>
+      <li data-testid="preview-published"><span>Published</span><span>{% if offer.seen_at %}{{ offer.seen_at|date:"M j, g:i A" }} <span class="small muted">(found by the server's update check)</span>{% else %}Not known{% endif %}</span></li>
+    </ul>
+    {% if offer.actions %}<div class="alert warning" role="note" data-testid="preview-actions">{% icon "alert" %}<span>{% for a in offer.actions %}{{ a }}{% if not forloop.last %} {% endif %}{% endfor %}</span></div>{% endif %}
+    <details class="release-notes" open data-testid="preview-notes"><summary><h3>Draft release notes</h3></summary>
+      {% if offer.notes %}{% for b in offer.blocks %}{% if b.kind == "heading" %}<h4>{{ b.text }}</h4>
+      {% elif b.kind == "list" %}<ul>{% for text, action in b.rows %}<li{% if action %} class="action-line"{% endif %}>{{ text }}</li>{% endfor %}</ul>
+      {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}
+      {% else %}<p class="small muted">This preview has no draft notes yet.</p>{% endif %}</details>
+    {% else %}<p class="small muted" data-testid="preview-none">No preview of the next release has been published yet. The server's update check looks for one every 15 minutes; Check now on System status looks at once.</p>{% endif %}
+  </section>
+  <section class="card" id="confirm"><h2>Confirm</h2>
+    <div class="alert warning" role="note" data-testid="preview-warning">{% icon "alert" %}<span>{{ warning }} <a href="{% url 'backup_now' %}" data-testid="preview-backup-now">Back up now</a></span></div>
+    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }} {{ migrations_warning }} The board is emailed.{% if second %} Another sysadmin or a board member who did not ask approves it first.{% endif %}</span></div>
+    {% if problem %}<div class="alert warning" role="status" data-testid="preview-problem">{% icon "alert" %}<span>{{ problem }}</span></div>{% endif %}
+    <form method="post" data-testid="preview-form">{% csrf_token %}
+      <input type="hidden" name="commit" value="{{ offer.commit|default:'' }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> I have read the warning and taken a backup, or do not need one.</label>
+      <div class="inline-form"><button type="submit" data-testid="preview-use"{% if problem or agent_warning %} disabled{% endif %}>Use preview</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+    </form>
+  </section>
+  <section class="card" id="preview-history"><h2>Earlier requests</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not asked for yet." %}</section>
+{% endblock %}

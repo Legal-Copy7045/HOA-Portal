@@ -46,6 +46,12 @@ class LiveMeeting(models.Model):
     # The board-only phase (executive session) of an open board meeting; an
     # executive-session meeting is executive throughout.
     executive = models.BooleanField(default=False)
+    # The chair's general minutes (0.90.0, D195): owner comments,
+    # announcements, anything not under one item; autosaved.
+    general_notes = models.TextField(blank=True)
+    # 0.90.0 review C-3: what the chair notes while the executive session is
+    # on goes to the board-only part of the minutes, never the open minutes.
+    private_notes = models.TextField(blank=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     ended_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -159,3 +165,230 @@ class PhoneVoteDisputeResolution(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"phone vote dispute resolution #{self.pk}"
+
+
+# --- 0.90.0: the chair's live meeting, QR check-in and minutes (D195, D196) ---------------------
+
+
+class LivePhase(AppendOnlyModel):
+    """The chair started (``executive``) or ended the executive session at
+    this time: the minutes give its times only, never its business."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    executive = models.BooleanField()
+    at = models.DateTimeField(default=timezone.now)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["at", "pk"]
+
+    def __str__(self) -> str:
+        return f"live phase #{self.pk}"
+
+
+class LiveOutcome(models.TextChoices):
+    TABLED = "tabled", "Tabled"
+    NO_ACTION = "no_action", "No action"
+    OWNER_VOTE = "owner_vote", "Owner vote"
+
+
+class LiveItemWork(models.Model):
+    """The chair's working record for one agenda item at one meeting: the
+    discussion notes (autosaved, into the minutes under the item), what the
+    chair did with it (tabled, no action, sent to an owner vote) and, for
+    an ARC request referred to the board, the ARC outcome the motion
+    proposes. Every change is audited by ids only."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    item = models.ForeignKey("governance.AgendaItem", on_delete=models.PROTECT, related_name="+")
+    notes = models.TextField(blank=True)
+    outcome = models.CharField(max_length=12, choices=LiveOutcome.choices, blank=True)
+    # The board asked to send the question to owners (a vote is open on it).
+    owner_vote_asked = models.BooleanField(default=False)
+    owner_vote = models.ForeignKey(
+        "governance.Vote", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    record_outcome = models.CharField(max_length=32, blank=True)
+    # Where a tabled item went (the next board meeting), if there was one.
+    tabled_to = models.ForeignKey(
+        "governance.Meeting", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["meeting", "item"], name="live_item_work_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"live item work #{self.pk}"
+
+
+class MeetingQR(models.Model):
+    """The meeting's check-in code (owner 2026-12-10): a random key per
+    meeting signs a code that changes every minute. Board and owners'
+    meetings: always on; a committee meeting: the committee's chair turns
+    it on (``enabled``, ``committee``)."""
+
+    meeting = models.OneToOneField("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    key = models.CharField(max_length=64)
+    enabled = models.BooleanField(default=False)
+    committee = models.ForeignKey(
+        "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"meeting QR #{self.pk}"
+
+
+class ArrivalHow(models.TextChoices):
+    QR = "qr", "Checked in with the QR code"
+    WALK_IN = "walk_in", "Added by the chair"
+
+
+class MeetingArrival(AppendOnlyModel):
+    """Who came and when: "I'm here" after scanning the meeting's code and
+    signing in, or a walk-in the chair added by hand. Once per person per
+    meeting. Listed as Present in the minutes of board and owners'
+    meetings; counted for an owners' meeting's quorum."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    how = models.CharField(max_length=8, choices=ArrivalHow.choices)
+    arrived_at = models.DateTimeField(default=timezone.now)
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["arrived_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["meeting", "person"], name="meeting_arrival_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"meeting arrival #{self.pk}"
+
+
+class MeetingArrivalReversal(AppendOnlyModel):
+    """E-3 (owner 2026-12-10: QR check-ins count toward quorum): the person
+    running the meeting marks a check-in "Not present" (someone checked in
+    who is not there), with a reason. The arrival itself stays; quorum, the
+    attendance list and the minutes leave out a reversed one. Once per
+    arrival."""
+
+    arrival = models.OneToOneField(
+        MeetingArrival, on_delete=models.PROTECT, related_name="reversal"
+    )
+    reason = models.CharField(max_length=300)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"meeting arrival reversal #{self.pk}"
+
+
+class MinutesMode(models.TextChoices):
+    NOW = "now", "Approve now"
+    NEXT = "next", "Approve at the next meeting"
+
+
+class LiveMinutes(models.Model):
+    """The minutes assembled when the chair ends the meeting, as the chair
+    edits them (working record). ``text`` is the open minutes; ``private``
+    the executive session's notes (board only). Once sent for approval the
+    text is fixed: approvals are bound to its SHA-256."""
+
+    meeting = models.OneToOneField("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    text = models.TextField()
+    private = models.TextField(blank=True)
+    mode = models.CharField(max_length=4, choices=MinutesMode.choices, blank=True)
+    assembled_at = models.DateTimeField(default=timezone.now)
+    edited_at = models.DateTimeField(default=timezone.now)
+    edited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64, blank=True)
+    document = models.ForeignKey(
+        "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # 0.90.0 review C-2: the executive part of a draft filed for the next
+    # meeting, as its own board-only document (an executive-session
+    # document: never the auditor's or an owner's).
+    private_document = models.ForeignKey(
+        "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"live minutes #{self.pk}"
+
+
+class LiveMinutesApproval(AppendOnlyModel):
+    """A board member approved these minutes, on their own device: bound to
+    the text's SHA-256. Published when a majority of the serving board has
+    approved the same text."""
+
+    minutes = models.ForeignKey(LiveMinutes, on_delete=models.PROTECT, related_name="approvals")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    sha256 = models.CharField(max_length=64)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    approved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["approved_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["minutes", "person", "sha256"], name="live_minutes_approval_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"live minutes approval #{self.pk}"
+
+
+class ActionItem(models.Model):
+    """A note that became a task: who does it and by when. In that
+    person's My items until done, and listed in the next board packet."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    item = models.ForeignKey(
+        "governance.AgendaItem", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    text = models.CharField(max_length=300)
+    # 0.90.0 review C-3: added during the executive session (board only).
+    private = models.BooleanField(default=False)
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    due_on = models.DateField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    done_at = models.DateTimeField(null=True, blank=True)
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["due_on", "pk"]
+
+    def __str__(self) -> str:
+        return f"action item #{self.pk}"

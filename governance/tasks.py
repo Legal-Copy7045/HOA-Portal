@@ -77,8 +77,9 @@ def board_agenda(timestamp: int) -> int:
     """D124: close written consents past their deadline (a lapsed one moves
     to the next board meeting) and feed the agenda from its approval sources
     and the governance calendar."""
-    from governance import agenda
+    from governance import agenda, packet_notice
 
     closed = agenda.close_due()
     reminded = agenda.send_reminders()
-    return closed + reminded + agenda.sync_sources()
+    told = packet_notice.send_due()  # D197: the board packet is ready
+    return closed + reminded + told + agenda.sync_sources()

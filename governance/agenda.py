@@ -160,6 +160,21 @@ def _set_state(item, state, note=None, **fields):
     _items().filter(pk=item.pk).update(**values)
     for key, value in values.items():
         setattr(item, key, value)
+    if item.meeting_id:
+        recusal_check(item.meeting_id)
+
+
+def recusal_check(meeting_id) -> None:
+    """0.90.0 review C-9: once the change commits, a meeting whose board
+    packet is built gets it rebuilt when a member is now recused from one
+    of its items without their own copy (governance.packets)."""
+
+    def _check():
+        from governance import packets
+
+        packets.rebuild_for_new_recusals(meeting_id)
+
+    transaction.on_commit(_check)
 
 
 # --- Rules ---------------------------------------------------------------------------------
@@ -210,7 +225,7 @@ def sync_sources(*, actor=SYSTEM) -> int:
     from core import features
 
     for source in list(agenda_sources.SOURCES.values()):
-        if source.feature and not features.enabled(source.feature):
+        if not source.synced or (source.feature and not features.enabled(source.feature)):
             continue
         pending = {obj.pk: obj for obj in source.pending()}
         open_items = {
@@ -395,13 +410,27 @@ def add_item(
     subject_lot=None,
     tags=(),
     document_ids=(),
+    source: tuple[str, int] | None = None,
     actor,
     request=None,
 ) -> AgendaItem:
     """Any board member or the manager adds an item: to the inbox, or to a
     scheduled meeting's agenda (during the meeting too: "added at the
-    meeting"). An item about one home is private and stays so."""
+    meeting"). An item about one home is private and stays so. ``source``:
+    the record it is about, (key, id), for its packet section (D197: an ARC
+    request, records past retention). An ARC request referred to the board
+    (``arc_referral``, D195) is also an approval source: the board's adoption
+    records the ARC decision. An open item for the same record is returned as
+    it is (once per record)."""
     require(actor, "agenda.prepare")
+    if source is not None:
+        existing = (
+            _items()
+            .filter(source_key=source[0], source_id=source[1], state__in=OPEN_STATES)
+            .first()
+        )
+        if existing is not None:
+            return existing
     title = single_line(title)[:200]
     if not title:
         raise AgendaError("An agenda item needs a title.")
@@ -431,6 +460,10 @@ def add_item(
             private_locked=locked,
             subject_lot=subject_lot,
             tags="" if private else _clean_tags(tags),
+            # (source key, id): a record the board's adoption applies to
+            # (0.90.0: an ARC request referred to the board meeting).
+            source_key=source[0] if source else "",
+            source_id=source[1] if source else None,
             created_by=_user(actor),
             state=AgendaState.SENT if (meeting and needs_decision) else AgendaState.PROPOSED,
         )
@@ -447,6 +480,8 @@ def add_item(
                 "at_meeting": item.added_at_meeting,
             },
         )
+        if meeting is not None:
+            recusal_check(meeting.pk)
     return item
 
 
@@ -816,7 +851,7 @@ def offline_waiting(user) -> list:
     if not can(user, "agenda.decide"):
         return []
     out = []
-    for item in _items().filter(offline=True, state__in=OPEN_STATES):
+    for item in AgendaItem.objects.for_user(user).filter(offline=True, state__in=OPEN_STATES):
         subject = _subject(item)
         if subject is not None and conflicts.own_matter(user, subject):
             continue
@@ -889,6 +924,12 @@ def _is_own(person, item) -> bool:
     if subject is None or person.user_id is None:
         return False
     return conflicts.own_matter(person.user, subject)
+
+
+def is_own_item(user, item) -> bool:
+    """Is this item ``user``'s own matter (D65)? A pure check."""
+    subject = _subject(item)
+    return subject is not None and conflicts.is_own(user, subject)
 
 
 def _refuse_own(actor, item, action, request):
@@ -1575,7 +1616,10 @@ def _result(decision, outcome, how, actor, resolution=None, executive_number="")
     )
 
 
-def _close(decision, outcome, how, actor, request) -> None:
+def _close(decision, outcome, how, actor, request, *, apply_source: bool = True) -> None:
+    """Record the outcome. ``apply_source=False`` (0.90.0): the board
+    adopted sending the question to an owner vote, not the matter itself,
+    so the source's adoption point is not applied."""
     item = decision.item
     resolution, executive_number = None, ""
     if outcome == DecisionOutcome.ADOPTED:
@@ -1630,7 +1674,8 @@ def _close(decision, outcome, how, actor, request) -> None:
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
         _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
-        _apply(item, resolution, actor, request)
+        if apply_source:
+            _apply(item, resolution, actor, request)
     elif outcome == DecisionOutcome.WITHDRAWN:
         pass
     elif decision.path == DecisionPath.CONSENT:
@@ -1981,10 +2026,12 @@ def _decision_summary(item, *, with_names: bool) -> dict | None:
     return out
 
 
-def previous_board_meeting(meeting):
+def previous_board_meeting(meeting, *, kinds=(MeetingKind.BOARD, MeetingKind.EXECUTIVE)):
+    """The board meeting before this one (``kinds``: the owners' minutes
+    line takes board meetings only, never an executive session)."""
     return (
         Meeting.objects.filter(
-            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+            kind__in=list(kinds),
             starts_at__lt=meeting.starts_at,
         )
         .exclude(status=MeetingStatus.CANCELLED)
@@ -2273,9 +2320,18 @@ def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
         raise AgendaError(str(exc)) from exc
 
 
-def publish(meeting, *, actor, request=None) -> MeetingPublication:
+def publish(
+    meeting, *, actor, request=None, minutes_pdf=None, private_pdf=None, minutes_text=""
+) -> MeetingPublication:
     """Publish a held meeting's agenda and minutes to owners (board, one
-    member, audited). Republishing adds a new version."""
+    member, audited). Republishing adds a new version.
+
+    0.90.0 (D195, one path): minutes the board approved from the live
+    meeting are published here too, as their own approved text
+    (``minutes_pdf``, ``minutes_text`` for the archive's search) and the
+    board-only executive part (``private_pdf``), instead of the PDF made
+    from the agenda; everything else (the archive entry, resolutions,
+    noted items, the folders) is the same."""
     from documents.models import Visibility
 
     require(actor, "agenda.publish")
@@ -2290,7 +2346,7 @@ def publish(meeting, *, actor, request=None) -> MeetingPublication:
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
         content = publication_content(meeting)
         _public_outcome_resolutions(meeting, content, actor, request)
-        data = _render_pdf(content)
+        data = minutes_pdf or _render_pdf(content)
         earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()
         when = timezone.localtime(meeting.starts_at)
         document = _file_pdf(
@@ -2305,7 +2361,22 @@ def publish(meeting, *, actor, request=None) -> MeetingPublication:
         private_doc = None
         draft = minutes_draft(meeting)
         notes = draft["notes"]
-        if draft["private"] or (notes and notes.private_notes):
+        if private_pdf is not None:
+            private_doc = _file_pdf(
+                private_pdf,
+                title=(
+                    f"Executive session minutes: {meeting.title} "
+                    f"({when:%b} {when.day}, {when.year})"
+                ),
+                filename=f"executive-session-minutes-{when:%Y-%m-%d}.pdf",
+                folder=_folder(BOARD_FOLDER, Visibility.BOARD),
+                earlier=earlier.private_document
+                if earlier and earlier.private_document_id
+                else None,
+                actor=actor,
+                request=request,
+            )
+        elif minutes_pdf is None and (draft["private"] or (notes and notes.private_notes)):
             board_rows = []
             for row in draft["private"]:
                 lines = []
@@ -2346,7 +2417,7 @@ def publish(meeting, *, actor, request=None) -> MeetingPublication:
             meeting=meeting,
             number=(earlier.number + 1) if earlier else 1,
             content=content,
-            search_text=_search_text(content),
+            search_text=(_search_text(content) + "\n" + minutes_text)[:200000],
             document=document,
             version=version,
             sha256=hashlib.sha256(data).hexdigest(),
@@ -2455,8 +2526,9 @@ def topic_lots(user) -> list:
 
     roles = roles_for(user)
     ids = set(roles.owned_lot_ids) | set(roles.authorized_lot_ids)
-    with system_access("agenda: topic request homes"):
-        return list(Lot.objects.filter(pk__in=ids).order_by("street_address"))
+    if not ids:
+        return []
+    return list(Lot.objects.for_user(user).filter(pk__in=ids).order_by("street_address"))
 
 
 def request_topic(
@@ -2675,9 +2747,11 @@ def my_topic_requests(user):
     """This person's homes' topic requests (owners and household members
     see their account's), never anyone else's."""
     if not can(user, "agenda.request_topic"):
-        return TopicRequest.objects.unscoped("nobody's topic requests").none()
+        return TopicRequest.objects.for_user(user).none()
     roles = roles_for(user)
-    qs = TopicRequest.scope_for_owner(TopicRequest.objects.unscoped("own topic requests"), roles)
+    # for_user, then the owner rule again: a board member reads only their own
+    # homes' requests here, not every home's (the board's view is the agenda).
+    qs = TopicRequest.scope_for_owner(TopicRequest.objects.for_user(user), roles)
     return qs.select_related("agenda_item__meeting").order_by("-created_at")
 
 

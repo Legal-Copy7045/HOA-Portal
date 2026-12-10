@@ -26,6 +26,9 @@ html[data-theme="dark"][data-scheme="rose"] { --green-900: #351622; --green-800:
 html[data-scheme="contrast"] { --green-900: #000000; --green-800: #0a0a0a; --green-700: #00267a; --green-600: #003399; --green-100: #e6ecff; --green-50: #f2f5ff; --accent-text: #00267a; --accent-text-hover: #000000; --focus: #00267a; --ink: #000000; --ink-2: #141414; --muted: #3a3a3a; --faint: #6b6b6b; --line: #6b6b6b; --line-2: #8a8a8a; --bg: #ffffff; --surface: #ffffff; --surface-2: #f5f5f5; --info: #0b3d91; --info-bg: #e3ecfb; --success: #0b5d2e; --success-bg: #dff2e6; --warning: #6b4300; --warning-bg: #fff1c7; --warning-line: #a37300; --danger: #8f1a10; --danger-bg: #fde4e1; --danger-line: #b42318; --board: #4a2d96; --board-ink: #2f1b6b; --board-bg: #ece5fb; --board-line: #5b3fa0; --board-nav: #e6dcff; }
 html[data-theme="dark"][data-scheme="contrast"] { --green-900: #000000; --green-800: #0a0a0a; --green-700: #2e5fe0; --green-600: #2757d6; --green-100: #0f1f4d; --green-50: #0a1535; --accent-text: #9ec1ff; --accent-text-hover: #ffffff; --focus: #ffe27a; --ink: #ffffff; --ink-2: #f0f0f0; --muted: #d0d0d0; --faint: #8a8a8a; --line: #8a8a8a; --line-2: #6b6b6b; --bg: #000000; --surface: #0b0b0b; --surface-2: #141414; --info: #b3d1ff; --info-bg: #0d1c3a; --success: #8ff0b8; --success-bg: #0a2415; --warning: #ffd96e; --warning-bg: #2b2000; --warning-line: #ffd96e; --danger: #ffb3ab; --danger-bg: #330d0d; --danger-line: #ff9a90; --board: #7a52d0; --board-ink: #f1ebff; --board-bg: #22183f; --board-line: #b9a6ea; --board-nav: #e6dcff; }
 @media (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"])[data-scheme="contrast"] { --green-900: #000000; --green-800: #0a0a0a; --green-700: #2e5fe0; --green-600: #2757d6; --green-100: #0f1f4d; --green-50: #0a1535; --accent-text: #9ec1ff; --accent-text-hover: #ffffff; --focus: #ffe27a; --ink: #ffffff; --ink-2: #f0f0f0; --muted: #d0d0d0; --faint: #8a8a8a; --line: #8a8a8a; --line-2: #6b6b6b; --bg: #000000; --surface: #0b0b0b; --surface-2: #141414; --info: #b3d1ff; --info-bg: #0d1c3a; --success: #8ff0b8; --success-bg: #0a2415; --warning: #ffd96e; --warning-bg: #2b2000; --warning-line: #ffd96e; --danger: #ffb3ab; --danger-bg: #330d0d; --danger-line: #ff9a90; --board: #7a52d0; --board-ink: #f1ebff; --board-bg: #22183f; --board-line: #b9a6ea; --board-nav: #e6dcff; } }
+/* 0.90.0: the state and border tokens site.css's :root sets for light, in dark (every scheme). */
+html[data-theme="dark"] { --control-line: #6f7b74; --accent-line: var(--green-700); --note-line: var(--line); --success-line: #2c6e48; --info-line: #2f4a7a; --row-hover: var(--surface-2); --notice-line: var(--danger); --notice-bg: var(--danger-bg); --notice-ink: var(--danger); --notice-inline: var(--danger); }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]):not([data-theme="dark"]) { --control-line: #6f7b74; --accent-line: var(--green-700); --note-line: var(--line); --success-line: #2c6e48; --info-line: #2f4a7a; --row-hover: var(--surface-2); --notice-line: var(--danger); --notice-bg: var(--danger-bg); --notice-ink: var(--danger); --notice-inline: var(--danger); } }
 /* Dark: the accent drawn as text, focus rings and the two old dark touches. */
 :where(html[data-theme="dark"]) a,
 :where(html[data-theme="dark"]) a:hover,
@@ -62,9 +65,9 @@ html[data-theme="dark"][data-scheme="contrast"] { --green-900: #000000; --green-
 :where(html[data-theme="dark"]) .need-text .step-links button.link,
 :where(html[data-theme="dark"]) .owner-task-icon,
 :where(html[data-theme="dark"]) .owner-todo-open,
-:where(html[data-theme="dark"]) .explain-term:hover,
 :where(html[data-theme="dark"]) .explain-term:focus-visible,
 :where(html[data-theme="dark"]) .explain.is-open .explain-term,
+:where(html[data-theme="dark"]) .explain-term:hover,
 :where(html[data-theme="dark"]) .explain-switch:hover,
 :where(html[data-theme="dark"]) .finance-fold > summary::after,
 :where(html[data-theme="dark"]) .status-allgood,
@@ -76,6 +79,9 @@ html[data-theme="dark"][data-scheme="contrast"] { --green-900: #000000; --green-
 :where(html[data-theme="dark"]) .selling-card > svg,
 :where(html[data-theme="dark"]) details.rm-area > summary::after,
 :where(html[data-theme="dark"]) details.rm-area-fold > summary::after,
+:where(html[data-theme="dark"]) .inbox-views a[aria-current="page"],
+:where(html[data-theme="dark"]) .inbox-more > summary.is-current,
+:where(html[data-theme="dark"]) .inbox-more-menu a[aria-current="page"],
 :where(html[data-theme="dark"]) .not-this-person > summary,
 :where(html[data-theme="dark"]) .seg-opt:has(input:checked),
 :where(html[data-theme="dark"]) details.bring-change > summary { color: var(--accent-text); }
@@ -122,9 +128,9 @@ html[data-theme="dark"][data-scheme="contrast"] { --green-900: #000000; --green-
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .need-text .step-links button.link,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .owner-task-icon,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .owner-todo-open,
-:where(html:not([data-theme="light"]):not([data-theme="dark"])) .explain-term:hover,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .explain-term:focus-visible,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .explain.is-open .explain-term,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .explain-term:hover,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .explain-switch:hover,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .finance-fold > summary::after,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .status-allgood,
@@ -136,6 +142,9 @@ html[data-theme="dark"][data-scheme="contrast"] { --green-900: #000000; --green-
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .selling-card > svg,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.rm-area > summary::after,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.rm-area-fold > summary::after,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-views a[aria-current="page"],
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-more > summary.is-current,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-more-menu a[aria-current="page"],
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .not-this-person > summary,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .seg-opt:has(input:checked),
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.bring-change > summary { color: var(--accent-text); }

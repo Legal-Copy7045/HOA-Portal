@@ -1,5 +1,40 @@
 // Portal behavior: mobile navigation, menu groups, confirmations and ballot
 // limits. No inline scripts (CSP).
+
+// Content set-up (0.90.0): every initializer that binds elements of the page's
+// content registers here. It runs on the whole page at load and again on new
+// content swapped into the page (the "hoa:content-replaced" event, sent by
+// upload-progress.js when a form comes back with what to fix), scoped to that
+// content. Each element is set up once (each() marks it), so running an
+// initializer twice never binds twice.
+var portalContent = (function () {
+  "use strict";
+  var inits = [];
+  function within(root, selector) {
+    var list = Array.prototype.slice.call(root.querySelectorAll(selector));
+    if (root.matches && root.matches(selector)) list.unshift(root);
+    return list;
+  }
+  function each(root, selector, key, fn) {
+    var mark = "portalReady_" + key;
+    within(root, selector).forEach(function (el) {
+      if (el[mark]) return;
+      el[mark] = true;
+      fn(el);
+    });
+  }
+  function on(fn) {
+    inits.push(fn);
+    fn(document);
+  }
+  document.addEventListener("hoa:content-replaced", function (event) {
+    var root = event.detail && event.detail.root;
+    if (!root || !root.querySelectorAll) return;
+    inits.forEach(function (fn) { fn(root); });
+  });
+  return { on: on, each: each };
+})();
+
 (function () {
   "use strict";
   // Hand-over to Stripe's hosted page (payments/to_stripe.html): follow the
@@ -143,6 +178,14 @@
     });
   });
 
+  // <select data-submit-on-change> sends its GET form at once (the Inbox's
+  // View, Sort and Show, D200); without a script the form's button does.
+  document.addEventListener("change", function (e) {
+    var sel = e.target;
+    if (!sel.matches || !sel.matches("select[data-submit-on-change]") || !sel.form) return;
+    if (sel.form.requestSubmit) sel.form.requestSubmit(); else sel.form.submit();
+  });
+
   // <button data-print> prints the page (recovery codes).
   document.addEventListener("click", function (e) {
     var el = e.target.closest && e.target.closest("[data-print]");
@@ -169,7 +212,7 @@
   }
   // Ballots that allow up to N choices: once N are ticked the rest are
   // disabled, and the count is shown.
-  Array.prototype.forEach.call(document.querySelectorAll("[data-max-choices]"), function (box) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-max-choices]", "maxChoices", function (box) {
     var max = parseInt(box.getAttribute("data-max-choices"), 10) || 1;
     var inputs = box.querySelectorAll("input[type=checkbox]");
     var status = box.querySelector("[data-choice-count]");
@@ -182,7 +225,7 @@
     }
     box.addEventListener("change", update);
     update();
-  });
+  }); });
 })();
 
 // --- Finance and board settings pages (UX review) -------------------------------
@@ -193,20 +236,20 @@
 // edits in another, and leaving the page asks first.
 function portalWarnUnsaved() {
   "use strict";
-  var forms = document.querySelectorAll("form[data-warn-unsaved]");
-  if (!forms.length) return;
   var dirty = [];
   var submitting = false;
+  var listening = false;
+  function live() { return dirty.filter(function (f) { return document.contains(f); }); }
   function markDirty(form) {
     if (dirty.indexOf(form) === -1) dirty.push(form);
     var note = form.querySelector("[data-unsaved-note]");
     if (note) note.hidden = false;
   }
-  Array.prototype.forEach.call(forms, function (form) {
+  portalContent.on(function (root) { portalContent.each(root, "form[data-warn-unsaved]", "warnUnsaved", function (form) {
     form.addEventListener("input", function () { markDirty(form); });
     form.addEventListener("change", function () { markDirty(form); });
     form.addEventListener("submit", function (e) {
-      var others = dirty.filter(function (f) { return f !== form; });
+      var others = live().filter(function (f) { return f !== form; });
       if (others.length) {
         var names = others.map(function (f) { return f.getAttribute("data-warn-unsaved"); });
         var ok = window.confirm("Unsaved changes in: " + names.join(", ") +
@@ -215,12 +258,14 @@ function portalWarnUnsaved() {
       }
       if (!e.defaultPrevented) submitting = true;
     });
-  });
-  window.addEventListener("beforeunload", function (e) {
-    if (submitting || !dirty.length) return;
-    e.preventDefault();
-    e.returnValue = "";
-  });
+    if (listening) return;
+    listening = true;
+    window.addEventListener("beforeunload", function (e) {
+      if (submitting || !live().length) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+  }); });
 }
 
 // Money typed in dollars shows what it will be saved as: an input with
@@ -239,8 +284,10 @@ function portalMoneyPreview() {
     var unit = input.getAttribute("data-money-preview");
     out.textContent = "= $" + dollars + "." + cents.slice(0, 2) + (unit ? " " + unit : "");
   }
-  Array.prototype.forEach.call(document.querySelectorAll("input[data-money-preview]"), function (input) {
-    input.addEventListener("input", function () { show(input); });
+  portalContent.on(function (root) {
+    portalContent.each(root, "input[data-money-preview]", "moneyPreview", function (input) {
+      input.addEventListener("input", function () { show(input); });
+    });
   });
 }
 
@@ -293,7 +340,7 @@ portalButtonConfirm();
 // the server adds the row.
 (function () {
   "use strict";
-  Array.prototype.forEach.call(document.querySelectorAll("[data-add-row]"), function (button) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-add-row]", "addRow", function (button) {
     var form = button.form;
     var body = form && form.querySelector("[data-batch-rows]");
     var count = form && form.querySelector("input[name=rows]");
@@ -328,7 +375,7 @@ portalButtonConfirm();
       var first = row.querySelector("select, input");
       if (first) first.focus();
     });
-  });
+  }); });
 })();
 
 // <details data-collapse-narrow open> starts closed on a phone (board
@@ -337,8 +384,10 @@ portalButtonConfirm();
 (function () {
   "use strict";
   if (!window.matchMedia || !window.matchMedia("(max-width: 820px)").matches) return;
-  Array.prototype.forEach.call(document.querySelectorAll("details[data-collapse-narrow]"), function (d) {
-    d.open = false;
+  portalContent.on(function (root) {
+    portalContent.each(root, "details[data-collapse-narrow]", "collapseNarrow", function (d) {
+      d.open = false;
+    });
   });
 })();
 
@@ -494,8 +543,7 @@ portalButtonConfirm();
 // <details> panel in place, and is hidden while that panel is open.
 (function () {
   "use strict";
-  var openers = document.querySelectorAll("[data-opens]");
-  Array.prototype.forEach.call(openers, function (button) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-opens]", "opens", function (button) {
     var panel = document.getElementById(button.getAttribute("data-opens"));
     if (!panel || panel.tagName !== "DETAILS") return;
     function sync() {
@@ -514,32 +562,47 @@ portalButtonConfirm();
     });
     panel.addEventListener("toggle", sync);
     sync();
-  });
+  }); });
 })();
 
 // Phones: a sideways-scrolling tab bar shows its current tab (WT-046); list
 // filters (details.list-filter) start open on wider screens (WT-047).
 (function () {
   "use strict";
-  Array.prototype.forEach.call(document.querySelectorAll(".subnav [aria-current=page]"), function (a) {
-    var bar = a.parentElement;
-    if (bar && bar.scrollWidth > bar.clientWidth) {
-      bar.scrollLeft = a.offsetLeft - bar.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+  var wide = window.matchMedia && window.matchMedia("(min-width: 821px)").matches;
+  portalContent.on(function (root) {
+    portalContent.each(root, ".subnav [aria-current=page]", "subnavScroll", function (a) {
+      var bar = a.parentElement;
+      if (bar && bar.scrollWidth > bar.clientWidth) {
+        bar.scrollLeft = a.offsetLeft - bar.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+      }
+    });
+    // A link that stands alone in its paragraph or cell (no sentence around
+    // it) gets the 44px tap height on phones (WT-036), like p.link-row.
+    var main = root === document ? document.getElementById("main") : root;
+    if (main) {
+      portalContent.each(main, "p > a, dd > a, li > a, div > a, span > a", "tapLink", function (a) {
+        var parent = a.parentElement;
+        // Summary tiles (.stat) are cards, not text links: they keep their
+        // stacked label, amount and hint (WT-026).
+        if (a.classList.contains("btn") || a.classList.contains("stat") || parent.children.length !== 1) return;
+        var around = parent.textContent.replace(/\s+/g, " ").trim().length - a.textContent.replace(/\s+/g, " ").trim().length;
+        if (around <= 3) a.classList.add("tap");
+      });
+    }
+    // "Jump to section" on a phone (WT-027): the same as following the link.
+    portalContent.each(root, "select[data-jump]", "jump", function (sel) {
+      sel.addEventListener("change", function () {
+        if (sel.value && sel.value.charAt(0) === "#") window.location.hash = sel.value;
+      });
+    });
+    if (wide) {
+      portalContent.each(root, "details.list-filter", "listFilter", function (d) {
+        d.open = true;
+        d.classList.add("js-open");
+      });
     }
   });
-  // A link that stands alone in its paragraph or cell (no sentence around
-  // it) gets the 44px tap height on phones (WT-036), like p.link-row.
-  var main = document.getElementById("main");
-  if (main) {
-    Array.prototype.forEach.call(main.querySelectorAll("p > a, dd > a, li > a, div > a, span > a"), function (a) {
-      var parent = a.parentElement;
-      // Summary tiles (.stat) are cards, not text links: they keep their
-      // stacked label, amount and hint (WT-026).
-      if (a.classList.contains("btn") || a.classList.contains("stat") || parent.children.length !== 1) return;
-      var around = parent.textContent.replace(/\s+/g, " ").trim().length - a.textContent.replace(/\s+/g, " ").trim().length;
-      if (around <= 3) a.classList.add("tap");
-    });
-  }
   // A link to #something inside a closed panel or folded section (<details>,
   // e.g. the Community settings index, WT-014) opens it first, on load and on
   // in-page links.
@@ -558,20 +621,7 @@ portalButtonConfirm();
     if (target) target.scrollIntoView({ block: "start" });
   }
   if (window.location.hash) openTo(window.location.hash);
-  // "Jump to section" on a phone (WT-027): the same as following the link.
-  Array.prototype.forEach.call(document.querySelectorAll("select[data-jump]"), function (sel) {
-    sel.addEventListener("change", function () {
-      if (sel.value && sel.value.charAt(0) === "#") window.location.hash = sel.value;
-    });
-  });
   window.addEventListener("hashchange", function () { openTo(window.location.hash); });
-  var wide = window.matchMedia && window.matchMedia("(min-width: 821px)").matches;
-  if (wide) {
-    Array.prototype.forEach.call(document.querySelectorAll("details.list-filter"), function (d) {
-      d.open = true;
-      d.classList.add("js-open");
-    });
-  }
 })();
 
 // Board cue (D64): the "Board" badge rendered by base.html in the strip at
@@ -579,15 +629,19 @@ portalButtonConfirm();
 // the <h1>, so the heading's own text stays the page name).
 (function () {
   "use strict";
-  var badge = document.querySelector("[data-board-badge]");
-  var h1 = document.querySelector("main .page-head h1") || document.querySelector("main h1");
-  if (!badge || !h1 || !h1.parentNode) return;
-  var tag = badge.cloneNode(true);
-  tag.removeAttribute("data-board-badge");
-  tag.classList.add("board-badge-head");
-  tag.setAttribute("aria-hidden", "true"); // the strip already says it
-  h1.parentNode.insertBefore(tag, h1);
-  document.documentElement.classList.add("board-badge-moved");
+  portalContent.on(function (root) {
+    var badge = root.querySelector("[data-board-badge]");
+    var main = root === document ? document.querySelector("main") : root;
+    var h1 = main && (main.querySelector(".page-head h1") || main.querySelector("h1"));
+    if (!badge || !h1 || !h1.parentNode || h1.portalReady_boardBadge) return;
+    h1.portalReady_boardBadge = true;
+    var tag = badge.cloneNode(true);
+    tag.removeAttribute("data-board-badge");
+    tag.classList.add("board-badge-head");
+    tag.setAttribute("aria-hidden", "true"); // the strip already says it
+    h1.parentNode.insertBefore(tag, h1);
+    document.documentElement.classList.add("board-badge-moved");
+  });
 })();
 
 // <input type="checkbox" data-gate> in a form: the form's <button data-gated>
@@ -595,7 +649,7 @@ portalButtonConfirm();
 // checks the box too, so this only saves a round trip.
 (function () {
   "use strict";
-  Array.prototype.forEach.call(document.querySelectorAll("input[data-gate]"), function (box) {
+  portalContent.on(function (root) { portalContent.each(root, "input[data-gate]", "gate", function (box) {
     var form = box.form;
     if (!form) return;
     function sync() {
@@ -605,7 +659,7 @@ portalButtonConfirm();
     }
     box.addEventListener("change", sync);
     sync();
-  });
+  }); });
 })();
 
 // Finance review U4: ticked amounts added up as you tick.
@@ -621,7 +675,7 @@ portalButtonConfirm();
     var rest = cents % 100;
     return sign + "$" + dollars + "." + (rest < 10 ? "0" : "") + rest;
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-tick-sum]"), function (box) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-tick-sum]", "tickSum", function (box) {
     var boxes = box.querySelectorAll("input[type=checkbox][data-cents]");
     var out = box.querySelector("[data-tick-total]");
     var all = box.querySelector("[data-tick-all]");
@@ -644,10 +698,10 @@ portalButtonConfirm();
     }
     box.addEventListener("change", update);
     update();
-  });
+  }); });
   // The dashboard's "Approve ticked (N)" (0.57.0): how many steps are ticked; the form
   // goes to Decisions waiting for you, which shows the choices and asks once for a passkey.
-  Array.prototype.forEach.call(document.querySelectorAll("[data-batch-form]"), function (form) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-batch-form]", "batchForm", function (form) {
     // The button sits beside the Decisions waiting link, tied to the form by form="<id>".
     var out = form.querySelector("[data-batch-count]") ||
       document.querySelector('[form="' + form.id + '"] [data-batch-count]');
@@ -657,7 +711,7 @@ portalButtonConfirm();
     }
     form.addEventListener("change", update);
     update();
-  });
+  }); });
 })();
 
 // Community settings (owner 2026-12-02): one rule's edit panel open at a
@@ -665,17 +719,19 @@ portalButtonConfirm();
 // (without scripts the box stays hidden and every rule is listed).
 (function () {
   "use strict";
-  var edits = document.querySelectorAll("details.rule-edit");
-  Array.prototype.forEach.call(edits, function (d) {
-    d.addEventListener("toggle", function () {
-      if (!d.open) return;
-      Array.prototype.forEach.call(edits, function (other) {
-        if (other !== d && other.open) other.open = false;
+  portalContent.on(function (root) {
+    portalContent.each(root, "details.rule-edit", "ruleEdit", function (d) {
+      d.addEventListener("toggle", function () {
+        if (!d.open) return;
+        Array.prototype.forEach.call(document.querySelectorAll("details.rule-edit"), function (other) {
+          if (other !== d && other.open) other.open = false;
+        });
       });
     });
+    portalContent.each(root, "[data-rule-search-box]", "ruleSearch", search);
   });
-  var box = document.querySelector("[data-rule-search-box]");
-  var input = box && box.querySelector("[data-rule-search]");
+  function search(box) {
+  var input = box.querySelector("[data-rule-search]");
   if (!input) return;
   box.hidden = false;
   var none = box.querySelector("[data-rule-search-none]");
@@ -707,6 +763,7 @@ portalButtonConfirm();
   }
   input.addEventListener("input", run);
   if (input.value) run();
+  }
 })();
 
 // Finance words explained (owner 2026-12-02, D-TERMS): {% explain %} draws a
@@ -716,10 +773,9 @@ portalButtonConfirm();
 // screen (position fixed, clamped to the viewport; CSSOM, allowed by the CSP).
 (function () {
   "use strict";
-  var words = document.querySelectorAll("[data-explain]");
-  if (!words.length) { return; }
-  document.documentElement.classList.add("explain-js");
   var MARGIN = 8;
+  var listening = false;
+  function words() { return document.querySelectorAll("[data-explain]"); }
 
   function place(word) {
     var trigger = word.querySelector(".explain-term");
@@ -750,7 +806,7 @@ portalButtonConfirm();
       if (w !== except) { setOpen(w, false); }
     });
   }
-  Array.prototype.forEach.call(words, function (word) {
+  function bind(word) {
     var trigger = word.querySelector(".explain-term");
     if (!trigger) { return; }
     trigger.addEventListener("click", function (event) {
@@ -765,10 +821,17 @@ portalButtonConfirm();
     trigger.addEventListener("focus", function () { word.classList.remove("is-dismissed"); place(word); });
     word.addEventListener("mouseleave", function () { word.classList.remove("is-dismissed"); });
     trigger.addEventListener("blur", function () { setOpen(word, false); });
+  }
+  portalContent.on(function (root) {
+    var found = false;
+    portalContent.each(root, "[data-explain]", "explain", function (word) { found = true; bind(word); });
+    if (found && !listening) { listening = true; listen(); }
   });
+  function listen() {
+  document.documentElement.classList.add("explain-js");
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") { return; }
-    Array.prototype.forEach.call(words, function (word) {
+    Array.prototype.forEach.call(words(), function (word) {
       if (word.classList.contains("is-open") || word.contains(document.activeElement) || word.matches(":hover")) {
         setOpen(word, false);
         word.classList.add("is-dismissed");
@@ -783,6 +846,7 @@ portalButtonConfirm();
   }
   window.addEventListener("scroll", replace, { passive: true });
   window.addEventListener("resize", replace);
+  }
 })();
 
 // Checklist search (b068, WD-BOARD-023): a search box (data-check-filter =
@@ -791,7 +855,7 @@ portalButtonConfirm();
 // hidden and the whole list shows.
 (function () {
   "use strict";
-  Array.prototype.forEach.call(document.querySelectorAll("[data-check-filter]"), function (input) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-check-filter]", "checkFilter", function (input) {
     var list = document.getElementById(input.getAttribute("data-check-filter"));
     if (!list) return;
     var box = input.closest("[data-check-filter-box]");
@@ -805,7 +869,7 @@ portalButtonConfirm();
         label.parentElement.hidden = !hit;
       });
     });
-  });
+  }); });
 })();
 
 // <div data-poll="/url/"> follows a background job (owner 2026-12-04: a
@@ -839,19 +903,23 @@ portalButtonConfirm();
           next = document.importNode(next, true);
           el.replaceWith(next);
           if (next.hasAttribute("data-poll")) follow(next, run ? Math.min(wait * 1.25, 10000) : wait);
-          else if (!run) window.location.reload();
+          // A run whose result is this page (data-reload, 0.90.0): reload once
+          // so the page shows it; any other answer (the send panel) too.
+          else if (!run || next.hasAttribute("data-reload")) window.location.reload();
         })
         .catch(function () {
           if (misses < 30) follow(el, Math.max(wait, 15000), misses + 1); // a dropped connection: try again
         });
     }, wait);
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), function (el) { follow(el, 2000); });
+  portalContent.on(function (root) {
+    portalContent.each(root, "[data-poll]", "poll", function (el) { follow(el, 2000); });
+  });
 })();
 // "Select all on this page" (Inbox, 0.73.0): ticks every box of its group. The
 // server also files the whole page when it is ticked, so it works without this.
 (function () {
-  Array.prototype.forEach.call(document.querySelectorAll("[data-select-all]"), function (all) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-select-all]", "selectAll", function (all) {
     var group = all.getAttribute("data-select-all");
     var boxes = document.querySelectorAll('[data-select-item="' + group + '"]');
     function sync() {
@@ -865,7 +933,7 @@ portalButtonConfirm();
     });
     Array.prototype.forEach.call(boxes, function (b) { b.addEventListener("change", sync); });
     sync();
-  });
+  }); });
 })();
 // Inbox tag picker (0.73.0): type to narrow the tags; a board member creates a
 // tag in place (it is added and ticked, the page and its ticks stay).
@@ -876,7 +944,7 @@ portalButtonConfirm();
     var i = document.querySelector("input[name=csrfmiddlewaretoken]");
     return i ? i.value : "";
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-tag-picker]"), function (box) {
+  portalContent.on(function (root) { portalContent.each(root, "[data-tag-picker]", "tagPicker", function (box) {
     var filter = box.querySelector("[data-tag-filter]");
     var list = box.querySelector("[data-tag-list]");
     var input = box.querySelector("[data-tag-new]");
@@ -933,6 +1001,25 @@ portalButtonConfirm();
           status.textContent = "Tag “" + data.name + "” " + (data.created ? "created and chosen." : "chosen.");
         })
         .catch(function () { status.textContent = "The tag could not be created. Try again."; });
+    });
+  }); });
+})();
+
+// A list filter (Paper mail batch's homes, 0.90.0): <input data-list-filter="id">
+// hides the list's items that do not contain the typed words. Without script
+// the whole list shows and the box stays hidden.
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-list-filter]"), function (input) {
+    var list = document.getElementById(input.getAttribute("data-list-filter"));
+    if (!list) return;
+    var box = input.closest("[data-list-filter-box]");
+    if (box) box.hidden = false;
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.children, function (li) {
+        li.hidden = !!q && li.textContent.toLowerCase().indexOf(q) === -1;
+      });
     });
   });
 })();

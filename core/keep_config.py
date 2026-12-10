@@ -229,7 +229,7 @@ _RESET = {
         ReimbursementDecision ReimbursementInvoice VendorCheck VendorCheckEvent VendorProfile
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend
+        WorkOrderSend DeclarationsReading
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
@@ -251,6 +251,8 @@ _RESET = {
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
+        LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal
+        LiveMinutes LiveMinutesApproval ActionItem
         CommitteeSenderProposal CommitteeConversation
     """,
     "arc": """

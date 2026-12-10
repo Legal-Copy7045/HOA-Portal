@@ -54,6 +54,8 @@ def test_every_kind_has_wording_and_offsite_tasks_wait_for_offsite(settings):
         "refresh_test_copy",
         # D178: only on a POC install (core/tests/test_make_production.py).
         "make_production",
+        # D198: only on a POC install (core/tests/test_release_preview.py).
+        "install_preview",
     }
 
 

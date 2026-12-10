@@ -63,7 +63,7 @@ def test_one_click_moves_it_to_the_topic_it_was_sent_to(w, client):
     # Nothing else changes: still waiting, no person matched, no item.
     assert inbox_ui.email_for(w["board"], email.pk).hold == InboxHold.OTHER
     page = client.get(reverse("inbox_email", args=[email.pk])).content.decode()
-    assert "Moved to finance@ from Other email." in page
+    assert "Moved to finance@ from Not yet sorted." in page
     assert 'data-testid="move-topic-finance"' not in page
 
 

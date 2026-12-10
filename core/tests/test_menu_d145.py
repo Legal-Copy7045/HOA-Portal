@@ -166,6 +166,11 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
         Item("Paper mail", "Print", "x", "/m/", nav="paper_mail"),
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
+    # D200 (0.90.0): the Inbox entry counts "Needs reply" (here one waiting
+    # question), never the My items rows filed under it.
+    from comms import inbox_list
+
+    monkeypatch.setattr(inbox_list, "sidebar_count", lambda user, request=None: 1)
     nav = _board_mode(client, board)
     association = next(s for s in nav["sections"] if s["title"] == "Association")
     overview = association["hub"]

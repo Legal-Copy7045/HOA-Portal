@@ -4,6 +4,12 @@
 #   sudo bash /opt/hoa-portal/infra/poc/update-portal.sh                # the newest release tag (v<VERSION>)
 #   sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --force        # rebuild and restart anyway
 #   sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --ref <branch> # deploy a branch's tip on purpose
+#   sudo bash /opt/hoa-portal/infra/poc/update-portal.sh --preview-tag preview/0.90.0-1
+#        # a preview of the next release (D198): a test system only, never the
+#        # production stage; only a preview/<version>-<n> tag that exists on
+#        # GitHub and is on a claude/integ-* branch there. It runs on the local
+#        # branch "preview"; the plain command afterwards goes back to the release.
+#        # --preview-commit <40 hex> also refuses a tag that moved since it was chosen.
 #
 # Optional shortcut, once:  sudo ln -sf /opt/hoa-portal/infra/poc/update-portal.sh /usr/local/bin/hoa-update
 # then just:                sudo hoa-update
@@ -22,19 +28,29 @@
 #   0 installed / already-current / docs-only   3 not-running-new
 #   4 newer-than-release   5 github-unreachable   6 local-edits
 #   7 diverged             8 no-release           9 checkout-broken
+#   10 preview-refused (the production stage)   11 preview-missing
+#   12 preview-not-integration
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
 FORCE=0
 REF=""
+PREVIEW=""
+PREVIEW_COMMIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --force) FORCE=1 ;;
     --ref)
       [ $# -ge 2 ] || { echo "--ref needs a branch name." >&2; exit 2; }
       REF="$2"; shift ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    --preview-tag)
+      [ $# -ge 2 ] || { echo "--preview-tag needs a tag name." >&2; exit 2; }
+      PREVIEW="$2"; shift ;;
+    --preview-commit)
+      [ $# -ge 2 ] || { echo "--preview-commit needs a commit." >&2; exit 2; }
+      PREVIEW_COMMIT="$2"; shift ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -42,6 +58,16 @@ done
 # A branch name only: letters, digits and . _ / - (never an option or a revision expression).
 if [ -n "$REF" ] && { ! [[ "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]] || [[ "$REF" == *..* ]]; }; then
   echo "Not a branch name: $REF" >&2; exit 2
+fi
+# A preview tag only (D198): preview/<version>-<n>, never a branch, never with --ref.
+if [ -n "$PREVIEW" ] && ! [[ "$PREVIEW" =~ ^preview/[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}-[0-9]{1,4}$ ]]; then
+  echo "Not a preview tag: $PREVIEW" >&2; exit 2
+fi
+if [ -n "$PREVIEW_COMMIT" ] && { [ -z "$PREVIEW" ] || ! [[ "$PREVIEW_COMMIT" =~ ^[0-9a-f]{40}$ ]]; }; then
+  echo "--preview-commit takes a full commit, with --preview-tag." >&2; exit 2
+fi
+if [ -n "$PREVIEW" ] && [ -n "$REF" ]; then
+  echo "--ref and --preview-tag do not go together." >&2; exit 2
 fi
 
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
@@ -53,6 +79,12 @@ cd "$APP_DIR"
 # stop <exit code> <reason> <message>: the message, the agent's reason line, the code.
 stop() { echo "$3" >&2; echo "REASON: $2"; exit "$1"; }
 [ -d .git ] || stop 9 checkout-broken "$APP_DIR is not a git checkout."
+# D198: never a preview on the production stage (an empty stage is production).
+if [ -n "$PREVIEW" ]; then
+  STAGE="$(env_stage .env)"
+  preview_allowed "$STAGE" \
+    || stop 10 preview-refused "Refusing: previews are never installed on the production site."
+fi
 
 
 # First, even when there is nothing to install (D91): plain `docker compose`
@@ -77,9 +109,37 @@ if [ -n "$(g status --porcelain --untracked-files=no)" ]; then
   stop 6 local-edits "Commit or discard them (git stash / git checkout -- <file>), then run again."
 fi
 
+OLD="$(g rev-parse --short HEAD)"
+if [ -n "$PREVIEW" ]; then
+  # D198: the tag must exist on GitHub now and be on an integration branch
+  # there; the checkout moves to it on the local branch "preview" (main is
+  # left at the release, so the plain update goes back to it).
+  echo "==> Fetching the preview $PREVIEW (now at $OLD on $BRANCH)"
+  REFS=""
+  for attempt in 1 2 3 4; do
+    if REFS="$(g ls-remote --tags origin 'refs/tags/preview/*')"; then break; fi
+    [ "$attempt" -lt 4 ] || stop 5 github-unreachable "Could not reach GitHub after 4 tries."
+    sleep $((attempt * 2))
+  done
+  PREVIEW_SHA="$(preview_sha_from_refs "$PREVIEW" <<<"$REFS")" \
+    || stop 11 preview-missing "Refusing: $PREVIEW is not a preview on GitHub (it may have been replaced)."
+  # The commit the person saw (the portal copies it from the agent's check):
+  # a tag moved since then is not installed.
+  if [ -n "$PREVIEW_COMMIT" ] && [ "$PREVIEW_COMMIT" != "$PREVIEW_SHA" ]; then
+    stop 11 preview-missing "Refusing: $PREVIEW has changed on GitHub since it was chosen; check again."
+  fi
+  preview_fetch "$PREVIEW" || stop 5 github-unreachable "Could not fetch $PREVIEW from GitHub."
+  preview_verified "$PREVIEW" "$PREVIEW_SHA" \
+    || stop 12 preview-not-integration "Refusing: $PREVIEW is not on an integration branch on GitHub."
+  LABEL="preview $PREVIEW"
+  if [ "$BRANCH" != "$PREVIEW_BRANCH" ]; then
+    echo "==> Switching the checkout from $BRANCH to the preview (main stays at its release)"
+  fi
+  g checkout --quiet -B "$PREVIEW_BRANCH" "$PREVIEW_SHA"
+  BRANCH="$PREVIEW_BRANCH"
+else
 # Releases are tags on main; --ref follows the named branch instead.
 WANT="${REF:-main}"
-OLD="$(g rev-parse --short HEAD)"
 echo "==> Fetching $WANT and the release tags (now at $OLD on $BRANCH)"
 for attempt in 1 2 3 4; do
   if g fetch --quiet --tags origin "$WANT"; then break; fi
@@ -108,11 +168,14 @@ if [ "$BRANCH" != "$WANT" ]; then
   fi
   BRANCH="$WANT"
 fi
+fi
 
 AHEAD=0
+HERE="$(g rev-parse --short HEAD)"  # after a switch (from a preview, D198) not $OLD
 # Only for a commit GitHub's main has (0.80.0 R-1): a commit made on the
 # server itself is never built by a release install; it stops as diverged.
-if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
+# Not for a preview (D198): it is checked out above, never merged.
+if [ -z "${PREVIEW:-}" ] && [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
    && g merge-base --is-ancestor "$TARGET" HEAD \
    && g merge-base --is-ancestor HEAD "origin/$WANT"; then
   # main's tip was deployed on purpose (--ref main) after the newest release.
@@ -120,19 +183,19 @@ if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}"
   # deploy that stopped before its rebuild left web on an older version, and
   # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.
   if [ "$FORCE" -eq 0 ] && running_is_current HEAD; then
-    echo "The checkout ($OLD) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
+    echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
     stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
   fi
-  echo "The checkout ($OLD) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label): finishing that deploy. Rebuilding and restarting at $OLD."
+  echo "The checkout ($HERE) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label): finishing that deploy. Rebuilding and restarting at $HERE."
   AHEAD=1
 fi
 
-if [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
+if [ -z "${PREVIEW:-}" ] && [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
   echo "The server's copy has commits that $LABEL doesn't; not overwriting them." >&2
   stop 7 diverged "Ask for help before going further (git log $TARGET..HEAD shows them)."
 fi
 
-[ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"
+[ -n "${PREVIEW:-}" ] || [ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"
 NEW="$(g rev-parse --short HEAD)"
 [ "$AHEAD" -eq 0 ] || LABEL="commit $NEW (newer than $LABEL)"
 

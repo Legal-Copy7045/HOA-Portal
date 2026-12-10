@@ -890,21 +890,24 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     pages = [first]
     y = body_top
     floor = pdf.BOTTOM_FLOOR
-    # The email invitation box (owner 2026-12-07): on the first page, above
-    # the letter, for a mailing whose kind could have gone by email (core.pdf's
-    # one rule); the letter's own text follows unchanged, onto a further
-    # page when it needs one.
-    box = pdf.prefer_email_block(prefer_email_kind(mailing))
-    if box is not None:
-        first.append(pdf.PlacedPreferEmail(MARGIN, y + BODY_SIZE, W - 2 * MARGIN, box))
-        y -= box.height + pdf.PREFER_EMAIL_GAP
+    top = H - pdf.TOP_EDGE - 8.5 - BODY_LEAD - 4  # a further page's first line
     for text, bold in lines:
         if y < floor:
             pages.append([_continued(letter, mailing)])
-            y = H - pdf.TOP_EDGE - 8.5 - BODY_LEAD - 4
+            y = top
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
         y -= BODY_LEAD if text else BODY_LEAD / 2
+    # The email invitation box (owner 2026-12-07; below the signature since
+    # 0.90.0, owner request): after the letter, for a mailing whose kind
+    # could have gone by email (core.pdf's one rule), whole on one page.
+    box = pdf.prefer_email_block(prefer_email_kind(mailing))
+    if box is not None:
+        y -= pdf.PREFER_EMAIL_GAP
+        if y + BODY_SIZE - box.height < floor:
+            pages.append([_continued(letter, mailing)])
+            y = top
+        pages[-1].append(pdf.PlacedPreferEmail(MARGIN, y + BODY_SIZE, W - 2 * MARGIN, box))
     for n, page in enumerate(pages, start=1):
         page += pdf.footer_items(block.footer, n, len(pages), MARGIN)
     return pages

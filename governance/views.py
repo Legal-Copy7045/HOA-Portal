@@ -93,10 +93,21 @@ class MeetingForm(forms.Form):
         ),
     )
     agenda = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
+    # 0.90.0 review C-4: a committee meeting's committee (its chair runs the
+    # check-in code).
+    committee = forms.ModelChoiceField(
+        queryset=None,
+        required=False,
+        label="Committee",
+        help_text="For a committee meeting: the committee whose chair runs its check-in.",
+    )
 
     def __init__(self, *args, **kwargs):
+        from governance.models import Committee
+
         kwargs.setdefault("auto_id", "meeting_%s")
         super().__init__(*args, **kwargs)
+        self.fields["committee"].queryset = Committee.objects.filter(active=True).order_by("name")
 
     def clean_join_url(self):
         from comms.calendar_links import clean_join_url
@@ -111,6 +122,10 @@ class MeetingForm(forms.Form):
             )
         if data.get("ends_at") and data.get("starts_at") and data["ends_at"] < data["starts_at"]:
             self.add_error("ends_at", "A meeting cannot end before it starts.")
+        if data.get("committee") is not None and data.get("kind") != MeetingKind.COMMITTEE:
+            self.add_error("committee", "Only a committee meeting belongs to a committee.")
+        if data.get("kind") == MeetingKind.COMMITTEE and data.get("committee") is None:
+            self.add_error("committee", "Choose the committee this meeting is for.")
         return data
 
 

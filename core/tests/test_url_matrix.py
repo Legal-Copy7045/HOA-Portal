@@ -515,6 +515,9 @@ PROTECTED = {
     # D178: Make this the production site (sysadmins; a POC install only,
     # 404 elsewhere; then a fresh second factor; core/tests/test_make_production.py).
     "make_production": ("POST", None),
+    # D198: Use preview (sysadmins; 404 on the production stage; then a fresh
+    # second factor; core/tests/test_release_preview.py).
+    "system_preview": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -624,6 +627,15 @@ PROTECTED = {
     "meeting_live_status": ("GET", "executive_meeting"),
     "meeting_present": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
+    # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
+    # check-in screen and its steps open only on meetings the person may see
+    # (an executive session is 404 to owners); the minutes' review is the
+    # board's; an action item is its assignee's (or the board's and manager's).
+    "meeting_here": ("GET", "executive_meeting"),
+    "meeting_checkin": ("GET", "executive_meeting"),
+    "meeting_checkin_action": ("POST", "executive_meeting"),
+    "live_minutes": ("GET", "executive_meeting"),
+    "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
@@ -913,6 +925,10 @@ PROTECTED = {
     "renewals": ("GET", None),
     "renewal_policy_new": ("GET", None),
     "renewal_policy": ("GET", None),
+    # D199: the declarations page upload (board, manager) and its file (only
+    # its uploader; anyone else a 404).
+    "renewal_declarations_read": ("POST", None),
+    "renewal_declarations_file": ("GET", None),
     "renewal_vendor": ("GET", "vendor"),
     "renewal_contract": ("GET", "contract"),
     "renewal_contract_decide": ("POST", "contract"),
@@ -920,6 +936,7 @@ PROTECTED = {
     "records_retention": ("GET", None),
     "records_disposal_propose": ("POST", None),
     "records_disposal_decide": ("POST", None),
+    "records_disposal_agenda": ("POST", None),
     "records_hold_place": ("POST", None),
     "records_hold_release": ("POST", None),
     # Books and close, statements and tax (D69-D71): board, manager, auditor.
@@ -1120,7 +1137,9 @@ PROTECTED = {
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
     "renewal_policy",
+    "renewal_declarations_file",
     "records_disposal_decide",
+    "records_disposal_agenda",
     "records_hold_release",
     "keys_change",
     "signature_detail",
@@ -1303,6 +1322,15 @@ def build_world():
         )
         board_packet = packets.build_packet(
             packet_meeting, variant="board", attachment_ids=[board_document.pk], actor=board
+        )
+        from governance.models import ActionItem
+
+        action_item_b = ActionItem.objects.create(
+            meeting=packet_meeting,
+            text="Book the clubhouse",
+            assignee=board,
+            due_on=timezone.localdate() + timedelta(days=7),
+            created_by=board,
         )
         records_request_b = governance.submit_records_request(
             description="Lot B wants the 2019 audit", actor=owner_b
@@ -1806,6 +1834,7 @@ def build_world():
         "board_document": board_document.pk,
         "lot_b_document": lot_b_document.pk,
         "executive_meeting": executive_meeting.pk,
+        "action_item_b": action_item_b.pk,
         "packet_meeting": packet_meeting.pk,
         "board_packet": board_packet.pk,
         "records_request_b": records_request_b.pk,
@@ -1954,6 +1983,10 @@ def _url(name, key, targets):
         kwargs["action"] = "notice"
     elif name == "meeting_live_action":
         kwargs["action"] = "end"
+    elif name == "meeting_here":
+        kwargs["code"] = "1.0"
+    elif name == "meeting_checkin_action":
+        kwargs["action"] = "walk_in"
     elif name == "records_request_action":
         kwargs["action"] = "withdraw"
     elif name == "vote_action" or name == "survey_action":
@@ -2245,6 +2278,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "system_preview",
                 "invitations",
                 "approvals",
                 "board_permissions",
@@ -2295,6 +2329,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "system_preview",
                 "error_reports",
                 "people_signin_methods",
                 "my_lot",
@@ -2561,3 +2596,58 @@ def test_read_marks_need_sign_in_and_mark_only_the_logins_own(client, world, nam
     assert response["Location"].startswith(reverse("resolutions"))
     marks = ResolutionRead.objects.filter(resolution_id=world["targets"][key])
     assert list(marks.values_list("user_id", flat=True)) == [world["owner_a"].pk]
+
+
+# The Inbox's views (D200, 0.90.0): every ?view= follows the page's own
+# permission (owners 403 on each, a board member 200), and the old ?f= and
+# ?tab= addresses are refused to owners before any redirect
+# (comms/tests/test_inbox_views_090.py has each view's rows per role).
+INBOX_VIEWS = (
+    "needs",
+    "mine",
+    "owners",
+    "vendors",
+    "unknown",
+    "records",
+    "held",
+    "unsorted",
+    "filed",
+    "junk",
+    "all",
+)
+
+
+@pytest.mark.parametrize("view", INBOX_VIEWS)
+def test_inbox_views_follow_the_permission(client, world, view):
+    url = reverse("inbox") + f"?view={view}"
+    client.force_login(world["owner_a"])
+    assert client.get(url).status_code == 403
+    assert client.get(reverse("inbox") + f"?tab={view}").status_code == 403
+    client.force_login(world["board"])
+    assert client.get(url).status_code == 200
+
+
+def test_the_auditor_never_reaches_a_recused_members_packet_copy(client, world):
+    """0.90.0 review C-1: a recused member's own packet copy (D197) is that
+    member's only; the auditor gets 404 on its library entry, its download
+    and its .zip."""
+    from governance import agenda, packets
+    from governance.models import Meeting, MeetingPacket
+
+    lot = LotFactory(street_address="5 Recusal Row")
+    member = make_member(board=True, lots=[lot])
+    meeting = Meeting.objects.get(pk=world["targets"]["packet_meeting"])
+    agenda.add_item(
+        title="Fictional fence question", meeting=meeting, subject_lot=lot, actor=world["board"]
+    )
+    packets.build_packet(meeting, variant="board", actor=world["board"])
+    copy = MeetingPacket.objects.get(meeting=meeting, variant="recused", member=member)
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    for url in (
+        reverse("document_detail", args=[copy.document_id]),
+        reverse("document_download", args=[copy.document_id]),
+        reverse("meeting_packet_zip", args=[meeting.pk, copy.pk]),
+    ):
+        assert client.get(url).status_code == 404, url
+    client.force_login(member)
+    assert client.get(reverse("document_detail", args=[copy.document_id])).status_code == 200

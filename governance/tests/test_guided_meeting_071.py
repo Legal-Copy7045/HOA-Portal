@@ -146,7 +146,10 @@ def test_a_meeting_from_start_to_adopted_resolution(w):
     _post(c[2], m, "cast", choice="object", decision=decision.pk)
     assert _ballots() == 4
     rows = {r.name: r.choice for r in live_meeting.live_tally(decision).rows}
-    assert sorted(rows.values()) == ["Against", "For", "For"]
+    # 0.90.0 (D195): while the vote is open, who voted, never the choices.
+    assert sorted(rows.values()) == ["Voted", "Voted", "Voted"]
+    latest = live_meeting.latest_ballots(decision).values()
+    assert sorted(live_meeting.CHOICES[b.choice] for b in latest) == ["Against", "For", "For"]
     _post(c[0], m, "close_vote")
     result = BoardDecisionResult.objects.get(decision=decision)
     assert (result.outcome, result.approvals, result.objections) == ("adopted", 2, 1)
@@ -184,7 +187,8 @@ def test_the_board_page_follows_the_chair(w):
     item = _item(m, b[0])
     _take_up(m, c[0], item)
     part = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
-    assert "Now: " + PUBLIC_TITLE in part
+    # 0.90.0: the member's "Now discussing" card.
+    assert "Now discussing" in part and PUBLIC_TITLE in part.split('data-testid="live-current"')[1]
     assert "<html" not in part
     full = c[1].get(reverse("meeting_live", args=[m.pk])).content.decode()
     assert "data-live-url" in full and "live-poll.js" in full
@@ -516,13 +520,14 @@ def test_the_screen_share_window_of_an_executive_session_shows_its_items(w):
     _post(c[0], m, "open_vote")
     _post(c[1], m, "cast", choice="object", decision=_decision(m).pk)
     screen = c[0].get(reverse("meeting_present", args=[m.pk]) + "?part=1").content.decode()
-    assert PRIVATE_TITLE in screen and "Against" in screen
+    # 0.90.0 (D195): the count while open, never the choices.
+    assert PRIVATE_TITLE in screen and "Voting: 1 of 3 voted" in screen and "Against" not in screen
     # Owners cannot open an executive session at all.
     owner = _client(w["owner"])
     assert owner.get(reverse("meeting_live_status", args=[m.pk])).status_code == 404
 
 
-def test_the_screen_share_window_shows_the_open_vote_by_name(w):
+def test_the_screen_share_window_shows_the_open_vote_as_a_count(w):
     b = w["board"]
     m, c = _start_with(w)
     item = _item(m, b[0])
@@ -530,8 +535,10 @@ def test_the_screen_share_window_shows_the_open_vote_by_name(w):
     _post(c[0], m, "open_vote")
     _post(c[1], m, "cast", choice="object", decision=_decision(m).pk)
     screen = c[0].get(reverse("meeting_present", args=[m.pk]) + "?part=1").content.decode()
+    # 0.90.0 (D195): how many have voted, never who chose what while open.
     name = b[1].person.display_name
-    assert name in screen and "Against" in screen and "Quorum: 3 present / 2 needed" in screen
+    assert name not in screen and "Against" not in screen and "Voting: 1 of 3 voted" in screen
+    assert "Quorum: 3 present / 2 needed" in screen
     assert "Moved: " + PUBLIC_TITLE in screen
     with system_access("t"):
         lot_label = w["lots"][1].label

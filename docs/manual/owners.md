@@ -118,6 +118,12 @@ Each card shows only when you may open the page it links to and the board has th
 - **Places to book**: the common areas you can book, with **Book** for those who may book.
 - **Community projects** and **Latest announcements**: the newest three each, with **See all**.
 
+## Checking in at a meeting (0.90.0)
+
+At a board meeting or an owners' meeting, the screen shows a **check-in code**. Scan it with your phone's camera, sign in, and tap **I'm here**: your name and the time you arrived are recorded once, and the minutes list you as present (at an owners' meeting your home counts toward the quorum). You can check in in the room or while joining remotely. The code changes every minute and stops working when the meeting ends; if the page says the code is out of date, scan the screen again. Someone who can't scan can ask the chair to add them by hand. A committee meeting has a code only when its chair turns it on.
+
+**Approved minutes**: once the board approves a meeting's minutes they are in Documents → Meeting minutes, and every owner is sent them by their chosen way (email, or a letter in the mail). A meeting's confidential executive-session business is never in them; the minutes show only when the executive session started and ended.
+
 ## Events: RSVP for your household and what to bring
 
 **Where:** Votes and meetings → **Calendar** → an event.

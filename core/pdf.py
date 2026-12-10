@@ -975,7 +975,7 @@ _PE_TITLE_SIZE = 12.5
 class PreferEmailBox:
     """The email invitation box (owner 2026-12-07: "a very obvious
     encouragement to have people opt-in to email communications to save the
-    HOA money"): on the first page of every paper letter that could have
+    HOA money"): below the signature of every paper letter that could have
     come by email, a heavy rule round it. It invites and never decides:
     consent stays the owner's own choice, made by signing in (PA UPCA
     electronic notice needs the owner's consent), and nothing says email is
@@ -1019,7 +1019,7 @@ class PreferEmailBox:
             (
                 "/F1",
                 _PE_SMALL,
-                "It is your choice. To switch, sign in and choose email notices at",
+                "To switch, sign in and choose email notices at",
                 12,
             ),
             ("/F2", _PE_BODY, self.address, 15),
@@ -1031,7 +1031,7 @@ class PreferEmailBox:
             (
                 "/F1",
                 _PE_SMALL,
-                "then choose email notices. Until you do, your letters keep coming.",
+                "then choose email notices.",
                 12,
             ),
         ]
@@ -1161,9 +1161,10 @@ def prefer_email_block(kind: str) -> PreferEmailBox | None:
 
 def prefer_email_box(kind: str) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
-    post whatever the owner chose. Wherever the generator puts it, ``render``
-    draws it on the letter's first page, under the subject (or the summary
-    box of a statement): one place for every letter (owner 2026-12-07)."""
+    post whatever the owner chose. The generator puts it after the letter's
+    signature (owner request, 0.90.0: below the letter, not above it; a
+    statement, which is not signed, after its summary); ``render`` draws it
+    where it is put, whole on one page."""
     box = prefer_email_block(kind)
     return [] if box is None else [("prefer_email", box)]
 
@@ -1196,44 +1197,6 @@ def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -
         ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
         ops += [f"({_escape(text)}) Tj", "ET"]
     return ops
-
-
-def hoist_prefer_email(paragraphs: list) -> list:
-    """Move each letter's email box to its first page (owner 2026-12-07:
-    "a prominent box on the first page, not small print at the end"): in
-    each letter (from one letterhead to the next), right after its subject
-    line, or for a letter without one (a statement) after the first shaded
-    box under the address (the amount due), else right after the address.
-    A letter without an address keeps the box where it is."""
-    out: list = []
-    letter: list = []
-
-    def flush():
-        if not letter:
-            return
-        boxes = [p for p in letter if p[0] == "prefer_email"]
-        rest = [p for p in letter if p[0] != "prefer_email"]
-        styles = [p[0] for p in rest]
-        if not boxes or "address" not in styles:
-            out.extend(letter)
-            return
-        start = styles.index("address")
-        at = None
-        if "subject" in styles[start:]:
-            at = styles.index("subject", start) + 1
-        elif "box_end" in styles[start:]:
-            at = styles.index("box_end", start) + 1
-        else:
-            at = start + 1
-        out.extend(rest[:at] + boxes + rest[at:])
-
-    for p in paragraphs:
-        if p[0] == "letterhead" and letter and any(x[0] == "letterhead" for x in letter):
-            flush()
-            letter = []
-        letter.append(p)
-    flush()
-    return out
 
 
 def _wrap_measured(
@@ -1589,7 +1552,7 @@ def render(
     "bottom" (what follows ends at the foot of the page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0)."""
-    items = _lines(hoist_prefer_email(list(paragraphs)), PAGE_W - 2 * margin)
+    items = _lines(list(paragraphs), PAGE_W - 2 * margin)
     blocks = [p for s, p in items if s == "letterhead"]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)

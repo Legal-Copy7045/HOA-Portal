@@ -500,6 +500,22 @@ def _dark_rules(prefix: str, selectors: list[str]) -> list[str]:
     return rules
 
 
+# 0.90.0 (dark-mode color guard): the state and border tokens site.css's :root
+# sets for light, with their dark values, the same in every scheme.
+DARK_STATE_TOKENS = {
+    "--control-line": "#6f7b74",
+    "--accent-line": "var(--green-700)",
+    "--note-line": "var(--line)",
+    "--success-line": "#2c6e48",
+    "--info-line": "#2f4a7a",
+    "--row-hover": "var(--surface-2)",
+    "--notice-line": "var(--danger)",
+    "--notice-bg": "var(--danger-bg)",
+    "--notice-ink": "var(--danger)",
+    "--notice-inline": "var(--danger)",
+}
+
+
 def render_css(site_css: str | None = None) -> str:
     selectors = accent_text_selectors(site_css)
     out = [
@@ -519,6 +535,14 @@ def render_css(site_css: str | None = None) -> str:
         # ... or chose System and the device is dark.
         sel = f'html:not([data-theme="light"]):not([data-theme="dark"])[data-scheme="{p.key}"]'
         out.append(f"@media (prefers-color-scheme: dark) {{ {sel} {{ {_decls(dark)} }} }}")
+    out.append(
+        "/* 0.90.0: the state and border tokens site.css's :root sets for light, "
+        "in dark (every scheme). */"
+    )
+    state = _decls(DARK_STATE_TOKENS)
+    out.append(f'html[data-theme="dark"] {{ {state} }}')
+    sel = 'html:not([data-theme="light"]):not([data-theme="dark"])'
+    out.append(f"@media (prefers-color-scheme: dark) {{ {sel} {{ {state} }} }}")
     out.append("/* Dark: the accent drawn as text, focus rings and the two old dark touches. */")
     out.extend(_dark_rules('html[data-theme="dark"]', selectors))
     inner = "\n".join(
