@@ -618,9 +618,36 @@ def render(data: dict) -> str:
     )
 
 
+def verdict(report_dir: Path) -> int:
+    """The run's colour (0.89.0): 0 when the report's data shows no failed check, else 1.
+
+    The step outcome alone cannot tell a crashed walk from failing checks, so this reads the
+    data the report was built from. No data (the walk crashed, no report) is red too."""
+    try:
+        counts = json.loads((report_dir / "walkthrough.json").read_text(encoding="utf-8"))["counts"]
+        failed, errored = int(counts["failed"]), int(counts["pages_errored"])
+    except (OSError, ValueError, KeyError, TypeError):
+        print("No report data: the walk did not finish (see its log). The next night walks again.")
+        return 1
+    if failed or errored:
+        print(
+            f"{failed} check(s) failed and {errored} page(s) errored: open report.html in the "
+            "artifact. The report is attached."
+        )
+        return 1
+    print("All checks passed.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--dest", required=True, type=Path)
+    parser.add_argument("--dest", type=Path)
+    parser.add_argument(
+        "--verdict",
+        type=Path,
+        metavar="REPORT_DIR",
+        help="read a built report's walkthrough.json and exit 1 when any check failed (or it is missing)",
+    )
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--commit", default="")
     parser.add_argument("--ref", default="")
@@ -630,6 +657,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--png", action="store_true", help="keep the screenshots as PNG")
     parser.add_argument("--summary", type=Path, help="also write a short Markdown summary here")
     args = parser.parse_args(argv)
+    if args.verdict:
+        return verdict(args.verdict)
+    if not args.dest:
+        parser.error("--dest is required")
     if not (args.out / "walkthrough.json").exists():
         print(f"No walkthrough inventory in {args.out}: the walkthrough did not run (see its log).")
         return 1

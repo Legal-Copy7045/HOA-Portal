@@ -24,8 +24,11 @@
 #    never --force, so Docker itself refuses an image still in use.
 #  - Docker's build cache beyond 2 GB (unused entries, oldest first: the
 #    newest stay, so the next update still builds quickly). The build cache
-#    is Docker's own, shared by everything that builds on this server; it is
-#    only a cache and is rebuilt when needed.
+#    is Docker's own, shared by everything that builds on this server, so
+#    this trim is server-wide: it can remove unused build cache of other
+#    projects too. It is only a cache and is rebuilt when needed; image
+#    removal above is limited to this portal's own labeled images. The
+#    portal's server is dedicated to the portal, so nothing else loses cache.
 # Never: volumes (database, files, backups), containers, networks, the base
 # images pinned in the compose files (postgres, clamav, cloudflared, the file
 # store: they carry no compose project label), or another project's images.
@@ -39,7 +42,7 @@ DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -108,24 +111,35 @@ for id in "${OURS[@]}"; do
   fi
 done
 
-# The build cache: unused entries beyond CACHE_KEEP, oldest first. Docker 29
-# calls the limit --reserved-space (--keep-storage before).
+# The build cache: a cap of CACHE_KEEP on what stays (unused entries go, oldest
+# first). Chosen from this Docker's own help text, matching the flag as a whole
+# word: where "docker buildx prune --help" lists --max-used-space (a maximum),
+# "docker buildx prune ... --max-used-space"; otherwise "docker builder prune
+# ... --keep-storage" (the same cap on older Docker). Never --reserved-space:
+# it means "always keep at least this much", which is not a cap.
 CACHE_LINE="$(docker system df --format '{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)' 2>/dev/null \
   | grep '^Build Cache' || true)"
-if docker builder prune --help 2>/dev/null | grep -q -- '--reserved-space'; then
-  KEEP_FLAG=--reserved-space
+if docker buildx prune --help 2>/dev/null | grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)'; then
+  PRUNE=(buildx prune --force --all --max-used-space "$CACHE_KEEP")
 else
-  KEEP_FLAG=--keep-storage
+  PRUNE=(builder prune --force --all --keep-storage "$CACHE_KEEP")
 fi
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Would trim Docker's build cache to $CACHE_KEEP${CACHE_LINE:+ (now ${CACHE_LINE#Build Cache: })}"
   echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept."
   exit 0
 fi
-if docker builder prune --force --all "$KEEP_FLAG" "$CACHE_KEEP" >/dev/null 2>&1; then
+# Docker's own message is kept (not thrown away) so a refusal can be read: the last
+# non-empty line, printable characters only, at most 160 of them. The script still
+# exits 0 so the update that ran it succeeds; the Freed line below carries the reason.
+CACHE_NOTE="build cache at most $CACHE_KEEP"
+if PRUNE_OUT="$(docker "${PRUNE[@]}" 2>&1)"; then
   echo "Trimmed Docker's build cache to at most $CACHE_KEEP"
 else
-  echo "Docker's build cache was not trimmed (Docker refused; try again later)"
+  REASON="$(printf '%s\n' "$PRUNE_OUT" | LC_ALL=C tr -cd '[:print:]\n' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-160 || true)"
+  REASON="${REASON:-Docker gave no reason}"
+  echo "Docker's build cache was not trimmed: $REASON"
+  CACHE_NOTE="build cache NOT trimmed ($REASON)"
 fi
 
 AFTER="$(free_bytes)"
@@ -133,6 +147,6 @@ FREED=0
 if [ -n "$BEFORE" ] && [ -n "$AFTER" ] && [ "$AFTER" -gt "$BEFORE" ]; then
   FREED=$((AFTER - BEFORE))
 fi
-echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, build cache at most $CACHE_KEEP.${AFTER:+ Free now: $(human "$AFTER").}"
+echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, $CACHE_NOTE.${AFTER:+ Free now: $(human "$AFTER").}"
 [ "$failed" -eq 0 ] || echo "($failed image(s) Docker would not remove were left as they are.)"
 exit 0

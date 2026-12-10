@@ -57,7 +57,7 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     wf = _wf()
     on = wf.get("on") or wf.get(True)  # YAML 1.1 reads "on" as True
     assert set(on) == {"schedule", "workflow_dispatch"}
-    assert on["schedule"] == [{"cron": "31 7 * * *"}]  # 2:31 AM Eastern
+    assert on["schedule"] == [{"cron": "15 5 * * *"}]  # 00:15 Eastern standard time
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["ref"]["default"] == "main"
     assert inputs["runner"]["default"] == "pc" and inputs["runner"]["options"] == ["pc", "github"]
@@ -636,3 +636,69 @@ def test_shots_are_small_jpegs_wide_ones_scaled_and_identical_ones_stored_once(t
         assert img.size == (1280, 192)  # scaled, same proportions
     with Image.open(dest / got["phone", "a"]) as img:
         assert img.size == (390, 500)  # phone shots keep their size
+
+
+def test_the_run_is_red_when_checks_fail_after_the_report_is_up_and_the_commit_marked():
+    steps = _job()["steps"]
+    build = _step("nightly_report.py --dest")
+    upload = _step("actions/upload-artifact@")
+    mark = _step("nightly_walk.py mark")
+    summary = next(s for s in steps if s.get("name") == "Summary")
+    result = _step("nightly_report.py --verdict")
+    cleanup = steps[-1]
+    order = [steps.index(s) for s in (build, upload, mark, summary, result, cleanup)]
+    assert order == sorted(order) and len(set(order)) == 6  # the final check runs after all
+    assert "always()" in result["if"] and "steps.due.outputs.run == 'true'" in result["if"]
+    assert result["env"]["NAME"] == "${{ steps.due.outputs.name }}"
+    assert "continue-on-error" not in result  # a failure here is the point
+    assert "regression/out/nightly/$NAME" in result["run"]
+
+
+def test_a_commit_is_marked_walked_only_when_a_report_was_uploaded():
+    """A crash leaves no report: the checks fail, nothing is uploaded, nothing is marked."""
+    mark = _step("nightly_walk.py mark")
+    upload = _step("actions/upload-artifact@")
+    artifact = _step("nightly_walk.py artifact")
+    assert mark["if"] == "steps.upload.outcome == 'success'"
+    assert "steps.artifact.outcome == 'success'" in upload["if"]
+    assert artifact["id"] == "artifact"
+    # And the report builder itself refuses to run without the walk's data.
+    assert (
+        nightly_report.main(["--dest", "/nonexistent-never-written", "--out", "/nonexistent"]) == 1
+    )
+
+
+def _report_with(tmp_path, **counts):
+    folder = tmp_path / "report"
+    folder.mkdir()
+    base = {"checks": 10, "passed": 10, "failed": 0, "pages_errored": 0}
+    (folder / "walkthrough.json").write_text(json.dumps({"counts": {**base, **counts}}))
+    return folder
+
+
+def test_the_verdict_is_green_only_when_no_check_failed(tmp_path, capsys):
+    assert nightly_report.verdict(_report_with(tmp_path)) == 0
+    assert "All checks passed" in capsys.readouterr().out
+
+
+def test_the_verdict_is_red_for_failed_checks_and_errored_pages(tmp_path, capsys):
+    assert nightly_report.verdict(_report_with(tmp_path, failed=3)) == 1
+    assert "3 check(s) failed" in capsys.readouterr().out
+    other = tmp_path / "second"
+    other.mkdir()
+    assert nightly_report.verdict(_report_with(other, pages_errored=1)) == 1
+
+
+def test_the_verdict_is_red_with_no_report_data(tmp_path, capsys):
+    assert nightly_report.verdict(tmp_path / "missing") == 1
+    assert "did not finish" in capsys.readouterr().out
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "walkthrough.json").write_text("{not json")
+    assert nightly_report.verdict(broken) == 1
+    assert nightly_report.main(["--verdict", str(broken)]) == 1
+
+
+def test_the_manual_says_what_a_red_run_means():
+    manual = (ROOT / "docs" / "manual" / "sysadmin-setup.md").read_text(encoding="utf-8")
+    assert "a red nightly run means some checks failed: open report.html" in manual.lower()

@@ -25,7 +25,7 @@ name: nightly walkthrough
 
 on:
   schedule:
-    - cron: "31 7 * * *"  # 07:31 UTC = 2:31 AM Eastern (3:31 AM in summer time), on main
+    - cron: "15 5 * * *"  # 05:15 UTC = 00:15 Eastern standard time (01:15 in summer time), on main; owner 2026-12-09
   workflow_dispatch:
     inputs:
       ref:
@@ -219,6 +219,16 @@ jobs:
         run: |
           cat regression/out/nightly-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
             || echo "No report (the walk did not run; see the log)." >> "$GITHUB_STEP_SUMMARY"
+      # The run's colour (owner 2026-12-09): red when any check failed, read from the report's own data
+      # (the walk step's outcome cannot tell a crash from failing checks). It comes after the upload, the
+      # mark and the summary, so a red run still has its report attached and its commit marked as walked
+      # (the same commit gives the same answer). A walk that crashed has no report: nothing is uploaded or
+      # marked, the run is red, and the next night walks that commit again.
+      - name: Result (red when any check failed)
+        if: steps.due.outputs.run == 'true' && always()
+        env:
+          NAME: ${{ steps.due.outputs.name }}
+        run: python regression/nightly_report.py --verdict "regression/out/nightly/$NAME"
       # The demo sites' sign-in files, the venv and the browser package go with the job (a self-hosted runner
       # keeps its work folder), and so does anything the job added to the tool cache (E3); the container and
       # the database service are removed by the runner.

@@ -212,3 +212,12 @@ def test_the_walk_uses_both_rules():
     js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
     assert "isReauthLanding(d.final)" in js and "asks for a fresh check" in js
     assert "isDownloadError(e)" in js and "isDownloadOk(d.status" in js
+
+
+def test_expected_pages_must_ask_and_a_surprise_landing_is_a_warning():
+    js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
+    assert "const REAUTH_EXPECTED = [" in js
+    # A page on the list that opens without asking is a failure; off the list, a warning.
+    assert "should ask for a fresh check but opened without one" in js
+    assert "asked for a fresh check unexpectedly" in js and "status: 'warn'" in js
+    assert "&& !reauth;" in js
