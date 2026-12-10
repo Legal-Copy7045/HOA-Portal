@@ -8,6 +8,7 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-10 12:07 | `4192d6c2` | 0.90.0 | full (security review) | - | - | - | - | no stages run | 2 high, 5 medium, 9 low, 4 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-10 05:12 | `067365fb` | 0.89.0 | full (security review) | - | - | - | - | no stages run | 4 medium, 12 low, 6 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-09 14:11 | `265cda13` | 0.88.0 | full (security review) | - | - | - | - | no stages run | 8 medium, 18 low, 6 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-12-09 06:03 | `679c5486` | 0.87.0 | full (security review) | - | - | - | - | no stages run | 1 high, 5 medium, 7 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
