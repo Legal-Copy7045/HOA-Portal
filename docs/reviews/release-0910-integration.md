@@ -43,3 +43,5 @@ Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_conn
 
 - Bulk, before IDs (`1ee80d5`): `gate --guards` 1 failed, 186 passed (`test_every_manual_check_has_an_id`: MAN-902 not yet issued; 430 s, the template migrated once).
 - Bulk with IDs: `gate --guards` passed, 187 (54 s, the template kept).
+- Bulk areas (`c26947e`; bulk, scoping inventory, URL matrix, Approval rules, background, query budgets, menus, all of comms and ledger, resolutions, audit, the bulk scenarios, the catalogue, variants and ids guards): 5,581 passed, none skipped (34 min).
+- Yearly summary + agenda sources + the marker guard (`4f78c9d`): `gate --guards` passed, 190 (the template migrated again: code changed its fingerprint).
