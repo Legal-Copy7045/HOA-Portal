@@ -32,6 +32,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import os
+import re
 from dataclasses import dataclass, field
 
 from django.db import transaction
@@ -1327,8 +1328,69 @@ def _kwargs_for(route, groups, ctx, lot_id, pk):
     return kw
 
 
-def _sweep(ctx, user, *, lot, pk_for, own_lot=None) -> str:
-    """GET and POST every money address with another home's ids."""
+# D202 (0.91.0): a former owner reads their own time with the home they sold in
+# its yearly summary. Only these two addresses answer them, and only with
+# nothing dated on or after the sale and no document (_former_owners_own_era).
+OWN_ERA_PAGES = ("my_yearly_summary", "my_yearly_summary_pdf")
+_SHOWN_DATE = re.compile(
+    r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (\d{1,2}), (\d{4})\b"
+)
+
+
+def _shown_text(name, resp) -> str:
+    from django.utils.html import strip_tags
+
+    from core.tests.pdftext import pdf_text
+
+    if name.endswith("_pdf"):
+        return pdf_text(resp.content)
+    return " ".join(strip_tags(resp.content.decode()).split())
+
+
+def _former_owners_own_era(ctx, user, lot, name, url) -> list[str]:
+    """The former owner's yearly summary of the home they sold: 200, and in
+    the page or PDF nothing dated on or after the sale, no document of the
+    home and no board-side mark. Any other answer is a hole."""
+    from community.models import Ownership
+    from documents.models import Document
+
+    with system_access("adversarial lookup"):
+        sale = (
+            Ownership.objects.filter(person__user=user, lot=lot, end_date__isnull=False)
+            .order_by("-end_date")
+            .values_list("end_date", flat=True)
+            .first()
+        )
+        titles = [t for t in Document.objects.filter(lot=lot).values_list("title", flat=True) if t]
+    if sale is None:
+        return [f"{name}: no sale on record for the former owner"]
+    c, problems = ctx.client(user), []
+    for year in sorted({None, sale.year, ctx.today.year}, key=lambda y: y or 0):
+        resp = c.get(url, {"year": year} if year else {})
+        where = f"{name}{f' {year}' if year else ''}"
+        if resp.status_code == 302:
+            continue  # a year outside their time goes back; nothing shown
+        if resp.status_code != 200:
+            problems.append(f"GET {where} -> {resp.status_code}")
+            continue
+        text = _shown_text(name, resp)
+        for m in _SHOWN_DATE.finditer(text):
+            day = datetime.datetime.strptime(f"{m[1]} {m[2]} {m[3]}", "%b %d %Y").date()
+            if day >= sale:
+                problems.append(f"GET {where} shows {m[0]} (sold {sale})")
+                break
+        shown = [t for t in titles if t in text]
+        if shown:
+            problems.append(f"GET {where} shows {len(shown)} document(s) of the home")
+        if not name.endswith("_pdf") and 'data-testid="era-sold"' in resp.content.decode():
+            problems.append(f"GET {where} shows the board's sale mark")
+    return problems
+
+
+def _sweep(ctx, user, *, lot, pk_for, own_lot=None, own_era=False) -> str:
+    """GET and POST every money address with another home's ids. With
+    ``own_era`` (the former owner), OWN_ERA_PAGES must answer GET with only
+    the reader's own time (_former_owners_own_era) and refuse POST."""
     from django.urls import NoReverseMatch, reverse
 
     c = ctx.client(user)
@@ -1343,6 +1405,14 @@ def _sweep(ctx, user, *, lot, pk_for, own_lot=None) -> str:
         try:
             url = reverse(name, kwargs=kw)
         except NoReverseMatch:
+            continue
+        if own_era and name in OWN_ERA_PAGES:
+            tried += 1
+            leaks += _former_owners_own_era(ctx, user, lot, name, url)
+            resp = c.post(url)
+            tried += 1
+            if resp.status_code not in REFUSED_HTTP:
+                leaks.append(f"POST {name} -> {resp.status_code}")
             continue
         for method in ("get", "post"):
             resp = getattr(c, method)(url)
@@ -1379,7 +1449,13 @@ def _idor_tenant(ctx):
 @attempt("a former owner opens every money address of the home they sold", role="former owner")
 def _idor_former(ctx):
     ctx.need("former_owner")
-    return _sweep(ctx, ctx.former_owner, lot=ctx.former_lot, pk_for=_other_pk(ctx, ctx.former_lot))
+    return _sweep(
+        ctx,
+        ctx.former_owner,
+        lot=ctx.former_lot,
+        pk_for=_other_pk(ctx, ctx.former_lot),
+        own_era=True,
+    )
 
 
 @attempt("a sysadmin opens every money address of an owner's home", role="sysadmin")

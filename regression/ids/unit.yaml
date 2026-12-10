@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21916
+# highest issued: UNIT-21921
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9460,7 +9460,12 @@ UNIT-21913: "regression/tests/test_walk_flows.py::test_a_night_with_every_flow_p
 UNIT-21914: "regression/tests/test_walk_flows.py::test_a_failed_flow_alone_makes_the_verdict_red"
 UNIT-21915: "regression/tests/test_walk_flows.py::test_the_summary_lists_each_flow"
 UNIT-21916: "regression/tests/test_walk_flows.py::test_the_flows_sign_ins_never_reach_the_artifact"
+UNIT-21917: "ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[seller-my_yearly_summary]"
+UNIT-21918: "ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[seller-my_yearly_summary_pdf]"
+UNIT-21919: "ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[buyer-my_yearly_summary]"
 UNIT-2192: "ledger/tests/test_reserve_plan.py::test_years_left_ages_from_the_year_stated"
+UNIT-21920: "ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[board-lot_yearly_summary]"
+UNIT-21921: "ledger/tests/test_yearly_summary_091.py::test_the_summary_pages_are_read_only_a_post_is_405[board-lot_yearly_summary_pdf]"
 UNIT-2193: "ledger/tests/test_reserve_plan.py::test_years_left_is_stated_this_year_and_the_due_year_holds"
 UNIT-2194: "ledger/tests/test_reserve_plan.py::test_editing_an_old_figure_shows_and_keeps_the_aged_years_left"
 UNIT-2195: "ledger/tests/test_reserve_plan.py::test_migration_backfills_the_year_years_left_was_stated"

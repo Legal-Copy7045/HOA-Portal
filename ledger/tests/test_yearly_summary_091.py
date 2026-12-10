@@ -255,6 +255,24 @@ def test_owners_cannot_open_the_boards_summary(w, client, name):
         assert client.get(reverse(name, args=[w["lot"].pk])).status_code == 403
 
 
+@pytest.mark.parametrize(
+    ("who", "name"),
+    [
+        ("seller", "my_yearly_summary"),
+        ("seller", "my_yearly_summary_pdf"),
+        ("buyer", "my_yearly_summary"),
+        ("board", "lot_yearly_summary"),
+        ("board", "lot_yearly_summary_pdf"),
+    ],
+)
+def test_the_summary_pages_are_read_only_a_post_is_405(w, client, who, name):
+    # 0.91.0 integration: the simulation's former-owner sweep found POST answered 200.
+    client.force_login(w[who])
+    url = reverse(name, args=[w["lot"].pk])
+    assert client.get(url, {"year": 2026}).status_code == 200
+    assert client.post(url, {"year": 2026}).status_code == 405
+
+
 def test_the_auditor_reads_the_whole_year_and_cannot_send(w, client):
     client.force_login(w["auditor"])
     page = client.get(reverse("lot_yearly_summary", args=[w["lot"].pk]), {"year": 2026})

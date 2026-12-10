@@ -17,6 +17,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 
 from audit.services import record_event
 from community.models import Lot
@@ -96,6 +97,7 @@ def _download(request, lot, summary, *, board: bool):
 
 
 @login_required
+@require_GET  # read-only: a POST is 405 (0.91.0 integration)
 def my_yearly_summary(request, lot_id):
     lot, first = _owner_lot(request, lot_id)
     back = reverse("my_account")
@@ -109,6 +111,7 @@ def my_yearly_summary(request, lot_id):
 
 
 @login_required
+@require_GET  # read-only: a POST is 405 (0.91.0 integration)
 def my_yearly_summary_pdf(request, lot_id):
     lot, first = _owner_lot(request, lot_id)
     try:
@@ -132,6 +135,7 @@ def _send_url(request, lot, year: int) -> str:
 
 
 @login_required
+@require_GET  # read-only: a POST is 405 (0.91.0 integration)
 def lot_yearly_summary(request, pk):
     lot, first = _board_lot(request, pk)
     back = reverse("lot_ledger", args=[lot.pk])
@@ -153,6 +157,7 @@ def lot_yearly_summary(request, pk):
 
 
 @login_required
+@require_GET  # read-only: a POST is 405 (0.91.0 integration)
 def lot_yearly_summary_pdf(request, pk):
     lot, first = _board_lot(request, pk)
     try:
