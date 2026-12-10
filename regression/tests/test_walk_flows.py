@@ -87,10 +87,12 @@ def test_each_flow_has_several_people_and_asserts_what_someone_must_not_see():
 
 
 def test_steps_go_through_the_pages_never_a_direct_request():
-    """Real POSTs through the pages: no request API, no hand-made form posts."""
+    """Real POSTs through the pages: no hand-made posts (a download is fetched with the person's
+    own sign-in, GET only, since a browser saves it instead of opening a page)."""
     for name, flow in _flow_files().items():
         text = flow["text"]
-        assert ".request." not in text and "fetch(" not in text, name
+        assert not re.search(r"\.request\.(post|put|patch|delete|fetch)\b", text), name
+        assert "fetch(" not in text, name
         assert "sessionid" not in text, f"{name}: people sign in through the sign-in pages"
 
 

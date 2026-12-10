@@ -24,7 +24,6 @@ async function readQr(locator, t) {
   if (!(await locator.count())) fail('no QR code on the screen');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'walk-qr-')), 'code.png');
   try {
-    if (process.env.DEV_QR_VIEWBOX) await locator.evaluate((el) => { const s = el.querySelector('svg'); s.setAttribute('viewBox', `0 0 ${s.getAttribute('width')} ${s.getAttribute('height')}`); });
     await locator.screenshot({ path: file });
     const text = execFileSync(PY, ['-I', '-c', DECODE, file], { encoding: 'utf8' }).trim();
     if (!text) fail('the QR code on the screen could not be read');

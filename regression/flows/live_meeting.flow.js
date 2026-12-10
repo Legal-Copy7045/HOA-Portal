@@ -103,6 +103,7 @@ module.exports = {
         await p.submit({}, { form: '[data-testid=live-vote]', button: new RegExp(`^${choice}$`), expectPath: live });
         await p.see(`Your vote: ${choice}`);
       }
+      await treasurer.go(live);
       const tally = await treasurer.text('[data-testid=live-tally]');
       if (/Against/.test(tally)) fail('the treasurer sees another member\'s choice while the vote is open');
       await treasurer.see(/2 of \d+ voted/);
