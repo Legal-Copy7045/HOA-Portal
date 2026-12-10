@@ -1,0 +1,14 @@
+{# D205: the policy's coverage parts and lines, edited with the policy. Blank rows are ignored. #}
+{% load portal %}
+<details class="panel" data-testid="coverage-form"{% if line_set.errors or part_set.non_form_errors or line_set.non_form_errors %} open{% endif %}><summary>Coverage parts and lines</summary><div class="panel-body">
+  <p class="small muted">From the declarations page: each coverage part and its premium, then each coverage line with its limit (an amount, or the words printed such as “Included”), deductible and the rest. The named lines are read by the requirements check and the resale certificate. Blank rows are left out.</p>
+  {{ part_set.management_form }}{{ part_set.non_form_errors }}
+  <fieldset><legend>Coverage parts</legend>
+    {% for f in part_set %}<div class="form-grid" data-testid="coverage-part">{{ f.name.as_field_group }}{{ f.premium_cents.as_field_group }}</div>{% endfor %}
+  </fieldset>
+  {{ line_set.management_form }}{{ line_set.non_form_errors }}
+  {% for f in line_set %}<details class="panel" data-testid="coverage-line"{% if f.has_values or f.errors %} open{% endif %}><summary>{{ f.slot_label }}{% if f.from_page %} <span class="status tone-info" data-from-declarations="1">From the declarations page — check this</span>{% endif %}</summary><div class="panel-body">
+    {% if f.slot_label == "Other coverage" %}{{ f.kind.as_field_group }}{% else %}<input type="hidden" name="{{ f.kind.html_name }}" value="{{ f.kind.value }}">{% endif %}
+    {{ f.name.as_field_group }}{{ f.part.as_field_group }}{{ f.limit_cents.as_field_group }}{{ f.limit_text.as_field_group }}{{ f.limit_basis.as_field_group }}{{ f.deductible_cents.as_field_group }}{{ f.coinsurance_percent.as_field_group }}{{ f.premium_cents.as_field_group }}{{ f.valuation.as_field_group }}{{ f.agreed_value_expires_on.as_field_group }}{{ f.location.as_field_group }}
+  </div></details>{% endfor %}
+</div></details>

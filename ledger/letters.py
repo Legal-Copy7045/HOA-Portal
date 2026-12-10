@@ -1121,11 +1121,20 @@ def _known(answer: str | None, details: str, what: str) -> str:
     return _rb(details) if details else _unanswered(what)
 
 
+# D205: the coverage lines item 9 names first (the limits a buyer's lender
+# asks about); the rest are on Attachment D.
+ITEM9_LINES = ("gl_occurrence", "gl_aggregate", "do_claim", "fidelity", "property_blanket")
+
+
 def _policy_line(p: dict) -> str:
+    term = f"{_short(p['starts_on'])} to {_short(p['ends_on'])}"
+    named = [x for k in ITEM9_LINES for x in p.get("lines") or [] if x["kind"] == k and x["limit"]]
+    if named:
+        limits = ", ".join(f"{x['name']} {x['limit']}" for x in named)
+        return f"{p['kind']} with {p['carrier']}: {limits}, {term}"
     limits = f"{format_cents(p['coverage_cents'])} per occurrence"
     if p.get("aggregate_cents"):
         limits += f", {format_cents(p['aggregate_cents'])} aggregate"
-    term = f"{_short(p['starts_on'])} to {_short(p['ends_on'])}"
     return f"{p['kind']} with {p['carrier']}, {limits}, {term}"
 
 
@@ -1593,16 +1602,52 @@ def insurance_summary_paragraphs(f) -> list:
     if not f.insurance:
         return [("normal", "No policy in force is recorded under Renewals.")]
     for p in f.insurance:
-        out += [
-            ("subheading", p["kind"]),
-            ("row", _row("Carrier", p["carrier"])),
-            ("row", _row("Per occurrence", format_cents(p["coverage_cents"]))),
-        ]
-        if p.get("aggregate_cents"):
-            out.append(("row", _row("Aggregate", format_cents(p["aggregate_cents"]))))
-        if p.get("deductible_cents"):
-            out.append(("row", _row("Deductible", format_cents(p["deductible_cents"]))))
+        out += [("subheading", p["kind"]), ("row", _row("Carrier", p["carrier"]))]
+        # D205: the declarations page's fields, each only when recorded.
+        for label, key in (
+            ("Insurance group", "insurer_group"),
+            ("AM Best rating", "am_best_rating"),
+            ("Policy number", "policy_number"),
+            ("Named insured", "named_insured"),
+            ("Agent or broker", "agency"),
+            ("Agent's phone", "agency_phone"),
+        ):
+            if p.get(key):
+                out.append(("row", _row(label, p[key])))
         out.append(("row", _row("Term", f"{_short(p['starts_on'])} to {_short(p['ends_on'])}")))
+        lines = p.get("lines") or []
+        if lines:
+            for x in lines:
+                value = x["limit"] or "-"
+                extra = []
+                if x.get("deductible_cents"):
+                    extra.append(f"deductible {format_cents(x['deductible_cents'])}")
+                if x.get("coinsurance_percent") is not None:
+                    extra.append(f"coinsurance {x['coinsurance_percent']}%")
+                if x.get("valuation"):
+                    extra.append(x["valuation"].lower())
+                if extra:
+                    value += f" ({', '.join(extra)})"
+                out.append(("row", _row(x["name"], value)))
+                if x.get("location"):
+                    out.append(("small", f"Location: {pdf.plain(x['location'])}"))
+        else:
+            out.append(("row", _row("Per occurrence", format_cents(p["coverage_cents"]))))
+            if p.get("aggregate_cents"):
+                out.append(("row", _row("Aggregate", format_cents(p["aggregate_cents"]))))
+            if p.get("deductible_cents"):
+                out.append(("row", _row("Deductible", format_cents(p["deductible_cents"]))))
+        if p.get("terrorism"):
+            out.append(("row", _row("Terrorism coverage", p["terrorism"])))
+        for label, key in (
+            ("Blanket additional insureds", "additional_insureds"),
+            ("Waiver of subrogation", "waiver_of_subrogation"),
+        ):
+            if p.get(key) is not None:
+                out.append(("row", _row(label, "Yes" if p[key] else "No")))
+        if p.get("coverage_reduced"):
+            note = p.get("coverage_reduced_note") or "see the policy"
+            out.append(("normal", f"Coverage was reduced at renewal: {pdf.plain(note)}"))
     return out
 
 

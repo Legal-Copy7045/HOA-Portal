@@ -1,0 +1,7 @@
+{# D205: the Declaration's or Bylaws' insurance requirements against the policies in force. #}
+{% load portal %}
+<section class="card" id="insurance-requirements" data-testid="insurance-requirements"><h2>Insurance requirements</h2>
+  {% if requirements %}<ul class="list">{% for r in requirements %}<li data-testid="requirement-{{ r.key }}"><div class="grow"><strong>{{ r.label }}</strong><br><span class="small">Needs {{ r.needed }} · in force: {{ r.found }}</span>{% if r.citation %}<br><span class="small muted">{{ r.citation }}</span>{% endif %}</div><span class="status tone-{{ r.tone }}">{{ r.status_label }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted">No insurance requirement is entered yet. The Declaration or Bylaws usually set them (liability limits, D&amp;O, fidelity coverage).</p>{% endif %}
+  {% if requirements_url %}<p class="small"><a href="{{ requirements_url }}">Enter the requirements from the Declaration and Bylaws</a> (Community setup, with each citation).</p>{% endif %}
+</section>

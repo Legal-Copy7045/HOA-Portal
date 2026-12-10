@@ -562,6 +562,43 @@ def _contract(item, ctx):
     return "Vendor, amounts, term and authority", out
 
 
+@details("govcal:insurance_renewals")
+def _insurance(item, ctx):
+    """D205: the policies in force and each insurance requirement of the
+    Declaration or Bylaws, a gap flagged. The board's packet only: an
+    owner's copy gets the due date and authority (as any calendar topic)."""
+    if ctx.owner:
+        return _govcal(item, ctx)
+    from documents import insurance
+
+    summary, out = _govcal(item, ctx)
+    out = out[:-1]  # the portal line goes last
+    policies = insurance.in_force(ctx.as_of)
+    out.append(("normal", "**Policies in force**"))
+    for p in policies[:MAX_ROWS]:
+        out.append(_row(f"{p.get_kind_display()}: {p.carrier}"[:40], f"ends {_day(p.ends_on)}"))
+        if p.coverage_reduced:
+            out.append(("small", "Coverage reduced at this renewal (see the policy)."))
+    out += _more(policies)
+    if not policies:
+        out.append(("normal", "No policy in force is recorded under Renewals."))
+    reqs = insurance.requirements(ctx.as_of)
+    out.append(("normal", "**Insurance requirements**"))
+    for r in reqs:
+        flag = "GAP: " if r.gap else ""
+        out.append(_row(f"{flag}{r.label}"[:40], r.status_label))
+        out.append(("small", pdf.plain(f"Needs {r.needed}; in force: {r.found}. {r.citation}")))
+    if not reqs:
+        out.append(("normal", "No insurance requirement is entered (Community setup)."))
+    gaps = [r for r in reqs if r.gap]
+    if gaps:
+        out.insert(0, ("normal", f"**{len(gaps)} insurance requirement(s) not met.**"))
+    out.append(("small", _portal(_url("renewals"))))
+    return ("Insurance gaps flagged \u00b7 " if gaps else "") + summary + (
+        " \u00b7 policies and requirements"
+    ), out
+
+
 @details("collection_referral")
 def _collection(item, ctx):
     from ledger import services as ledger

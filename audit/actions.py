@@ -2796,7 +2796,17 @@ _SPECS = [
     ),
     _spec("setup.rule_proposal_rejected", "Setting from the governing documents rejected", "key"),
     # Renewals and records retention (D72): ids, kinds, dates and counts only.
-    _spec("renewals.policy_recorded", "Insurance policy recorded", "kind", "ends_on", "renews"),
+    # D205: how many of the page's details were recorded (never their values).
+    _spec(
+        "renewals.policy_recorded",
+        "Insurance policy recorded",
+        "kind",
+        "ends_on",
+        "renews",
+        "details",
+    ),
+    # D205: how many coverage parts and lines (never their values).
+    _spec("renewals.coverage_saved", "Insurance coverage lines saved", "parts", "lines"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),
     # D199: field names and the model only, never a value from the page.
     _spec(

@@ -442,25 +442,48 @@ def current_insurance(on: datetime.date) -> list[dict]:
     """Every policy term in force on ``on`` (Renewals): kind, carrier, limits,
     deductible and term. The certificate describes these (item 9) and
     attaches them as Attachment D."""
-    from documents.renewal_models import InsurancePolicy
+    from documents import insurance
 
-    rows = InsurancePolicy.objects.filter(starts_on__lte=on, ends_on__gte=on).order_by(
-        "kind", "-starts_on", "-id"
-    )
     seen, out = set(), []
-    for p in rows:
+    for p in insurance.in_force(on):
         if p.kind in seen:
             continue
         seen.add(p.kind)
+        # D205: the declarations page's fields and coverage lines.
+        lines = [
+            {
+                "kind": x.kind,
+                "name": _text(x.name),
+                "part": _text(x.part.name) if x.part_id else "",
+                "limit": _text(insurance.limit_display(x)),
+                "deductible_cents": x.deductible_cents,
+                "coinsurance_percent": x.coinsurance_percent,
+                "valuation": x.get_valuation_display() if x.valuation else "",
+                "location": _text(x.location),
+            }
+            for x in p.coverage_lines.all()
+        ]
         out.append(
             {
                 "kind": p.get_kind_display(),
                 "carrier": _text(p.carrier),
+                "insurer_group": _text(p.insurer_group),
+                "policy_number": _text(p.policy_number),
+                "named_insured": _text(p.named_insured),
+                "agency": _text(p.agency_name),
+                "agency_phone": _text(p.agency_phone),
                 "coverage_cents": p.coverage_cents,
                 "aggregate_cents": p.aggregate_cents,
                 "deductible_cents": p.deductible_cents,
                 "starts_on": p.starts_on,
                 "ends_on": p.ends_on,
+                "terrorism": p.get_terrorism_display() if p.terrorism != "unknown" else "",
+                "additional_insureds": p.additional_insureds,
+                "waiver_of_subrogation": p.waiver_of_subrogation,
+                "coverage_reduced": p.coverage_reduced,
+                "coverage_reduced_note": _text(p.coverage_reduced_note),
+                "am_best_rating": _text(p.am_best_rating),
+                "lines": lines,
             }
         )
     return out

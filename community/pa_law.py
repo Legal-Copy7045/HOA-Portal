@@ -178,6 +178,15 @@ GROUP_NOTES: dict[str, str] = {
         f"({ACT} § 5312). The Declaration often adds fidelity (crime) coverage and directors' "
         f"and officers' insurance. Reminder periods are a board decision."
     ),
+    # D205
+    "Insurance requirements": (
+        f"The Act requires property insurance on the common facilities and commercial general "
+        f"liability insurance, to the extent reasonably available, in amounts the board "
+        f"considers sufficient ({ACT} § 5312). The Declaration or Bylaws often set least limits "
+        f"and add directors' and officers' insurance or fidelity (crime) coverage, sometimes "
+        f"tied to the money the association holds. Enter each from the documents with its "
+        f"citation; the portal checks the policies in force against them."
+    ),
     "Document retention": (
         f"The association must keep financial and other records sufficiently detailed to "
         f"answer resale certificates and make them reasonably available to owners "
@@ -204,6 +213,53 @@ GUIDES: dict[str, Guide] = {
         f"Set by the board's adopted budget ({ACT} § 5302(a)), divided among lots by the "
         "Declaration's allocation (§ 5207). No statutory amount.",
         "$45.00 a month: Board resolution adopting the 2027 budget, under Declaration §6.",
+    ),
+    # D205: insurance requirements (no statutory amount: the documents say).
+    "insurance.req.gl_occurrence_cents": Guide(
+        DECLARATION,
+        f"The Act requires commercial general liability insurance to the extent reasonably "
+        f"available, in an amount the board considers sufficient ({ACT} § 5312); it names no "
+        "amount.",
+        "$1,000,000 per occurrence: Declaration §11.2.",
+    ),
+    "insurance.req.gl_aggregate_cents": Guide(
+        DECLARATION,
+        f"No amount in the Act ({ACT} § 5312).",
+        "$2,000,000 aggregate: Declaration §11.2.",
+    ),
+    "insurance.req.d_and_o": Guide(
+        BYLAWS,
+        "Not required by the Act; many Declarations and Bylaws require it to protect "
+        "volunteer board members.",
+        "Required: Bylaws Article VIII, Section 4.",
+    ),
+    "insurance.req.d_and_o_cents": Guide(
+        BYLAWS,
+        "Not set by the Act.",
+        "$1,000,000 each claim: Bylaws Article VIII, Section 4.",
+    ),
+    "insurance.req.fidelity": Guide(
+        DECLARATION,
+        "Not required by the Act; Declarations often require fidelity (crime) coverage for "
+        "anyone who handles the association's money.",
+        "Required: Declaration §11.5.",
+    ),
+    "insurance.req.fidelity_cents": Guide(
+        DECLARATION,
+        "Not set by the Act.",
+        "$100,000: Declaration §11.5.",
+    ),
+    "insurance.req.fidelity_months": Guide(
+        DECLARATION,
+        "Not set by the Act. A common form is the reserve balance plus three months of "
+        "assessments (the most money the association holds at one time).",
+        "3: Declaration §11.5 (reserves plus three months of assessments).",
+    ),
+    "insurance.req.property": Guide(
+        DECLARATION,
+        f"The Act requires property insurance on the common facilities to the extent "
+        f"reasonably available ({ACT} § 5312).",
+        "Required: Declaration §11.1.",
     ),
     "dues.due_day": Guide(
         DECLARATION,

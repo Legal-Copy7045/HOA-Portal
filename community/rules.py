@@ -74,6 +74,10 @@ class RuleSpec:
         return term_text(self.help)
 
 
+# D205: the Declaration's or Bylaws' insurance requirements.
+INSURANCE_REQ_GROUP = "Insurance requirements"
+
+
 def group_title(group: str, term=None) -> str:
     """The heading people see for a group: the "Dues" group is named after
     the board's word for the monthly charge ("Assessments", D42)."""
@@ -1439,6 +1443,83 @@ REGISTRY: dict[str, RuleSpec] = {
             "needs to cancel; for one that does not, its end.",
             maximum=365,
         ),
+        # D205: the Declaration's or Bylaws' insurance requirements, checked
+        # against the policies in force (documents/insurance.py). No starting
+        # values: each is entered from the documents with its citation.
+        RuleSpec(
+            "insurance.req.gl_occurrence_cents",
+            "General liability insurance the association must carry, per occurrence",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "The least each-occurrence limit the Declaration or Bylaws require. Blank: no "
+            "amount is checked.",
+        ),
+        RuleSpec(
+            "insurance.req.gl_aggregate_cents",
+            "General liability insurance the association must carry, aggregate",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "The least general aggregate limit required. Blank: not checked.",
+        ),
+        RuleSpec(
+            "insurance.req.d_and_o",
+            "Directors and officers (D&O) insurance",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Whether the Declaration or Bylaws require D&O insurance for the board.",
+            choices=(("required", "Required"), ("not_required", "Not required")),
+        ),
+        RuleSpec(
+            "insurance.req.d_and_o_cents",
+            "Directors and officers (D&O) insurance, least limit per claim",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Only when the documents name an amount. Blank: only whether it is in force.",
+        ),
+        RuleSpec(
+            "insurance.req.fidelity",
+            "Fidelity (crime) coverage",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Whether the Declaration or Bylaws require fidelity (employee dishonesty or crime) "
+            "coverage for those who handle the association's money.",
+            choices=(("required", "Required"), ("not_required", "Not required")),
+        ),
+        RuleSpec(
+            "insurance.req.fidelity_cents",
+            "Fidelity coverage: at least this amount",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "A fixed least amount, when the documents name one. With the months below as "
+            "well, the larger of the two is checked.",
+        ),
+        RuleSpec(
+            "insurance.req.fidelity_months",
+            "Fidelity coverage: at least the reserve balance plus this many months of assessments",
+            INT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "When the documents tie the amount to the money held: the current reserve balance "
+            "plus this many months of every home's assessments. Blank: no formula.",
+            maximum=24,
+            minimum=0,
+        ),
+        RuleSpec(
+            "insurance.req.property",
+            "Property insurance on the common areas",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Whether property insurance on the common facilities is required (the Act asks "
+            "for it to the extent reasonably available).",
+            choices=(("required", "Required"), ("not_required", "Not required")),
+        ),
         # D127: the board may keep every record forever, with no disposal at all.
         RuleSpec(
             "records.keep_forever",
@@ -2568,6 +2649,7 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
         "Collections legal",
         "Capital projects",
         "Insurance claims",
+        "Insurance requirements",
         "Collection policy",
         "Go-live grace period",
         "Board decisions",

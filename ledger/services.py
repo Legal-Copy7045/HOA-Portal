@@ -3144,6 +3144,19 @@ def monthly_assessment_cents(month: datetime.date) -> int:
     return int(dues.amount_for(month.year, month.month) or 0)
 
 
+def insurance_fidelity_basis(today: datetime.date) -> tuple[int | None, int]:
+    """D205: what the fidelity requirement's formula reads: (the reserve
+    balance in cents, None when it is not known from the books or the reserve
+    plan's typed starting balance; the monthly assessment of every home
+    together, in cents)."""
+    from ledger import money, reserve_plan
+
+    pos = money.position(today)
+    known = pos.from_books or reserve_plan.starting_balance().source != "none"
+    homes = Lot.objects.unscoped("insurance fidelity requirement: number of homes").count()
+    return (pos.reserve if known else None), homes * monthly_assessment_cents(today)
+
+
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------
 
 

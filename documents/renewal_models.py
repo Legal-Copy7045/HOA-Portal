@@ -27,11 +27,39 @@ from core.append_only import AppendOnlyModel
 
 
 class PolicyKind(models.TextChoices):
+    # D205: the policy type. A package policy carries several coverage parts
+    # (its coverage lines say which); the others name the one coverage.
+    PACKAGE = "package", "Package (several coverages)"
     GENERAL_LIABILITY = "general_liability", "General liability"
     DIRECTORS_OFFICERS = "d_and_o", "Directors and officers (D&O)"
     FIDELITY = "fidelity", "Fidelity bond / crime"
     PROPERTY = "property", "Property (common areas)"
     UMBRELLA = "umbrella", "Umbrella"
+    OTHER = "other", "Other"
+
+
+class TermKind(models.TextChoices):
+    NEW = "new", "New policy"
+    RENEWAL = "renewal", "Renewal"
+
+
+class Billing(models.TextChoices):
+    INSURER = "insurer", "The insurer bills"
+    AGENCY = "agency", "The agency bills"
+
+
+class Terrorism(models.TextChoices):
+    UNKNOWN = "unknown", "Not known"
+    INCLUDED = "included", "Included"
+    EXCLUDED = "excluded", "Excluded"
+
+
+class AuditType(models.TextChoices):
+    NOT_SUBJECT = "none", "Not subject to audit"
+    ANNUAL = "annual", "Annual"
+    SEMI_ANNUAL = "semi_annual", "Semi-annual"
+    QUARTERLY = "quarterly", "Quarterly"
+    MONTHLY = "monthly", "Monthly"
     OTHER = "other", "Other"
 
 
@@ -54,6 +82,30 @@ class InsurancePolicy(models.Model):
         "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     notes = models.TextField(blank=True)
+    # D205: the declarations page's own fields (ACORD/ISO style). ``carrier``
+    # above is the insurer, the legal insurance company; the brand or group
+    # it belongs to is apart.
+    insurer_group = models.CharField(max_length=200, blank=True)
+    issued_on = models.DateField(null=True, blank=True)
+    term_kind = models.CharField(max_length=8, choices=TermKind.choices, blank=True)
+    named_insured = models.CharField(max_length=200, blank=True)
+    named_insured_care_of = models.CharField(max_length=200, blank=True)
+    agency_name = models.CharField(max_length=200, blank=True)
+    agency_phone = models.CharField(max_length=30, blank=True)
+    agency_code = models.CharField(max_length=40, blank=True)
+    billing = models.CharField(max_length=8, choices=Billing.choices, blank=True)
+    terrorism = models.CharField(max_length=8, choices=Terrorism.choices, default=Terrorism.UNKNOWN)
+    # Yes, no or not recorded (None), each with the page's wording.
+    additional_insureds = models.BooleanField(null=True, blank=True)
+    additional_insureds_text = models.TextField(blank=True)
+    waiver_of_subrogation = models.BooleanField(null=True, blank=True)
+    waiver_of_subrogation_text = models.TextField(blank=True)
+    mortgagees = models.TextField(blank=True)
+    forms_endorsements = models.TextField(blank=True)
+    coverage_reduced = models.BooleanField(null=True, blank=True)
+    coverage_reduced_note = models.TextField(blank=True)
+    audit_type = models.CharField(max_length=12, choices=AuditType.choices, blank=True)
+    am_best_rating = models.CharField(max_length=12, blank=True)
     # The term this one renews (recorded from that policy's page): the older
     # term is then no longer tracked, and its document gets this term's file
     # as a new version.
@@ -84,6 +136,120 @@ class InsurancePolicy(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Insurance policies are kept; record the next term instead.")
+
+
+class LimitBasis(models.TextChoices):
+    OCCURRENCE = "occurrence", "Per occurrence"
+    AGGREGATE = "aggregate", "Aggregate"
+    ITEM = "item", "Per item"
+    PREMISES = "premises", "Per premises"
+    PERSON = "person", "Per person"
+    CLAIM = "claim", "Per claim"
+
+
+class Valuation(models.TextChoices):
+    REPLACEMENT = "rc", "Replacement cost"
+    ACTUAL_CASH = "acv", "Actual cash value"
+    AGREED = "agreed", "Agreed value"
+
+
+class LineKind(models.TextChoices):
+    """D205: the coverage lines the portal knows by name (the requirements
+    check and the resale certificate read these); anything else is Other."""
+
+    GL_OCCURRENCE = "gl_occurrence", "General liability: each occurrence"
+    GL_AGGREGATE = "gl_aggregate", "General liability: general aggregate"
+    GL_PRODUCTS = "gl_products", "Products-completed operations aggregate"
+    GL_PERSONAL = "gl_personal", "Personal and advertising injury"
+    GL_PREMISES = "gl_premises", "Damage to premises rented"
+    GL_MEDICAL = "gl_medical", "Medical payments"
+    DO_CLAIM = "do_claim", "Directors and officers: each claim"
+    DO_AGGREGATE = "do_aggregate", "Directors and officers: aggregate"
+    FIDELITY = "fidelity", "Fidelity / employee dishonesty"
+    PROPERTY_BLANKET = "property_blanket", "Property: blanket limit"
+    WIND_HAIL = "wind_hail", "Wind/hail deductible"
+    OTHER = "other", "Other coverage"
+
+
+class InsuranceCoveragePart(models.Model):
+    """D205: one coverage part on the common policy declarations (Commercial
+    General Liability, Commercial Property, Crime, ...) and its premium.
+    Corrections are kept in the change history."""
+
+    policy = models.ForeignKey(
+        InsurancePolicy, on_delete=models.PROTECT, related_name="coverage_parts"
+    )
+    position = models.PositiveSmallIntegerField(default=0)
+    name = models.CharField(max_length=120)
+    premium_cents = models.PositiveBigIntegerField(null=True, blank=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["policy", "position", "id"]
+
+    def __str__(self) -> str:
+        return f"coverage part #{self.pk}"
+
+
+class InsuranceCoverageLine(models.Model):
+    """D205: one coverage line of a policy's schedule: its limit (in cents,
+    or as printed: "Included", "See form"), what the limit is per, the
+    deductible, coinsurance, premium, valuation and the property's
+    location. The named kinds are read by the requirements check and the
+    resale certificate; each appears at most once on a policy."""
+
+    policy = models.ForeignKey(
+        InsurancePolicy, on_delete=models.PROTECT, related_name="coverage_lines"
+    )
+    part = models.ForeignKey(
+        InsuranceCoveragePart,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="lines",
+    )
+    position = models.PositiveSmallIntegerField(default=0)
+    kind = models.CharField(max_length=20, choices=LineKind.choices, default=LineKind.OTHER)
+    name = models.CharField(max_length=120)
+    limit_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    limit_text = models.CharField(max_length=40, blank=True)
+    limit_basis = models.CharField(max_length=12, choices=LimitBasis.choices, blank=True)
+    deductible_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    coinsurance_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    premium_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    valuation = models.CharField(max_length=8, choices=Valuation.choices, blank=True)
+    agreed_value_expires_on = models.DateField(null=True, blank=True)
+    location = models.CharField(max_length=300, blank=True)
+
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ["policy", "position", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~(models.Q(limit_cents__isnull=False) & ~models.Q(limit_text="")),
+                name="coverage_line_limit_cents_or_text",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(coinsurance_percent__isnull=True)
+                | models.Q(coinsurance_percent__lte=100),
+                name="coverage_line_coinsurance_percent",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(agreed_value_expires_on__isnull=True)
+                | models.Q(valuation="agreed"),
+                name="coverage_line_agreed_expiry_only_agreed",
+            ),
+            models.UniqueConstraint(
+                fields=["policy", "kind"],
+                condition=~models.Q(kind="other"),
+                name="coverage_line_named_kind_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"coverage line #{self.pk}"
 
 
 class VendorCertificate(AppendOnlyModel):
