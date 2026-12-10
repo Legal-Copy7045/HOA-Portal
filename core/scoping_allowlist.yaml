@@ -279,13 +279,15 @@
   "_to_related": {uses: 1, reason: "inbox file under"}
   "_to_thread": {uses: 2, reason: "inbox people; inbox tags"}
   "items_for_people": {uses: 1, reason: "inbox picker work orders"}
+"comms/inbox_list.py":
+  "_emails_from_homes": {uses: 1, reason: "inbox search by home: email ids only, used to filter the reader's own scoped rows"}
 "comms/inbox_match.py":
   "_outgoing_for": {uses: 1, reason: "inbox reply by message id"}
   "recent_landed": {uses: 1, reason: "inbox rate limit"}
 "comms/inbox_one.py":
-  "_current_owner_ids": {uses: 1, reason: "one inbox owners"}
+  "_current_owner_homes": {uses: 1, reason: "one inbox owners (was _current_owner_ids): homes of people matched to emails already in the reader's scoped list"}
   "_requests_with_email": {uses: 1, reason: "one inbox sources"}
-  "email_rows": {uses: 1, reason: "one inbox matched people"}
+  "sort_conversations": {uses: 1, reason: "one inbox matched people (was email_rows): emails already in the reader's scoped list"}
 "comms/inbox_phishing.py":
   "_store": {uses: 1, reason: "phishing check"}
   "known": {uses: 1, reason: "inbox phishing check"}
@@ -362,6 +364,8 @@
   "pending_addresses": {uses: 1, reason: "inbox pending addresses"}
   "people_of": {uses: 1, reason: "inbox email people"}
   "tab_rows": {uses: 1, reason: "topic move lookup"}
+"comms/inbox_views.py":
+  "_folder_context": {uses: 1, reason: "inbox list files: a subquery of email ids that narrows the reader's own scoped rows"}
 "comms/mailhold.py":
   "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
   "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}

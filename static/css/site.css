@@ -2434,7 +2434,7 @@ label.tap-choice input { flex: none; }
 .inbox-more > summary::-webkit-details-marker { display: none; }
 .inbox-more > summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .inbox-more > summary.is-current { color: var(--green-700); border-bottom-color: var(--green-700); }
-.inbox-more-menu { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 14rem; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.inbox-more-menu { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 14rem; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; box-shadow: var(--shadow-lg); }
 .inbox-more-menu a { border-bottom: 0; margin: 0; }
 .inbox-more-menu a[aria-current="page"] { color: var(--green-700); text-decoration: underline; }
 .inbox-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; margin: 0 0 .75rem; }
