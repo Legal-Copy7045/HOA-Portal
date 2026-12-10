@@ -36,10 +36,10 @@ def test_upload_makes_copies_at_each_width_never_larger(board):
     assert image.renditions == [720, 1280, 1920, 2560]
     for width in image.renditions:
         for fmt, (pil_format, _type, _opts) in branding.RENDITION_FORMATS.items():
-            with image.file.storage.open(branding.rendition_name(image, fmt, width)) as fh:
-                with Image.open(fh) as copy:
-                    assert copy.format == pil_format and copy.width == width
-                    assert not copy.getexif()  # made from the cleaned JPEG
+            name = branding.rendition_name(image, fmt, width)
+            with image.file.storage.open(name) as fh, Image.open(fh) as copy:
+                assert copy.format == pil_format and copy.width == width
+                assert not copy.getexif()  # made from the cleaned JPEG
 
 
 def test_small_picture_is_never_enlarged(board):
@@ -77,9 +77,12 @@ def test_copies_are_served_publicly_with_a_long_cache_and_etag(client, board):
     assert again.status_code == 304 and not again.content
     jpeg = client.get(reverse("login_background_image", args=[image.pk]))
     assert jpeg["Cache-Control"] == "public, max-age=31536000, immutable" and jpeg["ETag"]
-    assert client.get(
-        reverse("login_background_image", args=[image.pk]), HTTP_IF_NONE_MATCH=jpeg["ETag"]
-    ).status_code == 304
+    assert (
+        client.get(
+            reverse("login_background_image", args=[image.pk]), HTTP_IF_NONE_MATCH=jpeg["ETag"]
+        ).status_code
+        == 304
+    )
 
 
 def test_only_the_current_pictures_copies_are_served(client, board):
@@ -102,9 +105,7 @@ def test_a_lost_copy_sends_the_browser_to_the_jpeg(client, board):
     assert response["Location"] == reverse("login_background_image", args=[image.pk])
 
 
-def test_failed_copies_leave_the_jpeg_alone_and_the_hourly_job_retries(
-    client, board, monkeypatch
-):
+def test_failed_copies_leave_the_jpeg_alone_and_the_hourly_job_retries(client, board, monkeypatch):
     real = branding.RENDITION_FORMATS
     monkeypatch.setattr(branding, "RENDITION_FORMATS", {"avif": ("NOPE", "x/x", {})})
     image = branding.set_login_background(_jpeg(), actor=board)

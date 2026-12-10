@@ -227,9 +227,7 @@ def make_renditions(image: LoginBackground) -> bool:
 def make_missing_renditions() -> int:
     """Make the copies for the pictures in use that have none yet (a picture
     uploaded before 0.90.x, or one whose copies failed). Returns how many."""
-    return sum(
-        1 for image in current_backgrounds().values() if image and make_renditions(image)
-    )
+    return sum(1 for image in current_backgrounds().values() if image and make_renditions(image))
 
 
 def rendition_keys() -> set[str]:
