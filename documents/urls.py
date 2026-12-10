@@ -67,6 +67,11 @@ urlpatterns = [
         retention_views.disposal_decide,
         name="records_disposal_decide",
     ),
+    path(
+        "records/retention/requests/<int:pk>/agenda/",
+        retention_views.disposal_agenda,
+        name="records_disposal_agenda",
+    ),
     path("records/retention/holds/new/", retention_views.hold_place, name="records_hold_place"),
     path(
         "records/retention/holds/<int:pk>/release/",

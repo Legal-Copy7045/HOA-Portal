@@ -2694,3 +2694,28 @@ input[type=radio] { width: 18px !important; height: 18px !important; min-width: 
 td .status, td .badge { align-self: flex-start; }
 /* A link inside a row of small print (the resolutions' "Replaces 2026-01") is a 44 px tap target on a phone. */
 @media (max-width: 820px) { .meta.small a, .meta .small a, .meta span > a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; } }
+
+/* The chair's and members' live meeting (0.90.0, D195): agenda | the item and
+   the vote | who's here and progress; one column on a phone. */
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
+.live-bar .meta { margin: 0; }
+.live-grid { display: grid; grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) minmax(0, 17rem); gap: 1rem; align-items: start; }
+.live-agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.live-agenda form { margin: 0; }
+.live-item { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 44px; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: left; font: inherit; }
+button.live-item { cursor: pointer; }
+.live-agenda li.is-current .live-item { border: 2px solid var(--accent, currentColor); font-weight: 600; }
+.eyebrow { margin: 0; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--info); }
+.live-ask { border-width: 2px; }
+.live-motion { font-size: 1.05rem; margin: 0; }
+.live-choices { display: flex; flex-wrap: wrap; gap: .6rem; }
+.live-choices button { min-height: 52px; min-width: 9rem; font-size: 1.05rem; }
+.live-paused { margin: 0 0 .5rem; }
+.checkin-screen { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.checkin-code svg { width: 100%; max-width: 20rem; height: auto; display: block; background: #fff; }
+@media (max-width: 1100px) { .live-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .checkin-screen { grid-template-columns: minmax(0, 1fr); }
+  .live-choices { flex-direction: column; }
+  .live-choices button { width: 100%; }
+}

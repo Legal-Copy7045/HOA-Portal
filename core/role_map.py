@@ -167,6 +167,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
             "meeting.check_in": "Check in at a live board meeting (I'm here) to vote on your "
             "own device",
+            "meeting.arrive": "Check in at a meeting with its QR code (I'm here)",
+            "meeting.walk_in": "Add a walk-in to a meeting's attendance by hand",
+            "meeting.action_items": "Turn a meeting note into an action item and mark it done",
             "agenda.publish": "Publish agendas and minutes, and accept owners' topics",
             "vote.turnout": "See live turnout and who has voted (never the choices)",
             "survey.view": "See surveys",

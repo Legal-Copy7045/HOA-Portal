@@ -127,6 +127,16 @@ urlpatterns = [
     path("meetings/<int:pk>/watch/", lmv.meeting_live_status, name="meeting_live_status"),
     path("meetings/<int:pk>/present/", lmv.meeting_present, name="meeting_present"),
     path("meetings/phone-votes/", lmv.phone_votes, name="phone_votes"),
+    # 0.90.0 (D195, D196): QR check-in, the minutes' review, action items.
+    path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
+    path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),
+    re_path(
+        r"^meetings/(?P<pk>[0-9]+)/check-in/(?P<action>code_on|code_off|walk_in)/$",
+        lmv.meeting_checkin_action,
+        name="meeting_checkin_action",
+    ),
+    path("meetings/<int:pk>/minutes/review/", lmv.live_minutes, name="live_minutes"),
+    path("meetings/action-items/<int:pk>/", lmv.action_item, name="action_item"),
     path("meetings/<int:pk>/packet/", pv.meeting_packet, name="meeting_packet"),
     path(
         "meetings/<int:pk>/packets/<int:packet_id>/zip/",

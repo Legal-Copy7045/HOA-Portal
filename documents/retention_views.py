@@ -117,6 +117,21 @@ def disposal_decide(request, pk):
 
 @login_required
 @require_POST
+def disposal_agenda(request, pk):
+    """0.90.0 (D195): put a waiting disposal on the board agenda; once the
+    board approves it at a meeting, it comes back here to be confirmed."""
+    policy.require(request.user, retention.PERMISSION)
+    policy.require(request.user, "agenda.prepare")
+    req = get_object_or_404(DisposalRequest, pk=pk)
+    from governance import agenda
+
+    agenda.propose("records_disposal", req, actor=request.user, request=request)
+    messages.success(request, "On the board agenda: put it on a meeting from there.")
+    return redirect("records_retention")
+
+
+@login_required
+@require_POST
 def hold_place(request):
     policy.require(request.user, retention.PERMISSION)
     document = None

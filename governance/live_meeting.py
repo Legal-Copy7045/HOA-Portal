@@ -249,7 +249,9 @@ def live_tally(decision) -> LiveTally:
             v = final[pk]
             word = CHOICES.get(v.choice) or v.get_choice_display()
         elif pk in ballots:
-            word = CHOICES.get(ballots[pk].choice, "")
+            # 0.90.0 (owner-approved mockup): while the vote is open everyone
+            # sees who has voted, never what they chose.
+            word = "Voted"
         elif pk in present:
             word = "Not voted yet"
         else:
@@ -492,6 +494,10 @@ def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
         if bool(executive) == live.executive:
             return
         _touch(live, executive=bool(executive), current_item=None)
+        # 0.90.0: the minutes give the executive session's times (only).
+        from governance import live_chair
+
+        live_chair.log_phase(meeting, bool(executive), actor)
         _audit("meeting.live_phase", actor, request, meeting, executive=bool(executive))
 
 
@@ -517,9 +523,11 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
     return item
 
 
-def open_vote(meeting, *, actor, request=None) -> BoardDecision:
+def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDecision:
     """The chair opens the vote on the current item, with its motion as it
-    stands. Needs the quorum of the members who may vote on it."""
+    stands ("Ask the board to approve"). Needs the quorum of the members who
+    may vote on it. ``text_prefix``: "Put to an owner vote" asks the board to
+    approve sending the question (0.90.0, live_chair.ask_owner_vote)."""
     _refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
     with transaction.atomic():
         live = _running(meeting)
@@ -548,7 +556,7 @@ def open_vote(meeting, *, actor, request=None) -> BoardDecision:
         decision = BoardDecision.objects.create(
             item=item,
             path=DecisionPath.MEETING,
-            text=(item.motion_text or agenda.draft_motion(item)).strip()[:5000],
+            text=(text_prefix + (item.motion_text or agenda.draft_motion(item)).strip())[:5000],
             rule="meeting",
             rule_citation="Majority of the directors present at a meeting with a quorum",
             meeting=meeting,
@@ -735,8 +743,21 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
             under_checkin=sum(1 for b in ballots.values() if b.checkin_id),
             by_phone=sum(1 for b in ballots.values() if b.how == "recorded"),
         )
-        agenda._close(decision, outcome, "meeting", actor, request)
+        # 0.90.0: "Put to an owner vote": the board adopted sending the
+        # question, not the matter, so the source is not applied; the owner
+        # vote opens after the close.
+        from governance import live_chair
+
+        to_owners = live_chair.asked_owner_vote(meeting, item)
+        agenda._close(decision, outcome, "meeting", actor, request, apply_source=not to_owners)
         _touch(live)
+    if to_owners:
+        if outcome == DecisionOutcome.ADOPTED:
+            live_chair.start_owner_vote(meeting, item, decision, actor=actor, request=request)
+        else:
+            live_chair.LiveItemWork.objects.filter(meeting=meeting, item=item).update(
+                owner_vote_asked=False
+            )
     return BoardDecisionResult.objects.get(decision=decision)
 
 
@@ -754,6 +775,9 @@ def withdraw_vote(meeting, *, actor, request=None) -> None:
         agenda._refuse_own(actor, item, "live_withdraw_vote", request)
         agenda._result(decision, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
         agenda._set_state(item, AgendaState.SENT, "Vote withdrawn at the meeting; still on it")
+        from governance.models import LiveItemWork
+
+        LiveItemWork.objects.filter(meeting=meeting, item=item).update(owner_vote_asked=False)
         _touch(live)
         _audit(
             "meeting.vote_withdrawn",
@@ -1146,3 +1170,16 @@ def board_view(meeting, user, request) -> dict:
                 out["can_decide"] and me.pk in decision.eligible and checkin is not None
             )
     return out
+
+
+def board_page(meeting, user, request) -> dict:
+    """``board_view`` with the chair's and members' 0.90.0 panels."""
+    from governance import live_chair
+
+    return live_chair.extend_board(board_view(meeting, user, request), meeting, user, request)
+
+
+def present_page(meeting) -> dict:
+    from governance import live_chair
+
+    return live_chair.extend_present(present_view(meeting), meeting)

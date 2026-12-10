@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load static portal %}
+{% block title %}Check-in: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}">{{ m.title }}</a> / Check-in</div>
+  <div class="page-head"><div><h1>Check-in: {{ m.title }}</h1>
+    <div class="meta"><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y g:i A" }}</span></div></div></div>
+  {% if chaired and not ended %}<section class="card stack" data-testid="checkin-committee"><h2>Committee check-in code</h2>
+    {% if applies %}<p class="small">On. Members and guests scan the code, sign in and tap "I'm here".</p>{% else %}<p class="small">Off. A committee meeting's check-in is optional: turn it on for a simple attendance list.</p>{% endif %}
+    <form method="post" action="{% url 'meeting_checkin_action' m.pk applies|yesno:'code_off,code_on' %}" class="inline">{% csrf_token %}<label for="ck-committee" class="sr-only">Your committee</label><select id="ck-committee" name="committee">{% for c in chaired %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}</select><button type="submit" class="secondary" data-testid="checkin-toggle">{% if applies %}Turn the code off{% else %}Turn the code on{% endif %}</button></form>
+  </section>{% endif %}
+  <div id="checkin" data-live-url="{% url 'meeting_checkin' m.pk %}?part=1" data-live-every="5" data-testid="checkin-region">{% include "governance/live/_checkin.html" %}</div>
+  <script src="{% static 'js/live-poll.js' %}"></script>
+{% endblock %}

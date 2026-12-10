@@ -24,3 +24,11 @@ body.present { font: 2vw/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Aria
 .present-counts, .present-result { font-weight: 700; }
 .ok { color: var(--accent); }
 .no { color: var(--no); }
+/* 0.90.0: item states, the vote count and the check-in code (D195, D196). */
+.present-body.with-qr { grid-template-columns: 2fr 3fr 1.4fr; }
+.present-state-chip { font-weight: 400; color: var(--muted); }
+.present-qr { background: #ffffff; color: #1b2420; border-radius: 1vw; padding: 1.2vw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6vw; text-align: center; font-size: 1.2vw; }
+.present-qr-title { font-weight: 700; font-size: 1.5vw; margin: 0; }
+.present-qr-code svg { width: 16vw; height: auto; display: block; }
+.present-qr p { margin: 0; }
+.present-qr-note { color: #55615b; font-size: 1vw; }

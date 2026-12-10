@@ -177,6 +177,9 @@ def test_the_registry_covers_every_inventory_action():
         "requests.household_private",
         "accounts.mfa_reset_contact",
         "server.release_preview",  # D198 (0.90.0): Use preview on a test system
+        # 0.90.0 (D195): the live meeting's owner vote and minutes approval.
+        "live.owner_vote",
+        "live.minutes_publish",
     }
 
 
@@ -399,6 +402,10 @@ OLD = {
     "agenda.reply": [(OTHER, None, None, False, False)] * 3,
     "board_letter.approve": [(OTHER, None, None, False, False)] * 3,
     "live.dispute": [(OTHER, None, None, False, False)] * 3,
+    # 0.90.0 (D195): the board's vote and the majority are the approval; the
+    # fresh check is the setting.
+    "live.owner_vote": [(OTHER, None, None, False, False)] * 3,
+    "live.minutes_publish": [(OTHER, None, None, False, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

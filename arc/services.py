@@ -25,6 +25,7 @@ from core import pdf
 from core.models import WorkflowEvent
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
+from core.text import single_line
 from core.workflow import (
     NotForYou,
     Stages,
@@ -1561,6 +1562,7 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         kind="other",
         needs_decision=True,
         subject_lot=lot,
+        source=("arc_referral", req.pk),
         actor=SYSTEM,
     )
     ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(
@@ -2077,6 +2079,76 @@ def decide_appeal(
         actor=actor,
         request=request,
     )
+
+
+def record_board_meeting_votes(
+    req: ArcRequest,
+    *,
+    outcome: str,
+    reasons: str,
+    conditions: str = "",
+    at_meeting: str,
+    voter_ids,
+    actor,
+    request=None,
+):
+    """A board meeting adopted a motion on a request referred to it (0.90.0,
+    D195): each board member who voted For the motion on their own device is
+    recorded as voting for ``outcome`` at that meeting (named, with the
+    minutes or resolution reference), and the decision applies when enough
+    agree, exactly as if each had voted here. Returns the Decision or a
+    Pending. Called by the board agenda's ARC source, as the chair."""
+    stage = vote_stage(req)
+    if stage is None or req.referred_stage != stage:
+        raise ArcError("This request is not waiting for a board meeting's decision.")
+    allowed = APPEAL_OUTCOMES if stage == VoteStage.APPEAL else tuple(OUTCOME_ACTIONS)
+    if outcome not in allowed:
+        raise ArcError("Choose the ARC outcome the board decided.")
+    citation = _check_common(
+        outcome, reasons or "", conditions or "", "", appeal=stage == VoteStage.APPEAL
+    )
+    at_meeting = single_line(at_meeting)[:200]
+    if not at_meeting:
+        raise ArcError("Give the board meeting's minutes or resolution reference.")
+    with transaction.atomic():
+        locked = ArcRequest.objects.unscoped("arc board meeting").select_for_update().get(pk=req.pk)
+        eligible = eligible_ids(locked, stage)
+        already = set(
+            DecisionVote.objects.filter(
+                request=locked, stage=stage, round=locked.review_round
+            ).values_list("voter_id", flat=True)
+        )
+        recorded = 0
+        for uid in sorted({int(v) for v in voter_ids}):
+            if uid not in eligible or uid in already:
+                continue
+            DecisionVote.objects.create(
+                request=locked,
+                stage=stage,
+                round=locked.review_round,
+                voter_id=uid,
+                outcome=outcome,
+                conditions=(conditions or "").strip(),
+                reasons=(reasons or "").strip(),
+                citation=citation[:200],
+                at_board_meeting=at_meeting,
+            )
+            recorded += 1
+        record_event(
+            "arc.board_meeting_votes",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"stage": stage, "outcome": outcome, "votes": recorded},
+        )
+        this = DecisionVote(outcome=outcome, conditions=conditions or "")
+        matching = [
+            v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
+        ]
+        need = required_votes(locked, stage)
+        if len(matching) < need:
+            return Pending(outcome, len(matching), need)
+        return _apply_agreed(locked, stage, matching, need, actor=actor, request=request)
 
 
 def resubmit(req: ArcRequest, *, actor, request=None) -> ArcRequest:

@@ -760,6 +760,21 @@ def items_for(user) -> list[Item]:
                     decision=("resolution_consent", c.pk),
                 )
             )
+    # 0.90.0 (D195): action items from a meeting, assigned to me.
+    from governance import live_chair
+
+    for action in live_chair.my_actions(user):
+        out.append(
+            Item(
+                "Board agenda",
+                action.text,
+                "Action item from the meeting of "
+                + short_date(timezone.localtime(action.meeting.starts_at).date()),
+                reverse("action_item", args=[action.pk]),
+                _due_tone(action.due_on, today),
+                action.due_on,
+            )
+        )
     # D124: the board agenda (board members only; private items are the
     # board's, so their titles may show here).
     if can(user, "agenda.decide"):
@@ -828,6 +843,22 @@ def items_for(user) -> list[Item]:
                     f"{len(mine)} vote{'s' if len(mine) != 1 else ''} said by phone at a "
                     "meeting: confirm, or say it's not what you said",
                     reverse("phone_votes"),
+                    "warning",
+                )
+            )
+        # 0.90.0 (D195): minutes waiting for my approval on my own device.
+        from governance import live_minutes
+
+        for minutes in live_minutes.waiting_for(user):
+            when = timezone.localtime(minutes.meeting.starts_at).date()
+            out.append(
+                Item(
+                    "Board agenda",
+                    "Approve the minutes of " + short_date(when),
+                    "Read them and approve on your own device; published at a majority"
+                    if minutes.mode == "now"
+                    else "In the next packet: approve them at the next meeting",
+                    reverse("live_minutes", args=[minutes.meeting_id]),
                     "warning",
                 )
             )

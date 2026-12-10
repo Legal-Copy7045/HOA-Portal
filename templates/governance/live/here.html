@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}I'm here: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# Where the meeting's check-in code leads (D196): signed in (D79), "I'm here" records the name and arrival time once. #}
+  <div class="page-head"><div><h1>{{ m.title }}</h1>
+    <div class="meta"><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y g:i A" }}</span>{% if m.location %}<span>{{ m.location }}</span>{% endif %}</div></div></div>
+  <section class="card stack" data-testid="here-card">
+    {% if arrival %}<p class="alert success" data-testid="here-done">{% icon "check" %} You're checked in ({{ arrival.arrived_at|date:"g:i A" }}). Your name and arrival time go in the minutes.</p>
+    {% elif ended %}<p class="alert warning" data-testid="here-ended">This meeting has ended: check-in is closed.</p>
+    {% elif not open %}<p class="alert info">Check-in opens 30 minutes before the meeting starts.</p>
+    {% elif not code_ok %}<p class="alert warning" data-testid="here-stale">This code is out of date or not this meeting's: scan the code on the screen again.</p>
+    {% else %}<p>Tap "I'm here" to record that you came. Anyone attending may check in, in person or remotely.</p>
+      <form method="post" action="{% url 'meeting_here' m.pk code %}">{% csrf_token %}<input type="hidden" name="code" value="{{ code }}"><button type="submit" class="live-here" data-testid="here-button">I'm here</button></form>{% endif %}
+    <p class="small"><a href="{% url 'meeting_detail' m.pk %}">Open the meeting</a></p>
+  </section>
+{% endblock %}

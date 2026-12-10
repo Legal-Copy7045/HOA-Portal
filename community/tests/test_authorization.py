@@ -283,6 +283,7 @@ MEMBER_READS = {
     "help.view",  # Owner help pages (D73)
     "rolemap.view_simple",  # Who can do what, simplified (D113)
     "meetings.archive",  # Published agendas and minutes (D124)
+    "meeting.arrive",  # QR check-in at a meeting (0.90.0, D196)
     "vendor_review.view",  # Community vendor reviews (D140): read and report
     "vendor_review.report",
 }

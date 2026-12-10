@@ -251,6 +251,7 @@ _RESET = {
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
+        LivePhase LiveItemWork MeetingQR MeetingArrival LiveMinutes LiveMinutesApproval ActionItem
         CommitteeSenderProposal CommitteeConversation
     """,
     "arc": """

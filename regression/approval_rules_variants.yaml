@@ -171,6 +171,12 @@ variants:
   live.dispute:
     persona: "board member"
     variant: "Settle a disputed phone vote: switch the fresh check off; the step no longer asks for a passkey or app check."
+  live.owner_vote:
+    persona: "board member"
+    variant: "Send a meeting's question to an owner vote: switch the fresh check on; Put to an owner vote then asks for a passkey or app check first."
+  live.minutes_publish:
+    persona: "board member"
+    variant: "Approve and publish a live meeting's minutes: switch the fresh check on; Approve these minutes then asks for a passkey or app check first."
   security.lower:
     persona: "board member"
     variant: "Lower the security level: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

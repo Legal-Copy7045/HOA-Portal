@@ -954,6 +954,34 @@ _ENTRIES: tuple[Entry, ...] = (
         note="The member whose vote is disputed never settles it: that is their own matter "
         "(fixed). Only the fresh check is a setting here.",
     ),
+    _entry(
+        "live.owner_vote",
+        A_GOV,
+        "Send a meeting's question to an owner vote",
+        "One board member putting a question to every owner without the board's approval.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=False,
+        escalate=False,
+        decision="D195",
+        note="The board approves sending it by its vote at the meeting (a majority of the "
+        "members present, with a quorum), then the owner vote opens with the governing rules' "
+        "notice and voting period. Only the fresh check is a setting here.",
+    ),
+    _entry(
+        "live.minutes_publish",
+        A_GOV,
+        "Approve and publish a live meeting's minutes",
+        "One board member publishing minutes the board has not approved.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=False,
+        escalate=False,
+        decision="D195",
+        note="Each board member approves on their own device; the minutes are published when "
+        "a majority of the serving board has approved the same text. Only the fresh check is a "
+        "setting here.",
+    ),
     # --- Rules and controls ----------------------------------------------------------------
     _entry(
         "security.lower",

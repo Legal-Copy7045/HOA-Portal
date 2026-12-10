@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Minutes: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# Review and publish the minutes (0.90.0, D195): assembled when the meeting ended; the chair edits; approved on each board member's own device, published at a majority. #}
+  <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}">{{ m.title }}</a> / Minutes</div>
+  <div class="page-head"><div><h1>Review and publish the minutes</h1>
+    <div class="meta"><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y" }}</span>{% if minutes %}<span>Assembled {{ minutes.assembled_at|date:"g:i A" }} from the agenda, the votes and the chair's notes</span>{% endif %}</div></div></div>
+  {% if not minutes %}<section class="card"><p class="muted">The minutes are assembled when the chair ends the meeting.</p></section>
+  {% else %}
+  <div class="split">
+    <section class="card stack" data-testid="minutes-draft">
+      {% if may_edit %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="edit">
+        <label for="mn-text">Minutes</label><textarea id="mn-text" name="text" rows="24" maxlength="60000" data-testid="minutes-text">{{ minutes.text }}</textarea>
+        {% if private_visible and minutes.private or private_visible and m.kind != "executive" %}<label for="mn-private">Executive session (board only, never sent to owners)</label><textarea id="mn-private" name="private" rows="6" maxlength="60000">{{ minutes.private }}</textarea>{% endif %}
+        <div><button type="submit" class="secondary" data-testid="minutes-save">Save the draft</button></div></form>
+      {% else %}<pre class="minutes-text" data-testid="minutes-text">{{ minutes.text }}</pre>
+        {% if private_visible and minutes.private %}<h2>Executive session (board only)</h2><pre class="minutes-text">{{ minutes.private }}</pre>{% endif %}{% endif %}
+    </section>
+    <aside class="stack">
+      <section class="card stack" data-testid="minutes-approve"><h2>{% if minutes.published_at %}Published{% else %}Publish now, or approve next meeting{% endif %}</h2>
+        {% if minutes.published_at %}<p class="small">Approved and published {{ minutes.published_at|date:"M j, Y g:i A" }}{% if minutes.document_id %}: <a href="{% url 'document_detail' minutes.document_id %}">open in Documents</a>{% endif %}.</p>
+        {% else %}
+          {% if may_edit %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="send">
+            <label class="check"><input type="radio" name="mode" value="now"{% if minutes.mode != "next" %} checked{% endif %}><span><strong>Approve now</strong>: each board member reviews and approves on their own device; published when the majority approves.</span></label>
+            <label class="check"><input type="radio" name="mode" value="next"{% if minutes.mode == "next" %} checked{% endif %}><span><strong>Approve at the next meeting</strong>: saved as the draft and put in the next packet.</span></label>
+            <button type="submit" data-testid="minutes-send">{% if minutes.sent_at %}Send again{% else %}Send to the board for approval{% endif %}</button></form>{% endif %}
+          {% if minutes.sent_at %}<p class="small">Approvals so far: <strong data-testid="minutes-count">{{ approvers|length }} of {{ serving }}</strong> ({{ needed }} needed){% if approvers %}: {{ approvers|join:", " }}{% endif %}.</p>
+            {% if stale %}<p class="small muted">{{ stale }} approval{{ stale|pluralize }} of an earlier text no longer count{{ stale|pluralize:"s," }}.</p>{% endif %}
+            {% if may_approve %}{% if approved_by_me %}<p class="small">{% icon "check" %} You approved this text.</p>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="sha" value="{{ minutes.sha256 }}"><button type="submit" data-testid="minutes-approve-button">Approve these minutes</button></form>{% endif %}{% endif %}
+          {% endif %}
+        {% endif %}
+      </section>
+      <section class="card stack"><h2>Once approved</h2><ul class="list small">
+        {% if owners %}<li>Filed in Documents → Minutes (owners can open it)</li>
+        {% if plan %}<li>Emailed to {{ plan.emailed }} owner{{ plan.emailed|pluralize }} who chose email</li>{% if plan.letters is not None %}<li>{{ plan.letters }} letter{{ plan.letters|pluralize }} queued on Paper mail</li>{% endif %}{% endif %}
+        <li>Executive session notes stay board-only</li>
+        {% else %}<li>An executive session's minutes stay board-only and are sent to nobody</li>{% endif %}</ul></section>
+    </aside>
+  </div>
+  {% endif %}
+{% endblock %}

@@ -1,14 +1,14 @@
-{# The screen-share window (D-LIVE): read-only, large type, no menus, nothing owners could not see in an open meeting; private business as one line unless the meeting is an executive session. #}<header class="present-head"><h1>{{ m.title }}</h1>{% if not p.running %}<p class="present-state">{% if p.live %}The meeting has ended.{% else %}The meeting has not started.{% endif %}</p>{% endif %}
+{# The screen-share window (D-LIVE; 0.90.0 mockup): read-only, large type, no menus, nothing owners could not see in an open meeting; private business as one line unless the meeting is an executive session. While a vote is open: how many have voted, never the choices. The check-in code changes every minute (D196). #}<header class="present-head"><h1>{{ m.title }}</h1>{% if not p.running %}<p class="present-state">{% if p.live %}The meeting has ended.{% else %}The meeting has not started.{% endif %}</p>{% endif %}
   {% if p.quorum %}<p class="present-quorum" data-testid="present-quorum">Quorum: {{ p.quorum.present }} present / {{ p.quorum.needed }} needed{% if p.quorum.met %} <span class="ok">met</span>{% endif %}</p>{% endif %}</header>
-<div class="present-body">
-  <ol class="present-agenda" data-testid="present-agenda">{% for r in p.agenda %}<li class="{% if r.n == p.current_n %}is-current{% endif %}"><span class="n">{{ r.n }}.</span> {{ r.title }}</li>{% endfor %}{% if p.executive_line %}<li class="{% if p.now_executive %}is-current{% endif %}">{{ p.executive_line }}</li>{% endif %}</ol>
+<div class="present-body{% if p.qr %} with-qr{% endif %}">
+  <ol class="present-agenda" data-testid="present-agenda">{% for r in p.items %}<li class="{% if r.n == p.current_n %}is-current{% endif %}"><span class="n">{{ r.n }}.</span> {{ r.title }}{% if r.state and r.state != "Now" %} <span class="present-state-chip">· {{ r.state }}</span>{% endif %}</li>{% endfor %}{% if p.executive_line %}<li class="{% if p.now_executive %}is-current{% endif %}">{{ p.executive_line }}</li>{% endif %}</ol>
   <section class="present-now" data-testid="present-now">
     {% if p.now_executive %}<p class="present-exec">{{ p.executive_line }}</p>
     {% elif p.motion %}<h2>Motion</h2><p class="present-motion">{{ p.motion }}</p>
-      {% if p.tally %}{# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide data-testid="present-tally"><tbody>{% for row in p.tally.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>
-        <p class="present-counts">For {{ p.tally.counts.For }} · Against {{ p.tally.counts.Against }} · Abstain {{ p.tally.counts.Abstain }}</p>{% endif %}
+      {% if p.vote_progress %}<p class="present-counts" data-testid="present-tally">Voting: {{ p.vote_progress.voted }} of {{ p.vote_progress.of }} voted</p>{% endif %}
       {% if p.result %}<p class="present-result {% if p.result.adopted %}ok{% else %}no{% endif %}" data-testid="present-result">{{ p.result.outcome }}: for {{ p.result.approvals }}, against {{ p.result.objections }}, abstaining {{ p.result.abstentions }}{% if p.result.resolution %} · Resolution {{ p.result.resolution }}{% endif %}</p>
         {# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide><tbody>{% for row in p.result.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% endif %}
   </section>
+  {% if p.qr %}<aside class="present-qr" data-testid="present-qr"><p class="present-qr-title">Check in with your phone</p><div class="present-qr-code" role="img" aria-label="Check-in QR code">{{ p.qr.svg|safe }}</div><p>Scan, sign in and tap "I'm here". Your name and arrival time go in the minutes.</p><p class="present-qr-note">Code changes every minute · {{ p.checked_in }} checked in</p></aside>{% endif %}
 </div>

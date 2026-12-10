@@ -17,16 +17,18 @@ from __future__ import annotations
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import Person
 from core import policy
 from core.scoping import system_access
-from governance import agenda
+from governance import agenda, checkin, live_chair
 from governance import live_meeting as live
+from governance import live_minutes as minutes_service
 from governance.models import DisputeOutcome, Meeting
 
 ACTIONS = (
@@ -43,7 +45,19 @@ ACTIONS = (
     "phone_present",
     "phone_vote",
     "end",
+    # 0.90.0, the chair's live meeting (D195)
+    "save_item",
+    "save_general",
+    "owner_vote",
+    "table",
+    "no_action",
+    "floor",
+    "action_add",
+    "walk_in",
+    "end_review",
 )
+# Autosaves answer the page's script in JSON instead of redirecting.
+AUTOSAVE = ("save_item", "save_general")
 
 
 def _board_meeting(request, pk):
@@ -58,7 +72,7 @@ def meeting_live(request, pk):
     meeting = _board_meeting(request, pk)
     ctx = {
         "m": meeting,
-        **live.board_view(meeting, request.user, request),
+        **live.board_page(meeting, request.user, request),
         "choices": live.CHOICES,
     }
     template = (
@@ -100,7 +114,17 @@ def meeting_live_action(request, pk, action):
         "phone_present": "Marked present by phone.",
         "phone_vote": "",
         "end": "The meeting has ended and is marked held.",
+        "save_item": "",
+        "save_general": "",
+        "owner_vote": "The board is asked to approve sending this question to an owner vote.",
+        "table": "Tabled to the next meeting.",
+        "no_action": "Marked: no action needed.",
+        "floor": "Item added from the floor.",
+        "action_add": "Action item added.",
+        "walk_in": "Added to the attendance.",
+        "end_review": "The meeting has ended. Review the minutes.",
     }[action]
+    target = reverse("meeting_live", args=[meeting.pk]) + "#live"
     try:
         if action == "start":
             live.start(meeting, actor=user, request=request)
@@ -145,12 +169,71 @@ def meeting_live_action(request, pk, action):
             )
         elif action == "end":
             live.end(meeting, actor=user, request=request)
-    except agenda.AgendaError as exc:  # LiveMeetingError, and the own-matter refusal
+        elif action == "save_item":
+            live_chair.save_item(
+                meeting,
+                post.get("item"),
+                notes=post.get("notes") if "notes" in post else None,
+                motion=post.get("motion") if "motion" in post else None,
+                record_outcome=post.get("record_outcome") if "record_outcome" in post else None,
+                actor=user,
+                request=request,
+            )
+        elif action == "save_general":
+            live_chair.save_general(meeting, post.get("general", ""), actor=user, request=request)
+        elif action == "owner_vote":
+            live_chair.ask_owner_vote(meeting, actor=user, request=request)
+        elif action == "table":
+            live_chair.table(meeting, actor=user, request=request)
+        elif action == "no_action":
+            live_chair.no_action(meeting, actor=user, request=request)
+        elif action == "floor":
+            live_chair.add_from_floor(
+                meeting,
+                title=post.get("title", ""),
+                motion=post.get("motion", ""),
+                actor=user,
+                request=request,
+            )
+        elif action == "action_add":
+            live_chair.add_action(
+                meeting,
+                item_id=post.get("item") or None,
+                text=post.get("text", ""),
+                assignee_id=post.get("assignee"),
+                due_on=_date(post.get("due_on")),
+                actor=user,
+                request=request,
+            )
+        elif action == "walk_in":
+            checkin.add_walk_in(meeting, post.get("person"), actor=user, request=request)
+        elif action == "end_review":
+            live_chair.end_and_review(meeting, actor=user, request=request)
+            target = reverse("live_minutes", args=[meeting.pk])
+    except (agenda.AgendaError, checkin.CheckInError) as exc:
+        # LiveMeetingError, and the own-matter refusal
+        if action in AUTOSAVE and _xhr(request):
+            return JsonResponse({"ok": False, "error": str(exc)}, status=400)
         messages.error(request, str(exc))
     else:
+        if action in AUTOSAVE and _xhr(request):
+            return JsonResponse({"ok": True, "saved": f"Saved {timezone.localtime():%-I:%M %p}"})
         if done:
             messages.success(request, done)
-    return redirect(reverse("meeting_live", args=[meeting.pk]) + "#live")
+    return redirect(target)
+
+
+def _xhr(request) -> bool:
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def _date(value):
+    import datetime
+
+    try:
+        return datetime.date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
 
 
 @login_required
@@ -169,7 +252,7 @@ def meeting_live_status(request, pk):
 def meeting_present(request, pk):
     """The screen-share window (board and manager only)."""
     meeting = _board_meeting(request, pk)
-    ctx = {"m": meeting, "p": live.present_view(meeting)}
+    ctx = {"m": meeting, "p": live.present_page(meeting)}
     template = (
         "governance/live/_present.html"
         if request.GET.get("part")
@@ -231,3 +314,188 @@ def _int(value) -> int:
         return int(value)
     except (TypeError, ValueError):
         raise live.LiveMeetingError("Choose one.") from None
+
+
+# --- 0.90.0: QR check-in (D196) -----------------------------------------------------------------
+
+
+def _visible_meeting(request, pk):
+    policy.require(request.user, "meeting.view")
+    return get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
+
+
+@login_required
+def meeting_here(request, pk, code):
+    """Where the meeting's QR code leads (after sign-in, D79): "I'm here"
+    records the name and arrival time, once. A stale or foreign code, or a
+    meeting that has ended, is refused."""
+    policy.require(request.user, "meeting.arrive")
+    meeting = _visible_meeting(request, pk)
+    if request.method == "POST":
+        try:
+            arrival, new = checkin.arrive(
+                meeting, request.POST.get("code", ""), actor=request.user, request=request
+            )
+        except checkin.CheckInError as exc:
+            messages.error(request, str(exc))
+        else:
+            at = timezone.localtime(arrival.arrived_at)
+            messages.success(
+                request,
+                f"You're checked in ({at:%-I:%M %p})."
+                if new
+                else f"You were already checked in at {at:%-I:%M %p}.",
+            )
+        return redirect("meeting_here", pk=meeting.pk, code=request.POST.get("code", "-")[:80])
+    return render(
+        request,
+        "governance/live/here.html",
+        {
+            "m": meeting,
+            "code": code[:80],
+            "code_ok": checkin.code_ok(meeting, code),
+            "open": checkin.is_open(meeting),
+            "ended": checkin.ended(meeting),
+            "arrival": checkin.my_arrival(meeting, request.user),
+        },
+    )
+
+
+@login_required
+def meeting_checkin(request, pk):
+    """The check-in screen: the code (changing every minute) and who came.
+    Board and owners' meetings: the board and the manager; a committee
+    meeting: its chair (who turns the code on), the list for its members."""
+    meeting = _visible_meeting(request, pk)
+    show = checkin.may_show(request.user, meeting)
+    chaired = checkin.committee_chaired(request.user) if meeting.kind == "committee" else []
+    if not (show or chaired or checkin.may_see_list(request.user, meeting)):
+        raise Http404
+    ctx = {
+        "m": meeting,
+        "show": show and checkin.is_open(meeting),
+        "applies": checkin.applies(meeting),
+        "ended": checkin.ended(meeting),
+        "arrivals": checkin.arrivals(meeting),
+        "runs": checkin.runs(request.user, meeting),
+        "chaired": chaired,
+        "qr": None,
+    }
+    if ctx["show"]:
+        from django.conf import settings
+
+        url = settings.PORTAL_BASE_URL + reverse(
+            "meeting_here", args=[meeting.pk, checkin.current_code(meeting)]
+        )
+        ctx["qr"] = checkin.qr_svg(url)
+    if ctx["runs"] and not ctx["ended"] and ctx["applies"]:
+        ctx["walk_ins"] = checkin.walk_in_choices(meeting)
+    template = (
+        "governance/live/_checkin.html"
+        if request.GET.get("part")
+        else "governance/live/checkin.html"
+    )
+    return render(request, template, ctx)
+
+
+@login_required
+@require_POST
+def meeting_checkin_action(request, pk, action):
+    meeting = _visible_meeting(request, pk)
+    try:
+        if action in ("code_on", "code_off"):
+            checkin.set_committee_code(
+                meeting,
+                request.POST.get("committee"),
+                on=action == "code_on",
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request, "Check-in code on." if action == "code_on" else "Check-in code off."
+            )
+        else:
+            checkin.add_walk_in(
+                meeting, request.POST.get("person"), actor=request.user, request=request
+            )
+            messages.success(request, "Added to the attendance.")
+    except checkin.CheckInError as exc:
+        messages.error(request, str(exc))
+    return redirect("meeting_checkin", pk=meeting.pk)
+
+
+# --- 0.90.0: review and publish the minutes (D195) ----------------------------------------------
+
+
+@login_required
+def live_minutes(request, pk):
+    """The chair edits the assembled draft, then "Approve now" or "Approve
+    at the next meeting"; each board member approves on their own device."""
+    if not policy.can(request.user, "minutes.adopt"):
+        raise Http404
+    meeting = _board_meeting(request, pk)
+    if request.method == "POST":
+        what = request.POST.get("action", "")
+        try:
+            if what == "edit":
+                minutes_service.edit(
+                    meeting,
+                    text=request.POST.get("text", ""),
+                    private=request.POST.get("private", ""),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Draft saved.")
+            elif what == "send":
+                m = minutes_service.send_for_approval(
+                    meeting, mode=request.POST.get("mode", ""), actor=request.user, request=request
+                )
+                messages.success(
+                    request,
+                    "Sent: each board member approves on their own device."
+                    if m.mode == "now"
+                    else "Saved as the draft for the next meeting's packet.",
+                )
+            elif what == "approve":
+                m = minutes_service.approve(
+                    meeting, sha=request.POST.get("sha", ""), actor=request.user, request=request
+                )
+                messages.success(
+                    request,
+                    "Approved. A majority has approved: the minutes are published and sent "
+                    "to owners."
+                    if m.published_at
+                    else "Approved. They are published once a majority of the board approves.",
+                )
+            else:
+                raise Http404
+        except agenda.AgendaError as exc:
+            messages.error(request, str(exc))
+        return redirect("live_minutes", pk=meeting.pk)
+    return render(
+        request,
+        "governance/live/minutes.html",
+        {"m": meeting, **minutes_service.review_context(meeting, request.user)},
+    )
+
+
+@login_required
+def action_item(request, pk):
+    """An action item from a meeting: the person it is assigned to (or the
+    board or manager) reads it and marks it done. Anyone else: 404."""
+    from governance.models import ActionItem
+
+    action = get_object_or_404(ActionItem.objects.select_related("meeting", "item"), pk=pk)
+    if action.assignee_id != request.user.pk and not policy.can(
+        request.user, "meeting.action_items"
+    ):
+        raise Http404
+    if request.method == "POST":
+        try:
+            live_chair.finish_action(action.pk, actor=request.user, request=request)
+        except agenda.AgendaError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Action item done.")
+        return redirect("action_item", pk=action.pk)
+    return render(request, "governance/live/action_item.html", {"a": action})
