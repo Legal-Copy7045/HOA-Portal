@@ -10,7 +10,7 @@ them (a page explaining git) goes in ALLOWED with its reason.
 from __future__ import annotations
 
 import re
-import subprocess
+import subprocess  # nosec B404 - git ls-files only, no shell
 from pathlib import Path
 
 import pytest

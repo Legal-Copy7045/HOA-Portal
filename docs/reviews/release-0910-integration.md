@@ -45,3 +45,5 @@ Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_conn
 - Bulk with IDs: `gate --guards` passed, 187 (54 s, the template kept).
 - Bulk areas (`c26947e`; bulk, scoping inventory, URL matrix, Approval rules, background, query budgets, menus, all of comms and ledger, resolutions, audit, the bulk scenarios, the catalogue, variants and ids guards): 5,581 passed, none skipped (34 min).
 - Yearly summary + agenda sources + the marker guard (`4f78c9d`): `gate --guards` passed, 190 (the template migrated again: code changed its fingerprint).
+- Yearly summary + agenda sources areas (`14c09eb`; ledger, community, documents, governance, compliance, operations, URL matrix, Approval rules, security level and review, the marker guard, the live-meeting, governance, record-sources and yearly-summary scenarios, catalogue, variants and ids guards): 9,289 passed, none skipped (46 min).
+- Batch ci stage: 13/14 (bandit B404 on the new marker guard's `import subprocess`; given the project's `# nosec B404` reason); then 14/14.
