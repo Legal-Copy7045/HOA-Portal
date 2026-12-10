@@ -3134,3 +3134,5 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **No new elevated action**: recording a policy is an existing data-entry action (`renewals.record`), and the AI key's own changes already follow Approval rules (`keys.service_change`).
 
 **Trade-off**: the page goes to Google; a master policy can list unit owners as additional insureds or mortgagees, so the instruction asks only for businesses and public bodies by name, but the file itself is sent whole (as with bank statements, D123). Without a malware scanner configured nothing is ever read.
+
+**Coordinator's decisions (0.90.0, 2026-12-10; the owner may revisit)**: named insured, agent or broker and additional insureds stay in Notes for now. Sending the whole page, which may list unit owners as additional insureds or mortgagees, is accepted on the same footing as bank statements (D123): the board turned on the AI connection and the page is the association's own record. The scan must be strictly clean: `DOCUMENT_REQUIRE_CLEAN_SCAN=false` does not let an unscanned page be read (unlike downloads and bank statements).
