@@ -64,6 +64,7 @@ FOLDER_NAMES = {
     PacketVariant.OWNER: ("Meeting packets", Visibility.OWNERS),
     PacketVariant.BOARD: ("Meeting packets (board)", Visibility.BOARD),
     PacketVariant.AUDITOR: ("Meeting packets (board)", Visibility.BOARD),
+    PacketVariant.RECUSED: ("Meeting packets (board)", Visibility.BOARD),
 }
 # The variants a person builds; the auditor's copy is built with the board's.
 BUILT_BY_HAND = (PacketVariant.BOARD, PacketVariant.OWNER)
@@ -463,8 +464,8 @@ def render_packet(
     from community.models import CommunityProfile
 
     # The auditor's copy is a board packet without the executive session.
-    board = variant in (PacketVariant.BOARD, PacketVariant.AUDITOR)
-    private = variant == PacketVariant.BOARD
+    board = variant in (PacketVariant.BOARD, PacketVariant.AUDITOR, PacketVariant.RECUSED)
+    private = variant in (PacketVariant.BOARD, PacketVariant.RECUSED)
     name = "Board packet" if board else "Owner packet"
     when = timezone.localtime(meeting.starts_at)
     cover: list[tuple[str, str]] = [
@@ -758,7 +759,26 @@ def build_packet(
     )
     with transaction.atomic():
         Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
-        packet = _save(meeting, variant, data, items, actor=actor, request=request)
+        packet = _save(
+            meeting,
+            variant,
+            data,
+            items,
+            actor=actor,
+            request=request,
+            files=_item_files(sections),
+        )
+        if board:
+            _recused_copies(
+                meeting,
+                sections,
+                items,
+                actor=actor,
+                request=request,
+                minutes_note=note,
+                finance=finance,
+                counts=counts,
+            )
         if board and _needs_auditor_copy(meeting, items):
             # 0.85.0 review: the same packet without the executive session, for
             # people without meeting.view_executive (the auditor).
@@ -802,6 +822,65 @@ def build_packet(
     return packet
 
 
+def _recused_copies(
+    meeting, sections, items, *, actor, request, minutes_note, finance, counts
+) -> int:
+    """D197 (coordinator's decision): the board packet carries every item's
+    details; each serving member recused from an item (their own matter,
+    D65) gets their own copy without that item's details, documents or
+    files, and the library then serves them that copy instead of the full
+    packet (documents.models.packets_with_recused_copy_document_ids). A
+    member who had a copy of this meeting's packet keeps getting one on
+    every rebuild. Returns how many copies were built."""
+    from governance import packet_sections
+
+    recused = packet_sections.recused_members(meeting)
+    earlier = (
+        MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.RECUSED)
+        .exclude(member__isnull=True)
+        .select_related("member")
+    )
+    for old in earlier:
+        recused.setdefault(old.member, set())
+    built = 0
+    for member, own in sorted(recused.items(), key=lambda kv: kv[0].pk):
+        mine = tuple(
+            [packet_sections.withheld(x) if x.item.pk in own else x for x in part]
+            for part in sections
+        )
+        hidden = {
+            d.pk for part in sections for x in part if x.item.pk in own for d in x.documents
+        } - {d.pk for part in mine for x in part for d in x.documents}
+        kept = [
+            {**item, "position": position}
+            for position, item in enumerate(
+                (i for i in items if i["role"] != "item" or i["document"].pk not in hidden),
+                start=1,
+            )
+        ]
+        data = render_packet(
+            meeting,
+            PacketVariant.RECUSED,
+            kept,
+            minutes_note=minutes_note,
+            finance=finance,
+            counts=counts,
+            sections=mine,
+        )
+        _save(
+            meeting,
+            PacketVariant.RECUSED,
+            data,
+            kept,
+            actor=actor,
+            request=request,
+            member=member,
+            files=_item_files(mine),
+        )
+        built += 1
+    return built
+
+
 def _needs_auditor_copy(meeting, items) -> bool:
     """A board packet of an open meeting needs a copy without the executive
     session when it lists a private item or attaches a document that belongs
@@ -818,7 +897,16 @@ def _needs_auditor_copy(meeting, items) -> bool:
     return any(i["document"].pk in hidden for i in items)
 
 
-def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
+def _item_files(sections) -> list[dict]:
+    """The workflow files bundled per item (D197): [{"item", "attachment"}]."""
+    return [
+        {"item": section.number, "attachment": f.pk}
+        for section in [*sections[0], *sections[1]]
+        for f in section.files
+    ]
+
+
+def _save(meeting, variant, data, items, *, actor, request, member=None, files=()) -> MeetingPacket:
     """File the PDF as a new version of the meeting's document of this variant
     and record the build (inside the caller's transaction)."""
     from documents import services as documents
@@ -831,8 +919,9 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
         PacketVariant.BOARD: "Board packet",
         PacketVariant.OWNER: "Owner packet",
         PacketVariant.AUDITOR: "Board packet (without the executive session)",
+        PacketVariant.RECUSED: "Board packet (a recused member's copy)",
     }[variant]
-    earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant).first()
+    earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant, member=member).first()
     try:
         if earlier is not None:
             version = documents.add_version(
@@ -858,6 +947,8 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
         document=document,
         version=version,
         built_by=_user(actor),
+        member=member,
+        item_files=list(files),
     )
     MeetingPacketItem.objects.bulk_create(
         MeetingPacketItem(
@@ -883,6 +974,10 @@ def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
             "attachments": len(items),
             "skipped": sum(1 for i in items if not i["included"]),
             "owner_copy": bool(variant == PacketVariant.BOARD and meeting.owner_packet_with_board),
+            # D197: which member a recused copy is for (an id, no name), and
+            # the workflow files bundled per item; only when there are any.
+            **({"member": member.pk} if member is not None else {}),
+            **({"item_files": len(files)} if files else {}),
         },
     )
     return packet
@@ -903,6 +998,17 @@ def visible_packets(user, meeting: Meeting) -> dict[str, MeetingPacket]:
         packet = latest.select_related("document", "version").first()
         if packet is not None and not visible.filter(pk=packet.document_id).exists():
             packet = None
+        if packet is None and variant == PacketVariant.BOARD:
+            # D197: a recused member's own copy, shown as the board packet.
+            packet = (
+                MeetingPacket.objects.filter(
+                    meeting=meeting, variant=PacketVariant.RECUSED, member_id=user.pk
+                )
+                .select_related("document", "version")
+                .first()
+            )
+            if packet is not None and not visible.filter(pk=packet.document_id).exists():
+                packet = None
         if packet is None and variant == PacketVariant.BOARD:
             packet = (
                 MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.AUDITOR)
@@ -949,6 +1055,25 @@ def packet_for(user, meeting: Meeting, packet_id) -> MeetingPacket | None:
         if latest.pk != packet.pk or packet.document.current_version_id != packet.version_id:
             return None
     return packet
+
+
+def _item_file(row: dict):
+    """(attachment, why it is left out or "") for a bundled workflow file."""
+    from documents.attachments import current_scan
+    from documents.models import Attachment
+
+    attachment = Attachment.objects.filter(pk=row.get("attachment")).first()
+    if attachment is None:
+        return None, "no longer available"
+    if current_scan(attachment) != ScanResult.CLEAN:
+        return None, "waiting for a clean malware scan"
+    return attachment, ""
+
+
+def _file_name(attachment) -> str:
+    from documents.validation import download_filename
+
+    return download_filename(attachment.original_filename, attachment.content_type)
 
 
 def _zip_name(position: int, version: DocumentVersion) -> str:
@@ -1175,6 +1300,23 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
             entries.append((_zip_name(item.position, item.version), item.version))
             total += item.version.size
             included.append(item)
+        # D197: workflow files bundled under their item's folder (an ARC
+        # request's plans and photos), checked again now: a clean scan only.
+        bundled = 0
+        for row in packet.item_files or []:
+            attachment, reason = _item_file(row)
+            name = f"item-{int(row.get('item') or 0):02d}"
+            if attachment is not None and not reason:
+                if total + attachment.size > ZIP_MAX_BYTES:
+                    reason = "too large to bundle; open it in the portal"
+                elif not _readable(attachment):
+                    reason = UNREADABLE
+            if reason:
+                skipped.append((f"{name} file", reason))
+                continue
+            entries.append((f"{name}/{_file_name(attachment)}", attachment))
+            total += attachment.size
+            bundled += 1
         notice = ""
         if skipped:
             lines = [f"{pos}. Not included: {why}." for pos, why in skipped]
@@ -1197,6 +1339,7 @@ def packet_zip(packet: MeetingPacket, *, user, request=None) -> tuple[PacketZipS
                 "packet_id": packet.pk,
                 "files": len(entries),
                 "skipped": len(skipped),
+                **({"item_files": bundled} if bundled else {}),
             },
         )
     except BaseException:

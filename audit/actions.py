@@ -1937,6 +1937,8 @@ _SPECS = [
         "attachments",
         "skipped",
         "owner_copy",
+        "member",
+        "item_files",
     ),
     # D197 (0.90.0): the board told its packet is ready (counts only).
     _spec(
@@ -1949,6 +1951,7 @@ _SPECS = [
         "packet_id",
         "files",
         "skipped",
+        "item_files",
     ),
     # --- Surveys (M5) ---
     _spec("survey.created", "Survey created", "audience", "anonymous", "committee"),

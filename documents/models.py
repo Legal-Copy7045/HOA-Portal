@@ -94,6 +94,12 @@ class DocumentQuerySet(ScopedQuerySet):
                 # The board and the manager read the full board packet, not
                 # the auditor's copy of it (0.85.0 review).
                 scoped = scoped.exclude(pk__in=auditor_packet_document_ids())
+                # D197: a member recused from an item reads their own copy,
+                # never the full packet of that meeting; nobody else reads
+                # a member's copy.
+                scoped = scoped.exclude(pk__in=recused_copy_document_ids(user)).exclude(
+                    pk__in=packets_with_recused_copy_document_ids(user)
+                )
         return scoped
 
 
@@ -145,6 +151,29 @@ def auditor_packet_document_ids():
     from governance.models import MeetingPacket
 
     return MeetingPacket.objects.filter(variant="auditor").values("document_id")
+
+
+def recused_copy_document_ids(user):
+    """Board packet copies made for another recused member (D197). A
+    subquery, so the library's query carries it (query budget)."""
+    from governance.models import MeetingPacket
+
+    return (
+        MeetingPacket.objects.filter(variant="recused")
+        .exclude(member_id=getattr(user, "pk", None))
+        .values("document_id")
+    )
+
+
+def packets_with_recused_copy_document_ids(user):
+    """The full board packets (and the auditor's copies) of meetings where
+    this person has their own recused copy (D197)."""
+    from governance.models import MeetingPacket
+
+    mine = MeetingPacket.objects.filter(variant="recused", member_id=getattr(user, "pk", None))
+    return MeetingPacket.objects.filter(
+        variant__in=["board", "auditor"], meeting_id__in=mine.values("meeting_id")
+    ).values("document_id")
 
 
 class Document(ScopedModel):

@@ -763,7 +763,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.Candidate": {"statement": TEXT},
     "governance.ConsentRequest": {"title": K, "text": TEXT, "citation": K, "state": K},
     "governance.BallotLink": {"token_hash": HASH},
-    "governance.MeetingPacket": {"variant": K},
+    "governance.MeetingPacket": {"variant": K, "item_files": JSON_TEXT},
     "governance.MeetingPacketItem": {"role": K, "skipped_reason": K},
     "governance.MinutesApproval": {"note": TEXT},
     "governance.Survey": {"title": K, "intro": TEXT, "audience": K, "status": K},

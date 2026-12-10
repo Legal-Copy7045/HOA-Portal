@@ -85,6 +85,13 @@ def world(settings):
     }
 
 
+def mock_clean_scan(packet):
+    """The packet PDF itself passes the download rule in these tests."""
+    from unittest import mock
+
+    return mock.patch("documents.services.downloadable", return_value=True)
+
+
 def _item(w, title, **kw):
     return agenda.add_item(title=title, meeting=w["meeting"], actor=w["board"], **kw)
 
@@ -228,19 +235,51 @@ def test_auditor_copy_has_no_executive_section(world):
     assert SECRET_TITLE not in text and "sealed" not in text
 
 
-def test_an_own_matter_carries_no_details(world):
-    """D65: an item about a serving board member's home: the shared packet
-    (which that member gets) has no details."""
-    lot = world["second_lot"]
-    _item(world, "Fictional fence question", subject_lot=lot, description="Private details.")
-    packet = packets.build_packet(world["meeting"], variant="board", actor=world["board"])
-    text = _pdf(packet)
-    assert "a board member is recused" in text and "Private details." in text  # the head stays
-    section = packet_sections.sections(
-        world["meeting"],
-        packet_sections.Context(world["meeting"], world["board"], "board", timezone.localdate()),
-    )[1][0]
-    assert section.documents == [] and "recused" in section.summary
+def test_an_own_matter_goes_to_the_board_and_the_recused_member_gets_a_copy(world, client):
+    """Coordinator's decision (0.90.0): the board packet carries an own-matter
+    item's details; the member recused from it (D65) gets their own copy
+    without them, the library serves them that copy, and the full packet is
+    404 for them. The audit names which member a copy was built for (id)."""
+    doc = documents.create_document(
+        title="Fictional survey of the fence line",
+        category="other",
+        visibility="board",
+        file=pdf_upload("survey.pdf"),
+        actor=world["board"],
+    )
+    _item(
+        world,
+        "Fictional fence question",
+        subject_lot=world["second_lot"],
+        description="Private details.",
+        document_ids=[doc.pk],
+    )
+    _item(world, "Pond fountain repair", description="Fountain details.")
+    full = packets.build_packet(world["meeting"], variant="board", actor=world["board"])
+    assert "Private details." in _pdf(full) and "recused" not in _pdf(full)
+    mine = MeetingPacket.objects.get(meeting=world["meeting"], variant="recused")
+    assert mine.member == world["second"]
+    text = _pdf(mine)
+    assert "Private details." not in text and "You're recused from this item" in text
+    assert "Fountain details." in text  # the rest of the packet is there
+    assert doc.pk not in {i.document_id for i in mine.items.all()}
+    event = AuditEvent.objects.filter(
+        action="meeting.packet_built", metadata__variant="recused"
+    ).get()
+    assert event.metadata["member"] == world["second"].pk
+    # The recused member: the full packet is 404, their copy is what they get.
+    client.force_login(world["second"])
+    assert client.get(reverse("document_download", args=[full.document_id])).status_code == 404
+    assert (
+        client.get(reverse("meeting_packet_zip", args=[world["meeting"].pk, full.pk])).status_code
+        == 404
+    )
+    assert packets.visible_packets(world["second"], world["meeting"])["board"].pk == mine.pk
+    # The other members: the full packet, never someone else's copy.
+    assert packets.visible_packets(world["board"], world["meeting"])["board"].pk == full.pk
+    client.force_login(world["board"])
+    assert client.get(reverse("document_download", args=[full.document_id])).status_code == 200
+    assert client.get(reverse("document_download", args=[mine.document_id])).status_code == 404
 
 
 def test_item_documents_are_listed_and_bundled_unscanned_never(world):
@@ -370,6 +409,45 @@ def test_arc_request_section_lists_scanned_files_only(world):
     assert "1 file(s) not listed: waiting for a clean malware scan" in text
     for words in ("Committee recommendation", "Neighbor sign-offs", "Rule citations", "Deadline"):
         assert words in text
+
+
+def test_arc_plans_are_bundled_in_the_zip_under_the_item(world, client):
+    from arc import services as arc
+    from documents.attachments import _owner_key
+    from documents.models import Attachment
+
+    req = arc.create_request(
+        lot=world["owner_lot"], title="Shed", description="Fictional shed", actor=world["owner"]
+    )
+    owner_type, owner_id = _owner_key(req)
+    for name, scan in (("plans.pdf", "clean"), ("photo.jpg", "unscanned")):
+        Attachment.objects.create(
+            owner_type=owner_type,
+            owner_id=owner_id,
+            original_filename=name,
+            file=SimpleUploadedFile(name, b"%PDF-1.4 fictional"),
+            content_type="application/pdf",
+            size=18,
+            sha256="0" * 64,
+            scan_result=scan,
+            uploaded_by=world["owner"],
+        )
+    agenda.add_item(
+        title=f"ARC request #{req.pk}: Shed",
+        subject_lot=world["owner_lot"],
+        meeting=world["meeting"],
+        source=("arc_request", req.pk),
+        actor=world["board"],
+    )
+    packet = packets.build_packet(world["meeting"], variant="board", actor=world["board"])
+    assert len(packet.item_files) == 1
+    from governance.tests.test_packets import _zip
+
+    with mock_clean_scan(packet):
+        client.force_login(world["board"])
+        names = _zip(client, packet).namelist()
+    assert any(n.startswith("item-") and n.endswith("plans.pdf") for n in names), names
+    assert not any("photo" in n for n in names)
 
 
 # --- The packet-ready notice --------------------------------------------------------------

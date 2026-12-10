@@ -42,8 +42,8 @@ from core.scoping import system_access
 OWNER, BOARD, AUDITOR = "owner", "board", "auditor"
 OPEN_IN_PORTAL = "Details: open in the portal"
 RECUSED_WORDS = (
-    "Details are left out of the shared packet: a board member is recused from this item "
-    "(their own matter, D65). Board members who may act on it open it in the portal."
+    "You're recused from this item (your own matter, D65): its details are not in your copy "
+    "of the packet. The other board members have them."
 )
 SEALED_HEADING = "Executive session (sealed)"
 SEALED_WORDS = (
@@ -74,6 +74,9 @@ class Section:
     paragraphs: list = field(default_factory=list)
     documents: list = field(default_factory=list)  # library Documents (scoped)
     private: bool = False
+    # Workflow files bundled in the .zip under the item's folder (an ARC
+    # request's plans and photos that passed the scan): documents.Attachment.
+    files: list = field(default_factory=list)
 
 
 # --- Helpers -------------------------------------------------------------------------------
@@ -454,7 +457,10 @@ def _arc(item, ctx):
                 f"Planned: {_day(req.planned_start)} to {_day(req.planned_completion)}",
             )
         )
-    out += [("normal", ""), ("normal", "**Plans and photos** (files that passed the malware scan)")]
+    out += [
+        ("normal", ""),
+        ("normal", "**Plans and photos** (files that passed the malware scan; in the .zip)"),
+    ]
     removed = arc.removed_file_ids(req)
     files = [a for a in attachments_for(req) if a.pk not in removed]
     # D197: only files a scan found clean, whatever the download setting.
@@ -527,6 +533,7 @@ def _arc(item, ctx):
         "Application, plans and photos \u00b7 committee recommendation \u00b7 neighbor sign-offs "
         f"\u00b7 rule citations \u00b7 deadline {_day(due)}",
         out,
+        clean,
     )
 
 
@@ -615,12 +622,21 @@ def details_for(item) -> Details | None:
     return None
 
 
-def recused(item) -> bool:
-    """Is this item a serving board member's own matter (D65)? Then the
-    shared packet carries no details."""
+def recused_members(meeting) -> dict:
+    """{user: {item ids}} for each serving board member with a login whose
+    own matter (D65) is on this meeting's agenda: they get their own copy
+    without those items' details (coordinator's decision, 0.90.0)."""
     from governance import agenda
 
-    return any(agenda._is_own(person, item) for person in agenda.serving_people())
+    items = agenda.meeting_items(meeting)
+    out: dict = {}
+    for person in agenda.serving_people():
+        if person.user_id is None:
+            continue
+        own = {item.pk for item in items if agenda._is_own(person, item)}
+        if own:
+            out[person.user] = own
+    return out
 
 
 def _head(item, ctx) -> list:
@@ -657,27 +673,38 @@ def item_documents(item, ctx) -> list:
 def build(item, number: int, ctx: Context) -> Section:
     out = _head(item, ctx)
     summary = OPEN_IN_PORTAL
-    if recused(item):
-        out.append(("normal", RECUSED_WORDS))
-        docs = []
-        summary = "Details left out: a board member is recused"
+    files: list = []
+    func = details_for(item)
+    if func is not None:
+        found = func(item, ctx)
+        summary, more = found[0], found[1]
+        files = list(found[2]) if len(found) > 2 else []
+        out += more
     else:
-        func = details_for(item)
-        if func is not None:
-            summary, more = func(item, ctx)
-            out += more
-        else:
-            path = item.link_url or ("" if ctx.owner else _url("agenda_item", item.pk))
-            out.append(("normal", _portal(path)))
-        docs = item_documents(item, ctx)
+        path = item.link_url or ("" if ctx.owner else _url("agenda_item", item.pk))
+        out.append(("normal", _portal(path)))
     return Section(
         number=number,
         item=item,
         title=item.title,
         summary=summary,
         paragraphs=out,
-        documents=docs,
+        documents=item_documents(item, ctx),
         private=item.private,
+        files=files,
+    )
+
+
+def withheld(section: Section) -> Section:
+    """The same item for the member recused from it: its head only and the
+    recusal line, no details, documents or files."""
+    return Section(
+        number=section.number,
+        item=section.item,
+        title=section.title,
+        summary="You're recused from this item",
+        paragraphs=[("normal", RECUSED_WORDS)],
+        private=section.private,
     )
 
 
@@ -710,5 +737,7 @@ __all__ = [
     "Section",
     "build",
     "details_for",
+    "recused_members",
     "sections",
+    "withheld",
 ]
