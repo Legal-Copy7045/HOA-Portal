@@ -406,7 +406,7 @@ def test_the_mailing_page_offers_the_quote_then_the_send(client, d):
     client.force_login(d["board"])
     url = reverse("paper_mail_detail", args=[mailing.pk])
     page = client.get(url).content.decode()
-    assert "Print and mail service (DocuPost)" in page and "Get DocuPost's price" in page
+    assert "Send through the mail service (DocuPost)" in page and "Get DocuPost's price" in page
     assert 'data-testid="docupost-balance"' in page or "balance" in page
     page = client.get(url + "?quote=1&receipt=1").content.decode()
     assert 'data-testid="docupost-quote"' in page and "$1.47" in page
