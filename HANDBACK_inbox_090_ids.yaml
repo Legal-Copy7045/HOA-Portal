@@ -29,6 +29,8 @@ unit:
   - "comms/tests/test_inbox_views_090.py::test_bulk_checkboxes_stay_where_bulk_filing_exists"
   - "comms/tests/test_inbox_views_090.py::test_paging_shows_how_many_and_show_more"
   - "comms/tests/test_inbox_views_090.py::test_phone_view_select_lists_every_view_with_counts"
+  - "comms/tests/test_inbox_views_090.py::test_hold_label_reads_not_yet_sorted_without_a_migration"
+  - "comms/tests/test_inbox_views_090.py::test_email_page_says_not_yet_sorted"
   - "core/tests/test_url_matrix.py::test_inbox_views_follow_the_permission"
 scenarios:
   - "regression/scenarios/test_area_comms_inbox.py::test_inbox_views_090_each_reader_sees_the_views_and_what_waits"

@@ -538,6 +538,7 @@ def inbox_email(request, pk):
         "comms/inbox_email.html",
         {
             "email": email,
+            "hold_label": inbox_ui.hold_label(email),
             "state": state,
             "rules": rules,
             "rule_ticked": ticked,

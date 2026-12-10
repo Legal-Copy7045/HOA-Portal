@@ -575,3 +575,24 @@ def test_phone_view_select_lists_every_view_with_counts(client, full):
     assert re.search(r'<option value="records">Records requests \(1[^)]*\)</option>', select)
     for key in inbox_list.MORE:
         assert f'<option value="{key}"' in select, key
+
+
+# --- The hold's words match the views (D200, coordinator 2026-12-10) ------------------------
+
+
+def test_hold_label_reads_not_yet_sorted_without_a_migration(world):
+    from comms import inbox_ui
+
+    other = mail(subject="Typo address")
+    held = mail(hold=InboxHold.NOT_CHECKED, auth=InboxAuth.NOT_CHECKED, subject="Re: x")
+    assert inbox_ui.hold_label(other) == "Not yet sorted"
+    assert inbox_ui.hold_label(held) == held.get_hold_display()  # the others unchanged
+    assert InboxHold.OTHER.label == "Other email"  # the stored choice is untouched
+
+
+def test_email_page_says_not_yet_sorted(client, world):
+    other = mail(subject="Typo address")
+    client.force_login(world["board"])
+    html = client.get(reverse("inbox_email", args=[other.pk])).content.decode()
+    assert 'data-testid="hold">Why it waits: Not yet sorted.<' in html
+    assert "Other email" not in html.split("<main", 1)[-1]

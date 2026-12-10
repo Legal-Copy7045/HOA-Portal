@@ -251,6 +251,19 @@ def files_of(email: InboundEmail, user) -> list:
     return rows
 
 
+# D200 (0.90.0): the words shown for a hold, matching the Inbox's views. The
+# stored choice labels stay as they are (changing them would need a
+# migration); every page that names a hold reads this.
+HOLD_WORDS = {InboxHold.OTHER: "Not yet sorted"}
+
+
+def hold_label(email: InboundEmail) -> str:
+    """Why an email waits, in the Inbox's words ("" when it is not held)."""
+    if not email.hold:
+        return ""
+    return HOLD_WORDS.get(email.hold) or email.get_hold_display()
+
+
 def is_other(email: InboundEmail) -> bool:
     return email.hold == InboxHold.OTHER
 
