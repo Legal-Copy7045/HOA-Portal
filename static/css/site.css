@@ -2418,6 +2418,10 @@ label.tap-choice input { flex: none; }
 .inbox-select input { width: 1.2rem; height: 1.2rem; }
 .inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
 .inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* D203: the bulk bar of low-risk items (partials/bulk_bar.html); boxes 44px tall to tap. */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
+.bulk-bar label, .bulk-pick { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; min-width: 44px; }
+@media (max-width: 480px) { .bulk-bar button { width: 100%; min-height: 44px; } }
 /* The Inbox's views, toolbar and rows (D200, 0.90.0): one row of views with
    a "More" menu, one toolbar, rows in columns; on a phone a View select,
    search over Sort and Show side by side, and rows as cards (no sideways

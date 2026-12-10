@@ -280,6 +280,11 @@ NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
     "background_status": ("GET", "background_b"),
+    # D203: bulk actions for low-risk items. The confirm step needs the single
+    # action's permission (owners get 403 for the board's actions); the result
+    # of a batch that sends email is the requester's own (404 to anyone else).
+    "bulk_confirm": ("POST", None),
+    "bulk_result": ("GET", "bulk_run_b"),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -1210,11 +1215,12 @@ def test_every_named_url_is_classified():
     assert unclassified == set(), f"Classify these URLs in {__name__}: {sorted(unclassified)}"
 
 
-def _background_run_for(user):
+def _background_run_for(user, kind="governance.meeting_notice"):
     from core.models import BackgroundRun
 
+    params = {"action": "collections.reminder", "ids": []} if kind == "core.bulk_email" else {}
     return BackgroundRun.objects.create(
-        kind="governance.meeting_notice", key="matrix:1", requested_by=user, params={}
+        kind=kind, key=f"matrix:{kind}", requested_by=user, params=params
     )
 
 
@@ -1828,6 +1834,7 @@ def build_world():
         # A background run's progress (owner 2026-12-04): only the person
         # who pressed or someone allowed to do the work reads it.
         "background_b": _background_run_for(board).pk,
+        "bulk_run_b": _background_run_for(board, kind="core.bulk_email").pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
         "task": task.pk,
@@ -2171,6 +2178,8 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "action_id": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
+    elif name == "bulk_confirm":
+        kwargs = {"key": "collections.reminder"}
     elif name in ("historic_budget", "budget_prepare_historic"):
         kwargs = {"fiscal_year": 2025}
     return reverse(name, kwargs=kwargs)

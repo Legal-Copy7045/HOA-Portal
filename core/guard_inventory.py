@@ -238,6 +238,45 @@ def problems(found: dict, allowed: dict) -> list[str]:
     return out
 
 
+# 0.91.0 (security review C-6 of 0.90.0): a reason must say more than the
+# code's own label. The entries of 2026-12-10 whose reason only repeats the
+# label are frozen in this file (left alone, never added to); the list may
+# only shrink.
+LABEL_FROZEN_FILE = ROOT / "core" / "scoping_label_reasons_frozen.txt"
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+
+
+def label_only(reason: str, said: list[str]) -> bool:
+    """Whether ``reason`` only repeats the code's own labels (``said``): the
+    whole reason, or each of its ";"-separated parts, is one of the labels."""
+    labels = {_norm(s) for s in said if _norm(s)}
+    if not labels:
+        return False
+    parts = {_norm(p) for p in str(reason).split(";") if _norm(p)}
+    return bool(parts) and (parts <= labels or _norm(reason) == _norm("; ".join(said)))
+
+
+def label_repeats(found: dict, allowed: dict) -> set[str]:
+    """Every "file :: function" whose allowlist reason only repeats its label."""
+    out = set()
+    for path, entries in found.items():
+        for key, row in entries.items():
+            entry = allowed.get(path, {}).get(key) or {}
+            if label_only(entry.get("reason") or "", row["said"]):
+                out.add(f"{path} :: {key}")
+    return out
+
+
+def load_frozen(path: Path = LABEL_FROZEN_FILE) -> set[str]:
+    if not path.exists():
+        return set()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
 def _quote(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 

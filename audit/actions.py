@@ -3125,6 +3125,25 @@ _SPECS = [
         "One-time sysadmin sign-in link made for the test box operator",
         "person_id",
     ),
+    # D203: bulk actions for low-risk items (core/bulk.py). One row per item
+    # and one per batch; ids and counts only, never a name or a reason.
+    _spec(
+        "bulk.item",
+        "One item of a bulk action (done or skipped)",
+        "action",
+        "batch",
+        "target_id",
+        "done",
+    ),
+    _spec(
+        "bulk.batch",
+        "A bulk action's batch",
+        "action",
+        "batch",
+        "chosen",
+        "done",
+        "skipped",
+    ),
 ]
 
 ACTIONS: dict[str, ActionSpec] = {spec.name: spec for spec in _SPECS}

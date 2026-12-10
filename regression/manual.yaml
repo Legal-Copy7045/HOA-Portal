@@ -2078,3 +2078,7 @@
   check: "As the president, the manager and an owner, every menu entry or tile with a number opens a page whose 'Waiting for you' strip shows the same number and says what each item is; a page whose number is 0 shows no strip."
   steps: "Sign in as each demo persona; click each entry with a number (People, Inbox, Finance overview, Settings tiles) on desktop and a phone."
   last: "not done yet"
+- key: "bulk 091: check, confirm and send on a phone"
+  check: "On a phone as a board member: on Collections check two homes due a reminder, see '2 selected', open the confirm page ('Send 2 reminders?'), send, watch the progress and read the result with any skipped home and its reason; on the Inbox check three emails and 'Assign the selected to me'; boxes are easy to tap and the bar's button is full width (0.91.0, D203)."
+  steps: "Dev site on a phone; demo president; Collections, then Inbox; then the same on a desktop with JavaScript off (Select all on this page still works)."
+  last: "not done yet"

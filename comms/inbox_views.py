@@ -33,7 +33,7 @@ from comms import (
 )
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
-from core import fresh_mfa, policy
+from core import bulk, fresh_mfa, policy
 
 REFUSALS = (InboxUIError, ValueError)  # comms.inbox.InboxError is a ValueError
 
@@ -220,6 +220,8 @@ def _folder_context(request, params, view, key, *, sort, show, q, selected, find
         "sees_all": inbox_ui.sees_all(user),
         # "File under..." (0.73.0): board and manager, on the email folder views.
         "may_file_many": inbox_filing.may_file_many(user),
+        # D203: "Assign the selected to me" (core/bulk.py, the single claim per email).
+        "may_claim_many": bulk.offered(user, "inbox.claim"),
         "find": find,
         "find_results": results,
         "selected_count": len(selected),
