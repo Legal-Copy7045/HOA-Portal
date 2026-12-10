@@ -37,11 +37,14 @@ adds an entry here.
 - Fixed (tooling): order-dependent tests: id sequences reset by the keep_config and keep_logins imports are now put back after each test, the cash-flow warning cache is cleared between tests, the rows a committed test's flush removed come back with their id sequences moved past them, and nothing is restored after a process's last test.
 - Fixed (tooling): the install-progress tests check the heartbeat threshold instead of the machine's speed.
 - Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
-- Changed: nightly walkthrough reports are kept for 2 days instead of 7 (about 240 MB each); identical screenshots are stored once.
+- Changed: nightly walkthrough reports are kept for 2 days when green and 7 when red (was 7 for all; about 240 MB each); identical screenshots are stored once.
 - Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.
 - Fixed: the server's disk clean-up caps Docker's build cache with the right option for the installed Docker version; the docs say the cache trim is server-wide.
 - Changed: the nightly walkthrough shows red when any check fails (the report is still attached), and a walk that crashes is retried the next night.
 - Changed: the nightly walkthrough starts at 12:15 AM Eastern (was 2:31 AM).
+- Changed: the nightly walkthrough's red walk stays red on later nights for the same commit and its report is kept 7 days (green: 2); the walked-commit marker stores the verdict.
+- Fixed: the disk clean-up explains a refused build-cache trim in plain words, and reads the cache option from Docker's help text safely.
+- Changed: walkthrough reports record an error's name, not its text.
 
 ## 0.88.1 — 2026-12-09
 

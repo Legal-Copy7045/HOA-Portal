@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21274
+# highest issued: UNIT-21289
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8748,7 +8748,22 @@ UNIT-21271: "regression/tests/test_nightly_walkthrough.py::test_the_verdict_is_r
 UNIT-21272: "regression/tests/test_nightly_walkthrough.py::test_the_verdict_is_red_with_no_report_data"
 UNIT-21273: "regression/tests/test_nightly_walkthrough.py::test_the_manual_says_what_a_red_run_means"
 UNIT-21274: "regression/tests/test_walk_progress.py::test_expected_pages_must_ask_and_a_surprise_landing_is_a_warning"
+UNIT-21275: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[daemon]"
+UNIT-21276: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[daemon-api]"
+UNIT-21277: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[permission]"
+UNIT-21278: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[no-buildx]"
+UNIT-21279: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[unknown-flag]"
 UNIT-2128: "community/tests/test_board_and_committees.py::test_directory_details_show_here_only_as_shared"
+UNIT-21280: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[other]"
+UNIT-21281: "core/tests/test_free_disk.py::test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds[no-message]"
+UNIT-21282: "core/tests/test_free_disk.py::test_the_help_text_is_captured_before_it_is_searched"
+UNIT-21283: "regression/tests/test_nightly_walkthrough.py::test_the_marker_stores_the_verdict_and_the_date"
+UNIT-21284: "regression/tests/test_nightly_walkthrough.py::test_an_old_marker_counts_as_green_and_an_unreadable_one_as_red"
+UNIT-21285: "regression/tests/test_nightly_walkthrough.py::test_a_skipped_night_says_what_the_earlier_walk_found"
+UNIT-21286: "regression/tests/test_nightly_walkthrough.py::test_the_skipped_command_is_red_for_a_red_walk_and_green_otherwise"
+UNIT-21287: "regression/tests/test_nightly_walkthrough.py::test_a_red_report_is_kept_seven_days_and_a_green_one_two"
+UNIT-21288: "regression/tests/test_nightly_walkthrough.py::test_the_workflow_computes_the_verdict_before_the_upload_and_stores_it_in_the_marker"
+UNIT-21289: "regression/tests/test_walk_progress.py::test_errors_are_recorded_by_name_never_by_text"
 UNIT-2129: "community/tests/test_board_and_committees.py::test_ended_seats_and_offices_leave_the_page"
 UNIT-213: "community/tests/test_authorization.py::test_anonymous_sees_nothing[user1]"
 UNIT-2130: "community/tests/test_board_and_committees.py::test_committee_member_links_to_their_space"

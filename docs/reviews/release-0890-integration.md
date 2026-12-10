@@ -12,6 +12,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
 | 5 | `claude/b089-test-quality` | `acd2503f` | Wider gate, shuffled order with a printed seed, frozen-date guard, query budgets from a fixed start, id sequences put back, `run.py readiness` |
 | 6 | `claude/b089-community` | `07ac41bb` | Our community and About the community as one page, Board and committees card, Neighbor directory, board members' photos and shared contacts |
+| 7 | `claude/b089-walk-fixes` | `71336800` | Security review E-1, E-3, E-4, E-5: red walks stay red and are kept 7 days, a refused cache trim explained, errors recorded by name |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -90,6 +91,12 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - `REAUTH_EXPECTED` restored in `walkthrough.js`: a listed page (server tasks, Keys and connections, repair) that opens without asking fails; a fresh-check landing off the list is a warning. `core/tests/test_walkthrough_052_nav.py` (the integrator's interim `adafa562` rewrite replaced) now asserts the list, the "must ask" failure and the warning.
 - IDs: UNIT-21259..21274 (the new tests the coordinator listed, plus `test_growth_on_update_days_counts_and_a_drop_is_left_out`, which had none).
 - Changelog: three lines.
+
+## 11. Shuffled readiness run and the review's first fixes
+
+- Shuffled whole suite, seed 435427 (`run.py readiness --only shuffle --seed 435427`), on `d2b648d7`, migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, a fresh database), 4 workers: 23,936 passed, 8 skipped, 3 failed (49.5 min). All three failed alone too: branches meeting in the persona suite, not test order. `test_variants_guard[contact.staff_change]` (community's Board and committees reads the directory switch on that path; declared in `NOT_VARIANTS` with the reason); `test_reconcile_before_the_books_says_so_and_records_nothing[auditor]` (walk-findings draws the setup link only for `accounting.manage`); `test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_reserve` (resale states the reserve's source as one clause; items 1 to 17). Fixed in `df8be245`; the two files and the guard: 869 passed. No shared test setup changed, so the shuffle was not rerun (owner's leaner process, 2026-12-10).
+- ci stage: CI-003 (bandit B608) on `core/tests/test_sequences_kept.py`'s f-string query (review B-13); the query is now built with psycopg's `sql.Identifier` (`4c93d6cf`). 14/14.
+- `claude/b089-walk-fixes` (`71336800`, review E-1, E-3 to E-5): merged cleanly. IDs UNIT-21275..21289; UNIT-21264 and UNIT-21265 retired (folded into the parametrized plain-words test), never reused. Three changelog lines; the earlier retention line now says green 2 days, red 7.
 
 ## Tests
 
