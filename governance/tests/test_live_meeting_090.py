@@ -156,7 +156,7 @@ def test_the_chair_autosaves_notes_and_motion_and_others_cannot(w):
     assert r.status_code == 400 and "chair" in json.loads(r.content)["error"]
     assert LiveItemWork.objects.get(meeting=m, item=item).notes == "Weekday vs. Saturday."
     # The manager and owners never reach it.
-    assert _post(_client(w["manager"]), m, "save_item", item=item.pk).status_code == 302
+    assert _post(_client(w["manager"]), m, "save_item", item=item.pk).status_code == 403
     assert LiveItemWork.objects.get(meeting=m, item=item).notes == "Weekday vs. Saturday."
     assert _post(_client(w["owner"]), m, "save_item", item=item.pk).status_code == 404
     # The general minutes box.
@@ -286,7 +286,9 @@ def test_put_to_an_owner_vote_opens_it_after_the_board_approves_and_the_result_r
     _post(c[0], m, "close_vote")
     work = LiveItemWork.objects.get(meeting=m, item=item)
     vote = work.owner_vote
-    assert vote is not None and vote.status == VoteStatus.OPEN
+    item.refresh_from_db()
+    assert vote is not None, item.outcome_note
+    assert vote.status == VoteStatus.OPEN
     assert vote.description.startswith("Moved: Allow sheds.")
     assert [o.label for o in vote.options.order_by("position")] == ["For", "Against"]
     assert (vote.closes_at - vote.opened_at).days >= 7
@@ -295,9 +297,10 @@ def test_put_to_an_owner_vote_opens_it_after_the_board_approves_and_the_result_r
     page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
     assert "Owner vote open until" in page
     # The vote closes: the result returns to the item.
-    Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - datetime.timedelta(minutes=1))
-    vote.refresh_from_db()
-    governance.close_vote(vote, actor=governance.SYSTEM, at_deadline=True)
+    import time_machine
+
+    with time_machine.travel(vote.closes_at + datetime.timedelta(minutes=1), tick=False):
+        governance.close_vote(vote, actor=governance.SYSTEM, at_deadline=True)
     item.refresh_from_db()
     assert item.state == AgendaState.RECORDED and item.outcome_note.startswith("Owner vote: ")
     assert AuditEvent.objects.filter(action="meeting.owner_vote_result").exists()
@@ -413,7 +416,8 @@ def test_a_committee_meeting_has_a_code_only_when_its_chair_turns_it_on(w):
     assert w["owner2"].person.display_name in page and "Check in with your phone" in page
     # The member sees the list, never the code.
     page = member.get(reverse("meeting_checkin", args=[m.pk])).content.decode()
-    assert w["owner2"].person.display_name in page and "<svg" not in page
+    assert w["owner2"].person.display_name in page
+    assert 'aria-label="Check-in QR code"' not in page
 
 
 # --- Minutes -------------------------------------------------------------------------------------
@@ -628,7 +632,7 @@ def test_owners_and_former_roles_never_reach_the_board_pages(w):
     # The manager reads the live page and the check-in screen, never acts.
     manager = _client(w["manager"])
     assert manager.get(reverse("meeting_live", args=[m.pk])).status_code == 200
-    _post(manager, m, "floor", title="Manager item")
+    assert _post(manager, m, "floor", title="Manager item").status_code == 403
     assert not AgendaItem.objects.unscoped("t").filter(title="Manager item").exists()
     del b
 

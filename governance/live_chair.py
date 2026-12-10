@@ -112,10 +112,10 @@ def owner_vote_result(vote) -> str:
 
 def item_state(item, work, live_row) -> tuple[str, str]:
     """The item's state on the chair's and members' agenda: (label, tone)."""
-    if live_row is not None and live_row.ended_at is None and live_row.current_item_id == item.pk:
-        return "Now", "info"
     if work is not None and work.owner_vote_id:
         return owner_vote_line(work.owner_vote), "info"
+    if live_row is not None and live_row.ended_at is None and live_row.current_item_id == item.pk:
+        return "Now", "info"
     if work is not None and work.outcome == LiveOutcome.TABLED:
         return "Tabled", "neutral"
     if work is not None and work.outcome == LiveOutcome.NO_ACTION:
@@ -197,7 +197,7 @@ def save_item(
                 request,
                 meeting,
                 item_id=item.pk,
-                fields=changed,
+                fields=",".join(changed),
             )
     return work
 
@@ -366,7 +366,9 @@ def start_owner_vote(meeting, item, decision, *, actor, request=None) -> Vote | 
             actor=actor,
             request=request,
         )
-        vote = services.open_vote(vote, closes_at=closes, actor=actor, request=request)
+        vote = services.open_vote(
+            vote, opens_at=now, closes_at=closes, actor=actor, request=request
+        )
     except services.GovernanceError as exc:
         agenda._set_state(item, AgendaState.ADOPTED, f"Not yet sent to owners: {exc}")
         return None
@@ -494,8 +496,8 @@ def end_and_review(meeting, *, actor, request=None):
 
 def assignee_choices() -> list[dict]:
     """Serving board members and the manager (people who run the agenda)."""
-    from accounts.models import User
-    from core.policy import MANAGER
+    from community.models import Person, Role, RoleAssignment
+    from core.scoping import system_access
 
     people = [
         {"pk": p.user_id, "name": p.display_name}
@@ -503,11 +505,11 @@ def assignee_choices() -> list[dict]:
         if p.user_id is not None
     ]
     seen = {p["pk"] for p in people}
-    for user in User.objects.filter(is_active=True, groups__name=MANAGER).order_by("pk"):
-        if user.pk not in seen:
-            from core.people import display_name
-
-            people.append({"pk": user.pk, "name": display_name(user) or "The manager"})
+    with system_access("action items: the manager"):
+        ids = RoleAssignment.objects.active().filter(role=Role.MANAGER).values("person_id")
+        for p in Person.objects.filter(pk__in=ids, user__is_active=True).order_by("pk"):
+            if p.user_id not in seen:
+                people.append({"pk": p.user_id, "name": p.display_name})
     return people
 
 

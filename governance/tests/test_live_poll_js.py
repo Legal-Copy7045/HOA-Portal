@@ -63,9 +63,54 @@ def _session(user, *, fresh: bool) -> str:
     return c.cookies[settings.SESSION_COOKIE_NAME].value
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _allow_flush(django_db_setup, django_db_blocker):
+    """The browser test commits, so Django empties the tables afterwards and
+    reloads the seeded rows; the append-only triggers refuse that. Switched
+    off for this module only and back on at the end (as
+    test_secret_mixing_transactions.py does)."""
+    from django.db import connection
+
+    with django_db_blocker.unblock(), connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE NOT t.tgisinternal AND n.nspname = current_schema()"
+        )
+        tables = [row[0] for row in cursor.fetchall()]
+        for table in tables:
+            cursor.execute(f'ALTER TABLE "{table}" DISABLE TRIGGER USER')  # nosec B608
+    yield
+    with django_db_blocker.unblock(), connection.cursor() as cursor:
+        for table in tables:
+            cursor.execute(f'ALTER TABLE "{table}" ENABLE TRIGGER USER')  # nosec B608
+
+
+@pytest.fixture
+def server(settings):
+    """Django's own live-server thread, started by hand: pytest-django's
+    ``live_server`` reloads the serialized rows at its class set-up, which
+    the append-only tables refuse."""
+    from django.db import connections
+    from django.test.testcases import LiveServerThread, _StaticFilesHandler
+
+    # The test settings know only "testserver"; the browser talks plain http.
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
+    settings.SESSION_COOKIE_SECURE = settings.CSRF_COOKIE_SECURE = False
+    thread = LiveServerThread("localhost", _StaticFilesHandler, connections_override={}, port=0)
+    thread.daemon = True
+    thread.start()
+    thread.is_ready.wait()
+    if thread.error:
+        raise thread.error
+    yield f"http://localhost:{thread.port}"
+    thread.terminate()
+    del connections
+
+
 @pytest.mark.skipif(not _node_has_playwright(), reason="Playwright is not installed for node")
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
-def test_typing_survives_the_refresh_in_a_real_browser(live_server):
+def test_typing_survives_the_refresh_in_a_real_browser(server):
     from community.tests.factories import LotFactory, make_member
     from governance import agenda, live_meeting
     from governance import services as governance
@@ -96,7 +141,7 @@ def test_typing_survives_the_refresh_in_a_real_browser(live_server):
     live_meeting.set_current_item(m, item.pk, actor=board[0])
     env = {
         **os.environ,
-        "LIVE_BASE": live_server.url,
+        "LIVE_BASE": server,
         "LIVE_MEETING": str(m.pk),
         "LIVE_COOKIE_NAME": settings.SESSION_COOKIE_NAME,
         "LIVE_CHAIR_SESSION": _session(board[0], fresh=True),
