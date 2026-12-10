@@ -3188,3 +3188,15 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
 
 **Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
+
+## D-SPEED
+
+**Release trains and faster CI** (owner 2026-12-10, "accelerate code drops from a whole day to maybe a couple of hours"; options A to G chosen from a combined list).
+
+**Context**: 0.91.0 took about eleven hours: five builders (4 to 6 hours), merges each followed by the 17-minute full gate, readiness as three whole-suite passes on the 4-core build machine (about 1.5 hours), manual CI runs on GitHub's runners because any manual run on a branch went there (37 to 80 minutes), then the PR's run on Bruce (about 50 minutes, 15 of them the affected tests run before the full suite ran them again), a release security review whose findings were fixed only after integration, and a walkthrough that found bugs late.
+
+**Decision**: (A) small trains, up to three features, scope frozen at the start; (B) each branch's own security review and a walk of the roles it touches before handback (`WALK_ROLES`); (C) the readiness run is a manual CI run with readiness ticked (shuffled with a new printed seed, every worker migrated from zero, whole suite), and manual runs on a branch use the owner's PC unless the branch changes a pinned file against main (`changes.py` says yes when it cannot tell); (D) CI's full run deselects the tests that passed in the same job's affected step on the same commit (`core/tests/passed_once.py`), never skipped ones; (E) guards plus the branch's areas after each merge, the full gate once on the frozen head; (F) four shards on GitHub's runners; (G) the slowest tests slimmed.
+
+**What stays**: the whole suite on every release, in CI's order on the PR and shuffled from scratch before it; a skipped test never counts as passed; `ci-result` the only required check; a security review on every release; the nightly walk on main.
+
+**Trade-off**: a manual run on a release branch now runs that branch's code on the owner's PC, as its pull request already does (the boundary stays write access to the repository, docs/manual/sysadmin-setup.md); a branch that changes a pinned file still goes to GitHub. Four shards cost about 10 more Actions minutes per GitHub run (set-up repeated per shard), on the few runs that use GitHub.

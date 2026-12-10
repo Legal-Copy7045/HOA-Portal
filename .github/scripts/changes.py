@@ -30,6 +30,17 @@ def untagged() -> bool:
                           capture_output=True).returncode != 0
 
 
+def pinned_since_main() -> bool:
+    """True when HEAD changes a file of the pins group (or a shared file) against
+    origin/main's merge base, or when that cannot be told."""
+    diff = subprocess.run(["git", "diff", "--name-only", "origin/main...HEAD"], capture_output=True, text=True)
+    if diff.returncode != 0:
+        return True
+    pins = patterns.get("pins", [])
+    return any(any(p.search(f) for p in [*pins, *shared]) for f in diff.stdout.split()
+               if not any(p.search(f) for p in ignore))
+
+
 if event == "pull_request":
     files = subprocess.run(["git", "diff", "--name-only", f"{os.environ['BASE']}...{os.environ['HEAD']}"],
                            capture_output=True, text=True, check=True).stdout.split()
@@ -53,6 +64,12 @@ elif event == "push":
 else:  # schedule, workflow_dispatch
     out = {g: True for g in groups}
     full = True
+    if event == "workflow_dispatch" and os.environ.get("GITHUB_REF", "") != "refs/heads/main":
+        # A run started by hand on another branch (0.91.1, owner 2026-12-10): pins is
+        # whether the branch changes a pinned file against main, so a release branch
+        # that changes none runs on the owner's PC instead of GitHub's runners. When
+        # main cannot be compared, pins stays true (GitHub's runners, EXP-003).
+        out["pins"] = pinned_since_main()
     release = os.environ.get("RELEASE_INPUT") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main" and untagged()
 
 out.update(full=full, release=release)

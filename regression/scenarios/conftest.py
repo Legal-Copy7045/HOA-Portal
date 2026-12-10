@@ -370,7 +370,11 @@ def pytest_sessionfinish(session):
     # tests as a user who cannot write regression/out/, as CI's checkout may).
     try:
         OUT.mkdir(parents=True, exist_ok=True)
-        (OUT / f"results-{worker}.json").write_text(
+        # SCENARIO_RESULTS_TAG (CI's affected step, 0.91.1): its own files, so the
+        # whole-suite step, which skips what passed there, does not replace them.
+        tag = os.environ.get("SCENARIO_RESULTS_TAG", "").strip()
+        tag = "".join(c for c in tag if c.isalnum())
+        (OUT / f"results-{tag + '-' if tag else ''}{worker}.json").write_text(
             json.dumps(_RESULTS, indent=1), encoding="utf-8"
         )
     except OSError as exc:

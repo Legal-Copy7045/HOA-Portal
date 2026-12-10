@@ -250,10 +250,11 @@ def test_ci_is_economical():
         assert jobs[name]["if"] == f"needs.changes.outputs.{group} == 'true'", name
     assert "needs.changes.outputs.lockfiles" in jobs["audit"]["if"]
     assert jobs["release"]["if"] == "needs.changes.outputs.release == 'true'"
-    # At most two shards: two on GitHub's runners, one job on the owner's PC (D160).
+    # Few shards: four on GitHub's runners (owner 2026-12-10, D-SPEED F; was two), used only
+    # for forks, Dependabot and pinned-dependency changes; one job on the owner's PC (D160).
     from core.tests.test_ci_local_runner import where
 
-    assert len(where(own_branch=False, local_runner="")["test_shards"]) == 2
+    assert len(where(own_branch=False, local_runner="")["test_shards"]) == 4
     assert len(where(own_branch=True, local_runner="")["test_shards"]) == 1
     builds = [
         n for n, j in jobs.items() for s in j.get("steps", []) if "docker build" in s.get("run", "")

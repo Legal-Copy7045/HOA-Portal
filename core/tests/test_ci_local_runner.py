@@ -1,7 +1,8 @@
 """The suite runs on the owner's PC (D160): a self-hosted runner labelled
 hoa-local takes the test job for this repository's own branches and the
 weekly and manual runs, as one job over every core; a fork's pull request,
-Dependabot's, or LOCAL_RUNNER=off goes to GitHub's runners in two shards.
+Dependabot's, or LOCAL_RUNNER=off goes to GitHub's runners in four shards
+(two before 0.91.1).
 The where-step is run here with bash for each case. No database needed."""
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import yaml
 CI = Path(".github/workflows/ci.yml")
 BASH = shutil.which("bash")
 LOCAL = ["self-hosted", "hoa-local"]
+FOUR = ["0/4", "1/4", "2/4", "3/4"]  # GitHub's runners (0.91.1, owner 2026-12-10; was two)
 
 
 def _ci() -> dict:
@@ -85,7 +87,7 @@ def test_forks_dependabot_and_the_off_switch_use_github_in_two_shards(
     own_branch, local_runner, author
 ):
     got = where(own_branch=own_branch, local_runner=local_runner, author=author)
-    assert got == {"test_runner": "ubuntu-24.04", "test_shards": ["0/2", "1/2"]}
+    assert got == {"test_runner": "ubuntu-24.04", "test_shards": FOUR}
 
 
 def test_the_step_reads_the_event_not_the_branch_name():
@@ -146,7 +148,7 @@ def test_the_owner_and_developer_docs_explain_the_runner():
     assert "LOCAL_RUNNER" in decision and "fork" in decision
 
 
-GITHUB = {"test_runner": "ubuntu-24.04", "test_shards": ["0/2", "1/2"]}
+GITHUB = {"test_runner": "ubuntu-24.04", "test_shards": FOUR}
 
 
 @pytest.mark.parametrize("local_runner", ["", "on"])
@@ -166,12 +168,35 @@ def test_weekly_and_manual_runs_keep_the_pc_although_every_group_is_on():
         assert got["test_runner"] == LOCAL, event
 
 
-def test_a_manual_run_on_another_branch_goes_to_github():
+def test_a_manual_run_on_a_branch_with_changed_pins_goes_to_github():
     """0.61.0 review EXP-003: a branch started by hand may carry changed pins."""
+    got = where(
+        own_branch=True,
+        local_runner="",
+        event="workflow_dispatch",
+        ref="refs/heads/feature",
+        pins=True,
+    )
+    assert got == GITHUB
+
+
+def test_a_manual_run_on_a_branch_without_changed_pins_uses_the_pc():
+    """0.91.1 (owner 2026-12-10, release speed-up C): a release branch that
+    changes no pinned file runs its manual CI on the PC like its pull request."""
     got = where(
         own_branch=True, local_runner="", event="workflow_dispatch", ref="refs/heads/feature"
     )
-    assert got["test_runner"] == "ubuntu-24.04"
+    assert got == {"test_runner": LOCAL, "test_shards": ["0/1"]}
+    off = where(
+        own_branch=True, local_runner="off", event="workflow_dispatch", ref="refs/heads/feature"
+    )
+    assert off == GITHUB
+
+
+def test_a_manual_run_with_unknown_pins_goes_to_github():
+    """Anything but a clear "false" from changes.py keeps GitHub's runners."""
+    step = _where_step()["run"]
+    assert '[ "$PINS" != false ]' in step
 
 
 def test_the_simulation_uses_the_pc_for_main_only():
@@ -302,3 +327,112 @@ def test_a_change_to_the_test_database_script_runs_on_githubs_runners(tmp_path):
     docker flags, so a pull request changing only it never runs on the PC."""
     out = _changes_for(tmp_path, [".github/scripts/test_database.sh"])
     assert out["pins"] == "true" and out["tests"] == "true"
+
+
+def _dispatch_pins(tmp_path, files: list[str]) -> str:
+    """changes.py for a manual run on a branch that changes ``files`` against main."""
+    import os
+    import shutil
+    import subprocess  # nosec B404 - runs the repository's own script
+
+    git = shutil.which("git")
+    origin = tmp_path / "origin"
+    repo = tmp_path / "r"
+    (repo / ".github/scripts").mkdir(parents=True)
+    shutil.copy(".github/scripts/changes.py", repo / ".github/scripts/changes.py")
+    shutil.copy(".github/changes.yaml", repo / ".github/changes.yaml")
+    (repo / "VERSION").write_text("0.0.0\n")
+
+    def run(*args, cwd=repo):
+        return subprocess.run(  # noqa: S603  # nosec B603
+            [git, "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    run("init", "-q", "-b", "main")
+    run("add", "-A")
+    run("commit", "-q", "-m", "base")
+    run("clone", "-q", "--bare", str(repo), str(origin), cwd=tmp_path)
+    run("remote", "add", "origin", str(origin))
+    run("fetch", "-q", "origin")
+    run("checkout", "-q", "-b", "feature")
+    for name in files:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("changed\n")
+    run("add", "-A")
+    run("commit", "-q", "-m", "head")
+    env = {**os.environ, "EVENT": "workflow_dispatch", "GITHUB_REF": "refs/heads/feature"}
+    env.pop("GITHUB_OUTPUT", None)
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [shutil.which("python3"), ".github/scripts/changes.py"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = dict(line.split("=", 1) for line in done.stdout.split())
+    assert out["full"] == "true" and out["tests"] == "true"
+    return out["pins"]
+
+
+def test_a_manual_run_on_a_release_branch_without_pins_says_so(tmp_path):
+    assert _dispatch_pins(tmp_path, ["core/x.py", "templates/a.html"]) == "false"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["requirements/base.txt", ".github/workflows/ci.yml", ".github/scripts/x.sh", "Dockerfile"],
+)
+def test_a_manual_run_on_a_branch_changing_pins_says_so(tmp_path, path):
+    assert _dispatch_pins(tmp_path, ["core/x.py", path]) == "true"
+
+
+def test_a_manual_run_that_cannot_compare_with_main_counts_as_pins(tmp_path, monkeypatch):
+    """No origin/main to compare with: GitHub's runners (EXP-003)."""
+    import os
+    import shutil
+    import subprocess  # nosec B404 - runs the repository's own script
+
+    repo = tmp_path / "r"
+    (repo / ".github/scripts").mkdir(parents=True)
+    shutil.copy(".github/scripts/changes.py", repo / ".github/scripts/changes.py")
+    shutil.copy(".github/changes.yaml", repo / ".github/changes.yaml")
+    (repo / "VERSION").write_text("0.0.0\n")
+    git = shutil.which("git")
+    subprocess.run([git, "init", "-q", "-b", "x", str(repo)], check=True)  # noqa: S603  # nosec B603
+    env = {**os.environ, "EVENT": "workflow_dispatch", "GITHUB_REF": "refs/heads/x"}
+    env.pop("GITHUB_OUTPUT", None)
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [shutil.which("python3"), ".github/scripts/changes.py"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "pins=true" in done.stdout.split()
+
+
+def test_a_manual_run_can_ask_for_release_readiness():
+    """0.91.1: the readiness input shuffles with a new seed and migrates from zero."""
+    ci = _ci()
+    inputs = ci[True]["workflow_dispatch"]["inputs"]  # YAML reads "on" as True
+    assert inputs["readiness"]["type"] == "boolean" and inputs["readiness"]["default"] is False
+    env = ci["jobs"]["test-shard"]["env"]
+    assert env["HOA_TEST_SHUFFLE_SEED"] == "${{ inputs.readiness && 'random' || '' }}"
+    assert env["HOA_TEST_DB_TEMPLATE"] == "${{ inputs.readiness && '0' || '1' }}"
+
+
+def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
+    """0.91.1 (release speed-up D): one file, written by the affected step and
+    read by the whole-suite step of the same job."""
+    steps = {s.get("name"): s for s in _ci()["jobs"]["test-shard"]["steps"]}
+    out = steps["Affected tests first"]["env"]["HOA_TEST_PASSED_OUT"]
+    assert out == "${{ runner.temp }}/affected-passed.json"
+    assert steps["pytest"]["env"]["HOA_TEST_PASSED_IN"] == out
+    assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
+    assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"

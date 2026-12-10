@@ -20,6 +20,7 @@ on:
     inputs:
       release: {type: boolean, default: false, description: "Release VERSION if it has no tag yet (main only)"}
       simulation: {type: boolean, default: false, description: "Also run the simulation smoke (the weekly run always does)"}
+      readiness: {type: boolean, default: false, description: "Release readiness: whole suite in a new shuffled order, test database migrated from zero"}
 
 permissions:
   contents: read
@@ -53,6 +54,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           RELEASE_INPUT: ${{ inputs.release }}
+          GITHUB_REF: ${{ github.ref }}
         run: python3 .github/scripts/changes.py
       # Where the suite runs (D160): the owner's PC (self-hosted runner labelled hoa-local) for this
       # repository's own branches and the weekly and manual runs, as one job over every core; GitHub's
@@ -70,16 +72,19 @@ jobs:
           PINS: ${{ steps.c.outputs.pins }}
           REF: ${{ github.ref }}
         run: |
-          # A run started by hand on a branch other than main may carry changed
-          # pins too: GitHub's runners (0.61.0 review EXP-003).
-          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+          # A run started by hand on a branch other than main goes to GitHub's
+          # runners when the branch changes a pinned file against main (0.61.0
+          # review EXP-003; changes.py works that out, and says yes when it
+          # cannot tell); otherwise to the PC like a pull request (0.91.1).
+          # GitHub's runners take four shards (0.91.1, was two).
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ] && [ "$PINS" != false ]; then
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
           elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
           elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
             echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'
           else
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
           fi | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
@@ -174,6 +179,10 @@ jobs:
       # 0.48.0 for pull requests): only the weekly run, or a manual run that asks
       # for it, runs it.
       SIM_SMOKE: ${{ (github.event_name == 'schedule' || inputs.simulation) && '1' || '0' }}
+      # Release readiness by hand (0.91.1, owner 2026-12-10): a new shuffled order
+      # (the seed is printed) and every worker migrating from zero, on the PC.
+      HOA_TEST_SHUFFLE_SEED: ${{ inputs.readiness && 'random' || '' }}
+      HOA_TEST_DB_TEMPLATE: ${{ inputs.readiness && '0' || '1' }}
     steps:
       # Depth 2 (0.87.0): a pull request's merge commit and its base (HEAD^1),
       # for the affected tests below.
@@ -199,7 +208,7 @@ jobs:
       # naming a changed template, URL name or text (regression/tools/affected_tests.py,
       # at most 2,000 tests), this shard's part, every one run (no -x). A failure
       # ends the job here, red, without the full run; otherwise the full run
-      # below is the gate, the affected tests included again. Exit 4 or 5 (a
+      # below is the gate: every test that did not pass here (0.91.1). Exit 4 or 5 (a
       # stale id, nothing in this shard) is not a failure: the full run follows.
       - name: Affected tests first
         id: affected
@@ -207,6 +216,9 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          # What passed here is not run again below (0.91.1, core/tests/passed_once.py).
+          HOA_TEST_PASSED_OUT: ${{ runner.temp }}/affected-passed.json
+          SCENARIO_RESULTS_TAG: affected
         run: |
           set -o pipefail
           python regression/tools/affected_tests.py --base "$BASE" > affected.txt
@@ -229,6 +241,9 @@ jobs:
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
+          # The tests that passed in "Affected tests first" of this job, on this
+          # commit, are deselected (never skipped); every other test runs (0.91.1).
+          HOA_TEST_PASSED_IN: ${{ runner.temp }}/affected-passed.json
         run: |
           set -o pipefail
           pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt

@@ -1,0 +1,13 @@
+# Release trains and faster CI (D-SPEED, owner 2026-12-10, options A to G).
+- feature: "Each test once per CI job: the whole-suite step deselects only the tests that passed (setup, call and teardown; never skipped ones or expected failures) in the same job's affected step on the same commit; a missing, corrupt or foreign record deselects nothing; the summary gives the total passed across both steps"
+  since: "0.91.1"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_passed_once\\.py::test_", "^unit:core/tests/test_ci_local_runner\\.py::test_the_full_run_leaves_out_only"]
+- feature: "Manual CI runs on a release branch use the owner's PC unless the branch changes a pinned file against main (or that cannot be told); GitHub's runners take four shards; a manual run can ask for release readiness (a new shuffled order and every worker migrated from zero)"
+  since: "0.91.1"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_ci_local_runner\\.py::test_a_manual_run_", "^unit:core/tests/test_ci_local_runner\\.py::test_forks_dependabot_and_the_off_switch"]
+- feature: "A builder's walkthrough of only the roles its change touches (WALK_ROLES); an unknown role stops the walk; the board effort pass needs the whole walk"
+  since: "0.91.1"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_a_builder_can_walk_only"]
