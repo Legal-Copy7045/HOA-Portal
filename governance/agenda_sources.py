@@ -50,6 +50,9 @@ class ApprovalSource:
     fingerprint: Callable[[object], str] = field(default=lambda obj: "")
     # The item's description (the working behind a proposed figure).
     describe: Callable[[object], str] = field(default=lambda obj: "")
+    # False (0.90.0): items come onto the agenda only through their own
+    # area (``propose`` or a referral), never through ``sync_sources``.
+    synced: bool = True
 
 
 SOURCES: dict[str, ApprovalSource] = {}
@@ -436,4 +439,135 @@ _year_end_source(
 )
 _year_end_source(
     "credit", "Owner credit of reserve", _blocked("credit_blocked"), _apply("apply_credit")
+)
+
+
+# --- 0.90.0: records the live meeting's adoption updates (D195) ---------------------------------
+# Never proposed automatically (``pending`` is empty): an ARC request comes
+# onto the agenda when it is referred to the board meeting
+# (arc.services.refer_if_short), a records disposal when a board member puts
+# it on the next meeting from Records retention.
+
+
+def _arc_get(pk):
+    from arc.models import ArcRequest
+
+    return ArcRequest.objects.unscoped("agenda: arc source").filter(pk=pk).first()
+
+
+def _arc_item(req):
+    from governance.models import AgendaItem, AgendaState
+
+    return (
+        AgendaItem.objects.unscoped("agenda: arc item")
+        .filter(source_key="arc_referral", source_id=req.pk)
+        .exclude(state__in=(AgendaState.WITHDRAWN, AgendaState.RECORDED, AgendaState.NOTED))
+        .order_by("-pk")
+        .first()
+    )
+
+
+def _arc_adopted(req, resolution, actor, request) -> str:
+    """The board adopted a motion on an ARC request referred to it: the ARC
+    outcome the chair set on the item, voted For by each board member who
+    voted For the motion (arc.services.record_board_meeting_votes)."""
+    from django.utils import timezone
+
+    from arc import services as arc
+    from governance.models import BoardVote, LiveItemWork, VoteChoice
+
+    item = _arc_item(req)
+    work = (
+        LiveItemWork.objects.filter(item=item).order_by("-updated_at", "-pk").first()
+        if item is not None
+        else None
+    )
+    if work is None or not work.record_outcome:
+        raise ValueError("Choose the ARC outcome the board decided, then apply it again.")
+    from governance.agenda import latest_decision
+
+    decision = latest_decision(item)
+    with_users = (
+        BoardVote.objects.filter(decision=decision, choice=VoteChoice.APPROVE)
+        .exclude(person__user__isnull=True)
+        .values_list("person__user_id", flat=True)
+    )
+    when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+    try:
+        number = decision.result.executive_number or (
+            resolution.number if resolution is not None else ""
+        )
+    except Exception:
+        number = ""
+    at = "Board meeting" + (f" {when:%B} {when.day}, {when.year}" if when else "")
+    at += f", {number}" if number else ""
+    result = arc.record_board_meeting_votes(
+        req,
+        outcome=work.record_outcome,
+        reasons=decision.text,
+        conditions=decision.text if "conditions" in work.record_outcome else "",
+        at_meeting=at,
+        voter_ids=list(with_users),
+        actor=actor,
+        request=request,
+    )
+    if not result:
+        raise ValueError(
+            f"Recorded on the ARC request; it needs {result.need} matching votes "
+            f"({result.have} so far)."
+        )
+    return f"ARC decision recorded on request #{req.pk}"
+
+
+register(
+    ApprovalSource(
+        key="arc_referral",
+        kind="other",
+        label="ARC request referred to the board",
+        pending=lambda: [],
+        get=_arc_get,
+        title=lambda r: f"ARC request #{r.pk}: {r.title}",
+        motion=lambda r: f"Resolved, that the board decides ARC request #{r.pk}.",
+        url=lambda r: reverse("arc_detail", args=[r.pk]),
+        on_adopted=_arc_adopted,
+        private_topic="personnel",
+        synced=False,
+    )
+)
+
+
+def _disposal_get(pk):
+    from documents.models import DisposalRequest
+
+    return DisposalRequest.objects.filter(pk=pk).first()
+
+
+def _disposal_adopted(req, resolution, actor, request) -> str:
+    """The board approved disposing of records past retention: the request
+    moves to its own disposal step (a board member other than the proposer
+    confirms it on Records retention with a fresh check, D181); nothing is
+    disposed of here."""
+    number = f" (Resolution {resolution.number})" if resolution else ""
+    return (
+        f"Approved by the board{number}; confirm disposal request #{req.pk} on Records "
+        "retention (a board member other than the proposer, with a fresh check)"
+    )
+
+
+register(
+    ApprovalSource(
+        key="records_disposal",
+        kind="other",
+        label="Records past retention",
+        pending=lambda: [],
+        get=_disposal_get,
+        title=lambda r: f"Dispose of records past retention (request #{r.pk})",
+        motion=lambda r: (
+            f"Resolved, that the board approves disposal request #{r.pk} of records past the "
+            "retention schedule."
+        ),
+        url=lambda r: reverse("records_retention"),
+        on_adopted=_disposal_adopted,
+        synced=False,
+    )
 )

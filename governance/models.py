@@ -1365,12 +1365,23 @@ from governance.models_letter import (  # noqa: E402, F401
 )
 
 # The guided meeting (0.71.0 part C, D-LIVE): governance/models_live.py.
-from governance.models_live import (  # noqa: E402, F401
+# 0.90.0: the chair's live meeting, QR check-in and minutes (D195, D196).
+from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
+    ActionItem,
+    ArrivalHow,
     CheckInHow,
     DisputeOutcome,
     LiveBallot,
+    LiveItemWork,
     LiveMeeting,
+    LiveMinutes,
+    LiveMinutesApproval,
+    LiveOutcome,
+    LivePhase,
+    MeetingArrival,
     MeetingCheckIn,
+    MeetingQR,
+    MinutesMode,
     PhoneVoteAnswer,
     PhoneVoteDisputeResolution,
 )

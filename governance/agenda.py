@@ -210,7 +210,7 @@ def sync_sources(*, actor=SYSTEM) -> int:
     from core import features
 
     for source in list(agenda_sources.SOURCES.values()):
-        if source.feature and not features.enabled(source.feature):
+        if not source.synced or (source.feature and not features.enabled(source.feature)):
             continue
         pending = {obj.pk: obj for obj in source.pending()}
         open_items = {
@@ -395,6 +395,7 @@ def add_item(
     subject_lot=None,
     tags=(),
     document_ids=(),
+    source=None,
     actor,
     request=None,
 ) -> AgendaItem:
@@ -431,6 +432,10 @@ def add_item(
             private_locked=locked,
             subject_lot=subject_lot,
             tags="" if private else _clean_tags(tags),
+            # (source key, id): a record the board's adoption applies to
+            # (0.90.0: an ARC request referred to the board meeting).
+            source_key=source[0] if source else "",
+            source_id=source[1] if source else None,
             created_by=_user(actor),
             state=AgendaState.SENT if (meeting and needs_decision) else AgendaState.PROPOSED,
         )
@@ -1575,7 +1580,10 @@ def _result(decision, outcome, how, actor, resolution=None, executive_number="")
     )
 
 
-def _close(decision, outcome, how, actor, request) -> None:
+def _close(decision, outcome, how, actor, request, *, apply_source: bool = True) -> None:
+    """Record the outcome. ``apply_source=False`` (0.90.0): the board
+    adopted sending the question to an owner vote, not the matter itself,
+    so the source's adoption point is not applied."""
     item = decision.item
     resolution, executive_number = None, ""
     if outcome == DecisionOutcome.ADOPTED:
@@ -1630,7 +1638,8 @@ def _close(decision, outcome, how, actor, request) -> None:
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
         _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
-        _apply(item, resolution, actor, request)
+        if apply_source:
+            _apply(item, resolution, actor, request)
     elif outcome == DecisionOutcome.WITHDRAWN:
         pass
     elif decision.path == DecisionPath.CONSENT:

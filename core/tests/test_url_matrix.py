@@ -624,6 +624,15 @@ PROTECTED = {
     "meeting_live_status": ("GET", "executive_meeting"),
     "meeting_present": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
+    # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
+    # check-in screen and its steps open only on meetings the person may see
+    # (an executive session is 404 to owners); the minutes' review is the
+    # board's; an action item is its assignee's (or the board's and manager's).
+    "meeting_here": ("GET", "executive_meeting"),
+    "meeting_checkin": ("GET", "executive_meeting"),
+    "meeting_checkin_action": ("POST", "executive_meeting"),
+    "live_minutes": ("GET", "executive_meeting"),
+    "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
@@ -920,6 +929,7 @@ PROTECTED = {
     "records_retention": ("GET", None),
     "records_disposal_propose": ("POST", None),
     "records_disposal_decide": ("POST", None),
+    "records_disposal_agenda": ("POST", None),
     "records_hold_place": ("POST", None),
     "records_hold_release": ("POST", None),
     # Books and close, statements and tax (D69-D71): board, manager, auditor.
@@ -1121,6 +1131,7 @@ PROTECTED = {
 PK_ONE = {
     "renewal_policy",
     "records_disposal_decide",
+    "records_disposal_agenda",
     "records_hold_release",
     "keys_change",
     "signature_detail",
@@ -1303,6 +1314,15 @@ def build_world():
         )
         board_packet = packets.build_packet(
             packet_meeting, variant="board", attachment_ids=[board_document.pk], actor=board
+        )
+        from governance.models import ActionItem
+
+        action_item_b = ActionItem.objects.create(
+            meeting=packet_meeting,
+            text="Book the clubhouse",
+            assignee=board,
+            due_on=timezone.localdate() + timedelta(days=7),
+            created_by=board,
         )
         records_request_b = governance.submit_records_request(
             description="Lot B wants the 2019 audit", actor=owner_b
@@ -1806,6 +1826,7 @@ def build_world():
         "board_document": board_document.pk,
         "lot_b_document": lot_b_document.pk,
         "executive_meeting": executive_meeting.pk,
+        "action_item_b": action_item_b.pk,
         "packet_meeting": packet_meeting.pk,
         "board_packet": board_packet.pk,
         "records_request_b": records_request_b.pk,
@@ -1954,6 +1975,10 @@ def _url(name, key, targets):
         kwargs["action"] = "notice"
     elif name == "meeting_live_action":
         kwargs["action"] = "end"
+    elif name == "meeting_here":
+        kwargs["code"] = "1.0"
+    elif name == "meeting_checkin_action":
+        kwargs["action"] = "walk_in"
     elif name == "records_request_action":
         kwargs["action"] = "withdraw"
     elif name == "vote_action" or name == "survey_action":

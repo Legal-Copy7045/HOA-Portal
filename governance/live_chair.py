@@ -1,0 +1,752 @@
+"""The chair's live meeting (0.90.0, owner-approved mockup, D195).
+
+Built on the guided meeting (D-LIVE, ``governance.live_meeting``): the same
+``LiveMeeting``, check-ins, votes, recusal and fresh-check rules. This adds
+what the chair works with while the meeting runs:
+
+* per item: the motion (editable by the chair, as ``live_meeting.amend_motion``)
+  and the chair's discussion notes, autosaved (``LiveItemWork``, a working
+  record; every save audited by ids and field names only);
+* "Ask the board to approve" (``live_meeting.open_vote``), "Put to an owner
+  vote" (the board first approves sending the question; then an owner vote
+  opens with the existing voting feature, the motion as the ballot and the
+  window from the governing rules), "Table to next meeting", "No action
+  needed" and "Add an item from the floor";
+* the general minutes box (``LiveMeeting.general_notes``);
+* the executive session's start and end times (``LivePhase``, append-only;
+  the minutes give the times only);
+* action items: a note becomes a task with a person and a due date
+  (``ActionItem``), in that person's My items and the next board packet.
+
+Every step takes an explicit actor and checks ``core.policy``; nobody runs
+their own matter (core/conflicts.py, D65); the manager only reads.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import record_event
+from community.rules import rule, rule_with_citation
+from core.policy import can, require
+from core.text import single_line
+from governance import agenda
+from governance import live_meeting as live
+from governance.models import (
+    ActionItem,
+    AgendaState,
+    BoardDecisionResult,
+    DecisionOutcome,
+    LiveItemWork,
+    LiveMeeting,
+    LiveOutcome,
+    LivePhase,
+    MeetingStatus,
+    Vote,
+    VoteKind,
+    VoteStatus,
+)
+
+NOTES_MAX = 20000
+LiveMeetingError = live.LiveMeetingError
+
+
+# --- Reading -----------------------------------------------------------------------------------
+
+
+def work_for(meeting, item) -> LiveItemWork | None:
+    return LiveItemWork.objects.filter(meeting=meeting, item=item).first()
+
+
+def works(meeting) -> dict[int, LiveItemWork]:
+    return {w.item_id: w for w in LiveItemWork.objects.filter(meeting=meeting)}
+
+
+def _work_locked(meeting, item, actor) -> LiveItemWork:
+    work, _ = LiveItemWork.objects.get_or_create(
+        meeting=meeting, item=item, defaults={"updated_by": actor}
+    )
+    return LiveItemWork.objects.select_for_update().get(pk=work.pk)
+
+
+def _day(value) -> str:
+    d = timezone.localtime(value).date() if isinstance(value, datetime.datetime) else value
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _short(value) -> str:
+    d = timezone.localtime(value).date() if isinstance(value, datetime.datetime) else value
+    return f"{d:%b} {d.day}, {d.year}"
+
+
+def owner_vote_line(vote) -> str:
+    """ "Owner vote open until Jan 9, 2027" or the result once it closed."""
+    if vote is None:
+        return ""
+    if vote.status == VoteStatus.OPEN:
+        return f"Owner vote open until {_short(vote.closes_at)}"
+    if vote.status == VoteStatus.CLOSED:
+        return "Owner vote: " + owner_vote_result(vote)
+    return "Owner vote prepared"
+
+
+def owner_vote_result(vote) -> str:
+    from governance.services import results
+
+    r = results(vote)
+    counts = ", ".join(f"{row['option'].label} {row['count']}" for row in r["rows"])
+    out = r.get("outcome") or {}
+    if not out:
+        return counts
+    if not out.get("quorum_met"):
+        word = "no quorum"
+    elif out.get("meets_threshold"):
+        word = f"{out.get('leading')} passed"
+    else:
+        word = "not passed"
+    return f"{word} ({counts})"
+
+
+def item_state(item, work, live_row) -> tuple[str, str]:
+    """The item's state on the chair's and members' agenda: (label, tone)."""
+    if live_row is not None and live_row.ended_at is None and live_row.current_item_id == item.pk:
+        return "Now", "info"
+    if work is not None and work.owner_vote_id:
+        return owner_vote_line(work.owner_vote), "info"
+    if work is not None and work.outcome == LiveOutcome.TABLED:
+        return "Tabled", "neutral"
+    if work is not None and work.outcome == LiveOutcome.NO_ACTION:
+        return "No action", "neutral"
+    if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
+        return "Approved", "success"
+    if item.state == AgendaState.FAILED:
+        return "Not approved", "warning"
+    if item.state == AgendaState.VOTING:
+        return "Voting", "info"
+    if item.state == AgendaState.NOTED:
+        return "Discussed", "neutral"
+    return "", ""
+
+
+def vote_progress(decision) -> dict:
+    """How many of those asked have voted (never what they chose while the
+    vote is open)."""
+    ballots = live.latest_ballots(decision)
+    voted = sum(1 for pk in decision.eligible if pk in ballots)
+    return {"voted": voted, "of": len(decision.eligible)}
+
+
+# --- The chair's working steps ------------------------------------------------------------------
+
+
+def _chair_running(meeting, actor, request):
+    live_row = live._running(meeting)
+    live._require_chair(live_row, actor, request)
+    return live_row
+
+
+def save_item(
+    meeting,
+    item_id,
+    *,
+    notes=None,
+    motion=None,
+    record_outcome=None,
+    actor,
+    request=None,
+) -> LiveItemWork:
+    """Autosave the chair's notes on an item, its motion (the current item,
+    before its vote opens) and, for an ARC request referred to the board,
+    the ARC outcome the motion proposes. Only what changed is saved."""
+    item = live._item_on_meeting(meeting, item_id)
+    agenda._refuse_own(actor, item, "live_notes", request)
+    if motion is not None and motion.strip() != (item.motion_text or "").strip():
+        live_row = live.live_of(meeting)
+        if live_row is None or live_row.current_item_id != item.pk:
+            raise LiveMeetingError(
+                "Choose the item first: its motion changes while it is discussed."
+            )
+        live.amend_motion(meeting, motion, actor=actor, request=request)
+    changed = []
+    with transaction.atomic():
+        _chair_running(meeting, actor, request)
+        work = _work_locked(meeting, item, actor)
+        if notes is not None:
+            text = notes.replace("\r\n", "\n").strip()[:NOTES_MAX]
+            if text != work.notes:
+                work.notes = text
+                changed.append("notes")
+        if record_outcome is not None and record_outcome != work.record_outcome:
+            if item.source_key != "arc_referral":
+                raise LiveMeetingError("Only an ARC request has an ARC outcome.")
+            from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
+
+            if record_outcome and record_outcome not in {*OUTCOME_ACTIONS, *APPEAL_OUTCOMES}:
+                raise LiveMeetingError("Choose the ARC outcome.")
+            work.record_outcome = record_outcome
+            changed.append("record_outcome")
+        if changed:
+            work.updated_at, work.updated_by = timezone.now(), actor
+            work.save()
+            live._audit(
+                "meeting.item_notes_saved",
+                actor,
+                request,
+                meeting,
+                item_id=item.pk,
+                fields=changed,
+            )
+    return work
+
+
+def save_general(meeting, text, *, actor, request=None) -> None:
+    """Autosave the general minutes (owner comments, announcements)."""
+    text = (text or "").replace("\r\n", "\n").strip()[:NOTES_MAX]
+    with transaction.atomic():
+        live_row = _chair_running(meeting, actor, request)
+        if text == live_row.general_notes:
+            return
+        live._touch(live_row, general_notes=text)
+        live._audit("meeting.general_notes_saved", actor, request, meeting)
+
+
+def _current(meeting, actor, request, action):
+    live._refuse_own_first(meeting, actor, request, action, current=True)
+    live_row = _chair_running(meeting, actor, request)
+    item = live_row.current_item
+    if item is None:
+        raise LiveMeetingError("Choose the item first.")
+    if live.open_decision(meeting) is not None:
+        raise LiveMeetingError("Close or withdraw the open vote first.")
+    item = agenda._items().get(pk=item.pk)
+    agenda._refuse_own(actor, item, action, request)
+    return live_row, item
+
+
+def table(meeting, *, actor, request=None) -> LiveItemWork:
+    """Table the current item to the next meeting: it moves there when the
+    meeting ends (or back to the agenda inbox when none is scheduled)."""
+    with transaction.atomic():
+        live_row, item = _current(meeting, actor, request, "live_table")
+        if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
+            raise LiveMeetingError("This item has already been decided.")
+        work = _work_locked(meeting, item, actor)
+        work.outcome, work.updated_at, work.updated_by = LiveOutcome.TABLED, timezone.now(), actor
+        work.save()
+        live._touch(live_row, current_item=None)
+        live._audit("meeting.item_tabled", actor, request, meeting, item_id=item.pk)
+    return work
+
+
+def no_action(meeting, *, actor, request=None) -> LiveItemWork:
+    """The current item was discussed and needs no action."""
+    with transaction.atomic():
+        live_row, item = _current(meeting, actor, request, "live_no_action")
+        if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
+            raise LiveMeetingError("This item has already been decided.")
+        work = _work_locked(meeting, item, actor)
+        work.outcome = LiveOutcome.NO_ACTION
+        work.updated_at, work.updated_by = timezone.now(), actor
+        work.save()
+        agenda._set_state(item, AgendaState.NOTED, "Discussed at the meeting; no action needed")
+        live._touch(live_row, current_item=None)
+        live._audit("meeting.item_no_action", actor, request, meeting, item_id=item.pk)
+    return work
+
+
+def add_from_floor(meeting, *, title, motion="", actor, request=None):
+    """An item raised at the meeting: on the agenda now ("added at the
+    meeting"); private in the executive session, public in the open one."""
+    with transaction.atomic():
+        live_row = _chair_running(meeting, actor, request)
+        private = bool(live_row.executive)
+        item = agenda.add_item(
+            title=title,
+            kind="other",
+            meeting=meeting,
+            needs_decision=bool((motion or "").strip()),
+            motion_text=motion,
+            private=private,
+            private_topic="other" if private else "",
+            private_reason="Raised in the executive session" if private else "",
+            actor=actor,
+            request=request,
+        )
+        live._touch(live_row)
+        live._audit("meeting.item_from_floor", actor, request, meeting, item_id=item.pk)
+    return item
+
+
+# --- Put to an owner vote -----------------------------------------------------------------------
+
+
+def owner_vote_days() -> int:
+    """The owner vote's window: the shortest voting period, and at least the
+    owners' notice period for a meeting when one is set (governing rules)."""
+    from governance import window
+
+    notice = rule("meeting.owner_notice_days")
+    return max(window.min_open_days(), int(notice or 0), 1)
+
+
+def ask_owner_vote(meeting, *, actor, request=None):
+    """The board is asked to approve sending the current item's question to
+    an owner vote (a board vote opens now, like "Ask the board to
+    approve"); once adopted, the owner vote opens (``start_owner_vote``)."""
+    from core import approval_rules
+
+    approval_rules.require_fresh(OWNER_VOTE_RULE, request, error=LiveMeetingError)
+    require(actor, "vote.manage", request=request)
+    live_row = live.live_of(meeting)
+    item = live_row.current_item if live_row is not None else None
+    if item is not None and item.private:
+        raise LiveMeetingError("A private item can't go to an owner vote.")
+    for key in ("vote.quorum_percent", "vote.pass_percent"):
+        value, _cite = rule_with_citation(key)
+        if value is None:
+            raise LiveMeetingError(
+                "Set the quorum and pass rules (with citations) in Community settings before "
+                "sending a question to owners."
+            )
+    decision = live.open_vote(
+        meeting,
+        actor=actor,
+        request=request,
+        text_prefix="Send this question to an owner vote: ",
+    )
+    with transaction.atomic():
+        work = _work_locked(meeting, decision.item, actor)
+        work.owner_vote_asked = True
+        work.updated_at, work.updated_by = timezone.now(), actor
+        work.save()
+    live._audit(
+        "meeting.owner_vote_asked",
+        actor,
+        request,
+        meeting,
+        item_id=decision.item_id,
+        decision_id=decision.pk,
+    )
+    return decision
+
+
+OWNER_VOTE_RULE = "live.owner_vote"  # its approval rule (D181, core.approval_rules)
+
+
+def asked_owner_vote(meeting, item) -> bool:
+    work = work_for(meeting, item)
+    return bool(work and work.owner_vote_asked and not work.owner_vote_id)
+
+
+def start_owner_vote(meeting, item, decision, *, actor, request=None) -> Vote | None:
+    """After the board adopted sending the question: an owner vote with the
+    existing voting feature, the motion as the ballot (For, Against), opening
+    now and closing after the governing rules' period. The item shows "Owner
+    vote open until <date>"; the result comes back to it when it closes."""
+    from governance import services
+
+    motion = (item.motion_text or agenda.draft_motion(item)).strip()
+    now = timezone.now()
+    closes = (now + datetime.timedelta(days=owner_vote_days(), hours=1)).replace(
+        minute=0, second=0, microsecond=0
+    )
+    when = timezone.localtime(meeting.starts_at)
+    try:
+        vote = services.create_vote(
+            title=item.title,
+            kind=VoteKind.FORMAL,
+            options=["For", "Against"],
+            description=(
+                f"{motion}\n\nSent to owners by the board at its meeting on "
+                f"{when:%B} {when.day}, {when.year}."
+            ),
+            actor=actor,
+            request=request,
+        )
+        vote = services.open_vote(vote, closes_at=closes, actor=actor, request=request)
+    except services.GovernanceError as exc:
+        agenda._set_state(item, AgendaState.ADOPTED, f"Not yet sent to owners: {exc}")
+        return None
+    with transaction.atomic():
+        work = _work_locked(meeting, item, actor)
+        work.owner_vote, work.outcome = vote, LiveOutcome.OWNER_VOTE
+        work.updated_at, work.updated_by = timezone.now(), actor
+        work.save()
+    agenda._set_state(item, AgendaState.ADOPTED, owner_vote_line(vote))
+    live._audit(
+        "meeting.owner_vote_opened",
+        actor,
+        request,
+        meeting,
+        item_id=item.pk,
+        decision_id=decision.pk,
+        vote_id=vote.pk,
+    )
+    return vote
+
+
+def owner_vote_closed(vote) -> None:
+    """The owner vote closed (governance.services.close_vote): its result
+    returns to the item (and so to the next minutes)."""
+    work = LiveItemWork.objects.filter(owner_vote=vote).select_related("item").first()
+    if work is None:
+        return
+    agenda._set_state(work.item, AgendaState.RECORDED, "Owner vote: " + owner_vote_result(vote))
+    record_event(
+        "meeting.owner_vote_result",
+        actor=None,
+        target=work.item,
+        metadata={"item_id": work.item_id, "vote_id": vote.pk},
+    )
+
+
+def owner_votes_since(meeting) -> list[dict]:
+    """Owner votes sent from earlier meetings that closed since the previous
+    board meeting, up to this one (for its minutes)."""
+    previous = agenda.previous_board_meeting(meeting)
+    rows = LiveItemWork.objects.filter(
+        owner_vote__status=VoteStatus.CLOSED,
+        owner_vote__closed_at__lte=timezone.now(),
+    ).exclude(meeting=meeting)
+    if previous is not None:
+        rows = rows.filter(owner_vote__closed_at__gt=previous.starts_at)
+    out = []
+    for w in rows.select_related("owner_vote", "item", "meeting").order_by("owner_vote__closed_at"):
+        out.append(
+            {
+                "title": w.item.title,
+                "meeting": _day(w.meeting.starts_at),
+                "result": owner_vote_result(w.owner_vote),
+            }
+        )
+    return out
+
+
+# --- The executive session and the end ----------------------------------------------------------
+
+
+def log_phase(meeting, executive: bool, actor) -> None:
+    LivePhase.objects.create(meeting=meeting, executive=bool(executive), by=actor)
+
+
+def executive_times(meeting) -> list[tuple]:
+    """[(start, end or None)] for each executive session of an open
+    meeting."""
+    out, start = [], None
+    for row in LivePhase.objects.filter(meeting=meeting).order_by("at", "pk"):
+        if row.executive and start is None:
+            start = row.at
+        elif not row.executive and start is not None:
+            out.append((start, row.at))
+            start = None
+    if start is not None:
+        live_row = live.live_of(meeting)
+        out.append((start, live_row.ended_at if live_row else None))
+    return out
+
+
+def move_tabled(meeting, *, actor, request=None) -> int:
+    """At the end of the meeting, each tabled item goes to the next board
+    meeting (or back to the agenda inbox when none is scheduled)."""
+    moved = 0
+    when = _day(meeting.starts_at)
+    for work in LiveItemWork.objects.filter(meeting=meeting, outcome=LiveOutcome.TABLED):
+        item = agenda._items().get(pk=work.item_id)
+        if item.meeting_id != meeting.pk:
+            continue
+        nxt = agenda.next_board_meeting(item)
+        if nxt is not None and nxt.pk == meeting.pk:
+            nxt = None
+        agenda._items().filter(pk=item.pk).update(meeting=nxt, position=agenda._next_position(nxt))
+        item.meeting = nxt
+        state = (
+            AgendaState.SENT if nxt is not None and item.needs_decision else AgendaState.PROPOSED
+        )
+        where = f"moved to the meeting on {_day(nxt.starts_at)}" if nxt else "back on the agenda"
+        agenda._set_state(item, state, f"Tabled at the meeting of {when}; {where}")
+        LiveItemWork.objects.filter(pk=work.pk).update(tabled_to=nxt)
+        record_event(
+            "agenda.moved_to_meeting",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "meeting_id": nxt.pk if nxt else None},
+        )
+        moved += 1
+    return moved
+
+
+def end_and_review(meeting, *, actor, request=None):
+    """ "End meeting and review minutes": the meeting ends (held), tabled items
+    move on, and the minutes are assembled for the chair to review."""
+    from governance import live_minutes
+
+    live.end(meeting, actor=actor, request=request)
+    move_tabled(meeting, actor=actor, request=request)
+    return live_minutes.assemble(meeting, actor=actor, request=request)
+
+
+# --- Action items -------------------------------------------------------------------------------
+
+
+def assignee_choices() -> list[dict]:
+    """Serving board members and the manager (people who run the agenda)."""
+    from accounts.models import User
+    from core.policy import MANAGER
+
+    people = [
+        {"pk": p.user_id, "name": p.display_name}
+        for p in agenda.serving_people()
+        if p.user_id is not None
+    ]
+    seen = {p["pk"] for p in people}
+    for user in User.objects.filter(is_active=True, groups__name=MANAGER).order_by("pk"):
+        if user.pk not in seen:
+            from core.people import display_name
+
+            people.append({"pk": user.pk, "name": display_name(user) or "The manager"})
+    return people
+
+
+def add_action(meeting, *, item_id=None, text, assignee_id, due_on, actor, request=None):
+    """A note becomes an action item: what, who (a board member or the
+    manager) and by when."""
+    require(actor, "meeting.action_items", request=request)
+    text = single_line(text)[:300]
+    if not text:
+        raise LiveMeetingError("Say what needs doing.")
+    try:
+        assignee_id = int(assignee_id)
+    except (TypeError, ValueError):
+        raise LiveMeetingError("Choose who does it.") from None
+    if assignee_id not in {p["pk"] for p in assignee_choices()}:
+        raise LiveMeetingError("Choose who does it: a board member or the manager.")
+    if not isinstance(due_on, datetime.date):
+        raise LiveMeetingError("Give a due date.")
+    if due_on < timezone.localdate():
+        raise LiveMeetingError("The due date can't be in the past.")
+    item = None
+    if item_id:
+        item = live._item_on_meeting(meeting, item_id)
+        agenda._refuse_own(actor, item, "action_item", request)
+    if meeting.status == MeetingStatus.CANCELLED:
+        raise LiveMeetingError("This meeting was canceled.")
+    action = ActionItem.objects.create(
+        meeting=meeting,
+        item=item,
+        text=text,
+        assignee_id=assignee_id,
+        due_on=due_on,
+        created_by=actor,
+    )
+    live._audit(
+        "meeting.action_item_added",
+        actor,
+        request,
+        meeting,
+        action_id=action.pk,
+        item_id=item.pk if item else None,
+        assignee_id=assignee_id,
+    )
+    if assignee_id != actor.pk:
+        _tell_assignee(action, meeting)
+    return action
+
+
+def _tell_assignee(action, meeting) -> None:
+    """A personal email to the person it is assigned to (what, when due)."""
+    from django.core.mail import send_mail
+
+    from accounts.models import User
+    from core.email import mail_about
+    from core.site_name import short_name
+
+    user = User.objects.filter(pk=action.assignee_id, is_active=True).first()
+    if user is None or not user.email:
+        return
+    with mail_about("action_item", action.pk):
+        send_mail(
+            f"[{short_name()}] An action item for you, due {_short(action.due_on)}",
+            f"From the meeting on {_day(meeting.starts_at)}: {action.text}\n\nDue "
+            f"{_day(action.due_on)}. Mark it done from My items (sign in first):\n"
+            f"{agenda._link('my_items')}\n",
+            None,
+            [user.email],
+            fail_silently=True,
+        )
+
+
+def finish_action(action_id, *, actor, request=None) -> ActionItem:
+    """The person it is assigned to (or the board or manager) marks it done."""
+    action = ActionItem.objects.filter(pk=action_id, done_at__isnull=True).first()
+    if action is None:
+        raise LiveMeetingError("This action item is already done.")
+    if action.assignee_id != actor.pk:
+        require(actor, "meeting.action_items", request=request)
+    ActionItem.objects.filter(pk=action.pk).update(done_at=timezone.now(), done_by=actor)
+    live._audit("meeting.action_item_done", actor, request, action.meeting, action_id=action.pk)
+    action.refresh_from_db()
+    return action
+
+
+def my_actions(user) -> list[ActionItem]:
+    """Open action items assigned to this login (only the board and the
+    manager are ever assigned one, so nobody else is asked)."""
+    if not getattr(user, "pk", None) or not can(user, "meeting.action_items"):
+        return []
+    return list(
+        ActionItem.objects.filter(assignee=user, done_at__isnull=True)
+        .select_related("meeting")
+        .order_by("due_on", "pk")
+    )
+
+
+def meeting_actions(meeting) -> list[ActionItem]:
+    return list(
+        ActionItem.objects.filter(meeting=meeting).select_related("assignee").order_by("pk")
+    )
+
+
+def packet_action_lines(meeting) -> list[str]:
+    """For the next board packet: action items from earlier meetings still
+    open, and those done since the previous meeting."""
+    from core.people import display_name
+
+    previous = agenda.previous_board_meeting(meeting)
+    rows = ActionItem.objects.filter(meeting__starts_at__lt=meeting.starts_at).select_related(
+        "assignee", "meeting"
+    )
+    lines = []
+    for a in rows.order_by("due_on", "pk"):
+        done = a.done_at is not None
+        if done and (previous is None or a.done_at < previous.starts_at):
+            continue
+        who = display_name(a.assignee) or "Someone"
+        state = f"done {_short(a.done_at)}" if done else f"due {_short(a.due_on)}"
+        lines.append(f"{a.text} ({who}, {state}; from {_short(a.meeting.starts_at)})")
+    return lines
+
+
+def results_closed(meeting) -> list:
+    return list(
+        BoardDecisionResult.objects.filter(
+            decision__meeting=meeting,
+            outcome__in=[DecisionOutcome.ADOPTED, DecisionOutcome.FAILED],
+        ).select_related("decision", "decision__item")
+    )
+
+
+def is_live(meeting) -> bool:
+    return LiveMeeting.objects.filter(meeting=meeting, ended_at__isnull=True).exists()
+
+
+def can_run(user) -> bool:
+    return can(user, "agenda.decide")
+
+
+# --- What the pages show ------------------------------------------------------------------------
+
+
+def _item_rows(meeting, live_row, *, board: bool) -> list[dict]:
+    """The agenda with each item's state (the chair's and members' list)."""
+    by_item = works(meeting)
+    rows = []
+    for r in live._numbered(meeting, board=board):
+        item = r["item"]
+        label, tone = ("", "")
+        if item is not None:
+            label, tone = item_state(item, by_item.get(item.pk), live_row)
+        rows.append(
+            {**r, "state": label, "tone": tone, "work": by_item.get(item.pk) if item else None}
+        )
+    return rows
+
+
+def extend_board(out: dict, meeting, user, request) -> dict:
+    """The chair's and members' extra panels on the live page (0.90.0)."""
+    from governance import checkin
+
+    live_row = out.get("live")
+    out["items"] = _item_rows(meeting, live_row, board=True)
+    out["progress"] = _progress(out["items"])
+    out["arrivals"] = checkin.arrivals(meeting) if checkin.applies(meeting) else []
+    out["exec_times"] = executive_times(meeting) if live_row is not None else []
+    out["general_notes"] = live_row.general_notes if live_row is not None else ""
+    out["vote_progress"] = vote_progress(out["decision"]) if out.get("decision") else None
+    out["current_work"] = None
+    out["current_documents"] = []
+    out["record_choices"] = []
+    out["actions"] = meeting_actions(meeting)
+    out["assignees"] = assignee_choices() if out.get("is_chair") else []
+    out["may_owner_vote"] = False
+    out["walk_ins"] = (
+        checkin.walk_in_choices(meeting)
+        if out.get("is_chair") and out.get("running") and checkin.applies(meeting)
+        else []
+    )
+    current = live_row.current_item if live_row is not None else None
+    if current is not None:
+        out["current_work"] = work_for(meeting, current)
+        out["current_documents"] = agenda.item_documents(current, user)
+        out["may_owner_vote"] = bool(
+            out.get("is_chair") and current.needs_decision and not current.private
+        )
+        if current.source_key == "arc_referral":
+            from arc.models import ArcState
+            from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
+
+            labels = dict(ArcState.choices)
+            keys = list(dict.fromkeys([*OUTCOME_ACTIONS, *APPEAL_OUTCOMES]))
+            out["record_choices"] = [
+                (k, labels.get(k, k.replace("_", " ").capitalize())) for k in keys
+            ]
+    return out
+
+
+def _progress(rows) -> dict:
+    items = [r for r in rows if r["item"] is not None]
+    done = sum(
+        1
+        for r in items
+        if r["state"] in ("Approved", "Not approved", "Discussed", "No action", "Tabled")
+        or r["state"].startswith("Owner vote")
+    )
+    now = sum(1 for r in items if r["state"] in ("Now", "Voting"))
+    approved = sum(1 for r in items if r["state"] == "Approved")
+    return {
+        "approved": approved,
+        "done": done,
+        "now": now,
+        "to_go": max(len(items) - done - now, 0),
+        "total": len(items),
+    }
+
+
+def extend_present(out: dict, meeting) -> dict:
+    """The screen-share window: each item's state, the vote count (never
+    the choices while open) and the check-in code."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    from governance import checkin
+
+    live_row = out.get("live")
+    board = meeting.kind == "executive"
+    out["items"] = _item_rows(meeting, live_row, board=board)
+    decision = live.open_decision(meeting) if out.get("running") else None
+    out["vote_progress"] = (
+        vote_progress(decision) if decision is not None and out.get("tally") is not None else None
+    )
+    out["qr"] = None
+    out["checked_in"] = 0
+    if checkin.is_open(meeting):
+        url = settings.PORTAL_BASE_URL + reverse(
+            "meeting_here", args=[meeting.pk, checkin.current_code(meeting)]
+        )
+        out["qr"] = {"svg": checkin.qr_svg(url)}
+    if checkin.applies(meeting):
+        out["checked_in"] = len(checkin.arrived_person_ids(meeting))
+    return out

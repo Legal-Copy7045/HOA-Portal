@@ -620,6 +620,15 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # their own device, after a fresh passkey or app check; it covers their
     # votes in that meeting on that browser session (6 hours at most).
     "meeting.check_in": frozenset({BOARD}),
+    # QR check-in (owner 2026-12-10, D196): anyone who may see the meeting
+    # scans the code on the screen, signs in and taps "I'm here" (name and
+    # arrival time, once); the board member running it adds a walk-in by
+    # hand. A committee meeting's code is its committee chair's to turn on.
+    "meeting.arrive": COMMUNITY,
+    "meeting.walk_in": frozenset({BOARD}),
+    # Action items from a meeting's notes: the board and the manager assign
+    # them (to a board member or the manager) and mark them done.
+    "meeting.action_items": frozenset({BOARD, MANAGER}),
     "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
     "meetings.archive": COMMUNITY,
     # --- The Annual Board Letter (D128) ---

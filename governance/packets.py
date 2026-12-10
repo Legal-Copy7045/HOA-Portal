@@ -374,6 +374,15 @@ def render_packet(
         p.append(("normal", pdf.plain(line)))
 
     p += [("normal", ""), ("heading", "2. Minutes"), ("normal", minutes_note)]
+    if private:
+        # 0.90.0 (D195): action items from earlier meetings, open or done
+        # since the previous meeting (board packet only).
+        from governance.live_chair import packet_action_lines
+
+        actions = packet_action_lines(meeting)
+        if actions:
+            p += [("normal", ""), ("normal", "**Action items from earlier meetings**")]
+            p += [("normal", pdf.plain(f"- {line}")) for line in actions]
 
     p += [("pagebreak", ""), ("heading", "3. Financial summary")]
     p.append(("small", f"As of {_day(finance['as_of'])}. Totals only."))

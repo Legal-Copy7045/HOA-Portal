@@ -146,7 +146,10 @@ def test_a_meeting_from_start_to_adopted_resolution(w):
     _post(c[2], m, "cast", choice="object", decision=decision.pk)
     assert _ballots() == 4
     rows = {r.name: r.choice for r in live_meeting.live_tally(decision).rows}
-    assert sorted(rows.values()) == ["Against", "For", "For"]
+    # 0.90.0 (D195): while the vote is open, who voted, never the choices.
+    assert sorted(rows.values()) == ["Voted", "Voted", "Voted"]
+    latest = live_meeting.latest_ballots(decision).values()
+    assert sorted(live_meeting.CHOICES[b.choice] for b in latest) == ["Against", "For", "For"]
     _post(c[0], m, "close_vote")
     result = BoardDecisionResult.objects.get(decision=decision)
     assert (result.outcome, result.approvals, result.objections) == ("adopted", 2, 1)

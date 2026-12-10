@@ -1824,6 +1824,14 @@ FUNCTIONS += (
         (*SIGNED_IN, "anonymous"),
     ),
     F(
+        "board.live_meeting_090",
+        "Board meetings",
+        "The chair's live meeting (0.90.0): notes, owner votes, QR check-in, minutes approved "
+        "on each device and sent to owners, action items",
+        ("live_meeting_090.yaml",),
+        (*_BOARD, "manager", "sole_owner", "joint_a"),
+    ),
+    F(
         "board.meeting_workspace",
         "Board meetings",
         "Meeting workspace: five steps, notice drafted and approved by another board member, "
@@ -2452,6 +2460,12 @@ MODULES: dict[str, tuple[str, ...]] = {
     # --- governance area part B (B084, fork b) ---
     "board.agenda": ("governance/agenda.py", "governance/govcal.py", "core/batch_decisions.py"),
     "board.guided_meeting": ("governance/live_meeting.py", "governance/live_views.py"),
+    "board.live_meeting_090": (
+        "governance/live_chair.py",
+        "governance/live_minutes.py",
+        "governance/checkin.py",
+        "governance/live_views.py",
+    ),
     "board.meeting_workspace": ("governance/services.py", "comms/owner_comms.py"),
     "governance.voting_page": ("governance/voting_views.py", "governance/views.py"),
     "board.actions": ("documents/renewals.py", "core/decisions.py"),
@@ -4542,6 +4556,30 @@ DECISIONS_B = {
             ("grant", "meeting.check_in", "manager"),
             ("revoke", "agenda.decide", "president"),
             ("revoke", "meeting.check_in", "president"),
+        ),
+    ),
+    "board.live_meeting_090": Decision(
+        refused=(),
+        na=_B_NO_LOGIN_NA + "; the other owners, household, the auditor, the sysadmin and the "
+        "committees take the same check-in path as the two owners walked (meeting.arrive) and get "
+        "the same 404 on the board pages as board.guided_meeting walks for every persona",
+        permissions=(
+            "agenda.decide",
+            "minutes.adopt",
+            "meeting.arrive",
+            "meeting.action_items",
+            "meeting.view",
+        ),
+        equivalent=(),
+        # The chair's steps also need the chair's seat, so a grant to the manager is refused by
+        # the chair check (403 becomes a refusal message): the manager's test sees it; an owner
+        # without meeting.arrive cannot check in.
+        targets=(
+            ("grant", "agenda.decide", "manager"),
+            ("revoke", "agenda.decide", "president"),
+            ("revoke", "minutes.adopt", "treasurer"),
+            ("revoke", "meeting.arrive", "sole_owner"),
+            ("revoke", "meeting.action_items", "president"),
         ),
     ),
     "board.meeting_workspace": Decision(

@@ -1312,6 +1312,11 @@ def close_vote(
         metadata={"how": how},
     )
     vote.refresh_from_db()
+    # 0.90.0 (D195): a question a board meeting sent to owners: the result
+    # returns to its agenda item (and so to the next minutes).
+    from governance import live_chair
+
+    live_chair.owner_vote_closed(vote)
     return vote
 
 
