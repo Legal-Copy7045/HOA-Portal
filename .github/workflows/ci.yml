@@ -54,7 +54,6 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           RELEASE_INPUT: ${{ inputs.release }}
-          GITHUB_REF: ${{ github.ref }}
         run: python3 .github/scripts/changes.py
       # Where the suite runs (D160): the owner's PC (self-hosted runner labelled hoa-local) for this
       # repository's own branches and the weekly and manual runs, as one job over every core; GitHub's
