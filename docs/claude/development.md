@@ -73,6 +73,21 @@ The rules above and the D143 gate below already asked for most of this; 0.86.0 t
 5. **The one-minute guard check, every time.** `run.py gate` includes every whole-project guard that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue guard, rule guard, keep_config, maskcopy, query budgets, host-task count). A builder passes it before every handback, and the integrator and coordinator rerun it after every change, docs and wording included, before any push to a release branch (0.88.0: "untick" in a docs-only change after the readiness run).
 6. **Merge as each branch lands.** The integrator merges each gated branch as it is handed back and runs the gate plus that branch's areas, so clashes between branches show one at a time. No release waits for every branch to merge at the end.
 
+## Lean test passes (owner 2026-12-09: "the most logical least amount of testing time to give good quality results")
+
+Each kind of check runs once, where it finds the most:
+
+| When | Who | What |
+|---|---|---|
+| Before handback | builder | `run.py gate` on its paths + its apps' tests + ci stage |
+| After each merge | integrator | the gate's guard tests + the merged branch's own apps (never every app) |
+| Once, after the first merges | coordinator | one `workflow_dispatch` CI run on the integration branch (CI-only surprises) |
+| Before freeze | integrator | one shuffled whole-suite run from a migrated-from-zero database (`run.py readiness --only shuffle`) + ci stage; no local CI-order shards (the PR's CI runs them) |
+| In parallel | reviewer | the release security review |
+| PR | CI | the whole suite in CI's two shards, once |
+
+A failure is fixed at its cause and re-checked on the affected files plus the guards; the whole shuffled run is repeated only when shared test setup (conftest, fixtures, sequences) changed. This replaces "No skipped whole-suite run" and "From scratch" above where they differ.
+
 ## Builder gate and release flow (D143)
 
 Owner, 2026-11-29: fewer failures, releases that land when estimated.
