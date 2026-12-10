@@ -2917,7 +2917,9 @@ def test_click2mail_staging_sends_and_closes_the_mailing_without_an_invoice(
 
     mailing = _arrears_notice(world)
     html = page(as_(who), reverse("paper_mail_detail", args=[mailing.pk]))
-    assert "Print and mail service (Click2Mail)" in html and "Send through Click2Mail" in html
+    assert (
+        "Send through the mail service (Click2Mail)" in html and "Send through Click2Mail" in html
+    )
     _press(as_(who), mailing, service)
     _run_worker(mailing)
     assert len(click2mail_on.submitted()) == 1

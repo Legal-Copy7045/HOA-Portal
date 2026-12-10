@@ -29,7 +29,7 @@ from governance.models import AgendaItem, MeetingPacket, PacketVariant
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 
-SECRET_TITLE = "Fictional dispute with the pool contractor"
+SECRET_TITLE = "Fictional dispute with the pool contractor"  # nosec B105 - a private agenda title, not a password
 
 
 def _pdf(packet) -> str:

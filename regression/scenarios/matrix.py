@@ -2653,6 +2653,12 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "feature:reserves": "the calendar's reserve-plan topic and the reserve plan's own "
         "switch: on as the scene of the reserve-plan scenario",
     },
+    "board.live_meeting_090": {
+        "rule:meeting.owner_notice_days": "how long the owner vote put from the chair's "
+        "screen stays open (a date window), not who may act; walked in "
+        "governance/tests/test_live_meeting_090.py::"
+        "test_owner_vote_window_is_at_least_the_owners_notice_days",
+    },
     "board.meeting_workspace": {
         "rule:records.response_days": "records requests (governance/services.py), not meetings",
         "rule:vote.quorum_percent": "formal votes: their warning is walked under "

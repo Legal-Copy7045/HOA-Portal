@@ -369,7 +369,7 @@ def _reserves(item, ctx):
     )
 
 
-@details("govcal:records_retention", "records_retention")
+@details("govcal:records_retention", "records_retention", "records_disposal")
 def _retention(item, ctx):
     from documents import retention
     from documents.models import Document

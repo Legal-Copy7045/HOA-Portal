@@ -934,6 +934,7 @@
   "Command.handle": {uses: 1, reason: "rescan files"}
 "documents/models.py":
   "DocumentQuerySet.for_user": {uses: 1, reason: "no access"}
+  "_former_document_periods": {uses: 1, reason: "home documents: when the viewer's own former ownership ended (their rows only)"}
   "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
 "documents/renewals.py":
   "send_reminders": {uses: 1, reason: "renewal reminders"}
@@ -949,12 +950,15 @@
   "waiting_files": {uses: 1, reason: "files waiting for a malware scan"}
 "documents/services.py":
   "_store_version": {uses: 2, reason: "store document version; set current version"}
+  "_write_goes": {uses: 1, reason: "document goes with the home (after require and own-home refusal)"}
   "move_document": {uses: 1, reason: "move document"}
   "scan_summary": {uses: 1, reason: "scan summary counts"}
   "set_archived": {uses: 1, reason: "archive document"}
   "set_dated_on": {uses: 1, reason: "set document date"}
   "set_governing_details": {uses: 1, reason: "set governing details"}
+  "set_home_documents": {uses: 1, reason: "home documents at a sale (ids limited to home_documents for the actor)"}
   "set_transfers_with_lot": {uses: 1, reason: "document goes with the home"}
+  "version_for": {uses: 1, reason: "former owner's version up to the end of their own period"}
 "governance/agenda.py":
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_items": {uses: 1, reason: "board agenda service"}
@@ -1348,6 +1352,7 @@
   "my_items": {uses: 1, reason: "legal my items"}
   "post_cost": {uses: 1, reason: "posted?"}
 "ledger/letters.py":
+  "_account_owners": {uses: 1, reason: "resale certificate: the sellers on the account being certified"}
   "_recipients": {uses: 1, reason: "letter recipients"}
   "statement_paragraphs": {uses: 1, reason: "statement entries"}
 "ledger/models_adjustments.py":

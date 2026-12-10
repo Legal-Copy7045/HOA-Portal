@@ -764,3 +764,22 @@ def test_a_disposal_request_goes_on_the_board_agenda_from_records_retention(w):
     _client(w["board"][1]).post(url)
     item = AgendaItem.objects.unscoped("t").get(source_key="records_disposal", source_id=req.pk)
     assert item.title == f"Dispose of records past retention (request #{req.pk})"
+
+
+@pytest.mark.django_db
+def test_owner_vote_window_is_at_least_the_owners_notice_days():
+    """The owner vote put from the chair's screen stays open at least the
+    owners' notice period for a meeting when the governing rules set one
+    (rule meeting.owner_notice_days; the shortest voting period otherwise)."""
+    from governance import window
+
+    shortest = window.min_open_days()
+    assert live_chair.owner_vote_days() == max(shortest, 1)
+    longer = shortest + 7
+    community.set_rule(
+        key="meeting.owner_notice_days",
+        value=str(longer),
+        citation="Bylaws",
+        actor=governance.SYSTEM,
+    )
+    assert live_chair.owner_vote_days() == longer
