@@ -317,11 +317,15 @@ def my_reviews(user):
     )
 
 
-def decision_of(revision):
+def decision_of(revision, user=None):
     """The board's decision on one version, or None (read through the model's
-    own manager: its reverse accessor is scoped)."""
+    own manager: its reverse accessor is scoped). With ``user``, read as that
+    person (the writer reads their own, the board and manager all); without,
+    for the services' own checks."""
     if revision is None:
         return None
+    if user is not None:
+        return ReviewDecision.objects.for_user(user).filter(revision=revision).first()
     return ReviewDecision.objects.unscoped("a version's decision").filter(revision=revision).first()
 
 
@@ -329,7 +333,7 @@ def revision_rows(user, review: VendorReview):
     """Every version of a review with its decision, for the writer and the board."""
     rows = []
     for rev in ReviewRevision.objects.for_user(user).filter(review=review).order_by("number"):
-        rows.append((rev, decision_of(rev)))
+        rows.append((rev, decision_of(rev, user)))
     return rows
 
 
@@ -341,11 +345,11 @@ def awaiting_decision(user):
     (new reviews, edits of approved reviews, resubmitted declined ones) or that
     have a photo no one has decided, oldest first."""
     if not policy.can(user, "vendor_review.queue"):
-        return VendorReview.objects.none()
+        return VendorReview.objects.for_user(user).none()
     from community.models import ReviewPhoto
 
     photo_reviews = (
-        ReviewPhoto.objects.unscoped("photos waiting")
+        ReviewPhoto.objects.for_user(user)
         .filter(state=ReviewPhoto.State.PENDING)
         .values("review_id")
     )
@@ -373,7 +377,7 @@ def text_waiting(review: VendorReview) -> bool:
 def open_reports(user):
     """Approved reviews reported by residents, with no board decision yet."""
     if not policy.can(user, "vendor_review.queue"):
-        return VendorReview.objects.none()
+        return VendorReview.objects.for_user(user).none()
     return (
         VendorReview.objects.for_user(user)
         .filter(state=State.APPROVED, reports__isnull=False, reports__decision__isnull=True)
@@ -383,10 +387,9 @@ def open_reports(user):
     )
 
 
-def reports_for(review: VendorReview, *, open_only=True):
-    qs = ReviewReport.objects.unscoped("a review's reports (board and manager pages)").filter(
-        review=review
-    )
+def reports_for(review: VendorReview, user, *, open_only=True):
+    """A review's reports as this person reads them (board and manager: all)."""
+    qs = ReviewReport.objects.for_user(user).filter(review=review)
     if open_only:
         qs = qs.filter(decision__isnull=True)
     return qs.select_related("by")
@@ -744,7 +747,7 @@ def decide_reports(*, actor, review: VendorReview, hide: bool, reason: str = "",
 
 def _decide_reports(actor, review, hide, reason, request):
     review = VendorReview.objects.unscoped("moderate reports").select_for_update().get(pk=review.pk)
-    open_ = list(reports_for(review))
+    open_ = list(reports_for(review, actor))
     if not open_:
         raise ReviewError("No one has an open report on this review.")
     reason = _one_line(reason, DECISION_REASON_MAX)
@@ -995,7 +998,7 @@ def unmerge(*, actor, vendor: CommunityVendor, reason: str, request=None) -> Ven
 def mergeable_vendors(user):
     """Unmerged entries with their review counts (board and manager pages)."""
     if not policy.can(user, "vendor_review.queue"):
-        return CommunityVendor.objects.none()
+        return CommunityVendor.objects.for_user(user).none()
     return (
         CommunityVendor.objects.for_user(user)
         .filter(merged_into__isnull=True)
@@ -1016,9 +1019,6 @@ def merge_history(user):
     ]
 
 
-def merged_entries(vendor: CommunityVendor):
-    return list(
-        CommunityVendor.objects.unscoped("merged entries")
-        .filter(merged_into=vendor)
-        .order_by("name")
-    )
+def merged_entries(vendor: CommunityVendor, user):
+    """The entries merged into this vendor, as this person reads them."""
+    return list(CommunityVendor.objects.for_user(user).filter(merged_into=vendor).order_by("name"))

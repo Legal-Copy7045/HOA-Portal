@@ -3,6 +3,7 @@
 it is handed back for integration (docs/claude/development.md, "Builder gate").
 
     python3 regression/run.py gate [pytest args for the branch's own tests]
+    python3 regression/run.py gate --guards   # the whole-project guards only (~2 min)
 
 It runs, in order, and stops at nothing (one summary at the end):
 
@@ -68,6 +69,30 @@ GATE_TESTS = (
     "core/tests/test_board_activity.py::test_the_page_stays_within_its_query_budget",
     # Tests that read today's date freeze it (First-pass quality 3).
     "core/tests/test_frozen_dates.py",
+    # 0.90.0: every scoping bypass and every piece of unescaped HTML has its reason.
+    "core/tests/test_scoping_inventory.py",
+    "core/tests/test_safe_html_inventory.py",
+)
+
+# The fast gate (`run.py gate --guards`, 0.90.0): only the whole-project
+# guards, about two minutes, run after every change; the full gate above runs
+# before a handback (docs/claude/development.md, "Lean test passes").
+GUARD_TESTS = (
+    "core/tests/test_us_english.py",
+    "comms/tests/test_email_inventory.py",
+    "regression/scenarios/test_catalogue_guard.py",
+    "core/tests/test_rule_guard.py",
+    "core/tests/test_keep_config.py",
+    "core/tests/test_maskcopy.py",
+    "core/tests/test_query_budget.py",
+    "core/tests/test_frozen_dates.py",
+    # Every scoping bypass and every piece of unescaped HTML has its reason.
+    "core/tests/test_scoping_inventory.py",
+    "core/tests/test_safe_html_inventory.py",
+    "core/tests/test_url_matrix.py::test_every_named_url_is_classified",
+    "core/tests/test_claude_md.py",
+    "community/tests/test_setup_wizard_guard.py",
+    "regression/tests/test_ids_files.py",
 )
 
 # The gate's own workers (pytest-xdist): each copies the kept, migrated
@@ -177,8 +202,29 @@ def _as_ci(cmd: list[str], env: dict) -> list[str]:
     env["GIT_CONFIG_COUNT"] = "1"
     env["GIT_CONFIG_KEY_0"] = "safe.directory"
     env["GIT_CONFIG_VALUE_0"] = str(ROOT)
-    passed = [f"{k}={v}" for k, v in env.items()]
-    return ["runuser", "-u", "nobody", "--", "env", *passed, *cmd, f"--basetemp={home}/bt"]
+    # E-6 (0.90.0): never put a value on the command line, where `ps` shows it
+    # to every user (DATABASE_URL carries the password). runuser without
+    # --login keeps the caller's environment, which tests() passes to the
+    # process; -w names the variables kept (it would keep them under --login
+    # too). Only HOME, which runuser resets and which holds no secret, is set
+    # through env(1).
+    names = ",".join(sorted(k for k in env if k not in RUNUSER_RESETS))
+    return [
+        "runuser",
+        "-u",
+        "nobody",
+        "-w",
+        names,
+        "--",
+        "env",
+        f"HOME={home}",
+        *cmd,
+        f"--basetemp={home}/bt",
+    ]
+
+
+# runuser sets these itself (and ignores them in -w).
+RUNUSER_RESETS = frozenset({"HOME", "SHELL", "USER", "LOGNAME", "PATH"})
 
 
 def gate_workers() -> int:
@@ -193,8 +239,9 @@ def worker_args(workers: int) -> list[str]:
     return ["-n", str(workers), "--dist", "worksteal"] if workers > 1 else []
 
 
-def tests(extra: list[str]) -> tuple[bool, str]:
-    present = [t for t in GATE_TESTS if (ROOT / t.split("::")[0]).exists()]
+def tests(extra: list[str], *, guards: bool = False) -> tuple[bool, str]:
+    chosen = GUARD_TESTS if guards else GATE_TESTS
+    present = [t for t in chosen if (ROOT / t.split("::")[0]).exists()]
     cmd = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *worker_args(gate_workers())]
     cmd += [*present, *extra]
     env = {
@@ -216,6 +263,9 @@ def tests(extra: list[str]) -> tuple[bool, str]:
 
 def main(argv: list[str] | None = None) -> int:
     extra = list(argv or [])
+    guards = "--guards" in extra
+    extra = [a for a in extra if a != "--guards"]
+    name = "gate --guards" if guards else "gate"
     started = time.monotonic()
     results = []
     for name, step in (("lint", lint), ("migrations", migrations), ("secrets", secrets)):
@@ -224,14 +274,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail.splitlines()[0] if ok else ''}")
         if not ok:
             print(detail)
-    ok, detail = tests(extra)
+    ok, detail = tests(extra, guards=guards)
     results.append(("tests", ok, detail))
-    print(f"{'PASS' if ok else 'FAIL'}  tests (as CI runs them)")
+    print(f"{'PASS' if ok else 'FAIL'}  {'guard ' if guards else ''}tests (as CI runs them)")
     print(detail)
-    failed = [name for name, ok, _ in results if not ok]
+    failed = [step for step, ok, _ in results if not ok]
     took = f"{time.monotonic() - started:.0f} s"
     print(
-        f"gate: passed in {took}" if not failed else f"gate: FAILED ({', '.join(failed)}) in {took}"
+        f"{name}: passed in {took}"
+        if not failed
+        else f"{name}: FAILED ({', '.join(failed)}) in {took}"
     )
     return 0 if not failed else 1
 

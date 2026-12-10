@@ -1,0 +1,1656 @@
+# Scoping bypasses in production code, each with its reason
+# (core/guard_inventory.py).
+# Keyed by file and function; "uses" is the number of system_access / @internal /
+# .unscoped calls there. A read with a real actor uses Model.objects.for_user(actor)
+# instead. New entry: python3 -m core.guard_inventory --write, then replace TODO.
+
+"accounts/access_review.py":
+  "rows": {uses: 2, reason: "access review"}
+"accounts/board_views.py":
+  "invitation_action": {uses: 1, reason: "invitation action"}
+"accounts/invite_email.py":
+  "_has_coming_home": {uses: 1, reason: "invitation email: a home on the way"}
+"accounts/keep_logins.py":
+  "_hold": {uses: 1, reason: "keep_logins"}
+  "_security_holds": {uses: 3, reason: "keep_logins"}
+  "export_data": {uses: 1, reason: "keep_logins export"}
+  "kept_users": {uses: 1, reason: "keep_logins: find demo people"}
+"accounts/management/commands/breakglass_enrollment_code.py":
+  "Command.handle": {uses: 2, reason: "break-glass enrollment code"}
+"accounts/management/commands/print_invitation_link.py":
+  "Command.handle": {uses: 1, reason: "print_invitation_link"}
+"accounts/mfa_reset.py":
+  "approve_reset": {uses: 1, reason: "mfa reset"}
+  "approved_reset_pending": {uses: 1, reason: "mfa reset: the approver's pending code"}
+  "cancel_reset": {uses: 1, reason: "mfa reset"}
+  "changed_contact_recently": {uses: 1, reason: "mfa reset: recent contact change"}
+  "open_reset_for": {uses: 1, reason: "open reset check"}
+  "redeem_code": {uses: 1, reason: "mfa reset"}
+  "start_reset": {uses: 1, reason: "mfa reset"}
+  "tell_subject": {uses: 1, reason: "mfa reset: tell the person"}
+"accounts/new_methods.py":
+  "_holds": {uses: 1, reason: "new sign-in method holds"}
+  "cancel": {uses: 2, reason: "cancel new sign-in method"}
+  "confirm": {uses: 2, reason: "confirm new sign-in method"}
+  "hold": {uses: 2, reason: "new sign-in method; new method"}
+  "phone_session": {uses: 2, reason: "new sign-in method check; new method"}
+"accounts/phone_signin.py":
+  "_check": {uses: 1, reason: "phone code check"}
+  "_elevated_ids": {uses: 1, reason: "phone sign-in eligibility"}
+  "_events": {uses: 1, reason: "phone code limits"}
+  "_first_number_or_fresh": {uses: 1, reason: "phone sign-in setup check"}
+  "_send": {uses: 1, reason: "phone code send"}
+  "check_reconfirm_code": {uses: 1, reason: "phone sign-in check"}
+  "check_signin_code": {uses: 2, reason: "phone sign-in; phone sign-in verified"}
+  "confirm_enrolment": {uses: 1, reason: "phone sign-in setup"}
+  "count_users": {uses: 1, reason: "phone sign-in count"}
+  "elevated": {uses: 1, reason: "phone sign-in eligibility"}
+  "fresh": {uses: 1, reason: "phone sign-in fresh check"}
+  "method_of": {uses: 1, reason: "phone sign-in of this login"}
+  "needs_fresh_for_email": {uses: 1, reason: "phone sign-in fresh check"}
+  "notify_change": {uses: 1, reason: "contact change notice"}
+  "remove": {uses: 1, reason: "phone sign-in removal"}
+  "remove_for_reset": {uses: 2, reason: "phone sign-in reset; reset"}
+  "send_reconfirm_code": {uses: 1, reason: "phone sign-in check"}
+  "send_signin_code": {uses: 1, reason: "phone sign-in"}
+  "start_enrolment": {uses: 1, reason: "phone sign-in setup"}
+"accounts/phone_stage.py":
+  "PhoneCodeStage.handle": {uses: 1, reason: "phone sign-in step"}
+"accounts/phone_views.py":
+  "phone_reconfirm": {uses: 1, reason: "phone sign-in page"}
+  "phone_setup": {uses: 1, reason: "phone sign-in page"}
+"accounts/recovery.py":
+  "_recent_count": {uses: 1, reason: "recovery limit"}
+  "_staff_recently": {uses: 1, reason: "account recovery eligibility"}
+  "_use": {uses: 1, reason: "use recovery link"}
+  "board_items_queryset": {uses: 1, reason: "board recovery items"}
+  "cancel": {uses: 1, reason: "cancel account recovery"}
+  "complete": {uses: 1, reason: "complete account recovery"}
+  "find_link": {uses: 1, reason: "recovery link"}
+  "has_recovery_on_record": {uses: 1, reason: "recovery on record"}
+  "link_from_session": {uses: 1, reason: "recovery link from session"}
+  "locked_until": {uses: 1, reason: "recovery lock"}
+  "open_recovery": {uses: 1, reason: "open recovery"}
+  "send_link": {uses: 1, reason: "account recovery link"}
+  "start": {uses: 1, reason: "start account recovery"}
+"accounts/recovery_shorten.py":
+  "decide": {uses: 3, reason: "decide shorter recovery wait; decide shortening; decided?"}
+  "proposals": {uses: 1, reason: "recovery shortenings"}
+  "propose": {uses: 1, reason: "propose shorter recovery wait"}
+"accounts/recovery_views.py":
+  "_board_recovery": {uses: 1, reason: "board recovery page"}
+  "_recovery_shorten_decide": {uses: 1, reason: "board shortening page"}
+  "account_recovery_status": {uses: 1, reason: "own recoveries"}
+  "recovery_board": {uses: 1, reason: "board recovery page"}
+"accounts/rollout.py":
+  "homes_of": {uses: 1, reason: "printed invitation: homes"}
+  "invitation_letter_pdf": {uses: 2, reason: "printed invitation"}
+  "letters_to_mail": {uses: 1, reason: "letters to mail"}
+  "overview": {uses: 1, reason: "roll-out"}
+  "print_letters": {uses: 1, reason: "printed invitation"}
+  "record_mailed": {uses: 1, reason: "record letters mailed"}
+  "stale_person_ids": {uses: 1, reason: "roll-out stale count"}
+"accounts/services.py":
+  "_matches_record": {uses: 1, reason: "invitation address check"}
+  "accept_invitation": {uses: 1, reason: "accept_invitation"}
+  "create_invitation": {uses: 1, reason: "create_invitation"}
+  "email_on_a_login": {uses: 1, reason: "email on a login"}
+  "find_open_invitation": {uses: 1, reason: "find_open_invitation"}
+  "issue_invitation_link": {uses: 1, reason: "issue_invitation_link"}
+  "mark_opened": {uses: 1, reason: "invitation opened"}
+  "onboarding_rows": {uses: 1, reason: "onboarding status"}
+  "resend_invitation": {uses: 1, reason: "resend_invitation"}
+  "revoke_for_new_address": {uses: 1, reason: "invitations: email on record changed"}
+  "revoke_invitation": {uses: 1, reason: "revoke_invitation"}
+  "send_invitation_email": {uses: 2, reason: "send_invitation_email; invitation email: the invitee's record"}
+  "setup_again_refusal": {uses: 3, reason: "setup link check"}
+  "signin_phone_number": {uses: 1, reason: "sign-in phone number"}
+  "stuck_logins": {uses: 2, reason: "stuck logins"}
+"accounts/setup_requests.py":
+  "_open_since": {uses: 1, reason: "setup link requests"}
+  "open_requests": {uses: 1, reason: "setup link requests"}
+  "record_request": {uses: 1, reason: "setup link request"}
+"accounts/stronger_signin.py":
+  "_phone_only.read": {uses: 1, reason: "own sign-in methods"}
+"accounts/suspension.py":
+  "_approvers": {uses: 1, reason: "login suspension: approvers left"}
+  "_cool_down_until": {uses: 1, reason: "login suspension: cool-down"}
+  "_events": {uses: 1, reason: "login state"}
+  "_open_q": {uses: 1, reason: "login: ended"}
+  "_person": {uses: 1, reason: "login suspension: the person"}
+  "_proposal": {uses: 1, reason: "login removal proposal"}
+  "_suspension": {uses: 1, reason: "login suspension"}
+  "auto_lift_expired": {uses: 2, reason: "login: expired emergency suspensions; login: automatic lift"}
+  "lapse_proposals": {uses: 2, reason: "login: lapsed removal proposals; login: lapse"}
+  "listing": {uses: 2, reason: "suspended logins; suspended logins: names"}
+  "staff_logins": {uses: 1, reason: "login suspension: staff logins"}
+  "waiting_for": {uses: 1, reason: "login steps waiting"}
+"accounts/templatetags/phone_signin.py":
+  "phone_signin_state": {uses: 1, reason: "sign-in and security page"}
+"accounts/views.py":
+  "invite_accept": {uses: 1, reason: "invite_accept"}
+"arc/approval_notice.py":
+  "_name": {uses: 1, reason: "ARC approval: who acknowledged"}
+  "_ownerships": {uses: 1, reason: "ARC approval: owners"}
+  "_user_name": {uses: 1, reason: "ARC approval: who"}
+  "acknowledge": {uses: 1, reason: "ARC approval: the owner acknowledging"}
+  "collect": {uses: 1, reason: "ARC approvals waiting"}
+  "email_targets": {uses: 1, reason: "ARC approval: who chose email"}
+  "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
+  "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
+  "run_reminders": {uses: 1, reason: "ARC approval reminders"}
+"arc/neighbor_import.py":
+  "_open_requests": {uses: 2, reason: "neighbors import: open requests; neighbors import"}
+  "check": {uses: 1, reason: "neighbors import: lots"}
+  "export_rows": {uses: 1, reason: "neighbors export"}
+  "recorded": {uses: 1, reason: "neighbors import: recorded"}
+  "write": {uses: 1, reason: "neighbors import: write"}
+"arc/notify.py":
+  "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
+  "send_changes_requested_email": {uses: 1, reason: "ARC changes requested email"}
+  "send_decision_email": {uses: 1, reason: "ARC decision email"}
+"arc/paper.py":
+  "_actor_person": {uses: 1, reason: "arc paper checker"}
+  "_check_rows": {uses: 1, reason: "arc paper rows"}
+  "_lock_unchecked": {uses: 1, reason: "arc paper check lock"}
+  "application_for_email": {uses: 1, reason: "arc paper application"}
+  "confirm": {uses: 1, reason: "arc paper check"}
+  "from_inbox": {uses: 3, reason: "arc paper request; paper form match; arc paper scan"}
+  "issue_application_reference": {uses: 1, reason: "arc paper application reference"}
+  "keep_only": {uses: 1, reason: "arc paper check"}
+  "objection_marked_ids": {uses: 1, reason: "arc paper objections"}
+  "reference_for_request": {uses: 1, reason: "arc paper reference"}
+  "resolve": {uses: 1, reason: "arc paper reference lookup"}
+  "return_to_inbox": {uses: 1, reason: "arc paper check"}
+  "scans_for": {uses: 1, reason: "arc paper scans"}
+  "waiting": {uses: 1, reason: "arc paper waiting scan"}
+  "waiting_count": {uses: 1, reason: "arc paper waiting"}
+  "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
+"arc/services.py":
+  "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
+  "_apply_agreed": {uses: 1, reason: "send back"}
+  "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
+  "_latest_return": {uses: 1, reason: "arc permit returns"}
+  "_names_for": {uses: 1, reason: "decision letter names"}
+  "_not_recused_ids": {uses: 1, reason: "arc recusal of deciders"}
+  "_participants": {uses: 1, reason: "arc participants"}
+  "_record_decision": {uses: 1, reason: "decision timestamps"}
+  "_record_position": {uses: 1, reason: "lock arc request"}
+  "_resubmit_to_neighbors": {uses: 1, reason: "ask neighbors again after changes"}
+  "_user_ids_with": {uses: 1, reason: "arc deciders"}
+  "_vote": {uses: 1, reason: "arc vote"}
+  "_waiting_acknowledgements": {uses: 1, reason: "acknowledgements waiting"}
+  "add_owner_files": {uses: 1, reason: "add files to arc draft"}
+  "add_permit_files": {uses: 1, reason: "add permit to arc request"}
+  "apply_deemed_approvals": {uses: 1, reason: "deemed approvals"}
+  "create_request": {uses: 1, reason: "create arc request"}
+  "create_request_for_owner": {uses: 1, reason: "arc request for owner"}
+  "decision_letter": {uses: 1, reason: "decision letter"}
+  "edit_request": {uses: 1, reason: "edit arc draft"}
+  "intake_role.holders": {uses: 1, reason: "arc: who checks completeness"}
+  "is_recused": {uses: 1, reason: "recusal check"}
+  "lapse_unresubmitted": {uses: 1, reason: "lapse sent-back requests"}
+  "letter_shows_mailing_address": {uses: 1, reason: "decision letter: applicant"}
+  "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
+  "recusal_reason": {uses: 1, reason: "recusal reason"}
+  "refer_if_short": {uses: 2, reason: "arc referral"}
+  "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
+  "remind_voter": {uses: 2, reason: "arc remind"}
+  "remove_file": {uses: 2, reason: "arc remove file"}
+  "removed_file_ids": {uses: 1, reason: "arc removed files"}
+  "reviewer_shortfalls": {uses: 1, reason: "arc reviewer coverage"}
+  "roles_for_person": {uses: 1, reason: "arc owner check"}
+  "set_affected_lots": {uses: 2, reason: "affected lots: own-matter check; set affected lots"}
+  "set_project_sizes": {uses: 1, reason: "arc project size"}
+  "track_shortfall": {uses: 2, reason: "arc shortfall"}
+  "voters": {uses: 2, reason: "arc voters"}
+  "votes_now": {uses: 1, reason: "arc votes"}
+"arc/signoff_views.py":
+  "_of": {uses: 1, reason: "arc request already scoped"}
+"arc/signoffs.py":
+  "_lapse_all": {uses: 1, reason: "acknowledgement lapse"}
+  "_owners_of": {uses: 1, reason: "signoff owners"}
+  "_withdraw_waiting": {uses: 1, reason: "withdraw signoff"}
+  "add_signoff_lot": {uses: 1, reason: "add signoff lot"}
+  "application_form_pdf": {uses: 2, reason: "blank application form; blank application neighbors"}
+  "ask_affected_homes": {uses: 1, reason: "affected homes to acknowledge"}
+  "asked_because": {uses: 1, reason: "neighbor side"}
+  "deadline": {uses: 1, reason: "acknowledgement deadline"}
+  "neighbor_address": {uses: 1, reason: "neighbor address"}
+  "neighbor_sides": {uses: 1, reason: "neighbor sides"}
+  "neighbors_of": {uses: 1, reason: "neighbors of lot"}
+  "owner_names": {uses: 1, reason: "neighbor names"}
+  "prepare_signoffs": {uses: 1, reason: "prepare signoffs"}
+  "recorded_answers": {uses: 1, reason: "signoff answers"}
+  "respond": {uses: 1, reason: "record signoff"}
+  "run_deadlines": {uses: 2, reason: "acknowledgement deadlines"}
+  "run_reading": {uses: 2, reason: "scan reading"}
+  "send_signoffs": {uses: 1, reason: "send signoffs"}
+  "set_neighbors": {uses: 1, reason: "set neighbors"}
+  "signing_capacity": {uses: 1, reason: "neighbor capacity"}
+  "signoff_for_token": {uses: 1, reason: "signoff by token"}
+  "signoff_form_pdf": {uses: 1, reason: "alteration form"}
+  "submit_if_acknowledged": {uses: 2, reason: "applicant email; lapsed acknowledgements"}
+  "summary": {uses: 2, reason: "signoff summary; signoff summary: lapses"}
+  "withdraw_removed_affected": {uses: 1, reason: "plan neighbors"}
+"arc/views.py":
+  "_affected_labels": {uses: 1, reason: "affected homes for intake form"}
+  "_affected_value": {uses: 1, reason: "affected homes for intake form"}
+  "_removed_files": {uses: 1, reason: "arc removed files"}
+"comms/background_kinds.py":
+  "owner_communication": {uses: 1, reason: "owner communication run"}
+"comms/board_digest.py":
+  "send_digests": {uses: 1, reason: "board digest"}
+"comms/bounces.py":
+  "_known_addresses": {uses: 1, reason: "bounce matching"}
+  "_person_addresses": {uses: 1, reason: "person addresses for bounces"}
+  "_was_recipient": {uses: 1, reason: "bounce recipients"}
+  "bouncing": {uses: 1, reason: "bouncing addresses"}
+  "health": {uses: 1, reason: "bounce counts"}
+  "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
+  "record": {uses: 1, reason: "bounced notice"}
+"comms/delivery.py":
+  "_sent_recently": {uses: 1, reason: "delivery reports"}
+  "bounce_counts": {uses: 1, reason: "bounce counts"}
+  "ingest": {uses: 1, reason: "delivery reports"}
+  "status_for": {uses: 1, reason: "delivery status"}
+  "tail_until": {uses: 1, reason: "delivery reports"}
+"comms/document_send.py":
+  "_email": {uses: 1, reason: "document send: the emailed copy"}
+  "_people": {uses: 1, reason: "document send: people"}
+  "chosen_way": {uses: 1, reason: "document send: notice choice"}
+  "mail_groups": {uses: 1, reason: "document send: postal address"}
+  "render_letter": {uses: 1, reason: "paper mail: a sent document"}
+"comms/inbox.py":
+  "code_record": {uses: 1, reason: "inbox reply code lookup"}
+  "current_state": {uses: 1, reason: "inbox state"}
+  "file_on_arc_request": {uses: 1, reason: "inbox paper form filed"}
+  "issue_reply_code": {uses: 1, reason: "inbox reply code"}
+  "known_addresses": {uses: 1, reason: "inbox known addresses"}
+  "people_for_address": {uses: 1, reason: "inbox sender match"}
+  "released_files": {uses: 1, reason: "inbox paper form files"}
+  "return_paper_form": {uses: 1, reason: "inbox paper form returned"}
+  "thread_of_about": {uses: 1, reason: "inbox arc decision thread"}
+  "with_current_state": {uses: 1, reason: "inbox state annotation"}
+"comms/inbox_filing.py":
+  "_last_activity": {uses: 1, reason: "inbox picker activity"}
+  "_lot_ids": {uses: 1, reason: "inbox picker homes"}
+  "_related_by_item": {uses: 1, reason: "inbox related emails"}
+  "_to_related": {uses: 1, reason: "inbox file under"}
+  "_to_thread": {uses: 2, reason: "inbox people; inbox tags"}
+  "items_for_people": {uses: 1, reason: "inbox picker work orders"}
+"comms/inbox_match.py":
+  "_outgoing_for": {uses: 1, reason: "inbox reply by message id"}
+  "recent_landed": {uses: 1, reason: "inbox rate limit"}
+"comms/inbox_one.py":
+  "_current_owner_ids": {uses: 1, reason: "one inbox owners"}
+  "_requests_with_email": {uses: 1, reason: "one inbox sources"}
+  "email_rows": {uses: 1, reason: "one inbox matched people"}
+"comms/inbox_phishing.py":
+  "_store": {uses: 1, reason: "phishing check"}
+  "known": {uses: 1, reason: "inbox phishing check"}
+  "record": {uses: 1, reason: "inbox phishing check"}
+  "warnings_for": {uses: 1, reason: "inbox phishing check"}
+"comms/inbox_reader.py":
+  "_one": {uses: 1, reason: "inbox topics"}
+  "_trash_junk": {uses: 1, reason: "inbox trash"}
+"comms/inbox_receive.py":
+  "_add_outside": {uses: 1, reason: "inbox add outside reply"}
+  "_apply_purge": {uses: 1, reason: "inbox purge apply"}
+  "_outside_writer": {uses: 1, reason: "inbox outside code"}
+  "_protected_domain": {uses: 1, reason: "inbox domain check"}
+  "_purge": {uses: 1, reason: "inbox purge"}
+  "_remove_originals": {uses: 1, reason: "inbox purge"}
+  "add_to_thread": {uses: 3, reason: "inbox add to thread; inbox people"}
+  "approve_purge": {uses: 2, reason: "inbox purge approval"}
+  "deletable": {uses: 1, reason: "inbox deletable"}
+  "delete_junk": {uses: 1, reason: "inbox junk"}
+  "file_email": {uses: 1, reason: "inbox file"}
+  "may_write_as": {uses: 1, reason: "inbox people"}
+  "originals_cutoff": {uses: 1, reason: "inbox originals cutoff"}
+  "purge_originals": {uses: 1, reason: "inbox purge proposal"}
+  "rescan_waiting": {uses: 1, reason: "inbox rescan"}
+  "retention": {uses: 1, reason: "inbox retention"}
+  "store": {uses: 1, reason: "inbox store"}
+"comms/inbox_speed.py":
+  "claim_annotation": {uses: 1, reason: "inbox claim annotation"}
+  "claims_for": {uses: 1, reason: "inbox claims"}
+  "current_snooze": {uses: 1, reason: "inbox snooze"}
+  "end_snooze": {uses: 1, reason: "inbox snooze"}
+  "follow_up_done": {uses: 1, reason: "inbox follow-ups"}
+  "my_items": {uses: 1, reason: "inbox my items"}
+  "open_follow_ups": {uses: 1, reason: "inbox follow-ups"}
+  "returned_snooze": {uses: 1, reason: "inbox snooze"}
+  "snooze_annotation": {uses: 1, reason: "inbox snooze annotation"}
+  "thread_person_home": {uses: 1, reason: "saved reply fill"}
+"comms/inbox_staff_reply.py":
+  "_waiting": {uses: 1, reason: "staff replies waiting"}
+  "confirm": {uses: 1, reason: "staff reply confirmed"}
+  "held_email": {uses: 1, reason: "staff reply held"}
+  "held_for": {uses: 2, reason: "staff replies held; staff replies held: theirs only"}
+  "my_items": {uses: 1, reason: "staff replies my items"}
+  "not_mine": {uses: 1, reason: "staff reply not mine"}
+  "person_of": {uses: 1, reason: "staff reply person"}
+  "still_waiting_ids": {uses: 1, reason: "staff replies still waiting"}
+  "waited_for": {uses: 1, reason: "staff reply waited for"}
+"comms/inbox_tags.py":
+  "_latest_tagged_action": {uses: 1, reason: "inbox current tags"}
+  "attach": {uses: 1, reason: "inbox tags"}
+  "counts": {uses: 1, reason: "inbox tags"}
+  "current_tags": {uses: 2, reason: "inbox tags"}
+  "filter_by_tag": {uses: 1, reason: "inbox tags"}
+  "retag": {uses: 1, reason: "inbox retag"}
+  "search": {uses: 1, reason: "inbox tags"}
+  "with_tag_action": {uses: 1, reason: "inbox tags"}
+"comms/inbox_topic_move.py":
+  "move": {uses: 1, reason: "topic move"}
+  "moved_actions": {uses: 1, reason: "topic move lookup"}
+  "moved_into": {uses: 1, reason: "topic move lookup"}
+  "moved_to": {uses: 1, reason: "topic move of email"}
+"comms/inbox_ui.py":
+  "_apply_save_address": {uses: 2, reason: "inbox save address; inbox address saved"}
+  "_copy_attachments": {uses: 2, reason: "inbox new item files; inbox new item file scan"}
+  "_purge_pending": {uses: 1, reason: "inbox purge proposals"}
+  "address_added_note": {uses: 1, reason: "inbox address note"}
+  "communication_for": {uses: 1, reason: "communication thread messages"}
+  "decide_save_address": {uses: 1, reason: "inbox address refused"}
+  "files_of": {uses: 1, reason: "inbox file scans"}
+  "history": {uses: 1, reason: "inbox email history"}
+  "lots_of": {uses: 1, reason: "inbox new item lots"}
+  "made_from_email": {uses: 1, reason: "inbox item made from email"}
+  "make_new_item": {uses: 1, reason: "inbox new item"}
+  "pending_addresses": {uses: 1, reason: "inbox pending addresses"}
+  "people_of": {uses: 1, reason: "inbox email people"}
+  "tab_rows": {uses: 1, reason: "topic move lookup"}
+"comms/mailhold.py":
+  "_allowed_people": {uses: 1, reason: "mail hold: who may still receive"}
+  "_read_allowed": {uses: 2, reason: "mail hold: who may still receive; mail hold: board numbers"}
+"comms/mailhold_release.py":
+  "_contact": {uses: 1, reason: "held mail: consent"}
+  "_current": {uses: 1, reason: "held mail: still current"}
+  "_person": {uses: 1, reason: "held mail: recipient"}
+  "_person_for_number": {uses: 1, reason: "held text: whose number"}
+  "_release_one": {uses: 1, reason: "held push: devices"}
+  "_release_paper": {uses: 1, reason: "held paper: mailing"}
+  "_role_words": {uses: 1, reason: "held mail review: roles"}
+  "_source_changed": {uses: 1, reason: "held mail review: source"}
+  "keep_push": {uses: 1, reason: "held push: whose login"}
+"comms/models.py":
+  "_inbox_scope": {uses: 1, reason: "inbox scope: moved to ARC"}
+"comms/notify.py":
+  "_wants_digest": {uses: 1, reason: "digest preferences"}
+  "board_digest_modes": {uses: 1, reason: "board digest preferences"}
+  "hold_for_board_digest": {uses: 1, reason: "board digest hold"}
+  "send_digests": {uses: 1, reason: "weekly digest"}
+"comms/owner_comms.py":
+  "_bounce_copies": {uses: 1, reason: "owner communications"}
+  "_of_source": {uses: 1, reason: "owner communications"}
+  "_open_for_my_items": {uses: 1, reason: "owner communications"}
+  "_waiting_paper": {uses: 1, reason: "owner communications"}
+  "deliveries": {uses: 1, reason: "owner communication deliveries"}
+  "email_people": {uses: 1, reason: "owner communication deliveries"}
+  "for_mailing": {uses: 1, reason: "owner communication"}
+  "held_mailing_ids": {uses: 1, reason: "owner communications"}
+  "on_bounce": {uses: 3, reason: "owner communication bounce"}
+  "paper_state": {uses: 1, reason: "owner communication mailing"}
+  "release_of": {uses: 1, reason: "owner communication release"}
+  "status": {uses: 1, reason: "owner communication"}
+"comms/owner_comms_views.py":
+  "owner_communication": {uses: 1, reason: "owner communication decisions"}
+"comms/paper_statements.py":
+  "_skipped_for": {uses: 1, reason: "paper statements for a home"}
+  "batch_for": {uses: 1, reason: "paper statement batches"}
+  "for_lot": {uses: 1, reason: "paper statements for a home"}
+"comms/papermail.py":
+  "_no_live_mailing": {uses: 1, reason: "legacy notices"}
+  "_on_the_layer": {uses: 1, reason: "legacy notices"}
+  "_pieces": {uses: 2, reason: "mail pieces"}
+  "audit_printed": {uses: 1, reason: "mail pieces"}
+  "closing_event": {uses: 1, reason: "mailing status"}
+  "meeting_status": {uses: 1, reason: "meeting paper notices"}
+  "open_mailings": {uses: 1, reason: "open mailings"}
+  "record_mailed": {uses: 1, reason: "service mailing"}
+"comms/papermail_views.py":
+  "_service_context": {uses: 1, reason: "service settlement"}
+  "postgrid_bill": {uses: 1, reason: "postgrid true-up"}
+"comms/postgrid_trueup.py":
+  "_expense_account": {uses: 1, reason: "postgrid true-up"}
+  "_standing": {uses: 1, reason: "postgrid true-up"}
+  "estimated_cents": {uses: 1, reason: "postgrid true-up"}
+  "history": {uses: 1, reason: "postgrid true-up"}
+  "record": {uses: 1, reason: "postgrid true-up"}
+"comms/print_mail.py":
+  "_refuse_own": {uses: 1, reason: "own matter: case of the letter"}
+  "case_letter": {uses: 1, reason: "case letter copy"}
+  "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
+  "mark_checked": {uses: 1, reason: "service pieces"}
+  "open_pieces": {uses: 1, reason: "service pieces"}
+  "piece_rows": {uses: 1, reason: "service pieces"}
+  "poll": {uses: 2, reason: "service status; service settlement"}
+  "provider_mailing": {uses: 1, reason: "service mailing"}
+  "returned_pieces": {uses: 2, reason: "service pieces; homes of returned letters"}
+  "settle": {uses: 1, reason: "service settlement"}
+  "skipped_letters": {uses: 1, reason: "service pieces"}
+  "status_summary": {uses: 1, reason: "service status"}
+  "unsettled": {uses: 1, reason: "service settlement"}
+"comms/push.py":
+  "_drop_oldest_devices": {uses: 1, reason: "push: device cap"}
+  "deliver": {uses: 2, reason: "push: deliver; push: deliver result"}
+  "queue_for_users": {uses: 1, reason: "push: who has devices"}
+  "subscribe": {uses: 1, reason: "push: one row per endpoint"}
+  "unsubscribe": {uses: 1, reason: "push: own rows"}
+"comms/rsvp.py":
+  "_going_emails": {uses: 1, reason: "event reminder recipients"}
+  "_household_person_ids": {uses: 1, reason: "rsvp household members"}
+  "_household_since": {uses: 1, reason: "rsvp household start"}
+  "_invited_without_login": {uses: 1, reason: "rsvp household: committee members"}
+  "_lot_label": {uses: 1, reason: "rsvp household label"}
+  "answer": {uses: 1, reason: "own rsvp"}
+  "answers_with_names": {uses: 1, reason: "rsvp names for the board"}
+  "head_count": {uses: 1, reason: "rsvp head count homes"}
+  "households_for": {uses: 1, reason: "rsvp household members"}
+  "save_household": {uses: 1, reason: "save household rsvp"}
+  "sign_up": {uses: 1, reason: "volunteer slot fill"}
+  "slots_for": {uses: 1, reason: "volunteer slot fill"}
+  "tally": {uses: 1, reason: "rsvp tally"}
+"comms/sendable.py":
+  "_current_account": {uses: 1, reason: "document send: current account"}
+  "_lot": {uses: 1, reason: "document send: home"}
+  "_scoped": {uses: 1, reason: "document send: printing a prepared mailing"}
+  "_sold_since": {uses: 1, reason: "document send: case account"}
+  "arc_decision": {uses: 1, reason: "document send: decision"}
+  "arc_signoff_form": {uses: 1, reason: "document send: waiting neighbors"}
+  "arc_signoff_form.mark_asked": {uses: 1, reason: "document send: neighbors asked on paper"}
+  "collection_notice.render": {uses: 1, reason: "collection letter reprint"}
+  "invitation": {uses: 1, reason: "document send: invitation"}
+  "owners_on": {uses: 1, reason: "document send: owners"}
+  "payment_plan.render": {uses: 1, reason: "payment plan letter"}
+  "resale_certificate": {uses: 1, reason: "document send: issued certificate"}
+  "resale_certificate.render": {uses: 1, reason: "document send: issued certificate"}
+"comms/service_send.py":
+  "_recorded": {uses: 1, reason: "service pieces"}
+  "_steps": {uses: 1, reason: "service send steps"}
+  "end_step": {uses: 1, reason: "service send end"}
+  "latest": {uses: 1, reason: "service send"}
+  "pending": {uses: 1, reason: "service send"}
+  "resume_stalled": {uses: 1, reason: "stalled service sends"}
+  "run": {uses: 1, reason: "service send"}
+"comms/services.py":
+  "_announcement_link": {uses: 1, reason: "announcement link"}
+  "case_letter_sent_by_service": {uses: 1, reason: "case letter copies"}
+  "mailing_outcome": {uses: 1, reason: "mailing outcome"}
+  "paper_copy_of_case_letter": {uses: 1, reason: "own matter: case of the letter"}
+  "send_if_service_ready": {uses: 1, reason: "send a prepared mailing through the service"}
+"comms/sms.py":
+  "confirm": {uses: 2, reason: "sms: attempt; sms: used"}
+  "start_verification": {uses: 2, reason: "sms: rate limit; sms: supersede"}
+"comms/social.py":
+  "_bring_rows": {uses: 1, reason: "bring list"}
+  "_claimed": {uses: 1, reason: "bring list: claimed"}
+  "_current_owner": {uses: 1, reason: "bring list: is a current owner"}
+  "_decline": {uses: 1, reason: "bring list: decline"}
+  "_home_keys": {uses: 1, reason: "bring list: homes"}
+  "_locked_line": {uses: 1, reason: "bring list: lock line"}
+  "_notify_members": {uses: 1, reason: "committee conversation emails"}
+  "_owns": {uses: 1, reason: "bring list: owner of the home"}
+  "_person_for_address": {uses: 1, reason: "committee email person"}
+  "_tell_asked": {uses: 1, reason: "bring list: who to tell"}
+  "_tell_declined": {uses: 1, reason: "bring list: tell the committee"}
+  "add_bring_item": {uses: 1, reason: "bring list limits"}
+  "answer_assignment": {uses: 1, reason: "bring list: accept"}
+  "assign_bring_item": {uses: 1, reason: "bring list: ask a home"}
+  "assignment_items": {uses: 1, reason: "my items: bring list asks"}
+  "bring_list": {uses: 1, reason: "bring list"}
+  "change_bring_item": {uses: 1, reason: "bring list: change line"}
+  "change_want": {uses: 1, reason: "bring list: reword lines"}
+  "committee_recipients": {uses: 1, reason: "committee email recipients"}
+  "conversation_byline": {uses: 1, reason: "conversation byline"}
+  "conversation_for": {uses: 1, reason: "committee conversation"}
+  "conversations_of": {uses: 1, reason: "committee conversations"}
+  "homes_to_ask": {uses: 1, reason: "bring list: homes to ask"}
+  "line_for_user": {uses: 1, reason: "bring list: line"}
+  "owners_to_name": {uses: 1, reason: "bring list: current owners"}
+  "remove_bring_item": {uses: 1, reason: "bring list: remove line"}
+  "remove_want": {uses: 1, reason: "bring list: detach lines"}
+  "wants_for": {uses: 1, reason: "bring list: wants"}
+"comms/thread_anonymity.py":
+  "_apply_off": {uses: 1, reason: "thread anonymity apply"}
+  "_off": {uses: 1, reason: "thread anonymity off"}
+  "on_for": {uses: 1, reason: "thread anonymity: list"}
+  "rows_for": {uses: 1, reason: "thread anonymity"}
+  "turn_on": {uses: 1, reason: "thread anonymity on"}
+"comms/thread_people.py":
+  "_add_participant": {uses: 1, reason: "thread participant add"}
+  "_bouncing": {uses: 1, reason: "outside address bounces"}
+  "_check_caps": {uses: 1, reason: "outside daily cap"}
+  "_from_added_person": {uses: 1, reason: "thread participant writer"}
+  "_issue_outside_code": {uses: 1, reason: "outside code issue"}
+  "_previous": {uses: 1, reason: "thread previous message"}
+  "_record_outside": {uses: 1, reason: "thread delivery"}
+  "code_valid": {uses: 1, reason: "outside code valid"}
+  "conversation_for": {uses: 1, reason: "thread conversation"}
+  "deliver": {uses: 1, reason: "thread delivery"}
+  "discard": {uses: 2, reason: "thread discard"}
+  "discards": {uses: 1, reason: "thread discards"}
+  "end_participant": {uses: 1, reason: "thread participant end"}
+  "former_owner_user_ids": {uses: 1, reason: "thread former owners"}
+  "is_participant": {uses: 1, reason: "thread participant check"}
+  "match_outside": {uses: 1, reason: "outside reply subject"}
+  "outside_code_record": {uses: 1, reason: "outside code lookup"}
+  "outside_codes": {uses: 1, reason: "thread outside codes"}
+  "participants": {uses: 1, reason: "thread participants"}
+  "refuse_address": {uses: 1, reason: "outside address block check"}
+  "revoke_code": {uses: 1, reason: "outside code revoke"}
+  "stop_code": {uses: 1, reason: "outside code stop"}
+"comms/threads.py":
+  "_notify_committee": {uses: 1, reason: "committee emails"}
+  "_owner_side_emails": {uses: 1, reason: "thread owner emails"}
+  "_reply_addresses": {uses: 1, reason: "thread reply addresses"}
+  "_staff_emails": {uses: 1, reason: "assignee email"}
+  "messages_for": {uses: 1, reason: "thread messages"}
+  "post": {uses: 1, reason: "post thread message"}
+  "post_from_email": {uses: 1, reason: "post emailed thread message"}
+  "replies_after_closed": {uses: 1, reason: "replies after closed"}
+"comms/usage.py":
+  "_count": {uses: 1, reason: "email usage counts"}
+"comms/usps_tracking.py":
+  "_load": {uses: 1, reason: "usps tracking"}
+  "eligible_pieces": {uses: 1, reason: "usps tracking"}
+  "mailing_tracking": {uses: 1, reason: "usps tracking"}
+  "missing_pieces": {uses: 2, reason: "usps tracking"}
+  "poll": {uses: 1, reason: "usps tracking"}
+  "sorted_count": {uses: 1, reason: "usps tracking"}
+  "store_scans": {uses: 1, reason: "usps tracking"}
+"community/account_views.py":
+  "_former_period": {uses: 1, reason: "my history"}
+  "account_context": {uses: 1, reason: "accounts on the lot page"}
+  "my_account_people": {uses: 1, reason: "my account people"}
+  "my_history_statement_pdf": {uses: 1, reason: "former owner's own name"}
+"community/batch_vendor_reviews.py":
+  "_review": {uses: 1, reason: "batch decision: vendor review"}
+"community/checklist.py":
+  "_autopay_step": {uses: 1, reason: "own checklist autopay"}
+  "_has_asked": {uses: 1, reason: "own checklist: has asked"}
+  "_profile": {uses: 1, reason: "own checklist profile"}
+  "_welcome_letter_step": {uses: 1, reason: "welcome letter saved"}
+"community/config_transfer.py":
+  "blank_problems": {uses: 1, reason: "config import: is this install blank"}
+"community/demo/attach.py":
+  "attach_requester": {uses: 1, reason: "demo_attach_requester"}
+"community/demo/fresh_start.py":
+  "seed": {uses: 1, reason: "seed_demo fresh_start"}
+"community/demo/oak_creek.py":
+  "seed": {uses: 1, reason: "seed_demo"}
+"community/demo/states/__init__.py":
+  "seed": {uses: 1, reason: "seed_demo states"}
+"community/docread.py":
+  "sources": {uses: 1, reason: "governing documents for setup"}
+"community/forms.py":
+  "_PersonLabels.label_from_instance": {uses: 1, reason: "person picker labels"}
+"community/help_views.py":
+  "_own_welcome_letter": {uses: 1, reason: "welcome letter for the signed-in person"}
+"community/home_picker.py":
+  "HomeField.prepare_value": {uses: 1, reason: "home picker: show the chosen home"}
+  "all_homes": {uses: 1, reason: "home picker: addresses are public (D96)"}
+  "owner_names": {uses: 1, reason: "home picker: owners are public (D96)"}
+"community/management/commands/bootstrap_first_officer.py":
+  "Command.handle": {uses: 1, reason: "bootstrap checks"}
+  "bootstrap_status": {uses: 1, reason: "bootstrap status"}
+"community/management/commands/breakglass_end_ownership.py":
+  "Command.handle": {uses: 1, reason: "breakglass"}
+"community/management/commands/breakglass_end_role.py":
+  "Command.handle": {uses: 1, reason: "breakglass"}
+"community/management/commands/data_status.py":
+  "Command.handle": {uses: 1, reason: "data_status counts"}
+"community/management/commands/demo_make_me_owner.py":
+  "Command.handle": {uses: 1, reason: "demo_make_me_owner checks"}
+"community/management/commands/seed_demo.py":
+  "Command.handle": {uses: 1, reason: "seed_demo"}
+"community/management/commands/seed_demo_operations.py":
+  "Command.handle": {uses: 2, reason: "seed checks; seed_demo_operations"}
+"community/merges.py":
+  "_contact_rows": {uses: 1, reason: "merge: contacts"}
+  "_do_merge": {uses: 1, reason: "merge people"}
+  "_do_unmerge": {uses: 1, reason: "undo a merge"}
+  "_get": {uses: 1, reason: "merge: person"}
+  "_has_active_login": {uses: 1, reason: "merge: login"}
+  "_moved_ties": {uses: 1, reason: "merge: moved homes"}
+  "_refusal_for_approval": {uses: 1, reason: "merge: chain"}
+  "decide": {uses: 2, reason: "decide merge: people; decide merge"}
+  "history": {uses: 1, reason: "merge: history"}
+  "merges_of": {uses: 1, reason: "merge history"}
+  "open_merge": {uses: 1, reason: "merge: current"}
+  "plan": {uses: 1, reason: "merge: plan"}
+  "proposal_merge": {uses: 1, reason: "decide merge: the merge undone"}
+  "propose": {uses: 2, reason: "undo: waiting; propose a merge"}
+  "start_undo": {uses: 1, reason: "undo: people"}
+  "structural_refusal": {uses: 2, reason: "merge: chain; merge: waiting"}
+  "undo_refusal": {uses: 1, reason: "undo: state"}
+"community/models.py":
+  "Person.scope_for_owner": {uses: 1, reason: "co-owner lookup"}
+"community/models_vendor_reviews.py":
+  "CommunityVendor.survivor": {uses: 1, reason: "merge chain"}
+  "VendorQuerySet.public_q": {uses: 1, reason: "vendor visibility"}
+  "VendorQuerySet.with_public_reviews": {uses: 1, reason: "vendor visibility"}
+  "VendorReview.edit_waiting": {uses: 1, reason: "is an edit waiting"}
+"community/name_changes.py":
+  "apply": {uses: 1, reason: "change a name"}
+  "looks_like_another_person": {uses: 1, reason: "rename: is this another person"}
+  "own_ownership": {uses: 1, reason: "own name: the person's ownership"}
+  "pending_own_request": {uses: 1, reason: "own name: waiting request"}
+  "shares_a_home": {uses: 1, reason: "co-owner check"}
+"community/owned_homes.py":
+  "has_owner": {uses: 1, reason: "home has an owner"}
+  "owned_lot_ids": {uses: 1, reason: "homes with an owner"}
+  "uncounted_homes": {uses: 1, reason: "homes without an owner"}
+"community/profile_photo.py":
+  "_person_of": {uses: 1, reason: "profile photo: the actor's own person"}
+  "_profile": {uses: 1, reason: "profile photo: whose photo"}
+  "in_directory_with_photo": {uses: 1, reason: "profile photo: a current owner"}
+  "remove_photo": {uses: 1, reason: "profile photo: own profile"}
+  "set_photo": {uses: 1, reason: "profile photo: own profile"}
+"community/profile_views.py":
+  "_is_owner": {uses: 1, reason: "my profile: owner on the deed"}
+"community/register_import.py":
+  "_apply": {uses: 1, reason: "register import: apply a choice"}
+  "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
+  "_email_holders": {uses: 1, reason: "register import: emails in the portal"}
+  "_importer_email": {uses: 1, reason: "register import: importer email"}
+  "_person_of": {uses: 1, reason: "register import: importer"}
+  "_profiles": {uses: 1, reason: "register import: contact details on record"}
+  "check": {uses: 1, reason: "register import: check"}
+  "export_rows": {uses: 1, reason: "register export"}
+  "refuse_own_stages": {uses: 1, reason: "register import: lot"}
+  "write": {uses: 7, reason: "register import: lot; register import: match person"}
+"community/register_views.py":
+  "_page": {uses: 1, reason: "register import: empty register"}
+  "_preview_rows": {uses: 1, reason: "register import: preview"}
+"community/reservation_views.py":
+  "reservations_page": {uses: 1, reason: "lots the user may book for"}
+"community/reservations.py":
+  "_check_rules": {uses: 1, reason: "reservations: monthly limit"}
+  "_locked": {uses: 1, reason: "reservations: lock"}
+  "_overlapping": {uses: 1, reason: "reservations: overlap check"}
+  "bookable_lot_ids": {uses: 1, reason: "reservations: household member lots"}
+  "flag_event_cancelled": {uses: 1, reason: "reservations: event canceled"}
+  "flagged_for_staff": {uses: 1, reason: "nothing to show"}
+  "pending_for_staff": {uses: 1, reason: "nothing to show"}
+  "schedule": {uses: 1, reason: "reservations: busy times"}
+"community/retention.py":
+  "candidates": {uses: 1, reason: "retention: find former owners"}
+  "run": {uses: 1, reason: "retention: clear contact details"}
+"community/services.py":
+  "_account_for": {uses: 1, reason: "community accounts"}
+  "_address_change_notice": {uses: 1, reason: "address change letter"}
+  "_board_directory_details": {uses: 1, reason: "board page: directory-shared fields only"}
+  "_close_account_if_empty": {uses: 1, reason: "community accounts"}
+  "_end_office": {uses: 1, reason: "end_office"}
+  "_left_home": {uses: 1, reason: "postal address: former owner"}
+  "_next_account_number": {uses: 1, reason: "community accounts"}
+  "_own_profile": {uses: 1, reason: "the login's own person and profile, locked for its own update; the caller names the reason"}
+  "_person_name": {uses: 1, reason: "staff contact change notice"}
+  "_person_of": {uses: 1, reason: "person of user"}
+  "_record_role": {uses: 1, reason: "record_role"}
+  "_refuse_own_owner_change": {uses: 1, reason: "self-grant check"}
+  "_refuse_self_grant": {uses: 1, reason: "self-grant check"}
+  "_reopen_account": {uses: 1, reason: "community accounts"}
+  "_sole_self_grant_refusal": {uses: 1, reason: "sole board: self-grant lot"}
+  "_staff_change_notice": {uses: 1, reason: "staff contact change notice"}
+  "_tell_change_requester": {uses: 1, reason: "account change: who asked"}
+  "_transfer": {uses: 1, reason: "transfer_lot"}
+  "_welcome_after_sale": {uses: 1, reason: "welcome after sale"}
+  "add_account_contact": {uses: 2, reason: "add account contact: lot; add account contact"}
+  "add_contact_method": {uses: 1, reason: "add contact method"}
+  "approve_sysadmin": {uses: 1, reason: "approve_sysadmin"}
+  "board_emails": {uses: 1, reason: "board notification recipients"}
+  "board_members_public": {uses: 1, reason: "board and committees page"}
+  "board_roster_public": {uses: 1, reason: "directory: board roster"}
+  "board_user_ids": {uses: 1, reason: "board members' user ids"}
+  "close_transfer_requests": {uses: 1, reason: "close the owners' transfer requests"}
+  "current_homes": {uses: 1, reason: "current homes"}
+  "decide_account_change": {uses: 2, reason: "decide account change; record invitation outcome"}
+  "decide_seat_nomination": {uses: 1, reason: "decide seat nomination"}
+  "decline_sysadmin": {uses: 1, reason: "decline_sysadmin"}
+  "delivery_reset_due": {uses: 1, reason: "delivery reset due"}
+  "directory_count": {uses: 1, reason: "directory: how many opted in"}
+  "directory_entries": {uses: 1, reason: "directory: opted-in fields only"}
+  "email_in_use": {uses: 1, reason: "email already in the portal"}
+  "end_account_contact": {uses: 2, reason: "own account check; end account contact"}
+  "end_board_seat": {uses: 2, reason: "end_board_seat: own seat?; end_board_seat"}
+  "end_ownership": {uses: 1, reason: "end_ownership"}
+  "end_role": {uses: 1, reason: "end_role"}
+  "fill_email_from_register": {uses: 1, reason: "register import: fill in an email"}
+  "has_board_seat": {uses: 1, reason: "has board seat"}
+  "link_login": {uses: 1, reason: "link_login"}
+  "lot_letter_recipient": {uses: 1, reason: "letter recipient"}
+  "lots_by_ids": {uses: 1, reason: "lots by ids"}
+  "needs_address_check": {uses: 1, reason: "address check"}
+  "nominate_sysadmin": {uses: 1, reason: "nominate_sysadmin"}
+  "notice_choice_counts": {uses: 1, reason: "notice choice counts"}
+  "notice_choice_due.read": {uses: 1, reason: "notice choice due"}
+  "notice_emails": {uses: 1, reason: "notice emails"}
+  "notice_emails_for_users": {uses: 1, reason: "notice emails for users"}
+  "old_address": {uses: 1, reason: "old mailing address"}
+  "own_first_phone": {uses: 1, reason: "own phone for a form"}
+  "owner_notice_plan": {uses: 1, reason: "notice recipients"}
+  "owner_notice_recipients": {uses: 1, reason: "notice recipients"}
+  "paper_mail_groups": {uses: 1, reason: "paper mail recipients"}
+  "paper_mail_letters": {uses: 1, reason: "paper mail letters"}
+  "paper_statement_groups": {uses: 1, reason: "paper statement recipients"}
+  "paper_statement_lots": {uses: 1, reason: "paper statement recipients"}
+  "person_and_homes": {uses: 1, reason: "person and homes"}
+  "postal_address": {uses: 1, reason: "postal address"}
+  "propose_board_seat": {uses: 1, reason: "propose board seat"}
+  "record_board_seat": {uses: 1, reason: "record_board_seat"}
+  "record_imported_contact": {uses: 1, reason: "record imported contact"}
+  "record_lot": {uses: 1, reason: "record_lot"}
+  "record_mailing_address": {uses: 1, reason: "board records a mailing address"}
+  "record_office": {uses: 2, reason: "record_office: seat check; record_office"}
+  "record_ownership": {uses: 1, reason: "record_ownership"}
+  "record_person": {uses: 1, reason: "record_person"}
+  "recovery_contacts": {uses: 1, reason: "account recovery contacts"}
+  "remove_contact_method": {uses: 1, reason: "remove contact method"}
+  "request_account_change": {uses: 1, reason: "request account change"}
+  "seat_needs_second_approval": {uses: 1, reason: "count board seats"}
+  "set_account_number": {uses: 1, reason: "set account number"}
+  "set_common_area_in_use": {uses: 1, reason: "common area bookings check"}
+  "set_email_by_board": {uses: 1, reason: "board sets the email on record"}
+  "set_email_from_signup": {uses: 1, reason: "email from sign-up"}
+  "set_lot_address": {uses: 1, reason: "set lot address"}
+  "set_method_notices": {uses: 1, reason: "set method notices"}
+  "set_ownership_type": {uses: 1, reason: "set ownership type"}
+  "set_sms_number": {uses: 1, reason: "set sms number"}
+  "sms_recipients": {uses: 1, reason: "urgent text recipients"}
+  "sms_settings": {uses: 1, reason: "own sms settings"}
+  "staff_people": {uses: 1, reason: "staff people"}
+  "statement_emailed_lots": {uses: 1, reason: "paper statement recipients"}
+  "stop_sms": {uses: 1, reason: "stop sms"}
+  "transfer_lot": {uses: 1, reason: "transfer: seller account"}
+  "update_my_profile": {uses: 2, reason: "email choices before the lock check; update_my_profile"}
+  "withdraw_account_change": {uses: 1, reason: "withdraw account change"}
+"community/setup.py":
+  "homes_check": {uses: 2, reason: "setup homes check"}
+"community/transfer_flow.py":
+  "_consented": {uses: 1, reason: "transfer: how the previous owner is told"}
+  "_contribution_note": {uses: 1, reason: "transfer: contribution note"}
+  "_current": {uses: 1, reason: "transfer: current owners"}
+  "_email_on_record": {uses: 1, reason: "transfer: email already on a record"}
+  "_existing": {uses: 1, reason: "transfer: chosen people"}
+  "_invitation_items": {uses: 1, reason: "transfer: owners not invited"}
+  "_refundable": {uses: 1, reason: "transfer finish: sellers' credit"}
+  "complete": {uses: 1, reason: "transfer: lock the home"}
+  "email_taken": {uses: 1, reason: "transfer: email already on a record"}
+  "enclosure_paragraphs": {uses: 1, reason: "paper mail: the settlement statement enclosed"}
+  "forwarding_items": {uses: 1, reason: "transfer: notices waiting for an address"}
+  "seller_how": {uses: 1, reason: "transfer: how the previous owner is told"}
+  "send_queued": {uses: 2, reason: "queued transfer invitations"}
+  "service_items": {uses: 1, reason: "transfer: letters the service could not send"}
+  "settlement": {uses: 1, reason: "transfer: the sellers' settlement"}
+  "summary": {uses: 1, reason: "transfer finish: invitations"}
+"community/vendor_review_photos.py":
+  "_decide_photo": {uses: 2, reason: "moderate a photo; vendor review photos: service"}
+  "add_photo": {uses: 3, reason: "add a photo; photo count; vendor review photos: service"}
+  "decide_photo": {uses: 1, reason: "vendor review photos: moderate"}
+  "photo_count": {uses: 1, reason: "photo count"}
+  "photos_of": {uses: 1, reason: "photo decision"}
+  "remove_photo": {uses: 2, reason: "remove a photo; vendor review photos: service"}
+"community/vendor_review_views.py":
+  "VendorEditForm.__init__": {uses: 1, reason: "vendor link choices (board)"}
+  "vendor_review_vendor": {uses: 1, reason: "vendor page: merged entries redirect"}
+"community/vendor_reviews.py":
+  "_decide": {uses: 1, reason: "moderate"}
+  "_decide_reports": {uses: 1, reason: "moderate reports"}
+  "_parents": {uses: 1, reason: "merge chains"}
+  "_rate_limit": {uses: 1, reason: "rate limit"}
+  "aliases": {uses: 1, reason: "aliases of a merged vendor"}
+  "decide": {uses: 1, reason: "vendor reviews: service"}
+  "decide_reports": {uses: 1, reason: "vendor reviews: service"}
+  "decision_of": {uses: 1, reason: "a version's decision"}
+  "edit_review": {uses: 3, reason: "edit own review; versions of a review; vendor reviews: service"}
+  "edit_vendor": {uses: 2, reason: "edit vendor; vendor reviews: service"}
+  "ensure_default_trades": {uses: 1, reason: "vendor reviews: the starting trades"}
+  "hidden_reason": {uses: 1, reason: "hidden reason for the writer"}
+  "is_new_business": {uses: 1, reason: "new business check"}
+  "merge": {uses: 4, reason: "merge; vendor reviews: service"}
+  "report": {uses: 3, reason: "report; duplicate report; vendor reviews: service"}
+  "save_trade": {uses: 1, reason: "vendor reviews: service"}
+  "search_q": {uses: 1, reason: "alias search"}
+  "submit_review": {uses: 1, reason: "vendor reviews: service"}
+  "unmerge": {uses: 3, reason: "unmerge; vendor reviews: service"}
+  "withdraw": {uses: 2, reason: "withdraw own review; vendor reviews: service"}
+  "writer_label": {uses: 1, reason: "vendor reviews: service"}
+  "writer_lots": {uses: 1, reason: "vendor reviews: the writer's homes"}
+"community/views.py":
+  "_board_mailing_form": {uses: 1, reason: "person page: mailing address"}
+  "_sale_money": {uses: 1, reason: "sellers' credits on the home page"}
+"community/welcome_letter.py":
+  "_documents": {uses: 1, reason: "welcome letter documents"}
+  "current": {uses: 1, reason: "welcome letter wording"}
+  "history": {uses: 1, reason: "welcome letter history"}
+  "home_for": {uses: 1, reason: "welcome letter: the person's own home"}
+  "kind_for": {uses: 1, reason: "welcome letter: owner of record?"}
+  "save": {uses: 1, reason: "welcome letter save"}
+  "values": {uses: 1, reason: "welcome letter owners"}
+"compliance/services.py":
+  "notice_letter": {uses: 1, reason: "violation notice letter"}
+  "respond": {uses: 1, reason: "owner response"}
+  "set_follow_up": {uses: 1, reason: "follow-up"}
+"core/backups.py":
+  "referenced_files": {uses: 1, reason: "list stored files"}
+"core/board_matrix.py":
+  "_read_holders": {uses: 1, reason: "board permissions: who holds each office"}
+"core/capacity.py":
+  "board_member": {uses: 1, reason: "signing capacity: offices"}
+  "for_home": {uses: 1, reason: "signing capacity"}
+  "homes_for": {uses: 1, reason: "signing capacity: homes"}
+  "person_of": {uses: 1, reason: "signing capacity: person"}
+"core/conflicts.py":
+  "_conflicted_people": {uses: 1, reason: "own matter: conflicted people"}
+  "coverage_gaps": {uses: 1, reason: "own matter coverage"}
+  "deed_account_ids": {uses: 1, reason: "own matter: accounts ever on the deed"}
+  "parties": {uses: 1, reason: "own matter: parties"}
+  "person_ties": {uses: 1, reason: "own matter: a person's homes"}
+"core/context_processors.py":
+  "navigation": {uses: 1, reason: "sidebar display name"}
+"core/credentials.py":
+  "make_push_keys": {uses: 1, reason: "push keys rotated (D136)"}
+"core/dashboard.py":
+  "_tenant_at": {uses: 1, reason: "dashboard: the tenant's own home address"}
+"core/decision_kinds.py":
+  "_seat": {uses: 1, reason: "batch decision: board seat"}
+  "_sysadmin": {uses: 1, reason: "batch decision: sysadmin nomination"}
+"core/decisions.py":
+  "_name_resets": {uses: 1, reason: "decisions: sign-in resets"}
+  "own_proposals": {uses: 3, reason: "decisions: my seat proposals; decisions: my sysadmin nominations; decisions: my sign-in resets"}
+  "recused": {uses: 5, reason: "decisions: own seat proposals; decisions: own sysadmin nominations; decisions: own sign-in resets; decisions: own payment plans; decisions: own reimbursements"}
+"core/demo_mode.py":
+  "mark_persona": {uses: 1, reason: "demo persona"}
+  "names": {uses: 1, reason: "demo persona names"}
+  "refuse_real_target": {uses: 1, reason: "demo mode: real login?"}
+"core/demo_monitoring.py":
+  "_bounces": {uses: 1, reason: "demo bounces"}
+"core/elevation.py":
+  "held_mail_addresses": {uses: 3, reason: "role mail guard"}
+  "notice_due": {uses: 1, reason: "role mail notice"}
+  "uses_phone_codes": {uses: 1, reason: "elevation guard"}
+"core/growth.py":
+  "files_total": {uses: 1, reason: "uploaded file sizes"}
+"core/keep_config.py":
+  "export_data": {uses: 1, reason: "keep_config export"}
+  "import_data": {uses: 1, reason: "keep_config import"}
+"core/make_production.py":
+  "demo_people": {uses: 1, reason: "make production: demo data"}
+"core/manager_routing.py":
+  "manager_serving.read": {uses: 1, reason: "who does the manager's work"}
+"core/maskcopy.py":
+  "write_placeholders": {uses: 1, reason: "test copy placeholders"}
+"core/my_items.py":
+  "_online_payment_items": {uses: 1, reason: "treasurer exists"}
+  "items_for": {uses: 1, reason: "seats without a home"}
+"core/people.py":
+  "display_name": {uses: 1, reason: "display name"}
+"core/policy.py":
+  "_preview_roles": {uses: 2, reason: "policy: owner preview"}
+  "_read_people_by_group": {uses: 1, reason: "policy: coverage"}
+  "_roles_of_person": {uses: 1, reason: "policy: compute roles"}
+  "held_roles": {uses: 1, reason: "policy: compute roles"}
+"core/policy_mfa.py":
+  "_read_people_with_mfa": {uses: 1, reason: "coverage: people with MFA"}
+"core/preview.py":
+  "OwnerPreviewMiddleware.__call__": {uses: 2, reason: "preview: person; owner preview"}
+  "_viewer_person_id": {uses: 1, reason: "preview: viewer"}
+  "start": {uses: 1, reason: "preview: first owner"}
+"core/scoping.py":
+  "ScopedModel.validate_constraints": {uses: 1, reason: "model validation"}
+  "ScopedModel.validate_unique": {uses: 1, reason: "model validation"}
+  "internal.decorator.wrapper": {uses: 1, reason: "the @internal decorator itself: passes on the decorated function's reason"}
+"core/sole_board.py":
+  "_lot_number": {uses: 1, reason: "sole board: lot number"}
+  "board_people_now": {uses: 1, reason: "sole board: members"}
+"core/subject_timeline.py":
+  "_election": {uses: 1, reason: "timeline: ballots cast per day, counts only"}
+  "_files": {uses: 1, reason: "timeline: files of a subject already in scope"}
+"core/views.py":
+  "_feature_open_items": {uses: 1, reason: "feature switch-off warning (counts only)"}
+"documents/demo_renewals.py":
+  "_board": {uses: 1, reason: "demo renewals: board logins"}
+"documents/esign.py":
+  "_board_people": {uses: 1, reason: "esign: board members"}
+  "_office_at_signing": {uses: 1, reason: "esign: office at signing"}
+  "_resale_check": {uses: 1, reason: "verify: resale certificates"}
+  "complete": {uses: 1, reason: "esign: file the signed document"}
+  "replace_signer": {uses: 1, reason: "esign: replacement signer"}
+  "resolve": {uses: 1, reason: "esign: resolve signers"}
+  "send_standing_for_seat": {uses: 1, reason: "esign: standing acknowledgements"}
+  "standing_sweep": {uses: 1, reason: "esign: seats for standing acknowledgements"}
+"documents/esign_views.py":
+  "signature_action": {uses: 1, reason: "esign: replacement person"}
+"documents/management/commands/rescan_files.py":
+  "Command.handle": {uses: 1, reason: "rescan files"}
+"documents/models.py":
+  "DocumentQuerySet.for_user": {uses: 1, reason: "no access"}
+  "executive_session_document_ids": {uses: 1, reason: "executive session documents"}
+"documents/renewals.py":
+  "send_reminders": {uses: 1, reason: "renewal reminders"}
+  "tracked": {uses: 1, reason: "renewals: tracked items"}
+"documents/retention.py":
+  "_dispose": {uses: 2, reason: "archive fully disposed document; archive disposed"}
+  "_due": {uses: 2, reason: "records retention: find due versions; retention"}
+  "scan": {uses: 1, reason: "records retention: leftover files"}
+  "verify": {uses: 1, reason: "records retention: verify a certificate"}
+"documents/scan_queue.py":
+  "rescan": {uses: 1, reason: "malware rescan of a waiting file"}
+  "waiting_count": {uses: 1, reason: "files waiting for a malware scan (count)"}
+  "waiting_files": {uses: 1, reason: "files waiting for a malware scan"}
+"documents/services.py":
+  "_store_version": {uses: 2, reason: "store document version; set current version"}
+  "move_document": {uses: 1, reason: "move document"}
+  "scan_summary": {uses: 1, reason: "scan summary counts"}
+  "set_archived": {uses: 1, reason: "archive document"}
+  "set_dated_on": {uses: 1, reason: "set document date"}
+  "set_governing_details": {uses: 1, reason: "set governing details"}
+  "set_transfers_with_lot": {uses: 1, reason: "document goes with the home"}
+"governance/agenda.py":
+  "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
+  "_items": {uses: 1, reason: "board agenda service"}
+  "_person.read": {uses: 1, reason: "agenda: person of actor"}
+  "_send_consent": {uses: 1, reason: "lock"}
+  "_subject": {uses: 1, reason: "agenda: topic request of item"}
+  "_topic_follows": {uses: 2, reason: "accept; considering"}
+  "_vote_rows": {uses: 1, reason: "agenda: names of voters"}
+  "accept_topic": {uses: 1, reason: "accept"}
+  "agree_reply": {uses: 2, reason: "lock; answer"}
+  "close_due": {uses: 1, reason: "lock"}
+  "decline_topic": {uses: 1, reason: "decline"}
+  "record_meeting_votes": {uses: 1, reason: "lock"}
+  "request_topic": {uses: 3, reason: "lock home; rate limit; link item"}
+  "serving_people": {uses: 1, reason: "agenda: serving board members"}
+  "sign": {uses: 1, reason: "lock"}
+  "topic_request_for_item": {uses: 1, reason: "topic of item"}
+  "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
+  "withdraw_topic": {uses: 1, reason: "withdraw"}
+"governance/agenda_sources.py":
+  "_case": {uses: 1, reason: "agenda: collection case"}
+  "_referrals": {uses: 1, reason: "agenda: collection cases ready for counsel"}
+  "with_the_board": {uses: 1, reason: "is it with the board"}
+"governance/agenda_views.py":
+  "topic_request_file": {uses: 1, reason: "board reads a topic"}
+"governance/ballot_links.py":
+  "issue": {uses: 1, reason: "ballot links"}
+  "new_link": {uses: 1, reason: "ballot link"}
+  "resolve": {uses: 1, reason: "ballot link"}
+"governance/election_views.py":
+  "_owned_homes": {uses: 1, reason: "homes with owners"}
+  "_owner_choices": {uses: 1, reason: "nomination choices"}
+  "consent_detail": {uses: 1, reason: "consent signers"}
+  "election_action": {uses: 1, reason: "nominee"}
+  "meeting_extras": {uses: 2, reason: "board names; my lots"}
+  "proxy_grant": {uses: 4, reason: "own lot checked by service; board member by id; holder must be on the board; proxy holder by home"}
+"governance/elections.py":
+  "_email_new_close": {uses: 1, reason: "live nominees"}
+  "_email_nominee": {uses: 1, reason: "nominee"}
+  "_is_owner": {uses: 1, reason: "is owner"}
+  "_login_email": {uses: 1, reason: "login email"}
+  "_person.read": {uses: 1, reason: "person of actor"}
+  "_tell_nominator": {uses: 1, reason: "nominee"}
+  "consents_awaiting": {uses: 1, reason: "consents awaiting a signer"}
+  "grant_proxy": {uses: 1, reason: "grant proxy"}
+  "is_candidate": {uses: 1, reason: "candidate check"}
+  "lots_actor_may_vote_for": {uses: 2, reason: "proxy lots; voted lots"}
+  "my_lots_participation": {uses: 1, reason: "my lots' election participation"}
+  "open_nominations_for": {uses: 1, reason: "my open nominations"}
+  "propose_consent": {uses: 1, reason: "consent signers"}
+  "quorum_status": {uses: 1, reason: "quorum"}
+  "remind_nominee": {uses: 1, reason: "nominee"}
+  "revoke_proxy": {uses: 1, reason: "revoke proxy"}
+  "sign_consent": {uses: 1, reason: "consent signers"}
+  "tally": {uses: 1, reason: "turnout"}
+  "unaccepted_count": {uses: 1, reason: "unaccepted nominees"}
+"governance/govcal.py":
+  "_board_terms": {uses: 1, reason: "governance calendar: board terms"}
+  "_open_coi_envelope": {uses: 1, reason: "governance calendar: conflict of interest"}
+"governance/letter_facts.py":
+  "build": {uses: 1, reason: "letter: facts sheet"}
+  "latest_closed_year": {uses: 1, reason: "letter: closed years"}
+  "personal_terms": {uses: 2, reason: "letter: privacy guard"}
+"governance/live_meeting.py":
+  "_names": {uses: 1, reason: "live meeting: board members' names"}
+"governance/live_views.py":
+  "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
+"governance/packets.py":
+  "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
+  "approved_minutes": {uses: 1, reason: "packet: approved minutes"}
+  "financial_summary": {uses: 1, reason: "packet: receivables totals"}
+  "open_items": {uses: 1, reason: "packet: open-item counts"}
+"governance/paper_voting.py":
+  "existing": {uses: 1, reason: "voting notice batch"}
+  "unreached_lot_ids": {uses: 1, reason: "homes without a ballot email"}
+"governance/presidents_letter.py":
+  "board_people": {uses: 1, reason: "letter: board members"}
+  "president": {uses: 1, reason: "letter: president"}
+  "signer": {uses: 1, reason: "letter: signer"}
+  "year_closed": {uses: 1, reason: "letter: year closed"}
+"governance/resolution_summary.py":
+  "send_summaries": {uses: 1, reason: "daily summary"}
+"governance/services.py":
+  "_end_membership": {uses: 1, reason: "end membership"}
+  "_lock_open": {uses: 1, reason: "share: lock"}
+  "_notice_meeting": {uses: 1, reason: "meeting notice"}
+  "_own_request": {uses: 1, reason: "own request check"}
+  "_requester_emails": {uses: 1, reason: "records request: requester email"}
+  "_requester_user": {uses: 1, reason: "records request: requester login"}
+  "_tell_requester": {uses: 1, reason: "records request: fulfilled email"}
+  "appoint_committee_member": {uses: 1, reason: "appoint committee member"}
+  "approve_minutes": {uses: 1, reason: "approve minutes"}
+  "ballot_choices_for": {uses: 1, reason: "lots for ballot"}
+  "committee_members": {uses: 1, reason: "committee members"}
+  "documents_requester_may_open": {uses: 3, reason: "records request: requester still current; records request: nothing to offer; records request: owner-wide documents"}
+  "end_committee_membership": {uses: 1, reason: "end committee membership"}
+  "mark_shared_homes": {uses: 1, reason: "co-owned homes"}
+  "minutes_approval": {uses: 1, reason: "minutes approval status"}
+  "move_memberships_for_merge": {uses: 1, reason: "merge: committee memberships"}
+  "my_ballots": {uses: 1, reason: "my lots' ballots"}
+  "requester_homes": {uses: 1, reason: "records request: requester's home"}
+  "submit_records_request": {uses: 1, reason: "submit records request"}
+  "submit_records_request_for_owner": {uses: 1, reason: "records request for owner"}
+  "take_records_step": {uses: 1, reason: "fulfil: lock"}
+  "tell_co_owners": {uses: 1, reason: "co-owners to tell"}
+  "unshare_document": {uses: 1, reason: "records request: document taken back"}
+"governance/social_views.py":
+  "committee_conversation_start": {uses: 1, reason: "own person for a committee conversation"}
+"governance/surveys.py":
+  "_announce": {uses: 1, reason: "survey announcement"}
+  "audience_people": {uses: 2, reason: "survey audience"}
+  "export_csv": {uses: 1, reason: "survey export"}
+  "has_responded": {uses: 1, reason: "own participation"}
+  "my_answers": {uses: 1, reason: "own answers"}
+  "results": {uses: 2, reason: "survey results; named survey authors"}
+  "waiting_for": {uses: 1, reason: "my items"}
+"governance/vote_documents.py":
+  "serve": {uses: 1, reason: "vote document upload"}
+"governance/window.py":
+  "_not_voted_people": {uses: 2, reason: "voted homes; homes not voted"}
+  "_owner_people_count": {uses: 1, reason: "eligible owners"}
+  "_voter_emails": {uses: 1, reason: "voters to notify"}
+  "turnout": {uses: 2, reason: "election turnout; survey turnout"}
+  "who_has_voted": {uses: 2, reason: "election participation; homes that voted"}
+"ledger/accounting.py":
+  "_read_deposited_ids": {uses: 1, reason: "deposited payments"}
+  "_returned_items": {uses: 1, reason: "returned items"}
+  "generate_case_letter": {uses: 1, reason: "letter"}
+  "journal_lines": {uses: 2, reason: "accounting export; accounting export: special assessment funds"}
+  "letter_due_on": {uses: 1, reason: "case letters"}
+  "letters_due": {uses: 1, reason: "letters due"}
+  "next_letter": {uses: 1, reason: "case letters"}
+  "send_courtesy_reminders": {uses: 1, reason: "courtesy reminders"}
+  "undeposited_payments": {uses: 1, reason: "undeposited payments"}
+  "void_deposit": {uses: 1, reason: "void deposit items"}
+"ledger/accounts.py":
+  "_read_periods": {uses: 1, reason: "ledger accounts"}
+  "check_account": {uses: 1, reason: "ledger accounts"}
+  "for_new_entry": {uses: 1, reason: "ledger accounts"}
+  "lot_accounts": {uses: 1, reason: "ledger accounts"}
+  "moves_after_change": {uses: 1, reason: "ledger accounts"}
+"ledger/allocation.py":
+  "_number": {uses: 1, reason: "charge number"}
+  "after_post": {uses: 1, reason: "allocation"}
+  "applications_of": {uses: 1, reason: "allocation"}
+  "apply": {uses: 1, reason: "allocation"}
+  "charge_status": {uses: 1, reason: "allocation"}
+  "charges": {uses: 1, reason: "allocation"}
+  "load_book": {uses: 1, reason: "allocation"}
+  "open_before": {uses: 1, reason: "allocation"}
+  "post_moved": {uses: 1, reason: "allocation"}
+  "state_as_of": {uses: 1, reason: "allocation"}
+  "unapplied_credit": {uses: 1, reason: "allocation"}
+"ledger/anomalies.py":
+  "_check_gaps": {uses: 1, reason: "anomaly check numbers"}
+  "_large_payments": {uses: 1, reason: "anomaly owner payments"}
+  "_off_hours": {uses: 1, reason: "anomaly off hours"}
+  "_owner_credits": {uses: 1, reason: "anomaly owner credits"}
+  "_refund_payees": {uses: 1, reason: "anomaly refund payees"}
+  "_reversal_clusters": {uses: 1, reason: "anomaly reversals"}
+  "_split_claims": {uses: 1, reason: "anomaly split claims"}
+  "_staff_names": {uses: 1, reason: "anomaly staff names"}
+  "detect": {uses: 1, reason: "anomaly checks"}
+  "open_findings": {uses: 1, reason: "anomaly list"}
+  "run": {uses: 1, reason: "anomaly checks"}
+"ledger/bankfeeds/matching.py":
+  "_open_items": {uses: 1, reason: "bank matching: payment references"}
+"ledger/bankfeeds/owner_hints.py":
+  "_accounts_on": {uses: 1, reason: "bank matching: owner suggestions"}
+  "_deposit_for": {uses: 1, reason: "bank matching: deposit accounts"}
+  "confirm": {uses: 1, reason: "bank matching: owner payment"}
+"ledger/bankfeeds/reversal.py":
+  "blockers": {uses: 1, reason: "import reversal: checks cleared by its lines"}
+"ledger/batch_approvals.py":
+  "_charge_reversal": {uses: 1, reason: "batch decision: charge reversal"}
+  "_disbursement": {uses: 1, reason: "batch decision: disbursement"}
+  "_payment_plan": {uses: 1, reason: "batch decision: payment plan"}
+"ledger/books/audit_export.py":
+  "_StaffWho.__init__": {uses: 1, reason: "audit export: staff names"}
+  "_adjustments": {uses: 2, reason: "audit export: adjustments; audit export: voided checks"}
+  "_aging": {uses: 1, reason: "audit export: aging"}
+  "_document_index": {uses: 2, reason: "audit export: claims; audit export: documents"}
+  "build": {uses: 1, reason: "books: audit export"}
+"ledger/books/close.py":
+  "_assessment_check": {uses: 1, reason: "books: assessments posted"}
+  "_refuse_own_lot": {uses: 1, reason: "books: waiver lot"}
+  "closed_fund_positions": {uses: 1, reason: "books: closed_fund_positions"}
+  "evaluate_month": {uses: 1, reason: "books: evaluate_month"}
+  "evaluate_year": {uses: 1, reason: "books: evaluate_year"}
+  "fund_positions": {uses: 1, reason: "books: fund_positions"}
+  "run": {uses: 1, reason: "books: run"}
+"ledger/books/general_ledger.py":
+  "_links": {uses: 1, reason: "general ledger: links"}
+"ledger/books/journal.py":
+  "CashLocator.__init__": {uses: 1, reason: "books: cash locations"}
+  "activity": {uses: 1, reason: "books: activity"}
+  "balances_as_of": {uses: 1, reason: "books: balances_as_of"}
+  "cash_items": {uses: 1, reason: "books: cash_items"}
+  "opening_lines": {uses: 1, reason: "books: opening receivables"}
+  "reconcile_account": {uses: 1, reason: "books: reconcile_account"}
+"ledger/books/package.py":
+  "_Who.__init__": {uses: 1, reason: "books package: staff names"}
+  "_approval_trail": {uses: 1, reason: "books package: approval trail"}
+  "_disbursement_files": {uses: 1, reason: "books package: checks"}
+  "_owner_subledger": {uses: 1, reason: "books package: owner subledger"}
+  "build": {uses: 1, reason: "books: build"}
+  "handover_paragraphs": {uses: 1, reason: "books: handover_paragraphs"}
+"ledger/books/start_history.py":
+  "_posted_between": {uses: 1, reason: "books: start from history"}
+"ledger/books/statements.py":
+  "_owner_split": {uses: 1, reason: "books: owner balances"}
+  "accrual_to_bank": {uses: 1, reason: "books: accrual_to_bank"}
+  "aging_totals": {uses: 2, reason: "books: aging; books: aging_totals"}
+  "annual_accounting": {uses: 1, reason: "books: annual_accounting"}
+  "balance_sheet": {uses: 1, reason: "books: balance_sheet"}
+  "budget_vs_actual": {uses: 1, reason: "books: budget_vs_actual"}
+  "income_statement": {uses: 1, reason: "books: income_statement"}
+  "statement_set": {uses: 1, reason: "books: statement_set"}
+  "tax_worksheet": {uses: 1, reason: "books: tax_worksheet"}
+"ledger/books/tax.py":
+  "deadline_rows": {uses: 1, reason: "books: deadline_rows"}
+  "form_1120h": {uses: 1, reason: "books: form_1120h"}
+  "iris_rows": {uses: 1, reason: "books: iris_rows"}
+  "package_files": {uses: 1, reason: "books: package_files"}
+  "recipient_paragraphs": {uses: 1, reason: "books: recipient_paragraphs"}
+  "vendor_1099s": {uses: 1, reason: "books: vendor_1099s"}
+"ledger/books/workbench.py":
+  "build": {uses: 1, reason: "books: reconciliation workbench"}
+"ledger/books_config.py":
+  "problems": {uses: 1, reason: "config import: may the books' set-up be replaced"}
+"ledger/budget_prep.py":
+  "homes": {uses: 1, reason: "budget homes"}
+  "income_actuals": {uses: 1, reason: "budget preparation income"}
+"ledger/capital_contribution.py":
+  "_refuse_own": {uses: 1, reason: "capital contribution: seller account"}
+  "board_items": {uses: 1, reason: "capital contribution items"}
+  "for_lot": {uses: 1, reason: "capital contributions of a home"}
+  "fund_of_entries": {uses: 1, reason: "accounting export: capital contribution funds"}
+  "record_on_transfer": {uses: 1, reason: "ledger service"}
+"ledger/carried_stage.py":
+  "applying": {uses: 1, reason: "carried collection stage"}
+  "for_case": {uses: 1, reason: "carried stage for a case"}
+  "history": {uses: 1, reason: "carried collection stage history"}
+  "in_force": {uses: 1, reason: "carried collection stage"}
+  "in_force_map": {uses: 1, reason: "carried collection stages"}
+  "opening_rows": {uses: 1, reason: "opening balances"}
+  "record": {uses: 2, reason: "carried collection stage"}
+"ledger/cashflow.py":
+  "_billed_per_month": {uses: 1, reason: "cash-flow homes billed"}
+  "_interest_income": {uses: 1, reason: "cash-flow interest"}
+  "collection_rate_bp": {uses: 1, reason: "cash-flow collection rate"}
+"ledger/charge_reversals.py":
+  "_entry": {uses: 1, reason: "charge reversal: the entry"}
+  "_own_matter": {uses: 1, reason: "own matter: credit account"}
+  "_refuse_own_matter": {uses: 1, reason: "own matter: credit account"}
+  "_waiting_for": {uses: 1, reason: "charge reversal: waiting proposal"}
+  "approve": {uses: 1, reason: "credit proposal: the home"}
+  "pending": {uses: 1, reason: "charge reversals waiting"}
+  "propose": {uses: 1, reason: "charge reversal: entry state"}
+  "propose_credit": {uses: 1, reason: "credit proposal: the account"}
+"ledger/chargeback_views.py":
+  "chargeback_detail": {uses: 1, reason: "charge-back reversed?"}
+"ledger/chargebacks.py":
+  "pending": {uses: 1, reason: "charge-backs waiting"}
+  "propose": {uses: 2, reason: "charge-back: the home's account; own matter: charge-back account"}
+  "recipients": {uses: 1, reason: "charge-back notice recipients"}
+  "reverse": {uses: 1, reason: "charge-back entry"}
+"ledger/check_numbers.py":
+  "suggest_next": {uses: 1, reason: "next check number"}
+  "taken": {uses: 1, reason: "check numbers in use"}
+"ledger/collect_views.py":
+  "notice_emailed_message": {uses: 1, reason: "notice emailed count"}
+"ledger/collection_costs.py":
+  "charge": {uses: 1, reason: "collection mailing cost"}
+  "existing": {uses: 1, reason: "collection mailing cost"}
+"ledger/collection_policy.py":
+  "_letter": {uses: 1, reason: "timeline letter"}
+  "_letters": {uses: 1, reason: "collection timeline"}
+  "_reminded": {uses: 1, reason: "collection timeline"}
+  "_sellers_case": {uses: 1, reason: "collection timeline"}
+  "referral_packet_pdf": {uses: 3, reason: "referral packet"}
+  "reminder_emails": {uses: 1, reason: "reminder recipients"}
+  "timeline": {uses: 1, reason: "collection timeline"}
+  "timelines": {uses: 1, reason: "collection timeline"}
+"ledger/demo_anomalies.py":
+  "seed": {uses: 1, reason: "demo anomalies"}
+"ledger/demo_books.py":
+  "seed": {uses: 1, reason: "demo books"}
+"ledger/demo_finance_gaps.py":
+  "seed": {uses: 1, reason: "finance gaps demo"}
+"ledger/demo_finance_options.py":
+  "_board_logins": {uses: 1, reason: "demo finance options"}
+  "_lot": {uses: 1, reason: "demo finance options"}
+  "_new_case": {uses: 1, reason: "demo finance options"}
+"ledger/demo_resale.py":
+  "_insurance": {uses: 1, reason: "demo: resale insurance"}
+"ledger/disbursement_views.py":
+  "_detail_context": {uses: 1, reason: "disbursement detail"}
+  "disbursements": {uses: 1, reason: "disbursement list page"}
+"ledger/disbursements.py":
+  "_checks_to_write": {uses: 1, reason: "checks to write"}
+  "_create": {uses: 1, reason: "disbursement proposal"}
+  "_open_account": {uses: 1, reason: "home's open account"}
+  "_refuse_own_refund": {uses: 2, reason: "own refund check"}
+  "_refuse_payment": {uses: 1, reason: "payment refusal"}
+  "account_credit": {uses: 1, reason: "disbursement credit"}
+  "account_owners": {uses: 1, reason: "disbursement payee"}
+  "approve": {uses: 1, reason: "disbursement approval"}
+  "assessments_paid": {uses: 1, reason: "surplus shares paid"}
+  "batches": {uses: 1, reason: "disbursement list"}
+  "board_items": {uses: 1, reason: "disbursement items"}
+  "board_person_ids": {uses: 1, reason: "disbursement recipients"}
+  "book_cents": {uses: 1, reason: "checks in the cash book"}
+  "check_status": {uses: 1, reason: "disbursement state"}
+  "checks_for_account": {uses: 1, reason: "checks for owners"}
+  "clearing_suggestions": {uses: 1, reason: "bank feed for checks"}
+  "decline": {uses: 1, reason: "disbursement decline"}
+  "dormant_credits": {uses: 1, reason: "dormant credits"}
+  "issue_checks": {uses: 2, reason: "checks to write; issue checks"}
+  "journal_roles": {uses: 1, reason: "disbursement journal"}
+  "line_recipient_ids": {uses: 1, reason: "disbursement recipients"}
+  "line_status": {uses: 1, reason: "disbursement state"}
+  "lines_for_actor": {uses: 1, reason: "checks for this person"}
+  "lines_to_issue": {uses: 1, reason: "checks to issue"}
+  "live_check": {uses: 1, reason: "disbursement state"}
+  "mark_cleared": {uses: 2, reason: "check to clear; clear check"}
+  "outstanding_checks": {uses: 1, reason: "checks in the cash book"}
+  "payee_owners": {uses: 1, reason: "disbursement payee"}
+  "propose_refund": {uses: 1, reason: "refund proposal"}
+  "recipient_person_ids": {uses: 1, reason: "disbursement recipients"}
+  "register_rows": {uses: 1, reason: "check register"}
+  "reserve_surplus": {uses: 1, reason: "reserve surplus"}
+  "reserved_cents": {uses: 1, reason: "disbursement credit"}
+  "stale_checks": {uses: 1, reason: "stale checks"}
+  "surplus_accounts": {uses: 1, reason: "surplus distribution"}
+  "surplus_check_journal": {uses: 1, reason: "disbursement journal"}
+  "void_check": {uses: 3, reason: "own refund check; check to void; void check"}
+"ledger/double_payments.py":
+  "_treasurer_or_board": {uses: 1, reason: "treasurer exists"}
+  "flags": {uses: 1, reason: "double payment check"}
+  "mark_checked": {uses: 1, reason: "double payment check"}
+"ledger/duties.py":
+  "build": {uses: 1, reason: "segregation of duties"}
+"ledger/exports.py":
+  "_ledger": {uses: 1, reason: "export: own ownership start"}
+"ledger/finance_gaps_views.py":
+  "payment_plan_letter": {uses: 1, reason: "payment plan letter"}
+"ledger/finance_option_views.py":
+  "interest_page": {uses: 1, reason: "interest reversal"}
+"ledger/former_owners.py":
+  "_sent": {uses: 1, reason: "former owner notices"}
+  "_statement_args": {uses: 1, reason: "former owner statement"}
+  "due_accounts": {uses: 1, reason: "former owners: dormant accounts"}
+  "email_statements": {uses: 1, reason: "former owner statement email"}
+  "enclosure_paragraphs": {uses: 1, reason: "paper mail: former owner statement"}
+  "former_owners": {uses: 1, reason: "former owners of a dormant account"}
+  "notice_emails": {uses: 1, reason: "former owner: notices by email"}
+  "standing": {uses: 1, reason: "former owner standing"}
+  "take_step": {uses: 1, reason: "former owner notice"}
+"ledger/insights.py":
+  "_homes_total": {uses: 1, reason: "insights: homes"}
+  "collections_at": {uses: 1, reason: "insights: collection totals"}
+"ledger/interest.py":
+  "candidates": {uses: 1, reason: "interest candidates"}
+  "recent_postings": {uses: 1, reason: "interest list"}
+"ledger/legal.py":
+  "events": {uses: 1, reason: "legal timeline"}
+  "is_with_counsel": {uses: 1, reason: "legal check"}
+  "my_items": {uses: 1, reason: "legal my items"}
+  "post_cost": {uses: 1, reason: "posted?"}
+"ledger/letters.py":
+  "_recipients": {uses: 1, reason: "letter recipients"}
+  "statement_paragraphs": {uses: 1, reason: "statement entries"}
+"ledger/models_adjustments.py":
+  "ChargeBack.scope_for_owner": {uses: 1, reason: "charge-backs: the viewer's accounts"}
+"ledger/money.py":
+  "_position": {uses: 1, reason: "money position"}
+  "current_budget": {uses: 1, reason: "money: current budget"}
+  "latest_closed_statements": {uses: 1, reason: "money: closed statements"}
+"ledger/notice_email.py":
+  "recipients": {uses: 1, reason: "collection notice email recipients"}
+  "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
+"ledger/opening_statements.py":
+  "_accounts_not_reached": {uses: 1, reason: "opening statements not reached"}
+  "_sent_accounts": {uses: 1, reason: "opening statements sent"}
+  "email_sends": {uses: 1, reason: "opening statements"}
+  "plan": {uses: 1, reason: "opening statements"}
+  "resend": {uses: 1, reason: "opening statement resend"}
+  "sent_rows": {uses: 1, reason: "opening statements sent"}
+  "status": {uses: 1, reason: "opening statements status"}
+"ledger/owner_words.py":
+  "_late_fee_words": {uses: 1, reason: "owner words: the dues a late fee is for"}
+"ledger/payables.py":
+  "aging": {uses: 1, reason: "payables aging"}
+  "vendor_statement": {uses: 1, reason: "vendor statement"}
+"ledger/payment_plans.py":
+  "_case": {uses: 1, reason: "payment plan case"}
+  "_events": {uses: 1, reason: "payment plan events"}
+  "acknowledge": {uses: 1, reason: "payment plan home"}
+  "active_on_current_account": {uses: 1, reason: "payment plans on the account"}
+  "approve": {uses: 2, reason: "plan approval; plan count"}
+  "approved_plan": {uses: 1, reason: "approved payment plan"}
+  "board_items": {uses: 1, reason: "payment plan items"}
+  "check_plans": {uses: 1, reason: "payment plan check"}
+  "covered_charges": {uses: 1, reason: "payment plan charges"}
+  "for_owner": {uses: 1, reason: "owner payment plans"}
+  "late_fee_suspended": {uses: 1, reason: "late fees suspended"}
+  "late_fee_suspended_lots": {uses: 1, reason: "late fees suspended"}
+  "paid_cents": {uses: 1, reason: "payment plan progress"}
+  "plan_for_case": {uses: 1, reason: "payment plan of a case"}
+  "plan_kept": {uses: 1, reason: "payment plan kept"}
+  "prepare": {uses: 1, reason: "plan case"}
+  "schedule": {uses: 1, reason: "payment plan schedule"}
+"ledger/payment_slips.py":
+  "homes": {uses: 1, reason: "payment slips: every home"}
+  "slips": {uses: 1, reason: "payment slips: the home's installments"}
+"ledger/period_statements.py":
+  "download": {uses: 1, reason: "period statement account"}
+"ledger/resale.py":
+  "current_insurance": {uses: 1, reason: "resale certificate insurance"}
+  "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
+  "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
+  "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
+  "signatory": {uses: 1, reason: "resale: signatory"}
+  "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
+  "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
+"ledger/reserve_views.py":
+  "_lot_count": {uses: 1, reason: "reserve plan per-lot figure"}
+"ledger/returned_checks.py":
+  "record": {uses: 2, reason: "returned check"}
+  "returnable": {uses: 1, reason: "returned check"}
+"ledger/services.py":
+  "_actual_for": {uses: 1, reason: "ledger service"}
+  "_duplicate_reference": {uses: 1, reason: "duplicate check"}
+  "_issue": {uses: 1, reason: "ledger service"}
+  "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
+  "_refuse_own_account": {uses: 1, reason: "own matter: target account"}
+  "_tell_resale_requester": {uses: 2, reason: "resale: who asked; resale: home"}
+  "account_balances": {uses: 1, reason: "ledger service"}
+  "account_periods_change": {uses: 1, reason: "lock lot for account periods"}
+  "assessment_months": {uses: 1, reason: "count posted assessments"}
+  "auto_post_status": {uses: 1, reason: "auto-post status"}
+  "balance": {uses: 1, reason: "ledger service"}
+  "balances": {uses: 1, reason: "ledger service"}
+  "budget_vs_actual": {uses: 1, reason: "ledger service"}
+  "charges_began": {uses: 1, reason: "charges began"}
+  "check_move_notice": {uses: 1, reason: "check move notice"}
+  "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
+  "first_owner_start": {uses: 1, reason: "first owner"}
+  "homes_owing": {uses: 2, reason: "paper statement homes; ledger service"}
+  "late_fee_candidates": {uses: 1, reason: "late fee candidates"}
+  "month_charge_posted": {uses: 2, reason: "month charge posted; ledger service"}
+  "move_entries": {uses: 1, reason: "ledger service"}
+  "moved_notes": {uses: 2, reason: "moved notes; ledger service"}
+  "open_case": {uses: 1, reason: "ledger service"}
+  "owner_entry_text": {uses: 1, reason: "ledger service"}
+  "owner_open_charges": {uses: 2, reason: "owner payment words; ledger service"}
+  "owner_statement": {uses: 1, reason: "ledger service"}
+  "paper_statement_paragraphs": {uses: 1, reason: "ledger service"}
+  "period_statement": {uses: 1, reason: "ledger service"}
+  "post_charge": {uses: 1, reason: "ledger service"}
+  "post_credit": {uses: 1, reason: "ledger service"}
+  "post_first_month": {uses: 1, reason: "first month"}
+  "post_late_fees": {uses: 1, reason: "ledger service"}
+  "post_monthly_assessments": {uses: 2, reason: "post assessments; ledger service"}
+  "reassign_entry": {uses: 3, reason: "board moves an entry to another account; reassign"}
+  "record_capital_contribution": {uses: 1, reason: "ledger service"}
+  "record_online_payment": {uses: 1, reason: "ledger service"}
+  "record_online_refund": {uses: 2, reason: "refund; ledger service"}
+  "record_payment": {uses: 1, reason: "ledger service"}
+  "record_payments": {uses: 1, reason: "ledger service"}
+  "request_resale": {uses: 1, reason: "ledger service"}
+  "resale_capital_by_year": {uses: 1, reason: "resale capital expenditures by year"}
+  "resale_capital_expenditures": {uses: 1, reason: "resale capital expenditures"}
+  "resale_certificate": {uses: 1, reason: "ledger service"}
+  "reverse_entry": {uses: 1, reason: "ledger service"}
+  "save_disclosures": {uses: 1, reason: "ledger service"}
+  "set_case_follow_up": {uses: 1, reason: "follow-up"}
+  "statement_pdf": {uses: 1, reason: "ledger service"}
+  "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
+  "upcoming_charges": {uses: 1, reason: "ledger service"}
+  "upcoming_within": {uses: 1, reason: "ledger service"}
+"ledger/signers.py":
+  "_board_ids.read": {uses: 1, reason: "bank signers: board seats"}
+  "_read_current": {uses: 1, reason: "bank signers register"}
+  "add": {uses: 1, reason: "bank signer add"}
+  "capacity_of": {uses: 1, reason: "bank signer capacity"}
+  "eligible_people": {uses: 1, reason: "bank signer candidates"}
+  "history": {uses: 1, reason: "bank signers history"}
+  "remove": {uses: 1, reason: "bank signer remove"}
+  "signed_by": {uses: 1, reason: "check signers"}
+"ledger/special_assessments.py":
+  "_notice_title": {uses: 1, reason: "special assessment notice"}
+  "_on_release": {uses: 1, reason: "special assessment notice"}
+  "_posted_numbers": {uses: 1, reason: "special assessment posted"}
+  "due_by_month": {uses: 1, reason: "special assessment installments by month"}
+  "for_lot": {uses: 1, reason: "special assessments for an owner"}
+  "homes": {uses: 1, reason: "special assessment homes"}
+  "installments": {uses: 1, reason: "special assessment status"}
+  "late_fee_candidates": {uses: 1, reason: "special assessment late fees"}
+  "letter_matter_lots": {uses: 1, reason: "special assessment notice"}
+  "notice_wording": {uses: 1, reason: "special assessment notice"}
+  "post_due": {uses: 1, reason: "post special assessment installments"}
+  "post_late_fees": {uses: 1, reason: "special assessment late fees"}
+  "shares": {uses: 1, reason: "special assessment shares"}
+"ledger/stages.py":
+  "_batch_state": {uses: 1, reason: "stage tracker"}
+  "_budget_state": {uses: 1, reason: "budget stage"}
+"ledger/statement_email.py":
+  "recipients": {uses: 1, reason: "statement email recipients"}
+  "send_for_account": {uses: 1, reason: "statement email marker"}
+  "send_monthly_statements": {uses: 1, reason: "statement emails"}
+  "status_line": {uses: 1, reason: "statement email charge"}
+"ledger/statement_send.py":
+  "_account_owner_ids": {uses: 1, reason: "statement send: the account's owners"}
+  "_names_of": {uses: 1, reason: "statement send: owner names"}
+  "_owner_names": {uses: 1, reason: "statement send: owner names"}
+  "_people": {uses: 1, reason: "statement send: account people"}
+  "_recent": {uses: 1, reason: "statement send: recent"}
+  "current_account": {uses: 1, reason: "statement send: current account"}
+  "email_recipients": {uses: 1, reason: "statement send: email names"}
+  "enclosure_paragraphs": {uses: 2, reason: "paper mail: one home's statement"}
+  "history": {uses: 1, reason: "statement sends of a home"}
+  "send": {uses: 1, reason: "statement send record"}
+"ledger/views.py":
+  "_account_opened": {uses: 1, reason: "period statement account"}
+  "_reserve_suggestion": {uses: 1, reason: "reserve per-lot figure"}
+"ledger/views_049.py":
+  "_year_end_context": {uses: 1, reason: "reserve page: year-end items"}
+"ledger/views_finextras.py":
+  "petty_cash_page": {uses: 1, reason: "petty cash custodian choices"}
+"ledger/writeoffs.py":
+  "JournalRoles.__init__": {uses: 1, reason: "journal: write-offs"}
+  "_account_now": {uses: 1, reason: "write-off: account now"}
+  "_close_case": {uses: 1, reason: "write-off: open case"}
+  "_fresh": {uses: 1, reason: "write-off"}
+  "_lien_open": {uses: 1, reason: "write-off: lien"}
+  "_refuse_own_account": {uses: 1, reason: "write-off: own account"}
+  "approve": {uses: 1, reason: "write-off approval"}
+  "candidates": {uses: 1, reason: "write-off candidates"}
+  "charge_fund": {uses: 1, reason: "write-off fund"}
+  "credit_available": {uses: 1, reason: "write-off: credit available"}
+  "lien_stays": {uses: 1, reason: "write-off: lien stays"}
+  "overview": {uses: 1, reason: "write-off overview"}
+  "pending_charge_ids": {uses: 1, reason: "write-off: pending charges"}
+  "propose": {uses: 1, reason: "write-off account"}
+  "recover": {uses: 2, reason: "write-off: duplicate reference; write-off postings"}
+  "recovered_cents": {uses: 1, reason: "write-off: recovered"}
+  "refuse_reversal": {uses: 1, reason: "write-off: reversal check"}
+  "rows": {uses: 1, reason: "write-off list"}
+  "status": {uses: 1, reason: "write-off decision"}
+  "unrecovered_cents": {uses: 1, reason: "write-off: unrecovered"}
+  "written_off_by_charge": {uses: 1, reason: "written off by charge"}
+  "year_rows": {uses: 1, reason: "write-offs by year"}
+"ledger/year_end.py":
+  "operating_available": {uses: 1, reason: "year end: operating account"}
+  "sweep_working": {uses: 1, reason: "year end: operating surplus"}
+"operations/batch_approvals.py":
+  "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
+"operations/onboarding_views.py":
+  "_render_review": {uses: 1, reason: "vendor conflict people"}
+  "action": {uses: 1, reason: "vendor conflict link"}
+"operations/reimbursements.py":
+  "_board_person_ids": {uses: 1, reason: "board people"}
+  "approve": {uses: 1, reason: "claim lock"}
+  "board_items": {uses: 1, reason: "reimbursement items"}
+  "claim_for_invoice": {uses: 1, reason: "claim of an invoice"}
+  "decline": {uses: 1, reason: "claim lock"}
+  "payee_and_address": {uses: 1, reason: "reimbursement payee"}
+  "tell_claimant": {uses: 1, reason: "reimbursement: claimant email"}
+  "withdraw": {uses: 1, reason: "claim lock"}
+"operations/services.py":
+  "_owner_spoke_last": {uses: 1, reason: "requests: who spoke last"}
+  "asker_names": {uses: 1, reason: "who asked"}
+  "assign_request": {uses: 1, reason: "assign"}
+  "mark_request_responded": {uses: 1, reason: "first response"}
+  "request_to_work_order": {uses: 2, reason: "to work order"}
+  "set_request_sharing": {uses: 1, reason: "request sharing"}
+  "start_on_staff_reply": {uses: 1, reason: "reply moves to in progress"}
+  "submit_request": {uses: 1, reason: "open request cap"}
+  "submit_request_for_person": {uses: 1, reason: "request for person"}
+"operations/vendor_checks.py":
+  "clearing_suggestions": {uses: 1, reason: "bank feed for vendor checks"}
+"operations/vendor_onboarding.py":
+  "_tell_inviter_activated": {uses: 1, reason: "vendor activated: who sent the link"}
+  "possible_conflict_people": {uses: 1, reason: "vendor conflict names"}
+"operations/work_order_send.py":
+  "_other_files": {uses: 1, reason: "work order files"}
+  "_owner_lines": {uses: 1, reason: "work order access contact"}
+  "_quote_for": {uses: 1, reason: "work order quote"}
+  "_requests": {uses: 1, reason: "work order's requests"}
+"payments/autopay.py":
+  "_account": {uses: 1, reason: "autopay account"}
+  "_bind": {uses: 1, reason: "autopay bind"}
+  "_cancel": {uses: 1, reason: "autopay cancel"}
+  "_charge": {uses: 1, reason: "autopay charge"}
+  "_current_account": {uses: 1, reason: "autopay account"}
+  "_customer": {uses: 1, reason: "autopay customer"}
+  "_enrol": {uses: 1, reason: "autopay enrol"}
+  "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
+  "_failed": {uses: 1, reason: "autopay failed"}
+  "_monthly_held": {uses: 1, reason: "autopay monthly in flight"}
+  "_payer_emails": {uses: 1, reason: "autopay emails"}
+  "_read_back": {uses: 1, reason: "autopay check"}
+  "_set_setup_state": {uses: 1, reason: "setup state"}
+  "_submit": {uses: 1, reason: "autopay submit"}
+  "annual_coverage_end": {uses: 1, reason: "autopay coverage"}
+  "board_failure_items": {uses: 1, reason: "autopay failures for the board"}
+  "board_summary": {uses: 1, reason: "autopay board"}
+  "bridge_text": {uses: 1, reason: "autopay bridge text"}
+  "change_schedule": {uses: 1, reason: "autopay schedule"}
+  "charge_approved": {uses: 1, reason: "autopay approved"}
+  "charge_due": {uses: 1, reason: "autopay run"}
+  "check_setup": {uses: 1, reason: "autopay setup check"}
+  "covered_by_annual": {uses: 1, reason: "autopay coverage"}
+  "describe_for_statement": {uses: 1, reason: "autopay statement"}
+  "for_payer": {uses: 1, reason: "autopay owner view"}
+  "handle": {uses: 1, reason: "autopay outcome"}
+  "next_charge": {uses: 1, reason: "autopay next date"}
+  "next_charge_kind": {uses: 1, reason: "autopay next date"}
+  "ownership_changed": {uses: 1, reason: "autopay ownership ended"}
+  "payer_emails": {uses: 1, reason: "autopay emails"}
+  "payer_items": {uses: 1, reason: "autopay to-dos"}
+  "paying": {uses: 1, reason: "autopay upcoming charges"}
+  "poll_attempts": {uses: 1, reason: "autopay poll"}
+  "poll_setups": {uses: 1, reason: "autopay setups poll"}
+  "prepaid_through": {uses: 1, reason: "autopay prepaid"}
+  "retry_due": {uses: 1, reason: "autopay retries"}
+  "start_setup": {uses: 2, reason: "rate limit; setup session"}
+  "state": {uses: 1, reason: "autopay state"}
+  "status_line": {uses: 1, reason: "autopay status line"}
+"payments/autopay_review.py":
+  "approve": {uses: 1, reason: "autopay review decide"}
+  "approved_uncharged": {uses: 1, reason: "autopay review approved"}
+  "board_items": {uses: 1, reason: "autopay review board"}
+  "board_list": {uses: 1, reason: "autopay review list"}
+  "close_waiting": {uses: 1, reason: "autopay review close"}
+  "decline": {uses: 1, reason: "autopay review decide"}
+  "expire_due": {uses: 1, reason: "autopay review expiry"}
+  "hold": {uses: 1, reason: "autopay review hold"}
+  "pays_for": {uses: 1, reason: "autopay review payers"}
+  "status": {uses: 1, reason: "autopay review status"}
+  "waiting_for": {uses: 1, reason: "autopay review waiting"}
+"payments/bank_status.py":
+  "email_failed": {uses: 1, reason: "bank payment emails"}
+  "email_returned": {uses: 1, reason: "bank payment emails"}
+  "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
+"payments/checkout.py":
+  "_from_payment_intent": {uses: 1, reason: "checkout state"}
+  "_payer_account": {uses: 1, reason: "payer account"}
+  "_person_and_account": {uses: 1, reason: "checkout owner"}
+  "_record": {uses: 1, reason: "payments record"}
+  "_set_state": {uses: 1, reason: "checkout state"}
+  "check": {uses: 1, reason: "payments check"}
+  "start": {uses: 2, reason: "rate limit; checkout session"}
+"payments/differences.py":
+  "_settle_alerts": {uses: 1, reason: "stripe difference: settle the day's items"}
+  "_ties": {uses: 1, reason: "stripe difference: own matter"}
+  "describe": {uses: 1, reason: "stripe difference: amounts"}
+"payments/failure_alerts.py":
+  "figures": {uses: 1, reason: "payment failure figures"}
+"payments/models.py":
+  "PaymentAlert.account_ids": {uses: 3, reason: "alert: payment's account; alert: refund's account; alert: checkout's account"}
+"payments/receipts.py":
+  "email_receipt": {uses: 1, reason: "receipt"}
+  "lines": {uses: 1, reason: "receipt"}
+  "receipt_pdf": {uses: 1, reason: "receipt"}
+"payments/saved_bank.py":
+  "_end": {uses: 1, reason: "saved bank end"}
+  "_failed": {uses: 2, reason: "checkout state; saved bank failed"}
+  "_read_back": {uses: 1, reason: "saved bank check"}
+  "debit_failed": {uses: 1, reason: "saved bank debit failed"}
+  "handle": {uses: 1, reason: "saved bank outcome"}
+  "latest": {uses: 1, reason: "saved bank state"}
+  "ownership_changed": {uses: 1, reason: "saved bank ownership ended"}
+  "poll": {uses: 1, reason: "saved bank poll"}
+  "remove": {uses: 1, reason: "saved bank remove"}
+  "save_from_payment": {uses: 1, reason: "saved bank save"}
+  "save_status": {uses: 1, reason: "payment status: saved bank of the payer's own checkout"}
+  "start": {uses: 2, reason: "rate limit; saved bank debit"}
+  "submit": {uses: 1, reason: "saved bank submit"}
+"payments/services.py":
+  "journal_items": {uses: 1, reason: "accounting"}
+  "online_entry_ids": {uses: 1, reason: "accounting"}
+  "owner_payment_text": {uses: 1, reason: "owner payment words"}
+  "record_refund": {uses: 3, reason: "record refund"}
+  "refund_portions": {uses: 2, reason: "refunds"}
+"payments/sync.py":
+  "_email_board_and_sysadmins": {uses: 1, reason: "reconciliation alert"}
+  "health": {uses: 1, reason: "payments health"}
+  "poll_open_checkouts": {uses: 1, reason: "payments poll"}
+  "poll_processing": {uses: 1, reason: "payments poll"}
+  "poll_recorded": {uses: 1, reason: "payments poll"}
+  "reconcile": {uses: 1, reason: "payments reconcile"}
+"payments/views.py":
+  "payment_alert_resolve": {uses: 1, reason: "resolve"}
+"reports/registry.py":
+  "_violation_rows": {uses: 1, reason: "report"}
+  "ar_aging": {uses: 1, reason: "report"}
+  "arc_report": {uses: 1, reason: "report"}
+  "collections_report": {uses: 1, reason: "report"}
+  "owner_transfers": {uses: 1, reason: "report"}
+"reports/views.py":
+  "_pdf": {uses: 1, reason: "report pdf header"}
