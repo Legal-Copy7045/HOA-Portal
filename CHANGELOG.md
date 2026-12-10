@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## Unreleased: 0.90.0 (draft)
+
+- Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).
+- Security: vendor reviews, agenda topic homes and requests, offline items and the roster now read through the portal's per-person scoping; owners see only their own.
+- Fixed: a refused upload shows its error in place on the same page, and buttons, panels and confirmations keep working after it; a retry saves and opens the saved page.
+- Fixed: in dark mode, tapped rows, tiles and buttons no longer stay lit white on phones; hard-coded light colors now follow the color scheme.
+- Tooling: new guards list every read that skips scoping and every piece of unescaped HTML with its reason; a dark-mode color guard; `run.py gate --guards` runs only the whole-project guards (about two minutes); the gate never puts environment values on a command line (review E-6).
+
 ## Unreleased: 0.89.0 (draft)
 
 - New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.

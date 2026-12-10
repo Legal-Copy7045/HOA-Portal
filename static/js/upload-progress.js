@@ -7,7 +7,10 @@
 // no JavaScript at all. This script only takes over a submit that has files
 // chosen; the server's checks, scan and authorization are unchanged (it
 // receives the same POST). No inline script and no dynamic code (CSP). Status text is
-// set with textContent only.
+// set with textContent only. A form the server answers again (what to fix)
+// replaces #main in place, parsed with DOMParser; a redirect after a saved
+// upload opens the new page with window.location.assign (0.90.0: no
+// document.write, which wiped the page's scripts and broke a second try).
 (function () {
   "use strict";
   if (!window.XMLHttpRequest || !window.FormData) return;
@@ -128,18 +131,21 @@
         } else if (xhr.status >= 500) {
           done("The file could not be added (error " + xhr.status + "). Try again, or choose another file.");
         } else if (type.indexOf("text/html") !== -1) {
-          // The page the server answered with (the saved page with its
-          // message, or the form with what to fix), shown as a normal
-          // submit would show it.
           xhr.response.text().then(function (html) {
-            try {
-              if (xhr.responseURL && xhr.responseURL !== window.location.href) {
-                window.history.pushState({}, "", xhr.responseURL);
-              }
-            } catch (e) { /* the address stays; the page still shows */ }
-            document.open();
-            document.write(html);
-            document.close();
+            if (redirected(form, xhr)) {
+              // A saved upload (the server answered with a redirect, which the
+              // browser followed): open that page for real. Its messages were
+              // already read by that request, so they travel along.
+              keepMessages(html);
+              window.location.assign(xhr.responseURL);
+              return;
+            }
+            // The form again, with what to fix: swap the page's content in
+            // place (never document.write), so the address, the history and
+            // the scripts already running stay as they are.
+            if (!swapMain(html)) {
+              done("The file could not be added (error " + xhr.status + "). Try again, or choose another file.");
+            }
           });
         } else if (xhr.status < 400 && disposition.indexOf("attachment") !== -1) {
           // A form whose answer is a file to save (a report, a check result).
@@ -160,7 +166,97 @@
     });
   }
 
-  document.querySelectorAll("form[enctype='multipart/form-data']").forEach(function (form) {
-    if (form.querySelector("input[type=file]")) setup(form);
-  });
+  function withoutHash(url) {
+    var u = new URL(url, window.location.href);
+    u.hash = "";
+    return u.href;
+  }
+
+  // The browser followed a redirect when the answer came from another
+  // address than the one the form was sent to.
+  function redirected(form, xhr) {
+    if (!xhr.responseURL) return false;
+    var sent = form.getAttribute("action") || window.location.href;
+    return withoutHash(xhr.responseURL) !== withoutHash(sent);
+  }
+
+  var KEEP = "hoa-upload-messages";
+
+  // The redirected page's messages ("Saved.", "Added 2 files."), as text
+  // with their kind, read back by the next page (below). Text only.
+  function keepMessages(html) {
+    try {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var rows = [];
+      Array.prototype.forEach.call(doc.querySelectorAll("#main .messages .message"), function (m) {
+        rows.push({ tags: m.className.replace(/\bmessage\b/, "").trim(), text: m.textContent.trim() });
+      });
+      if (rows.length) window.sessionStorage.setItem(KEEP, JSON.stringify(rows));
+    } catch (e) { /* no storage: the page opens without the message */ }
+  }
+
+  function showKeptMessages() {
+    var rows;
+    try {
+      rows = JSON.parse(window.sessionStorage.getItem(KEEP) || "null");
+      window.sessionStorage.removeItem(KEEP);
+    } catch (e) { return; }
+    var main = document.getElementById("main");
+    if (!rows || !rows.length || !main || main.querySelector(".messages")) return;
+    var errors = rows.some(function (r) { return /\berror\b/.test(r.tags); });
+    var box = el("div", "messages");
+    box.setAttribute("role", errors ? "alert" : "status");
+    rows.forEach(function (r) {
+      var kind = String(r.tags || "").replace(/[^a-z -]/g, "");
+      var row = el("div", "message " + kind);
+      row.appendChild(el("span", "", String(r.text || "")));
+      box.appendChild(row);
+    });
+    var first = main.querySelector(".page-head") || main.firstElementChild;
+    if (first && first.classList.contains("page-head")) {
+      first.parentNode.insertBefore(box, first.nextSibling);
+    } else {
+      main.insertBefore(box, main.firstChild);
+    }
+  }
+
+  // Swap #main for the answer's #main; false when the answer has none.
+  function swapMain(html) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var fresh = doc.getElementById("main");
+    var old = document.getElementById("main");
+    if (!fresh || !old) return false;
+    var node = document.importNode(fresh, true);
+    // Scripts parsed into a document never run; each file script inside the
+    // new content is made again so it does (same file, so CSP is unchanged:
+    // script-src 'self'; inline code is never copied or run, and JSON data
+    // blocks stay as they are).
+    Array.prototype.forEach.call(node.querySelectorAll("script[src]"), function (dead) {
+      var live = document.createElement("script");
+      Array.prototype.forEach.call(dead.attributes, function (a) {
+        if (a.name.indexOf("on") !== 0) live.setAttribute(a.name, a.value);
+      });
+      dead.parentNode.replaceChild(live, dead);
+    });
+    old.parentNode.replaceChild(node, old);
+    if (doc.title) document.title = doc.title;
+    init(node);
+    // Other scripts that set up elements of the page listen for this.
+    document.dispatchEvent(new CustomEvent("hoa:content-replaced", { detail: { root: node } }));
+    var focus = node.querySelector(".messages, .errorlist, [aria-invalid=true]") || node;
+    if (!focus.hasAttribute("tabindex")) focus.setAttribute("tabindex", "-1");
+    focus.focus({ preventScroll: false });
+    return true;
+  }
+
+  // Every upload form under ``root`` (the page, or the swapped-in content,
+  // so a second try after a failed upload is handled the same way).
+  function init(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("form[enctype='multipart/form-data']"), function (form) {
+      if (form.querySelector("input[type=file]")) setup(form);
+    });
+  }
+
+  showKeptMessages();
+  init(document);
 })();

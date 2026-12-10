@@ -6,7 +6,8 @@ project's own code; everything after them goes through regression/standard.py
 (vendored unchanged from the standards repository):
 
     python3 regression/run.py check           # ci + unit, quiet: before a PR is marked ready
-    python3 regression/run.py gate [paths]    # the builder's one-minute guard check (gate.py)
+    python3 regression/run.py gate [paths]    # the builder's gate (gate.py), before a handback
+    python3 regression/run.py gate --guards   # the whole-project guards only, after every change
     python3 regression/run.py readiness [--seed N] [--only shards|shuffle]
                                               # CI's two shards + one shuffled run (readiness.py)
     python3 regression/run.py                 # every regression stage except live and walkthrough

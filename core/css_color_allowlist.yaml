@@ -1,0 +1,93 @@
+# Hard-coded colors in static/css outside tokens, dark-only rules and print styles,
+# each with its reason (core/guard_inventory.py, the dark-mode color guard). Keyed by
+# file and rule. Use a token (site.css :root for light, schemes.css for dark) instead
+# of a new entry. New entry: python3 -m core.guard_inventory --write, then replace TODO.
+
+"static/css/site.css":
+  ".auth.has-bg .auth-foot { color }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}
+  ".auth.has-bg { background }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}
+  ".auth.has-bg::before { background }": {uses: 1, reason: "the sign-in page over its background photo: dark wash and light text in both modes"}
+  ".board-badge { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".brand small { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".brand { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".brand-mark svg { stroke }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".brand-mark { background }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".brand:hover { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".btn, :where(button[type=submit]:not(.link)), input[type=submit], button.primary, button.secondary, button.danger { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".button { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".checklist li.done .check { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".count-pill { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".count-pill { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".date-chip span { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".do-first h2 .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".do-first h2 .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".explain-here { color }": {uses: 1, reason: "the term popup is dark green in both modes: white text, a shadow, the switch's white knob"}
+  ".explain-switch-track::after { background }": {uses: 1, reason: "the term popup is dark green in both modes: white text, a shadow, the switch's white knob"}
+  ".explain.is-open .explain-pop, .explain:not(.is-dismissed) .explain-term:focus-visible + .explain-pop { box-shadow }": {uses: 1, reason: "a shadow (dark, low alpha): reads in both modes"}
+  ".explain.is-open .explain-pop, .explain:not(.is-dismissed) .explain-term:focus-visible + .explain-pop { color }": {uses: 1, reason: "the term popup is dark green in both modes: white text, a shadow, the switch's white knob"}
+  ".filters a[aria-current=\"true\"] { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".finance-fold > summary .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".finance-fold > summary .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".finance-links .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".finance-links .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".logo-preview { background }": {uses: 1, reason: "white backing a logo preview or QR code needs to scan or show its real colors in both modes"}
+  ".mode-seg .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".mode-seg .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".mode-seg .badge-count.urgent { background }": {uses: 1, reason: "urgent count badge: fixed red with white text in both modes (5.8:1)"}
+  ".mode-seg .badge-count.urgent { color }": {uses: 1, reason: "urgent count badge: fixed red with white text in both modes (5.8:1)"}
+  ".mode-seg { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".mode-seg.active.mode-seg-board { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".mode-seg.active.mode-seg-home { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".mode-seg:focus-visible { outline }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".mode-switch { background }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".nav .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".nav .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".nav .nav-hub-group > a.nav-hub-link { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav .nav-hub-group > a.nav-hub-link:hover, .nav .nav-hub-group > a.nav-hub-link[aria-current=\"page\"] { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav a { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav a:focus-visible, .nav summary:focus-visible, .sidebar-foot a:focus-visible, .sidebar-foot button:focus-visible { outline-color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav a[aria-current=\"page\"] { background }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav a[aria-current=\"page\"] { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav details.nav-group > summary { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav details.nav-group > summary:hover { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-heading { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search button { border }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search button { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search input { background }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search input { border }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search input { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search input::placeholder { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".nav-search input:focus-visible, .nav-search button:focus-visible { outline-color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar .site-logo-img { box-shadow }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar-foot .who { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar-foot .who-sub { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar-foot a, .sidebar-foot button.link { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".sidebar-foot { border-top }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  ".stage.is-current.is-done .stage-mark { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".stage.is-done .stage-mark { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  ".test-env-banner { background }": {uses: 1, reason: "the test-system banner: fixed red with white text in both modes, on purpose"}
+  ".test-env-banner { color }": {uses: 1, reason: "the test-system banner: fixed red with white text in both modes, on purpose"}
+  ".tiles .tile .badge-count, .tiles .finance-card .badge-count, .card h2 .badge-count, .card h3 .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".tiles .tile .badge-count, .tiles .finance-card .badge-count, .card h2 .badge-count, .card h3 .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  ".totp-qr { background }": {uses: 1, reason: "white backing a logo preview or QR code needs to scan or show its real colors in both modes"}
+  ".zone-band .zone-switch { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  ".zone-band { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  "@media (hover: hover) .btn:hover, :where(button[type=submit]:not(.link)):hover { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  "@media (hover: hover) .button:hover { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}
+  "@media (hover: hover) .explain:not(.is-dismissed):hover .explain-pop { box-shadow }": {uses: 1, reason: "a shadow (dark, low alpha): reads in both modes"}
+  "@media (hover: hover) .explain:not(.is-dismissed):hover .explain-pop { color }": {uses: 1, reason: "the term popup is dark green in both modes: white text, a shadow, the switch's white knob"}
+  "@media (hover: hover) .nav a:hover { background }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (hover: hover) .nav a:hover { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (hover: hover) details.nav-group > summary:hover { background }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (hover: hover) details.nav-group > summary:hover { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (max-width: 820px) .menu-button { border }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  "@media (max-width: 820px) .menu-button { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  "@media (max-width: 820px) .shell.nav-open .scrim { background }": {uses: 1, reason: "the dark wash behind the open phone menu, the same in both modes"}
+  "@media (max-width: 820px) .sidebar-foot .foot-links > a, .sidebar-foot .foot-links > form button.link { border }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (max-width: 820px) .tabbar .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  "@media (max-width: 820px) .tabbar .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
+  "@media (max-width: 820px) .tabbar { box-shadow }": {uses: 1, reason: "a shadow (dark, low alpha): reads in both modes"}
+  "@media (max-width: 820px) .topbar .brand { color }": {uses: 1, reason: "the sidebar is dark green in both modes: light text and white overlays on it"}
+  "@media (max-width: 820px) .topbar { color }": {uses: 1, reason: "on the dark top bar, mode switch or a filled accent chip, the same in both modes"}
+  "details.rule-edit > summary { color }": {uses: 1, reason: "white text on a filled accent (green) control, the same in both modes"}

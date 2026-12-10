@@ -816,7 +816,7 @@ def offline_waiting(user) -> list:
     if not can(user, "agenda.decide"):
         return []
     out = []
-    for item in _items().filter(offline=True, state__in=OPEN_STATES):
+    for item in AgendaItem.objects.for_user(user).filter(offline=True, state__in=OPEN_STATES):
         subject = _subject(item)
         if subject is not None and conflicts.own_matter(user, subject):
             continue
@@ -2455,8 +2455,9 @@ def topic_lots(user) -> list:
 
     roles = roles_for(user)
     ids = set(roles.owned_lot_ids) | set(roles.authorized_lot_ids)
-    with system_access("agenda: topic request homes"):
-        return list(Lot.objects.filter(pk__in=ids).order_by("street_address"))
+    if not ids:
+        return []
+    return list(Lot.objects.for_user(user).filter(pk__in=ids).order_by("street_address"))
 
 
 def request_topic(
@@ -2675,9 +2676,11 @@ def my_topic_requests(user):
     """This person's homes' topic requests (owners and household members
     see their account's), never anyone else's."""
     if not can(user, "agenda.request_topic"):
-        return TopicRequest.objects.unscoped("nobody's topic requests").none()
+        return TopicRequest.objects.for_user(user).none()
     roles = roles_for(user)
-    qs = TopicRequest.scope_for_owner(TopicRequest.objects.unscoped("own topic requests"), roles)
+    # for_user, then the owner rule again: a board member reads only their own
+    # homes' requests here, not every home's (the board's view is the agenda).
+    qs = TopicRequest.scope_for_owner(TopicRequest.objects.for_user(user), roles)
     return qs.select_related("agenda_item__meeting").order_by("-created_at")
 
 

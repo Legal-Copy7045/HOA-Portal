@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-886
+# highest issued: MAN-889
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -512,3 +512,5 @@ MAN-883: "resale certificate: issue signs and seals"
 MAN-884: "walk 089: no dead-end links"
 MAN-885: "walk 089: chips on a phone"
 MAN-886: "walk 089: send row on a phone"
+MAN-888: "guards 090: a refused upload on a phone"
+MAN-889: "guards 090: dark mode taps on a phone"
