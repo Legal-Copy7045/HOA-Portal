@@ -46,6 +46,9 @@ class RuleSpec:
     bool_labels: tuple[str, str] | None = None
     # Every value needs a citation (a board resolution), not only some values.
     citation_required: bool = False
+    # D205: a blank value is a complete answer (an optional requirement the
+    # documents may not set); it never needs attention while blank.
+    optional: bool = False
 
     # Owner 2026-12-02: whether the rule is governing (it comes from the
     # Declaration, Bylaws, Rules and Regulations, a board resolution or the
@@ -72,6 +75,27 @@ class RuleSpec:
         from community.terms import term_text
 
         return term_text(self.help)
+
+
+# D205: the Declaration's or Bylaws' insurance requirements.
+INSURANCE_REQ_GROUP = "Insurance requirements"
+INSURANCE_SOURCE_HELP = (
+    "Cite the source: Declaration §..., Bylaws §..., 68 Pa.C.S. § ..., Board resolution with "
+    "its date (e.g. Board resolution 2026-12-01), or Lender: / Other: and the reference."
+)
+# The citation's first words name the source (documents.insurance.source_of).
+INSURANCE_SOURCES = (
+    ("Declaration", "Declaration"),
+    ("Bylaws", "Bylaws"),
+    ("68 Pa.C.S.", "The Act"),
+    ("Board resolution", "Board resolution"),
+    ("Lender:", "Lender"),
+    ("Other:", "Other requirement"),
+)
+_RESOLUTION_DATE = re.compile(
+    r"\d{4}-\d{2}-\d{2}|(January|February|March|April|May|June|July|August|September|"
+    r"October|November|December)\s+\d{1,2},?\s+\d{4}"
+)
 
 
 def group_title(group: str, term=None) -> str:
@@ -1439,6 +1463,111 @@ REGISTRY: dict[str, RuleSpec] = {
             "needs to cancel; for one that does not, its end.",
             maximum=365,
         ),
+        # D205 (owner corrections 2026-12-10): insurance requirements the
+        # Declaration, the Bylaws, a board resolution or a lender set, each
+        # optional and cited with its source (documents/insurance.py); the
+        # Act's own requirements (68 Pa.C.S. § 5312) are built in there. No
+        # starting values and no assumed minimums.
+        RuleSpec(
+            "insurance.req.documents",
+            "Do the governing documents or the board set insurance minimums?",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Answer None when the Declaration, the Bylaws and the board set no insurance "
+            "minimums (many Declarations are silent): that is a complete answer. The Act's "
+            "requirements are checked either way.",
+            choices=(
+                ("none", "None: the governing documents are silent"),
+                ("recorded", "Yes: recorded below"),
+            ),
+        ),
+        RuleSpec(
+            "insurance.req.gl_occurrence_cents",
+            "General liability amount, per occurrence",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "The amount the board sets (68 Pa.C.S. § 5312(a)(2)), and not less than any amount "
+            "in the Declaration. " + INSURANCE_SOURCE_HELP,
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.gl_aggregate_cents",
+            "General liability amount, aggregate",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Only when the documents, the board or a lender name one. " + INSURANCE_SOURCE_HELP,
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.d_and_o",
+            "Directors and officers (D&O) insurance",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Only when the documents or the board require it. " + INSURANCE_SOURCE_HELP,
+            choices=(("required", "Required"), ("not_required", "Not required")),
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.d_and_o_cents",
+            "Directors and officers (D&O) insurance, least limit per claim",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Only when an amount is named. " + INSURANCE_SOURCE_HELP,
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.fidelity",
+            "Fidelity (crime) coverage",
+            TEXT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "Only when the documents or the board require fidelity (employee dishonesty or "
+            "crime) coverage. " + INSURANCE_SOURCE_HELP,
+            choices=(("required", "Required"), ("not_required", "Not required")),
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.fidelity_cents",
+            "Fidelity coverage: at least this amount",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "A fixed least amount. With the months below as well, the larger of the two is "
+            "checked. " + INSURANCE_SOURCE_HELP,
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.req.fidelity_months",
+            "Fidelity coverage: at least the reserve balance plus this many months of assessments",
+            INT,
+            None,
+            INSURANCE_REQ_GROUP,
+            "An option a board resolution (or the documents) may choose: the current reserve "
+            "balance plus this many months of every home's assessments. " + INSURANCE_SOURCE_HELP,
+            maximum=24,
+            minimum=0,
+            optional=True,
+        ),
+        RuleSpec(
+            "insurance.common_facilities_value_cents",
+            "Insurable value of the common facilities",
+            CENTS,
+            None,
+            INSURANCE_REQ_GROUP,
+            "For the property check (68 Pa.C.S. § 5312(a)(1)): the value of the common and "
+            "controlled facilities' improvements, without land, excavations and foundations, "
+            "for example an entrance monument, signs, fences, lighting and landscaping; open "
+            "land itself is not counted. The property limit is compared with 80% of it. Some "
+            "communities' only facilities are open space and a monument, so a small value is "
+            "normal. Cite where it comes from (an appraisal, the agent's valuation, a board "
+            "resolution with its date). Blank: confirm with your agent.",
+            optional=True,
+        ),
         # D127: the board may keep every record forever, with no disposal at all.
         RuleSpec(
             "records.keep_forever",
@@ -2172,6 +2301,21 @@ def _choice_stored(spec: RuleSpec, raw: str) -> str:
 def citation_problem(key: str, value: str, citation: str) -> str:
     """Why this value may not be saved with this citation, or "" (D124)."""
     spec = REGISTRY.get(key)
+    if (
+        spec is not None
+        and spec.group == INSURANCE_REQ_GROUP
+        and spec.optional
+        and (value or "") != ""
+    ):
+        text = (citation or "").strip()
+        if not any(text.startswith(prefix) for prefix, _label in INSURANCE_SOURCES):
+            return f"{spec.shown_label}: {INSURANCE_SOURCE_HELP}"
+        if text.startswith("Board resolution") and not _RESOLUTION_DATE.search(text):
+            return (
+                f"{spec.shown_label}: give the board resolution's date "
+                "(e.g. Board resolution 2026-12-01)."
+            )
+        return ""
     if spec is not None and spec.citation_required and (value or "") != "":
         if not (citation or "").strip():
             return (
@@ -2413,6 +2557,8 @@ def rules_needing_attention() -> list[RuleSpec]:
             if spec.cited and not (row and row.citation):
                 missing.append(spec)
             continue
+        if spec.optional:
+            continue  # D205: blank is a complete answer
         g = guide(spec.key)
         if not (g and g.fallback is not None):
             missing.append(spec)
@@ -2568,6 +2714,7 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
         "Collections legal",
         "Capital projects",
         "Insurance claims",
+        "Insurance requirements",
         "Collection policy",
         "Go-live grace period",
         "Board decisions",

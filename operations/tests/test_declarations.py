@@ -347,7 +347,9 @@ def test_prefill_and_confirm(client, board, clean_scan, ai_on):
     page = client.get(response["Location"]).content.decode()
     assert "From the declarations page — check this." in page
     assert 'value="1,000,000.00"' in page and 'value="2,000,000.00"' in page
-    assert CARRIER in page and "Named insured: " in page
+    # D205: the named insured and the agent have their own fields now.
+    assert CARRIER in page and f'value="{NAMED}"' in page
+    assert 'value="Pretend Brokerage LLC (test)"' in page
     # The property coverage on the same page is offered as its own policy.
     assert f"?reading={reading.pk}&amp;coverage=1" in page
     # Deductible was not on the page for this coverage: blank, with a note.
@@ -449,7 +451,7 @@ def test_correction_keeps_recorded_values_not_on_the_page(client, board, clean_s
     assert 'value="250,000.00"' in page and 'value="1,000.00"' in page
     assert "the recorded value is kept" in page
     assert "no coverage of this policy" in page
-    assert "Kept note" in page and "Named insured: " in page
+    assert "Kept note" in page and f'value="{NAMED}"' in page
     pol.refresh_from_db()
     assert pol.carrier == "Bond Co (test)"  # nothing changed until saved
 

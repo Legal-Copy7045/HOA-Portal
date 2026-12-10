@@ -82,3 +82,17 @@ def test_no_id_file_holds_anything_shaped_like_a_service_key():
     pattern = re.compile(r"\b(?:sk|rk|pk|whsec)_(?:live|test)_[A-Za-z0-9]{8,}")
     for path in (Path(__file__).resolve().parents[1] / "ids").glob("*.yaml"):
         assert not pattern.search(path.read_text(encoding="utf-8")), path.name
+
+
+CATALOGUE = sorted((run.HERE / "catalogue").glob("*.yaml"))
+
+
+@pytest.mark.parametrize("path", CATALOGUE, ids=lambda p: p.name)
+def test_every_catalogue_file_loads_and_each_feature_says_what_covers_it(path):
+    # 0.91.0 integration: gaps_089.yaml had a bare quote inside a quoted string
+    # from 0.89.0 to 0.90.0, so the catalogue (report, guards) could not load it.
+    items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    assert isinstance(items, list), path.name
+    for item in items:
+        assert item.get("feature"), (path.name, item)
+        assert item.get("match") or item.get("checks"), (path.name, item["feature"][:60])

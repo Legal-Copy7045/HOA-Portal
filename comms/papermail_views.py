@@ -134,6 +134,17 @@ def _source(request, data) -> tuple[dict, object]:
                 "approves, the emails and the paper letters go out together."
             )
         return papermail.source_defaults(budget=budget, stage=stage), budget
+    if data.get("notice") == "insurance_lapse":
+        # D205 (§ 5312(c)): the letter to every owner while the association's
+        # required insurance is not in force; a draft to check and change.
+        from documents.services import insurance_lapse_letter
+
+        if not policy.can(request.user, "renewals.view"):
+            raise papermail.PaperMailError("Insurance is not open to you.")
+        letter = insurance_lapse_letter()
+        if letter is None:
+            raise papermail.PaperMailError("The association's required insurance is in force.")
+        return {**papermail.source_defaults(), **letter}, None
     if template:
         # Delinquency notices go only from the home's collection case, one
         # home at a time ("Also prepare a paper copy", WT-006), never to a
@@ -258,6 +269,14 @@ def paper_mail_new(request):
             try:
                 if request.POST.get("step") == "create":
                     mailing = papermail.create_mailing(request=request, **args)
+                    if data.get("notice") == "insurance_lapse":
+                        # D205 (§ 5312(c)): this mailing is the notice; the
+                        # board's task closes once it is marked mailed.
+                        from documents.services import record_insurance_lapse_mailing
+
+                        record_insurance_lapse_mailing(
+                            mailing.pk, actor=request.user, request=request
+                        )
                     messages.success(
                         request,
                         f"Mailing prepared: {mailing.letters_count} letter(s). Print them below.",
@@ -299,7 +318,9 @@ def paper_mail_new(request):
             # page (which has its own #preview) opens at its top after a preview.
             "create_action": request.get_full_path(),
             "hidden": {
-                k: data.get(k) for k in ("meeting", "budget", "stage", "template") if data.get(k)
+                k: data.get(k)
+                for k in ("meeting", "budget", "stage", "template", "notice")
+                if data.get(k)
             },
         },
         status=400 if form.errors else 200,

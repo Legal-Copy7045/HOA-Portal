@@ -9,7 +9,7 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 | 1 | `claude/b091-bulk` | `cc1da81f` | Bulk actions for low-risk board items (D203); C-6 scoping label guard |
 | 2 | `claude/b091-yearly-summary` | `a8b2e582` | Yearly summary (D202) |
 | 3 | `claude/b091-agenda-sources` | `32a63f76` | Agenda sources (D204) |
-| 4 | `claude/b091-insurance-fields` | | Insurance fields (D205) |
+| 4 | `claude/b091-insurance-fields` | `22d6a969` | Insurance fields (D205) |
 | 5 | `claude/b091-walk-flows` | | Walk flows (D201) |
 
 ## 1. Bulk actions (`claude/b091-bulk`, D203, C-6)
@@ -36,6 +36,14 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
   - `record_sources_091.yaml` matched `^unit:core/tests/test_url_matrix.py`, the whole matrix, so its first feature would have claimed every matrix case; narrowed to the `agenda_source_put` cases. MAN-905 matched in the packet-sections feature.
   - `bulk_actions_091.yaml` and `yearly_summary_091.yaml` (merged earlier) matched scenarios as `^scenarios: <area>::`; match runs over `<stage>:<check>`, so that found nothing; now `^scenarios:scenarios: <area>::` (9 and 8 scenarios matched).
 - Changelog: one line written from D204.
+
+## 4. Insurance policy fields (`claude/b091-insurance-fields`, D205)
+
+- Base `ab599a5f`. Conflict: `docs/decisions.md` (D205 after D202..D204; all kept). Migration `documents/0018_insurance_policy_fields` (after `0017_document_transfers_with_lot`, the only documents leaf; it adds the append-only `InsuranceLapseNotice` with its triggers). Not pushed before this merge, so not frozen until now.
+- IDs: the handback's 79 tests UNIT-21819..21897 in its order (eight `test_a_requirement_names_its_source` keys written as pytest prints them, `§` as `\xa7`, the form the unit stage reads from JUnit); SCN-6539..6546 (`insurance_fields_091`); MAN-906..908 (a real declarations page on the POC, counsel on § 5312, a lapse's Notify all owners task), added to `regression/manual.yaml` with check and steps written from the handback's keys and D205. No URL-matrix case was new (the renewal policy pages were already classified); no renamed test. HANDBACK file removed.
+- Catalogue `insurance_fields_091.yaml` (integrator's fixes): its scenario match used `^scenario:regression/scenarios/...` (found nothing), now `^scenarios:scenarios: insurance_fields_091::`; `^unit:ledger/tests/test_resale_issue\.py::test_` dropped (the branch adds no test there, and the file sorts before `resale_pdf_089.yaml`, so it would have taken those checks); the three manual checks matched. Checked: with it loaded, no issued ID changes feature.
+- Found on the way (main since 0.89.0): `regression/catalogue/gaps_089.yaml` was not valid YAML (a bare `"..."` inside a quoted string), so `catalogue.load_catalogue()` could not load the catalogue at all; escaped. New check `regression/tests/test_ids_files.py::test_every_catalogue_file_loads_and_each_feature_says_what_covers_it` (one case per catalogue file, in the guards through `test_ids_files.py`).
+- Changelog: one line written from D205.
 
 ## Tests
 

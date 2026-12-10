@@ -582,9 +582,10 @@ STEPS: list[Step] = [
         "records",
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
-        "and contract notice deadlines, and how long each type of document is kept before "
-        "two board members may dispose of it.",
-        groups=("Renewals", "Document retention"),
+        "and contract notice deadlines, the insurance the Declaration or Bylaws require "
+        "(checked against the policies in force), and how long each type of document is "
+        "kept before two board members may dispose of it.",
+        groups=("Renewals", "Insurance requirements", "Document retention"),
         features=("renewals", "records_retention"),
         links=(
             ("Renewals", "renewals", "renewals.view"),
@@ -863,6 +864,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Violations": ("violations",),
     "Vendor reviews": ("vendor_reviews",),
     "Renewals": ("renewals",),
+    "Insurance requirements": ("renewals",),
     "Document retention": ("records_retention",),
     "Vendors": ("vendor_onboarding",),
     "Voting": ("votes", "elections"),

@@ -1,0 +1,32 @@
+# Insurance policy fields, coverage lines and the requirements check (D205, 0.91.0).
+# `match` runs over "<stage>:<check>". Person-only check (proposed, see the
+# handback): read a real declarations page on the POC with the AI key on and
+# compare every field and line with the page (never a real page in the repository).
+- feature: "Policy-level declarations fields (insurer and group, policy type including package, term, issued, new or renewal, named insured and c/o, agency name, phone and code, total premium and billing, terrorism, blanket additional insureds and waiver of subrogation with their wording, mortgagees, forms and endorsements, coverage reduced at renewal, audit type, AM Best rating), each checked; integer cents; the change history keeps corrections; audit carries counts only"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(policy_fields|details_are_checked|policies_cannot)"]
+- feature: "Coverage parts (name, premium) and repeatable coverage lines with named slots (general liability each occurrence, general aggregate, products-completed operations, personal and advertising injury, damage to premises rented, medical payments; D&O each claim and aggregate; fidelity; property blanket limit; wind/hail deductible) or Other: limit in cents or as printed, basis, deductible, coinsurance, premium, valuation with the agreed-value expiry, location; database constraints; blank rows left out; a form without the rows keeps the recorded ones"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(the_database|a_named_line|lines_are_checked|blank_rows|record_a_policy|a_bad_line|a_form_sent|the_next_term|policy_page_query)"]
+- feature: "D199's Notes lines (named insured, agent or broker) move to their fields where they parse (documents 0018); the rest stays in Notes"
+  since: "0.91.0"
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(notes_lines|the_data_move)"]
+- feature: "Insurance requirements: the Act's (68 Pa.C.S. § 5312) built in and always shown: (a)(1) property recorded, against 80% of the optional cited insurable value of the common facilities (else Confirm with your agent); (a)(2) general liability with medical payments and the board's amount (a to-do while unset); (d)(1)-(4) policy terms yes/no/not confirmed; (g) information lines; the (i) applicability question for counsel. Optional Declaration, Bylaws, board-resolution (dated) or lender minimums, each cited with its source (refused without one), no starting values; the wizard's None answer completes setup; with nothing recorded the page says the Declaration sets no extra requirements"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(the_silent_declaration|a1_|a2_|d_policy|recorded_requirements|a_requirement_names|a_limit_printed|policies_out_of_force|fidelity_|requirements_are|the_requirements_card|the_check_reads)", "^unit:community/tests/test_setup_wizard_guard\\.py::test_", "^unit:community/tests/test_pa_law\\.py::test_every_setting"]
+- feature: "Gaps reach the board's My items (never the manager's, the auditor's or an owner's) while they last, the fidelity formula against the current reserve balance included, with the board's amount as a to-do and nothing before the first policy; a lapse of required coverage asks the board to notify all owners (§ 5312(c)) with a draft letter to every owner in Paper mail, never sent by itself, closed once that mailing is marked mailed, with a Coverage still missing reminder 30 days later; the board packet's insurance renewal section lists the policies, every check (GAP, TO DO), a lapse and the counsel question, an owner's copy only the date and authority"
+  since: "0.91.0"
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(a_gap_is|nothing_reaches|the_fidelity_formula_falling|the_packet|a_lapse|no_lapse|the_lapse_letter|the_lapse_task|a_letter_marked)", "^scenarios:scenarios: insurance_fields_091::", "^manual:insurance fields 091: (counsel|a lapsed policy)"]
+- feature: "The AI reader (D199 rules unchanged) reads the new fields, parts and lines: strict schema, codes from their lists, yes or no, patterned phone, agency code and AM Best rating, strict dates, cents and percents, a named line once, hostile, malformed and partial answers dropped and named; the form prefilled and each field marked, details not on the page marked and never blanked; a package page is one policy with its lines; nothing saved until the person saves; audit and logs carry names only"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_declarations_fields_d205\\.py::test_", "^unit:operations/tests/test_declarations\\.py::test_", "^manual:insurance fields 091: read a real declarations page"]
+- feature: "Resale certificate item 9 and Attachment D read the fields and lines (insurer, group and rating, policy number, named insured, agent, term, each line with its deductible, coinsurance, valuation and location, terrorism, additional insureds, waiver, coverage reduced); a policy without lines keeps the earlier wording"
+  since: "0.91.0"
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_resale_"]
+- feature: "Who: board and manager record, the auditor reads only, owners and visitors reach nothing (403/404 or sign-in)"
+  since: "0.91.0"
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(auditor|owners_and)", "^scenarios:scenarios: insurance_fields_091::", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[renewal_policy"]

@@ -2171,6 +2171,17 @@ FUNCTIONS += (
             "anonymous",
         ),
     ),
+    # 0.91.0 (D205): insurance policy fields, coverage lines and the requirements
+    # check (test_insurance_fields_091.py)
+    F(
+        "board.insurance_fields_091",
+        "Property and vendors",
+        "D205: a policy's declarations fields and coverage lines recorded by the board or "
+        "the manager; the Declaration's insurance requirements checked, gaps on the board's "
+        "My items",
+        ("insurance_fields_091.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
     # 0.90.0 (D198): Use preview of the next release (test_walks_090_preview.py)
     F(
         "server.release_preview",
@@ -5176,6 +5187,14 @@ DECISIONS.update(
     }
 )
 # 0.90.0 (D198)
+DECISIONS["board.insurance_fields_091"] = D(
+    ("auditor", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same refusal on the board side as "
+    "sole_owner (renewals.view is staff only); committees, the ARC reviewer and the sysadmin "
+    "hold no renewals permission (access.permission_rules); no login of their own "
+    "(sole_no_login, paper_no_login, household_no_login, vendor, unenrolled)",
+    ("renewals.view", "renewals.record", "renewals.decide"),
+)
 DECISIONS["server.release_preview"] = D(
     ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
     _B087_NA,

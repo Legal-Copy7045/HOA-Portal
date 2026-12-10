@@ -36,5 +36,6 @@
     </table></div>
     {% else %}{% include "partials/empty.html" with icon="shield" title="No policies recorded" %}{% endif %}
   </section>
+  {% include "documents/_insurance_requirements.html" %}
   <p class="small muted">Vendors' certificates are recorded from each vendor's renewal page, and contracts' renewal terms from each contract's (links above, and on the Vendors and Contracts pages).</p>
 {% endblock %}

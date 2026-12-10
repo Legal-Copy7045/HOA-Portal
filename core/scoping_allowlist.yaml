@@ -1445,6 +1445,7 @@
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
   "first_owner_start": {uses: 1, reason: "first owner"}
   "homes_owing": {uses: 2, reason: "paper statement homes; ledger service"}
+  "insurance_fidelity_basis": {uses: 1, reason: "count of homes for the fidelity formula (D205); no row is read"}
   "late_fee_candidates": {uses: 1, reason: "late fee candidates"}
   "month_charge_posted": {uses: 2, reason: "month charge posted; ledger service"}
   "move_entries": {uses: 1, reason: "ledger service"}

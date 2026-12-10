@@ -15,10 +15,17 @@ from core import policy
 from core.money import MoneyField, format_cents
 from documents import renewals
 from documents.models import (
+    AuditType,
+    Billing,
     InsurancePolicy,
+    LimitBasis,
+    LineKind,
     PolicyKind,
     RenewalChoice,
     RenewalType,
+    TermKind,
+    Terrorism,
+    Valuation,
     VendorCertificate,
 )
 from documents.services import DocumentError
@@ -33,16 +40,87 @@ def _date(**kw):
     return forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), **kw)
 
 
+def _choices(enum, blank="Not recorded"):
+    return [("", blank), *enum.choices]
+
+
+class _YesNo(forms.NullBooleanSelect):
+    def __init__(self, attrs=None):
+        super().__init__(attrs)
+        self.choices = [("unknown", "Not recorded"), ("true", "Yes"), ("false", "No")]
+
+
+def _yes_no(label):
+    return forms.NullBooleanField(required=False, label=label, widget=_YesNo())
+
+
+def _text(label, rows=2, **kw):
+    return forms.CharField(
+        required=False, label=label, widget=forms.Textarea(attrs={"rows": rows}), **kw
+    )
+
+
 class PolicyForm(forms.Form):
     kind = forms.ChoiceField(choices=PolicyKind.choices, label="Policy type")
-    carrier = forms.CharField(max_length=200, label="Insurance company")
+    carrier = forms.CharField(
+        max_length=200,
+        label="Insurer",
+        help_text="The legal insurance company named on the policy.",
+    )
+    insurer_group = forms.CharField(
+        max_length=200, required=False, label="Insurance group or brand"
+    )
     policy_number = forms.CharField(max_length=60, required=False)
-    coverage_cents = MoneyField(label="Coverage ($)", help_text="Per occurrence, or the bond.")
+    coverage_cents = MoneyField(
+        label="Main limit ($)",
+        help_text="Per occurrence, or the bond. The coverage lines below give each limit.",
+    )
     aggregate_cents = MoneyField(label="Aggregate limit ($)", required=False)
     deductible_cents = MoneyField(label="Deductible ($)", required=False)
-    premium_cents = MoneyField(label="Premium for the term ($)", required=False)
+    premium_cents = MoneyField(label="Total premium for the term ($)", required=False)
+    billing = forms.ChoiceField(choices=_choices(Billing), required=False, label="Billing")
     starts_on = _date(label="Starts")
     ends_on = _date(label="Ends")
+    issued_on = _date(label="Issued", required=False)
+    term_kind = forms.ChoiceField(
+        choices=_choices(TermKind), required=False, label="New or renewal"
+    )
+    named_insured = forms.CharField(max_length=200, required=False, label="Named insured")
+    named_insured_care_of = forms.CharField(
+        max_length=200, required=False, label="Named insured, c/o"
+    )
+    agency_name = forms.CharField(max_length=200, required=False, label="Agency or broker")
+    agency_phone = forms.CharField(max_length=30, required=False, label="Agency phone")
+    agency_code = forms.CharField(max_length=40, required=False, label="Agency code")
+    terrorism = forms.ChoiceField(
+        choices=Terrorism.choices,
+        initial=Terrorism.UNKNOWN,
+        required=False,
+        label="Terrorism coverage",
+    )
+    additional_insureds = _yes_no("Blanket additional insureds")
+    additional_insureds_text = _text("Additional insureds: the wording")
+    waiver_of_subrogation = _yes_no("Waiver of subrogation")
+    waiver_of_subrogation_text = _text("Waiver of subrogation: the wording")
+    mortgagees = _text("Mortgagees or secured parties")
+    forms_endorsements = _text(
+        "Forms and endorsements", rows=3, help_text="Form numbers and titles, one a line."
+    )
+    coverage_reduced = _yes_no("Coverage reduced at renewal")
+    coverage_reduced_note = _text("What was reduced")
+    # 68 Pa.C.S. § 5312(d)(1)-(4): the policy terms, as the policy shows them.
+    owners_insured = _yes_no("Each owner is an insured for liability as a member (§ 5312(d)(1))")
+    waiver_against_owners = _yes_no(
+        "Subrogation waived against owners and their households (§ 5312(d)(2))"
+    )
+    owner_acts_no_void = _yes_no(
+        "No owner's act outside their authority voids the policy (§ 5312(d)(3))"
+    )
+    association_primary = _yes_no("The association's policy is primary (§ 5312(d)(4))")
+    audit_type = forms.ChoiceField(choices=_choices(AuditType), required=False, label="Audit type")
+    am_best_rating = forms.CharField(
+        max_length=12, required=False, label="AM Best rating", help_text='e.g. "A+ XV".'
+    )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     file = forms.FileField(
         required=False,
@@ -64,9 +142,138 @@ class DeclarationsForm(forms.Form):
     policy = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
 
+class CoveragePartForm(forms.Form):
+    """D205: one coverage part of the common policy declarations."""
+
+    name = forms.CharField(max_length=120, required=False, label="Coverage part")
+    premium_cents = MoneyField(required=False, label="Premium ($)")
+
+
+class CoverageLineForm(forms.Form):
+    """D205: one coverage line. A named line (its kind) is what the
+    requirements check and the resale certificate read."""
+
+    kind = forms.ChoiceField(choices=LineKind.choices, required=False, label="Coverage")
+    name = forms.CharField(
+        max_length=120,
+        required=False,
+        label="Name as printed",
+        help_text="Optional for a named line.",
+    )
+    part = forms.CharField(max_length=120, required=False, label="Coverage part")
+    limit_cents = MoneyField(required=False, label="Limit ($)")
+    limit_text = forms.CharField(
+        max_length=40,
+        required=False,
+        label="Or the limit as printed",
+        help_text='e.g. "Included" or "See form".',
+    )
+    limit_basis = forms.ChoiceField(
+        choices=_choices(LimitBasis, "Not stated"), required=False, label="Limit is"
+    )
+    deductible_cents = MoneyField(required=False, label="Deductible ($)")
+    coinsurance_percent = forms.IntegerField(
+        min_value=0, max_value=100, required=False, label="Coinsurance (%)"
+    )
+    premium_cents = MoneyField(required=False, label="Premium ($)")
+    valuation = forms.ChoiceField(
+        choices=_choices(Valuation, "Not stated"), required=False, label="Valuation"
+    )
+    agreed_value_expires_on = _date(required=False, label="Agreed value expires")
+    location = forms.CharField(max_length=300, required=False, label="Location")
+
+
+PartFormSet = forms.formset_factory(
+    CoveragePartForm, extra=0, max_num=12, validate_max=True, absolute_max=12
+)
+# Room for every recorded line, the named slots and the blank rows; the
+# service allows 40 lines that are not blank.
+LineFormSet = forms.formset_factory(
+    CoverageLineForm, extra=0, max_num=60, validate_max=True, absolute_max=60
+)
+EXTRA_PARTS = 2
+EXTRA_LINES = 3
+
+
+def _coverage_initial(policy=None, *, kind=None, reading_rows=None):
+    """The rows the coverage forms start with: the recorded ones (or those
+    read from the page), each named slot of the policy type not yet there,
+    and a few blank ones."""
+    from documents import insurance
+
+    if reading_rows is not None:
+        parts, lines = reading_rows
+    elif policy is not None:
+        parts, lines = insurance.coverage_rows(policy)
+    else:
+        parts, lines = [], []
+    parts = [dict(p) for p in parts] + [{} for _ in range(EXTRA_PARTS)]
+    have = {x["kind"] for x in lines}
+    lines = [dict(x) for x in lines]
+    for slot in insurance.slots_for(kind or (policy.kind if policy else None)):
+        if slot not in have:
+            lines.append({"kind": slot, "limit_basis": insurance.DEFAULT_BASIS.get(slot, "")})
+    lines += [{"kind": LineKind.OTHER} for _ in range(EXTRA_LINES)]
+    for row in parts:
+        if row.get("premium_cents") is not None:
+            row["premium_cents"] = _dollars(row["premium_cents"])
+    for row in lines:
+        for key in ("limit_cents", "deductible_cents", "premium_cents"):
+            if row.get(key) is not None:
+                row[key] = _dollars(row[key])
+    return parts, lines
+
+
+def _coverage_forms(request, policy=None, *, kind=None, reading_rows=None):
+    parts, lines = _coverage_initial(policy, kind=kind, reading_rows=reading_rows)
+    data = request.POST if request.method == "POST" else None
+    if data is not None and "lines-TOTAL_FORMS" not in data:
+        # A form sent without the coverage rows (an older page, a script):
+        # the recorded coverage is left as it is.
+        return None, None
+    part_set = PartFormSet(data, prefix="parts", initial=None if data else parts)
+    line_set = LineFormSet(data, prefix="lines", initial=None if data else lines)
+    for f in line_set.forms:
+        k = f["kind"].value()
+        f.is_other = k not in LineKind.values or k == LineKind.OTHER
+        f.slot_label = (f["name"].value() or "Other coverage") if f.is_other else LineKind(k).label
+        f.has_values = any(
+            f[n].value() not in (None, "")
+            for n in ("limit_cents", "limit_text", "deductible_cents")
+        )
+        if reading_rows is not None and f.has_values and data is None:
+            f.from_page = True
+    return part_set, line_set
+
+
+class _GetOnly:
+    """The request as a page view (the coverage rows' starting values)."""
+
+    method = "GET"
+    POST: dict = {}
+
+    def __init__(self, request):
+        self.user = request.user
+
+
+def _coverage_valid(part_set, line_set) -> bool:
+    return part_set is None or (part_set.is_valid() and line_set.is_valid())
+
+
+def _coverage_data(part_set, line_set):
+    """(parts, lines) from valid coverage forms, as the service takes them
+    (None, None: not sent)."""
+    if part_set is None:
+        return None, None
+    parts = [f.cleaned_data for f in part_set.forms if f.cleaned_data]
+    lines = [f.cleaned_data for f in line_set.forms if f.cleaned_data]
+    return parts, lines
+
+
 FROM_PAGE = "From the declarations page \u2014 check this."
 NOT_ON_PAGE = "Not found on the declarations page, or unclear: enter it by hand."
 NOT_ON_PAGE_KEPT = "Not found on the declarations page, or unclear: the recorded value is kept."
+NOT_ON_PAGE_DETAIL = "Not found on the declarations page, or unclear: check it."
 
 
 def _reading(request):
@@ -107,6 +314,9 @@ def _apply_reading(form, reading, *, kind=None, coverage=None, notes="", blank_m
     for name in got["missing"]:
         if name in form.fields:
             form.fields[name].help_text = NOT_ON_PAGE if blank_missing else NOT_ON_PAGE_KEPT
+    for name in got.get("detail_missing", ()):
+        if name in form.fields:
+            form.fields[name].help_text = NOT_ON_PAGE_DETAIL
     form.initial["reading"] = reading.pk
     return got
 
@@ -166,6 +376,24 @@ class DecisionForm(forms.Form):
     )
 
 
+def _insurance_check():
+    from documents import insurance
+
+    return insurance.check()
+
+
+def _requirements_url(user) -> str:
+    """The setup wizard's step where the insurance requirements are entered,
+    for those who may change them ("" for others)."""
+    from django.urls import reverse
+
+    from community import setup
+
+    if not policy.can(user, setup.PERMISSION):
+        return ""
+    return reverse("setup_step", args=["records"])
+
+
 @login_required
 def renewals_list(request):
     policy.require(request.user, "renewals.view")
@@ -189,6 +417,9 @@ def renewals_list(request):
             "policies": InsurancePolicy.objects.select_related("renews"),
             "can_record": policy.can(request.user, "renewals.record"),
             "rules": {k: renewals.reminder_days(k) for k in renewals.RULES},
+            "insurance_check": _insurance_check(),
+            "can_mail": policy.can(request.user, "mail.print"),
+            "requirements_url": _requirements_url(request.user),
         },
     )
 
@@ -210,6 +441,21 @@ def policy_new(request):
             "policy_number": renews.policy_number,
             "coverage_cents": _dollars(renews.coverage_cents),
             "starts_on": renews.ends_on,
+            "term_kind": TermKind.RENEWAL,
+            # D205: who and where carry over to the next term.
+            **{
+                k: getattr(renews, k)
+                for k in (
+                    "insurer_group",
+                    "named_insured",
+                    "named_insured_care_of",
+                    "agency_name",
+                    "agency_phone",
+                    "agency_code",
+                    "billing",
+                    "am_best_rating",
+                )
+            },
         }
     reading = _reading(request)
     form = PolicyForm(request.POST or None, request.FILES or None, initial=initial)
@@ -223,8 +469,15 @@ def policy_new(request):
             kind=renews.kind if renews else None,
             coverage=request.GET.get("coverage"),
         )
-    if request.method == "POST" and form.is_valid():
+    part_set, line_set = _coverage_forms(
+        request,
+        renews,
+        kind=(renews.kind if renews else (got or {}).get("initial", {}).get("kind")),
+        reading_rows=(got or {}).get("coverage_rows"),
+    )
+    if request.method == "POST" and form.is_valid() and _coverage_valid(part_set, line_set):
         data = dict(form.cleaned_data)
+        data["parts"], data["lines"] = _coverage_data(part_set, line_set)
         data.pop("reading", None)
         file, document = data.pop("file"), None
         if file is None and reading is not None:
@@ -251,7 +504,11 @@ def policy_new(request):
                 declarations.mark_filed(reading, created.document)
             messages.success(request, "Policy recorded.")
             return redirect("renewal_policy", pk=created.pk)
-    context = {"form": form, "renews": renews}
+    if part_set is None:
+        part_set, line_set = _coverage_forms(
+            _GetOnly(request), renews, kind=renews.kind if renews else None
+        )
+    context = {"form": form, "renews": renews, "part_set": part_set, "line_set": line_set}
     context.update(
         _declarations_context(request, reading, got, renews=renews.pk if renews else None)
     )
@@ -263,12 +520,14 @@ def policy_detail(request, pk):
     policy.require(request.user, "renewals.view")
     obj = get_object_or_404(InsurancePolicy.objects.select_related("document", "renews"), pk=pk)
     can_record = policy.can(request.user, "renewals.record")
+    from documents import insurance
+
     form = PolicyForm(
         request.POST or None,
         request.FILES or None,
         initial={
             f: _dollars(getattr(obj, f)) if f.endswith("_cents") else getattr(obj, f)
-            for f in renewals.POLICY_FIELDS
+            for f in (*renewals.POLICY_FIELDS, *insurance.DETAIL_FIELDS)
         },
     )
     if obj.renews_id:
@@ -277,10 +536,16 @@ def policy_detail(request, pk):
     got = None
     if reading is not None:
         got = _apply_reading(form, reading, kind=obj.kind, notes=obj.notes, blank_missing=False)
+    part_set = line_set = None
+    if can_record:
+        part_set, line_set = _coverage_forms(
+            request, obj, reading_rows=(got or {}).get("coverage_rows")
+        )
     if request.method == "POST":
         policy.require(request.user, "renewals.record")
-        if form.is_valid():
+        if form.is_valid() and _coverage_valid(part_set, line_set):
             data = dict(form.cleaned_data)
+            data["parts"], data["lines"] = _coverage_data(part_set, line_set)
             data.pop("reading", None)
             file = data.pop("file")
             if file is None and reading is not None:
@@ -297,6 +562,8 @@ def policy_detail(request, pk):
                     declarations.mark_filed(reading, obj.document)
                 messages.success(request, "Policy saved.")
                 return redirect("renewal_policy", pk=obj.pk)
+    if can_record and part_set is None:
+        part_set, line_set = _coverage_forms(_GetOnly(request), obj)
     chain, earlier = [], obj.renews
     while earlier is not None and len(chain) < 50:
         chain.append(earlier)
@@ -313,6 +580,13 @@ def policy_detail(request, pk):
             "renewed_by": renewed_by,
             "item": next((r for r in renewals.tracked() if r.key == ("policy", obj.pk)), None),
             "history": obj.history.select_related("history_user")[:20],
+            "part_set": part_set,
+            "line_set": line_set,
+            "parts": obj.coverage_parts.all(),
+            "lines": obj.coverage_lines.select_related("part"),
+            "insurance_check": insurance.check(),
+            "can_mail": policy.can(request.user, "mail.print"),
+            "requirements_url": _requirements_url(request.user),
             **(_declarations_context(request, reading, got, policy=obj.pk) if can_record else {}),
         },
     )

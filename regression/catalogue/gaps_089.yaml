@@ -7,7 +7,7 @@
   since: "0.89.0"
   docs: docs/manual/finance.md
   match: ["^unit:operations/tests/test_notices_089\\.py::test_(the_vendor_is_emailed|an_approved_update|a_refused_approval|the_review_page)", "^scenarios:scenarios: flow_vendor_comms_money_088::test_flow_a_vendor_from_invitation_to_active"]
-- feature: "A refund check for the credit left on a sold home's account emails its former owners who chose email for notices; the others learn from the check itself, whose memo and stub say "Refund of your account credit, <home>" (no separate letter, owner 2026-12-09); never a card, bank or account number or the address; the buyer and a current owner's refund are not told as former owners; audit carries ids and counts only"
+- feature: "A refund check for the credit left on a sold home's account emails its former owners who chose email for notices; the others learn from the check itself, whose memo and stub say \"Refund of your account credit, <home>\" (no separate letter, owner 2026-12-09); never a card, bank or account number or the address; the buyer and a current owner's refund are not told as former owners; audit carries ids and counts only"
   since: "0.89.0"
   docs: docs/manual/finance.md
   match: ["^unit:ledger/tests/test_former_refund_notice_089\\.py::", "^scenarios:scenarios: flow_notices_089::test_flow_a_refund_to_a_former_owner"]

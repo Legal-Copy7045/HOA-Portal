@@ -9,13 +9,35 @@
   <div class="split">
     <div>
       <section class="card"><h2>Coverage</h2><dl class="kv">
-        <dt>Coverage</dt><dd>{{ obj.coverage_cents|cents }}</dd>
+        <dt>Main limit</dt><dd>{{ obj.coverage_cents|cents }}</dd>
         {% if obj.aggregate_cents is not None %}<dt>Aggregate</dt><dd>{{ obj.aggregate_cents|cents }}</dd>{% endif %}
         {% if obj.deductible_cents is not None %}<dt>Deductible</dt><dd>{{ obj.deductible_cents|cents }}</dd>{% endif %}
-        {% if obj.premium_cents is not None %}<dt>Premium</dt><dd>{{ obj.premium_cents|cents }}</dd>{% endif %}
+        {% if obj.premium_cents is not None %}<dt>Total premium</dt><dd>{{ obj.premium_cents|cents }}{% if obj.billing %} · {{ obj.get_billing_display|lower }}{% endif %}</dd>{% endif %}
         <dt>Document</dt><dd>{% if obj.document %}<a href="{% url 'document_detail' obj.document.pk %}">{{ obj.document.title }}</a>{% else %}<span class="muted">None attached</span>{% endif %}</dd>
         {% if obj.notes %}<dt>Notes</dt><dd>{{ obj.notes|linebreaksbr }}</dd>{% endif %}
       </dl></section>
+      <section class="card" data-testid="policy-details"><h2>Declarations</h2><dl class="kv">
+        <dt>Insurer</dt><dd>{{ obj.carrier }}{% if obj.insurer_group %} <span class="small muted">({{ obj.insurer_group }})</span>{% endif %}{% if obj.am_best_rating %} · AM Best {{ obj.am_best_rating }}{% endif %}</dd>
+        {% if obj.named_insured %}<dt>Named insured</dt><dd>{{ obj.named_insured }}{% if obj.named_insured_care_of %}<br><span class="small">c/o {{ obj.named_insured_care_of }}</span>{% endif %}</dd>{% endif %}
+        {% if obj.agency_name %}<dt>Agency</dt><dd>{{ obj.agency_name }}{% if obj.agency_phone %} · {{ obj.agency_phone }}{% endif %}{% if obj.agency_code %} <span class="small muted">(code {{ obj.agency_code }})</span>{% endif %}</dd>{% endif %}
+        {% if obj.issued_on or obj.term_kind %}<dt>Issued</dt><dd>{% if obj.issued_on %}{{ obj.issued_on|date:"M j, Y" }}{% endif %}{% if obj.term_kind %} · {{ obj.get_term_kind_display }}{% endif %}</dd>{% endif %}
+        <dt>Terrorism</dt><dd>{{ obj.get_terrorism_display }}</dd>
+        {% if obj.additional_insureds is not None %}<dt>Blanket additional insureds</dt><dd>{{ obj.additional_insureds|yesno:"Yes,No" }}{% if obj.additional_insureds_text %}<br><span class="small">{{ obj.additional_insureds_text|linebreaksbr }}</span>{% endif %}</dd>{% endif %}
+        {% if obj.waiver_of_subrogation is not None %}<dt>Waiver of subrogation</dt><dd>{{ obj.waiver_of_subrogation|yesno:"Yes,No" }}{% if obj.waiver_of_subrogation_text %}<br><span class="small">{{ obj.waiver_of_subrogation_text|linebreaksbr }}</span>{% endif %}</dd>{% endif %}
+        <dt>§ 5312(d) terms</dt><dd class="small" data-testid="policy-terms">Owners insured: {% if obj.owners_insured is None %}confirm with your agent{% else %}{{ obj.owners_insured|yesno:"yes,no" }}{% endif %} · waiver against owners: {% if obj.waiver_against_owners is None %}confirm with your agent{% else %}{{ obj.waiver_against_owners|yesno:"yes,no" }}{% endif %} · owner's act does not void: {% if obj.owner_acts_no_void is None %}confirm with your agent{% else %}{{ obj.owner_acts_no_void|yesno:"yes,no" }}{% endif %} · primary: {% if obj.association_primary is None %}confirm with your agent{% else %}{{ obj.association_primary|yesno:"yes,no" }}{% endif %}</dd>
+        {% if obj.mortgagees %}<dt>Mortgagees or secured parties</dt><dd>{{ obj.mortgagees|linebreaksbr }}</dd>{% endif %}
+        {% if obj.coverage_reduced is not None %}<dt>Coverage reduced at renewal</dt><dd>{% if obj.coverage_reduced %}<span class="status tone-warning">Yes</span>{% else %}No{% endif %}{% if obj.coverage_reduced_note %}<br><span class="small">{{ obj.coverage_reduced_note|linebreaksbr }}</span>{% endif %}</dd>{% endif %}
+        {% if obj.audit_type %}<dt>Audit</dt><dd>{{ obj.get_audit_type_display }}</dd>{% endif %}
+        {% if obj.forms_endorsements %}<dt>Forms and endorsements</dt><dd class="small">{{ obj.forms_endorsements|linebreaksbr }}</dd>{% endif %}
+      </dl></section>
+      {% if parts or lines %}<section class="card" data-testid="policy-coverage"><h2>Coverage parts and lines</h2>
+        {% if parts %}<ul class="list">{% for p in parts %}<li><span class="grow">{{ p.name }}</span>{% if p.premium_cents is not None %}<span class="small">{{ p.premium_cents|cents }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+        {% if lines %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Coverage</th><th>Limit</th><th class="num">Deductible</th><th>Other terms</th></tr></thead><tbody>{% for x in lines %}<tr><td class="cell-title">{{ x.name }}{% if x.part %}<div class="small muted">{{ x.part.name }}</div>{% endif %}</td>
+          <td data-label="Limit">{% if x.limit_cents is not None %}{{ x.limit_cents|cents }}{% else %}{{ x.limit_text }}{% endif %}{% if x.limit_basis %} <span class="small muted">{{ x.get_limit_basis_display|lower }}</span>{% endif %}</td>
+          <td class="num" data-label="Deductible">{% if x.deductible_cents is not None %}{{ x.deductible_cents|cents }}{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td data-label="Other terms" class="small">{% if x.coinsurance_percent is not None %}Coinsurance {{ x.coinsurance_percent }}% {% endif %}{% if x.valuation %}· {{ x.get_valuation_display }}{% if x.agreed_value_expires_on %} until {{ x.agreed_value_expires_on|date:"M j, Y" }}{% endif %} {% endif %}{% if x.premium_cents is not None %}· premium {{ x.premium_cents|cents }} {% endif %}{% if x.location %}<br>{{ x.location }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+      </section>{% endif %}
+      {% include "documents/_insurance_requirements.html" %}
       {% if renewed_by or earlier %}<section class="card"><h2>Terms</h2><ul class="list">
         {% if renewed_by %}<li><a class="grow" href="{% url 'renewal_policy' renewed_by.pk %}">Next term: {{ renewed_by.starts_on|date:"M j, Y" }} – {{ renewed_by.ends_on|date:"M j, Y" }}</a><span class="small muted">{{ renewed_by.carrier }}</span></li>{% endif %}
         {% for p in earlier %}<li><a class="grow" href="{% url 'renewal_policy' p.pk %}">{{ p.starts_on|date:"M j, Y" }} – {{ p.ends_on|date:"M j, Y" }}</a><span class="small muted">{{ p.carrier }}</span></li>{% endfor %}
@@ -23,7 +45,7 @@
       {% if history|length > 1 %}<section class="card"><h2>Changes</h2><ul class="list">{% for h in history %}<li><div class="grow small">{{ h.history_date|date:"M j, Y g:i A" }}{% if h.history_user %} · {% actor_label h.history_user %}{% endif %}</div><span class="small muted">{% if h.history_type == "+" %}Recorded{% else %}Changed{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
     </div>
     <aside>{% if can_record %}{% include "documents/_declarations_upload.html" %}<details class="panel"{% if form.errors or reading %} open{% endif %}><summary>Correct this term or attach its document</summary><div class="panel-body">
-      <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form>
+      <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}{% include "documents/_coverage_form.html" %}<div class="form-actions"><button type="submit">Save</button></div></form>
       <p class="small muted">A renewal is a new term (Record the next term), not a change here. Earlier values stay in the change history.</p></div></details>{% endif %}</aside>
   </div>
 {% endblock %}
