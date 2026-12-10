@@ -345,6 +345,7 @@ def _count_queries(user, rf) -> int:
 
 def test_counts_take_a_fixed_number_of_queries(rf, full):
     board = full["board"]
+    _count_queries(board, rf)  # the first call also reads settings and roles once
     one = _count_queries(board, rf)
     for i in range(5):
         question(full, subject=f"More {i}")
@@ -358,16 +359,21 @@ def test_counts_take_a_fixed_number_of_queries(rf, full):
 def test_page_queries_do_not_grow_with_rows(client, full):
     board = full["board"]
     client.force_login(board)
-    with CaptureQueriesContext(connection) as ctx:
+
+    def measure() -> int:
+        # The first showing of a new email also stores its phishing check
+        # (0.77.0; the reader does that at import), so each count is the second.
         client.get(reverse("inbox"))
-    first = len(ctx.captured_queries)
+        with CaptureQueriesContext(connection) as ctx:
+            client.get(reverse("inbox"))
+        return len(ctx.captured_queries)
+
+    first = measure()
     for i in range(6):
         mail(sender=f"grow{i}@else.example", subject=f"Grow {i}")
         mail(sender="office@greenway.example", subject=f"Invoice {i}")
-    with CaptureQueriesContext(connection) as ctx:
-        client.get(reverse("inbox"))
-    # Email rows are read in batches: a few more queries at most, never per row.
-    assert len(ctx.captured_queries) <= first + 3
+    # Email rows are read in batches: never a query per row.
+    assert measure() == first
 
 
 def test_counts_are_kept_on_the_request(rf, full):
