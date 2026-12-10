@@ -29,7 +29,7 @@ be done in bulk (the page answers 404). Each :class:`Action` names:
 Every item is audited (``bulk.item``: the action, the batch, the id and done
 or skipped; never a name or a reason), plus one ``bulk.batch`` row with the
 counts. The guard ``core/tests/test_bulk.py`` fails if an Approval rules
-key, a batch decision kind or a decision word is ever registered here, and
+key, a batch decision type or a decision word is ever registered here, and
 lists the allowed keys by name: a new bulk action is a reviewed change.
 """
 
@@ -118,7 +118,7 @@ def _words(text: str) -> set[str]:
 
 def forbidden(action: Action) -> list[str]:
     """Why ``action`` may never be bulk (empty: it may). D203: never an
-    Approval rules row, a batch decision kind or service, a decision word,
+    Approval rules row, a batch decision type or service, a decision word,
     or a service that reads an approval rule."""
     import importlib
     import inspect
@@ -130,7 +130,7 @@ def forbidden(action: Action) -> list[str]:
         out.append("it is an Approval rules row")
     batch_decisions._load()
     if action.key in batch_decisions.KINDS or action.permission in batch_decisions.KINDS:
-        out.append("it is a decision kind")
+        out.append("it is a decision type")
     words = _words(action.key) | _words(action.permission) | _words(action.service)
     if words & FORBIDDEN_WORDS:
         out.append(f"it names a decision or money: {sorted(words & FORBIDDEN_WORDS)}")
@@ -199,7 +199,7 @@ def offered(user, key: str) -> bool:
 
 
 def chosen_ids(action: Action, data) -> list[int]:
-    """The ticked ids (and the page's ids under "Select all on this page"),
+    """The checked ids (and the page's ids under "Select all on this page"),
     each once, in order. Anything not a positive whole number is dropped."""
     raw = list(data.getlist(action.field)) + list(data.getlist("ids"))
     if data.get("all_on_page") == "1":
@@ -221,7 +221,7 @@ def check(action: Action, actor, ids: list[int]) -> None:
 
     policy.require(actor, action.permission)
     if not ids:
-        raise BulkError("Tick at least one first.")
+        raise BulkError("Check at least one first.")
     if len(ids) > MAX_ITEMS:
         raise BulkError(f"{len(ids)} are selected: do at most {MAX_ITEMS} at once.")
 

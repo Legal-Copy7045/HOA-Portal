@@ -87,7 +87,7 @@ def _tell(request, action, result: bulk.Result) -> None:
         return
     labels = _labels(action, request.user, [pk for pk, _ in result.skipped])
     for pk, why in result.skipped[:SKIPPED_SHOWN]:
-        name = labels.get(pk, "One of those ticked")
+        name = labels.get(pk, "One of those checked")
         messages.warning(request, f"Skipped: {name}. {why}")
     more = len(result.skipped) - SKIPPED_SHOWN
     if more > 0:

@@ -7,7 +7,7 @@
   <div class="page-head"><div><h1 data-testid="bulk-phrase">{{ phrase }}?</h1>
     <p class="subtitle" data-testid="bulk-what">{{ action.what }}</p></div></div>
   <section class="card">
-    {% if hidden %}<p class="small" data-testid="bulk-hidden">{{ hidden }} of those ticked {% if hidden == 1 %}is not one{% else %}are not ones{% endif %} you can act on here and will be skipped.</p>{% endif %}
+    {% if hidden %}<p class="small" data-testid="bulk-hidden">{{ hidden }} of those checked {% if hidden == 1 %}is not one{% else %}are not ones{% endif %} you can act on here and will be skipped.</p>{% endif %}
     {% if rows %}
       <p>Each one is done separately, with the same checks as doing it on its own. One that cannot be done (your own matter, already done, no longer due) is skipped and listed with the reason.</p>
       <ul class="list" data-testid="bulk-items">{% for pk, label in rows %}<li data-testid="bulk-item-{{ pk }}">{{ label }}</li>{% endfor %}</ul>

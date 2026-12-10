@@ -47,7 +47,7 @@ def _due_reminders(world, *keys):
             posted_on=timezone.localdate() - datetime.timedelta(days=20),
             actor=SYSTEM,
         )
-        t = cp.timeline(lot)
+        t = cp.timeline(lot, today=timezone.localdate())
         assert t.next_key == cp.REMINDER and t.due, key
         lots.append(lot)
     return lots
