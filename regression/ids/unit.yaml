@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21258
+# highest issued: UNIT-21274
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8730,8 +8730,24 @@ UNIT-21255: "core/tests/test_our_community_089.py::test_viewers_who_may_not_open
 UNIT-21256: "core/tests/test_our_community_089.py::test_viewers_who_may_not_open_the_directory_get_names_and_offices_only[authorized]"
 UNIT-21257: "core/tests/test_our_community_089.py::test_viewers_who_may_not_open_the_directory_get_names_and_offices_only[view_only]"
 UNIT-21258: "core/tests/test_our_community_089.py::test_viewers_who_may_not_open_the_directory_get_names_and_offices_only[auditor]"
+UNIT-21259: "core/tests/test_free_disk.py::test_growth_on_update_days_counts_and_a_drop_is_left_out"
 UNIT-2126: "community/tests/test_board_and_committees.py::test_sysadmin_only_and_former_owner_cannot_open_it"
+UNIT-21260: "core/tests/test_free_disk.py::test_the_cache_cap_uses_the_command_and_option_this_docker_lists[no-buildx]"
+UNIT-21261: "core/tests/test_free_disk.py::test_the_cache_cap_uses_the_command_and_option_this_docker_lists[buildx-without-max-used-space]"
+UNIT-21262: "core/tests/test_free_disk.py::test_the_cache_cap_uses_the_command_and_option_this_docker_lists[buildx-with-it]"
+UNIT-21263: "core/tests/test_free_disk.py::test_the_cache_cap_uses_the_command_and_option_this_docker_lists[docker-29]"
+UNIT-21264: "core/tests/test_free_disk.py::test_a_failed_cache_trim_says_why_and_the_update_still_succeeds"
+UNIT-21265: "core/tests/test_free_disk.py::test_a_failed_trim_without_a_message_still_gets_a_reason"
+UNIT-21266: "core/tests/test_free_disk.py::test_a_flag_that_only_contains_the_name_does_not_count"
+UNIT-21267: "core/tests/test_free_disk.py::test_the_script_never_names_reserved_space_as_an_option"
+UNIT-21268: "regression/tests/test_nightly_walkthrough.py::test_the_run_is_red_when_checks_fail_after_the_report_is_up_and_the_commit_marked"
+UNIT-21269: "regression/tests/test_nightly_walkthrough.py::test_a_commit_is_marked_walked_only_when_a_report_was_uploaded"
 UNIT-2127: "community/tests/test_board_and_committees.py::test_names_and_offices_only"
+UNIT-21270: "regression/tests/test_nightly_walkthrough.py::test_the_verdict_is_green_only_when_no_check_failed"
+UNIT-21271: "regression/tests/test_nightly_walkthrough.py::test_the_verdict_is_red_for_failed_checks_and_errored_pages"
+UNIT-21272: "regression/tests/test_nightly_walkthrough.py::test_the_verdict_is_red_with_no_report_data"
+UNIT-21273: "regression/tests/test_nightly_walkthrough.py::test_the_manual_says_what_a_red_run_means"
+UNIT-21274: "regression/tests/test_walk_progress.py::test_expected_pages_must_ask_and_a_surprise_landing_is_a_warning"
 UNIT-2128: "community/tests/test_board_and_committees.py::test_directory_details_show_here_only_as_shared"
 UNIT-2129: "community/tests/test_board_and_committees.py::test_ended_seats_and_offices_leave_the_page"
 UNIT-213: "community/tests/test_authorization.py::test_anonymous_sees_nothing[user1]"

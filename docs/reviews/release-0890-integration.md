@@ -7,7 +7,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | # | Branch | Head | What |
 |---|---|---|---|
 | 1 | `claude/b089-gaps` | `656dbfef`, then `72e0c800`, then `550e2fe5` | Claim paid by check, vendor activation email, former-owner refund told, Paper mail letters batched, records integrity checked right after a new run; item 6: Approval rules row for a sign-in reset after one's own contact change (D193); item 7: a home's documents by ownership era, Goes with the home (D194, privacy) |
-| 2 | `claude/b089-walk-progress` | `35823f41` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
+| 2 | `claude/b089-walk-progress` | `35823f41`, then `c660ee29` | Walkthrough progress lines and total time, nightly artifact kept 2 days, identical screenshots once, fresh-check and file links pass |
 | 3 | `claude/b089-resale-pdf` | `f50be482` | Resale certificate: § 5407(a) items 1-17, Issue refused until answered, the issuer signs and seals (D192), branded attachments, governing documents' amendment dates |
 | 4 | `claude/b089-walk-findings` | `fb35ef55` | Walkthrough findings: no dead-end links, chips on one line, tap target, naming, direct links, the send row |
 | 5 | `claude/b089-test-quality` | `acd2503f` | Wider gate, shuffled order with a printed seed, frozen-date guard, query budgets from a fixed start, id sequences put back, `run.py readiness` |
@@ -83,6 +83,13 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Merged cleanly; no migration. `/community-info/` is a 301 to Our community keeping the query string (URL matrix group `MERGED_REDIRECTS`). New query budgets (owner, board_and_committees) 60 and (board, board_and_committees) 190. Menu tests changed on purpose (owner 15 to 14 entries, board 33 to 32).
 - IDs: renamed tests keep their IDs (keys edited): UNIT-2128, UNIT-18240, UNIT-18241, UNIT-20597, UNIT-7839, and the three hub-crumb cases UNIT-3698..3700 whose parameters changed. Retired, never reused: UNIT-1151 and UNIT-1154 (`community_info` is now a merged redirect) and UNIT-2088 (replaced). New: UNIT-21224..21258 (the handback's list, its two parametrized tests one ID per case); persona scenarios `test_community_089.py` SCN-6424..6474 (one per persona case). No new manual check (folded into MAN-615, per the handback).
 - Changelog: the four lines the coordinator relayed.
+
+## 10. Walkthrough progress, final (`claude/b089-walk-progress` at `c660ee29`)
+
+- On top of `35823f41`: free-disk's build-cache cap chooses `buildx prune --max-used-space` or `builder prune --keep-storage` as the installed Docker lists, with Docker's reason surfaced when the trim fails; the nightly workflow's last step (`nightly_report.py --verdict`) is red on failed checks or missing report data, the commit still marked once a report is uploaded; the schedule is `15 5 * * *` (12:15 AM Eastern). Merged cleanly.
+- `REAUTH_EXPECTED` restored in `walkthrough.js`: a listed page (server tasks, Keys and connections, repair) that opens without asking fails; a fresh-check landing off the list is a warning. `core/tests/test_walkthrough_052_nav.py` (the integrator's interim `adafa562` rewrite replaced) now asserts the list, the "must ask" failure and the warning.
+- IDs: UNIT-21259..21274 (the new tests the coordinator listed, plus `test_growth_on_update_days_counts_and_a_drop_is_left_out`, which had none).
+- Changelog: three lines.
 
 ## Tests
 
@@ -415,3 +422,85 @@ Proposed changelog lines: (as in my previous message)
 - Settings → Features opens a page headed Features.
 - Links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
 - Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.
+
+## Appendix E: b089-test-quality handback (verbatim, as forwarded by the coordinator)
+
+Builder b089 handback: test quality 0.89.0.
+
+Head: acd2503 on claude/b089-test-quality (from 11af156b, merged with integ-0890 and main 0.88.1). No PR. VERSION, CHANGELOG headings, ids and RUNS.md are untouched. No requirements, Dockerfile or workflow change was needed.
+
+WHAT CHANGED
+1. Gate (regression/gate.py): adds test_us_english, test_email_inventory, the catalogue guard, the rule guard, keep_config, maskcopy, query_budget, the board_activity budget test and the new test_frozen_dates. It runs on up to 3 xdist workers sharing the kept template, prints "gate: passed in N s", and runs as nobody with git trusting the checkout via GIT_CONFIG safe.directory.
+2. Shuffle: core/tests/shuffle.py adds pytest --shuffle-seed N|random (or HOA_TEST_SHUFFLE_SEED). The order is hierarchical (packages, modules, classes, tests) and reproducible. Under xdist the controller's seed goes to every worker. With --shard, the shard is picked in CI's order and then shuffled. The seed is printed in the header and the summary. `run.py readiness [--seed N] [--only shards|shuffle] [--workers N]` (regression/readiness.py) runs CI's two shards and then one shuffled run.
+3. Frozen dates: a conftest fixture `fixed_day` (time_machine, noon on 2026-06-15 or the module's FIXED_DAY). A guard, core/tests/test_frozen_dates.py, finds clock-defaulted date helpers called without a date or freezing; its ALLOWED list needs a reason per entry (1 entry). Fixed-day marks were added in 14 tests across 13 modules.
+4. Budgets: _fixed_start forgets every per-process cache before each page is measured.
+5. Docs: development.md First-pass quality has a "How to (0.89.0 tooling)" section, and the nightly-walkthrough bullet is restored. Catalogue test_quality_089.yaml has 6 entries, plus a not_persona line.
+
+ORDER-DEPENDENT FAILURES FOUND AND FIXED (at the cause)
+- work_orders 186 alone, 187 in the suite: core.credentials caches state for 15 s and the budget test takes about 15 s. When the copy expires between the warm-up and the measured visit, that page pays +1 (core_credentialchange). Fixed with _fixed_start plus a test.
+- The ledger.cashflow warning_months cache (10 min) leaked rows between tests. The conftest now clears it before and after each test.
+- Shuffled run (seed 186407): 14 failed or errored on arc_arcprojecttype_pkey, ledger_glcategory_pkey and a missing ArcProjectType. keep_config.import_data and keep_logins.import_data end with sequence_reset_sql. A test importing into an emptied table sets the sequence to 1, and setval is never rolled back. Fixed with core/tests/sequences.py: the conftest wraps the Postgres sequence_reset_sql, notes every sequence on the first reset in a test, and puts back the moved ones at teardown. Reproduced (a probe reset followed by test_arc_types_fold fails without the put-back and passes with it). 4 tests.
+- Still open, and it is YOUR integrator's cause (1), fixed by 8d2bf40e: in the shuffled core+arc run, 3 setup errors in test_keep_config (glcategory pk 1, 2, 3, all on gw1). Reproduce in 14 s with: `pytest -n 1 --shuffle-seed 1 core/tests/test_committed_keeps_seeded_rows.py core/tests/test_keep_config.py::test_books_structure_round_trip_keeps_accounts_funds_and_rules`. The test's own call_command("flush") resets sequences (RESTART IDENTITY), the seeded rows come back with their ids, and the sequence stays at 1. My wrapper does not see it, because flush does not call sequence_reset_sql. Please run that command after the merge to confirm 8d2bf40e.
+
+CONFTEST CHANGES, FOR THE MERGE (all in the root conftest.py)
+(a)–(g) as I sent you earlier.
+
+BUDGETS (before -> after; all others unchanged)
+board work_orders 187 -> 186; board opening_statements 199 -> 195. The "order-dependent" notes on collections 189, board_agenda 215 and lot_list 187 now give the real cause. Measured counts are identical across runs and orders.
+
+GATE TIME
+1,320 s on the final head, 4 cores, 3 workers. 434 s of that was waiting for a template rebuild (the conftest change alters the fingerprint), so about 886 s of tests. Earlier, with the template kept: 1,007 s, 2,878 passed. The new guards add about 122 tests and about 40 s. The pre-existing URL matrix (1,381 tests) and demo walk (764) dominate. 1 to 2 minutes is not reachable without trimming those; that is your call.
+
+RESULTS
+- ci stage: 14/14.
+- Gate on acd2503: passed.
+- Shard 0/2: 11,816 passed, 2 failed (my scratch probe, deleted; the catalogue guard, map entry added). Shard 1/2: 11,816 passed, 1 failed (test_shuffle compared pytest's timing line; it now compares test IDs). Both from a migrated-from-zero database, on the tree before cdee925.
+- Full shuffled run, seed 186407, before cdee925: 23,621 passed, 2 failed, 12 errors, all the sequence cause above.
+- Shuffled core+arc, seed 186407, on acd2503: 8,546 passed, 3 errors (the committed-flush cause, fixed by 8d2bf40e). The full shuffled rerun was stopped as you asked.
+
+PROPOSED IDS: UNIT-21008 to UNIT-21030, in HANDBACK_test_quality_089_ids.yaml (numbered from UNIT-21007, the highest issued).
+
+CHANGELOG LINES: as I sent you earlier.
+
+[Integrator: the conftest changes (a)–(g), as the coordinator relayed them earlier:]
+a) pytest_addoption: shuffle.add_option(parser).
+b) pytest_configure: the import becomes `failfast, sequences, shuffle`; it adds shuffle.configure(config) and sequences.install().
+c) New hooks: pytest_configure_node (optionalhook), pytest_report_header, pytest_terminal_summary (seed lines).
+d) pytest_collection_modifyitems: shuffle.reorder(config, items) after the shard is picked and before failfast.
+e) _fresh_community_settings: cashflow._cache.clear() before and after.
+f) _clock_on_the_modules_today: skip when "fixed_day" is in request.fixturenames. New FIXED_DAY and a fixed_day fixture.
+g) pytest_runtest_teardown, after the yield: restore the seeded rows for a committed test and put back the sequences a test moved; the integrator's `nextitem is None` return comes before both.
+
+## Appendix F: b089-community handback (verbatim, as forwarded by the coordinator)
+
+Handback for b089-community. Branch: claude/b089-community, head 07ac41b, based on 4d89a261.
+
+WHAT CHANGED
+1. One page. The address is /community/our-community/ (our_community). I kept it because it is the page with the content, its name is already the menu label, heading and glossary name, and it sits under /community/ with the other community pages. /community-info/ (community_info) now redirects permanently (301) there and keeps its query string. Anonymous visitors sign in first; a former owner gets 403, as on the page itself. The hub is gone from HUBS, the hub PAGES, the menu and OWNER_GROUPS, so every role has one entry: Our community.
+   Where the hub's tiles went:
+   - "Board and committees" tile -> the Board and committees card (its footer links to /community/board-and-committees/).
+   - "Owner directory" tile -> the Neighbor directory card (same permission and feature switch).
+   - Committee workspaces opened from the hub -> now open from the card (SUBPAGES["our_community"] = board_and_committees, directory, committees).
+   - Breadcrumbs on Board and committees and the directory now lead to Our community (CRUMB_PAGES). The FAQ breadcrumb now leads to Help.
+2. The Committees card is now "Board and committees". It lists the Board of directors first, then each active committee. A committee links to its own space for its members and the board, and to its section of Board and committees for everyone else. Each row has one purpose line, cut at 90 characters. The members list and "Message the committee" are gone. The card is shown for board_committees.view; the board row still shows when the committees feature is off.
+3. The Neighbors card is now "Neighbor directory", keeping the count line and the "You choose whether to be listed on your profile" note. Renamed from Owner directory: the directory page's title and heading, its breadcrumb, the search provider label, the feature's display name, the role-map line, and the My profile card heading and wording. URL names and permissions are unchanged.
+4. Board page. community.services.board_members_public plus a new helper, _board_directory_details. Each current seat shows the office and initials. The photo shows only where profile_photo.can_view allows it. Address, email and phone show only when all of these hold: the directory feature is on, the viewer has directory.view, the member is a current owner listed in the directory, and the member shares that particular field. A board seat grants nothing extra, and ended seats are not shown.
+Docs updated: ui-navigation.md, authorization.md, glossary, the manual (owners, board, feature-index, README), catalogue our_community_089.yaml, the persona scenario regression/scenarios/test_community_089.py (added to matrix.py), and manual.yaml. No new manual ID: I folded the 0.89.0 checks into the existing MAN-615 entry ("our community on a phone and a desktop").
+
+TESTS
+- core/tests/test_our_community_089.py (new, 31 tests): the redirect keeps the query and refuses anonymous and former owners; one menu entry for every role; current page and breadcrumbs; each card only for roles that may open its page (7 roles); the card lists the board then committees with no message button or members; one purpose line. Board page: shared photo and contacts show; negative tests for unshared email and phone, not listed in the directory, photo not shown in the directory, directory switched off, viewers without directory.view, a board seat granting nothing extra, former members, and a cross-owner case (owner B's unshared details are hidden and the photo address returns 404).
+- URL matrix: community_info moved from MEMBER_PAGES to a new MERGED_REDIRECTS group with its own test.
+- Query budgets: added (owner, board_and_committees) 60 (measured 57) and (board, board_and_committees) 190 (measured 187). Our community stays within its existing budgets.
+- Layout: Playwright on the seeded demo site at 390 px for owner, tenant, board, manager and auditor: our-community, board-and-committees, /community-info/?x=1 and /directory/ all had 0 px of sideways scroll.
+- Updated older tests for the new rules: menus (test_nav_streamline, d144, ux_nav, menu_043: owner 15->14 entries, board 33->32), crumbs (walkthrough_041), the renamed wording, our_community's committee tests, and test_board_and_committees (the old "opt-in details stay off this page" now reads "show only as shared").
+
+RESULTS
+- regression/run.py gate (with -n 4 and my paths): passed, 2935 passed.
+- ci stage: 14 passed, 0 failed.
+- community, governance and core plus my scenarios: 11269 passed and 2 failed, both expected from the new rules. I fixed both and they now pass (21/21); the gate rerun above covers them. I did not rerun the whole of community, governance and core after those two fixes.
+- Watch: test_query_budget's board pages are order-dependent by ±1 (collections 190 and double_payments 184 in separate runs). Base passed once in my checks. These are not pages this branch touches, and it is the known 0.89.0 clean-up item.
+- Local setup only: as root I had to add git safe.directory so the gate's run as nobody could read the repo.
+
+PROPOSED IDS: HANDBACK_community_089_ids.yaml, including retire/rename notes. The walkthrough and page IDs that name /community-info/ now describe a redirect, not a page.
+
+CHANGELOG LINES: as I sent you earlier.

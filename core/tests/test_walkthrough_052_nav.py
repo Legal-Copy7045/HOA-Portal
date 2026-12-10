@@ -126,14 +126,21 @@ def test_the_sysadmin_has_help(client):
 
 
 def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
-    # 0.89.0 (W1): any page may land on the fresh-check prompt, not only a fixed
-    # list of server pages; the rule lives in regression/walk_rules.js and its
-    # cases in regression/tests/test_walk_progress.py.
+    """The sensitive server pages must ask for a fresh check (D136, WD-010): the
+    walk lists them, fails one that opens without asking, and only warns when
+    another page lands on the prompt (0.89.0, coordinator: keep the guard)."""
     walk = Path("regression/walkthrough.js").read_text()
-    rules = Path("regression/walk_rules.js").read_text()
-    assert "require('./walk_rules.js')" in walk and "isReauthLanding(d.final)" in walk
-    assert "/accounts\\/2fa\\/reauthenticate" in rules
-    assert "&& !reauth;" in walk
+    assert "const REAUTH_EXPECTED = [" in walk
+    expected = walk.split("const REAUTH_EXPECTED = [", 1)[1].split("];", 1)[0]
+    for page in ("ops\\/tasks", "ops\\/status\\/keys", "ops\\/status\\/repair"):
+        assert page in expected, page
+    assert "/accounts\\/2fa\\/reauthenticate" in walk
+    # A listed page that opens with no prompt is a failure, not a pass.
+    assert "} else if (expected && !landed && d.status === 200) {" in walk
+    assert "add(opens, false, 'should ask for a fresh check but opened without one'" in walk
+    # A landing off the list is a warning, and only an expected landing passes.
+    assert "status: 'warn', detail: 'asked for a fresh check unexpectedly'" in walk
+    assert "const reauth = expected && landed;" in walk and "&& !reauth;" in walk
 
 
 def test_board_tools_say_manage_and_the_headings_match(client):
