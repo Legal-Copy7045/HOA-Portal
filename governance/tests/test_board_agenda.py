@@ -1024,3 +1024,24 @@ def test_the_propose_hook_for_other_areas_is_idempotent(board):
         assert first.resolution is not None
     finally:
         agenda_sources.SOURCES.pop("test_year_end_sweep", None)
+
+
+def test_a_topic_adopted_by_written_consent_is_answered_and_frees_the_limit(board, owner):
+    """0.91.0 walk fix: the owner's request no longer shows "Being
+    considered" once the board adopts it, nor counts toward the three."""
+    from governance.models import TopicRequestState
+
+    lot = agenda.topic_lots(owner)[0]
+    req = agenda.request_topic(lot=lot, title="Fictional bench by the pond", actor=owner)
+    agenda.request_topic(lot=lot, title="Two", actor=owner)
+    agenda.request_topic(lot=lot, title="Three", actor=owner)
+    decision = agenda.send(
+        req.agenda_item, path="consent", motion_text="Install a bench (test).", actor=board[0]
+    )
+    req.refresh_from_db()
+    assert req.state == TopicRequestState.CONSIDERING
+    _sign_all(decision, board)
+    req.refresh_from_db()
+    assert req.state == TopicRequestState.ANSWERED
+    assert req.board_reply.startswith("The board adopted this on")
+    agenda.request_topic(lot=lot, title="Four", actor=owner)  # room again

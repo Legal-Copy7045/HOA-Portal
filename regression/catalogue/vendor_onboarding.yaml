@@ -29,3 +29,7 @@
 - feature: "Demo data: vendors in every onboarding state with obviously fake W-9s (000-00-0000 SAMPLE), skipped without a key"
   since: M5
   match: ["^unit:operations/tests/test_vendor_onboarding_demo.py::"]
+- feature: "Referrer policy (D79 addendum, owner 2026-12-10): the form's steps send same-origin so a browser's post passes the CSRF origin check (still fully on: Origin null refused); the token link keeps no-referrer; a guard lists the only files that set their own policy"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_vendor_onboarding_public\\.py::test_(a_post_from_the_sites_own_origin|a_post_with_origin_null|the_token_link_keeps|opening_the_link_swaps)", "^unit:core/tests/test_referrer_policy_guard\\.py::"]

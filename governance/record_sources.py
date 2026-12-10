@@ -11,11 +11,12 @@ a board decision exists:
 * a violation: the decision the chair set for the motion (uphold, mark
   cured, withdraw) through ``compliance.services.record_board_decision``;
   always private (executive session, topic "violations");
-* an invoice or a disbursement: the board's adoption counts as one
-  approval, recorded by the person applying it through the record's own
-  approval service, only when one approval completes it under the
-  Approval rules (D181); otherwise the item records the outcome and shows
-  the two-person status, and the approvals stay on the record's page;
+* an invoice or a disbursement: the board's adoption records the outcome
+  only (owner decision Q1, 0.91.0 review B-5); only where a single approval
+  completes the row (the rule at one person, setup mode, the sole board
+  member) is that approval recorded, in the name of the person applying it,
+  through the record's own approval service, never by one who objected or
+  entered it; otherwise the approvals stay on the record's page;
 * an approval-rule notice (a ``core.DelayedAction``) and a resale
   certificate: no board decision exists in their own service (a second
   board member agrees on the notice's page, the certificate's signatory
@@ -71,6 +72,52 @@ def _board_words(key: str, pk: int, resolution) -> str:
     else:
         words = "Board decision"
     return words + (f", {number}" if number else "")
+
+
+def _adopted_words(key: str, pk: int, have: int, need: int, page: str) -> str:
+    """Owner decision Q1 (0.91.0 review B-5): for a two-person row the
+    meeting records the outcome only, never an approval in anyone's name."""
+    from django.utils import timezone
+
+    from governance.agenda import latest_decision
+
+    item = _item_for(key, pk)
+    decision = latest_decision(item) if item is not None else None
+    if decision is not None and decision.meeting_id:
+        when = timezone.localtime(decision.meeting.starts_at)
+        at = f"at the {when:%B} {when.day}, {when.year} meeting"
+    else:
+        at = "by board decision"
+    return f"The board adopted this {at}; approvals: {have} of {need}, approve on the {page} page."
+
+
+def _voted_against(key: str, pk: int, actor) -> bool:
+    """Whether the person applying the adoption objected to the motion."""
+    from governance.agenda import _person, latest_decision
+    from governance.models_agenda import BoardVote, VoteChoice
+
+    item = _item_for(key, pk)
+    decision = latest_decision(item) if item is not None else None
+    person = _person(actor)
+    if decision is None or person is None:
+        return False
+    return BoardVote.objects.filter(
+        decision=decision, person=person, choice=VoteChoice.OBJECT
+    ).exists()
+
+
+def _one_approval_completes(rule: str, need: int, have: int, actor, request, started_at) -> bool:
+    """A single approval completes the row only when the row needs one (the
+    rule at one person), or one board member may complete it alone (setup
+    mode, the sole board member). Never the second of two (Q1)."""
+    from core import approval_rules
+
+    if need - have <= 0:
+        return False
+    if need <= 1:
+        return True
+    basis = approval_rules.fallback(rule, actor, request, started_at=started_at)
+    return basis in (approval_rules.BASIS_SETUP, approval_rules.BASIS_SOLE)
 
 
 def _chosen_outcome(key: str, pk: int) -> str:
@@ -208,17 +255,20 @@ def invoice_status(inv) -> str:
         return f"Invoice: {inv.state.replace('_', ' ')}"
     have, need = len(ops.approvers(inv)), ops.approvals_required(inv)
     words = f"Approvals: {have} of {need}"
-    if need - have > 1:
-        words += " (two board members approve it on the invoice page; the meeting cannot)"
+    if need > 1:
+        words += (
+            " (board members approve it on the invoice page; a meeting records the outcome only)"
+        )
     return words
 
 
 def _invoice_adopted(inv, resolution, actor, request) -> str:
-    """The board's adoption is one approval, recorded by the person applying
-    it through ``operations.services.approve`` (its own checks: not the one
-    who entered it, not a conflicted member, the file scanned, the budget
-    note), only when one approval completes it. Two still needed: the
-    outcome only (dual control stays on the invoice page)."""
+    """Owner decision Q1 (0.91.0 review B-5): the meeting's adoption records
+    the outcome only. Only where a single approval completes the row (the
+    rule at one person, setup mode, the sole board member) does applying it
+    record that approval, in the name of the person applying, through
+    ``operations.services.approve`` (its own checks), and never by one who
+    objected to the motion or entered the invoice."""
     from operations import services as ops
 
     inv.refresh_from_db()
@@ -226,11 +276,12 @@ def _invoice_adopted(inv, resolution, actor, request) -> str:
     if inv.state != "pending_approval":
         return f"{at}: recorded; the invoice is already {inv.state.replace('_', ' ')}"
     have, need = len(ops.approvers(inv)), ops.approvals_required(inv)
-    if need - have > 1:
-        return (
-            f"{at}: recorded. Approvals {have} of {need}: two board members approve it on the "
-            "invoice page (Approval rules)"
-        )
+    if (
+        not _one_approval_completes(ops.INVOICE_RULE, need, have, actor, request, inv.created_at)
+        or inv.entered_by_id == actor.pk
+        or _voted_against("invoice", inv.pk, actor)
+    ):
+        return f"{at}: recorded. " + _adopted_words("invoice", inv.pk, have, need, "invoice")
     ops.approve(inv, note=f"Approved by the board ({at})", actor=actor, request=request)
     inv.refresh_from_db()
     return f"{at}: approval recorded on the invoice ({inv.state.replace('_', ' ')})"
@@ -316,25 +367,35 @@ def batch_status(batch) -> str:
     if st.status != "awaiting":
         return f"Disbursement: {st.label.lower()}"
     words = f"Approvals: {st.have} of {st.needed}"
-    if st.needed - st.have > 1:
-        words += " (two board members approve it on the disbursement page; the meeting cannot)"
+    if st.needed > 1:
+        words += (
+            " (board members approve it on the disbursement page; a meeting records the "
+            "outcome only)"
+        )
     return words
 
 
 def _batch_adopted(batch, resolution, actor, request) -> str:
-    """As an invoice: one approval through ``ledger.disbursements.approve``
-    (not the proposer, not a refunded owner, the credit checked) only when
-    one completes it; else the outcome and the two-person status."""
+    """As an invoice (Q1): the outcome only, unless a single approval
+    completes the row; then one approval through
+    ``ledger.disbursements.approve`` (not the proposer, not a refunded owner,
+    the credit checked) in the name of the person applying, never one who
+    objected to the motion."""
     from ledger import disbursements
 
     at = _board_words("disbursement", batch.pk, resolution)
     st = disbursements.batch_state(batch)
     if st.status != "awaiting":
         return f"{at}: recorded; the disbursement is already {st.label.lower()}"
-    if st.needed - st.have > 1:
-        return (
-            f"{at}: recorded. Approvals {st.have} of {st.needed}: two board members approve it "
-            "on the disbursement page (Approval rules)"
+    if (
+        not _one_approval_completes(
+            disbursements.RULE, st.needed, st.have, actor, request, batch.created_at
+        )
+        or batch.proposed_by_id == actor.pk
+        or _voted_against("disbursement", batch.pk, actor)
+    ):
+        return f"{at}: recorded. " + _adopted_words(
+            "disbursement", batch.pk, st.have, st.needed, "disbursement"
         )
     try:
         st = disbursements.approve(
@@ -406,6 +467,31 @@ def _notice_adopted(action, resolution, actor, request) -> str:
     )
 
 
+def _notice_subject(action):
+    """The proposer's own matter (C-5): their person, so the recusal, the
+    hidden button and the recused packet copy follow (D65, D197)."""
+    from community.models import Person
+
+    if not action.proposed_by_id:
+        return None
+    if hasattr(action, "_proposer_person"):  # read for a whole page (put_offers)
+        return action._proposer_person
+    with system_access("agenda: the person who proposed a notice"):
+        return Person.objects.filter(user_id=action.proposed_by_id).first()
+
+
+def _proposer_people(actions) -> None:
+    """The proposers' people for many notices in one query (a fixed number of
+    queries on a page)."""
+    from community.models import Person
+
+    ids = {a.proposed_by_id for a in actions if a.proposed_by_id}
+    with system_access("agenda: the person who proposed a notice"):
+        people = {p.user_id: p for p in Person.objects.filter(user_id__in=ids)} if ids else {}
+    for a in actions:
+        a._proposer_person = people.get(a.proposed_by_id)
+
+
 register(
     ApprovalSource(
         key="approval_notice",
@@ -417,6 +503,8 @@ register(
         motion=lambda a: f"Resolved, that the board agrees to: {a.summary}",
         url=lambda a: reverse("security_level"),
         on_adopted=_notice_adopted,
+        # Owner decision C-5 (0.91.0 review): the proposer is recused.
+        subject=_notice_subject,
         synced=False,
         # Keys, server tasks and loosened controls: the board's only.
         private_topic="other",
@@ -543,6 +631,8 @@ def put_offers(user, key: str, objs) -> dict:
     if key not in RECORD_KEYS or not objs or not can(user, "agenda.prepare"):
         return {}
     source = SOURCES[key]
+    if key == "approval_notice":
+        _proposer_people(objs)
     items = _open_items(key, [o.pk for o in objs])
     waiting = {o.pk for o in source.waiting()}
     meetings: dict[bool, list] = {}
@@ -575,12 +665,15 @@ def put_on_agenda(key: str, pk: int, *, meeting_id=None, actor, request=None):
     board meeting (``agenda.send``: the board), where the board decides it.
     Never one's own matter (D65). Returns the item; raises LookupError when
     the record is not the actor's to see (the page answers 404)."""
+    from django.db import transaction
+    from django.utils import timezone
+
     from core import conflicts
     from core.policy import require
     from governance import agenda
     from governance.agenda import AgendaError
     from governance.agenda_sources import SOURCES
-    from governance.models import Meeting
+    from governance.models import Meeting, MeetingKind
 
     require(actor, "agenda.prepare")
     source = SOURCES.get(key) if key in RECORD_KEYS else None
@@ -599,14 +692,22 @@ def put_on_agenda(key: str, pk: int, *, meeting_id=None, actor, request=None):
         )
     meeting = None
     if meeting_id:
+        # Checked before anything is proposed (E-2 of the 0.91.0 review): a
+        # refusal leaves no orphan item on the agenda.
+        require(actor, "agenda.send")
         meeting = Meeting.objects.filter(pk=meeting_id).first()
-        if meeting is None:
+        if (
+            meeting is None
+            or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+            or timezone.now() >= meeting.starts_at
+        ):
             raise AgendaError("Choose a board meeting that is still ahead.")
     existing = _open_items(key, [obj.pk]).get(obj.pk)
     if existing is None and obj.pk not in {o.pk for o in source.waiting()}:
         raise AgendaError("This is not waiting on the board now.")
-    item = existing or agenda.propose(key, obj, actor=actor, request=request)
-    if meeting is not None and item.meeting_id != meeting.pk:
-        agenda.send_many_to_meeting([item.pk], meeting, actor=actor, request=request)
-        item.refresh_from_db()
+    with transaction.atomic():
+        item = existing or agenda.propose(key, obj, actor=actor, request=request)
+        if meeting is not None and item.meeting_id != meeting.pk:
+            agenda.send_many_to_meeting([item.pk], meeting, actor=actor, request=request)
+            item.refresh_from_db()
     return item

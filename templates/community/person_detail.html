@@ -78,7 +78,7 @@
         {% elif tester.has_email %}<p class="muted small">This is a test site: its email and texts reach only testers. Their email and their cell number for texts are taken from their record. A homeowner tester gets only the mail addressed to them, never mail their own clicks send to the board or staff.</p>
           <form method="post" action="{% url 'person_add_tester' person.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary small" data-testid="person-add-tester">Add as tester</button></div></form>
         {% else %}<p class="muted small">Add an email address to their record before adding them as a tester.</p>{% endif %}</section>{% endif %}
-      {% if not is_me %}<section class="card"><h3>Sysadmin</h3><p class="muted small">A different board member must approve. The whole board is notified.</p>
+      {% if not is_me and not is_sysadmin %}<section class="card" data-testid="person-sysadmin-nominate"><h3>Sysadmin</h3><p class="muted small">A different board member must approve. The whole board is notified.</p>
         <form method="post" action="{% url 'sysadmin_nominate' person.pk %}" data-confirm="Nominate this person as sysadmin?">{% csrf_token %}<button type="submit" class="secondary small">Nominate as sysadmin</button></form></section>{% endif %}
     </aside>
   </div>

@@ -966,6 +966,7 @@
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
   "_send_consent": {uses: 1, reason: "lock"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
+  "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
   "_vote_rows": {uses: 1, reason: "agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}
@@ -1069,7 +1070,9 @@
   "_violation": {uses: 2, reason: "board packet section: the violation's home and the owner's responses (D204)"}
 "governance/record_sources.py":
   "_item_for": {uses: 1, reason: "the agenda item whose adoption is being applied (D204)"}
+  "_notice_subject": {uses: 1, reason: "the person behind a notice's proposing login, only to recuse them (own matter, C-5); nothing is shown"}
   "_open_items": {uses: 1, reason: "whether a record is already on the board agenda (D204)"}
+  "_proposer_people": {uses: 1, reason: "the people behind the notices on one page, in one read, only to recuse each proposer (C-5); nothing is shown"}
   "_refund_line": {uses: 1, reason: "the refunded account, for the own-matter rule (D204)"}
   "_resale_get": {uses: 1, reason: "the agenda item's resale certificate (D204)"}
   "_resale_waiting": {uses: 1, reason: "the board agenda lists resale requests waiting on the board (D204)"}
@@ -1559,7 +1562,7 @@
   "_owner_names": {uses: 1, reason: "yearly summary, board side: names of the owners on each account of a home the board may read"}
   "_owner_windows": {uses: 1, reason: "yearly summary: the reader's own current and former accounts, from their own roles only"}
   "_plans": {uses: 1, reason: "yearly summary: payment plans on the era's account (a former owner's own plan is outside their for_user scope)"}
-  "current_era": {uses: 1, reason: "yearly summary sent by statements.send: the current owners' account only, filtered to what they see (noticed violations, D194 documents)"}
+  "current_era": {uses: 2, reason: "yearly summary sent by statements.send: the current owners' account and its owners' ids only, each record filtered as their own pages scope it (C-1: era, own requests, unresolved violations, D194 documents)"}
 "ledger/yearly_summary_views.py":
   "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":

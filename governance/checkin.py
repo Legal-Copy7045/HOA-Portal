@@ -439,13 +439,16 @@ def my_arrival(meeting, user) -> MeetingArrival | None:
 
 
 def qr_svg(url: str) -> str:
-    """The code as an inline SVG (segno; no external request)."""
+    """The code as an inline SVG (segno; no external request). It carries a
+    viewBox and no fixed width or height, so the page scales it to fit
+    without clipping (a clipped code could not be scanned, 0.91.0), with the
+    standard four-module quiet zone."""
     import io
 
     import segno
 
     out = io.BytesIO()
     segno.make(url, error="m", micro=False).save(
-        out, kind="svg", scale=8, border=2, xmldecl=False, svgns=True, omitsize=False
+        out, kind="svg", scale=8, border=4, xmldecl=False, svgns=True, omitsize=True
     )
     return out.getvalue().decode()

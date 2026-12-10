@@ -144,3 +144,29 @@ def test_board_notice_goes_to_current_board_only_and_names_nobody(board_a, board
     assert sorted(m.to[0] for m in mail.outbox) == sorted([board_a.email, board_b.email])
     nominee_name = PersonFactory().display_name
     assert all(nominee_name not in m.body for m in mail.outbox)
+
+
+def test_nominate_is_never_offered_or_accepted_for_a_sysadmin(client, board_a):
+    """0.91.0 walk fix: the button is hidden for someone already a sysadmin,
+    and a direct POST is refused."""
+    from django.urls import reverse
+
+    from core import fresh_mfa
+
+    admin = make_member(roles=[Role.SYSADMIN])
+    plain = make_member()
+    client.force_login(board_a)
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = [
+        {"method": "mfa", "type": "totp", "at": timezone.now().timestamp()}
+    ]
+    session.save()
+    page = client.get(reverse("person_detail", args=[person_of(admin).pk])).content.decode()
+    assert "Nominate as sysadmin" not in page
+    page = client.get(reverse("person_detail", args=[person_of(plain).pk])).content.decode()
+    assert "Nominate as sysadmin" in page
+    with mock.patch("community.tasks.notify_board.defer"):
+        client.post(reverse("sysadmin_nominate", args=[person_of(admin).pk]))
+    assert not SysadminNomination.objects.unscoped("t").filter(person=person_of(admin)).exists()
+    with pytest.raises(CommunityError, match="already a sysadmin"):
+        nominate(admin, board_a)

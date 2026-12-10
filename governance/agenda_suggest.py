@@ -29,6 +29,7 @@ own services, with their checks and audit events; all or nothing.
 from __future__ import annotations
 
 import datetime
+import re
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -268,6 +269,15 @@ def suggestions(meeting, user) -> list[Suggestion]:
     return unique
 
 
+_KEY = re.compile(r"(?:src:[a-z_]{1,40}|[a-z_]{1,20}):[0-9]{1,9}")
+
+
+def well_formed(key: str) -> bool:
+    """A suggestion key as ``suggestions`` makes them: "kind:id" or
+    "src:source:id" (E-7 of the 0.91.0 review)."""
+    return bool(_KEY.fullmatch(str(key)))
+
+
 def add(meeting, keys, *, actor, request=None) -> int:
     """Add the chosen suggestions to the meeting, all or nothing. Only keys
     still suggested now count (anything else is refused)."""
@@ -292,9 +302,16 @@ def add(meeting, keys, *, actor, request=None) -> int:
                 source_key, _, raw_pk = raw.partition(":")
                 from governance import record_sources
 
-                record_sources.put_on_agenda(
-                    source_key, int(raw_pk), meeting_id=meeting.pk, actor=actor, request=request
-                )
+                try:
+                    record_sources.put_on_agenda(
+                        source_key, int(raw_pk), meeting_id=meeting.pk, actor=actor, request=request
+                    )
+                except AgendaError:
+                    raise
+                except (LookupError, ValueError) as exc:
+                    raise AgendaError(
+                        "One of the checked suggestions is no longer waiting: reload the page."
+                    ) from exc
                 continue
             pk = int(raw)
             if kind == "arc":

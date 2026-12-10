@@ -370,6 +370,20 @@ def test_a_full_answer_is_kept_value_by_value():
     assert {"lines", "parts", "policy_type", "mortgagees"} <= set(declarations.found_fields(p))
 
 
+def test_the_ai_keeps_a_location_only_on_property_and_wind_hail_lines():
+    """E-5 (0.91.0 review): a liability or other line never carries one."""
+    answer = package_answer()
+    where = "12 Sample Road, Sample Township, PA 00000 (test)"
+    for line in answer["lines"]:
+        line["location"] = where
+    p = declarations.clean(answer)
+    for x in p["lines"]:
+        if x["kind"] in ("property_blanket", "wind_hail"):
+            assert x.get("location") == where
+        else:
+            assert "location" not in x, x["kind"]
+
+
 def test_hostile_values_never_pass():
     hostile = package_answer(
         policy_type=v("everything; DROP TABLE"),

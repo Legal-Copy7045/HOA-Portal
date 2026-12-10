@@ -18,7 +18,7 @@
   <section class="card" data-testid="yearly-summary-era">
     <h2>{% if summary.board %}Account {{ era.account.number }}{% if era.owners %}: {{ era.owners }}{% endif %}{% else %}Your time as owner{% endif %}</h2>
     <p class="small muted">{{ era.start|date:"M j, Y" }} to {{ era.end|date:"M j, Y" }}{% if summary.board %}{% if era.starts_in_year %} · <span class="badge" data-testid="era-bought">bought {{ era.opened_on|date:"M j, Y" }}</span>{% endif %}{% if era.ends_in_year %} · <span class="badge" data-testid="era-sold">sold {{ era.closed_on|date:"M j, Y" }}</span>{% endif %}{% endif %}</p>
-    <div class="table-wrap"><table class="table stack-on-phone"><thead><tr><th scope="col">What</th><th scope="col" class="num">Amount</th></tr></thead>
+    <div class="table-wrap"><table class="table stack-sm"><thead><tr><th scope="col">What</th><th scope="col" class="num">Amount</th></tr></thead>
       <tbody><tr><td data-label="What">Balance on {{ era.start|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ era.opening_balance|cents }}</td></tr>
       {% for label, cents in era.totals %}<tr><td data-label="What">{{ label }}</td><td class="num" data-label="Amount">{{ cents|cents }}</td></tr>{% endfor %}
       <tr><th scope="row">Balance on {{ era.end|date:"M j, Y" }}</th><td class="num" data-label="Amount"><strong>{{ era.closing_balance|cents }}</strong></td></tr></tbody></table></div>

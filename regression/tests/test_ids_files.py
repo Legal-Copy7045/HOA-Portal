@@ -84,22 +84,78 @@ def test_no_id_file_holds_anything_shaped_like_a_service_key():
         assert not pattern.search(path.read_text(encoding="utf-8")), path.name
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """A safe loader that refuses a key written twice in one mapping (C-7 of
+    the 0.91.0 review: YAML keeps the last one silently)."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _value in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"duplicate key {key!r}", key_node.start_mark
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _strict_load(text: str):
+    return yaml.load(text, Loader=_StrictLoader)  # noqa: S506  # nosec B506 - a SafeLoader subclass
+
+
+def _list_problems(name: str, text: str, required: tuple[str, ...], either=()) -> list[str]:
+    """Problems reading one list-of-entries YAML file: it loads (no duplicate
+    keys), is a list, each entry a mapping with ``required`` (and one of
+    ``either`` when given)."""
+    try:
+        items = _strict_load(text) or []
+    except yaml.YAMLError as exc:
+        return [f"{name}: {' '.join(str(exc).split())[:200]}"]
+    if not isinstance(items, list):
+        return [f"{name}: not a list of entries"]
+    problems = []
+    for n, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            problems.append(
+                f"{name}: entry {n} is not a mapping ({type(item).__name__}: {item!r:.60})"
+            )
+            continue
+        for key in required:
+            if not item.get(key):
+                problems.append(f"{name}: entry {n} has no {key}")
+        if either and not any(item.get(k) for k in either):
+            label = str(item.get(required[0]) or "")[:60] if required else ""
+            problems.append(f"{name}: entry {n} ({label}): no {' or '.join(either)}")
+    return problems
+
+
 def test_every_catalogue_file_loads_and_each_feature_says_what_covers_it():
     # 0.91.0 integration: gaps_089.yaml had a bare quote inside a quoted string
     # from 0.89.0 to 0.90.0, so the catalogue (report, guards) could not load it.
     problems = []
     for path in sorted((run.HERE / "catalogue").glob("*.yaml")):
-        try:
-            items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-        except yaml.YAMLError as exc:
-            problems.append(f"{path.name}: {str(exc).splitlines()[0]}")
-            continue
-        if not isinstance(items, list):
-            problems.append(f"{path.name}: not a list of features")
-            continue
-        for item in items:
-            if not item.get("feature"):
-                problems.append(f"{path.name}: an entry without a feature")
-            elif not (item.get("match") or item.get("checks")):
-                problems.append(f"{path.name}: {item['feature'][:60]}: no match or checks")
+        problems += _list_problems(
+            path.name, path.read_text(encoding="utf-8"), ("feature",), ("match", "checks")
+        )
     assert not problems, "\n".join(problems)
+
+
+def test_manual_yaml_loads_and_each_check_has_a_key_and_says_what_to_check():
+    path = run.HERE / "manual.yaml"
+    problems = _list_problems(path.name, path.read_text(encoding="utf-8"), ("key", "check"))
+    assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("- feature: a\n  match: x\n  match: y\n", "duplicate key 'match'"),
+        ("- just a string\n", "entry 1 is not a mapping"),
+        ("feature: a\n", "not a list"),
+        ("- feature: a\n", "no match or checks"),
+    ],
+)
+def test_the_catalogue_check_names_each_problem(text, said):
+    problems = _list_problems("t.yaml", text, ("feature",), ("match", "checks"))
+    assert any(said in p for p in problems), problems

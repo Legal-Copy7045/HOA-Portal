@@ -8,3 +8,7 @@
   since: "0.91.0"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_scoping_inventory\\.py::test_a_new_entry", "^unit:core/tests/test_scoping_inventory\\.py::test_the_frozen", "^unit:core/tests/test_scoping_inventory\\.py::test_label_only"]
+- feature: "0.91.0 review fixes: an Inbox conversation's comma-joined checkbox assigns every email in it (B-1); a bulk email run's key carries the requester and nobody else re-queues it (E-4)"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_bulk_091\\.py::test_(a_two_email_conversations|another_board_member_cannot_requeue)"]

@@ -195,6 +195,9 @@ def parse_cents(value) -> int | None:
     return cents if 0 < cents <= MAX_CENTS else None
 
 
+LOCATED_KINDS = frozenset({"property_blanket", "wind_hail"})
+
+
 def _text(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
@@ -417,8 +420,11 @@ def _clean_lines(raw: dict, out: dict, unclear: list) -> None:
         part = _text(item.get("part"), 120)
         if part:
             line["part"] = part
+        # A property's location only (E-5 of the 0.91.0 review): never on a
+        # liability, D&O, fidelity or other line, where an address could be a
+        # person's.
         location = _text(item.get("location"), 300)
-        if location:
+        if location and kind in LOCATED_KINDS:
             line["location"] = location
         if len(line) <= 2:  # a name and nothing else: nothing to check against the page
             continue

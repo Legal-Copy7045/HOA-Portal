@@ -200,18 +200,21 @@ def offered(user, key: str) -> bool:
 
 def chosen_ids(action: Action, data) -> list[int]:
     """The checked ids (and the page's ids under "Select all on this page"),
-    each once, in order. Anything not a positive whole number is dropped."""
+    each once, in order. Anything not a positive whole number is dropped. A
+    value may carry several ids joined by commas: an Inbox conversation's
+    checkbox carries its emails as "12,15,19" (B-1 of the 0.91.0 review)."""
     raw = list(data.getlist(action.field)) + list(data.getlist("ids"))
     if data.get("all_on_page") == "1":
         raw += data.getlist("page_ids")
     out = []
     for value in raw:
-        try:
-            pk = int(value)
-        except (TypeError, ValueError):
-            continue
-        if pk > 0:
-            out.append(pk)
+        for part in str(value or "").split(",")[:200]:
+            try:
+                pk = int(part)
+            except (TypeError, ValueError):
+                continue
+            if pk > 0:
+                out.append(pk)
     return list(dict.fromkeys(out))
 
 
@@ -314,19 +317,26 @@ def start_email_run(action: Action, actor, ids: list[int], *, token: str, page: 
     """A batch that sends email: on the worker, on the email queue, one batch
     at a time (the whole batch refused while another is waiting or running)."""
     from core import background
+    from core.models import BackgroundRun
 
     check(action, actor, ids)
     if not action.sends_email:
         raise BulkError("This one is done at once.")
+    # The run's key carries the requester (E-4 of the 0.91.0 review): a form
+    # token posted by someone else never reaches or re-queues their batch.
+    key = f"{actor.pk}:{token}"
     running = background.active(BACKGROUND_KIND)
-    if running is not None and not running.key.endswith(f":{token}"):
+    if running is not None and not running.key.endswith(f":{key}"):
         raise BulkError(
             "Another batch of emails is still being sent. Try again when it has finished."
         )
+    earlier = BackgroundRun.objects.filter(key=f"{BACKGROUND_KIND}:{key}"[:200]).first()
+    if earlier is not None and earlier.requested_by_id != actor.pk:
+        raise BulkError("This batch was asked for by someone else.")
     return background.start(
         BACKGROUND_KIND,
         actor=actor,
-        key=token,
+        key=key,
         params={"action": action.key, "ids": ids},
         total=len(ids),
         page=page,

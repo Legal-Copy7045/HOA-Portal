@@ -378,6 +378,78 @@ def test_a_year_before_the_current_owners_is_refused_and_mail_carries_the_summar
     assert "Gate repair" not in text
 
 
+def test_a_sellers_record_finished_after_the_sale_is_absent_from_the_buyers_sent_summary(w):
+    """C-1 (0.91.0 review): the sent summary is scoped as the buyer's own
+    pages are; a seller's ARC request decided and a violation closed after the
+    sale stay out: the same as the buyer's own summary."""
+    seller = w["seller"].person
+    _arc(lot := w["lot"], seller, "Seller late deck", D(2026, 2, 12), decided=D(2026, 4, 2))
+    _violation(lot, w["board"], "Seller late weeds", D(2026, 2, 3), closed=D(2026, 4, 3))
+    _violation(lot, w["board"], "Seller unresolved mailbox", D(2026, 2, 4))
+    with system_access("t"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    text = _texts(ys.current_era(lot, account, 2026))
+    assert "Seller late deck" not in text and "Seller late weeds" not in text
+    assert "Buyer shed" in text and "Buyer parking" in text
+    # Exactly what the buyer's own summary shows them.
+    assert text == _texts(ys.for_owner(w["buyer"], lot, 2026))
+    assert "Boundary survey" in text and "Seller approval letter" not in text
+    spec = statement_send.enclosure_spec(account, "s2026", D(2026, 6, 15))
+    paras, _margin = statement_send.enclosure_paragraphs(spec)
+    sent = " ".join(str(p[1]) for p in paras)
+    assert "Seller late deck" not in sent and "Seller late weeds" not in sent
+
+
+def test_closed_is_the_first_cure_dismissal_or_upholding_and_owners_count_from_notice(w):
+    """B-4 (0.91.0 review): "closed" is the first day the case ended (from its
+    history), not a later close; an owner's "opened" is the day the notice
+    went, as their own pages show it."""
+    from core.models import WorkflowEvent
+
+    lot, board = w["lot"], w["board"]
+    with system_access("t"):
+        v = Violation.objects.create(
+            lot=lot,
+            category="trash",
+            description="Board-side cured then closed",
+            reported_by=board,
+            state="closed",
+            created_at=_at(D(2025, 12, 1)),
+            noticed_at=_at(D(2025, 12, 5)),
+            state_changed_at=_at(D(2026, 6, 1)),
+        )
+        WorkflowEvent.objects.create(
+            workflow="violation",
+            object_id=str(v.pk),
+            action="mark_cured",
+            from_state="noticed",
+            to_state="cured",
+            created_at=_at(D(2026, 1, 10)),
+        )
+        late = Violation.objects.create(
+            lot=lot,
+            category="trash",
+            description="Reported before the sale, noticed after",
+            reported_by=board,
+            state="noticed",
+            created_at=_at(D(2026, 2, 25)),
+            noticed_at=_at(D(2026, 3, 5)),
+            state_changed_at=_at(D(2026, 3, 5)),
+        )
+    rows = {r["violation"].pk: r for r in ys.for_board(board, lot, 2026).violations}
+    assert rows[v.pk]["closed"] == D(2026, 1, 10)
+    mine = {r["violation"].pk: r for r in ys.for_owner(w["buyer"], lot, 2026).violations}
+    assert mine[late.pk]["opened"] == D(2026, 3, 5)
+
+
+def test_the_bought_mark_on_jan_1_and_never_on_the_first_account():
+    """B-7 (0.91.0 review)."""
+    jan1 = ys.Era(None, D(2026, 1, 1), D(2026, 6, 15), D(2026, 1, 1), None)
+    assert jan1.starts_in_year
+    first = ys.Era(None, D(2026, 3, 1), D(2026, 6, 15), D(2026, 3, 1), None, first=True)
+    assert not first.starts_in_year
+
+
 # --- Query budget -------------------------------------------------------------------------
 
 

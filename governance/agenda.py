@@ -1070,6 +1070,22 @@ def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
         )
 
 
+def _topic_adopted(item, actor, label: str) -> None:
+    """An owner's topic request whose item the board adopted is answered:
+    it no longer shows "Being considered" nor counts toward the home's open
+    requests (0.91.0 walk fix)."""
+    req = topic_request_for_item(item)
+    if req is None or req.state not in TOPIC_OPEN_STATES:
+        return
+    when = timezone.localdate()
+    TopicRequest.objects.unscoped("adopted").filter(pk=req.pk).update(
+        state=TopicRequestState.ANSWERED,
+        board_reply=f"The board adopted this on {_day(when)}" + (f" ({label})." if label else "."),
+        decided_by=_user(actor),
+        decided_at=timezone.now(),
+    )
+
+
 def _send_consent(item, text, actor, request):
     if not item.needs_decision:
         raise AgendaError("This item needs no decision: put it on a meeting's agenda.")
@@ -1674,6 +1690,7 @@ def _close(decision, outcome, how, actor, request, *, apply_source: bool = True)
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
         _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
+        _topic_adopted(item, actor, label)
         if apply_source:
             _apply(item, resolution, actor, request)
     elif outcome == DecisionOutcome.WITHDRAWN:

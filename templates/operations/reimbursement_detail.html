@@ -11,7 +11,7 @@
     <ul class="list small">
       <li><span class="grow">Claimed by {{ claim.claimant.display_name }}</span><span class="muted">{{ claim.created_at|short_date }}</span></li>
       <li><span class="grow">Needs {{ st.need }} approval{{ st.need|pluralize }} from board members other than the claimant; {{ st.have }} so far</span></li>
-      {% for d in st.decisions %}<li><span class="grow">{{ d.get_decision_display }} by {{ d.by.email }}{% if d.note %}: {{ d.note }}{% endif %}</span><span class="muted">{{ d.created_at|short_date }}</span></li>{% endfor %}
+      {% for d in st.decisions %}<li><span class="grow">{{ d.get_decision_display }} by {% actor_label d.by %}{% if d.note %}: {{ d.note }}{% endif %}</span><span class="muted">{{ d.created_at|short_date }}</span></li>{% endfor %}
       {% if st.invoice %}<li><span class="grow">Paid so far {{ st.paid_cents|cents }}</span></li>{% endif %}
     </ul>
     <h3>Receipts</h3>

@@ -30,3 +30,7 @@
 - feature: "Who: board and manager record, the auditor reads only, owners and visitors reach nothing (403/404 or sign-in)"
   since: "0.91.0"
   match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(auditor|owners_and)", "^scenarios:scenarios: insurance_fields_091::", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[renewal_policy"]
+- feature: "0.91.0 review fixes: a package with no general liability line covers liability by its main limit and one with no lines leaves property Unknown, no false lapse, a warning on Record a policy (B-2); the 5312(c) notice goes to every owner only, recorded with its mailing in one transaction (C-2, E-1); 5312(a)(1) asks to confirm with a property deductible, 80% rounds up (C-4, B-7); an exclusion printed as a limit is not coverage (C-4); the AI keeps a location only on property and wind/hail lines (E-5); the facilities value help names an accepted source (C-8)"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_insurance_fields\\.py::test_(the_lapse_notice_goes_only|the_lapse_mailing_and_its|a1_asks_to_confirm|a1_80_percent|a2_medical_payments_printed|an_excluded_gl_line|a_package_without_lines|a_package_with_property_lines|recording_a_package_without|the_facilities_value_help)", "^unit:operations/tests/test_declarations_fields_d205\\.py::test_the_ai_keeps_a_location"]

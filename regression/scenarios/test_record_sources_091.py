@@ -188,4 +188,4 @@ def test_an_invoice_keeps_its_two_person_steps_on_the_agenda(world, as_, effects
 
     note = agenda_sources.SOURCES["invoice"].on_adopted(inv, None, world.user("president"), None)
     inv.refresh_from_db()
-    assert inv.state == "pending_approval" and "Approvals 0 of 2" in note
+    assert inv.state == "pending_approval" and "approvals: 0 of 2" in note

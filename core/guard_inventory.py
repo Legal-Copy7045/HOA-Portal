@@ -270,11 +270,32 @@ def label_repeats(found: dict, allowed: dict) -> set[str]:
     return out
 
 
-def load_frozen(path: Path = LABEL_FROZEN_FILE) -> set[str]:
+def load_frozen_counts(path: Path = LABEL_FROZEN_FILE) -> dict[str, int]:
+    """{"file :: function": the uses it had when frozen} (C-3 of the 0.91.0
+    review: a new use in a frozen function is not frozen). A line is
+    "file :: function :: uses"."""
     if not path.exists():
-        return set()
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+        return {}
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _sep, uses = line.rpartition(" :: ")
+        out[key] = int(uses)
+    return out
+
+
+def load_frozen(path: Path = LABEL_FROZEN_FILE) -> set[str]:
+    return set(load_frozen_counts(path))
+
+
+def frozen_digest(path: Path = LABEL_FROZEN_FILE) -> str:
+    """sha256 of the frozen list's sorted lines (counts included)."""
+    import hashlib
+
+    rows = sorted(f"{k} :: {n}" for k, n in load_frozen_counts(path).items())
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
 
 
 def _quote(text: str) -> str:
