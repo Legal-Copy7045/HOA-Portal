@@ -93,7 +93,8 @@ module.exports = {
       const m = t.persons.get('manager');
       await m.go(review);
       await m.see(name);
-      await m.see('4321');
+      // The W-9's number (its last four) is for the board only.
+      await m.notSee('4321');
       const approve = m.page.locator('main form[action$="/do/approve/"]');
       if (await approve.count()) fail('the manager is offered Approve');
     });
@@ -101,6 +102,7 @@ module.exports = {
     await t.step('president', 'approves first: the vendor stays inactive', async () => {
       const p = await t.as('president');
       await p.go(review);
+      await p.see('4321');
       await p.submit({}, { form: 'main form[action$="/do/approve/"]' });
       await p.see('a second board member must approve too', { within: 'body' });
       await p.go(review);

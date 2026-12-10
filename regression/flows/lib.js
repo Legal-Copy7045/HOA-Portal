@@ -205,7 +205,7 @@ class Person {
   // or the form's first submit button. Waits for the page that comes back.
   async submit(fields = {}, { form = 'main form', button, expectPath } = {}) {
     const words = button === undefined ? null : (button instanceof RegExp ? button : new RegExp(escapeRe(button), 'i'));
-    let scope = this.page.locator(form);
+    let scope = typeof form === 'string' ? this.page.locator(form) : form; // a selector or a locator
     // The form that holds the button (a page often has several).
     if (words) scope = scope.filter({ has: this.page.getByRole('button', { name: words }) });
     if (!(await scope.count())) fail(`no form ${button ? `with "${button}" ` : ''}on ${pattern(new URL(this.page.url()).pathname)}`);

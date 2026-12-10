@@ -102,10 +102,9 @@ def run_jobs(names: list[str]) -> list[dict]:
         with connection.cursor() as cur:
             cur.execute(
                 "UPDATE procrastinate_jobs SET status = 'doing' WHERE id = ("
-                "SELECT id FROM procrastinate_jobs WHERE status = 'todo' AND ("
-                + " OR ".join(["task_name LIKE %s"] * len(names))
-                + ") ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, task_name, args",
-                [f"%{n}" for n in names],
+                "SELECT id FROM procrastinate_jobs WHERE status = 'todo' AND task_name LIKE ANY(%s) "
+                "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, task_name, args",
+                [[f"%{n}" for n in names]],
             )
             row = cur.fetchone()
         if row is None:
@@ -117,7 +116,7 @@ def run_jobs(names: list[str]) -> list[dict]:
             result = tasks[name].func(**(args or {}))
             if asyncio.iscoroutine(result):
                 asyncio.run(result)
-        except Exception:  # noqa: BLE001 - recorded as failed, as the worker does
+        except Exception:  # recorded as failed, as the worker does
             status = "failed"
         with connection.cursor() as cur:
             cur.execute(

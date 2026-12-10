@@ -11,6 +11,10 @@ os.environ.setdefault("DJANGO_DEBUG", "false")
 # Vendor onboarding's file key (D79): a fictional one, so the nightly flows can onboard a vendor
 # on the throwaway demo site (D201). Never a real key.
 os.environ.setdefault("VENDOR_DOCUMENT_KEY", "dev-insecure-regression-vendor-file-key-0000")
+# PostGrid in test mode (a fictional test key: "test_sk_" mails nothing). No page calls PostGrid;
+# only the worker sends, and the flows' worker step replaces PostGrid with the test suite's fake
+# (regression/flows/scene_statements_mail.py), so nothing leaves the machine.
+os.environ.setdefault("POSTGRID_API_KEY", "test_sk_" + "Walk0Flow0Key0Fictional")
 
 from core.settings.local import *  # noqa: F403
 
@@ -44,3 +48,9 @@ LOGGING["root"]["level"] = "WARNING"  # noqa: F405
 # Serve static files straight from the app directories (no collectstatic step).
 WHITENOISE_USE_FINDERS = True
 WHITENOISE_AUTOREFRESH = True
+# The nightly walk's flows (D201): fake Gemini and ClamAV in this process, never a real call
+# (regression/fake_services.py). Only where the walk's server asks for them.
+if os.environ.get("REGRESSION_FAKE_SERVICES") == "1":
+    from regression import fake_services
+
+    globals().update(fake_services.install())

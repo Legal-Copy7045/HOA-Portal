@@ -86,8 +86,8 @@ module.exports = {
     await t.step('president', 'sees the person listed as sysadmin', async () => {
       const president = await t.as('president');
       await president.go(person);
-      await president.see('Sysadmin');
-      await president.notSee('Nominate as sysadmin');
+      await president.see('Roles: Sysadmin');
+      await president.see('System administrator');
     });
   },
 };

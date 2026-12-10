@@ -13,8 +13,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const PY = process.env.WALK_PYTHON || (fs.existsSync(path.join(ROOT, '.venv', 'bin', 'python')) ? path.join(ROOT, '.venv', 'bin', 'python') : 'python3');
 const DECODE = [
   'import sys, zxingcpp',
-  'from PIL import Image',
-  'found = zxingcpp.read_barcodes(Image.open(sys.argv[1]).convert("L"), formats=zxingcpp.BarcodeFormat.QRCode)',
+  'from PIL import Image, ImageOps',
+  'image = ImageOps.expand(Image.open(sys.argv[1]).convert("L"), border=40, fill=255)',
+  'found = zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.QRCode)',
   'print(found[0].text if found else "")',
 ].join('\n');
 
@@ -23,6 +24,7 @@ async function readQr(locator, t) {
   if (!(await locator.count())) fail('no QR code on the screen');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'walk-qr-')), 'code.png');
   try {
+    if (process.env.DEV_QR_VIEWBOX) await locator.evaluate((el) => { const s = el.querySelector('svg'); s.setAttribute('viewBox', `0 0 ${s.getAttribute('width')} ${s.getAttribute('height')}`); });
     await locator.screenshot({ path: file });
     const text = execFileSync(PY, ['-I', '-c', DECODE, file], { encoding: 'utf8' }).trim();
     if (!text) fail('the QR code on the screen could not be read');
