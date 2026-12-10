@@ -279,12 +279,34 @@ PREVIEW_TAG_RE='^preview/([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})-([0-9]{1,4})$'
 PREVIEW_BRANCH=preview
 PREVIEW_INTEGRATION_REFS='refs/remotes/origin/claude/integ-*'
 
-# preview_allowed <DEPLOYMENT_STAGE from .env>: previews are for the POC and
-# the test box only. An empty stage is the production stage (the settings'
-# default), so a server that does not say is refused.
+# env_stage <.env file>: the server's DEPLOYMENT_STAGE for the scripts that
+# decide on previews (security review E-5): the one DEPLOYMENT_STAGE= line,
+# leading spaces, quotes, an inline comment and whitespace removed. Two or
+# more such lines print nothing (the scripts and docker compose could read
+# different ones), as does a missing file; nothing counts as production.
+env_stage() {
+  local file="$1" line value="" n=0
+  [ -r "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ "$line" == DEPLOYMENT_STAGE=* ]] || continue
+    n=$((n + 1))
+    value="${line#*=}"
+  done <"$file"
+  [ "$n" -eq 1 ] || return 0
+  value="${value%%#*}"
+  value="${value//\"/}"
+  value="${value//\'/}"
+  value="${value//[[:space:]]/}"
+  printf '%s' "$value"
+}
+
+# preview_allowed <stage from env_stage>: previews are for a POC install
+# only, the test box included (a server's stage is "production" or "poc";
+# core/settings/production.py refuses any other). Exactly "poc": an empty,
+# unknown or ambiguous stage is refused (security review E-5).
 preview_allowed() {
-  local stage="${1:-production}"
-  [ "$stage" != production ]
+  [ "${1:-}" = poc ]
 }
 
 # preview_tag_ok <tag>: the shape preview/<MAJOR>.<MINOR>.<PATCH>-<n> only.

@@ -271,7 +271,7 @@ record_preview() {
   fi
   # The newest tag that checks out (a newer one on another branch is
   # skipped, never offered); at most five tried per check.
-  if preview_allowed "$(env_value DEPLOYMENT_STAGE)" \
+  if preview_allowed "$(env_stage "$APP_DIR/.env")" \
      && refs="$(g ls-remote --tags origin 'refs/tags/preview/*' 2>/dev/null)"; then
     while IFS= read -r tag; do
       [ -n "$tag" ] || continue

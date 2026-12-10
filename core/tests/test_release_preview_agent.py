@@ -233,7 +233,18 @@ def test_the_same_preview_again_is_nothing_to_do(world):
 
 
 @needs_git
-@pytest.mark.parametrize("env", ["DEPLOYMENT_STAGE=production\n", "", "OTHER=1\n"])
+@pytest.mark.parametrize(
+    "env",
+    [
+        "DEPLOYMENT_STAGE=production\n",
+        "",
+        "OTHER=1\n",
+        # Security review E-5: two stage lines (compose and the script could
+        # read different ones), or a stage that is not "poc".
+        "DEPLOYMENT_STAGE=poc\nDEPLOYMENT_STAGE=production\n",
+        "DEPLOYMENT_STAGE=local\n",
+    ],
+)
 def test_the_production_stage_is_refused(world, env):
     """Production, or a server that does not say (the settings' default)."""
     (world["app"] / ".env").write_text(env)
@@ -309,9 +320,11 @@ def _lib(snippet: str, repo: Path | None = None) -> subprocess.CompletedProcess:
 
 
 @pytest.mark.parametrize(
-    "stage,allowed", [("poc", True), ("local", True), ("production", False), ("", False)]
+    "stage,allowed", [("poc", True), ("local", False), ("production", False), ("", False)]
 )
-def test_preview_allowed_only_off_the_production_stage(stage, allowed):
+def test_preview_allowed_only_on_a_poc_install(stage, allowed):
+    """Security review E-5: exactly "poc" (a server's stage is "production"
+    or "poc"); anything else, empty included, is refused."""
     assert (_lib(f'preview_allowed "{stage}"').returncode == 0) is allowed
 
 
@@ -365,6 +378,7 @@ def _record_preview(world: dict, stage: str, branch: str = "main") -> dict:
     """Run the agent's record_preview with a fake psql that writes the offer."""
     psql_out = world["app"].parent / "psql.out"
     psql_out.write_text("")
+    (world["app"] / ".env").write_text(f"DEPLOYMENT_STAGE={stage}\n" if stage else "")
     script = f"""
 PSQL_OUT="{psql_out}"
 set -euo pipefail
@@ -374,7 +388,6 @@ REPO_OWNER=root
 BRANCH="{branch}"
 RUN_BASE=HEAD
 g() {{ git -C "{world["app"]}" "$@"; }}
-env_value() {{ [ "$1" = DEPLOYMENT_STAGE ] && printf '%s' "{stage}"; }}
 psql_run() {{
   local a
   for a in "$@"; do case "$a" in offer=*|rt=*) printf '%s\\n' "$a" >>"$PSQL_OUT" ;; esac; done
@@ -470,7 +483,6 @@ COMPOSE=(docker compose -f docker-compose.yml)
 HOST_TASK_LOG="$APP_DIR/tasks.log"
 source "$2"
 source "$3"
-env_value() { if [ "$1" = DEPLOYMENT_STAGE ]; then printf '%s' "${STAGE:-}"; fi; }
 psql_run() {
   local sql
   sql="$(cat)"
@@ -503,10 +515,10 @@ def vm(tmp_path):
 
 
 def _task(vm: Path, stage: str, tag: str, commit: str) -> tuple[str, str]:
+    (vm / ".env").write_text(f"DEPLOYMENT_STAGE={stage}\n")
     env = {
         "PATH": f"{vm}/bin:/usr/bin:/bin",
         "CLAIM": "7|install_preview",
-        "STAGE": stage,
         "PTAG": tag,
         "PCOMMIT": commit,
         "HOA_TASK_WORK_ROOT": str(vm / "task-work"),

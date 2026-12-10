@@ -241,15 +241,14 @@ SQL
 }
 
 # host_task_preview <id>: set TASK_PREVIEW_TAG to the task's preview tag when
-# this server may take a preview (not the production stage) and the tag has
-# the preview/<version>-<n> shape (and TASK_PREVIEW_COMMIT to its 40-hex
-# commit); fail otherwise. env_value is the agent's
-# .env reader: without it the stage is unknown, so the task is refused.
+# this server may take a preview (its one DEPLOYMENT_STAGE line says exactly
+# "poc", lib.sh env_stage, security review E-5) and the tag has the
+# preview/<version>-<n> shape (and TASK_PREVIEW_COMMIT to its 40-hex
+# commit); fail otherwise.
 host_task_preview() {
   local row value commit stage
   TASK_PREVIEW_TAG=""; TASK_PREVIEW_COMMIT=""
-  declare -F env_value >/dev/null || return 1
-  stage="$(env_value DEPLOYMENT_STAGE)" || stage=""
+  stage="$(env_stage "$APP_DIR/.env")"
   preview_allowed "$stage" || return 1
   row="$(psql_run -v id="$1" <<'SQL'
 SELECT preview_tag, preview_commit FROM core_hosttask WHERE id = :'id'::bigint;

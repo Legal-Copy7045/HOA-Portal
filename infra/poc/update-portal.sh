@@ -81,7 +81,7 @@ stop() { echo "$3" >&2; echo "REASON: $2"; exit "$1"; }
 [ -d .git ] || stop 9 checkout-broken "$APP_DIR is not a git checkout."
 # D198: never a preview on the production stage (an empty stage is production).
 if [ -n "$PREVIEW" ]; then
-  STAGE="$(grep -E '^DEPLOYMENT_STAGE=' .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'" || true)"
+  STAGE="$(env_stage .env)"
   preview_allowed "$STAGE" \
     || stop 10 preview-refused "Refusing: previews are never installed on the production site."
 fi

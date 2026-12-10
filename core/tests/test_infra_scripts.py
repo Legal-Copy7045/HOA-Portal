@@ -788,3 +788,47 @@ def test_save_private_file_is_never_readable_by_others_even_with_a_loose_umask(t
     result = _lib('umask 022; save_private "$1" echo secret; stat -c %a "$1"', str(kept))
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "600"
+
+
+# --- Security review E-5: one strict reader of the server's stage for previews -----------------
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+@pytest.mark.parametrize(
+    ("env", "stage"),
+    [
+        ("DEPLOYMENT_STAGE=poc\n", "poc"),
+        ('  DEPLOYMENT_STAGE="poc"  # the POC\n', "poc"),
+        ("OTHER=1\nDEPLOYMENT_STAGE='poc'\r\n", "poc"),
+        ("DEPLOYMENT_STAGE=production\n", "production"),
+        ("DEPLOYMENT_STAGE=poc\nDEPLOYMENT_STAGE=production\n", ""),
+        ("DEPLOYMENT_STAGE=production\nDEPLOYMENT_STAGE=poc\n", ""),
+        ("# DEPLOYMENT_STAGE=poc\nOTHER=1\n", ""),
+        ("XDEPLOYMENT_STAGE=poc\n", ""),
+        ("", ""),
+    ],
+)
+def test_env_stage_reads_the_one_stage_line(tmp_path, env, stage):
+    (tmp_path / ".env").write_text(env)
+    done = _lib('env_stage "$1"', str(tmp_path / ".env"))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == stage
+    allowed = _lib('preview_allowed "$(env_stage "$1")"', str(tmp_path / ".env"))
+    assert (allowed.returncode == 0) is (stage == "poc")
+
+
+@pytest.mark.skipif(BASH is None, reason="bash not installed")
+def test_env_stage_of_a_missing_file_is_empty_and_refused(tmp_path):
+    done = _lib('env_stage "$1"; preview_allowed "$(env_stage "$1")"', str(tmp_path / "none"))
+    assert done.stdout == "" and done.returncode != 0
+
+
+def test_the_preview_scripts_read_the_stage_through_env_stage():
+    """update-portal.sh, host-tasks.sh and portal-agent.sh decide on a
+    preview through lib.sh env_stage only, never their own .env parsing."""
+    for name in ("update-portal.sh", "host-tasks.sh", "portal-agent.sh"):
+        text = (POC / name).read_text()
+        assert "env_stage" in text, name
+        for line in text.splitlines():
+            if "preview_allowed" in line or "STAGE=" in line:
+                assert "env_value" not in line and "grep" not in line, (name, line)

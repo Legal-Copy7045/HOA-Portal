@@ -145,6 +145,21 @@ def checks() -> list[Check]:
                 "Ask again once it has finished.",
             )
         )
+    from core import release_preview
+
+    preview = release_preview.running()
+    if preview is not None:
+        # Security review E-2: a preview is code that is not a release; the
+        # production site starts only from a release.
+        out.append(
+            Check(
+                "preview",
+                "Preview running",
+                BLOCK,
+                f"This server runs {preview['label']}, which is not a release.",
+                "On Use preview, choose Back to the release, then ask again.",
+            )
+        )
     if not host_tasks.agent_ok():
         out.append(
             Check(

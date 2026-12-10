@@ -30,3 +30,6 @@
   since: "0.90.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^manual:preview 090: "]
+- feature: "Security review 0.90.0 (E-2, E-5): the server scripts read the stage through one helper (the one DEPLOYMENT_STAGE line, comments, quotes and spaces removed; two lines or none refused) and allow a preview only on exactly poc; the production switch is blocked while a preview runs, and its script refuses a checkout on the preview branch"
+  since: "0.90.0"
+  match: ["^unit:core/tests/test_infra_scripts.py::test_env_stage", "^unit:core/tests/test_infra_scripts.py::test_the_preview_scripts_read_the_stage", "^unit:core/tests/test_make_production.py::test_a_running_preview_blocks", "^unit:core/tests/test_make_production.py::test_the_script_refuses_on_a_preview"]
