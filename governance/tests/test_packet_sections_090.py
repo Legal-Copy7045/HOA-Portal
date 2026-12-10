@@ -105,7 +105,12 @@ def _budget(w):
     )
     budget = ledger.create_budget(fiscal_year=2027, actor=w["board"])
     ledger.add_line(
-        budget, kind="income", name="Assessments", annual_cents=2_640_000, actor=w["board"]
+        budget,
+        kind="income",
+        name="Assessments",
+        annual_cents=2_640_000,
+        income_source="assessments",
+        actor=w["board"],
     )
     ledger.add_line(
         budget,
