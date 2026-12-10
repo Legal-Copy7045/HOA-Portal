@@ -2,7 +2,8 @@
 """The nightly walkthrough on the owner's PC (.github/workflows/nightly-walkthrough.yml, owner 2026-12-08).
 
     python3 .github/scripts/nightly_walk.py due          # run=true|false, name=walkthrough-<date>-<shortsha> to $GITHUB_OUTPUT
-    python3 .github/scripts/nightly_walk.py mark         # record this commit as walked (after the upload)
+    python3 .github/scripts/nightly_walk.py mark [red|green]   # record this commit as walked, with its verdict (after the upload)
+    python3 .github/scripts/nightly_walk.py skipped      # on a skipped night: red again when that walk was red
     python3 .github/scripts/nightly_walk.py artifact DIR # make DIR safe to upload; exit 1 if it is not
 
 `due`: skipped quietly (green) when this commit was already walked: a marker file per commit beside the
@@ -72,16 +73,38 @@ def due(sha: str, force: bool = False, markers: Path | None = None) -> tuple[boo
     if markers is None:
         return True, "no record of earlier walks on this runner"
     if (markers / sha).is_file():
-        return False, f"commit {sha[:7]} was already walked"
+        verdict, when = read_marker(sha, markers)
+        note = f" (last walk {when}: {verdict})" if verdict else ""
+        return False, f"commit {sha[:7]} was already walked{note}"
     return True, f"commit {sha[:7]} has not been walked"
 
 
-def mark(sha: str, markers: Path | None) -> None:
+def read_marker(sha: str, markers: Path | None) -> tuple[str, str]:
+    """(verdict, date) stored for a walked commit: ("", "") when there is none.
+
+    A marker is the time of the walk, then "verdict=red" or "verdict=green". An older marker
+    (the time only) counts as green; anything unreadable counts as red, the safe side."""
+    if markers is None or not (markers / sha).is_file():
+        return "", ""
+    try:
+        lines = (markers / sha).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return "red", ""
+    when = lines[0][:10] if lines and re.fullmatch(r"\d{4}-\d{2}-\d{2}.*", lines[0]) else ""
+    word = next(
+        (ln.split("=", 1)[1].strip() for ln in lines[1:] if ln.startswith("verdict=")), "green"
+    )
+    return ("red" if word != "green" else "green"), when
+
+
+def mark(sha: str, markers: Path | None, verdict: str = "green") -> None:
     if markers is None:
         return
+    verdict = "green" if verdict == "green" else "red"  # anything but a clear green is red
     markers.mkdir(parents=True, exist_ok=True)
     (markers / sha).write_text(
-        datetime.now(UTC).isoformat(timespec="seconds") + "\n", encoding="utf-8"
+        datetime.now(UTC).isoformat(timespec="seconds") + f"\nverdict={verdict}\n",
+        encoding="utf-8",
     )
     old = sorted(markers.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_MARKERS:]
     for path in old:
@@ -167,8 +190,23 @@ def main(argv: list[str]) -> int:
         _output(run="true" if run else "false", sha=sha, name=artifact_name(sha))
         return 0
     if command == "mark":
-        mark(head(), marker_dir())
+        mark(head(), marker_dir(), argv[1] if len(argv) > 1 else "green")
         return 0
+    if command == "skipped":
+        # A night skipped because the commit was walked before shows that walk's verdict again.
+        verdict, when = read_marker(head(), marker_dir())
+        if verdict != "red":
+            return 0
+        line = (
+            f"This commit's last walk{f' on {when}' if when else ''} failed; see that run's report "
+            "(kept 7 days) or run with force"
+        )
+        print(f"::error::{line}")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        return 1
     if command == "artifact" and len(argv) == 2:
         dest = Path(argv[1])
         for rel in clean(dest):
