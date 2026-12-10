@@ -615,6 +615,9 @@ def _demo_site(
         # REGRESSION_PG_HOST / _PORT: the nightly walkthrough reaches its own throwaway
         # Postgres as the job service "postgres" (.github/workflows/nightly-walkthrough.yml).
         "DATABASE_URL": f"postgres://hoa_owner:hoa_owner@{PG_HOST}:{PG_PORT}/{db}",
+        # One connection per request (D201): the threaded server otherwise keeps one per
+        # thread for 10 minutes, and the flows' many browsers filled Postgres's 100 slots.
+        "DATABASE_CONN_MAX_AGE": "0",
     }
     steps = [
         ("fresh database", [PY, "regression/page_setup.py", "reset-db", db]),

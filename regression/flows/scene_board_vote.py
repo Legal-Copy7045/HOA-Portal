@@ -15,5 +15,7 @@ def setup(scene) -> dict:
         scene.login(f"director{n}", person)
     if "director" not in scene.people:
         return {"skip": "no board member without an office to recuse"}
-    return {"signers": ["president", "vice_president", "treasurer", "secretary"]
-            + [f"director{n}" for n in range(2, len(extra) + 2)]}
+    return {
+        "signers": ["president", "vice_president", "treasurer", "secretary"]
+        + [f"director{n}" for n in range(2, len(extra) + 2)]
+    }
