@@ -355,7 +355,8 @@ class Flow {
 
 // --- Dark mode on a phone: axe-core's color-contrast rule ------------------------------------
 
-const AXE = require.resolve('axe-core/axe.min.js');
+// Resolved when the dark pass runs, so the helpers load where axe-core is not installed (CI's unit tests).
+const axePath = () => require.resolve('axe-core/axe.min.js');
 const DARK = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, colorScheme: 'dark', bypassCSP: true };
 
 // Each path opened in a dark, 390-px-wide context with the given sign-in (cookies), checked
@@ -372,7 +373,7 @@ async function darkPass(browser, { base, cookies = [], storageState, paths, who 
       const resp = await page.goto(base + p, { waitUntil: 'load' });
       rec.status = resp ? resp.status() : 0;
       if (REAUTH.test(new URL(page.url()).pathname)) { rec.error = 'asks for a fresh check'; out.push(rec); continue; }
-      await page.addScriptTag({ path: AXE });
+      await page.addScriptTag({ path: axePath() });
       const res = await page.evaluate(async () => {
         // eslint-disable-next-line no-undef
         const r = await axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] }, resultTypes: ['violations'] });
