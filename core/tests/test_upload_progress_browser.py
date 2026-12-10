@@ -1,9 +1,11 @@
 """0.90.0: the upload script in a real browser (regression/upload_progress_check.js).
 
 A refused upload shows its error in place and a retry works (the swapped-in
-form is handled again); a saved upload navigates to the redirected page with
-its message. Runs where Node and Playwright are installed (the Playwright
-image, the walkthrough machine); skipped elsewhere, with the reason.
+form is handled again); app.js sets up the controls in the swapped-in content
+(a gated button, a panel opener, a confirm, select-all), once each; a saved
+upload navigates to the redirected page with its message. Runs where Node
+and Playwright are installed (the Playwright image, the walkthrough machine);
+skipped elsewhere, with the reason.
 """
 
 from __future__ import annotations
@@ -37,6 +39,15 @@ def test_no_document_write_and_the_redirect_and_swap_are_there():
     assert "new DOMParser()" in SCRIPT and 'getElementById("main")' in SCRIPT
     # The swapped-in content's upload forms are set up again (a retry works).
     assert "init(node)" in SCRIPT
+
+
+def test_app_js_sets_up_swapped_in_content_once_per_element():
+    app = (ROOT / "static/js/app.js").read_text()
+    assert 'addEventListener("hoa:content-replaced"' in app
+    assert "el[mark] = true" in app  # each element set up once
+    # Every per-element initializer goes through the registry, none at load only.
+    for selector in ("[data-max-choices]", "input[data-gate]", "[data-opens]", "[data-tick-sum]"):
+        assert f'portalContent.each(root, "{selector}"' in app, selector
 
 
 def test_a_failed_upload_shows_its_error_in_place_and_a_retry_works_in_a_browser():
