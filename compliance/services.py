@@ -258,3 +258,43 @@ def set_follow_up(violation: Violation, on, *, actor, request=None) -> Violation
         },
     )
     return violation
+
+
+# --- The board's decision at a meeting (0.91.0, D204) ----------------------------------------
+
+# The board's own decisions on a violation, as the chair records the motion's
+# outcome at a live meeting: (workflow action, label).
+BOARD_OUTCOMES = (
+    ("uphold", "Uphold the notice"),
+    ("mark_cured", "Mark cured"),
+    ("dismiss", "Withdraw the notice"),
+)
+BOARD_STATES = (S.RESPONDED, S.HEARING)  # waiting on the board's decision
+
+
+def waiting_on_board():
+    """Violations waiting for the board's decision (the owner responded, or
+    a hearing is scheduled), for the board agenda."""
+    with system_access("board agenda: violations waiting on the board"):
+        return list(
+            Violation.objects.filter(state__in=BOARD_STATES).order_by("state_changed_at", "pk")[
+                :100
+            ]
+        )
+
+
+def board_outcomes(v: Violation) -> list[tuple[str, str]]:
+    """The board decisions the violation's state allows now."""
+    steps = VIOLATION.transitions
+    return [(a, label) for a, label in BOARD_OUTCOMES if v.state in steps[a].sources]
+
+
+def record_board_decision(
+    v: Violation, *, outcome: str, note: str, actor, request=None
+) -> Violation:
+    """The board decided the violation at a meeting: its own workflow step
+    (``violation.decide``; own matters refused there), the motion as the note
+    the owner is told."""
+    if outcome not in dict(board_outcomes(v)):
+        raise ComplianceError("That decision does not fit the violation's state now.")
+    return VIOLATION.apply(v, outcome, actor=actor, request=request, note=note)

@@ -745,3 +745,7 @@ __all__ = [
     "sections",
     "withheld",
 ]
+
+# 0.91.0 (D204): the record sources' sections (violations, invoices,
+# disbursements, approval-rule notices, resale certificates).
+from governance import record_sections  # noqa: E402,F401

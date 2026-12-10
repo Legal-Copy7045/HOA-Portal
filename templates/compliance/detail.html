@@ -33,5 +33,6 @@
       {% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}
     </aside>
   </div>
+  {% include "partials/put_on_agenda.html" with put=put_agenda %}
   {% url "timeline_violation" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="notice" %}
 {% endblock %}

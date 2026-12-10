@@ -1,0 +1,30 @@
+# Proposed regression IDs for branch claude/b091-agenda-sources (0.91.0, D204).
+# Not written to regression/ids/: the integrator reconciles numbers at merge.
+# Numbers start after the highest in each file on origin/claude/integ-0910.
+unit:
+  UNIT-21734: "governance/tests/test_record_sources_091.py::test_each_record_is_a_non_synced_source_with_a_section_and_status"
+  UNIT-21735: "governance/tests/test_record_sources_091.py::test_put_on_the_board_agenda_from_each_page"
+  UNIT-21736: "governance/tests/test_record_sources_091.py::test_who_may_put_it_on_the_agenda"
+  UNIT-21737: "governance/tests/test_record_sources_091.py::test_a_record_not_waiting_on_the_board_is_refused"
+  UNIT-21738: "governance/tests/test_record_sources_091.py::test_a_violation_on_a_board_members_home_is_their_own_matter"
+  UNIT-21739: "governance/tests/test_record_sources_091.py::test_each_section_carries_its_details_in_the_board_packet_only"
+  UNIT-21740: "governance/tests/test_record_sources_091.py::test_waiting_records_are_suggested_and_added_to_the_meeting"
+  UNIT-21741: "governance/tests/test_record_sources_091.py::test_a_violation_adopted_at_the_meeting_is_upheld_on_its_record"
+  UNIT-21742: "governance/tests/test_record_sources_091.py::test_an_invoice_needing_one_approval_is_approved_by_the_meeting"
+  UNIT-21743: "governance/tests/test_record_sources_091.py::test_an_invoice_needing_two_approvals_keeps_its_two_person_steps"
+  UNIT-21744: "governance/tests/test_record_sources_091.py::test_a_refund_follows_its_approval_rule_at_the_meeting"
+  UNIT-21745: "governance/tests/test_record_sources_091.py::test_a_notice_and_a_resale_certificate_record_the_outcome_only"
+  UNIT-21746: "governance/tests/test_record_sources_091.py::test_put_offers_reads_a_fixed_number_of_queries"
+scenarios:
+  SCN-6519: "scenarios: record_sources_091::test_a_violation_goes_on_the_meeting_and_the_director_is_recused"
+  SCN-6520: "scenarios: record_sources_091::test_the_boards_vote_upholds_the_violation_on_its_record"
+  SCN-6521: "scenarios: record_sources_091::test_an_invoice_keeps_its_two_person_steps_on_the_agenda"
+manual:
+  # Not in regression/manual.yaml yet (its ID guard needs the number): add with this entry.
+  MAN-902: "record sources in the board packet"
+  # check: "A board packet with a violation, an invoice, a refund, an approval-rule notice and a
+  #   resale certificate reads well printed and on a phone: each section is complete, the private
+  #   ones are in the sealed executive section, and the owner packet shows the invoice's vendor,
+  #   amount and budget line only (0.91.0, D204)."
+  # steps: "On a test system: put each record on a board meeting from its page, build the board
+  #   packet with an owner copy, print both PDFs."

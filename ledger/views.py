@@ -20,6 +20,7 @@ from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.attachments import pdf_response
+from governance import record_sources
 from ledger import accounts as ledger_accounts
 from ledger import allocation, period_statements, services
 from ledger.accounts import CURRENT
@@ -1737,6 +1738,8 @@ def resale_detail(request, pk):
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
+            # 0.91.0 (D204): put it on the board agenda, where the board decides it.
+            "put_agenda": record_sources.put_offer(request.user, "resale", obj),
             # 0.55.0: what the certificate states the buyer pays on the transfer.
             "capital_contribution": _capital_contribution_text(),
         },

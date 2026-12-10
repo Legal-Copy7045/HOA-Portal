@@ -29,5 +29,6 @@
         <textarea id="u" name="unit_conditions" rows="3" aria-label="What the board knows">{{ obj.unit_conditions }}</textarea></fieldset>
       <label for="d">Other disclosures (item 10)</label><p class="help">Alterations or improvements that violate the Declaration and are not already open violations.</p><textarea id="d" name="other_disclosures" rows="5">{{ obj.other_disclosures }}</textarea><div class="form-actions"><button type="submit">Save</button></div></form></section>
   {% endif %}
+  {% include "partials/put_on_agenda.html" with put=put_agenda %}
   {% include "partials/workflow.html" with obj=obj %}
 {% endblock %}
