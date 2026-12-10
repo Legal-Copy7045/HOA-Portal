@@ -187,6 +187,22 @@ def test_members_see_the_count_never_the_choices_until_the_close(w):
     assert "Against" in page  # by name once closed
 
 
+def test_while_a_vote_is_open_the_members_vote_card_comes_first_in_the_page(w):
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0])
+    _post(c[0], m, "item", item=item.pk)
+    page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
+    assert page.index('data-testid="live-agenda"') < page.index('data-testid="live-current"')
+    _post(c[0], m, "open_vote")
+    page = c[1].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
+    # The one thing the member must act on comes first in the HTML (no CSS reordering).
+    assert page.index('data-testid="live-vote-card"') < page.index('data-testid="live-agenda"')
+    assert page.count('data-testid="live-vote-card"') == 1
+    chair = c[0].get(reverse("meeting_live", args=[m.pk]) + "?part=1").content.decode()
+    assert chair.index('data-testid="live-agenda"') < chair.index('data-testid="live-vote-card"')
+
+
 def test_a_recused_member_sees_youre_recused_and_no_buttons(w):
     b = w["board"]
     m, c = _running(w)
@@ -478,6 +494,14 @@ def test_minutes_are_assembled_edited_approved_on_each_device_and_published(
     m.refresh_from_db()
     approval = MinutesApproval.objects.get(meeting=m)
     assert approval.document_id == m.minutes_document_id == minutes.document_id
+    # One path with Publish (coordinator 2026-12-10): the owners' archive lists it once.
+    from governance.models import MeetingPublication
+
+    publication = MeetingPublication.objects.get(meeting=m)
+    assert publication.document_id == minutes.document_id
+    assert "No change to the assessment." in publication.search_text
+    owner_archive = _client(w["owner"]).get(reverse("meetings_archive")).content.decode()
+    assert owner_archive.count(m.title) >= 1
     from core.scoping import system_access
     from documents.models import Document
 

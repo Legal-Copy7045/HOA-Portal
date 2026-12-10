@@ -568,49 +568,65 @@ def publish(meeting, *, actor, request=None) -> LiveMinutes:
             f"\n\nApproved by the board on {_day(on)}: " + ", ".join(sorted(names.values())) + "."
         )
         owners = owners_meeting(meeting)
-        folder = (
-            agenda._folder(agenda.OWNERS_FOLDER, Visibility.OWNERS)
-            if owners
-            else agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD)
-        )
+        meeting.refresh_from_db()
+        if meeting.status != MeetingStatus.HELD:
+            raise MinutesError("Only minutes of a held meeting can be approved.")
         title = f"Minutes: {meeting.title} ({when:%b} {when.day}, {when.year})"
-        with system_access("live minutes: the meeting's minutes"):
-            current = type(meeting).objects.get(pk=meeting.pk)
-            from documents.models import Document
-
-            earlier = (
-                Document.objects.filter(pk=current.minutes_document_id).first()
-                if current.minutes_document_id
-                else None
-            )
-        document = agenda._file_pdf(
-            _pdf(title, text + footer),
-            title=title,
-            filename=f"minutes-{when:%Y-%m-%d}.pdf",
-            folder=folder,
-            earlier=earlier,
-            actor=actor,
-            request=request,
+        public_pdf = _pdf(title, text + footer)
+        private_pdf = (
+            _pdf(f"Executive session minutes: {meeting.title}", minutes.private + footer)
+            if minutes.private
+            else None
         )
-        if earlier is None:
-            services.attach_minutes(meeting, document, actor=actor, request=request)
-        if minutes.private and owners:
-            agenda._file_pdf(
-                _pdf(f"Executive session minutes: {meeting.title}", minutes.private + footer),
-                title=(
-                    f"Executive session minutes: {meeting.title} "
-                    f"({when:%b} {when.day}, {when.year})"
-                ),
-                filename=f"executive-session-minutes-{when:%Y-%m-%d}.pdf",
+        if owners:
+            # One path (coordinator 2026-12-10): the same service as Publish,
+            # so the owners' archive lists it once, with this text.
+            publication = agenda.publish(
+                meeting,
+                actor=actor,
+                request=request,
+                minutes_pdf=public_pdf,
+                private_pdf=private_pdf,
+                minutes_text=text,
+            )
+            document = publication.document
+        else:
+            # An executive session is never published: board-only filing.
+            document = agenda._file_pdf(
+                public_pdf,
+                title=title,
+                filename=f"minutes-{when:%Y-%m-%d}.pdf",
                 folder=agenda._folder(agenda.BOARD_FOLDER, Visibility.BOARD),
                 earlier=None,
                 actor=actor,
                 request=request,
             )
+        with system_access("live minutes: the meeting's minutes"):
+            from documents import services as documents
+            from documents.models import Document
+
+            attached = (
+                Document.objects.filter(pk=meeting.minutes_document_id).first()
+                if meeting.minutes_document_id
+                else None
+            )
+        if attached is None:
+            services.attach_minutes(meeting, document, actor=actor, request=request)
+        elif attached.pk != document.pk:
+            # Minutes uploaded earlier: the approved text is their new version.
+            from django.core.files.uploadedfile import SimpleUploadedFile
+
+            documents.add_version(
+                attached,
+                file=SimpleUploadedFile(
+                    f"minutes-{when:%Y-%m-%d}.pdf", public_pdf, content_type="application/pdf"
+                ),
+                note="Approved minutes from the live meeting",
+                actor=actor,
+                request=request,
+            )
+            document = attached
         document.refresh_from_db()
-        meeting.refresh_from_db()
-        if meeting.status != MeetingStatus.HELD:
-            raise MinutesError("Only minutes of a held meeting can be approved.")
         services.approve_minutes(
             meeting,
             version_id=document.current_version_id,
