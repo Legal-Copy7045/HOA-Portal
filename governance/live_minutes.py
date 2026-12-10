@@ -763,15 +763,18 @@ def waiting_for(user) -> list[LiveMinutes]:
     (My items)."""
     if not can(user, "minutes.adopt"):
         return []
+    waiting = list(
+        LiveMinutes.objects.filter(published_at__isnull=True)
+        .exclude(sha256="")
+        .select_related("meeting")
+    )
+    if not waiting:
+        return []
     me = agenda._person(user)
     if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
         return []
     out = []
-    for m in (
-        LiveMinutes.objects.filter(published_at__isnull=True)
-        .exclude(sha256="")
-        .select_related("meeting")
-    ):
+    for m in waiting:
         if m.mode and me.pk not in _approvers(m):
             out.append(m)
     return out

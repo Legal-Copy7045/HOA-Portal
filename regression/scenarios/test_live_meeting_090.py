@@ -99,7 +99,9 @@ def _started(world, as_):
 
 
 @pytest.mark.scenario(FUNCTION, persona="president")
-def test_a_full_meeting_from_check_in_to_published_minutes(world, as_, effects):
+def test_a_full_meeting_from_check_in_to_published_minutes(
+    world, as_, effects, django_capture_on_commit_callbacks
+):
     from core.scoping import system_access
     from governance import checkin, live_meeting
     from governance.models import (
@@ -185,8 +187,9 @@ def test_a_full_meeting_from_check_in_to_published_minutes(world, as_, effects):
     with system_access("persona: minutes"):
         minutes.refresh_from_db()
     effects.mark()
-    for k in ("president", "treasurer", "secretary"):
-        as_(k).post(review, {"action": "approve", "sha": minutes.sha256})
+    with django_capture_on_commit_callbacks(execute=True):  # the send after the commit
+        for k in ("president", "treasurer", "secretary"):
+            as_(k).post(review, {"action": "approve", "sha": minutes.sha256})
     with system_access("persona: minutes"):
         minutes.refresh_from_db()
         assert MinutesApproval.objects.filter(meeting=m).exists()
@@ -195,7 +198,7 @@ def test_a_full_meeting_from_check_in_to_published_minutes(world, as_, effects):
     assert effects.audit("meeting.minutes_published")
     sent = effects.audit("meeting.minutes_sent_to_owners")[-1]
     assert sent.metadata["letters"] >= 1  # the paper owners' letters
-    assert effects.mailings()
+    assert effects.mailings
 
 
 @pytest.mark.scenario(FUNCTION)
