@@ -7,7 +7,8 @@ unit:
   - "governance/tests/test_packet_sections_090.py::test_contents_page_numbers_point_at_each_part"
   - "governance/tests/test_packet_sections_090.py::test_owner_packet_has_public_items_only_and_no_board_content"
   - "governance/tests/test_packet_sections_090.py::test_auditor_copy_has_no_executive_section"
-  - "governance/tests/test_packet_sections_090.py::test_an_own_matter_carries_no_details"
+  - "governance/tests/test_packet_sections_090.py::test_an_own_matter_goes_to_the_board_and_the_recused_member_gets_a_copy"
+  - "governance/tests/test_packet_sections_090.py::test_arc_plans_are_bundled_in_the_zip_under_the_item"
   - "governance/tests/test_packet_sections_090.py::test_item_documents_are_listed_and_bundled_unscanned_never"
   - "governance/tests/test_packet_sections_090.py::test_minutes_default_to_the_last_unapproved_draft"
   - "governance/tests/test_packet_sections_090.py::test_records_past_retention_section"
@@ -31,6 +32,10 @@ unit:
   - "comms/tests/test_paper_mail_layout_090.py::test_owners_still_get_404"
   - "comms/tests/test_paper_mail_layout_090.py::test_the_list_filter_script_is_there"
   - "comms/tests/test_paper_mail_homes_090.py::test_the_homes_list_is_collapsed_after_the_send_choice"
+scenarios:
+  - "scenarios: area_governance::test_b_board_packet_carries_each_items_details_and_owners_get_only_the_owner_copy (one per persona)"
+  - "scenarios: area_governance::test_b_the_board_is_told_the_packet_is_ready_and_owners_are_not"
+  - "scenarios: area_governance::test_b_an_owners_topic_is_suggested_and_the_board_adds_it"
 manual:
   # Not in regression/manual.yaml on this branch (its IDs are the integrator's to issue);
   # add these two entries with their MAN- IDs:
