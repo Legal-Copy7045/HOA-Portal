@@ -24,7 +24,7 @@ Owners, household members and view-only contacts see the menu grouped by what pe
 | My home | My home, My account, My requests, Home change requests (ARC), Violation notices, My history |
 | Votes and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| Community (collapsed) | Our community, About the community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | Our community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
@@ -95,12 +95,11 @@ These are under Votes and meetings, Documents and Community in the owners' menu 
 | Announcements | Board news. |
 | Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. The list's cards show RSVP, You're going, Cancel my RSVP and Add to calendar; open the event for everything else. |
 | Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
-| Documents | Governing documents, minutes, forms, annual letters. |
+| Documents | Governing documents, minutes, forms, annual letters, and documents the board shared for your home. Since 0.89.0 you see a home's documents added while you are on it; ones from before you came are the previous owner's, unless the board marked them "Goes with the home" (a survey, a permit, a recorded easement). |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
 | Community projects | Capital projects the board shares. |
-| Our community | One page of what is going on (0.81.0). See [Our community](#our-community) below. |
-| About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
+| Our community | One page of what is going on (0.81.0), with Board and committees and the Neighbor directory (0.89.0: it replaced About the community, whose old address opens it). See [Our community](#our-community) below. The FAQ is a tile on Help. |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
 
@@ -112,8 +111,10 @@ Each card shows only when you may open the page it links to and the board has th
 
 - **Coming up**: events and meetings in the next three weeks that you can see, with **RSVP** and **What to bring** links where an event has them; **Calendar** for the rest.
 - **Have your say**: votes, elections and surveys open now that you can see, with when they close. Tenants see surveys only, since formal votes are for owners.
-- **Committees**: each active committee's purpose and members' names (as on Board and committees). A **link** into a committee's own page appears for its members and the board. A social committee has **Message the committee**.
-- **Neighbors**: how many neighbors share their contact details in the owner directory, and a link to it. No names are shown here; they stay on the directory, where each owner chooses to be listed. Tenants don't see this card (the directory is for owners).
+- **Board and committees** (0.89.0): the Board first, then every active committee, each a link to its page, with one short line on what it does. A committee's own page opens for its members and the board; anyone else goes to its part of the **Board and committees** page, where its members are listed. The link at the foot opens **Board and committees**.
+- **Neighbor directory** (named Owner directory before 0.89.0): how many neighbors share their contact details in the directory, and a link to it. No names are shown here; they stay on the directory, where each owner chooses to be listed on their profile. Authorized and view-only contacts, tenants and the auditor don't see this card (the directory is for owners, the board and the manager).
+
+**Board and committees** lists each current board member with their office, and their photo where they show it in the Neighbor directory (otherwise their initials). Their address, email and phone appear only where that member chose to share them in the Neighbor directory, and only to people who may open the directory. Being on the board never shows more. Former board members are not listed.
 - **Places to book**: the common areas you can book, with **Book** for those who may book.
 - **Community projects** and **Latest announcements**: the newest three each, with **See all**.
 

@@ -60,11 +60,13 @@ def test_menu_lengths(client, board):
     links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
     # 0.81.0: 15 (Our community joined the owners' Community group).
-    assert len(_labels(menu(client, users["owner"]))) == 15
+    # 0.89.0: 14 (About the community is part of Our community).
+    assert len(_labels(menu(client, users["owner"]))) == 14
     # 0.78.0: 32 (Sysadmin activity moved to the Association overview and
     # Settings became its heading's own link; Committees joined Association).
     # 0.81.0: 33 (Our community).
-    assert len(_labels(menu(client, board))) == 33
+    # 0.89.0: 32 (About the community is part of Our community).
+    assert len(_labels(menu(client, board))) == 32
 
 
 def test_owner_violations_entry_is_named_violation_notices(client, board):

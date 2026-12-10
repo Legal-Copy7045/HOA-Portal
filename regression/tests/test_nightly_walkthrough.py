@@ -57,7 +57,7 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     wf = _wf()
     on = wf.get("on") or wf.get(True)  # YAML 1.1 reads "on" as True
     assert set(on) == {"schedule", "workflow_dispatch"}
-    assert on["schedule"] == [{"cron": "31 7 * * *"}]  # 2:31 AM Eastern
+    assert on["schedule"] == [{"cron": "15 5 * * *"}]  # 00:15 Eastern standard time
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["ref"]["default"] == "main"
     assert inputs["runner"]["default"] == "pc" and inputs["runner"]["options"] == ["pc", "github"]
@@ -265,9 +265,11 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     order = [steps.index(s) for s in (db, walk, build, check, upload, mark)]
     assert order == sorted(order)
     assert upload["with"]["name"] == "${{ steps.due.outputs.name }}"
-    assert upload["with"]["retention-days"] == 7
+    assert upload["with"]["retention-days"] == "${{ steps.verdict.outputs.retention }}"
     assert "steps.artifact.outcome == 'success'" in upload["if"]
     assert mark["if"] == "steps.upload.outcome == 'success'"
+    verdict_step = _step("verdict")
+    assert steps.index(check) < steps.index(verdict_step) < steps.index(upload)
     cleanup = steps[-1]
     assert cleanup["if"] == "always()"
     for name in ("walk-sessions.json", "walk-secrets.json", "passkey-user.json"):
@@ -331,7 +333,9 @@ def test_artifact_name_carries_date_and_short_sha():
 
 def _png(path: Path, size=(40, 60)) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", size, (200, 210, 220)).save(path, "PNG")
+    # A colour of its own per file: identical pictures are stored once (0.89.0).
+    tint = sum(map(ord, str(path))) % 200
+    Image.new("RGB", size, (tint, 210, 220)).save(path, "PNG")
     return str(path)
 
 
@@ -600,3 +604,195 @@ def test_setup_python_has_no_pip_cache_in_the_container():
     writable, so setup-python's pip cache step failed the first run on the PC."""
     step = _step("actions/setup-python@")
     assert "cache" not in (step.get("with") or {})
+
+
+def test_shots_are_small_jpegs_wide_ones_scaled_and_identical_ones_stored_once(tmp_path):
+    """Artifact size (0.89.0): JPEG quality 70, at most 1280 px wide, no PNG, no EXIF, duplicates once."""
+    out, dest = tmp_path / "out", tmp_path / "dest"
+    folder = out / "walkthrough" / "owner"
+    for width, size in (("desktop", (2000, 300)), ("phone", (390, 500))):
+        (folder / width).mkdir(parents=True)
+        for name in ("a", "b"):  # a and b are the same picture
+            Image.new("RGB", size, (200, 210, 220)).save(folder / width / f"{name}.png", "PNG")
+        Image.effect_noise(size, 40).convert("RGB").save(folder / width / "c.png", "PNG")
+    seen: dict = {}
+    got = {}
+    for width in ("desktop", "phone"):
+        for name in ("a", "b", "c"):
+            src = (
+                str((folder / width / f"{name}.png").relative_to(ROOT))
+                if False
+                else str(folder / width / f"{name}.png")
+            )
+            got[width, name] = nightly_report._shot(src, out, dest, False, seen)
+    assert got["desktop", "a"] == got["desktop", "b"] != got["desktop", "c"]
+    assert got["phone", "a"] == got["phone", "b"]
+    files = [p for p in (dest / "shots").rglob("*") if p.is_file()]
+    assert files and all(p.suffix == ".jpg" for p in files)  # no PNG
+    assert len(files) == 4  # two kinds per width, the repeat stored once
+    for p in files:
+        with Image.open(p) as img:
+            assert img.format == "JPEG" and img.width <= nightly_report.MAX_SHOT_WIDTH
+            assert not img.getexif() and "exif" not in img.info
+    with Image.open(dest / got["desktop", "a"]) as img:
+        assert img.size == (1280, 192)  # scaled, same proportions
+    with Image.open(dest / got["phone", "a"]) as img:
+        assert img.size == (390, 500)  # phone shots keep their size
+
+
+def test_the_run_is_red_when_checks_fail_after_the_report_is_up_and_the_commit_marked():
+    steps = _job()["steps"]
+    build = _step("nightly_report.py --dest")
+    upload = _step("actions/upload-artifact@")
+    mark = _step("nightly_walk.py mark")
+    summary = next(s for s in steps if s.get("name") == "Summary")
+    result = _step("nightly_report.py --verdict")
+    cleanup = steps[-1]
+    order = [steps.index(s) for s in (build, upload, mark, summary, result, cleanup)]
+    assert order == sorted(order) and len(set(order)) == 6  # the final check runs after all
+    assert "always()" in result["if"] and "steps.due.outputs.run == 'true'" in result["if"]
+    assert result["env"]["NAME"] == "${{ steps.due.outputs.name }}"
+    assert "continue-on-error" not in result  # a failure here is the point
+    assert "regression/out/nightly/$NAME" in result["run"]
+
+
+def test_a_commit_is_marked_walked_only_when_a_report_was_uploaded():
+    """A crash leaves no report: the checks fail, nothing is uploaded, nothing is marked."""
+    mark = _step("nightly_walk.py mark")
+    upload = _step("actions/upload-artifact@")
+    artifact = _step("nightly_walk.py artifact")
+    assert mark["if"] == "steps.upload.outcome == 'success'"
+    assert "steps.artifact.outcome == 'success'" in upload["if"]
+    assert artifact["id"] == "artifact"
+    # And the report builder itself refuses to run without the walk's data.
+    assert (
+        nightly_report.main(["--dest", "/nonexistent-never-written", "--out", "/nonexistent"]) == 1
+    )
+
+
+def _report_with(tmp_path, **counts):
+    folder = tmp_path / "report"
+    folder.mkdir()
+    base = {"checks": 10, "passed": 10, "failed": 0, "pages_errored": 0}
+    (folder / "walkthrough.json").write_text(json.dumps({"counts": {**base, **counts}}))
+    return folder
+
+
+def test_the_verdict_is_green_only_when_no_check_failed(tmp_path, capsys):
+    assert nightly_report.verdict(_report_with(tmp_path)) == 0
+    assert "All checks passed" in capsys.readouterr().out
+
+
+def test_the_verdict_is_red_for_failed_checks_and_errored_pages(tmp_path, capsys):
+    assert nightly_report.verdict(_report_with(tmp_path, failed=3)) == 1
+    assert "3 check(s) failed" in capsys.readouterr().out
+    other = tmp_path / "second"
+    other.mkdir()
+    assert nightly_report.verdict(_report_with(other, pages_errored=1)) == 1
+
+
+def test_the_verdict_is_red_with_no_report_data(tmp_path, capsys):
+    assert nightly_report.verdict(tmp_path / "missing") == 1
+    assert "did not finish" in capsys.readouterr().out
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "walkthrough.json").write_text("{not json")
+    assert nightly_report.verdict(broken) == 1
+    assert nightly_report.main(["--verdict", str(broken)]) == 1
+
+
+def test_the_manual_says_what_a_red_run_means():
+    manual = (ROOT / "docs" / "manual" / "sysadmin-setup.md").read_text(encoding="utf-8")
+    assert "a red nightly run means some checks failed: open report.html" in manual.lower()
+
+
+# --- E-1 (0.89.0 security review): a red walk stays red on the nights that skip its commit ----
+
+
+def test_the_marker_stores_the_verdict_and_the_date(tmp_path):
+    sha = "a" * 40
+    nightly_walk.mark(sha, tmp_path, "red")
+    verdict, when = nightly_walk.read_marker(sha, tmp_path)
+    assert verdict == "red" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
+    nightly_walk.mark(sha, tmp_path, "green")
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "green"
+    nightly_walk.mark(sha, tmp_path, "whatever")  # anything but a clear green is red
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "red"
+    nightly_walk.mark(sha, tmp_path)  # no word given: green, as before
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "green"
+    assert nightly_walk.read_marker("b" * 40, tmp_path) == ("", "")
+    assert nightly_walk.read_marker(sha, None) == ("", "")
+
+
+def test_an_old_marker_counts_as_green_and_an_unreadable_one_as_red(tmp_path):
+    (tmp_path / ("c" * 40)).write_text("2026-12-08T07:31:00+00:00\n")
+    assert nightly_walk.read_marker("c" * 40, tmp_path) == ("green", "2026-12-08")
+    (tmp_path / ("d" * 40)).write_bytes(b"\xff\xfe\x00")
+    assert nightly_walk.read_marker("d" * 40, tmp_path)[0] == "red"
+
+
+def test_a_skipped_night_says_what_the_earlier_walk_found(tmp_path):
+    sha = "e" * 40
+    nightly_walk.mark(sha, tmp_path, "red")
+    run, why = nightly_walk.due(sha, markers=tmp_path)
+    assert run is False and "red" in why
+    assert nightly_walk.due(sha, force=True, markers=tmp_path)[0] is True  # force walks again
+
+
+def test_the_skipped_command_is_red_for_a_red_walk_and_green_otherwise(
+    monkeypatch, tmp_path, capsys
+):
+    sha = "f" * 40
+    work = tmp_path / "work" / "checkout"
+    work.mkdir(parents=True)
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("RUNNER_WORKSPACE", str(work))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Owner/Repo")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(nightly_walk, "head", lambda: sha)
+    folder = nightly_walk.marker_dir()
+    assert nightly_walk.main(["skipped"]) == 0  # nothing recorded
+    nightly_walk.mark(sha, folder, "green")
+    assert nightly_walk.main(["skipped"]) == 0
+    assert not summary.exists()
+    nightly_walk.mark(sha, folder, "red")
+    assert nightly_walk.main(["skipped"]) == 1
+    line = summary.read_text()
+    assert "This commit's last walk on " in line and "failed; see that run's report" in line
+    assert "or run with force" in line
+    assert "::error::" in capsys.readouterr().out
+    # `mark red` through the command line, as the workflow calls it.
+    nightly_walk.mark(sha, folder, "green")
+    assert nightly_walk.main(["mark", "red"]) == 0
+    assert nightly_walk.read_marker(sha, folder)[0] == "red"
+
+
+def test_a_red_report_is_kept_seven_days_and_a_green_one_two(tmp_path, monkeypatch):
+    assert nightly_report.RETENTION_DAYS == {"green": 2, "red": 7}
+    out = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert nightly_report.main(["--classify", str(_report_with(tmp_path, failed=2))]) == 0
+    assert out.read_text() == "verdict=red\nretention=7\n"
+    out.write_text("")
+    green = tmp_path / "ok"
+    green.mkdir()
+    assert nightly_report.main(["--classify", str(_report_with(green))]) == 0
+    assert out.read_text() == "verdict=green\nretention=2\n"
+    out.write_text("")
+    assert nightly_report.main(["--classify", str(tmp_path / "nothing")]) == 0
+    assert out.read_text() == "verdict=red\nretention=7\n"  # no data is red
+
+
+def test_the_workflow_computes_the_verdict_before_the_upload_and_stores_it_in_the_marker():
+    steps = _job()["steps"]
+    verdict_step = _step("verdict")
+    assert verdict_step["id"] == "verdict" and "--classify" in verdict_step["run"]
+    assert "steps.artifact.outcome == 'success'" in verdict_step["if"]
+    mark = _step("nightly_walk.py mark")
+    assert mark["env"]["VERDICT"] == "${{ steps.verdict.outputs.verdict }}"
+    assert 'nightly_walk.py mark "$VERDICT"' in mark["run"]  # no workflow text inside the command
+    skipped = _step("nightly_walk.py skipped")
+    assert skipped["if"] == "steps.due.outputs.run == 'false'"
+    assert steps.index(_step("nightly_walk.py mark")) < steps.index(skipped)
+    assert "retention-days: ${{ steps.verdict.outputs.retention }}" in WORKFLOW.read_text()

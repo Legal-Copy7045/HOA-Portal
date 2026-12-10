@@ -33,6 +33,7 @@ def test_the_box_offers_send_only_to_who_may(w, client):  # noqa: F811
         assert 'data-testid="period-statement-send"' not in page.content.decode()
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_keys_read_and_clamp_to_the_account(w):  # noqa: F811
     year = TODAY().year
     assert statement_send.custom_key({"period": "year", "year": str(year)}) == f"y{year}"

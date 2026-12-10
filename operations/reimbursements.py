@@ -517,14 +517,20 @@ def pay_by_transfer(claim, *, paid_on: datetime.date, reference: str, actor, req
             "amount_cents": payment.amount_cents,
         },
     )
-    tell_claimant(claim, "paid")
+    tell_claimant(claim, "paid", paid_cents=payment.amount_cents)
     return payment
 
 
-def tell_claimant(claim, what: str, note: str = "") -> None:
+def tell_claimant(
+    claim, what: str, note: str = "", *, check_number: str = "", paid_cents: int | None = None
+) -> None:
     """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the claimant learns
     their claim was approved (and waits to be paid), declined (with the
-    reason) or paid. Sent after the step commits; nothing about bank details."""
+    reason) or paid. Sent after the step commits; nothing about bank details.
+    0.89.0: a payment by check (``operations.vendor_checks.issue``) says so,
+    with the check's number when one is recorded, and (security review B-12)
+    the amount this payment carried (``paid_cents``: what was left to pay,
+    after any earlier partial payment), never the claim's total as paid."""
     from django.conf import settings
 
     from comms.notify import send_now
@@ -543,6 +549,14 @@ def tell_claimant(claim, what: str, note: str = "") -> None:
         "declined": f"Your reimbursement claim of {amount} was declined. The reason: {note}",
         "paid": f"Your reimbursement claim of {amount} was paid.",
     }
+    paid = format_cents(paid_cents) if paid_cents is not None else ""
+    if what == "paid" and check_number:
+        lines["paid"] = (
+            f"Your reimbursement claim of {amount} was paid by check #{check_number}"
+            + (f" for {paid}." if paid else ".")
+        )
+    elif what == "paid" and paid and paid_cents != claim.amount_cents:
+        lines["paid"] = f"Your reimbursement claim of {amount} was paid: {paid} by transfer."
     send_now(
         [user.email],
         subject=f"[{short_name()}] Reimbursement {what}"[:200],

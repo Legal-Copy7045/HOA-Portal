@@ -167,10 +167,20 @@ class Document(ScopedModel):
     # date): what "N years after the document date" counts from (D72). Blank
     # means the day it was added to the library.
     dated_on = models.DateField(null=True, blank=True)
+    # A governing document (the Declaration, Bylaws, Rules and Regulations):
+    # the last amendment it includes and where it is recorded (0.89.0; the
+    # resale certificate lists both, 68 Pa.C.S. § 5407(a)).
+    amended_through = models.DateField(null=True, blank=True)
+    recording_reference = models.CharField(max_length=200, blank=True)
     current_version = models.ForeignKey(
         "DocumentVersion", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     archived = models.BooleanField(default=False)
+    # D194 (owner 2026-12-09, "Seller-only + goes with home"): a document for
+    # one home is seen by the owners of that home in the period it was added,
+    # unless the board marks it as going with the home (a survey, a permit, a
+    # recorded easement): then every current owner of the home sees it.
+    transfers_with_lot = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -199,10 +209,29 @@ class Document(ScopedModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         """Owners: current owner-wide documents, documents for lots on their
-        account, and documents of committees they sit on."""
+        account, and documents of committees they sit on.
+
+        D194 (owner 2026-12-09): a home's document is scoped by ownership era.
+        Each owner sees the ones added on or after their own access to the
+        home began. A former owner keeps the ones added in their own period,
+        up to and including the later of the day their ownership ended and
+        the day the sale was recorded (reviewer Q1: the sale day and a
+        back-dated transfer; both sides see an overlap). Read-only, as owners'
+        access to documents always is. One marked "goes with the home"
+        (``transfers_with_lot``) is seen by every current owner of the home,
+        whenever it was added; never by a former owner for that reason. Only
+        here: ``core.scoping.owner_era_q`` is unchanged for other records."""
+        era = models.Q(pk__in=[])
+        for lot_id, since in roles.lot_since.items():
+            era |= models.Q(lot_id=lot_id, created_at__date__gte=since)
+        for lot_id, start, until in _former_document_periods(roles):
+            era |= models.Q(lot_id=lot_id, created_at__date__gte=start, created_at__date__lte=until)
         visible = (
             models.Q(visibility=Visibility.OWNERS)
-            | models.Q(visibility=Visibility.LOT, lot_id__in=roles.account_lot_ids)
+            | (
+                models.Q(visibility=Visibility.LOT)
+                & (era | models.Q(transfers_with_lot=True, lot_id__in=roles.account_lot_ids))
+            )
             | models.Q(visibility=Visibility.COMMITTEE, committee_id__in=roles.committee_ids)
         )
         return queryset.filter(visible, archived=False, current_version__isnull=False)
@@ -351,3 +380,31 @@ class RecordsRequestDocument(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Records request #{self.records_request_id}: document #{self.document_id}"
+
+
+def _former_document_periods(roles) -> list[tuple]:
+    """(lot id, start, last day) of each former period for home documents
+    (reviewer Q1): the last day is the later of the ownership's end date and
+    the day that end was recorded (its first history row with that end date,
+    in the community's time zone). One query, and none without a former
+    period."""
+    if not roles.former_periods or roles.person_id is None:
+        return []
+    from django.db.models import Min
+
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    with system_access("home documents: when a sale was recorded"):
+        recorded = {
+            (row["lot_id"], row["start_date"], row["end_date"]): row["at"]
+            for row in Ownership.history.filter(person_id=roles.person_id, end_date__isnull=False)
+            .values("lot_id", "start_date", "end_date")
+            .annotate(at=Min("history_date"))
+        }
+    out = []
+    for lot_id, start, end in roles.former_periods:
+        at = recorded.get((lot_id, start, end))
+        until = max(end, timezone.localtime(at).date()) if at is not None else end
+        out.append((lot_id, start, until))
+    return out

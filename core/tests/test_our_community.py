@@ -193,9 +193,11 @@ def test_a_switched_off_feature_hides_its_card(client, owner, monkeypatch):
         off={"committees", "directory", "reservations", "capital_projects", "announcements"},
     )
     html = _page(client, owner)
-    for card in ("committees", "neighbors", "places", "projects", "news"):
+    for card in ("neighbors", "places", "projects", "news"):
         assert f'data-testid="oc-{card}"' not in html, card
     assert 'data-testid="oc-coming"' in html
+    # 0.89.0: Board and committees still lists the Board with committees off.
+    assert 'data-testid="oc-committees"' in html
 
 
 def test_votes_and_surveys_off_hides_have_your_say(client, owner, monkeypatch):
@@ -238,34 +240,31 @@ def test_directory_names_never_appear_on_the_page(client, owner, monkeypatch):
     assert _person(sharing).display_name not in html
 
 
-def test_committees_show_purpose_members_and_the_open_link_for_members(
-    client, board, owner, monkeypatch
-):
+def test_committees_show_purpose_and_the_open_link_for_members(client, board, owner, monkeypatch):
     _all_on(monkeypatch)
     member = make_member(lots=[LotFactory()])
     committee = _committee(board, member=member)
     html = _page(client, owner)
     assert "Fictional Garden Club" in html
     assert "Keeps the entrance beds planted." in html
-    assert _person(member).display_name in html
+    # 0.89.0 (owner 2026-12-09): no members on the card.
+    assert _person(member).display_name not in html
     # Owner A is not on it: no link into its space.
     assert reverse("committee_detail", args=[committee.pk]) not in html
     assert reverse("committee_detail", args=[committee.pk]) in _page(client, member)
 
 
-def test_a_social_committee_offers_message_the_committee(client, board, owner, monkeypatch):
+def test_a_social_committee_has_no_message_button_here(client, board, owner, monkeypatch):
+    """0.89.0 (owner 2026-12-09): Message the committee left the card (it stays
+    on the committee's events)."""
     from governance.models import Committee, CommitteeKind
 
     _all_on(monkeypatch)
     committee = _committee(board, name="Fictional Social Club")
     Committee.objects.filter(pk=committee.pk).update(kind=CommitteeKind.SOCIAL)
     html = _page(client, owner)
-    assert reverse("committee_conversation_start", args=[committee.pk]) in html
-    # The auditor (no event.bring) has no such action.
-    auditor = make_member(roles=[Role.AUDITOR])
-    assert reverse("committee_conversation_start", args=[committee.pk]) not in _page(
-        client, auditor
-    )
+    assert reverse("committee_conversation_start", args=[committee.pk]) not in html
+    assert 'data-testid="oc-message-committee"' not in html
 
 
 def test_coming_up_lists_events_with_rsvp_and_board_only_events_stay_hidden(
@@ -449,10 +448,9 @@ def test_with_every_card_off_the_page_says_so(client, owner, monkeypatch):
     assert 'data-testid="oc-empty"' in _page(client, owner)
 
 
-def test_a_committee_reads_as_name_purpose_then_who_is_on_it(client, board, owner, monkeypatch):
-    """Owner 2026-12-08: the card read as one run-on sentence ("Social Committee
-    To organize ... <a member> (chair)"). The purpose and the members are
-    each their own line; the chair is not called out ("Members: <names>")."""
+def test_a_committee_reads_as_name_then_one_purpose_line(client, board, owner, monkeypatch):
+    """Owner 2026-12-08: the card read as one run-on sentence; 0.89.0 (owner
+    2026-12-09): the name, then one short purpose line, and no members."""
     from governance import services as governance
     from governance.models import CommitteeRole
 
@@ -464,8 +462,8 @@ def test_a_committee_reads_as_name_purpose_then_who_is_on_it(client, board, owne
     )
     html = _page(client, owner)
     card = html.split('data-testid="oc-committees"', 1)[1].split("</section>", 1)[0]
-    purpose = card.split('data-testid="oc-committee-purpose"', 1)[1].split("</span>", 1)[0]
-    members = card.split('data-testid="oc-committee-members"', 1)[1].split("</span>", 1)[0]
+    row = card.split(f"#committee-{committee.pk}", 1)[1]
+    purpose = row.split('data-testid="oc-committee-purpose"', 1)[1].split("</span>", 1)[0]
     assert "Keeps the entrance beds planted." in purpose
-    assert f"Members: {_person(chair).display_name}" in members
-    assert "(chair)" not in card and "Chair:" not in card
+    assert 'data-testid="oc-committee-members"' not in card
+    assert _person(chair).display_name not in card

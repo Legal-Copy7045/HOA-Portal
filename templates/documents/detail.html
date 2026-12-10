@@ -23,10 +23,24 @@
         <select name="folder" aria-label="Folder"><option value="">(no folder)</option>{% for f in folders %}<option value="{{ f.pk }}"{% if f.pk == document.folder_id %} selected{% endif %}>{{ f.name }} · {{ f.get_visibility_display }}</option>{% endfor %}</select>
         <button type="submit" class="secondary">File</button></form></div></details>
   {% endif %}
+  {% if can_manage and document.visibility == "lot" and not can_set_goes %}<p class="small muted" data-testid="goes-with-home-readonly">Goes with the home: {% if document.transfers_with_lot %}yes{% else %}no{% endif %} (a board member decides).</p>{% endif %}
+  {% if can_set_goes %}
+    <details class="panel" data-testid="goes-with-home"><summary>Goes with the home{% if document.transfers_with_lot %} (now: yes){% else %} (now: no){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_transfers_with_lot' document.pk %}" class="inline-form">{% csrf_token %}<label class="choice" for="goes-with-home"><input type="checkbox" id="goes-with-home" name="transfers_with_lot"{% if document.transfers_with_lot %} checked{% endif %}> Goes with the home</label><button type="submit" class="secondary">Save</button></form>
+      <p class="small muted">For property records such as a survey, permit or recorded easement; the next owner can see it. Unchecked, only the owners of the home when it was added see it.</p></div></details>
+  {% endif %}
   {% if can_manage %}
     <details class="panel"><summary>Document date{% if document.dated_on %} (now: {{ document.dated_on|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
       <form method="post" action="{% url 'document_set_date' document.pk %}" class="inline-form">{% csrf_token %}<input type="date" name="dated_on" value="{{ document.dated_on|date:'Y-m-d' }}" aria-label="Document date"><button type="submit" class="secondary">Save</button></form>
       <p class="small muted">Its own date (a statement's period end, a signing date). Retention periods "after the document's date" count from it; blank means the day it was added.</p></div></details>
+    {% if document.category == "governing" or document.category == "policies" %}
+    <details class="panel"{% if not document.amended_through or not document.recording_reference %} open{% endif %} data-testid="governing-details"><summary>Amended through and recording{% if document.amended_through %} (amended through {{ document.amended_through|date:"M j, Y" }}){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'document_set_date' document.pk %}">{% csrf_token %}<input type="hidden" name="section" value="governing">
+        <label for="gov-through">Amended through</label><input id="gov-through" type="date" name="amended_through" value="{{ document.amended_through|date:'Y-m-d' }}">
+        <label for="gov-rec">Recording reference</label><input id="gov-rec" name="recording_reference" maxlength="200" value="{{ document.recording_reference }}" placeholder="e.g. Recorder of Deeds, Instrument No. 2005-000123">
+        <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
+      <p class="small muted">The date of the last amendment this copy includes, and where it is recorded. A resale certificate lists both for the Declaration, the Bylaws and the Rules and Regulations, and cannot be issued without them.</p></div></details>
+    {% endif %}
   {% endif %}
   {% if can_hold %}
     <details class="panel"><summary>Place a legal hold</summary><div class="panel-body">

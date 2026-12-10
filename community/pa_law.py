@@ -563,6 +563,109 @@ GUIDES["resale.capital_contribution_exemptions"] = Guide(
     "Spouse, trust, estate: Declaration §8.12(b).",
 )
 
+# The resale certificate's answers (0.89.0, D192; docs/reference/pa-68-5407.txt). No
+# fallback: the certificate is never issued with an answer nobody gave.
+_CERT = f"The resale certificate states it ({ACT} § 5407(a)"
+GUIDES["resale.cert.voting"] = Guide(
+    DECLARATION,
+    f"{_CERT}(13)): whether the Declaration provides for cumulative voting or class voting.",
+    "Neither: Declaration Art. IV (one vote per lot).",
+)
+GUIDES["resale.cert.termination"] = Guide(
+    BOARD,
+    f"{_CERT}(14)): whether an agreement to terminate the planned community has been "
+    "submitted to the owners for approval and remains outstanding.",
+    "None submitted and outstanding: board minutes of March 3, 2027.",
+)
+GUIDES["resale.cert.termination_details"] = Guide(
+    BOARD,
+    f"{_CERT}(14)): only when an agreement is outstanding, what was submitted and when.",
+    "Termination agreement sent to owners June 1, 2027: board minutes of May 20, 2027.",
+)
+GUIDES["resale.cert.master"] = Guide(
+    DECLARATION,
+    f"{_CERT}(15)): whether the planned community is, is part of, or could become a master "
+    "association or part of one.",
+    "Is not and could not become one: Declaration Art. I.",
+)
+GUIDES["resale.cert.master_details"] = Guide(
+    DECLARATION,
+    f"{_CERT}(15)): unless the answer is no, which master association, or how the community "
+    "could become one.",
+    "Part of the Example Valley Master Association: Declaration §1.4.",
+)
+GUIDES["resale.cert.timeshare"] = Guide(
+    DECLARATION,
+    f"{_CERT}(16)): which units, if any, may be owned in time-share estates.",
+    "No units: Declaration Art. II.",
+)
+GUIDES["resale.cert.timeshare_units"] = Guide(
+    DECLARATION,
+    f"{_CERT}(16)): only when some may be, which units.",
+    "Lots 40 to 44: Declaration §2.6.",
+)
+GUIDES["resale.cert.timeshare_max"] = Guide(
+    DECLARATION,
+    f"{_CERT}(16)): the maximum number of time-share estates that may be created.",
+    "20: Declaration §2.6.",
+)
+GUIDES["resale.cert.merger"] = Guide(
+    DECLARATION,
+    f"{_CERT}(17)): whether the declarant retains the special declarant right to cause a "
+    "merger or consolidation of the planned community.",
+    "Not retained: Declaration Art. XII.",
+)
+GUIDES["resale.cert.merger_details"] = Guide(
+    DECLARATION,
+    f"{_CERT}(17)): when retained, the information the Declaration supplies about the right "
+    f"({ACT} § 5205(13)).",
+    "Merger with the adjoining phase until 2030: Declaration §12.3.",
+)
+GUIDES["resale.cert.gov_requirements"] = Guide(
+    BOARD,
+    f"{_CERT}(11)): whether the executive board knows of violations of applicable "
+    "governmental requirements on the unit, its limited common elements or any other portion "
+    "of the planned community. This answer covers the community; each home's own answer is "
+    "given on its certificate request.",
+    "None known: board minutes of March 3, 2027.",
+)
+GUIDES["resale.cert.gov_requirements_details"] = Guide(
+    BOARD,
+    f"{_CERT}(11)): only when violations are known, what they are.",
+    "Township notice about the culvert, May 2027: board minutes of June 2, 2027.",
+)
+GUIDES["resale.cert.hazardous"] = Guide(
+    BOARD,
+    f"{_CERT}(11)): the board's knowledge of hazardous conditions under {ACT} § 5402(a)(27): "
+    "contamination, underground storage tanks, any investigation, and any finding or "
+    "recommended action and what was done.",
+    "None known: board minutes of March 3, 2027.",
+)
+GUIDES["resale.cert.hazardous_details"] = Guide(
+    BOARD,
+    f"{_CERT}(11)): only when known, the conditions, investigations and actions "
+    f"({ACT} § 5402(a)(27)).",
+    "Former fuel tank near the clubhouse removed in 2019: board minutes of June 2, 2027.",
+)
+GUIDES["resale.cert.no_insurance"] = Guide(
+    BOARD,
+    f"{_CERT}(9)): a statement describing any insurance coverage provided for the benefit of "
+    "unit owners. Policies come from Renewals; record this only when there truly is none.",
+    "No insurance for the benefit of owners: board minutes of March 3, 2027.",
+)
+GUIDES["resale.cert.officer_authority"] = Guide(
+    BYLAWS,
+    f"Not set by the Act: the Bylaws provision under which an officer acts for the "
+    f"association, printed as the issuer's authority on the certificate ({ACT} § 5407).",
+    "Bylaws Article V, Section 3.",
+)
+GUIDES["resale.cert.management_agreement_date"] = Guide(
+    BOARD,
+    f"Not set by the Act: the date of the management agreement under which the community "
+    f"manager issues certificates for the association ({ACT} § 5407).",
+    "January 15, 2025: the management agreement approved by Board resolution 2025-01.",
+)
+
 GUIDES["disbursement.surplus_by_share_paid"] = Guide(
     DECLARATION,
     f"Unless the Declaration provides otherwise, surplus funds are paid to the owners in "

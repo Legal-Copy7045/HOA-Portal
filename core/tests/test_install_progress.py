@@ -18,6 +18,22 @@ POC = Path("infra/poc")
 BASH = shutil.which("bash") or "/bin/bash"
 
 
+@pytest.fixture(autouse=True)
+def _signals_not_ignored():
+    """bash can neither trap nor reset a signal that was ignored when it started,
+    and a process started in the background from a non-interactive shell starts
+    with SIGINT ignored, its children too (0.89.0: a gate run started that way
+    failed the Ctrl-C and trap tests with ``trap -- '' SIGINT``). These tests are
+    about phase_run's own traps, so the bash they start gets the default
+    handling, as at a terminal; the test process's own setting comes back after."""
+    ignored = [s for s in (signal.SIGINT, signal.SIGTERM) if signal.getsignal(s) == signal.SIG_IGN]
+    for sig in ignored:
+        signal.signal(sig, signal.SIG_DFL)
+    yield
+    for sig in ignored:
+        signal.signal(sig, signal.SIG_IGN)
+
+
 def _run(snippet: str, **env: str) -> subprocess.CompletedProcess:
     script = f"set -uo pipefail\nsource infra/poc/lib.sh\n{snippet}\n"
     return subprocess.run(  # noqa: S603  # nosec B603
@@ -48,17 +64,39 @@ def test_heartbeat_every_interval_and_finish_line():
     assert lines[-1] == "rc=0"
 
 
+# phase_run polls the command every HEARTBEAT_TICK and counts whole seconds
+# ($SECONDS), so the time a quick command "took" depends on the machine's
+# speed and load (0.89.0: 2 s on a busy GitHub runner). What these tests own
+# is the threshold: a command that ends before HEARTBEAT_SECONDS gets no
+# heartbeat line, and the time is reported in whole seconds below it.
+QUICK_LIMIT = 30
+
+
+def _took(done: subprocess.CompletedProcess, pattern: str) -> int:
+    found = re.search(pattern, done.stdout)
+    assert found, done.stdout
+    return int(found.group(1))
+
+
 def test_no_heartbeat_for_a_quick_command():
-    done = _run('phase_run "x" "Starting..." "" true', HEARTBEAT_SECONDS="30")
+    done = _run(
+        'phase_run "x" "Starting..." "" true',
+        HEARTBEAT_SECONDS=str(QUICK_LIMIT),
+        HEARTBEAT_TICK="0.1",
+    )
     assert "Still working" not in done.stdout
     assert done.stdout.splitlines()[0] == "Starting..."
-    assert re.search(r"Finished: x \(took [01] s\)", done.stdout)
+    assert _took(done, r"Finished: x \(took (\d+) s\)") < QUICK_LIMIT
 
 
 def test_exit_status_is_kept_and_failure_is_reported():
-    done = _run('phase_run "x" "Starting..." "" bash -c "exit 7"\necho rc=$?')
+    done = _run(
+        'phase_run "x" "Starting..." "" bash -c "exit 7"\necho rc=$?',
+        HEARTBEAT_SECONDS=str(QUICK_LIMIT),
+        HEARTBEAT_TICK="0.1",
+    )
     assert done.stdout.splitlines()[-1] == "rc=7"
-    assert re.search(r"Stopped: x \(after [01] s; see the messages above\)", done.stdout)
+    assert _took(done, r"Stopped: x \(after (\d+) s; see the messages above\)") < QUICK_LIMIT
     assert "Finished" not in done.stdout
 
 

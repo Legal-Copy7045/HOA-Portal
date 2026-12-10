@@ -11,7 +11,7 @@
     <p class="small muted">Letters, statements and the directory show the current name from now on; letters and records already made keep the name they showed.</p>
     {% if refusal %}<div class="alert warning" data-testid="name-change-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>
     {% elif mine and waiting %}<div class="alert info" role="status" data-testid="name-change-waiting">{% icon "clock" %}<span>Waiting for the board: change to <strong>{{ waiting.name }}</strong>{% if waiting.legal_name %} (legal name {{ waiting.legal_name }}){% endif %}, asked {{ waiting.created_at|date:"M j, Y" }}. You can withdraw it on My home.</span></div>
-    {% elif mine and not can_ask %}<div class="alert info" role="status" data-testid="name-change-not-owner">{% icon "info" %}<span>Only an owner on the deed asks here. To correct your name, <a href="{% url 'requests' %}?mine=1">send the board a message</a>.</span></div>
+    {% elif mine and not can_ask %}<div class="alert info" role="status" data-testid="name-change-not-owner">{% icon "info" %}<span>Only an owner on the deed asks here. To correct your name, {% if user|can:"request.submit" %}<a href="{% url 'requests' %}?mine=1">send the board a message</a>{% else %}ask the board{% endif %}.</span></div>
     {% elif prompt %}<div data-testid="ownership-prompt">
       <h2>Are you trying to change ownership?</h2>
       <p>{{ form.cleaned_data.display_name }} looks like a different person from {{ person.display_name }}. A change of name is for the same person, for example after a marriage or to fix a spelling. If the home is being sold, or someone is joining or leaving the deed, that is a change of ownership.</p>

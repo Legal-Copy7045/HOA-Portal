@@ -26,8 +26,10 @@ values or path parts that could be tokens are replaced. Fictional demo data only
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import sys
@@ -136,7 +138,13 @@ def _parse_check(item: dict, roles: set[str]) -> dict:
     return where
 
 
-def _shot(src: str, out: Path, dest: Path, png: bool) -> str:
+# Artifact size (0.89.0; the first green walk was 241 MB): JPEG at quality 70, nothing wider
+# than 1280 px (phone shots are 390 px and stay as they are), and identical pictures stored once.
+JPEG_QUALITY = 70
+MAX_SHOT_WIDTH = 1280
+
+
+def _shot(src: str, out: Path, dest: Path, png: bool, seen: dict | None = None) -> str:
     """Copy one screenshot into dest/shots (JPEG unless png); its path relative to dest, or ''."""
     if not src:
         return ""
@@ -147,6 +155,20 @@ def _shot(src: str, out: Path, dest: Path, png: bool) -> str:
         return ""
     rel = Path(*(TOKEN_RUN.sub("token", part) for part in path.relative_to(shots).parts))
     target = dest / "shots" / rel
+    if not png and seen is not None:
+        try:
+            from PIL import Image
+
+            with Image.open(path) as img:
+                digest = hashlib.sha256(
+                    f"{img.size}".encode() + img.convert("RGB").tobytes()
+                ).hexdigest()
+            if digest in seen:
+                return seen[digest]
+        except Exception:  # nosec B110 - stored as usual below
+            digest = ""
+    else:
+        digest = ""
     n = 1
     while target.with_suffix(".jpg").exists() or target.with_suffix(".png").exists():
         n += 1
@@ -159,9 +181,16 @@ def _shot(src: str, out: Path, dest: Path, png: bool) -> str:
             with Image.open(path) as img:
                 if max(img.size) <= 65000:  # the JPEG size limit
                     target = target.with_suffix(".jpg")
+                    rgb = img.convert("RGB")
+                    if rgb.width > MAX_SHOT_WIDTH:
+                        height = max(1, round(rgb.height * MAX_SHOT_WIDTH / rgb.width))
+                        rgb = rgb.resize((MAX_SHOT_WIDTH, height), Image.LANCZOS)
                     # Saved fresh: no metadata is carried over.
-                    img.convert("RGB").save(target, "JPEG", quality=72, optimize=True)
-                    return target.relative_to(dest).as_posix()
+                    rgb.save(target, "JPEG", quality=JPEG_QUALITY, optimize=True)
+                    done = target.relative_to(dest).as_posix()
+                    if digest and seen is not None:
+                        seen[digest] = done
+                    return done
         except Exception:  # noqa: S110 - fall back to a plain copy  # nosec B110
             pass
     shutil.copyfile(path, target.with_suffix(".png"))
@@ -177,6 +206,7 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
     """Write report.html, walkthrough.json and shots/ into dest; the data written."""
     inventory, raw_checks = _load(out)
     dest.mkdir(parents=True, exist_ok=True)
+    seen: dict[str, str] = {}  # picture digest -> stored path, so identical shots are kept once
     inv_roles = inventory.get("roles", {})
     roles = set(inv_roles)
     views: dict[str, dict] = {}  # role or role-homeowner -> {persona, pages: {key: page}}
@@ -194,7 +224,9 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
                 if not section:
                     continue
                 menu_shot = out / "walkthrough" / view / width / "menu.png"
-                menus[width] = _shot(str(menu_shot), out, dest, png) if menu_shot.exists() else ""
+                menus[width] = (
+                    _shot(str(menu_shot), out, dest, png, seen) if menu_shot.exists() else ""
+                )
                 for rec in section.get("pages", []):
                     key = rec.get("key") or rec.get("path") or "/"
                     page = pages.setdefault(
@@ -215,7 +247,9 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
                     )
                     page["title"] = page["title"] or rec.get("h1") or ""
                     page["status"][width] = rec.get("status", 0)
-                    page["screenshots"][width] = _shot(rec.get("screenshot", ""), out, dest, png)
+                    page["screenshots"][width] = _shot(
+                        rec.get("screenshot", ""), out, dest, png, seen
+                    )
             if pages or view == role:
                 views[view] = {
                     "role": view,
@@ -585,9 +619,62 @@ def render(data: dict) -> str:
     )
 
 
+# How long a night's report is kept: red ones longer, so a failure can still be opened on the
+# next nights, which show the same red for the same commit (0.89.0 security review, E-1).
+RETENTION_DAYS = {"green": 2, "red": 7}
+
+
+def classify(report_dir: Path) -> str:
+    """The run's colour (0.89.0): "green" when the report's data shows no failed check, else "red".
+
+    The step outcome alone cannot tell a crashed walk from failing checks, so this reads the
+    data the report was built from. No data (the walk crashed, no report) is red too."""
+    try:
+        counts = json.loads((report_dir / "walkthrough.json").read_text(encoding="utf-8"))["counts"]
+        failed, errored = int(counts["failed"]), int(counts["pages_errored"])
+    except (OSError, ValueError, KeyError, TypeError):
+        print("No report data: the walk did not finish (see its log). The next night walks again.")
+        return "red"
+    if failed or errored:
+        print(
+            f"{failed} check(s) failed and {errored} page(s) errored: open report.html in the "
+            "artifact. The report is attached."
+        )
+        return "red"
+    print("All checks passed.")
+    return "green"
+
+
+def verdict(report_dir: Path) -> int:
+    """Exit code of the run's last step: 0 when green, 1 when red."""
+    return 0 if classify(report_dir) == "green" else 1
+
+
+def write_verdict_outputs(report_dir: Path) -> int:
+    """Write verdict=red|green and retention=<days> to $GITHUB_OUTPUT; always exit 0."""
+    colour = classify(report_dir)
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"verdict={colour}\nretention={RETENTION_DAYS[colour]}\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--dest", required=True, type=Path)
+    parser.add_argument("--dest", type=Path)
+    parser.add_argument(
+        "--classify",
+        type=Path,
+        metavar="REPORT_DIR",
+        help="write verdict=red|green and retention=<days> to $GITHUB_OUTPUT (always exits 0)",
+    )
+    parser.add_argument(
+        "--verdict",
+        type=Path,
+        metavar="REPORT_DIR",
+        help="read a built report's walkthrough.json and exit 1 when any check failed (or it is missing)",
+    )
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--commit", default="")
     parser.add_argument("--ref", default="")
@@ -597,6 +684,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--png", action="store_true", help="keep the screenshots as PNG")
     parser.add_argument("--summary", type=Path, help="also write a short Markdown summary here")
     args = parser.parse_args(argv)
+    if args.classify:
+        return write_verdict_outputs(args.classify)
+    if args.verdict:
+        return verdict(args.verdict)
+    if not args.dest:
+        parser.error("--dest is required")
     if not (args.out / "walkthrough.json").exists():
         print(f"No walkthrough inventory in {args.out}: the walkthrough did not run (see its log).")
         return 1

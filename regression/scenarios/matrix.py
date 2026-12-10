@@ -697,8 +697,8 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "community.our_community",
         "Community",
-        "0.81.0: Our community cards by role, no directory names",
-        ("community.yaml", "our_community_081.yaml"),
+        "0.81.0: Our community cards by role, no directory names; 0.89.0: one page with About the community",
+        ("community.yaml", "our_community_081.yaml", "our_community_089.yaml"),
         tuple(k for k in LOGINS if k != "unenrolled"),
     ),
     F(
@@ -1061,7 +1061,7 @@ FUNCTIONS += (
         "flow.resale",
         "Finance",
         "Resale certificate end to end: request, prepare, issue, the owner told and downloading it",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "resale_pdf_089.yaml"),  # 0.89.0: Issue needs every § 5407(a) answer
         ("sole_owner",),
     ),
     F(
@@ -1089,7 +1089,7 @@ FUNCTIONS += (
         "flow.vendor_onboarding",
         "Vendors",
         "Vendor onboarding end to end: invited, the form submitted, board review, active",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("manager",),
     ),
     F(
@@ -1103,14 +1103,14 @@ FUNCTIONS += (
         "flow.reimbursement",
         "Finance",
         "Expense claim end to end: claimed, approved, paid, the claimant told",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("committee_member",),
     ),
     F(
         "flow.disbursement",
         "Finance",
         "Disbursement end to end: proposed, second approval, paid",
-        _FLOW_FILES,
+        (*_FLOW_FILES, "gaps_089.yaml"),
         ("treasurer",),
     ),
 )
@@ -2664,6 +2664,10 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     },
     "contact.staff_change": {
         "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "feature:directory": (
+            "the Neighbor directory switch decides what Board and committees shows "
+            "(0.89.0), not who may change a contact or who is told"
+        ),
         "setup_mode": "setup mode never waives the staff fresh check (read for other steps)",
         "rule:security.confirm_window_minutes": (
             "the window follows the security level's preset unless the board records its own "

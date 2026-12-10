@@ -9,7 +9,6 @@ import pytest
 from django.conf import settings
 from django.template import Context, Template
 from django.urls import reverse
-from django.utils import timezone
 
 from community import services
 from community.models import Account
@@ -22,8 +21,10 @@ from ledger import allocation
 from ledger import services as ledger
 from ledger.models import EntryKind, LedgerEntry
 
-pytestmark = pytest.mark.django_db
-TODAY = timezone.localdate()
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
+# A fixed day (First-pass quality 3): the root conftest's fixed_day fixture runs
+# every test here on it, so no result follows the day the suite runs.
+TODAY = FIXED_DAY = datetime.date(2026, 6, 15)
 DASH = "\N{EN DASH}"
 
 

@@ -11,7 +11,7 @@
     <section class="card" data-testid="books-not-started">
       <h2>The books have not started yet</h2>
       <p>A bank statement is reconciled against the books' figure for each bank account. Until the books start there is no such figure, so there is nothing to reconcile here.</p>
-      <p class="link-row">{% if books_on %}<a href="{% url 'accounting' %}?tab=setup">Start the books: the opening balance and its date</a>{% elif can_setup_books %}<a href="{% url 'setup_step' 'books' %}">Start the books in the Setup guide (Books and close)</a>{% else %}<span class="muted">A board member starts the books in the Setup guide (Books and close).</span>{% endif %}</p>
+      <p class="link-row">{% if books_on and user|can:"accounting.manage" %}<a href="{% url 'accounting' %}?tab=setup">Start the books: the opening balance and its date</a>{% elif can_setup_books %}<a href="{% url 'setup_step' 'books' %}">Start the books in the Setup guide (Books and close)</a>{% else %}<span class="muted">A board member starts the books in the Setup guide (Books and close).</span>{% endif %}</p>
     </section>
   {% elif not rows %}
     <section class="card"><p>The books have started, but no bank account is set up in them yet.</p>

@@ -143,6 +143,10 @@ def test_the_requester_and_the_update_address_learn_it_was_issued_or_canceled(w)
             actor=w["owner"],
         )
     mail.outbox.clear()
+    from ledger import demo_resale
+
+    demo_resale.ready(w["board"], req, preparer=w["manager"])
+    mail.outbox.clear()
     with w["capture"](execute=True):
         services.RESALE.apply(req, "issue", actor=w["manager"])
     to = sorted(a for m in mail.outbox for a in m.to)

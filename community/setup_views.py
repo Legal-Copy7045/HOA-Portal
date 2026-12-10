@@ -920,6 +920,7 @@ def _context(request, step, run, states, **extra):
         "law": law_panel(step),
         "step": step,
         "title": term_text(step.title),
+        "heading": setup.heading(step.key, term_text(step.title)),
         "intro": term_text(step.intro),
         "number": number,
         "total": total,
@@ -1224,6 +1225,13 @@ class CommunityDetailsForm(forms.ProfileForm):
         label="Signature block",
         help_text="e.g. the association, by its managing agent.",
     )
+
+    @property
+    def legal_name_note(self) -> str:
+        """0.89.0: legal documents head the page with the legal name."""
+        from core import pdf
+
+        return pdf.legal_name_note()
 
     # A greyed example in every box, so each says what goes there (fictional).
     PLACEHOLDERS = {

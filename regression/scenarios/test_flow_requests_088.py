@@ -136,6 +136,10 @@ def test_flow_a_resale_certificate_from_request_to_the_owners_download(
     F.handed_to(world, as_, url, staff, step="started")
 
     # 3. Issued: off everyone's list; the owner and the update address are told.
+    # 0.89.0 (D192): the § 5407(a) answers, a policy and the documents first.
+    from ledger import demo_resale
+
+    demo_resale.ready(world.user("treasurer"), req, preparer=world.user(preparer))
     effects.mark()
     as_(preparer).post(reverse("resale_action", args=[req.pk, "issue"]))
     req.refresh_from_db()

@@ -130,14 +130,24 @@ def test_names_and_offices_only(client, w):
     assert reverse("committee_detail", args=[w["committee"].pk]) not in main
 
 
-def test_directory_opt_in_details_still_stay_off_this_page(client, w):
+def test_directory_details_show_here_only_as_shared(client, w):
+    """0.89.0 (owner 2026-12-09): a board member's contact details show on this
+    page exactly as they share them in the directory, and not otherwise."""
     with system_access("t"):
         ContactProfile.objects.filter(person=_person(w["president"])).update(
-            in_directory=True, directory_show_email=True, directory_show_phone=True
+            in_directory=True, directory_show_email=False, directory_show_phone=False
         )
     client.force_login(w["owner"])
     main = client.get(reverse("board_and_committees")).content.decode().split("<main", 1)[-1]
-    assert "555-0199" not in main and "president@example.com" not in main
+    assert "555-0199" not in main and _person(w["president"]).email not in main
+    with system_access("t"):
+        ContactProfile.objects.filter(person=_person(w["president"])).update(
+            directory_show_email=True, directory_show_phone=True
+        )
+    main = client.get(reverse("board_and_committees")).content.decode().split("<main", 1)[-1]
+    board_card = main.split('aria-labelledby="board-h"', 1)[1].split("</section>", 1)[0]
+    assert "0199" in board_card, board_card
+    assert _person(w["president"]).email in board_card, board_card
 
 
 def test_ended_seats_and_offices_leave_the_page(client, w):

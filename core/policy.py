@@ -127,6 +127,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "document.view_owner": COMMUNITY,
     "document.view_board": frozenset({BOARD, AUDITOR, MANAGER}),
     "document.manage": frozenset({BOARD, MANAGER}),
+    # D194 (reviewer Q3, 2026-12-10): "Goes with the home" is a board decision;
+    # the manager sees the state read-only.
+    "document.goes_with_home": frozenset({BOARD}),
     # Governance
     "meeting.view": COMMUNITY,
     "meeting.manage": frozenset({BOARD, MANAGER}),
@@ -347,8 +350,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "payments.difference_propose": frozenset({BOARD, MANAGER}),
     "payments.difference_confirm": frozenset({BOARD}),
     # --- Community streamlining (community builder) ---
-    # Board and committees: names, offices and committee members only (no
-    # contact details), for everyone who sees the community pages.
+    # Board and committees: names, offices and committee members, for everyone
+    # who sees the community pages; a board member's photo and contact details
+    # only as the neighbor directory shows them to the viewer (0.89.0).
     "board_committees.view": COMMUNITY,
     # Our community (0.81.0, owner 2026-12-06): one page of what is going on;
     # each card also needs its own page's permission and feature.

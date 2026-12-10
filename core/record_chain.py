@@ -812,6 +812,31 @@ def nightly(*, now=None):
     return result
 
 
+def check_new_run(trigger: str = "restart"):
+    """0.89.0 (owner on the dev site): right after a new run starts (Server
+    tasks, Start a new records integrity run, or a restore) and its records
+    are sealed, verify it at once, so System status and the health check show
+    the new run's result instead of the last mismatch until the night's
+    check. The board and the sysadmins are told of the new run first, as the
+    nightly check would (``notice_new_epoch``); a real mismatch in the new
+    run is recorded and emailed like any other. Returns the
+    ``ChainVerification``, or None when the check could not run (the card
+    then says the next check confirms the new run, ``overview``)."""
+    try:
+        notice_new_epoch()
+        report = verify()
+        return record(report, trigger)
+    except Exception:  # the new run stands; the nightly check verifies it
+        logger.warning("record_chain.new_run_check_failed", exc_info=True)
+        return None
+
+
+def _superseded(last, epoch) -> bool:
+    """A verification from before the current run started: it describes the
+    old run, not the records as they are sealed now."""
+    return bool(last is not None and epoch is not None and last.ran_at < epoch.started_at)
+
+
 # --- System status ----------------------------------------------------------------------
 
 
@@ -821,6 +846,20 @@ def overview() -> dict:
 
     last = ChainVerification.objects.order_by("-ran_at", "-id").first()
     anchor_row = ChainAnchor.objects.order_by("-written_at", "-id").first()
+    # 0.89.0: a result from before the current run started is not shown as
+    # current: the card says the new run started and the next check confirms it.
+    epoch = current_epoch()
+    if _superseded(last, epoch):
+        return {
+            "last": None,
+            "anchor": anchor_row,
+            # Security review C-4: a new run never checked within the stale
+            # window is stale too, and a failure before it stays on the card.
+            "stale": timezone.now() - epoch.started_at > datetime.timedelta(hours=STALE_HOURS),
+            "expected": [],
+            "new_run": epoch,
+            "before_run": last if not last.ok else None,
+        }
     stale = last is not None and (
         timezone.now() - last.ran_at > datetime.timedelta(hours=STALE_HOURS)
     )
@@ -834,7 +873,14 @@ def overview() -> dict:
         if last is not None and not last.ok
         else []
     )
-    return {"last": last, "anchor": anchor_row, "stale": stale, "expected": expected}
+    return {
+        "last": last,
+        "anchor": anchor_row,
+        "stale": stale,
+        "expected": expected,
+        "new_run": None,
+        "before_run": None,
+    }
 
 
 def health():
@@ -843,6 +889,21 @@ def health():
     from core.models import ChainVerification
 
     last = ChainVerification.objects.order_by("-ran_at", "-id").first()
+    stale_or_failed = last is not None and (
+        not last.ok or timezone.now() - last.ran_at > datetime.timedelta(hours=STALE_HOURS)
+    )
+    # The run is read only when it can change the answer (a failed or stale
+    # result), so a healthy dashboard pays no extra query.
+    epoch = current_epoch() if stale_or_failed else None
+    if _superseded(last, epoch):
+        started = timezone.localtime(epoch.started_at).strftime("%b %-d, %-I:%M %p")
+        if timezone.now() - epoch.started_at > datetime.timedelta(hours=STALE_HOURS):
+            # Security review C-4: never checked since: the alarm comes back.
+            return False, (
+                f"A new records integrity run started {started} and has not been checked "
+                "since: check the background worker."
+            )
+        return True, f"A new records integrity run started {started}; the next check confirms it."
     if last is None:
         return True, "Not verified yet: the first check runs tonight."
     when = timezone.localtime(last.ran_at).strftime("%b %-d, %-I:%M %p")

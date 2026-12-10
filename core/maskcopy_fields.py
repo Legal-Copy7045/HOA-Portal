@@ -679,6 +679,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "category": K,
         "visibility": K,
         "description": TEXT,
+        # 0.89.0 (D192): the county recorder's book and page, or instrument number.
+        "recording_reference": K,
     },
     "documents.DocumentVersion": {
         "file": FILE,
@@ -878,6 +880,18 @@ FIELDS: dict[str, dict[str, str]] = {
         "requester_email": EMAIL,
         "state": K,
         "other_disclosures": TEXT,
+        # 0.89.0 (D192): item 11 for the home, and the issuer as signatory. The
+        # capacity and authority lines are typed office and company wording
+        # (TEXT, like SIGN's signing_as); the hashes as documents.SignedDocument.
+        "unit_conditions_answer": K,
+        "unit_conditions": TEXT,
+        "issuer_name": NAME,
+        "issuer_capacity": TEXT,
+        "issuer_capacity_kind": K,
+        "issuer_authority": TEXT,
+        "issued_method": K,
+        "issued_sha256": K,
+        "seal_certificate_sha256": K,
     },
     "ledger.LetterTemplate": {"kind": K, "subject": K, "body": K},
     "ledger.AccountingSetup": {"gl_accounts": K},

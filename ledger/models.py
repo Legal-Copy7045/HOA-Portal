@@ -340,6 +340,12 @@ class ResaleRequest(ScopedModel):
     objects = ScopedQuerySet.as_manager()
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    # The selling owners' ownership account when the request was made (0.89.0
+    # review C-1): every figure and Attachment A come from it, never from a
+    # buyer's account opened after the transfer.
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -355,6 +361,30 @@ class ResaleRequest(ScopedModel):
     )
     created_at = models.DateTimeField(default=timezone.now)
     issued_at = models.DateTimeField(null=True, blank=True)
+    # Item 11 for this home (0.89.0, 68 Pa.C.S. § 5407(a)(11)): the board's
+    # knowledge of violations of governmental requirements or hazardous
+    # conditions on the unit and its limited common elements. Blank until
+    # the board answers; Issue is refused until then.
+    unit_conditions_answer = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=[("none_known", "None known"), ("stated", "Known: stated below")],
+    )
+    unit_conditions = models.TextField(blank=True)
+    # The issuer is the signatory (D192, owner 2026-12-09): set once, at Issue.
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    issuer_name = models.CharField(max_length=150, blank=True)
+    # "Treasurer, <legal name>" (the D142 capacity wording, core.capacity).
+    issuer_capacity = models.CharField(max_length=300, blank=True)
+    issuer_capacity_kind = models.CharField(max_length=12, blank=True)
+    issuer_authority = models.CharField(max_length=300, blank=True)
+    # How the issuer's session was confirmed (passkey, authenticator, session).
+    issued_method = models.CharField(max_length=16, blank=True)
+    issued_sha256 = models.CharField(max_length=64, blank=True, db_index=True)
+    sealed = models.BooleanField(default=False)
+    seal_certificate_sha256 = models.CharField(max_length=64, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

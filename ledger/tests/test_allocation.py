@@ -371,6 +371,7 @@ def test_statement_and_resale_certificate_list_open_charges(w):
     assert "What this amount is made of" in text and "Gate remote" in text
     resale = services.request_resale(lot=w["lot"], requester_name="Agent", actor=w["board"])
     pdf = services.resale_certificate(resale)
-    assert b"OPEN CHARGES" in pdf
+    # The account attached is the owner's statement (0.89.0): its open charges.
+    assert b"What this amount is made of" in pdf and b"Gate remote" in pdf
     assert b"Section 5407" in pdf  # legal wording unchanged
     assert SYSTEM

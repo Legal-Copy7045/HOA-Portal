@@ -12,3 +12,11 @@
 - feature: "The disk-full estimate leaves out each stretch between two daily figures with an update or a Free disk space run in it in which disk use went down (its change and its days); growth on update days counts (0.88.0 review D-L1), and the System status card and the health check say how many were left out"
   since: "0.88.0"
   match: ["^unit:core/tests/test_free_disk.py::test_(growth_on_update_days_counts|without_updates_the_fit|a_clean_up_drop_is_left_out|steady_points_keep|the_card_says_when_updates)", "^unit:core/tests/test_monitoring_d74.py::test_growth_check"]
+- feature: "Disk clean-up build-cache cap (0.89.0): docker buildx prune --max-used-space 2GB where this Docker's buildx prune --help lists it (whole-word match), else docker builder prune --keep-storage 2GB; never --reserved-space; a refused trim exits 0 and the Freed line says why ('build cache NOT trimmed (Docker's last error line)'); the cache trim is Docker-wide on a server dedicated to the portal"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_free_disk.py::test_(the_cache_cap_uses|a_flag_that_only_contains|a_failed_cache_trim|a_failed_trim_without|the_script_never_names_reserved)"]
+- feature: "Disk clean-up after the 0.89.0 security review: the build-cache option is chosen from help text captured into a variable first (no pipe into grep -q, so pipefail cannot fail on SIGPIPE); a refused trim is told in plain words (Docker is not reachable, access refused, build tool not installed, option not supported, else Docker refused the cache trim) with no paths, sockets or command names on the page; Docker's own line goes to the server log only"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_free_disk.py::test_(a_failed_cache_trim_is_told|the_help_text_is_captured)"]

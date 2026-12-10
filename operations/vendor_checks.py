@@ -258,6 +258,12 @@ def issue(
                 },
             )
             out.append(check)
+            if p.claim is not None:
+                # 0.89.0: the claimant hears their claim was paid by check, as
+                # a transfer tells them (sent after the commit, no bank details).
+                from operations.reimbursements import tell_claimant
+
+                tell_claimant(p.claim, "paid", check_number=number, paid_cents=check.amount_cents)
     return out
 
 

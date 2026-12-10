@@ -95,7 +95,9 @@ def render_my_lot(request, bound=None):
 @login_required
 def board_and_committees(request):
     """Who serves: board members with their offices, and the committees with
-    their members. Names and offices only, for every resident (streamlining)."""
+    their members, for every resident (streamlining). Since 0.89.0 each board
+    member's photo (else initials) and contact details too, but only as the
+    neighbor directory shows them to this viewer (owner 2026-12-09)."""
     from core import features
 
     policy.require(request.user, "board_committees.view")

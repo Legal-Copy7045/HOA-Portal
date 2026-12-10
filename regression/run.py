@@ -6,6 +6,9 @@ project's own code; everything after them goes through regression/standard.py
 (vendored unchanged from the standards repository):
 
     python3 regression/run.py check           # ci + unit, quiet: before a PR is marked ready
+    python3 regression/run.py gate [paths]    # the builder's one-minute guard check (gate.py)
+    python3 regression/run.py readiness [--seed N] [--only shards|shuffle]
+                                              # CI's two shards + one shuffled run (readiness.py)
     python3 regression/run.py                 # every regression stage except live and walkthrough
     python3 regression/run.py --stage unit    # some stages only (repeatable)
     python3 regression/run.py --stage walkthrough      # the walkthrough only
@@ -42,6 +45,7 @@ import signal
 import socket
 import subprocess  # nosec B404 - fixed command lists only
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -54,6 +58,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import standard  # vendored from the standards repository, never edited here)
+import walk_progress
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -209,6 +214,52 @@ def run(
         text, code = f"timed out after {timeout}s\n{exc.stdout or ''}", 124
     except FileNotFoundError as exc:
         text, code = f"not installed: {exc}", 127
+    (LOGS / log).write_text(text, encoding="utf-8")
+    return code, text
+
+
+def run_streaming(
+    cmd, *, log: str, env=None, timeout: int | None = DEAD_TASK_SECONDS, cwd=ROOT, on_line=None
+) -> tuple[int, str]:
+    """Like run(), but hands each output line to ``on_line`` as it arrives (stdout and
+    stderr together); the whole output still goes to the log file."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    try:
+        proc = subprocess.Popen(  # nosec B603 - fixed command lists
+            cmd,
+            cwd=cwd,
+            env={**os.environ, **(env or {})},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+    except FileNotFoundError as exc:
+        text = f"not installed: {exc}"
+        (LOGS / log).write_text(text, encoding="utf-8")
+        return 127, text
+    expired = threading.Event()
+
+    def expire() -> None:
+        expired.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, expire) if timeout else None
+    if timer:
+        timer.start()
+    try:
+        for line in proc.stdout:
+            lines.append(line)
+            if on_line:
+                on_line(line.rstrip("\n"))
+        code = proc.wait()
+    finally:
+        if timer:
+            timer.cancel()
+    text = "".join(lines)
+    if expired.is_set():
+        text, code = f"timed out after {timeout}s\n{text}", 124
     (LOGS / log).write_text(text, encoding="utf-8")
     return code, text
 
@@ -747,8 +798,15 @@ def stage_walkthrough(st: Stage) -> None:
         "WALK_EFFORT_SECRETS": str(OUT / "walk-secrets.json"),
         "WALK_TOTP_CMD": f"{PY} {HERE / 'page_setup.py'} totp",
     }
+    started = time.time()
+
+    def show(line: str) -> None:
+        shown = walk_progress.format_progress(line)
+        if shown:
+            print(shown, flush=True)
+
     try:
-        _code, text = run(
+        _code, text = run_streaming(
             [
                 "node",
                 str(HERE / "walkthrough.js"),
@@ -760,6 +818,10 @@ def stage_walkthrough(st: Stage) -> None:
             ],
             log="walk-crawl.log",
             env=node_env,
+            on_line=show,
+        )
+        print(
+            f"walkthrough stage took {walk_progress.clock(int(time.time() - started))}", flush=True
         )
         crawl = OUT / "walkthrough-crawl.json"
         if not crawl.exists():
@@ -1490,6 +1552,12 @@ def main() -> int:
         import gate
 
         return gate.main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "readiness":
+        # CI's two shards and one shuffled whole-suite run (regression/readiness.py,
+        # First-pass quality 2).
+        import readiness
+
+        return readiness.main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in TOOLING:
         return tooling(sys.argv[1:])
     check = len(sys.argv) > 1 and sys.argv[1] == "check"

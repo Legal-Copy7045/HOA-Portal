@@ -6,6 +6,52 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.89.0 — 2026-12-10
+
+- New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.
+- New: a vendor is emailed once its onboarding (or an update of its documents) is approved and it is active, at the address its onboarding link went to.
+- New: a refund check to a former owner now emails them if they chose email for notices; every refund check's memo and stub say "Refund of your account credit, <home>" (no account or bank number).
+- Fixed: a Paper mail mailing's page no longer slows down with more homes (its letters' addresses are read at once); the Paper mail query budgets are lowered.
+- Fixed: after Start a new records integrity run (or a restore), System status and the health check show the new run's result straight away instead of the old mismatch; the board and sysadmins are still told.
+- Fixed (privacy): after a home is sold, the new owner no longer sees documents the board shared with the previous owner; a new "Goes with the home" setting passes property records on, chosen at a sale on the transfer pages or reviewed in Documents with This home only.
+- Action needed: check "Goes with the home" on any home documents the next owner should see.
+- Fixed (security review): "Goes with the home" is a board decision, never on one's own home, and the sale-time list changes only the documents it showed; a former owner keeps a home's documents up to the day the sale was recorded and downloads only a version from their own time; a new records integrity run never checked fails the health check after the stale window, and the card keeps the earlier mismatch in view; a claim paid by check or transfer states the amount that payment carried; the sign-in reset rule (D193) falls back like the other two-person rules.
+- New: Approval rules has a rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193).
+- Changed: Our community and About the community are one page: /community-info/ forwards to Our community, and Board and committees and the Neighbor directory are cards on it (owner 2026-12-09).
+- Changed: the Board and committees card lists the Board, then each committee, as links, with one short line each and no member list or message button.
+- Changed: Owner directory is now called Neighbor directory.
+- New: Board and committees shows each board member's office and photo (otherwise initials). Contact details appear only as that member shares them in the Neighbor directory, and only to people who may open it.
+- New: the resale certificate answers items 1-17 of 68 Pa.C.S. § 5407(a), with the accompanying documents, special assessments in full and a notice to the purchaser; Issue is refused until every answer is given (owner 2026-12-09).
+- New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
+- Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
+- New: governing documents record their amended-through date and recording reference.
+- Action needed (before the first resale certificate): answer the resale setup questions, record the association's insurance under Renewals, and give each governing document its amended-through date and recording reference.
+- Fixed (security review): a resale certificate always uses the requesting owner's own account and cannot be issued after the home changes hands; unscanned governing documents are never included; Attachment A shows only what is due, without the account number or history.
+- New: every page whose menu entry or tile shows a count opens with a "Waiting for you" strip saying what the number counts and what to do first (owner feedback on the preview).
+- Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
+- Fixed: on phones in dark mode, a tapped table row no longer turns white.
+- Fixed: Coming up and This week no longer list a meeting once it has been held; the Calendar still shows it, labeled Held.
+- Fixed: status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
+- Fixed: the homeowner banner's payment slip link is easier to tap on a phone.
+- Changed: Settings > Features opens a page headed Features.
+- Fixed: links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
+- Changed: Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.
+- Changed (tooling): the builder's gate also runs the whole-project guards that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue, rules, keep_config, masked copies, query budgets), plus a new frozen-dates guard, on up to three workers, and prints its time.
+- New (tooling): `pytest --shuffle-seed N|random` runs the suite in a reproducible shuffled order (works with xdist and --shard). `run.py readiness` runs CI's two shards and one shuffled run with a printed seed.
+- Changed (tooling): date-dependent tests run on a fixed day (the `fixed_day` fixture). A guard lists any helper called without a date.
+- Changed (tooling): query budgets no longer depend on test order: each page is measured from a fixed start. Board work orders 186, board opening statements 195.
+- Fixed (tooling): order-dependent tests: id sequences reset by the keep_config and keep_logins imports are now put back after each test, the cash-flow warning cache is cleared between tests, the rows a committed test's flush removed come back with their id sequences moved past them, and nothing is restored after a process's last test.
+- Fixed (tooling): the install-progress tests check the heartbeat threshold instead of the machine's speed.
+- Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
+- Changed: nightly walkthrough reports are kept for 2 days when green and 7 when red (was 7 for all; about 240 MB each); identical screenshots are stored once.
+- Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.
+- Fixed: the server's disk clean-up caps Docker's build cache with the right option for the installed Docker version; the docs say the cache trim is server-wide.
+- Changed: the nightly walkthrough shows red when any check fails (the report is still attached), and a walk that crashes is retried the next night.
+- Changed: the nightly walkthrough starts at 12:15 AM Eastern (was 2:31 AM).
+- Changed: the nightly walkthrough's red walk stays red on later nights for the same commit and its report is kept 7 days (green: 2); the walked-commit marker stores the verdict.
+- Fixed: the disk clean-up explains a refused build-cache trim in plain words, and reads the cache option from Docker's help text safely.
+- Changed: walkthrough reports record an error's name, not its text.
+
 ## 0.88.1 — 2026-12-09
 
 The nightly walkthrough's first run on the owner's PC stopped while setting up Python.

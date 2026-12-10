@@ -982,6 +982,16 @@ _SPECS = [
         "letters",
         "post",
     ),
+    # 0.89.0: a refund check to former owners: emailed to those who chose
+    # email; the others learn from the check itself (its memo says what it is).
+    _spec(
+        "ledger.former_owner_refund_told",
+        "Former owners told of their refund check",
+        "account_id",
+        "check_id",
+        "emailed",
+        "by_check_only",
+    ),
     _spec("collections.packet_downloaded", "Referral packet downloaded", "case_id"),
     # Go-live (D169): ids, the stage and counts only.
     _spec(
@@ -1758,6 +1768,16 @@ _SPECS = [
     _spec("resale.requested", "Resale certificate requested", "lot_id"),
     _spec("resale.certificate_downloaded", "Resale certificate downloaded", "lot_id"),
     _spec("resale.disclosures_saved", "Resale disclosures saved"),
+    # D192 (0.89.0): the issuer signed the certificate. Ids and the capacity
+    # kind only, never a name.
+    _spec(
+        "resale.certificate_signed",
+        "Resale certificate signed by its issuer",
+        "resale_id",
+        "capacity_kind",
+        "method",
+        "sealed",
+    ),
     _spec("report.viewed", "Report viewed", "report", "rows"),
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
@@ -2688,6 +2708,17 @@ _SPECS = [
         "until",
     ),
     _spec("document.dated", "Document date set", "dated_on"),
+    _spec(
+        "document.governing_details", "Governing document's amended-through date set", "document_id"
+    ),
+    # D194: a home's document marked as going with the home, or not (ids only).
+    _spec(
+        "document.transfers_with_lot_set",
+        "Home document marked as going with the home (or not)",
+        "document_id",
+        "lot_id",
+        "on",
+    ),
     _spec("document.access_history_viewed", "Document access history viewed", "events"),
     _spec("document.compared", "Two document versions compared", "from_version", "to_version"),
     _spec("records.hold_placed", "Legal hold placed", "hold_id", "document_id", "category"),
@@ -2878,7 +2909,7 @@ _SPECS = [
     ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
     _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
-    _spec("esign.verified", "Signed document checked", "outcome", "envelope_id"),
+    _spec("esign.verified", "Signed document checked", "outcome", "envelope_id", "resale_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
     # The test box and the masked production copy (D132). Ids, stamps and
     # job names only.

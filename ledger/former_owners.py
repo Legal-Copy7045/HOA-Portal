@@ -625,6 +625,72 @@ def _email_notice(account, subject, body, addresses, s: Standing) -> int:
     return sent
 
 
+# --- A refund check to former owners (0.89.0) ----------------------------------------------------
+
+
+def refund_words(account: Account, check, names: str) -> tuple[str, str]:
+    """(subject, body) telling former owners their refund check is on its
+    way: the amount, the check's number and date, the home. Never a card or
+    bank number, never the address it was mailed to."""
+    home = account.lot.street_address or account.lot.label
+    subject = f"Your refund for your former home {home}"
+    body = (
+        f"The association sent you a refund of {format_cents(check.amount_cents)}: the credit "
+        f"left on the account of your former home, {home}, after the sale.\n\n"
+        f"It was paid by check #{check.number}, dated {check.issued_on:%B %-d, %Y}, made out "
+        f"to {check.payee_name} and mailed to the address the association has for you. "
+        f"If it has not arrived within two weeks, or your address has changed, please "
+        f"contact {_contact()}."
+    )
+    return subject, body
+
+
+def tell_refund(account: Account, check, *, request=None) -> dict:
+    """0.89.0: a refund check to a dormant account's former owners
+    (``ledger.disbursements.issue_checks``) is emailed to those who chose
+    email for notices and have an address (``notice_emails``, D183). The
+    others get no separate letter (owner 2026-12-09): the check itself is
+    mailed to them and its memo and stub say what it is
+    (``disbursements.refund_memo``). Called inside the check's transaction;
+    the email goes after it commits."""
+    from comms.notify import send_now
+    from community.services import _names
+    from core.site_name import short_name
+
+    people = former_owners(account)
+    out = {"emailed": 0, "by_check_only": 0}
+    if not people:
+        return out
+    names = _names([p.display_name for p in people])
+    subject, body = refund_words(account, check, names)
+    emails: list[str] = []
+    for person in people:
+        addresses = notice_emails(person)
+        if addresses:
+            emails.extend(a for a in addresses if a not in emails)
+        else:
+            out["by_check_only"] += 1
+    if emails:
+        send_now(
+            emails,
+            subject=f"[{short_name()}] {subject}"[:200],
+            body=f"Dear {names},\n\n{body}\n\n-- \n{settings.SITE_NAME}",
+        )
+        out["emailed"] = len(emails)
+    record_event(
+        "ledger.former_owner_refund_told",
+        request=request,
+        target=account,
+        metadata={
+            "account_id": account.pk,
+            "check_id": check.pk,
+            "emailed": out["emailed"],
+            "by_check_only": out["by_check_only"],
+        },
+    )
+    return out
+
+
 # --- My items -----------------------------------------------------------------------------------
 
 

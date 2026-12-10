@@ -403,7 +403,12 @@ def test_meeting_page_and_my_items_until_marked(client, w):
     )
     client.force_login(w["board"])
     page = client.get(reverse("meeting_detail", args=[meeting.pk])).content.decode()
-    assert "3 homes need a paper notice" in page and "Prepare paper notices" in page
+    assert "3 homes need a paper notice" in page
+    # 0.89.0 (walkthrough P5): a meeting whose notice goes out the 0.83.0 way is
+    # not prepared by hand; the old link only bounced back to Paper mail.
+    assert "Prepare paper notices" not in page and 'data-testid="paper-with-notice"' in page
+    bounced = client.get(reverse("paper_mail_new") + f"?meeting={meeting.pk}")
+    assert bounced.status_code == 302 and bounced["Location"] == reverse("paper_mail")
     defaults = papermail.source_defaults(meeting=meeting)
     mailing = _mailing(w, defaults=defaults, subject=defaults["subject"], body=defaults["body"])
     titles = [i.title for i in my_items.items_for(w["manager"])]

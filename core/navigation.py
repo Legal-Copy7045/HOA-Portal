@@ -46,25 +46,6 @@ HUBS = {
             "Informal surveys and polls from the board to hear your views.",
         ),
     ],
-    "community_info": [
-        (
-            "Board and committees",
-            "board_and_committees",
-            "users",
-            # Every resident (owner decision 2026-11-26): the COMMUNITY audience.
-            "board_committees.view",
-            "Who is on the board, their offices, and the committees.",
-        ),
-        (
-            "Owner directory",
-            "directory",
-            "users",
-            "directory.view",
-            "Neighbors who chose to share their contact details.",
-        ),
-        # Committees (the workspaces) open from Board and committees, where
-        # each committee's name links to it (WT-008); see SUBPAGES.
-    ],
     "settings_hub": [
         # The setup wizard (D51): board members who may change rules.
         (
@@ -317,6 +298,10 @@ def section_total(items: list[dict]) -> int:
 CRUMB_PAGES = {
     "finance_overview": ("Finance overview", "finance.view"),
     "finance_more": ("Finance overview", "finance.view"),
+    # 0.89.0: Board and committees and the neighbor directory open from Our
+    # community (once the About the community hub); the FAQ from Help.
+    "our_community": ("Our community", "community.overview"),
+    "help": ("Help", "help.view"),
 }
 CRUMB_TARGETS = {"finance_more": "finance_overview"}
 
@@ -364,8 +349,10 @@ SUBPAGES = {
     # old Invitations page); the old addresses redirect there.
     "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
     "tasks": ["compliance"],
-    # Committee workspaces open from Board and committees (WT-008).
-    "community_info": ["committees"],
+    # 0.89.0 (owner 2026-12-09): Our community is also the old About the
+    # community hub; Board and committees, the neighbor directory and the
+    # committee workspaces (WT-008) open from its cards.
+    "our_community": ["board_and_committees", "directory", "committees"],
     # 0.78.0: a committee's setup page opens from the board's Committees.
     "committees_manage": ["committee_manage"],
     "paper_mail": [
@@ -810,8 +797,8 @@ SECTIONS = [
             ("Community projects", "community_projects", "grid", "capital_project.view_summary"),
             # Our community (0.81.0, owner 2026-12-06): what is going on, one page.
             ("Our community", "our_community", "heart", "community.overview"),
-            # Named "About the community" from 2026-11-30 (owner's menu regroup).
-            ("About the community", "community_info", "info", HUB),
+            # About the community (the hub) is part of Our community since
+            # 0.89.0 (owner 2026-12-09); /community-info/ forwards there.
             # 0.78.0 (owner 2026-12-05): the workspaces of the committees one
             # sits on now; only for current committee members.
             ("My committees", "my_committees", "leaf", "committee.mine"),
@@ -1083,7 +1070,6 @@ OWNER_GROUPS = (
         "Community",
         (
             "our_community",
-            "community_info",
             "my_committees",
             "community_projects",
             "reservations",
@@ -1178,9 +1164,22 @@ def allowed(groups: frozenset[str], permission) -> bool:
     return any(policy.PERMISSIONS[p] & groups for p in options)
 
 
+# 0.89.0 (walkthrough P5): an entry whose own address only forwards links
+# straight to the page it lands on (URL name -> (final URL name, args)).
+# A fragment, when given, follows the query.
+FINAL_URLS: dict[str, tuple[str, tuple, str]] = {
+    "feature_settings": ("setup_step", ("features",), ""),
+    # The Setup guide is the front of Settings (WT-004).
+    "setup_home": ("settings_hub", (), "#setup"),
+}
+
+
 def _url(name: str) -> str | None:
     url_name, _, query = name.partition("?")
     try:
+        if url_name in FINAL_URLS:
+            final, args, fragment = FINAL_URLS[url_name]
+            return reverse(final, args=args) + (f"?{query}" if query else "") + fragment
         return reverse(url_name) + (f"?{query}" if query else "")
     except NoReverseMatch:
         return None
@@ -1802,6 +1801,8 @@ def build(request) -> dict:
         counts = nav_counts(user, request) if user.is_authenticated else {}
     except Exception:  # a count must never break the page
         counts = {}
+    # The page's "Waiting for you" strip reads the same counts (core.waiting_strip).
+    request._nav_counts = counts
     staff = bool(roles.groups & STAFF_GROUPS)
     mode = current_mode(request, roles.groups)
     toggle = has_toggle(roles.groups)
