@@ -75,6 +75,7 @@
         {% if setup_mode_banner %}{% include "partials/setup_mode_banner.html" %}{% endif %}
         {% if sole_board_banner %}{% include "partials/sole_board_banner.html" %}{% endif %}
         {% if mail_hold_banner %}{% include "partials/mail_hold_banner.html" %}{% endif %}
+        {% if nav.waiting_strip %}{% include "partials/waiting_strip.html" %}{% endif %}
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
     {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}
