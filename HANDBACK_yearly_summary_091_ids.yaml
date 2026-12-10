@@ -1,0 +1,48 @@
+# Proposed IDs for 0.91.0 claude/b091-yearly-summary (D202). Numbers are suggestions
+# after the highest issued at branch time; the integrator issues the real ones.
+# The URL matrix's parametrized checks for the four new URL names (my_yearly_summary,
+# my_yearly_summary_pdf, lot_yearly_summary, lot_yearly_summary_pdf) take their keys
+# from the run (regression/run.py ids).
+unit:
+  UNIT-21734: "ledger/tests/test_yearly_summary_091.py::test_a_sale_mid_year_splits_the_year_between_seller_and_buyer"
+  UNIT-21735: "ledger/tests/test_yearly_summary_091.py::test_a_back_dated_transfer_moves_the_buyers_entries_to_the_buyers_part"
+  UNIT-21736: "ledger/tests/test_yearly_summary_091.py::test_a_former_owner_sees_only_their_own_era_and_no_documents"
+  UNIT-21737: "ledger/tests/test_yearly_summary_091.py::test_the_buyer_sees_documents_of_their_time_and_those_going_with_the_home"
+  UNIT-21738: "ledger/tests/test_yearly_summary_091.py::test_the_board_sees_the_whole_year_with_the_eras_marked"
+  UNIT-21739: "ledger/tests/test_yearly_summary_091.py::test_another_homes_owner_gets_not_found[my_yearly_summary]"
+  UNIT-21740: "ledger/tests/test_yearly_summary_091.py::test_another_homes_owner_gets_not_found[my_yearly_summary_pdf]"
+  UNIT-21741: "ledger/tests/test_yearly_summary_091.py::test_owners_cannot_open_the_boards_summary[lot_yearly_summary]"
+  UNIT-21742: "ledger/tests/test_yearly_summary_091.py::test_owners_cannot_open_the_boards_summary[lot_yearly_summary_pdf]"
+  UNIT-21743: "ledger/tests/test_yearly_summary_091.py::test_the_auditor_reads_the_whole_year_and_cannot_send"
+  UNIT-21744: "ledger/tests/test_yearly_summary_091.py::test_the_year_defaults_to_last_year_and_a_bad_year_goes_back"
+  UNIT-21745: "ledger/tests/test_yearly_summary_091.py::test_the_pickers_are_on_my_account_my_history_and_the_homes_page"
+  UNIT-21746: "ledger/tests/test_yearly_summary_091.py::test_the_owners_pdf_has_the_letterhead_and_only_their_part"
+  UNIT-21747: "ledger/tests/test_yearly_summary_091.py::test_the_boards_pdf_marks_each_account_and_the_citations"
+  UNIT-21748: "ledger/tests/test_yearly_summary_091.py::test_the_board_sends_the_current_owners_part_by_their_chosen_way"
+  UNIT-21749: "ledger/tests/test_yearly_summary_091.py::test_a_year_before_the_current_owners_is_refused_and_mail_carries_the_summary"
+  UNIT-21750: "ledger/tests/test_yearly_summary_091.py::test_the_page_does_not_grow_with_the_years_records[board-lot_yearly_summary]"
+  UNIT-21751: "ledger/tests/test_yearly_summary_091.py::test_the_page_does_not_grow_with_the_years_records[buyer-my_yearly_summary]"
+scenarios:
+  SCN-6519: "scenarios: yearly_summary_091::test_each_side_of_the_sale_sees_only_their_own_part[buyer]"
+  SCN-6520: "scenarios: yearly_summary_091::test_each_side_of_the_sale_sees_only_their_own_part[former_owner]"
+  SCN-6521: "scenarios: yearly_summary_091::test_another_homes_owner_gets_not_found"
+  SCN-6522: "scenarios: yearly_summary_091::test_a_household_member_reads_their_own_homes_summary"
+  SCN-6523: "scenarios: yearly_summary_091::test_the_tenant_is_refused"
+  SCN-6524: "scenarios: yearly_summary_091::test_the_board_side_reads_the_whole_year_with_the_eras_marked[president]"
+  SCN-6525: "scenarios: yearly_summary_091::test_the_board_side_reads_the_whole_year_with_the_eras_marked[manager]"
+  SCN-6526: "scenarios: yearly_summary_091::test_the_board_side_reads_the_whole_year_with_the_eras_marked[auditor]"
+manual:
+  MAN-902: "yearly summary 091: the PDF reads well printed and on a phone"
+  MAN-903: "yearly summary 091: the emailed summary arrives as chosen"
+# The two manual checks to add to regression/manual.yaml with their IDs (kept out of the
+# branch so the ID guard passes); then add "^manual:yearly summary 091: " to the first
+# feature's match in regression/catalogue/yearly_summary_091.yaml.
+manual_yaml: |
+  - key: "yearly summary 091: the PDF reads well printed and on a phone"
+    check: "A home sold mid-year: the board's yearly summary PDF prints on the letterhead with each owner's time marked (bought and sold dates), the buyer's and the seller's own PDFs each show only their part, and the page reads well on a phone (0.91.0, D202)."
+    steps: "Dev site with the demo community: record a back-dated sale on a home; open Yearly summary as the board, as the buyer (My account) and as the seller (My history); print each PDF and open the page on a phone."
+    last: "not done yet"
+  - key: "yearly summary 091: the emailed summary arrives as chosen"
+    check: "Send to the current owners from the board's Yearly summary: an owner who chose email gets the PDF attached, an owner on paper gets a letter in Paper mail with the summary enclosed; a former owner gets nothing (0.91.0, D202)."
+    steps: "Dev site with test mail; one owner on email and one on paper on the same home; send last year's summary; check the test mailbox and Paper mail."
+    last: "not done yet"

@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 
 from django.utils import timezone
 
-from community.models import Account, Ownership, Person
+from community.models import Account, Ownership
 from core.scoping import system_access
 
 ONE_DAY = datetime.timedelta(days=1)
@@ -502,18 +502,3 @@ def current_era(lot, account, year: int, today: datetime.date | None = None) -> 
         d for d in summary.documents if d["goes_with_home"] or d["era"] is not None
     ]
     return summary
-
-
-def names_on(account: Account) -> str:
-    """The account's owners (for the sent copy's heading)."""
-    from community.services import _names
-
-    with system_access("yearly summary: the account's owners"):
-        names = list(
-            Person.objects.filter(
-                pk__in=Ownership.objects.filter(account_id=account.pk).values("person_id")
-            )
-            .order_by("display_name", "pk")
-            .values_list("display_name", flat=True)
-        )
-    return _names(names)
