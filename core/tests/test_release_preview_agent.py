@@ -441,16 +441,77 @@ def test_the_check_records_the_preview_that_runs(world):
 def test_the_agent_tracks_main_while_a_preview_runs():
     """The release check, Install now's branch rule, the test-box soak and
     the update's arguments all follow main on a preview (D198)."""
-    assert 'TRACK="$BRANCH"\n[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main' in AGENT
+    assert 'TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"' in AGENT
     assert 'g fetch --quiet --tags origin "$TRACK"' in AGENT
     assert 'branch_allowed "$TRACK"' in AGENT
     assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
     assert 'elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]' in AGENT
     # On a preview the release is offered even when it is an ancestor.
-    assert '[ "$BRANCH" = "$PREVIEW_BRANCH" ] && [ "${behind:-0}" -eq 0 ]' in AGENT
+    assert '[ "$BRANCH" != "$TRACK" ] && [ "${behind:-0}" -eq 0 ]' in AGENT
     assert "  record_preview\n}" in AGENT
     # A release commit that also carries a preview tag is named by its release.
     assert "describe --tags --exact-match --match 'v*' HEAD" in AGENT
+
+
+def _behind(world: dict, branch: str, track: str) -> subprocess.CompletedProcess:
+    body = AGENT[AGENT.index('  behind="$(g rev-list --count') :]
+    body = body[: body.index("  changes=")]
+    script = f"""
+set -euo pipefail
+source "{ROOT}/infra/poc/lib.sh"
+g() {{ git -C "{world["app"]}" "$@"; }}
+BRANCH={branch}; TRACK={track}; RUN_BASE=HEAD; TARGET=v0.89.0
+{body}
+echo "$behind"
+"""
+    return subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", script], capture_output=True, text=True, check=False, timeout=3 * 3600
+    )
+
+
+def _strand_on_a_deleted_branch(world: dict) -> None:
+    """The server as 0.91.2 found it: on a local pre-release branch whose
+    GitHub copy was deleted after it merged."""
+    app = world["app"]
+    _git(app, "fetch", "-q", "origin", "claude/integ-0900")
+    _git(app, "checkout", "-q", "-b", "claude/integ-0890", world["p2"])
+    _git(world["origin"], "branch", "-D", "claude/integ-0900")
+    world["running"].write_text(world["p2"][:12] + "\n")
+
+
+@needs_git
+def test_a_server_left_on_a_deleted_pre_release_branch_goes_back_to_the_release(world):
+    """0.91.2: the plain update (Install now, which the agent now offers on
+    such a branch) switches to main and installs the newest release."""
+    _strand_on_a_deleted_branch(world)
+    done = _update(world)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _reason(done) == "installed"
+    assert _head(world) == ("main", world["release"])
+    assert world["release"].startswith(_running(world))
+
+
+@needs_git
+def test_the_release_check_offers_the_release_on_a_stranded_branch(world):
+    """The release is an ancestor of the pre-release branch, yet offered,
+    so Install now is there to go back (0.91.2)."""
+    _strand_on_a_deleted_branch(world)
+    done = _behind(world, "claude/integ-0890", "main")
+    assert done.stdout.strip() == "1", done.stderr
+    # On main itself at the release: nothing to offer.
+    _git(world["app"], "checkout", "-q", "main")
+    assert _behind(world, "main", "main").stdout.strip() == "0"
+
+
+def test_a_failed_release_check_says_why_and_a_working_one_clears_it():
+    """0.91.2: a fetch that fails (a branch deleted on GitHub, GitHub down)
+    is recorded for System status instead of freezing "Last checked"."""
+    check = AGENT[AGENT.index("check() {") :]
+    check = check[: check.index("\n}\n")]
+    fail = check.index('if ! g fetch --quiet --tags origin "$TRACK"; then')
+    assert check.index('record_check_error "Could not fetch', fail) < check.index("return 0", fail)
+    assert check.index('record_check_error ""') < check.index("TARGET=")
+    assert "UPDATE core_updatestatus SET check_error = :'err' WHERE id = 1;" in AGENT
 
 
 @needs_git
@@ -458,19 +519,7 @@ def test_the_release_check_counts_the_release_as_an_update_on_a_preview(world):
     """The behind count the agent records while a preview runs: the release
     is an ancestor (0 commits), yet offered, so Back to the release works."""
     assert _update(world, "--preview-tag", "preview/0.90.0-2").returncode == 0
-    body = AGENT[AGENT.index('  behind="$(g rev-list --count') :]
-    body = body[: body.index("  changes=")]
-    script = f"""
-set -euo pipefail
-source "{ROOT}/infra/poc/lib.sh"
-g() {{ git -C "{world["app"]}" "$@"; }}
-BRANCH=preview; RUN_BASE=HEAD; TARGET=v0.89.0
-{body}
-echo "$behind"
-"""
-    done = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", script], capture_output=True, text=True, check=False, timeout=3 * 3600
-    )
+    done = _behind(world, "preview", "main")
     assert done.stdout.strip() == "1", done.stderr
 
 
@@ -620,3 +669,60 @@ def test_the_release_notes_helper_reads_the_unreleased_section(tmp_path):
         check=False,
     )
     assert bad.returncode == 2 and bad.stdout == ""
+
+
+# --- 0.91.2: a failed update is cleared once the newest release runs -------------------------
+
+CLEAR = AGENT[AGENT.index("clear_failed_when_current() {") :]
+CLEAR = CLEAR[: CLEAR.index("\n}\n") + 3]
+
+
+def _clear(behind: int, branch: str, track: str, run_base: str, current: bool) -> str:
+    script = f"""
+set -euo pipefail
+psql_run() {{ {{ printf 'ARGS:'; printf ' [%s]' "$@"; printf '\\nSQL: '; cat; }} >&3; }}
+running_is_current() {{ {"return 0" if current else "return 1"}; }}
+running_label() {{ echo "v0.90.0 (e0841d9fc00e)"; }}
+BRANCH={branch}; TRACK={track}; RUN_BASE={run_base}
+{CLEAR}
+clear_failed_when_current {behind} 3>&1
+"""
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", script], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_a_failed_update_clears_once_the_newest_release_runs():
+    """Steve's VM, 0.91.2: updated by hand to the newest release, the card
+    still said the last update failed. Now it records the release running,
+    as succeeded, with no result email, and only over a failed state."""
+    out = _clear(0, "main", "main", "HEAD", current=True)
+    assert "[message=Running v0.90.0 (e0841d9fc00e), installed on the server itself.]" in out
+    assert "SET state = 'succeeded'" in out and "result_notified_at = now()" in out
+    assert "WHERE id = 1 AND state = 'failed';" in out
+
+
+@pytest.mark.parametrize(
+    ("behind", "branch", "track", "run_base", "current"),
+    [
+        (1, "main", "main", "HEAD", True),  # a release is still to install
+        (0, "main", "main", "HEAD", False),  # web does not serve the checkout
+        (0, "main", "main", "abc1234", True),  # web runs an older commit (task #91)
+        (0, "preview", "main", "HEAD", True),  # a preview is not the release
+        (0, "claude/integ-0890", "main", "HEAD", True),  # nor a stranded branch
+    ],
+)
+def test_a_failed_update_stays_until_the_release_really_runs(
+    behind, branch, track, run_base, current
+):
+    assert _clear(behind, branch, track, run_base, current) == ""
+
+
+def test_the_check_clears_a_failure_after_recording_what_runs():
+    check = AGENT[AGENT.index("check() {") :]
+    check = check[: check.index("\n}\n")]
+    assert check.index("checked_at = now()") < check.index(
+        'clear_failed_when_current "${behind:-0}"'
+    )

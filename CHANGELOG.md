@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.91.2 — 2026-12-11
+
+- Fix: a server left on a pre-release branch (for example one deleted on GitHub after it merged) now checks for releases as if it were on main, and Install now takes it back to the newest release; before, the check stopped silently and Install was refused (D206).
+- Fix: when the update check can't reach GitHub, System status and the Portal update card say so and read Needs attention, instead of leaving "Last checked" to go stale without a reason.
+- Fix: an old "Last update failed" clears once the server runs the newest release, including after an update run on the server itself; no result email is sent for it.
+
 ## 0.91.0 — 2026-12-10
 
 - Action needed (optional, after installing): if the board has adopted insurance minimums, record them in Community settings → Insurance requirements; otherwise answer None (the Declaration is silent). The board should also set its general liability amount (§ 5312(a)(2)) by resolution, and may enter the common facilities' insurable value (improvements only, not land) for the 80% check.

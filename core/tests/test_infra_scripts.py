@@ -396,10 +396,30 @@ def test_updates_install_only_from_main_unless_allowed(branch, allow, ok):
     assert (_lib('branch_allowed "$1" "$2"', branch, allow).returncode == 0) is ok
 
 
+@pytestmark_bash
+@pytest.mark.parametrize(
+    ("branch", "allow", "track"),
+    [
+        ("main", "", "main"),
+        ("preview", "", "main"),
+        # 0.91.2: a pre-release branch left checked out (deleted on GitHub
+        # once it merged) checks and installs as main, so the server goes back.
+        ("claude/integ-0890", "", "main"),
+        ("claude/integ-0890", "claude/other", "main"),
+        ("claude/integ-0890", "claude/integ-0890", "claude/integ-0890"),
+        ("mainline", "", "main"),
+    ],
+)
+def test_any_branch_but_main_and_allow_branch_follows_main(branch, allow, track):
+    done = _lib('update_track "$1" "$2"', branch, allow)
+    assert (done.returncode, done.stdout.strip()) == (0, track)
+
+
 def test_agent_checks_the_branch_before_installing_and_vm_defaults_to_main():
     agent = Path(POC, "portal-agent.sh").read_text()
-    # D198 (0.90.0): a preview checks as main (TRACK); any other branch as itself.
-    assert 'TRACK="$BRANCH"\n[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main' in agent
+    # D198 (0.90.0), 0.91.2: a preview, and any branch but main and ALLOW_BRANCH,
+    # checks as main (TRACK); main and ALLOW_BRANCH as themselves.
+    assert 'TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"' in agent
     refuse = agent.index('branch_allowed "$TRACK" "$(env_value ALLOW_BRANCH)"')
     assert refuse < agent.index('update-portal.sh" "${UPDATE_ARGS[@]}" >>')
     # The VM starts on main at the newest release tag (D90, D94); a branch only on purpose.

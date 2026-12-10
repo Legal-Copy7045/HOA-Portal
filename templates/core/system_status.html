@@ -109,6 +109,7 @@
         {% elif update.s.behind %}Update available: {% if update.s.latest_version and update.s.latest_version != version %}version {{ update.s.latest_version }}, {% endif %}{{ update.s.behind }} change{{ update.s.behind|pluralize }} (build {{ update.s.latest_commit }}).
         {% else %}Up to date{% if update.s.state == "succeeded" %} (updated {{ update.s.state_changed_at|date:"M j, g:i A" }}){% endif %}.{% endif %}
         {% if update and update.s.checked_at %}<br>Checked {{ update.s.checked_at|timesince }} ago.{% endif %}
+        {% if update and update.s.check_error %}<br><strong data-testid="update-check-error">The last check did not work: {{ update.s.check_error }}</strong>{% endif %}
         {% if update and not update.agent_ok %}<br><strong>The update agent on the VM is not running.</strong>{% endif %}</div>
       {% include "core/partials/release_preview_box.html" %}
       {% if update and update.changes and update.s.behind %}<details class="hint"><summary>What's new</summary><ul>{% for c in update.changes %}<li>{{ c }}</li>{% endfor %}</ul><a href="{% url 'system_update_review' %}" data-testid="whats-new-review">Read the full release notes</a></details>{% endif %}

@@ -240,6 +240,9 @@ class UpdateStatus(models.Model):
     # The GitHub releases page the agent found in the checkout's origin.
     releases_url = models.CharField(max_length=200, blank=True, default="", db_default="")
     checked_at = models.DateTimeField(null=True, blank=True)
+    # Why the agent's last check failed (0.91.2), e.g. GitHub unreachable;
+    # blank once a check works. Written tolerantly by the agent, only read here.
+    check_error = models.CharField(max_length=200, blank=True, default="", db_default="")
     check_requested_at = models.DateTimeField(null=True, blank=True)
     state = models.CharField(
         max_length=12, default="idle"

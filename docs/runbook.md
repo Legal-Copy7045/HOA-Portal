@@ -149,9 +149,15 @@ adds and their titles. The local `main` branch is fast-forwarded to the tag,
 never past it; a checkout already newer than the newest release (deployed with
 `--ref main`) is left alone until the next release. If `main` has no release
 tag yet, the script says so and installs nothing (`--ref main` deploys the tip
-on purpose). The "Install" button works only while the checkout is on `main`,
-or on the one branch named in `ALLOW_BRANCH` in `.env` (a deliberate test,
-review R2-011), which installs that branch's tip.
+on purpose). The "Install" button installs from `main`, or from the one branch named in
+`ALLOW_BRANCH` in `.env` (a deliberate test, review R2-011), which installs
+that branch's tip. A checkout on any other branch (a preview, or a
+pre-release branch deployed by hand and since deleted on GitHub) checks and
+installs as `main` (0.91.2, D206): System status offers the newest release,
+and Install now switches the checkout back to `main`. A check that cannot
+reach GitHub says so on System status instead of leaving "Last checked" to go
+stale, and a failed update is cleared once the server runs the newest release
+anyway (for example after `update-portal.sh` was run by hand).
 
 `update-portal.sh` runs `start-portal.sh`, which stops the containers first
 (data volumes are kept), so expect a few seconds of downtime.

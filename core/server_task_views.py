@@ -384,7 +384,8 @@ def _update_summary(now=None):
     running = settings.APP_RELEASE
     checked = s.checked_at
     stale = not checked or checked < now - UPDATE_CHECK_STALE
-    out_of_date = stale or not agent_ok
+    check_error = (getattr(s, "check_error", "") or "").strip()
+    out_of_date = stale or not agent_ok or bool(check_error)
     latest = (s.latest_version or "").strip()
     plural = "s" if s.behind != 1 else ""
     if latest and latest != running:
@@ -433,6 +434,8 @@ def _update_summary(now=None):
         detail = "The last update did not finish."
     elif not agent_ok:
         detail = "The server's update agent is not answering, so this check is out of date."
+    elif check_error:
+        detail = f"The last check did not work: {check_error}"
     elif stale:
         detail = "The last check is out of date."
     elif s.behind and latest and latest != running:
@@ -449,6 +452,7 @@ def _update_summary(now=None):
         "newest": newest,
         "checked": checked_text,
         "out_of_date": out_of_date,
+        "check_error": check_error,
         "agent_ok": agent_ok,
         "last": last,
         "tone": tone,
