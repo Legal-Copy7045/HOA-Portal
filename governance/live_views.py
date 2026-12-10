@@ -369,15 +369,20 @@ def meeting_checkin(request, pk):
     meeting = _visible_meeting(request, pk)
     show = checkin.may_show(request.user, meeting)
     chaired = checkin.committee_chaired(request.user) if meeting.kind == "committee" else []
-    if not (show or chaired or checkin.may_see_list(request.user, meeting)):
+    runs = checkin.runs(request.user, meeting)
+    # Who came is for the person running it, the board and manager, and (a
+    # committee meeting) that committee's members; chairing another
+    # committee only opens the page to turn one's own code on.
+    sees_list = show or runs or checkin.may_see_list(request.user, meeting)
+    if not (sees_list or chaired):
         raise Http404
     ctx = {
         "m": meeting,
         "show": show and checkin.is_open(meeting),
         "applies": checkin.applies(meeting),
         "ended": checkin.ended(meeting),
-        "arrivals": checkin.arrivals(meeting),
-        "runs": checkin.runs(request.user, meeting),
+        "arrivals": checkin.arrivals(meeting) if sees_list else [],
+        "runs": runs,
         "chaired": chaired,
         "qr": None,
     }

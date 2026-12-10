@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21653
+# highest issued: UNIT-21654
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9089,6 +9089,7 @@ UNIT-21650: "comms/tests/test_paper_mail_layout_090.py::test_without_the_service
 UNIT-21651: "comms/tests/test_paper_mail_layout_090.py::test_owners_still_get_404"
 UNIT-21652: "comms/tests/test_paper_mail_layout_090.py::test_the_list_filter_script_is_there"
 UNIT-21653: "comms/tests/test_paper_mail_homes_090.py::test_the_homes_list_is_collapsed_after_the_send_choice"
+UNIT-21654: "governance/tests/test_live_meeting_090.py::test_another_committees_chair_never_sees_who_came"
 UNIT-2166: "ledger/tests/test_acctfix.py::test_statement_resale_certificate_and_letters_use_the_current_account"
 UNIT-2167: "ledger/tests/test_acctfix.py::test_board_forms_offer_the_account_only_after_a_sale"
 UNIT-2168: "ledger/tests/test_acctfix.py::test_buyer_and_seller_never_see_each_others_account"

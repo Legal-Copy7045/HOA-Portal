@@ -192,6 +192,7 @@
   "lapse_unresubmitted": {uses: 1, reason: "lapse sent-back requests"}
   "letter_shows_mailing_address": {uses: 1, reason: "decision letter: applicant"}
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
+  "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
   "refer_short_requests": {uses: 2, reason: "arc referral sweep"}
@@ -974,15 +975,25 @@
   "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
+  "_arc_get": {uses: 1, reason: "agenda: arc source: the ARC request an arc_referral agenda item is about, read for the board's adoption"}
+  "_arc_item": {uses: 1, reason: "agenda: arc item: the board's open agenda item for an ARC request referred to the meeting"}
   "_case": {uses: 1, reason: "agenda: collection case"}
   "_referrals": {uses: 1, reason: "agenda: collection cases ready for counsel"}
   "with_the_board": {uses: 1, reason: "is it with the board"}
+"governance/agenda_suggest.py":
+  "_add_arc": {uses: 1, reason: "suggested agenda: the request's home, after the request is read through for_user(actor)"}
+  "_open_item_ids": {uses: 1, reason: "suggested agenda: which records are already on the agenda (keys and ids only)"}
 "governance/agenda_views.py":
   "topic_request_file": {uses: 1, reason: "board reads a topic"}
 "governance/ballot_links.py":
   "issue": {uses: 1, reason: "ballot links"}
   "new_link": {uses: 1, reason: "ballot link"}
   "resolve": {uses: 1, reason: "ballot link"}
+"governance/checkin.py":
+  "add_walk_in": {uses: 1, reason: "check-in: the walk-in person, only the meeting's runner, and only someone in walk_in_choices"}
+  "arrivals": {uses: 1, reason: "check-in: names of who came, shown only to the runner, the board and manager, or that committee's members (live_views.meeting_checkin)"}
+  "committee_chaired": {uses: 1, reason: "check-in: the committees the signed-in person chairs (their own memberships)"}
+  "walk_in_choices": {uses: 1, reason: "check-in: who may be added by hand, for the person running the meeting"}
 "governance/election_views.py":
   "_owned_homes": {uses: 1, reason: "homes with owners"}
   "_owner_choices": {uses: 1, reason: "nomination choices"}
@@ -1017,10 +1028,22 @@
   "build": {uses: 1, reason: "letter: facts sheet"}
   "latest_closed_year": {uses: 1, reason: "letter: closed years"}
   "personal_terms": {uses: 2, reason: "letter: privacy guard"}
+"governance/live_chair.py":
+  "assignee_choices": {uses: 1, reason: "action items: serving board members and the manager, for the live meeting's chair"}
 "governance/live_meeting.py":
   "_names": {uses: 1, reason: "live meeting: board members' names"}
+"governance/live_minutes.py":
+  "publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
 "governance/live_views.py":
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
+"governance/packet_notice.py":
+  "due_meetings": {uses: 1, reason: "packet notice: meetings with a board packet, for the scheduled ready notice (no actor)"}
+"governance/packet_sections.py":
+  "_arc": {uses: 1, reason: "packet: the request's neighbor sign-off counts, in the board packet build (agenda.prepare)"}
+  "_arc_request": {uses: 1, reason: "packet: the ARC request of an agenda item, in the board packet build (agenda.prepare)"}
+  "_budget": {uses: 1, reason: "packet: number of homes, a count for the budget section"}
+  "_collection": {uses: 1, reason: "packet: collection case totals (no names), in the board packet"}
+  "_topic": {uses: 1, reason: "packet: the owner's topic of an agenda item, in the packet build (owner packet: public items only)"}
 "governance/packets.py":
   "agenda_document_ids": {uses: 1, reason: "packet: the agenda's documents"}
   "approved_minutes": {uses: 1, reason: "packet: approved minutes"}

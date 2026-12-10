@@ -15,3 +15,7 @@
   "code": {uses: 1, reason: "recovery kit QR codes: SVG made by the server's QR library from the encrypted kit, no person's words"}
 "templates/django/forms/field.html":
   "field.help_text": {uses: 2, reason: "form help text written in our own code (Django's field template); never a person's words"}
+"templates/governance/live/_checkin.html":
+  "qr": {uses: 1, reason: "the check-in QR code: an SVG checkin.qr_svg makes (segno) from the portal's own address and a signed code"}
+"templates/governance/live/_present.html":
+  "p.qr.svg": {uses: 1, reason: "the check-in QR code on the screen-share window: checkin.qr_svg (segno), the portal's own address and a signed code"}

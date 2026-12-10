@@ -436,6 +436,35 @@ def test_a_committee_meeting_has_a_code_only_when_its_chair_turns_it_on(w):
     assert 'aria-label="Check-in QR code"' not in page
 
 
+def test_another_committees_chair_never_sees_who_came(w):
+    """Integration 0.90.0: chairing one committee opens the check-in page of
+    another committee's meeting only to turn one's own code on; the names of
+    who came are never shown."""
+    from governance.models import CommitteeRole
+
+    b = w["board"]
+    landscape = governance.create_committee(name="Landscape", actor=b[0])
+    governance.appoint_committee_member(
+        landscape, person=w["owner"].person, role=CommitteeRole.CHAIR, actor=b[0]
+    )
+    governance.appoint_committee_member(landscape, person=w["owner2"].person, actor=b[0])
+    pool = governance.create_committee(name="Pool", actor=b[0])
+    other_chair = make_member(lots=[LotFactory(street_address="9 Owner Lane")])
+    governance.appoint_committee_member(
+        pool, person=other_chair.person, role=CommitteeRole.CHAIR, actor=b[0]
+    )
+    m = _meeting(b[0], kind="committee", title="Landscape committee")
+    _client(w["owner"]).post(
+        reverse("meeting_checkin_action", args=[m.pk, "code_on"]), {"committee": landscape.pk}
+    )
+    checkin.arrive(m, checkin.current_code(m), actor=w["owner2"])
+    name = w["owner2"].person.display_name
+    response = _client(other_chair).get(reverse("meeting_checkin", args=[m.pk]))
+    assert response.status_code == 404 or name not in response.content.decode()
+    # The committee's own chair still sees the list.
+    assert name in _client(w["owner"]).get(reverse("meeting_checkin", args=[m.pk])).content.decode()
+
+
 # --- Minutes -------------------------------------------------------------------------------------
 
 
