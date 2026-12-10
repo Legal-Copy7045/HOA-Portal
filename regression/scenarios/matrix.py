@@ -2179,6 +2179,15 @@ FUNCTIONS += (
         ("release_preview_198.yaml",),
         ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
     ),
+    # 0.91.0 (D203): bulk actions for low-risk items (test_bulk_091.py)
+    F(
+        "board.bulk_actions",
+        "Board",
+        "D203: several reminders, Inbox assignments or read marks at once; each item through "
+        "its single action (own matters skipped), never a decision",
+        ("bulk_actions_091.yaml",),
+        ("president", "manager", "auditor", "arc_reviewer", "sole_owner", "anonymous"),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -5156,6 +5165,18 @@ DECISIONS["server.release_preview"] = D(
     targets=(
         ("grant", "system.run_task", "president"),
         ("revoke", "system.run_task", "sysadmin"),
+    ),
+)
+
+
+# 0.91.0 (D203)
+DECISIONS["board.bulk_actions"] = D(
+    ("auditor", "arc_reviewer", "sole_owner", "anonymous"),
+    _B087_NA,
+    ("collections.manage", "inbox.claim"),
+    targets=(
+        ("grant", "collections.manage", "sole_owner"),
+        ("revoke", "collections.manage", "president"),
     ),
 )
 

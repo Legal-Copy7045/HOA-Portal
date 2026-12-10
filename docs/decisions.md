@@ -3188,3 +3188,15 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
 
 **Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
+
+## D203. Bulk actions for low-risk board items only (owner, 2026-12-10)
+
+**Context**: a board member with twelve homes due a reminder, or twenty Inbox emails to take on, pressed one button per item.
+
+**Owner's decision**: bulk actions "for low-risk board items ONLY": sending reminders, acknowledging routine items, assigning Inbox conversations, marking things read. Never decisions, approvals, votes, write-offs, fines, refunds, payments, disbursements, anything on the Approval rules page, anything that is someone's own matter (D65), or anything append-only that records a decision.
+
+**How**: an allowlist registry (`core/bulk.py`); first actions: Collections reminders, Inbox "Assign the selected to me", Resolutions "Mark the selected read". Checkboxes, "Select all on this page", a bar with the count and a confirm step that names what happens ("Send 12 reminders"); each item through the single action's own service with the same actor, so its permission, scoping and own-matter refusal hold; refused items are skipped and listed with the reason; one audit row per item (ids only) plus one per batch; email batches on the worker's email queue, one at a time. A guard test refuses any Approval rules row, decision kind, decision or money word, or service that reads an approval rule.
+
+**Not built**: insurance certificate requests to vendors and routine renewal acknowledgements have no single action yet (D203 adds none); ARC vote reminders stay per voter on the request (a handful of people, already at most once a day); RSVP and vote deadline reminders are automatic.
+
+**Trade-off**: a bulk reminder waits for the worker (seconds) instead of sending at once; at most 100 items per batch.

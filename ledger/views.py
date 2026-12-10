@@ -1080,6 +1080,20 @@ def collections(request):
             t.may_take = cp.may_take(request.user, t)
         delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
+    page = paginate(request, delinquent, COLLECTIONS_PAGE_SIZE)
+    # D203: the reminders due on this page, for the bulk bar (low-risk only:
+    # never a letter, a referral or a case step).
+    from core import bulk
+
+    remind_ids = (
+        [
+            lot.pk
+            for lot, _bal, _cols, t in page
+            if t is not None and t.due and t.may_take and t.next_key == cp.REMINDER
+        ]
+        if bulk.offered(request.user, "collections.reminder")
+        else []
+    )
     # D100 (WT-021): the overdue homes a page at a time with the total on top,
     # open cases first and closed ones folded below them (every case stays
     # listed; nothing is removed from the record).
@@ -1087,7 +1101,8 @@ def collections(request):
         request,
         "ledger/collections.html",
         {
-            "page": paginate(request, delinquent, COLLECTIONS_PAGE_SIZE),
+            "page": page,
+            "remind_ids": remind_ids,
             "delinquent_count": len(delinquent),
             "delinquent_total": sum(row[1] for row in delinquent),
             "policy_on": on,

@@ -22,6 +22,20 @@ Three rules apply to everything on this page:
 
 **Numbers in the menu** (0.89.0): a number beside a menu entry or Settings tile is what waits for you there. The page it opens starts with **Waiting for you**, the same number and each item, linked to where you deal with it; for People that can be the quarterly access review, suspended logins or sign-in methods.
 
+## Several at once: reminders, assigning, read marks (0.91.0, D203)
+
+Some lists let you tick several items and do the same low-risk thing to each:
+
+| List | What you can do to the ticked ones |
+|---|---|
+| **Collections** (overdue balances) | **Send reminders**: the courtesy reminder email to each home whose next step is the reminder and is due. |
+| **Inbox** | **Assign the selected to me**: you become the one handling each conversation. |
+| **Resolutions and policies** | **Mark the selected read**: clears the New badge, for your login only. |
+
+Tick the boxes (or **Select all on this page**); the bar shows how many are selected. The button opens a confirm page that lists them and names exactly what will happen ("Send 12 reminders"); nothing happens until you press that. Each one is then done separately, with the same checks as doing it on its own: your own home or household is skipped (another board member does it), a reminder already sent this month is skipped, an email someone else is handling is skipped (take it over on its own page, with a note). Skipped ones are listed with the reason. Reminders are sent by the background worker, one batch at a time; the page shows the progress and then the list of skipped homes. At most 100 at once.
+
+Decisions are never done this way: approvals, votes, write-offs, fines, refunds, payments, disbursements and anything on the Approval rules page stay one at a time (or under **Decisions waiting for you**, which asks you to choose each one).
+
 ## Board agenda and decisions (D124)
 
 **Where:** Board Mode → Publish and decide → **Board agenda**. Board and manager read and prepare; board members send and decide.

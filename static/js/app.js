@@ -922,14 +922,18 @@ portalButtonConfirm();
   portalContent.on(function (root) { portalContent.each(root, "[data-select-all]", "selectAll", function (all) {
     var group = all.getAttribute("data-select-all");
     var boxes = document.querySelectorAll('[data-select-item="' + group + '"]');
+    // D203: the bulk bar's count ("3 selected") beside the button.
+    var count = document.querySelector('[data-select-count="' + group + '"]');
     function sync() {
       var ticked = 0;
       Array.prototype.forEach.call(boxes, function (b) { if (b.checked) { ticked += 1; } });
       all.checked = boxes.length > 0 && ticked === boxes.length;
       all.indeterminate = ticked > 0 && ticked < boxes.length;
+      if (count) { count.textContent = ticked + " selected"; count.hidden = false; }
     }
     all.addEventListener("change", function () {
       Array.prototype.forEach.call(boxes, function (b) { b.checked = all.checked; });
+      sync();
     });
     Array.prototype.forEach.call(boxes, function (b) { b.addEventListener("change", sync); });
     sync();
