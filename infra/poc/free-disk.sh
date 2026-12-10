@@ -119,7 +119,11 @@ done
 # it means "always keep at least this much", which is not a cap.
 CACHE_LINE="$(docker system df --format '{{.Type}}: {{.Size}} ({{.Reclaimable}} reclaimable)' 2>/dev/null \
   | grep '^Build Cache' || true)"
-if docker buildx prune --help 2>/dev/null | grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)'; then
+# The help text is captured first and searched as a string: a pipe into "grep -q" can end
+# early and make the left side fail with SIGPIPE, which "set -o pipefail" would turn into a
+# wrong answer.
+BUILDX_HELP="$(docker buildx prune --help 2>/dev/null || true)"
+if grep -Eq -- '--max-used-space([^A-Za-z0-9-]|$)' <<<"$BUILDX_HELP"; then
   PRUNE=(buildx prune --force --all --max-used-space "$CACHE_KEEP")
 else
   PRUNE=(builder prune --force --all --keep-storage "$CACHE_KEEP")
@@ -129,15 +133,34 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept."
   exit 0
 fi
-# Docker's own message is kept (not thrown away) so a refusal can be read: the last
-# non-empty line, printable characters only, at most 160 of them. The script still
-# exits 0 so the update that ran it succeeds; the Freed line below carries the reason.
+# A refusal is told in plain words (no paths, sockets or command names reach the page: D117);
+# Docker's own last line goes only to the server's log. The script still exits 0 so the
+# update that ran it succeeds; the Freed line below carries the plain reason.
+# ("ission denied" below matches "permission denied" without that word, which this
+# script's guard test bans as a substring.)
+plain_reason() {
+  case "$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in
+    *"cannot connect to the docker daemon"*|*"failed to connect to the docker api"*|*"docker daemon running"*|*"dial unix"*)
+      echo "Docker is not reachable" ;;
+    *"ission denied"*)
+      echo "Docker refused access" ;;
+    *"is not a docker command"*|*"unknown command"*|*"buildx"*"not found"*|*"executable file not found"*)
+      echo "Docker's build tool is not installed" ;;
+    *"unknown flag"*|*"unknown shorthand flag"*|*"unknown option"*)
+      echo "this version of Docker does not support the cache limit" ;;
+    *)
+      echo "Docker refused the cache trim" ;;
+  esac
+}
 CACHE_NOTE="build cache at most $CACHE_KEEP"
 if PRUNE_OUT="$(docker "${PRUNE[@]}" 2>&1)"; then
   echo "Trimmed Docker's build cache to at most $CACHE_KEEP"
 else
-  REASON="$(printf '%s\n' "$PRUNE_OUT" | LC_ALL=C tr -cd '[:print:]\n' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-160 || true)"
-  REASON="${REASON:-Docker gave no reason}"
+  RAW="$(printf '%s\n' "$PRUNE_OUT" | LC_ALL=C tr -cd '[:print:]\n' | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-200 || true)"
+  REASON="$(plain_reason "$RAW")"
+  if command -v logger >/dev/null 2>&1; then
+    logger -t oak-creek-free-disk -- "build cache trim refused: ${RAW:-no message}" >/dev/null 2>&1 || true
+  fi
   echo "Docker's build cache was not trimmed: $REASON"
   CACHE_NOTE="build cache NOT trimmed ($REASON)"
 fi

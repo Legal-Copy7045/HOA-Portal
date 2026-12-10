@@ -30,6 +30,9 @@
 // The inventory (role -> width -> menu + pages) is what the reviewers read.
 const { chromium } = require('playwright');
 const fs = require('fs');
+// The report records the kind of error (err.name), never String(err): its text can carry a
+// server address, a path or a page's own words (0.89.0 security review, E-5).
+const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
 const { isReauthLanding, isDownloadError, isDownloadOk } = require('./walk_rules.js');
 const path = require('path');
 
@@ -404,10 +407,10 @@ async function visit(view, role, width, p) {
         status = resp.status();
         type = (resp.headers()['content-type'] || '').split(';')[0];
         await resp.body();
-      } catch (err) { type = String(err).slice(0, 120); }
+      } catch (err) { type = errName(err); }
       return { key: pattern(p), path: p, final: p, status, redirects: 0, download: { type }, layout: { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] }, console: [], screenshot: '' };
     }
-    errors.push(String(e).slice(0, 200));
+    errors.push(errName(e));
   }
   await page.waitForTimeout(50);
   const u = new URL(page.url());
@@ -417,7 +420,7 @@ async function visit(view, role, width, p) {
   try {
     info = await page.evaluate(readPage);
     layout = await page.evaluate(layoutChecks, { phone: width === 'phone', tap: TAP });
-  } catch (e) { errors.push(String(e).slice(0, 200)); }
+  } catch (e) { errors.push(errName(e)); }
   const key = pattern(p);
   const file = path.join(shotsDir, role, width, `${slug(key)}.png`);
   try { await page.screenshot({ path: file, fullPage: true }); } catch (e) { /* page gone: recorded by status */ }
@@ -683,7 +686,7 @@ async function walkRole(browser, role) {
       status = resp.status();
       type = (resp.headers()['content-type'] || '').split(';')[0];
       await resp.body();
-    } catch (e) { type = String(e).slice(0, 120); }
+    } catch (e) { type = errName(e); }
     add(`${role}: ${key} downloads a file (HTTP 200, ${want.type})`, status === 200 && type === want.type,
       `HTTP ${status} ${type}`);
   }
@@ -739,9 +742,9 @@ async function walkRole(browser, role) {
     inv[width].menu.tile_count = Object.values(hubs).reduce((n, h) => n + h.tiles.length, 0);
     for (const rec of inv[width].pages) delete rec.hrefs;
   }
-  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, String(e).slice(0, 300)); }
+  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, errName(e)); }
   if (role === 'owner') {
-    try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, String(e).slice(0, 300)); }
+    try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, errName(e)); }
   }
   for (const v of Object.values(views)) await v.ctx.close();
   progress('done', role, { page: count, pages: count });
@@ -760,7 +763,7 @@ async function walkRole(browser, role) {
       try {
         done[role] = await walkRole(browser, role);
       } catch (e) {
-        done[role] = { role, inv: {}, results: [{ check: `${role}: walkthrough ran`, status: 'fail', detail: String(e).slice(0, 400), evidence: '' }] };
+        done[role] = { role, inv: {}, results: [{ check: `${role}: walkthrough ran`, status: 'fail', detail: errName(e), evidence: '' }] };
       }
     }
   }
@@ -776,7 +779,7 @@ async function walkRole(browser, role) {
         spec: JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SPEC, 'utf8')),
       });
     } catch (e) {
-      effort = { rows: [], results: [{ check: 'board effort: the pass ran', status: 'fail', detail: String(e).slice(0, 300), evidence: '' }] };
+      effort = { rows: [], results: [{ check: 'board effort: the pass ran', status: 'fail', detail: errName(e), evidence: '' }] };
     }
   }
   await browser.close();

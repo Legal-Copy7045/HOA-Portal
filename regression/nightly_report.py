@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import sys
@@ -618,8 +619,13 @@ def render(data: dict) -> str:
     )
 
 
-def verdict(report_dir: Path) -> int:
-    """The run's colour (0.89.0): 0 when the report's data shows no failed check, else 1.
+# How long a night's report is kept: red ones longer, so a failure can still be opened on the
+# next nights, which show the same red for the same commit (0.89.0 security review, E-1).
+RETENTION_DAYS = {"green": 2, "red": 7}
+
+
+def classify(report_dir: Path) -> str:
+    """The run's colour (0.89.0): "green" when the report's data shows no failed check, else "red".
 
     The step outcome alone cannot tell a crashed walk from failing checks, so this reads the
     data the report was built from. No data (the walk crashed, no report) is red too."""
@@ -628,20 +634,41 @@ def verdict(report_dir: Path) -> int:
         failed, errored = int(counts["failed"]), int(counts["pages_errored"])
     except (OSError, ValueError, KeyError, TypeError):
         print("No report data: the walk did not finish (see its log). The next night walks again.")
-        return 1
+        return "red"
     if failed or errored:
         print(
             f"{failed} check(s) failed and {errored} page(s) errored: open report.html in the "
             "artifact. The report is attached."
         )
-        return 1
+        return "red"
     print("All checks passed.")
+    return "green"
+
+
+def verdict(report_dir: Path) -> int:
+    """Exit code of the run's last step: 0 when green, 1 when red."""
+    return 0 if classify(report_dir) == "green" else 1
+
+
+def write_verdict_outputs(report_dir: Path) -> int:
+    """Write verdict=red|green and retention=<days> to $GITHUB_OUTPUT; always exit 0."""
+    colour = classify(report_dir)
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"verdict={colour}\nretention={RETENTION_DAYS[colour]}\n")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dest", type=Path)
+    parser.add_argument(
+        "--classify",
+        type=Path,
+        metavar="REPORT_DIR",
+        help="write verdict=red|green and retention=<days> to $GITHUB_OUTPUT (always exits 0)",
+    )
     parser.add_argument(
         "--verdict",
         type=Path,
@@ -657,6 +684,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--png", action="store_true", help="keep the screenshots as PNG")
     parser.add_argument("--summary", type=Path, help="also write a short Markdown summary here")
     args = parser.parse_args(argv)
+    if args.classify:
+        return write_verdict_outputs(args.classify)
     if args.verdict:
         return verdict(args.verdict)
     if not args.dest:

@@ -16,3 +16,7 @@
   since: "0.89.0"
   docs: docs/manual/sysadmin-setup.md
   match: ["^unit:core/tests/test_free_disk.py::test_(the_cache_cap_uses|a_flag_that_only_contains|a_failed_cache_trim|a_failed_trim_without|the_script_never_names_reserved)"]
+- feature: "Disk clean-up after the 0.89.0 security review: the build-cache option is chosen from help text captured into a variable first (no pipe into grep -q, so pipefail cannot fail on SIGPIPE); a refused trim is told in plain words (Docker is not reachable, access refused, build tool not installed, option not supported, else Docker refused the cache trim) with no paths, sockets or command names on the page; Docker's own line goes to the server log only"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_free_disk.py::test_(a_failed_cache_trim_is_told|the_help_text_is_captured)"]
