@@ -213,9 +213,7 @@ def save_general(meeting, text, *, actor, request=None) -> None:
         if text == getattr(live_row, field):
             return
         live._touch(live_row, **{field: text})
-        live._audit(
-            "meeting.general_notes_saved", actor, request, meeting, private=live_row.executive
-        )
+        live._audit("meeting.general_notes_saved", actor, request, meeting)
 
 
 def _current(meeting, actor, request, action):

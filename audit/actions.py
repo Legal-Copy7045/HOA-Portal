@@ -1647,6 +1647,13 @@ _SPECS = [
         "how",
     ),
     _spec(
+        "meeting.arrival_reversed",
+        "Meeting check-in marked not present",
+        "meeting_id",
+        "arrival_id",
+        "reversal_id",
+    ),
+    _spec(
         "meeting.checkin_code_set",
         "Committee meeting's check-in code turned on or off",
         "meeting_id",
