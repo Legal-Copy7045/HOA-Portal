@@ -282,7 +282,9 @@ def email_rows(user, request=None, *, q: str = "") -> list[Row]:
     from comms import inbox_phishing, inbox_speed, inbox_ui
     from comms.models import InboundEmail
 
-    waiting = inbox_ui.search(inbox_ui._waiting(user), _clean(q))
+    from comms import inbox_list
+
+    waiting = inbox_list.email_search(inbox_ui._waiting(user), _clean(q))
     light = list(waiting.values(*inbox_speed.LIGHT, "sender_address")[: inbox_speed.GROUP_ROWS_MAX])
     groups = inbox_speed.group(light)
     if not groups:

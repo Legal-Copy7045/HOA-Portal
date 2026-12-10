@@ -56,6 +56,8 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
     if not keys:
         raise Http404
     view = params.get("view") or keys[0]
+    if view == "snoozed" and inbox_one.email_on(user, request):
+        keys = [*keys, "snoozed"]  # opens with nothing snoozed too, as the old tab did
     if view not in keys:
         src = inbox_list.source(view)
         if src and src[0] == "folder" and inbox_one.email_on(user, request):

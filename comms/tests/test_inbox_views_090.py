@@ -113,10 +113,8 @@ def mail(
             state=state,
             hold=hold,
             noise=noise,
+            **({"imported_at": imported_at} if imported_at is not None else {}),
         )
-        if imported_at is not None:
-            InboundEmail.objects.filter(pk=email.pk).update(imported_at=imported_at)
-            email.imported_at = imported_at
         for p in people:
             InboundEmailPerson.objects.create(email=email, person=p)
     return email
