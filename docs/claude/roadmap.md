@@ -157,6 +157,13 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 17. Wording: "kind" -> "type" in display text (owner 2026-12-05: 'We also use "kind" a lot instead of what I would say should be "type"'). Every label, help text, heading, filter, email and PDF a person reads (e.g. "Kind of committee" -> "Committee type", "Kind of work" -> "Work type"); code names, database values and URLs stay. Add "kind" to the US wording check (`regression/tools/us_english.py`) so it does not come back; same sweep for other stiff words found on the way.
 18. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
+## 0.89.0 released 2026-12-10 (PR #110, squash 0b20bcb3, tag v0.89.0)
+Final shuffled run seed 297941 (24,012 passed; 3 test-only fixes). Security review 0 high / 4 medium / 12 low / 6 info, all fixed except C-7 and E-6 (in 0.90.0).
+
+## 0.90.0 in integration (claude/integ-0900; integrator session_017GZi7sQbTxNCoQS1tThfwE)
+Branches: guards 23dc8e88, insurance-ai 73062c39 (D199, operations 0025), preview 61d8efb7 (D198, core 0044), inbox b084c71 (D200), live-meeting 3d2661f (D195/D196, governance 0038), packet 45f9018 (D197, governance 0040 repointed to 0038). Also added by the owner on 2026-12-09/10: insurance declarations upload with AI fill; Paper mail batch page layout; Inbox views (mockup https://claude.ai/artifact/6QwHvStsgAeb1ERRijbbB8); dark-mode color guard.
+Coordinator decisions for the owner to confirm: D199 named insured/agent in Notes, page sent to AI as D123, strict clean scan; packet: own matter details to the other members and a recused copy, ARC files bundled; live meeting: approval publishes to the owners' archive, 10-minute QR window, vote card first while a vote is open; inbox: hold "Other" shown as "Not yet sorted".
+
 ## 0.90.0 queue (owner 2026-12-09, from a Gemini review)
 - system_access()/unscoped() audit: a guard test listing every use with a one-line reason (new uses fail until justified); convert reads with a real actor back to for_user(actor), starting with community/vendor_reviews.py, governance/agenda.py, community/services.py.
 - static/js/upload-progress.js: replace document.open/write/close with navigation on redirect or a targeted form swap (DOMParser); test. After a #main swap, re-initialize handlers and scripts inside it (including the upload form handler itself, so a retry after a failed upload still works); test a retry.
@@ -174,6 +181,9 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 - Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
 
 ## 0.91.0 queue (owner 2026-12-09)
+- Agenda sources for violations, invoices, disbursements, approval-rule notices and resale (packet builder question, coordinator 2026-12-10).
+- Insurance: own fields for named insured, agent/broker and additional insureds if the owner wants them (now in Notes, D199).
+- Nightly walk: a dark-mode phone contrast pass (guards builder proposal).
 - Browser end-to-end flows in the nightly walk (Playwright POSTs on the throwaway demo site): EVERY multi-person flow end to end, each person signing in as themselves (owner + board + manager + committee + neighbor + vendor as the flow needs): ARC request to decision incl. neighbor sign-off, board vote, upload retry, transfer with Goes with the home, statements by mail (test mode), records request, resale certificate issue, reimbursement claim to check, vendor onboarding, approval-rule two-person steps, etc. Report per flow in report.html. Nightly start moved to 00:15 Eastern in 0.89.0.
 - One-click yearly summary per home and ownership era (assessments billed, payments/credits, ARC approvals for the year), era-scoped.
 - Bulk actions for low-risk board items only (reminders, routine insurance renewal acknowledgments); never decisions, approvals, votes, write-offs or anything under Approval rules or own-matter checks; each item audited.
