@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21733
+# highest issued: UNIT-21743
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9257,7 +9257,17 @@ UNIT-21730: "governance/tests/test_live_review_fixes_090.py::test_the_chair_mark
 UNIT-21731: "governance/tests/test_live_review_fixes_090.py::test_not_present_is_not_an_elevation"
 UNIT-21732: "governance/tests/test_live_review_fixes_090.py::test_a_reversed_arrival_is_left_out_of_the_minutes"
 UNIT-21733: "core/tests/test_url_matrix.py::test_the_auditor_never_reaches_a_recused_members_packet_copy"
+UNIT-21734: "community/tests/test_branding_renditions.py::test_upload_makes_copies_at_each_width_never_larger"
+UNIT-21735: "community/tests/test_branding_renditions.py::test_small_picture_is_never_enlarged"
+UNIT-21736: "community/tests/test_branding_renditions.py::test_sign_in_page_offers_avif_webp_then_jpeg"
+UNIT-21737: "community/tests/test_branding_renditions.py::test_copies_are_served_publicly_with_a_long_cache_and_etag"
+UNIT-21738: "community/tests/test_branding_renditions.py::test_only_the_current_pictures_copies_are_served"
+UNIT-21739: "community/tests/test_branding_renditions.py::test_a_lost_copy_sends_the_browser_to_the_jpeg"
 UNIT-2174: "payments/tests/test_acctfix_payments.py::test_payout_far_from_the_bank_line_date_is_not_suggested"
+UNIT-21740: "community/tests/test_branding_renditions.py::test_failed_copies_leave_the_jpeg_alone_and_the_hourly_job_retries"
+UNIT-21741: "community/tests/test_branding_renditions.py::test_an_older_picture_gets_copies_from_the_hourly_job"
+UNIT-21742: "community/tests/test_branding_renditions.py::test_copies_count_as_referenced_files"
+UNIT-21743: "community/tests/test_branding_renditions.py::test_test_box_copy_clears_the_copies_list"
 UNIT-2175: "payments/tests/test_acctfix_payments.py::test_reconcile_page_lists_the_payout_ticked_and_records_the_board_ticks"
 UNIT-2176: "payments/tests/test_acctfix_payments.py::test_partial_refund_returns_the_surcharge_in_proportion"
 UNIT-2177: "payments/tests/test_acctfix_payments.py::test_two_partial_refunds_add_up_to_the_whole_surcharge"

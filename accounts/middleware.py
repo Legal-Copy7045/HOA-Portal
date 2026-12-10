@@ -28,7 +28,12 @@ ALLOWED_URL_NAMES = {
 # data (D87, D126), which every sign-in step shows. Without these a person
 # half-way through setup saw a broken logo and no background, and each blocked
 # picture queued a stray "Set up a passkey" message.
-BRANDING_URL_NAMES = {"branding_logo", "branding_icon", "login_background_image"}
+BRANDING_URL_NAMES = {
+    "branding_logo",
+    "branding_icon",
+    "login_background_image",
+    "login_background_rendition",
+}
 ALLOWED_URL_NAMES |= BRANDING_URL_NAMES
 
 

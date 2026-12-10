@@ -763,6 +763,11 @@ class LoginBackground(models.Model):
     content_type = models.CharField(max_length=40, blank=True)
     width = models.PositiveIntegerField(default=0)
     height = models.PositiveIntegerField(default=0)
+    # 0.90.x: the widths that also have smaller AVIF and WebP copies, stored
+    # beside ``file`` as "<file>-<width>.avif" / ".webp" (community.branding).
+    # Empty: only the JPEG is served (an older picture until the hourly job
+    # makes them, or a test box, where the copies are not carried over).
+    renditions = models.JSONField(default=list, blank=True)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

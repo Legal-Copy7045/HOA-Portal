@@ -44,6 +44,10 @@ def referenced_files() -> set[str]:
                         field.name, flat=True
                     )
                     keys.update(v for v in values if v)
+        # The sign-in background's smaller copies are named after its file.
+        from community.branding import rendition_keys
+
+        keys.update(rendition_keys())
     return keys
 
 

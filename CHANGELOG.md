@@ -6,6 +6,10 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.90.2 — 2026-12-10
+
+- Faster sign-in page: the background picture now also comes as smaller AVIF and WebP copies at four widths (720 to 2560 px, never enlarged), so each browser downloads only what its screen needs, usually well under half the JPEG; the JPEG stays for older browsers. Copies are made on upload, and within the hour for a picture uploaded before this release. Browsers keep the picture for a year (each upload has a new address) and check it with an ETag; the picture is fetched with high priority.
+
 ## 0.90.0 — 2026-12-10
 
 - Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).

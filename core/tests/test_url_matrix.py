@@ -45,6 +45,7 @@ PUBLIC = {
     "invite_code",
     "account_setup_expired",
     "login_background_image",
+    "login_background_rendition",
     "branding_logo",
     "branding_icon",
     # D182: the tab icon in a color scheme (colors only).

@@ -127,6 +127,11 @@ urlpatterns = [
         branding_views.login_background_image,
         name="login_background_image",
     ),
+    path(
+        "branding/login-background/<int:pk>-<int:width>.<str:fmt>",
+        branding_views.login_background_rendition,
+        name="login_background_rendition",
+    ),
     path("my-home/", views.my_lot, name="my_lot"),
     re_path(
         r"^board/seat-proposals/(?P<pk>[0-9]+)/(?P<decision>approve|decline)/$",

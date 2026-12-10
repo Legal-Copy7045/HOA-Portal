@@ -76,19 +76,61 @@ def branding_settings(request):
     )
 
 
-@require_GET
-def login_background_image(request, pk):
-    """Public on purpose: the sign-in page is seen before anyone signs in.
-    Only the current picture is served; it holds no personal data."""
+# Each upload gets a new address and a picture's bytes never change, so the
+# browser may keep them for a year without asking again (0.90.x).
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+def _current_background(pk):
+    """The picture in use with this id (desktop or phone), else 404: only
+    the current picture is served."""
     current = next(
         (img for img in branding.current_backgrounds().values() if img and img.pk == pk), None
     )
     if current is None:
         raise Http404
-    response = FileResponse(current.file.open("rb"), content_type=current.content_type)
-    response["Cache-Control"] = "public, max-age=86400"
+    return current
+
+
+def _picture_response(request, opener, content_type, etag):
+    if etag in [t.strip() for t in request.headers.get("If-None-Match", "").split(",")]:
+        response = HttpResponse(status=304)
+    else:
+        response = FileResponse(opener(), content_type=content_type)
+    response["ETag"] = etag
+    response["Cache-Control"] = IMMUTABLE
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+@require_GET
+def login_background_image(request, pk):
+    """Public on purpose: the sign-in page is seen before anyone signs in.
+    Only the current picture is served; it holds no personal data."""
+    current = _current_background(pk)
+    return _picture_response(
+        request, lambda: current.file.open("rb"), current.content_type, f'"lb-{current.pk}"'
+    )
+
+
+@require_GET
+def login_background_rendition(request, pk, width, fmt):
+    """One smaller AVIF or WebP copy of the current picture (public, like the
+    picture). A copy the file store has lost sends the browser to the JPEG,
+    which every browser draws, so the sign-in page never shows a gap."""
+    current = _current_background(pk)
+    found = branding.rendition_file(current, fmt, width)
+    if found is None:
+        if fmt in branding.RENDITION_FORMATS and width in (current.renditions or []):
+            return redirect("login_background_image", pk=current.pk)
+        raise Http404
+    fh, content_type = found
+    response = _picture_response(
+        request, lambda: fh, content_type, f'"lb-{current.pk}-{width}-{fmt}"'
+    )
+    if response.status_code == 304:
+        fh.close()
     return response
 
 

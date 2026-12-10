@@ -120,6 +120,7 @@ def set_login_background(
     )
     image.file.save("background.jpg", ContentFile(data), save=False)
     image.save()
+    make_renditions(image)
     record_event(
         "branding.login_background_set",
         actor=actor,
@@ -155,6 +156,123 @@ def current_login_background(
 def current_backgrounds() -> dict[str, LoginBackground | None]:
     """{"desktop": ..., "phone": ...}; either may be None."""
     return {v: current_login_background(v) for v in VARIANTS}
+
+
+# --- Smaller copies of the background (0.90.x) ---------------------------------------------
+#
+# The JPEG above is the picture of record. Beside it, the same picture at a few
+# widths in AVIF and WebP, so a browser downloads the smallest file that covers
+# its screen (``srcset``) in the best format it reads; the JPEG stays the
+# fallback. The copies are made from the stored (already cleaned) JPEG, never
+# from the upload, and are named after it: "<file>-<width>.avif" / ".webp".
+
+RENDITION_WIDTHS = (720, 1280, 1920, 2560)
+RENDITION_FORMATS = {
+    # format: (Pillow format, content type, save options)
+    "avif": ("AVIF", "image/avif", {"quality": 60}),
+    "webp": ("WEBP", "image/webp", {"quality": 80, "method": 4}),
+}
+
+
+def rendition_widths(width: int) -> list[int]:
+    """The copies' widths for a picture ``width`` pixels wide: each standard
+    width below it, and the picture's own width (never enlarged)."""
+    if width <= 0:
+        return []
+    return [w for w in RENDITION_WIDTHS if w < width] + [width]
+
+
+def rendition_name(image: LoginBackground, fmt: str, width: int) -> str:
+    return f"{image.file.name}-{width}.{fmt}"
+
+
+def make_renditions(image: LoginBackground) -> bool:
+    """Make the AVIF and WebP copies of ``image`` and record their widths.
+    Returns True when made. A failure is logged by its class only and leaves
+    the picture served as the JPEG alone; the hourly job tries again."""
+    import logging
+
+    from PIL import Image
+
+    if not image.file or image.renditions:
+        return False
+    storage = image.file.storage
+    try:
+        with image.file.open("rb") as fh, Image.open(fh) as src:
+            src.load()
+            src = src.convert("RGB")
+            widths = rendition_widths(src.width)
+            for width in widths:
+                size = (width, max(1, round(src.height * width / src.width)))
+                img = src if size == src.size else src.resize(size, Image.Resampling.LANCZOS)
+                for fmt, (pil_format, _type, options) in RENDITION_FORMATS.items():
+                    out = io.BytesIO()
+                    img.save(out, pil_format, **options)
+                    name = rendition_name(image, fmt, width)
+                    if storage.exists(name):
+                        storage.delete(name)
+                    saved = storage.save(name, ContentFile(out.getvalue()))
+                    if saved != name:
+                        raise OSError("The file store renamed a copy.")
+    except Exception as exc:  # the JPEG keeps working; never break an upload
+        logging.getLogger(__name__).warning(
+            "Sign-in background copies not made: %s", type(exc).__name__
+        )
+        return False
+    image.renditions = widths
+    image.save(update_fields=["renditions"])
+    return True
+
+
+def make_missing_renditions() -> int:
+    """Make the copies for the pictures in use that have none yet (a picture
+    uploaded before 0.90.x, or one whose copies failed). Returns how many."""
+    return sum(
+        1 for image in current_backgrounds().values() if image and make_renditions(image)
+    )
+
+
+def rendition_keys() -> set[str]:
+    """Every stored copy's key, so the clean-up of files no record refers to
+    (``core.backups.referenced_files``) keeps them."""
+    keys = set()
+    for image in LoginBackground.objects.exclude(file="").exclude(renditions=[]):
+        for width in image.renditions:
+            keys.update(rendition_name(image, fmt, width) for fmt in RENDITION_FORMATS)
+    return keys
+
+
+def rendition_file(image: LoginBackground, fmt: str, width: int):
+    """(open file, content type) of one copy, or None when it does not exist."""
+    if fmt not in RENDITION_FORMATS or width not in (image.renditions or []):
+        return None
+    try:
+        return image.file.storage.open(rendition_name(image, fmt, width), "rb"), (
+            RENDITION_FORMATS[fmt][1]
+        )
+    except (OSError, ValueError):
+        return None
+
+
+def background_sources(image: LoginBackground) -> dict:
+    """What the page's ``<picture>`` needs for one picture: the JPEG's URL,
+    a ``srcset`` per format (empty without copies) and ``sizes``. The
+    picture covers the screen (``object-fit: cover``), so on a screen taller
+    than the picture's shape it is drawn wider than the screen."""
+    url = reverse("login_background_image", args=[image.pk])
+    srcsets = {}
+    for fmt in RENDITION_FORMATS:
+        srcsets[fmt] = ", ".join(
+            f"{reverse('login_background_rendition', args=[image.pk, w, fmt])} {w}w"
+            for w in image.renditions or []
+        )
+    ratio = image.width / image.height if image.width and image.height else 16 / 9
+    return {
+        "url": url,
+        "avif": srcsets.get("avif", ""),
+        "webp": srcsets.get("webp", ""),
+        "sizes": f"max(100vw, {round(ratio * 100)}vh)",
+    }
 
 
 # --- The logo (D126) ---------------------------------------------------------------------

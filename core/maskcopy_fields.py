@@ -363,7 +363,13 @@ FIELDS: dict[str, dict[str, str]] = {
         # 0.88.0: a person's photo is never copied to the test box.
         "photo": CLEAR,
     },
-    "community.LoginBackground": {"variant": K, "file": FILE, "content_type": K},
+    "community.LoginBackground": {
+        "variant": K,
+        "file": FILE,
+        "content_type": K,
+        # The AVIF/WebP copies are not copied: the test box serves the JPEG.
+        "renditions": CLEAR,
+    },
     "community.AccountContact": {"kind": K},
     "community.ContactMethod": {"kind": K, "label": TEXT, "value": CONTACT, "phone_type": K},
     "community.AccountChangeRequest": {

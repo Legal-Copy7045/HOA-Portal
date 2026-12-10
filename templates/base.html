@@ -78,7 +78,7 @@
         {% if nav.waiting_strip %}{% include "partials/waiting_strip.html" %}{% endif %}
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
-    {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}
+    {% if login_background_url %}{% include "partials/login_background.html" %}{% endif %}
     <div class="auth-card">
       <a class="auth-brand" href="{% url 'home' %}">{% site_logo_img 40 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
 {% endif %}
