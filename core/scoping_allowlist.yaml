@@ -1461,6 +1461,7 @@
   "reverse_entry": {uses: 1, reason: "ledger service"}
   "save_disclosures": {uses: 1, reason: "ledger service"}
   "set_case_follow_up": {uses: 1, reason: "follow-up"}
+  "special_installments_not_posted": {uses: 1, reason: "installments of one home, for its autopay charge (callers check the payer)"}
   "statement_pdf": {uses: 1, reason: "ledger service"}
   "uncharged_since_owner": {uses: 2, reason: "charges since the owner"}
   "upcoming_charges": {uses: 1, reason: "ledger service"}
@@ -1607,10 +1608,12 @@
   "payer_emails": {uses: 1, reason: "autopay emails"}
   "payer_items": {uses: 1, reason: "autopay to-dos"}
   "paying": {uses: 1, reason: "autopay upcoming charges"}
+  "pays_installments": {uses: 1, reason: "the home's own autopay state; callers already scoped the home"}
   "poll_attempts": {uses: 1, reason: "autopay poll"}
   "poll_setups": {uses: 1, reason: "autopay setups poll"}
   "prepaid_through": {uses: 1, reason: "autopay prepaid"}
   "retry_due": {uses: 1, reason: "autopay retries"}
+  "set_installments": {uses: 1, reason: "payer checked by flow.require_can_pay before the account is read"}
   "start_setup": {uses: 2, reason: "rate limit; setup session"}
   "state": {uses: 1, reason: "autopay state"}
   "status_line": {uses: 1, reason: "autopay status line"}

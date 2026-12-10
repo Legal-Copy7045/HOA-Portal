@@ -34,7 +34,7 @@ from payments.tests.test_autopay import (
     _post_dues,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("fixed_day")]
 
 
 def _levy(aw, *due_dates, total=20_000):
