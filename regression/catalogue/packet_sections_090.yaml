@@ -22,3 +22,6 @@
 - feature: "A finished job card's 'Open the result' leads somewhere for every job kind: a result on the card's own page says so and the page reloads once when the job finishes"
   since: "0.90.0"
   match: ["^unit:core/tests/test_background_result_link.py::"]
+- feature: "Paper mail batch page: a one-line summary (letters, homes, status) and the way to send it first; with the service connected 'Send through the mail service' before 'Or print and mail it yourself' (collapsed; open without a service); the homes list collapsed at the bottom with a filter; every action and permission unchanged"
+  since: "0.90.0"
+  match: ["^unit:comms/tests/test_paper_mail_layout_090.py::", "^unit:comms/tests/test_paper_mail_homes_090.py::"]

@@ -938,3 +938,22 @@ portalButtonConfirm();
     });
   });
 })();
+
+// A list filter (Paper mail batch's homes, 0.90.0): <input data-list-filter="id">
+// hides the list's items that do not contain the typed words. Without script
+// the whole list shows and the box stays hidden.
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-list-filter]"), function (input) {
+    var list = document.getElementById(input.getAttribute("data-list-filter"));
+    if (!list) return;
+    var box = input.closest("[data-list-filter-box]");
+    if (box) box.hidden = false;
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.children, function (li) {
+        li.hidden = !!q && li.textContent.toLowerCase().indexOf(q) === -1;
+      });
+    });
+  });
+})();

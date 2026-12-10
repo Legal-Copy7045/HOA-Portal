@@ -26,6 +26,11 @@ unit:
   - "core/tests/test_background_result_link.py::test_result_is_page"
   - "core/tests/test_background_result_link.py::test_every_job_kind_with_a_result_leads_somewhere"
   - "core/tests/test_background_result_link.py::test_the_page_reloads_once_when_its_own_result_finishes"
+  - "comms/tests/test_paper_mail_layout_090.py::test_the_send_box_comes_first_and_printing_yourself_is_collapsed"
+  - "comms/tests/test_paper_mail_layout_090.py::test_without_the_service_printing_yourself_is_open_and_first"
+  - "comms/tests/test_paper_mail_layout_090.py::test_owners_still_get_404"
+  - "comms/tests/test_paper_mail_layout_090.py::test_the_list_filter_script_is_there"
+  - "comms/tests/test_paper_mail_homes_090.py::test_the_homes_list_is_collapsed_after_the_send_choice"
 manual:
   - "board packet sections printed"
   - "email box below the signature on paper"
