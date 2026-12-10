@@ -1,0 +1,173 @@
+"""What a menu or tile count stands for (0.89.0, owner on the preview: the
+People entry showed "(1)" and the People page did not say what it was).
+
+Any page whose menu entry or hub tile shows a count shows, at the top, a
+"Waiting for you" strip listing each counted item, worded as on My items,
+with a link to where it is dealt with. An item counted from a page reached
+from this one (People counts the access review) names that page.
+
+The strip is built from the same data as the menu: the drawn entry's
+``count`` and ``keys`` (core.navigation.build) and the request's My items
+list (core.my_items.items_for_request, on the current mode's side), so the
+numbers always match and no query is added (both are computed once per
+request). Presentation only: it lists what the menu already counts for
+this person, never a permission.
+"""
+
+from __future__ import annotations
+
+from urllib.parse import parse_qsl, urlsplit
+
+# Pages that are themselves the list of what waits: the strip would repeat them.
+SELF_EXPLAINED = {"home", "my_items"}
+
+# Counts that are not My items (core.my_items.nav_counts): how the strip says them.
+EXTRAS = {
+    "inbox": (
+        "email conversation waiting to be sorted",
+        "email conversations waiting to be sorted",
+    ),
+    "resolutions": ("unread resolution or policy", "unread resolutions and policies"),
+}
+
+# Pages reached from a menu page (core.navigation.SUBPAGES, TILE_SUBPAGES)
+# that have no menu entry of their own to take a name from.
+PAGE_NAMES = {
+    "access_review": "Access review",
+    "suspended_logins": "Suspended logins",
+    "people_signin_methods": "Sign-in methods",
+    "committees": "Committees",
+    "meetings": "Meetings",
+    "signoffs_mine": "Neighbor acknowledgments",
+    "records_requests?mine=1": "My records requests",
+    "my_topic_requests": "Board meeting topics",
+    "requests": "Owner questions",
+}
+
+
+def _labels() -> dict[str, str]:
+    from core import navigation
+
+    out = {}
+    for _title, items in navigation.SECTIONS:
+        for label, name, _icon, _perm in items:
+            out.setdefault(name, label)
+    for tiles in navigation.HUBS.values():
+        for label, name, *_rest in tiles:
+            out.setdefault(name, label)
+    for _title, _text, pages in navigation.SECTION_HUBS.values():
+        for label, name, *_rest in pages:
+            out.setdefault(name, label)
+    from ledger import finance_overview
+
+    for card in finance_overview.CARDS:
+        out.setdefault(card.url_name, card.label)
+        for key in card.counts:
+            out.setdefault(key, card.label)
+    out.update(PAGE_NAMES)
+    return out
+
+
+def page_name(key: str) -> str:
+    return _labels().get(key) or key.partition("?")[0].replace("_", " ").capitalize()
+
+
+def _matches(url: str, request) -> int:
+    """-1 when ``url`` is not this page; else how many of its query
+    parameters the request carries (the most specific entry wins)."""
+    parts = urlsplit(url)
+    if parts.path != request.path:
+        return -1
+    wanted = parse_qsl(parts.query)
+    if any(request.GET.get(k) != v for k, v in wanted):
+        return -1
+    return len(wanted)
+
+
+def _entry_for(request, nav: dict) -> dict | None:
+    from core import navigation
+
+    best, score = None, -1
+    for section in nav.get("sections", []):
+        for item in navigation.entries(section):
+            s = _matches(item.get("url", ""), request)
+            if s > score:
+                best, score = item, s
+    return best
+
+
+def _tile_for(request, counts: dict[str, int]) -> dict | None:
+    """A hub tile's page that has no menu entry: the tile's own count."""
+    from core import navigation, policy
+
+    groups = None
+    for hub, tiles in navigation.HUBS.items():
+        for _label, name, *_rest in tiles:
+            url = navigation._url(name)
+            if not url or _matches(url, request) < 0:
+                continue
+            if not navigation.tile_count(name, counts):
+                continue
+            groups = groups or policy.roles_for(request.user).groups
+            for link in navigation.hub_links(request, hub, groups, counts):
+                if link["name"] == name and link["count"]:
+                    keys = {name: counts.get(name, 0)}
+                    for sub in navigation.TILE_SUBPAGES.get(name, []):
+                        keys[sub] = counts.get(sub, 0)
+                    return {"name": name, "count": link["count"], "keys": keys}
+    return None
+
+
+def strip(request, nav: dict) -> dict | None:
+    """The strip for this page, or None when its menu or tile count is 0."""
+    counts = getattr(request, "_nav_counts", None)
+    if not counts or not nav:
+        return None
+    entry = _entry_for(request, nav)
+    if entry is None or not entry.get("count"):
+        entry = _tile_for(request, counts)
+    if entry is None or not entry.get("count") or entry["name"] in SELF_EXPLAINED:
+        return None
+    from core import navigation
+    from core.my_items import items_for_request, on_side, view_side
+
+    items = on_side(items_for_request(request), view_side(request))
+    lines = []
+    keys = entry.get("keys") or {entry["name"]: entry["count"]}
+    ordered = sorted(keys.items(), key=lambda kv: kv[0] != entry["name"])
+    for key, n in ordered:
+        if not n:
+            continue
+        own = key == entry["name"]
+        where = "" if own else page_name(key)
+        where_url = "" if own else (navigation._url(key) or "")
+        mine = [i for i in items if i.nav == key]
+        for it in mine:
+            lines.append(
+                {
+                    "n": 1,
+                    "title": it.title,
+                    "detail": it.detail,
+                    "url": it.url,
+                    "tone": it.tone,
+                    "icon": it.icon,
+                    "where": where,
+                    "where_url": where_url,
+                }
+            )
+        extra = n - len(mine)
+        if extra > 0:
+            one, many = EXTRAS.get(key, ("item waiting", "items waiting"))
+            lines.append(
+                {
+                    "n": extra,
+                    "title": f"{extra} {one if extra == 1 else many}",
+                    "detail": "",
+                    "url": navigation._url(key) or "",
+                    "tone": "info",
+                    "icon": "",
+                    "where": where,
+                    "where_url": where_url,
+                }
+            )
+    return {"count": entry["count"], "listed": sum(line["n"] for line in lines), "lines": lines}
