@@ -562,9 +562,17 @@ def _check_policy(fields: dict) -> None:
 
 
 def record_policy(
-    *, actor, request=None, renews: InsurancePolicy | None = None, file=None, **fields
+    *,
+    actor,
+    request=None,
+    renews: InsurancePolicy | None = None,
+    file=None,
+    document=None,
+    **fields,
 ) -> InsurancePolicy:
-    """Record a policy term (or the next term of ``renews``)."""
+    """Record a policy term (or the next term of ``renews``). ``document``: a
+    library document already holding this term's file (D199: a declarations
+    page that filled in an earlier policy), linked when no file is given."""
     require(actor, "renewals.record")
     fields = {k: fields.get(k) for k in POLICY_FIELDS}
     fields["carrier"] = (fields["carrier"] or "").strip()[:200]
@@ -582,7 +590,7 @@ def record_policy(
                 raise RenewalError("The new term must end after the one it renews.")
         label = PolicyKind(fields["kind"]).label
         document = _attach(
-            existing_document=renews.document if renews else None,
+            existing_document=renews.document if renews else document,
             file=file,
             title=f"Insurance: {label} ({fields['carrier']})",
             category=Category.INSURANCE,

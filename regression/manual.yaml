@@ -2018,3 +2018,7 @@
   check: "On a resale certificate and a statement, Send by email and the mail class with Send by mail sit on one row on desktop; on a phone they wrap into two lines with no stretched select and no sideways scroll."
   steps: "Open Finance > Resale certificates > a certificate, and a home's statement; check on desktop and a phone."
   last: "not done yet"
+- key: "declarations page read by AI"
+  check: "With the AI key on and the malware scanner running, uploading a made-up declarations page on Record a policy fills in the form, each filled field says 'From the declarations page — check this', unclear values are blank with a note, nothing is saved until Record policy, and the page is then in the document library with the policy; with AI off the file is attached and the form stays manual."
+  steps: "Make a fictional declarations page (no real policy); Maintenance > Renewals > Record a policy > Upload the declarations page; compare every field with the page; save; open the policy's document. Repeat with the AI key removed."
+  last: "not done yet"

@@ -36,6 +36,17 @@ urlpatterns = [
     path("renewals/", renewal_views.renewals_list, name="renewals"),
     path("renewals/policies/new/", renewal_views.policy_new, name="renewal_policy_new"),
     path("renewals/policies/<int:pk>/", renewal_views.policy_detail, name="renewal_policy"),
+    # D199: upload the declarations page; read by AI when on; prefill only.
+    path(
+        "renewals/policies/declarations/",
+        renewal_views.declarations_read,
+        name="renewal_declarations_read",
+    ),
+    path(
+        "renewals/policies/declarations/<int:pk>/file/",
+        renewal_views.declarations_file,
+        name="renewal_declarations_file",
+    ),
     path("renewals/vendors/<int:pk>/", renewal_views.vendor_detail, name="renewal_vendor"),
     path("renewals/contracts/<int:pk>/", renewal_views.contract_detail, name="renewal_contract"),
     path("renewals/set-aside/", renewal_views.renewal_set_aside, name="renewal_set_aside"),

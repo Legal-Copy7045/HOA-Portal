@@ -668,3 +668,10 @@ class WorkOrderSend(AppendOnlyModel):
 
     class Meta:
         ordering = ["-sent_at", "-pk"]
+
+
+# --- Insurance declarations pages (D199): their own module -----------------------------
+from operations.declarations_models import (  # noqa: E402, F401
+    DeclarationsReading,
+    DeclarationsState,
+)

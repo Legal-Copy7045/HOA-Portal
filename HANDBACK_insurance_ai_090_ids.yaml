@@ -1,0 +1,27 @@
+# Proposed IDs for b090-insurance-ai (0.90.0). Numbers are placeholders: the integrator issues real ones.
+# Parametrized tests get one ID per case when issued.
+unit:
+  - "operations/tests/test_declarations.py::test_clean_keeps_only_checked_values"
+  - "operations/tests/test_declarations.py::test_money_is_parsed_strictly"
+  - "operations/tests/test_declarations.py::test_money_formats_accepted"
+  - "operations/tests/test_declarations.py::test_dates_are_parsed_strictly"
+  - "operations/tests/test_declarations.py::test_hostile_or_malformed_answers"
+  - "operations/tests/test_declarations.py::test_low_confidence_values_are_left_out_and_named"
+  - "operations/tests/test_declarations.py::test_unscanned_file_is_never_sent"
+  - "operations/tests/test_declarations.py::test_scanner_error_or_unscanned_is_never_sent"
+  - "operations/tests/test_declarations.py::test_infected_file_is_refused_and_nothing_kept"
+  - "operations/tests/test_declarations.py::test_wrong_file_type_is_refused"
+  - "operations/tests/test_declarations.py::test_ai_off_keeps_the_file_and_the_form_manual"
+  - "operations/tests/test_declarations.py::test_ai_failure_is_one_line_and_never_retried"
+  - "operations/tests/test_declarations.py::test_clean_page_is_read_and_only_names_are_logged"
+  - "operations/tests/test_declarations.py::test_only_the_file_and_a_fixed_instruction_are_sent"
+  - "operations/tests/test_declarations.py::test_prefill_and_confirm"
+  - "operations/tests/test_declarations.py::test_renewal_locks_the_kind_and_versions_the_document"
+  - "operations/tests/test_declarations.py::test_correction_keeps_recorded_values_not_on_the_page"
+  - "operations/tests/test_declarations.py::test_who_may_upload_and_open"
+  - "operations/tests/test_declarations.py::test_bad_ids_are_404"
+  - "operations/tests/test_declarations.py::test_pages_without_ai_say_so"
+  - "operations/tests/test_declarations.py::test_query_budget_of_the_prefilled_form"
+  - "core/tests/test_url_matrix.py cases for renewal_declarations_read and renewal_declarations_file (whatever the matrix generates)"
+manual:
+  - "declarations page read by AI"

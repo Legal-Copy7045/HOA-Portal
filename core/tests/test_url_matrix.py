@@ -913,6 +913,10 @@ PROTECTED = {
     "renewals": ("GET", None),
     "renewal_policy_new": ("GET", None),
     "renewal_policy": ("GET", None),
+    # D199: the declarations page upload (board, manager) and its file (only
+    # its uploader; anyone else a 404).
+    "renewal_declarations_read": ("POST", None),
+    "renewal_declarations_file": ("GET", None),
     "renewal_vendor": ("GET", "vendor"),
     "renewal_contract": ("GET", "contract"),
     "renewal_contract_decide": ("POST", "contract"),
@@ -1120,6 +1124,7 @@ PROTECTED = {
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
     "renewal_policy",
+    "renewal_declarations_file",
     "records_disposal_decide",
     "records_hold_release",
     "keys_change",

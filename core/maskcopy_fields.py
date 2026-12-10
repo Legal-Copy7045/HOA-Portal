@@ -624,6 +624,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "adjuster_contact": CONTACT,
         "state": K,
     },
+    # D199: values read from an insurance declarations page (the association's
+    # policy): names in the proposal become placeholder text.
+    "operations.DeclarationsReading": {
+        "state": K,
+        "proposal": JSON_TEXT,
+        "fields_found": K,
+        "model_name": K,
+        "message": K,
+    },
     "operations.InsuranceClaimEvent": {"action": K, "from_state": K, "to_state": K, "note": TEXT},
     "operations.SettlementOffer": {"note": TEXT},
     "operations.InsuranceMoney": {"kind": K, "reference": REF},

@@ -2677,6 +2677,14 @@ _SPECS = [
     # Renewals and records retention (D72): ids, kinds, dates and counts only.
     _spec("renewals.policy_recorded", "Insurance policy recorded", "kind", "ends_on", "renews"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),
+    # D199: field names and the model only, never a value from the page.
+    _spec(
+        "renewals.declarations_read",
+        "Insurance declarations page uploaded",
+        "state",
+        "fields",
+        "model",
+    ),
     _spec(
         "renewals.certificate_recorded",
         "Vendor insurance certificate recorded",

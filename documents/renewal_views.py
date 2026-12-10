@@ -49,6 +49,86 @@ class PolicyForm(forms.Form):
         label="Policy or declarations page",
         help_text="Filed in the document library (Insurance, board only).",
     )
+    # D199: the declarations page uploaded above the form, filed on save.
+    reading = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
+
+class DeclarationsForm(forms.Form):
+    """D199: upload the declarations page; read by AI when it is on."""
+
+    file = forms.FileField(
+        label="Declarations page (PDF or image)",
+        widget=forms.ClearableFileInput(attrs={"accept": ".pdf,.png,.jpg,.jpeg"}),
+    )
+    renews = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    policy = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
+
+FROM_PAGE = "From the declarations page \u2014 check this."
+NOT_ON_PAGE = "Not found on the declarations page, or unclear: enter it by hand."
+NOT_ON_PAGE_KEPT = "Not found on the declarations page, or unclear: the recorded value is kept."
+
+
+def _reading(request):
+    """The declarations reading this page was opened with (D199), only the
+    uploader's own; any other id is a 404."""
+    from operations import declarations
+
+    raw = request.POST.get("reading") or request.GET.get("reading") or ""
+    if not raw:
+        return None
+    reading = declarations.for_user(raw, request.user)
+    if reading is None:
+        raise Http404
+    return reading
+
+
+def _apply_reading(form, reading, *, kind=None, coverage=None, notes="", blank_missing=True):
+    """Prefill an unbound form from the reading and mark each field: from
+    the page (check this) or not found (blank, enter by hand). Returns the
+    rest for the page (other coverages on the page)."""
+    from operations import declarations
+
+    got = declarations.prefill(reading, kind=kind, coverage=coverage)
+    if not form.is_bound:
+        for name, value in got["initial"].items():
+            form.initial[name] = _dollars(value) if name.endswith("_cents") else value
+        if blank_missing:  # a new term; a correction keeps its recorded values
+            for name in got["missing"]:
+                form.initial[name] = None
+        if got["notes_lines"]:
+            extra = "\n".join(line for line in got["notes_lines"] if line not in (notes or ""))
+            form.initial["notes"] = "\n".join(x for x in (notes, extra) if x)
+            got["filled"].add("notes")
+    for name in got["filled"]:
+        if name in form.fields:
+            form.fields[name].help_text = FROM_PAGE
+            form.fields[name].widget.attrs["data-from-declarations"] = "1"
+    for name in got["missing"]:
+        if name in form.fields:
+            form.fields[name].help_text = NOT_ON_PAGE if blank_missing else NOT_ON_PAGE_KEPT
+    form.initial["reading"] = reading.pk
+    return got
+
+
+def _declarations_context(request, reading, got, **hidden):
+    from operations import declarations
+
+    return {
+        "declarations_form": DeclarationsForm(initial=hidden),
+        "ai_ready": declarations.ai_ready(),
+        "reading": reading,
+        "reading_got": got,
+        "reading_file": declarations.attachment(reading) if reading else None,
+    }
+
+
+def declarations_file_upload(reading):
+    """The declarations page as the policy's file (a file chosen on the form
+    wins): copied into the library, checked and scanned again there."""
+    from operations import declarations
+
+    return declarations.file_for_policy(reading)
 
 
 class CertificateForm(forms.Form):
@@ -131,22 +211,51 @@ def policy_new(request):
             "coverage_cents": _dollars(renews.coverage_cents),
             "starts_on": renews.ends_on,
         }
+    reading = _reading(request)
     form = PolicyForm(request.POST or None, request.FILES or None, initial=initial)
     if renews is not None:
         form.fields["kind"].disabled = True
+    got = None
+    if reading is not None:
+        got = _apply_reading(
+            form,
+            reading,
+            kind=renews.kind if renews else None,
+            coverage=request.GET.get("coverage"),
+        )
     if request.method == "POST" and form.is_valid():
         data = dict(form.cleaned_data)
-        file = data.pop("file")
+        data.pop("reading", None)
+        file, document = data.pop("file"), None
+        if file is None and reading is not None:
+            if renews is None and reading.document_id:
+                # The page is already in the library: link it, no second copy.
+                document = reading.document
+            else:
+                file = declarations_file_upload(reading)
         try:
             created = renewals.record_policy(
-                actor=request.user, request=request, renews=renews, file=file, **data
+                actor=request.user,
+                request=request,
+                renews=renews,
+                file=file,
+                document=document,
+                **data,
             )
         except (renewals.RenewalError, DocumentError) as exc:
             form.add_error(None, str(exc))
         else:
+            if reading is not None:
+                from operations import declarations
+
+                declarations.mark_filed(reading, created.document)
             messages.success(request, "Policy recorded.")
             return redirect("renewal_policy", pk=created.pk)
-    return render(request, "documents/renewal_policy_new.html", {"form": form, "renews": renews})
+    context = {"form": form, "renews": renews}
+    context.update(
+        _declarations_context(request, reading, got, renews=renews.pk if renews else None)
+    )
+    return render(request, "documents/renewal_policy_new.html", context)
 
 
 @login_required
@@ -164,16 +273,28 @@ def policy_detail(request, pk):
     )
     if obj.renews_id:
         form.fields["kind"].disabled = True
+    reading = _reading(request) if can_record else None
+    got = None
+    if reading is not None:
+        got = _apply_reading(form, reading, kind=obj.kind, notes=obj.notes, blank_missing=False)
     if request.method == "POST":
         policy.require(request.user, "renewals.record")
         if form.is_valid():
             data = dict(form.cleaned_data)
+            data.pop("reading", None)
             file = data.pop("file")
+            if file is None and reading is not None:
+                file = declarations_file_upload(reading)
             try:
                 renewals.update_policy(obj, actor=request.user, request=request, file=file, **data)
             except (renewals.RenewalError, DocumentError) as exc:
                 form.add_error(None, str(exc))
             else:
+                if reading is not None:
+                    from operations import declarations
+
+                    obj.refresh_from_db()
+                    declarations.mark_filed(reading, obj.document)
                 messages.success(request, "Policy saved.")
                 return redirect("renewal_policy", pk=obj.pk)
     chain, earlier = [], obj.renews
@@ -192,8 +313,74 @@ def policy_detail(request, pk):
             "renewed_by": renewed_by,
             "item": next((r for r in renewals.tracked() if r.key == ("policy", obj.pk)), None),
             "history": obj.history.select_related("history_user")[:20],
+            **(_declarations_context(request, reading, got, policy=obj.pk) if can_record else {}),
         },
     )
+
+
+@login_required
+@require_POST
+def declarations_read(request):
+    """D199: keep the uploaded declarations page and read it when its scan is
+    clean and AI is on; then the form again, prefilled for checking. Nothing
+    is saved to a policy here."""
+    policy.require(request.user, "renewals.record")
+    from operations import declarations
+
+    form = DeclarationsForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, "Choose the declarations page (a PDF or an image).")
+        return redirect(_back(form))
+    target = _back(form)
+    try:
+        reading = declarations.upload(
+            form.cleaned_data["file"], actor=request.user, request=request
+        )
+    except DocumentError as exc:
+        messages.error(request, str(exc))
+        return redirect(target)
+    if reading.state == "read":
+        messages.success(request, "Declarations page read. Check every value before you save.")
+    else:
+        messages.warning(request, reading.message)
+    sep = "&" if "?" in target else "?"
+    return redirect(f"{target}{sep}reading={reading.pk}")
+
+
+def _back(form) -> str:
+    """The form the upload came from: a policy's correction form, the next
+    term of a policy, or a new policy (ids checked, anything else a 404)."""
+    from django.urls import reverse
+
+    data = form.cleaned_data if form.is_valid() else {}
+    raw_policy = data.get("policy") or form.data.get("policy")
+    raw_renews = data.get("renews") or form.data.get("renews")
+    if raw_policy:
+        if not str(raw_policy).isdigit():
+            raise Http404
+        obj = get_object_or_404(InsurancePolicy, pk=int(raw_policy))
+        return reverse("renewal_policy", args=[obj.pk])
+    url = reverse("renewal_policy_new")
+    if raw_renews:
+        if not str(raw_renews).isdigit():
+            raise Http404
+        obj = get_object_or_404(InsurancePolicy, pk=int(raw_renews))
+        return f"{url}?renews={obj.pk}"
+    return url
+
+
+@login_required
+def declarations_file(request, pk):
+    """The uploaded declarations page, shown beside the form for checking:
+    only to its uploader while they may record policies; else a 404."""
+    from documents.attachments import serve
+    from operations import declarations
+
+    reading = declarations.for_user(pk, request.user)
+    att = declarations.attachment(reading) if reading else None
+    if att is None:
+        raise Http404
+    return serve(request, reading, att.pk, inline=True)
 
 
 @login_required

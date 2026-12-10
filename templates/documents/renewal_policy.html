@@ -22,7 +22,7 @@
       </ul></section>{% endif %}
       {% if history|length > 1 %}<section class="card"><h2>Changes</h2><ul class="list">{% for h in history %}<li><div class="grow small">{{ h.history_date|date:"M j, Y g:i A" }}{% if h.history_user %} · {% actor_label h.history_user %}{% endif %}</div><span class="small muted">{% if h.history_type == "+" %}Recorded{% else %}Changed{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
     </div>
-    <aside>{% if can_record %}<details class="panel"{% if form.errors %} open{% endif %}><summary>Correct this term or attach its document</summary><div class="panel-body">
+    <aside>{% if can_record %}{% include "documents/_declarations_upload.html" %}<details class="panel"{% if form.errors or reading %} open{% endif %}><summary>Correct this term or attach its document</summary><div class="panel-body">
       <form method="post" enctype="multipart/form-data">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form>
       <p class="small muted">A renewal is a new term (Record the next term), not a change here. Earlier values stay in the change history.</p></div></details>{% endif %}</aside>
   </div>
