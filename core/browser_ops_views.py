@@ -699,3 +699,59 @@ def make_production_page(request):
             "agent_warning": _agent_warning(status),
         },
     )
+
+
+# --- Use preview of the next release (D198) --------------------------------------------
+
+
+@login_required
+def preview_page(request):
+    """System status / Server tasks -> Use preview: the preview the server
+    would install (version, commit, when it was published, the draft notes),
+    the warning with a Backup now link, then a fresh passkey or authenticator
+    check and one tick. Sysadmins only; 404 on the production stage."""
+    from core import approval_rules, release_preview
+
+    policy.require(request.user, "system.run_task")
+    if not release_preview.offered():
+        raise Http404
+    if approval_rules.fresh_on(release_preview.RULE) and not approval_rules.is_fresh(
+        release_preview.RULE, request
+    ):
+        return fresh_mfa.ask(request)
+    if request.method == "POST":
+        try:
+            task = release_preview.request_install(
+                request.user,
+                request=request,
+                commit=request.POST.get("commit", "").strip(),
+                confirmation=request.POST.get("confirm", "").strip(),
+            )
+        except host_tasks.HostTaskRefused as exc:
+            messages.error(request, str(exc))
+            return redirect("system_preview")
+        messages.success(
+            request,
+            "Waiting for another sysadmin or a board member to approve it; the board was told."
+            if task.state == HostTask.State.APPROVAL
+            else "Requested: the server installs the preview within a minute and takes a few "
+            "minutes. This page shows the result; the board was told.",
+        )
+        return redirect("host_task_detail", pk=task.pk)
+    status = host_tasks.current()
+    offer = release_preview.available()
+    return render(
+        request,
+        "core/release_preview.html",
+        {
+            "spec": browser_ops.GUARDED[Kind.INSTALL_PREVIEW],
+            "offer": offer,
+            "running": release_preview.running(),
+            "problem": release_preview.preflight_problem(offer),
+            "warning": release_preview.WARNING,
+            "migrations_warning": release_preview.MIGRATIONS_WARNING,
+            "second": approval_rules.needs_second(release_preview.RULE),
+            "history": _rows(Kind.INSTALL_PREVIEW),
+            "agent_warning": _agent_warning(status),
+        },
+    )

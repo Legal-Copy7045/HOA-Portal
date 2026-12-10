@@ -266,6 +266,88 @@ pick_release_tag() {
   printf '%s\n' "$best"
 }
 
+# --- Previews of the next release (D198, 0.90.0) ------------------------------
+# The coordinator publishes a preview by pushing a lightweight tag
+# preview/<version>-<n> (for example preview/0.90.0-1) that points at a gated
+# integration head. A test system (never DEPLOYMENT_STAGE=production) may
+# install it on purpose from System status -> Use preview. Nobody types a
+# branch: the agent finds the newest tag itself, and update-portal.sh
+# installs a tag only when it has this shape, exists on GitHub and is on a
+# claude/integ-* branch there. A preview runs on the local branch "preview",
+# so going back to the release is the normal install (it switches to main).
+PREVIEW_TAG_RE='^preview/([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})-([0-9]{1,4})$'
+PREVIEW_BRANCH=preview
+PREVIEW_INTEGRATION_REFS='refs/remotes/origin/claude/integ-*'
+
+# preview_allowed <DEPLOYMENT_STAGE from .env>: previews are for the POC and
+# the test box only. An empty stage is the production stage (the settings'
+# default), so a server that does not say is refused.
+preview_allowed() {
+  local stage="${1:-production}"
+  [ "$stage" != production ]
+}
+
+# preview_tag_ok <tag>: the shape preview/<MAJOR>.<MINOR>.<PATCH>-<n> only.
+preview_tag_ok() {
+  [[ "$1" =~ $PREVIEW_TAG_RE ]]
+}
+
+# sort_preview_tags  (stdin: tag names, one per line): the preview tags only,
+# newest first (by version, then by its number).
+sort_preview_tags() {
+  local tag
+  while IFS= read -r tag; do
+    [[ "$tag" =~ $PREVIEW_TAG_RE ]] || continue
+    printf '%05d%05d%05d%05d %s\n' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))" \
+      "$((10#${BASH_REMATCH[3]}))" "$((10#${BASH_REMATCH[4]}))" "$tag"
+  done | LC_ALL=C sort -r -u | cut -d' ' -f2
+}
+
+# pick_preview_tag  (stdin: tag names): the newest preview tag; prints nothing
+# and fails when there is none.
+pick_preview_tag() {
+  local best
+  best="$(sort_preview_tags | head -1)"
+  [ -n "$best" ] || return 1
+  printf '%s\n' "$best"
+}
+
+# preview_tags_from_refs  (stdin: `git ls-remote --tags origin 'refs/tags/preview/*'`):
+# the tag names, without the peeled "^{}" lines.
+preview_tags_from_refs() {
+  awk '{ print $2 }' | sed -n 's|^refs/tags/\(preview/[^^]*\)$|\1|p'
+}
+
+# preview_sha_from_refs <tag>  (stdin: the same listing): the commit the tag
+# names on GitHub (an annotated tag's peeled commit when there is one).
+preview_sha_from_refs() {
+  local refs sha
+  refs="$(cat)"
+  sha="$(awk -v r="refs/tags/$1^{}" '$2 == r { print $1 }' <<<"$refs" | head -1)"
+  [ -n "$sha" ] || sha="$(awk -v r="refs/tags/$1" '$2 == r { print $1 }' <<<"$refs" | head -1)"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s\n' "$sha"
+}
+
+# preview_fetch <tag>: that one tag and the integration branches from GitHub
+# (integration branches deleted there are pruned here). Needs g.
+preview_fetch() {
+  preview_tag_ok "$1" || return 1
+  g fetch --quiet --prune --no-tags origin "+refs/tags/$1:refs/tags/$1" \
+    "+refs/heads/claude/integ-*:$PREVIEW_INTEGRATION_REFS"
+}
+
+# preview_verified <tag> <commit on GitHub>: the fetched tag names that commit
+# and an integration branch on GitHub contains it. Needs g.
+preview_verified() {
+  local here
+  preview_tag_ok "$1" || return 1
+  [[ "$2" =~ ^[0-9a-f]{40}$ ]] || return 1
+  here="$(g rev-parse --verify --quiet "refs/tags/$1^{commit}" 2>/dev/null)" || return 1
+  [ "$here" = "$2" ] || return 1
+  [ -n "$(g for-each-ref --contains "$2" --format='%(refname)' "$PREVIEW_INTEGRATION_REFS" 2>/dev/null)" ]
+}
+
 # tunnel_token_ok <token>: a Cloudflare tunnel token as the dashboard shows it
 # (base64 text, at least 100 characters); nothing else may reach .env.
 tunnel_token_ok() {
@@ -386,8 +468,11 @@ running_label() {
   local running tag
   running="$(running_commit)"
   [ "${#running}" -ge 7 ] || { echo "a version it could not read"; return 0; }
-  if tag="$(g describe --tags --exact-match "$running" 2>/dev/null)"; then
+  if tag="$(g describe --tags --exact-match --match 'v*' "$running" 2>/dev/null)"; then
     echo "$tag (${running:0:12})"
+  elif tag="$(g describe --tags --exact-match --match 'preview/*' "$running" 2>/dev/null)" \
+       && [[ "$tag" =~ $PREVIEW_TAG_RE ]]; then
+    echo "a preview of ${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]} (${running:0:12})"
   else
     echo "commit ${running:0:12}"
   fi
@@ -418,6 +503,12 @@ update_reason_message() {
       echo "Not installed: the portal's code on the server has changes this release does not have, and an update never overwrites them. Whoever manages the server should look at them. $see" ;;
     8:no-release)
       echo "Not installed: there is no release to install yet." ;;
+    10:preview-refused)
+      echo "Not installed: previews are never installed on the production site." ;;
+    11:preview-missing)
+      echo "Not installed: that preview is no longer on GitHub. Check again for the newest preview." ;;
+    12:preview-not-integration)
+      echo "Not installed: that preview is not on an integration branch on GitHub, so it is not installed." ;;
     9:checkout-broken)
       echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
     *)

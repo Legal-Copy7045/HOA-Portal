@@ -124,6 +124,8 @@ class TaskSpec:
     test_only: bool = False
     # D178: only on a POC install that is not the test box.
     poc_only: bool = False
+    # D198: only off the production stage (core.release_preview.offered).
+    preview_only: bool = False
 
 
 TASKS = [
@@ -282,6 +284,7 @@ def _guarded_specs() -> list[TaskSpec]:
             production_only=g.production_only,
             test_only=g.test_only,
             poc_only=g.poc_only,
+            preview_only=g.preview_only,
         )
         for g in guarded_tasks.GUARDED.values()
     ]
@@ -308,6 +311,9 @@ def offered() -> list[TaskSpec]:
     from core import make_production
 
     poc = make_production.offered()
+    from core import release_preview
+
+    preview = release_preview.offered()
     return [
         spec
         for spec in TASKS
@@ -316,6 +322,7 @@ def offered() -> list[TaskSpec]:
         and not (spec.production_only and test)
         and not (spec.test_only and not test)
         and (poc or not spec.poc_only)
+        and (preview or not spec.preview_only)
     ]
 
 
@@ -599,6 +606,9 @@ def record_finished() -> int:
                 metadata["dataset"] = locked.dataset
             if kind == Kind.RESTORE_BACKUP and locked.backup:
                 metadata["backup"] = locked.backup
+            if kind == Kind.INSTALL_PREVIEW and locked.preview_tag:
+                metadata["preview_tag"] = locked.preview_tag
+                metadata["preview_commit"] = locked.preview_commit
             # Who asked, by login id only: after a restore that login may not
             # exist in the restored data (BUG-003, 0.45.0).
             if locked.requested_by_id is None and locked.requested_by_user_id is not None:

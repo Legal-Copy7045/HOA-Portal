@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from community import site_time
-from core import environment, policy
+from core import environment, policy, release_preview
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
@@ -671,6 +671,8 @@ def system_status(request):
             "health": health,
             "clearable": health_clearable,
             "update": _update_status(),
+            # D198: a preview running or on offer (never on the production stage).
+            "release_preview": release_preview.summary(request.user),
             "can_run_task": policy.can(request.user, "system.run_task"),
             "can_view_tasks": policy.can(request.user, "system.view_tasks"),
             "last_restart": _last_restart(),
