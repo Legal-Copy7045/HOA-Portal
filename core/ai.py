@@ -418,6 +418,7 @@ DECLARATIONS_PROMPT = (
     "broker's business name), starts_on and ends_on (the policy period, YYYY-MM-DD), premium "
     "(the total premium for the term, as printed, as text, e.g. '4,512.00'), each of these as "
     "an object with value (empty if not printed) and confidence (0-100, how sure you are); "
+    # us-english: keep (the reply format the AI is asked for)
     "coverages: one item for each coverage part listed, with kind (one of general_liability, "
     "d_and_o, fidelity, property, umbrella, other), limit (the per-occurrence limit, the "
     "building or blanket limit, or the bond amount, as text), aggregate (the aggregate limit, "

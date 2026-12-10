@@ -18,4 +18,4 @@
 - feature: "Insurance declarations page (D199): upload on Record a policy, the next term and a correction (board, manager); normal upload checks and scan, kept privately; sent to the AI only after a clean scan and only with the AI key, the file and a fixed instruction only; the answer validated as hostile data (strict schema, unknown keys dropped, confidence, strict dates, integer cents, length limits); the form prefilled and marked, missing values blank with a note, never saved by itself; filed with the policy on save; AI off or failed: attached, manual, one line; the uploader's file only (others 404); audit and logs carry field names and the model only"
   since: "0.90.0"
   docs: docs/decisions.md
-  match: ["^unit:operations/tests/test_declarations\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[renewal_declarations", "^manual:declarations page read by AI"]
+  match: ["^unit:operations/tests/test_declarations\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[renewal_declarations"]

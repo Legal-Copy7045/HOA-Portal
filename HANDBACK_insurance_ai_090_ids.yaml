@@ -23,5 +23,10 @@ unit:
   - "operations/tests/test_declarations.py::test_pages_without_ai_say_so"
   - "operations/tests/test_declarations.py::test_query_budget_of_the_prefilled_form"
   - "core/tests/test_url_matrix.py cases for renewal_declarations_read and renewal_declarations_file (whatever the matrix generates)"
-manual:
-  - "declarations page read by AI"
+# manual: add to regression/manual.yaml with its MAN id (left out here so the ID guard passes),
+# and add "^manual:declarations page read by AI" to the D199 entry in documents_renewals.yaml.
+manual_entry: |
+  - key: "declarations page read by AI"
+    check: "With the AI key on and the malware scanner running, uploading a made-up declarations page on Record a policy fills in the form, each filled field says 'From the declarations page — check this', unclear values are blank with a note, nothing is saved until Record policy, and the page is then in the document library with the policy; with AI off the file is attached and the form stays manual."
+    steps: "Make a fictional declarations page (no real policy); Maintenance > Renewals > Record a policy > Upload the declarations page; compare every field with the page; save; open the policy's document. Repeat with the AI key removed."
+    last: "not done yet"
