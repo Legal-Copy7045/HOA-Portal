@@ -602,7 +602,15 @@ def _port_free(port: int) -> bool:
 
 
 def _demo_site(
-    st: Stage, *, db: str, port: int, log: str, sessions: list[str], snapshot: str = "", prefix=""
+    st: Stage,
+    *,
+    db: str,
+    port: int,
+    log: str,
+    sessions: list[str],
+    snapshot: str = "",
+    prefix="",
+    extra: dict | None = None,
 ):
     """Fresh demo database (or the simulation `snapshot`), one session per
     role, and a server on `port`.
@@ -618,6 +626,7 @@ def _demo_site(
         # One connection per request (D201): the threaded server otherwise keeps one per
         # thread for 10 minutes, and the flows' many browsers filled Postgres's 100 slots.
         "DATABASE_CONN_MAX_AGE": "0",
+        **(extra or {}),
     }
     steps = [
         ("fresh database", [PY, "regression/page_setup.py", "reset-db", db]),
@@ -787,6 +796,10 @@ def stage_walkthrough(st: Stage) -> None:
         port=WALK_PORT,
         log="walk",
         sessions=["walk-sessions", str(OUT / "walk-sessions.json")],
+        # D201: the AI and virus scanner faked in the server's own process (never a real
+        # call), so the insurance declarations flow reads its page and a refused upload is
+        # refused as a real scanner would (regression/fake_services.py).
+        extra={"REGRESSION_FAKE_SERVICES": "1"},
     )
     if site is None:
         return

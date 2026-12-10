@@ -19,7 +19,12 @@ def setup(scene) -> dict:
 
     FeatureSetting.objects.update_or_create(key="inbox", defaults={"enabled": True})
     person = scene.person("owner2")
-    n = InboundEmail.objects.filter(subject__startswith="Standing water by my mailbox (walk)").count() + 1
+    n = (
+        InboundEmail.objects.filter(
+            subject__startswith="Standing water by my mailbox (walk)"
+        ).count()
+        + 1
+    )
     subject = f"Standing water by my mailbox (walk) {n}"
     email = InboundEmail.objects.create(
         dedupe=f"walk-inbox-{n}",
