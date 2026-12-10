@@ -118,8 +118,9 @@ def _ask(admin, **kw):
 # --- Never on the production stage, at every layer -------------------------------------------
 
 
-@pytest.mark.parametrize("stage,offered", [("poc", True), ("local", True), ("production", False)])
-def test_offered_only_off_the_production_stage(settings, stage, offered):
+@pytest.mark.parametrize("stage,offered", [("poc", True), ("local", False), ("production", False)])
+def test_offered_only_on_a_poc_install(settings, stage, offered):
+    """Security review E-5: exactly "poc", as the server scripts require."""
     settings.DEPLOYMENT_STAGE = stage
     _offer()
     assert release_preview.offered() is offered

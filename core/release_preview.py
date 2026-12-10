@@ -89,8 +89,11 @@ class Preview:
 
 
 def offered() -> bool:
-    """Previews exist only off the production stage (the POC and the test box)."""
-    return getattr(settings, "DEPLOYMENT_STAGE", "production") != "production"
+    """Previews exist only on a POC install (the test box included): the
+    stage is exactly "poc", as the server scripts require (lib.sh
+    preview_allowed, security review E-5); local development and the
+    production stage never offer one."""
+    return getattr(settings, "DEPLOYMENT_STAGE", "production") == "poc"
 
 
 def _status():
