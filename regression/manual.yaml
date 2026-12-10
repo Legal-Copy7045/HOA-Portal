@@ -2026,3 +2026,7 @@
   check: "Dark mode on a phone (device setting, and Appearance: Dark): tap a table row, a tile, a button and a menu entry on Owner home, a board list and an ARC request; nothing stays lit white, every text is readable, the avatar's badge icon shows (MAN-889, 0.90.0)."
   steps: "Dev site on a phone with dark mode on; Owner home, a board list, an ARC request; tap each kind of element."
   last: "not done yet"
+- key: "declarations page read by AI"
+  check: "With the AI key on and the malware scanner running, uploading a made-up declarations page on Record a policy fills in the form, each filled field says 'From the declarations page — check this', unclear values are blank with a note, nothing is saved until Record policy, and the page is then in the document library with the policy; with AI off the file is attached and the form stays manual (MAN-890, 0.90.0, D199)."
+  steps: "Make a fictional declarations page (no real policy); Maintenance > Renewals > Record a policy > Upload the declarations page; compare every field with the page; save; open the policy's document. Repeat with the AI key removed."
+  last: "not done yet"

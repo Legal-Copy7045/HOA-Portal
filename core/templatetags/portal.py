@@ -203,6 +203,7 @@ _TONES = {
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
         "released",  # a held message sent when mail opened (D178)
+        "read",  # an insurance declarations page read (D199)
     },
     "info": {
         "nominations",
@@ -211,6 +212,8 @@ _TONES = {
         "minutes",  # a phone-vote dispute settled by correcting the minutes (0.71.0)
         "revote",  # a phone-vote dispute settled by a new vote (0.71.0)
         "redirected",  # an outside thread email sent to testers only (0.73.0)
+        "ai_off",  # a declarations page attached, AI reading off (D199)
+        "not_scanned",  # a declarations page waiting for its malware scan (D199)
     },
     "warning": {
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)

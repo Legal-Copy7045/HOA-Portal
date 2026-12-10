@@ -53,3 +53,7 @@ Links you cannot open are not shown (0.89.0): the Security page names Approval r
 - A check to a board member's account is printed, written, voided or cleared only by another board member, never the manager (D66).
 - W-9s open only for board members.
 - The manager reads the role map (Who can do what) and the security level, but cannot change them.
+
+## Recording an insurance policy from its declarations page (0.90.0)
+
+Maintenance → Renewals → **Record a policy**: **Upload the declarations page** (PDF or image). After its malware scan, and when the AI connection is on, the page is read and the form is filled in for you to check: fields marked "From the declarations page — check this" came from the page, blank fields with a note were not clear on it. Nothing is saved until you press **Record policy**; the file is filed with the policy. Only you see a page you uploaded until the policy is saved. With AI off the file is attached and you type the details. The same works on **Record the next term** and on a policy's correction form (there a value the page does not show keeps what was recorded).
