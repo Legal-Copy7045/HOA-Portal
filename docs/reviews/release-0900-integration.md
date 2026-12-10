@@ -72,6 +72,13 @@ Every builder branched from `df8be245`, so each branch is merged as-is (`git mer
 - **A leak, fixed** (`a1834b55`): a committee meeting's check-in page opened for anyone who chairs any committee (so they can turn their own code on) and then listed who came. Reproduced (a chair of another committee: 200 with the attendee's name). The list now goes only to the person running it, the board and manager, and that committee's members; new test `test_another_committees_chair_never_sees_who_came` (UNIT-21654).
 - Merge of `origin/main` (`0b20bcb3`, v0.89.0; `f208ae6c`): main holds 0.89.0 as one squashed commit, so the merge base was old and 62 files conflicted on the same changes. Each was merged three-way against `df8be245`; all 255 files that differ from main were checked against that merge. Real overlaps: `site.css`'s row hover (the guards version, `var(--row-hover)` inside `(hover: hover)`, with 0.89.0's note), its live-meeting and waiting-strip blocks (both kept); D193's two addenda (0.89.0's first); `regression/manual.yaml` (both); CHANGELOG (the 0.90.0 draft above main's released 0.89.0 section, identical to main's); VERSION 0.89.0. `development.md` has one "Lean test passes" table (main has none). ID files are the union; UNIT-21515 (issued at the preview merge) retired, never reused: 0.89.0 had given the same test UNIT-21307.
 
+- Batch 2's first full check (`9f677841`) found where the branches meet 0.89.0 and each other; fixed in `12da39c6`, `3ed749cf` and `a97996fb`:
+  - five reads 0.89.0 added (home documents at a sale, a former owner's version, the sellers on a resale certificate) had no reason in the guards' scoping list: each follows an authorization check; reasons written;
+  - the live meeting's records-disposal approval source had no packet section: it uses the records-past-retention section, which lists those records and any pending disposal;
+  - 0.89.0's persona guards did not know two live-meeting pieces: the owners' notice rule (how long the chair's owner vote stays open) is excused with a new unit test, `test_owner_vote_window_is_at_least_the_owners_notice_days` (UNIT-21655); the "I'm here" check-in is reasoned in `NOTHING_WAITS` (nobody approves it);
+  - the Click2Mail persona scenario reads the service box's new heading (the packet branch changed it and its unit tests);
+  - bandit: a fictional private agenda title in a test, marked as not a password.
+
 ## Tests
 
 Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_connections=300`, no fsync), Python 3.13, 4 cores; the integrator's own database names (`hoa_integ0900*`). `gate --guards` with 3 workers, run as `nobody` as CI does.
@@ -81,3 +88,4 @@ Local Postgres 16 with CI's settings (`max_locks_per_transaction=512`, `max_conn
 - Preview (`4ba2ee39`): `gate --guards` passed, 179; areas (preview and its agent, Approval rules, host tasks, browser ops, server tasks, role map, the persona walk, the `system_preview` cases): 439 passed.
 - Inbox (`0aa90b47`): `gate --guards` 3 failed, 176 passed (section 5). Fixed in `d7636a5d` and `b21b5c07`.
 - Batch head `b21b5c07` (the two fixes of section 5): `gate --guards` passed, 179 (36 s, the template kept); inbox areas (comms, the menus and own-matters tests it changed, palettes, modes, the persona inbox walk, the inbox-view URL-matrix cases): 2,401 passed; ci stage 14/14.
+- Batch 2 (live meeting, packet, main v0.89.0), first run on `9f677841`: `gate --guards` 2 failed, 177 passed; areas (governance, documents, arc, comms, URL matrix, query budget): 4,483 passed, 1 failed; persona scenarios: 6,542 passed, 4 failed; ci stage 13/14 (bandit). All fixed (section 8); the failed tests rerun: 82 passed. Head `a97996fb`: `gate --guards` passed, 179 (48 s); ci stage 14/14.
