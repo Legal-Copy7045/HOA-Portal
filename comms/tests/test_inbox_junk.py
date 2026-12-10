@@ -71,7 +71,7 @@ def detail(client, email) -> str:
 def test_bulk_mail_filed_at_import_shows_as_bulk_and_can_be_deleted(client, world):
     email = bulk()
     client.force_login(world["board"])
-    page = client.get(reverse("inbox") + "?tab=filed").content.decode()
+    page = client.get(reverse("inbox") + "?view=filed").content.decode()
     assert "Big winter sale" in page and inbox_ui.BULK_LABEL in page
     body = detail(client, email)
     assert 'data-testid="inbox-delete"' in body and "Block sender" in body
@@ -81,10 +81,10 @@ def test_bulk_mail_filed_at_import_shows_as_bulk_and_can_be_deleted(client, worl
     # Not labelled as if a person wrote to General.
     assert ">General<" not in body
     response = client.post(reverse("inbox_delete", args=[email.pk]))
-    assert response.status_code == 302 and response["Location"].endswith("?tab=filed")
+    assert response.status_code == 302 and response["Location"].endswith("?view=filed")
     assert deleted(email)
     assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
-    assert "Big winter sale" not in client.get(reverse("inbox") + "?tab=filed").content.decode()
+    assert "Big winter sale" not in client.get(reverse("inbox") + "?view=filed").content.decode()
     event = AuditEvent.objects.get(action="inbox.junk_deleted")
     assert "shop" not in str(event.metadata) and "winter" not in str(event.metadata).lower()
 
@@ -194,7 +194,7 @@ def test_owners_auditors_and_arc_reviewers_never_delete_or_block(client, world):
             reverse("inbox_block", args=[email.pk]), {"scope": "address", "and_delete": "1"}
         )
         assert response.status_code in codes, who
-        filed = client.get(reverse("inbox") + "?tab=filed&show=bulk").status_code
+        filed = client.get(reverse("inbox") + "?view=junk").status_code
         # Owners never reach the Inbox; the auditor reads Filed; ARC reviewers
         # have no Filed tab (404).
         assert filed == {"owner_a": 403, "auditor": 200, "arc": 404}[who], who
@@ -215,7 +215,7 @@ def test_block_sender_from_filed_keeps_the_email(client, world):
     email = bulk()
     client.force_login(world["manager"])
     response = client.post(reverse("inbox_block", args=[email.pk]), {"scope": "domain"})
-    assert response["Location"].endswith("?tab=filed")
+    assert response["Location"].endswith("?view=filed")
     block = InboxBlockedSender.objects.get()
     assert block.value == "@shop.example" and block.is_domain
     assert current_state(email) == InboxState.FILED  # blocking never deletes
@@ -253,7 +253,7 @@ def test_block_and_delete_in_one_step(client, world):
     response = client.post(
         reverse("inbox_block", args=[email.pk]), {"scope": "address", "and_delete": "1"}
     )
-    assert response["Location"].endswith("?tab=filed")
+    assert response["Location"].endswith("?view=filed")
     assert InboxBlockedSender.objects.filter(value="deals@shop.example").exists()
     assert deleted(email)
     for action in ("inbox.blocked", "inbox.junk_deleted"):
@@ -269,7 +269,7 @@ def test_block_and_delete_on_other_email_waiting(client, world):
     response = client.post(
         reverse("inbox_block", args=[email.pk]), {"scope": "address", "and_delete": "1"}
     )
-    assert response["Location"].endswith("?tab=other")
+    assert response["Location"].endswith("?view=unsorted")
     assert deleted(email) and InboxBlockedSender.objects.exists()
 
 
@@ -281,12 +281,12 @@ def test_filed_can_be_filtered_to_bulk(client, world):
     by_hand = mail(subject="Thanks for the meeting")
     inbox_ui.file_email(by_hand, world["board"])
     client.force_login(world["board"])
-    everything = client.get(reverse("inbox") + "?tab=filed").content.decode()
+    everything = client.get(reverse("inbox") + "?view=filed").content.decode()
     assert "Weekly coupons" in everything and "Thanks for the meeting" in everything
     assert 'data-testid="inbox-filed-filter"' in everything
-    only = client.get(reverse("inbox") + "?tab=filed&show=bulk").content.decode()
+    only = client.get(reverse("inbox") + "?view=junk").content.decode()
     assert "Weekly coupons" in only and "Thanks for the meeting" not in only
     assert only.count('data-testid="inbox-bulk"') == 1
     # The filter means nothing on another tab.
-    other = client.get(reverse("inbox") + "?tab=other&show=bulk").content.decode()
+    other = client.get(reverse("inbox") + "?view=unsorted&show=bulk").content.decode()
     assert 'data-testid="inbox-filed-filter"' not in other

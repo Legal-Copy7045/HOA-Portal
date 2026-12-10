@@ -284,7 +284,7 @@ def test_picker_never_offers_the_actors_own_household(w):
 
 def _bulk(client, user, ids, item, **extra):
     client.force_login(user)
-    data = {"step": "file", "emails": [str(i) for i in ids], "item": item, "tab": "other"}
+    data = {"step": "file", "emails": [str(i) for i in ids], "item": item, "view": "unsorted"}
     data.update(extra)
     return client.post(reverse("inbox_bulk"), data)
 
@@ -437,12 +437,12 @@ def test_select_all_on_the_page_files_every_email(client, w):
 def test_inbox_list_has_checkboxes_and_find_keeps_the_ticks(client, w):
     a, _b = mail(subject="First"), mail(subject="Second")
     client.force_login(w["board"])
-    html = client.get(reverse("inbox") + "?tab=other").content.decode()
+    html = client.get(reverse("inbox") + "?view=unsorted").content.decode()
     assert f'data-testid="inbox-select-{a.pk}"' in html and 'data-testid="inbox-select-all"' in html
     assert 'data-testid="inbox-file-under"' in html
     response = client.post(
         reverse("inbox_bulk"),
-        {"step": "find", "emails": [str(a.pk)], "find": "Gate", "tab": "other"},
+        {"step": "find", "emails": [str(a.pk)], "find": "Gate", "view": "unsorted"},
     )
     html = response.content.decode()
     assert response.status_code == 200
@@ -454,7 +454,7 @@ def test_inbox_list_has_checkboxes_and_find_keeps_the_ticks(client, w):
 def test_auditor_sees_no_checkboxes(client, w):
     mail()
     client.force_login(w["auditor"])
-    html = client.get(reverse("inbox") + "?tab=other").content.decode()
+    html = client.get(reverse("inbox") + "?view=unsorted").content.decode()
     assert "inbox-select-all" not in html and "File under" not in html
 
 

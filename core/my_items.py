@@ -2423,14 +2423,16 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
-    # The association inbox (0.73.0): email conversations waiting to be sorted,
-    # on the Inbox menu entry and its hub tile only (never in My items or its
-    # total). D179: the entry also counts owner questions (My items, area
-    # "Owner requests"); an email on a question's thread is no longer waiting,
-    # so nothing counts twice.
-    waiting = inbox_waiting(user, request)
+    # The Inbox entry, its hub tile and the phone tab (D200, 0.90.0): the same
+    # number as the page's "Needs reply" view, open owner questions and waiting
+    # email conversations, each once (never part of My items or its total; the
+    # My items rows filed under the Inbox still count in My items).
+    from comms import inbox_list
+
+    counts.pop("inbox", None)
+    waiting = inbox_list.sidebar_count(user, request)
     if waiting:
-        counts["inbox"] = counts.get("inbox", 0) + waiting
+        counts["inbox"] = waiting
     return counts
 
 

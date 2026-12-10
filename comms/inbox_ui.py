@@ -163,6 +163,8 @@ def tab_rows(user, key: str):
         return waiting.filter(topic__isnull=True).exclude(hold=InboxHold.OTHER)
     if key == "filed":
         return in_state(visible_emails(user), InboxState.FILED)
+    if key == "all":
+        return visible_emails(user)  # D200: "Everything" (junk deletes stay hidden)
     return None
 
 
@@ -183,7 +185,7 @@ def tabs(user) -> list[Tab]:
         out.append(
             Tab(
                 "other",
-                "Other email",
+                "Not yet sorted",  # D200 (0.90.0): was "Other email"
                 tab_rows(user, "other").count(),
                 "Not to a topic address and not from a known person",
             )

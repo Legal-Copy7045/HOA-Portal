@@ -2410,6 +2410,62 @@ label.tap-choice input { flex: none; }
 .inbox-select input { width: 1.2rem; height: 1.2rem; }
 .inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
 .inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* The Inbox's views, toolbar and rows (D200, 0.90.0): one row of views with
+   a "More" menu, one toolbar, rows in columns; on a phone a View select,
+   search over Sort and Show side by side, and rows as cards (no sideways
+   scroll at 375 px). */
+.inbox-viewbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.inbox-views { display: flex; flex-wrap: wrap; gap: .25rem; }
+.inbox-views a, .inbox-more-menu a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .5rem .8rem; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.inbox-views a:hover, .inbox-more-menu a:hover { color: var(--ink); }
+.inbox-views a[aria-current="page"] { color: var(--green-700); border-bottom-color: var(--green-700); }
+.inbox-views .badge-count, .inbox-more .badge-count { background: var(--line-2); color: var(--ink); font-size: .78rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.6; }
+.inbox-views a[aria-current="page"] .badge-count { background: var(--green-700); color: #fff; }
+.inbox-views .badge-count.tone-warning, .inbox-views .badge-count.tone-danger { background: var(--warning-bg); color: var(--ink); }
+.inbox-views .badge-count.tone-danger { background: var(--danger-bg); }
+.inbox-more { position: relative; }
+.inbox-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.inbox-more > summary.is-current { color: var(--green-700); border-bottom-color: var(--green-700); }
+.inbox-more-menu { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 14rem; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.inbox-more-menu a { border-bottom: 0; margin: 0; }
+.inbox-more-menu a[aria-current="page"] { color: var(--green-700); text-decoration: underline; }
+.inbox-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; margin: 0 0 .75rem; }
+.inbox-toolbar .inbox-view-pick { display: none; }
+.inbox-search { flex: 1 1 20rem; display: flex; min-width: 0; }
+.inbox-search input { flex: 1; min-width: 0; min-height: 44px; }
+.inbox-pickers { display: flex; gap: .6rem; flex-wrap: wrap; }
+.inbox-picker { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.inbox-picker select { min-height: 44px; }
+.inbox-toolbar button { min-height: 44px; }
+.inbox-head, .inbox-row { display: grid; grid-template-columns: 44px minmax(9rem, 14rem) minmax(0, 1fr) 9rem 9rem; gap: .75rem; align-items: start; }
+.inbox-head { font-size: .82rem; color: var(--muted); padding: 0 0 .4rem; border-bottom: 1px solid var(--line); }
+.inbox-rows { list-style: none; margin: 0; padding: 0; }
+.inbox-row { padding: .8rem 0; border-bottom: 1px solid var(--line-2); }
+.inbox-row > div { min-width: 0; display: flex; flex-direction: column; gap: .15rem; overflow-wrap: anywhere; }
+.inbox-cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.inbox-preview { display: block; }
+.file-chip { display: inline-flex; align-items: center; gap: .2rem; font-size: .78rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 0 .4rem; }
+.inbox-due { color: var(--ink-2); }
+.inbox-due.tone-text-danger, .wait-late { color: var(--danger); font-weight: 600; }
+.inbox-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding-top: .75rem; font-size: .9rem; color: var(--muted); }
+.inbox-pages { display: flex; gap: 1rem; }
+.inbox-pages a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 820px) {
+  .inbox-viewbar { display: none; }
+  .inbox-toolbar { display: grid; grid-template-columns: 1fr 1fr; }
+  .inbox-toolbar .inbox-view-pick { display: flex; flex-direction: column; grid-column: 1 / -1; margin: 0; }
+  .inbox-view-pick select { min-height: 44px; width: 100%; }
+  .inbox-search { grid-column: 1 / -1; }
+  .inbox-pickers { display: contents; }
+  .inbox-picker { flex-direction: column; align-items: stretch; gap: .15rem; min-width: 0; font-size: .82rem; }
+  .inbox-picker select { width: 100%; min-width: 0; }
+  .inbox-toolbar button { grid-column: 1 / -1; }
+  .inbox-head { display: none; }
+  .inbox-row { display: flex; flex-direction: column; gap: .2rem; padding: .9rem 0; }
+  .inbox-row > .inbox-cell-pick:empty { display: none; }
+  .inbox-cell-label { position: static; width: auto; height: auto; clip: auto; overflow: visible; color: var(--muted); font-size: .85rem; }
+  .inbox-cell-assigned, .inbox-cell-wait { flex-direction: row !important; flex-wrap: wrap; align-items: baseline; gap: .3rem !important; font-size: .9rem; }
+}
 /* Inbox tags (0.73.0): chips to tick, 44 px targets, wrapping on a phone. */
 .tag-picker { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
 .tag-picker legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }

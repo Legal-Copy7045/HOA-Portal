@@ -1,0 +1,25 @@
+# The Inbox's views, toolbar and counts (D200, owner 2026-12-10, 0.90.0). `match` runs over "<stage>:<check>".
+- feature: "Inbox views (D200): title and intro, one row of views (Needs reply, Mine, Owners, Vendors, Unknown senders, Records requests with its nearest due date) with aria-current and a More menu (Held replies, Not yet sorted, Filed, Junk, Everything, topic addresses, Snoozed) in a details element; the old filter rows and order row gone"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(title_intro_views_and_more_menu|the_old_filter_rows_and_menus_are_gone|every_view_opens_and_keeps_itself|records_badge_words)", "^manual:inbox views and toolbar on desktop and phone$"]
+- feature: "Each Inbox view's rows and counts per role: board and manager alike, the auditor reads email without questions or records, an ARC reviewer the ARC topic only (asking never widens it), owners never; cross-scope mail never counted or listed; counts show what waits, never totals"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(board_views_hold_the_right_rows|board_counts_show_what_waits|manager_sees_what_the_board_sees|auditor_reads_email_views|arc_reviewer_counts_and_lists_only_arc_email|owners_reach_no_view|cross_scope_mail_is_never_counted)", "^unit:core/tests/test_url_matrix.py::test_inbox_views_follow_the_permission"]
+- feature: "Inbox counts in a fixed number of queries however many rows, kept on the request; the page's queries do not grow with its rows; the menu entry's count is the Needs reply number (board and manager), none for the auditor"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(counts_take_a_fixed_number_of_queries|page_queries_do_not_grow_with_rows|counts_are_kept_on_the_request|sidebar_count_is_needs_reply|auditor_sidebar_counts_nothing)", "^unit:comms/tests/test_one_inbox.py::test_counts_each_conversation_once"]
+- feature: "Old Inbox addresses (?f= filters and ?tab= folders, Filed's bulk filter) redirect to ?view= keeping search, sort, tag, grouping and page, only after the permission check"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_old_addresses_(redirect_to_the_view|are_refused_before_redirecting)", "^unit:comms/tests/test_one_inbox.py::test_old_requests_address_redirects"]
+- feature: "Inbox toolbar: search by sender, home, subject or words; Sort (Oldest waiting first by default, Newest first, Reply due soonest) and Show (Everyone's, Not assigned, Assigned to someone, With attachments) as GET parameters that keep the view; paging with Showing N and Show more"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(sort_oldest_newest_and_due|show_assigned_unassigned_and_files|search_by_home|paging_shows_how_many)"]
+- feature: "Inbox rows: the sender's role and home or vendor type, Unknown sender with Match to a person or home (only for those who sort), subject and preview, files, a records request's due line, Assigned to, Waiting red past the reply time or after 3 days with words; bulk checkboxes only where bulk filing exists; on a phone a View select with counts and rows as cards"
+  since: "0.90.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(rows_show_sender_role|match_link_only_for_those_who_sort|waiting_turns_red|waiting_follows_the_reply_time|bulk_checkboxes_stay|phone_view_select_lists)", "^scenarios:regression/scenarios/test_area_comms_inbox.py::test_inbox_views_090"]

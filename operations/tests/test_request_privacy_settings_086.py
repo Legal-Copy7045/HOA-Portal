@@ -110,7 +110,7 @@ def test_off_hides_the_households_private_request_from_them_everywhere(w, client
         client.post(reverse("thread_post", args=["request", req.pk]), {"body": "x"}).status_code
         == 404
     )
-    inbox_page = client.get(reverse("inbox") + "?f=owners").content.decode()
+    inbox_page = client.get(reverse("inbox") + "?view=owners").content.decode()
     assert "Private noise" not in inbox_page
     csv = client.get(reverse("requests") + "?export=csv")
     assert b"Private noise" not in csv.content

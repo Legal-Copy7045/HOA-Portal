@@ -394,9 +394,9 @@ def test_claim_take_over_with_a_note_and_release(client, w, django_capture_on_co
     client.post(reverse("inbox_claim", args=[email.pk]))
     assert inbox_speed.current_claim(email).actor == w["board"]
     assert events("inbox.claimed").exists()
-    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert "You're handling this" in html
-    html = page(client, w["manager"], reverse("inbox") + "?tab=other")
+    html = page(client, w["manager"], reverse("inbox") + "?view=unsorted")
     assert "is handling this" in html and f'data-testid="claim-{email.pk}"' not in html
     # Taking over needs a note; the earlier holder is told (no text).
     client.force_login(w["manager"])
@@ -432,7 +432,7 @@ def test_who_may_claim(client, w):
         assert response.status_code in (403, 404), who
     assert inbox_speed.current_claim(email) is None
     # The auditor reads the Inbox but never sees claim buttons.
-    html = page(client, w["auditor"], reverse("inbox") + "?tab=other")
+    html = page(client, w["auditor"], reverse("inbox") + "?view=unsorted")
     assert "I'll handle it" not in html
 
 
@@ -516,10 +516,10 @@ def test_the_list_shows_one_row_per_conversation_and_files_it_whole(client, w):
     second = mail(
         sender="x@else.example", sender_hash="x", subject="Re: Fence", refs="q@mail.example"
     )
-    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert "2 emails" in html
     assert f'value="{second.pk},{first.pk}"' in html
-    html = page(client, w["board"], reverse("inbox") + "?tab=other&group=0")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted&group=0")
     assert "2 emails" not in html and f'value="{first.pk}"' in html
     # The email page lists the rest of its conversation.
     html = page(client, w["board"], reverse("inbox_email", args=[second.pk]))
@@ -532,7 +532,7 @@ def test_the_list_shows_one_row_per_conversation_and_files_it_whole(client, w):
             "step": "file_tags",
             "emails": f"{second.pk},{first.pk}",
             "tags": [tag.pk],
-            "tab": "other",
+            "view": "unsorted",
         },
     )
     from comms.inbox import current_state
@@ -553,7 +553,7 @@ def test_snooze_hides_until_the_date_then_my_items(client, w, monkeypatch):
     client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _days(3), "note": "Call back"})
     assert events("inbox.snoozed").exists()
     assert not inbox_ui._waiting(w["board"]).filter(pk=email.pk).exists()
-    html = page(client, w["board"], reverse("inbox") + "?tab=snoozed")
+    html = page(client, w["board"], reverse("inbox") + "?view=snoozed")
     assert f'data-testid="snoozed-{email.pk}"' in html
     from core.my_items import inbox_waiting, items_for
 
@@ -677,11 +677,11 @@ def test_list_is_oldest_first_with_ages(client, w):
     )
     new = mail(subject="Newest one")
     old = mail(subject="Oldest one", imported_days_ago=12)
-    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert html.index("Oldest one") < html.index("Newest one")
     assert f'data-testid="age-{old.pk}">Waiting 12 days: past the 10-day response time' in html
     assert 'class="status tone-danger"' in html
-    html = page(client, w["board"], reverse("inbox") + "?tab=other&sort=newest")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted&sort=newest")
     assert html.index("Newest one") < html.index("Oldest one")
     assert new.pk
 
@@ -796,7 +796,7 @@ def test_a_reply_all_from_another_sender_gets_its_own_row(client, w):
         for g in inbox_speed.group(inbox_ui.visible_emails(w["board"]).values(*inbox_speed.LIGHT))
     }
     assert (first.pk,) in groups and (neighbor.pk,) in groups
-    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert "2 emails" not in html
     assert f'value="{first.pk}"' in html and f'value="{neighbor.pk}"' in html
     # Listed as the same conversation on the page, but a claim covers one sender.
@@ -864,13 +864,13 @@ def test_filed_shows_each_email_and_a_capped_grouping_says_so(client, w, monkeyp
     tag = InboxTag.objects.first()
     for e in (a, b):
         inbox_ui.file_email(e, w["board"], tags=[tag])
-    html = page(client, w["board"], reverse("inbox") + "?tab=filed")
+    html = page(client, w["board"], reverse("inbox") + "?view=filed")
     assert "2 emails" not in html
-    html = page(client, w["board"], reverse("inbox") + "?tab=filed&group=1")
+    html = page(client, w["board"], reverse("inbox") + "?view=filed&group=1")
     assert "2 emails" in html
     mail(), mail()
     monkeypatch.setattr(inbox_speed, "GROUP_ROWS_MAX", 1)
-    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert 'data-testid="inbox-capped"' in html
 
 
@@ -962,7 +962,7 @@ def test_bulk_file_under_refuses_each_own_household_email(client, w):
             "step": "file",
             "emails": [own.pk, other.pk],
             "item": f"request:{w['req_b'].pk}",
-            "tab": "other",
+            "view": "unsorted",
         },
     )
     from comms.inbox import current_state

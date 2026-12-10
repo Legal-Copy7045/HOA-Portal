@@ -266,7 +266,7 @@ def test_board_requests_page_is_the_one_inbox(client):
     page = _page(client, board, reverse("inbox"))
     assert _h1(page) == "Inbox"
     client.force_login(board)
-    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?f=owners"
+    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?view=owners"
     owner = make_member(lots=[LotFactory()])
     assert _h1(_page(client, owner, reverse("requests") + "?mine=1")) == "My requests"
 

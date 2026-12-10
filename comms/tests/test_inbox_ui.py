@@ -187,8 +187,8 @@ def test_the_board_sees_every_tab_and_the_email(client, world):
     for label in ("arc@", "finance@", "Held replies", "Other email", "Filed"):
         assert label in page
     assert "Fence" in page  # first tab: arc@
-    assert "Cheap pills" in client.get(reverse("inbox") + "?tab=other").content.decode()
-    held_page = client.get(reverse("inbox") + "?tab=held").content.decode()
+    assert "Cheap pills" in client.get(reverse("inbox") + "?view=unsorted").content.decode()
+    held_page = client.get(reverse("inbox") + "?view=held").content.decode()
     assert "Re: your request" in held_page and "Not checked" in held_page
     detail = client.get(reverse("inbox_email", args=[other.pk])).content.decode()
     assert "Cheap pills" in detail and 'data-testid="inbox-actions"' in detail
@@ -209,7 +209,7 @@ def test_the_inbox_is_in_the_board_menu_with_its_heading(client, world):
 def test_the_auditor_reads_but_never_acts(client, world):
     email = mail()
     client.force_login(world["auditor"])
-    assert client.get(reverse("inbox") + "?tab=other").status_code == 200
+    assert client.get(reverse("inbox") + "?view=unsorted").status_code == 200
     detail = client.get(reverse("inbox_email", args=[email.pk]))
     assert detail.status_code == 200
     assert b'data-testid="inbox-actions"' not in detail.content
@@ -561,8 +561,8 @@ def test_file_it_stays_searchable(client, world):
         {"tags": [InboxTag.objects.get(name_key="other").pk]},
     )
     assert current_state(email) == InboxState.FILED
-    assert "Newsletter" not in client.get(reverse("inbox") + "?tab=other").content.decode()
-    page = client.get(reverse("inbox") + "?tab=filed&q=newsletter").content.decode()
+    assert "Newsletter" not in client.get(reverse("inbox") + "?view=unsorted").content.decode()
+    page = client.get(reverse("inbox") + "?view=filed&q=newsletter").content.decode()
     assert "Newsletter" in page
 
 
@@ -607,7 +607,7 @@ def test_only_other_email_can_be_blocked_or_deleted(client, world):
     )
     # Hidden everywhere from now on.
     assert client.get(reverse("inbox_email", args=[junk.pk])).status_code == 404
-    assert "Junk offer" not in client.get(reverse("inbox") + "?tab=other").content.decode()
+    assert "Junk offer" not in client.get(reverse("inbox") + "?view=unsorted").content.decode()
 
 
 def test_mail_that_became_part_of_an_item_is_never_deleted(world):

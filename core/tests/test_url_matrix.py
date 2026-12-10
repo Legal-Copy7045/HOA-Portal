@@ -2561,3 +2561,32 @@ def test_read_marks_need_sign_in_and_mark_only_the_logins_own(client, world, nam
     assert response["Location"].startswith(reverse("resolutions"))
     marks = ResolutionRead.objects.filter(resolution_id=world["targets"][key])
     assert list(marks.values_list("user_id", flat=True)) == [world["owner_a"].pk]
+
+
+# The Inbox's views (D200, 0.90.0): every ?view= follows the page's own
+# permission (owners 403 on each, a board member 200), and the old ?f= and
+# ?tab= addresses are refused to owners before any redirect
+# (comms/tests/test_inbox_views_090.py has each view's rows per role).
+INBOX_VIEWS = (
+    "needs",
+    "mine",
+    "owners",
+    "vendors",
+    "unknown",
+    "records",
+    "held",
+    "unsorted",
+    "filed",
+    "junk",
+    "all",
+)
+
+
+@pytest.mark.parametrize("view", INBOX_VIEWS)
+def test_inbox_views_follow_the_permission(client, world, view):
+    url = reverse("inbox") + f"?view={view}"
+    client.force_login(world["owner_a"])
+    assert client.get(url).status_code == 403
+    assert client.get(reverse("inbox") + f"?tab={view}").status_code == 403
+    client.force_login(world["board"])
+    assert client.get(url).status_code == 200

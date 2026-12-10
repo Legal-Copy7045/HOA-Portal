@@ -143,6 +143,14 @@
     });
   });
 
+  // <select data-submit-on-change> sends its GET form at once (the Inbox's
+  // View, Sort and Show, D200); without a script the form's button does.
+  document.addEventListener("change", function (e) {
+    var sel = e.target;
+    if (!sel.matches || !sel.matches("select[data-submit-on-change]") || !sel.form) return;
+    if (sel.form.requestSubmit) sel.form.requestSubmit(); else sel.form.submit();
+  });
+
   // <button data-print> prints the page (recovery codes).
   document.addEventListener("click", function (e) {
     var el = e.target.closest && e.target.closest("[data-print]");

@@ -147,13 +147,13 @@ def test_type_ahead_is_404_with_the_feature_off(client, w):
 def test_pages_carry_the_type_ahead_and_keep_the_plain_search(client, w):
     a = mail(subject="First")
     client.force_login(w["board"])
-    html = client.get(reverse("inbox") + "?tab=other").content.decode()
+    html = client.get(reverse("inbox") + "?view=unsorted").content.decode()
     assert "data-item-find" in html and f"{FIND}?for=bulk" in html
     assert 'data-testid="bulk-find"' in html  # the plain Find items button stays
     # Without a script: Find items shows the same results in place.
     html = client.post(
         reverse("inbox_bulk"),
-        {"step": "find", "emails": [str(a.pk)], "find": "Alpha", "tab": "other"},
+        {"step": "find", "emails": [str(a.pk)], "find": "Alpha", "view": "unsorted"},
     ).content.decode()
     found = html[html.index('data-testid="bulk-found"') :]
     assert f'data-testid="pick-request-{w["req_a"].pk}"' in found
@@ -168,7 +168,7 @@ def test_pages_carry_the_type_ahead_and_keep_the_plain_search(client, w):
 def test_the_file_under_address_still_redirects_a_get(client, w):
     # The 0.74.0 fix stays: a GET with a tab goes to the Inbox, never 405.
     client.force_login(w["board"])
-    response = client.get(reverse("inbox_bulk") + "?tab=held")
+    response = client.get(reverse("inbox_bulk") + "?view=held")
     assert response.status_code == 302 and response["Location"].startswith(reverse("inbox"))
 
 
@@ -405,7 +405,7 @@ def test_list_and_email_page_show_possible_phishing_with_reasons(client, w):
         text="Our bank details have changed, send the payment to the new account.",
     )
     client.force_login(w["board"])
-    html = client.get(reverse("inbox") + "?tab=other").content.decode()
+    html = client.get(reverse("inbox") + "?view=unsorted").content.decode()
     row = html[html.index(f'data-testid="phishing-{email.pk}"') :][:600]
     assert "Possible phishing" in row and "payments or bank details" in row
     html = client.get(reverse("inbox_email", args=[email.pk])).content.decode()

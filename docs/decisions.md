@@ -3122,3 +3122,13 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **Owner's decision**: "Seller-only + goes with home". A home's document is seen by the owners and household of the home in the period it was added (the same ownership-era rule as ARC requests and notices, `core.scoping.owner_era_q`); the seller keeps their own, read-only, while they have a login that reads documents. A new setting, **Goes with the home** (`Document.transfers_with_lot`, board and manager, audited with ids only), passes a property record (a survey, a permit, a recorded easement) to every current owner of the home whatever its date.
 
 **Trade-off**: existing home documents become seller-only until the board checks the ones that should pass on (an "Action needed" line in the release notes). A document added on the day of a sale is seen by both the seller and the buyer (the era rule counts whole days). A former owner with no home left and no role still reads no documents at all (unchanged).
+
+## D200. The Inbox: one row of views, one toolbar, one list (owner, 2026-12-10)
+
+**Finding**: the Inbox had two rows of filters (the D179 conversation filters and the 0.70.0 email folders), a separate order and grouping row, and two list layouts; the menu entry's count was not the number on any filter.
+
+**Owner's decision**: the approved mockup ("build it"). Views Needs reply, Mine, Owners, Vendors, Unknown senders and Records requests (with the nearest due date), and under More: Held replies, Not yet sorted (was Other email), Filed, Junk (mail filed automatically) and Everything; one toolbar (search; Sort: Oldest waiting first, Newest first, Reply due soonest; Show: Everyone's, Not assigned, Assigned to someone, With attachments) as GET parameters; rows with the sender's role and home or vendor type, the subject and a preview, files, a records request's due line, Assigned to and Waiting (red past the reply-time setting, else after 3 days); on a phone a View select, then search, Sort and Show, and rows as cards. Counts show what is waiting, not totals. The menu entry's count is now the same as Needs reply.
+
+**What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
+
+**Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
