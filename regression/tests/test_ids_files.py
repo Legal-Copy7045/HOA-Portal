@@ -84,15 +84,22 @@ def test_no_id_file_holds_anything_shaped_like_a_service_key():
         assert not pattern.search(path.read_text(encoding="utf-8")), path.name
 
 
-CATALOGUE = sorted((run.HERE / "catalogue").glob("*.yaml"))
-
-
-@pytest.mark.parametrize("path", CATALOGUE, ids=lambda p: p.name)
-def test_every_catalogue_file_loads_and_each_feature_says_what_covers_it(path):
+def test_every_catalogue_file_loads_and_each_feature_says_what_covers_it():
     # 0.91.0 integration: gaps_089.yaml had a bare quote inside a quoted string
     # from 0.89.0 to 0.90.0, so the catalogue (report, guards) could not load it.
-    items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
-    assert isinstance(items, list), path.name
-    for item in items:
-        assert item.get("feature"), (path.name, item)
-        assert item.get("match") or item.get("checks"), (path.name, item["feature"][:60])
+    problems = []
+    for path in sorted((run.HERE / "catalogue").glob("*.yaml")):
+        try:
+            items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+        except yaml.YAMLError as exc:
+            problems.append(f"{path.name}: {str(exc).splitlines()[0]}")
+            continue
+        if not isinstance(items, list):
+            problems.append(f"{path.name}: not a list of features")
+            continue
+        for item in items:
+            if not item.get("feature"):
+                problems.append(f"{path.name}: an entry without a feature")
+            elif not (item.get("match") or item.get("checks")):
+                problems.append(f"{path.name}: {item['feature'][:60]}: no match or checks")
+    assert not problems, "\n".join(problems)

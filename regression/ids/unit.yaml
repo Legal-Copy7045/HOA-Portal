@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21897
+# highest issued: UNIT-21898
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9438,6 +9438,7 @@ UNIT-21894: "operations/tests/test_declarations_fields_d205.py::test_malformed_a
 UNIT-21895: "operations/tests/test_declarations_fields_d205.py::test_a_package_page_prefills_one_policy_with_its_lines"
 UNIT-21896: "operations/tests/test_declarations_fields_d205.py::test_details_not_on_the_page_are_marked_and_never_blanked_on_a_next_term"
 UNIT-21897: "operations/tests/test_declarations_fields_d205.py::test_found_field_names_fit_the_audit_and_never_carry_a_value"
+UNIT-21898: "regression/tests/test_ids_files.py::test_every_catalogue_file_loads_and_each_feature_says_what_covers_it"
 UNIT-219: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_person-sysadmin]"
 UNIT-2190: "governance/tests/test_packets.py::test_minutes_approval_rules_and_records"
 UNIT-2191: "governance/tests/test_packets.py::test_runtime_role_cannot_change_minutes_approvals"
