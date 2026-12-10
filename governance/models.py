@@ -69,6 +69,11 @@ class Meeting(models.Model):
         max_length=16, choices=MeetingStatus.choices, default=MeetingStatus.SCHEDULED
     )
     notice_sent_at = models.DateTimeField(null=True, blank=True)
+    # D197 (0.90.0): publish an owner-safe packet with each board packet of
+    # this meeting (the board's choice per meeting), and when the board was
+    # told its packet is ready (governance.packet_notice; once per meeting).
+    owner_packet_with_board = models.BooleanField(default=False)
+    packet_ready_notified_at = models.DateTimeField(null=True, blank=True)
     minutes_document = models.ForeignKey(
         "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -934,6 +939,10 @@ class PacketVariant(models.TextChoices):
     # without it, for people without meeting.view_executive (the auditor,
     # owner 2026-12-08; 0.85.0 review). Never chosen on the builder.
     AUDITOR = "auditor", "Board packet (without the executive session)"
+    # D197 (0.90.0, coordinator's decision): a board member recused from an
+    # item (their own matter, D65) gets this copy, without that item's
+    # details; the others read the full board packet. One per member.
+    RECUSED = "recused", "Board packet (your copy, without your own matter)"
 
 
 class MeetingPacket(AppendOnlyModel):
@@ -951,6 +960,14 @@ class MeetingPacket(AppendOnlyModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     built_at = models.DateTimeField(default=timezone.now)
+    # D197: the recused member a RECUSED copy is for.
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # D197: workflow files bundled in the .zip under their item's folder (an
+    # ARC request's plans and photos, clean scan only): [{"item": number,
+    # "attachment": id}]; checked again when downloaded.
+    item_files = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-built_at", "-id"]

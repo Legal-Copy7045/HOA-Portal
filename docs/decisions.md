@@ -3141,6 +3141,16 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 
 **Trade-off** (the 10-minute window confirmed by the coordinator, 2026-12-10): a photo of the code shared within 10 minutes lets someone who is not in the room check in; accepted because remote attendance counts and every check-in is a signed-in person by name.
 
+## D197. Every agenda item carries its own details in the meeting packet (owner, 2026-12-10)
+
+**Owner's request** (mockup approved): the board packet listed the agenda's titles only, so board members opened each page to prepare. "Minutes for approval" read as tonight's minutes. Owners could not see a packet before a meeting unless the board built one separately, and nobody was told when the packet was ready.
+
+**Decision**: one section per agenda item, generated from the item's source (`governance/packet_sections.py`, a registry keyed on `AgendaItem.source_key`; a guard test makes every approval source and governance-calendar topic have one), with a contents page and page numbers; the board adds documents per item. Executive-session items go in a separate, sealed section of the board packet only; the auditor's copy and the owner packet never carry them. An item that is a serving board member's own matter (D65) carries its details in the board packet (the other members need them to decide); the recused member gets their own copy without them, served in place of the full packet, which they cannot open (coordinator's decision, owner may revisit). Files are listed only after a clean malware scan. "Minutes of the previous meeting, for approval" defaults to the last unapproved draft. The board may publish an owner-safe packet with each board packet, per meeting. The board is told when the packet is ready a governing-rule number of days before the meeting (`meeting.packet_notice_days`, cited, on the setup wizard), through each member's board email choice. When the board drafts an agenda, the portal suggests what is waiting on the board; the board picks.
+
+**Trade-offs**: the board packet now prints figures and names the board already sees in the portal (budget lines, ARC applications, records' titles) in a PDF filed board-only; it is scoped and scanned like any document, and the owner packet prints only what owner pages show. A meeting with a recused member has one more PDF per such member (built with each board packet). ARC plans and photos go in the .zip under the item's folder, rechecked for a clean scan when downloaded.
+
+**Integration (0.90.0)**: an ARC request referred to the board meeting is added with the live meeting's approval source `arc_referral` (D195), so the board's adoption records the ARC decision; its packet section is this one (the ARC details read `arc_referral` as well as `arc_request` and `arc_appeal`).
+
 ## D198. Use preview: the next release's combined code on a test system (owner, 0.90.0)
 
 **Owner's request**: a "Use preview" button, so the owner can try the next release's combined code on the dev site while the full test suite runs.

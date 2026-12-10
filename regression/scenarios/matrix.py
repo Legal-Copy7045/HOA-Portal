@@ -1837,7 +1837,7 @@ FUNCTIONS += (
         "Board meetings",
         "Meeting workspace: five steps, notice drafted and approved by another board member, "
         "owners' public page",
-        ("meeting_workspace_069.yaml",),
+        ("meeting_workspace_069.yaml", "packet_sections_090.yaml"),
         (*SIGNED_IN, "anonymous", "sole_no_login", "paper_no_login", "household_no_login"),
     ),
     F(

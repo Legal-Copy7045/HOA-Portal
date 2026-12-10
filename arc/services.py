@@ -1562,6 +1562,8 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
         kind="other",
         needs_decision=True,
         subject_lot=lot,
+        # Live meeting (D195): an approval source, adopted through the ARC decision;
+        # the board packet reads the request for its section (D197).
         source=("arc_referral", req.pk),
         actor=SYSTEM,
     )

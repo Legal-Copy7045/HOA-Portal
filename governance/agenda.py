@@ -395,14 +395,27 @@ def add_item(
     subject_lot=None,
     tags=(),
     document_ids=(),
-    source=None,
+    source: tuple[str, int] | None = None,
     actor,
     request=None,
 ) -> AgendaItem:
     """Any board member or the manager adds an item: to the inbox, or to a
     scheduled meeting's agenda (during the meeting too: "added at the
-    meeting"). An item about one home is private and stays so."""
+    meeting"). An item about one home is private and stays so. ``source``:
+    the record it is about, (key, id), for its packet section (D197: an ARC
+    request, records past retention). An ARC request referred to the board
+    (``arc_referral``, D195) is also an approval source: the board's adoption
+    records the ARC decision. An open item for the same record is returned as
+    it is (once per record)."""
     require(actor, "agenda.prepare")
+    if source is not None:
+        existing = (
+            _items()
+            .filter(source_key=source[0], source_id=source[1], state__in=OPEN_STATES)
+            .first()
+        )
+        if existing is not None:
+            return existing
     title = single_line(title)[:200]
     if not title:
         raise AgendaError("An agenda item needs a title.")
@@ -894,6 +907,12 @@ def _is_own(person, item) -> bool:
     if subject is None or person.user_id is None:
         return False
     return conflicts.own_matter(person.user, subject)
+
+
+def is_own_item(user, item) -> bool:
+    """Is this item ``user``'s own matter (D65)? A pure check."""
+    subject = _subject(item)
+    return subject is not None and conflicts.is_own(user, subject)
 
 
 def _refuse_own(actor, item, action, request):

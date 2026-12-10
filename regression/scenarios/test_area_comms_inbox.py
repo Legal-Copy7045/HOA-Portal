@@ -2980,7 +2980,8 @@ def test_a_letter_to_a_paper_home_carries_the_prefer_email_box_on_its_first_page
     world, as_, service, who
 ):
     """From the mailing's letters PDF: the box's title and the portal's own
-    host + /email, on the first page of that home's letter."""
+    host + /email, on the first page of that home's (one-page) letter, below
+    its signature (owner request, 0.90.0)."""
     from django.conf import settings
 
     from core import pdf
@@ -2994,6 +2995,7 @@ def test_a_letter_to_a_paper_home_carries_the_prefer_email_box_on_its_first_page
     (first,) = [p for p in pages if first_line in p and "Dear" in p]
     host = settings.PORTAL_BASE_URL.split("://", 1)[-1].removeprefix("www.").rstrip("/")
     assert pdf.PE_TITLE in first and f"{host}/email" in first
+    assert first.index("Sincerely,") < first.index(pdf.PE_TITLE)
 
 
 @pytest.mark.scenario("paper.prefer_email", persona="arrears_owner")

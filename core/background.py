@@ -376,10 +376,29 @@ def context(run) -> dict:
     from django.urls import reverse
 
     kind = kind_of(run)
+    page = (run.params or {}).get("page") or ""
+    here = result_is_page(run.result_url, page)
     return {
         "run": run,
         "run_label": kind.label if kind else "Background work",
         "poll_url": reverse("background_status", args=[run.pk]),
         "waiting_for": kind.waiting_for if kind else "",
-        "page_url": (run.params or {}).get("page") or "",
+        "page_url": page,
+        # 0.90.0 bug: a job whose result is the page its card is on (an owner
+        # notice's emails, a bank statement read) linked "Open the result" to
+        # that same page, so the button did nothing. Its card now says the
+        # result is on this page, and a card that finishes while the page is
+        # open reloads the page once (static/js/app.js, data-reload).
+        "result_link": "" if here else run.result_url,
+        "result_here": bool(here and run.result_url),
     }
+
+
+def result_is_page(result_url: str, page_url: str) -> bool:
+    """Is a run's result the page its card is shown on (same path; the query
+    and the #part aside)?"""
+    from urllib.parse import urlsplit
+
+    if not result_url or not page_url:
+        return False
+    return urlsplit(result_url).path.rstrip("/") == urlsplit(page_url).path.rstrip("/")

@@ -532,6 +532,7 @@ def test_build_and_zip_download_are_audited(client, world):
         "version": 1,
         "attachments": 2,
         "skipped": 0,
+        "owner_copy": False,
     }
     client.force_login(world["owner"])
     _zip(client, packet)

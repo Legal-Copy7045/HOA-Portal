@@ -903,7 +903,9 @@ portalButtonConfirm();
           next = document.importNode(next, true);
           el.replaceWith(next);
           if (next.hasAttribute("data-poll")) follow(next, run ? Math.min(wait * 1.25, 10000) : wait);
-          else if (!run) window.location.reload();
+          // A run whose result is this page (data-reload, 0.90.0): reload once
+          // so the page shows it; any other answer (the send panel) too.
+          else if (!run || next.hasAttribute("data-reload")) window.location.reload();
         })
         .catch(function () {
           if (misses < 30) follow(el, Math.max(wait, 15000), misses + 1); // a dropped connection: try again
@@ -1001,4 +1003,23 @@ portalButtonConfirm();
         .catch(function () { status.textContent = "The tag could not be created. Try again."; });
     });
   }); });
+})();
+
+// A list filter (Paper mail batch's homes, 0.90.0): <input data-list-filter="id">
+// hides the list's items that do not contain the typed words. Without script
+// the whole list shows and the box stays hidden.
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-list-filter]"), function (input) {
+    var list = document.getElementById(input.getAttribute("data-list-filter"));
+    if (!list) return;
+    var box = input.closest("[data-list-filter-box]");
+    if (box) box.hidden = false;
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.children, function (li) {
+        li.hidden = !!q && li.textContent.toLowerCase().indexOf(q) === -1;
+      });
+    });
+  });
 })();
