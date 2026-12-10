@@ -49,29 +49,55 @@ def test_each_side_of_the_sale_sees_only_their_own_part(world, as_, who):
 
 
 @pytest.mark.scenario(FUNCTION, persona="sole_owner")
+def _downloads(lot) -> int:
+    """The home's recorded yearly-summary downloads (audit, ids only)."""
+    from audit.models import AuditEvent
+    from core.scoping import system_access
+
+    with system_access("scenario: yearly summary downloads"):
+        return AuditEvent.objects.filter(
+            action="ledger.yearly_summary_downloaded", target_id=str(lot.pk)
+        ).count()
+
+
 def test_another_homes_owner_gets_not_found(world, as_):
     client = as_("sole_owner")
     lot = world.lots["sold"]
+    before = _downloads(lot)
     for name in ("my_yearly_summary", "my_yearly_summary_pdf"):
-        assert client.get(reverse(name, args=[lot.pk])).status_code == 404
+        resp = client.get(reverse(name, args=[lot.pk]))
+        assert resp.status_code == 404
+        assert b"Yearly summary" not in resp.content
     # Nor the board's page.
     assert client.get(reverse("lot_yearly_summary", args=[lot.pk])).status_code == 403
+    assert _downloads(lot) == before  # no PDF went out
 
 
 @pytest.mark.scenario(FUNCTION, persona="authorized")
 def test_a_household_member_reads_their_own_homes_summary(world, as_):
     lot = world["authorized"].lot or world.lots["joint"]
-    page = as_("authorized").get(reverse("my_yearly_summary", args=[lot.pk]))
-    assert page.status_code == 200 and not page.context["summary"].board
+    client = as_("authorized")
+    page = client.get(reverse("my_yearly_summary", args=[lot.pk]))
+    assert page.status_code == 200
+    summary = page.context["summary"]
+    assert not summary.board and summary.lot == lot
+    assert all(era.account.lot_id == lot.pk for era in summary.eras)
+    before = _downloads(lot)
+    pdf = client.get(reverse("my_yearly_summary_pdf", args=[lot.pk]))
+    assert pdf["Content-Type"] == "application/pdf"
+    assert _downloads(lot) == before + 1  # the download is recorded
 
 
 @pytest.mark.scenario(FUNCTION, persona="tenant")
 def test_the_tenant_is_refused(world, as_):
     lot = world["tenant"].lot
-    assert as_("tenant").get(reverse("my_yearly_summary", args=[lot.pk])).status_code in (
-        403,
-        404,
-    )
+    client = as_("tenant")
+    before = _downloads(lot)
+    for name in ("my_yearly_summary", "my_yearly_summary_pdf"):
+        resp = client.get(reverse(name, args=[lot.pk]))
+        assert resp.status_code in (403, 404)
+        assert b"Yearly summary" not in resp.content
+    assert _downloads(lot) == before  # no PDF went out
 
 
 @pytest.mark.scenario(FUNCTION)

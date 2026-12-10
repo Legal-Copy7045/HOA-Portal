@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21976
+# highest issued: UNIT-21977
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9526,6 +9526,7 @@ UNIT-21973: "governance/tests/test_walk_fixes_091.py::test_the_decisions_form_le
 UNIT-21974: "core/tests/test_referrer_policy_guard.py::test_only_the_listed_views_set_their_own_referrer_policy"
 UNIT-21975: "regression/tests/test_ids_files.py::test_every_line_matches_the_tool_pattern[scenarios.yaml]"
 UNIT-21976: "regression/tests/test_ids_files.py::test_the_loader_reads_every_line[scenarios.yaml]"
+UNIT-21977: "regression/tests/test_readiness.py::test_every_run_names_its_failures_errors_and_skips"
 UNIT-2198: "ledger/tests/test_fixmoney.py::test_dues_moved_to_the_buyer_keep_one_assessment_a_month_and_bring_their_late_fee"
 UNIT-2199: "ledger/tests/test_fixmoney.py::test_an_account_the_board_chose_by_hand_is_kept_when_a_later_sale_is_backdated"
 UNIT-220: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_person-former]"

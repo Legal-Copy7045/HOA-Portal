@@ -69,3 +69,9 @@ def test_the_gate_has_the_late_failing_guards():
         "core/tests/test_frozen_dates.py",
     ):
         assert guard in gate.GATE_TESTS, guard
+
+
+def test_every_run_names_its_failures_errors_and_skips():
+    # 0.91.0 integration: the shuffled run reported "3 skipped" without names.
+    for _name, args in readiness.plan("", 7, 2):
+        assert "-rfEs" in args

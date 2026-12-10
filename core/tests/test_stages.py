@@ -517,11 +517,15 @@ def test_derived_paths(monkeypatch):
     from operations.models_payouts import ReimbursementClaim
 
     board = make_member(board=True)
-    monkeypatch.setattr(reimbursements, "state", lambda c: {"status": "approved"})
+    monkeypatch.setattr(
+        reimbursements, "state", lambda c: {"status": "approved", "need": 1, "have": 1}
+    )
     s = strip(ReimbursementClaim(), board)
     assert labels(s) == [("Submitted", "done"), ("Approved", "current"), ("Paid", "future")]
     assert s.next_who == "The board or manager: pay it"
-    monkeypatch.setattr(reimbursements, "state", lambda c: {"status": "declined"})
+    monkeypatch.setattr(
+        reimbursements, "state", lambda c: {"status": "declined", "need": 1, "have": 0}
+    )
     assert labels(strip(ReimbursementClaim(), board)) == [
         ("Submitted", "done"),
         ("Declined", "outcome"),
