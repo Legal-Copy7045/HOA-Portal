@@ -130,7 +130,6 @@ def w():
     _document(lot, board, "Seller approval letter", D(2026, 2, 5))
     _document(lot, board, "Boundary survey", D(2026, 1, 20), goes=True)
     buyer = make_member(email="bea@example.test")
-    _profile(buyer, electronic_notice_consent=True)
     with mock.patch("community.tasks.notify_board.defer"):
         community.transfer_lot(
             lot,
@@ -139,6 +138,8 @@ def w():
             contribution={"method": "exempt", "exemption": "other", "exemption_reason": "Test"},
             actor=SYSTEM,
         )
+    # The buyer's own delivery choice, made once they own the home: email.
+    _profile(buyer, electronic_notice_consent=True)
     _charge(lot, 4400, "Buyer patio charge", D(2026, 4, 1))
     _arc(lot, buyer.person, "Buyer shed", D(2026, 4, 10))
     _violation(lot, board, "Buyer parking", D(2026, 5, 1))
@@ -200,8 +201,9 @@ def test_a_former_owner_sees_only_their_own_era_and_no_documents(w, client):
     page = client.get(reverse("my_yearly_summary", args=[w["lot"].pk]), {"year": 2026})
     assert page.status_code == 200
     body = page.content.decode()
-    assert "Gate repair" in body and "Seller fence" in body and "Seller trash cans" in body
-    for not_theirs in ("Buyer patio", "Buyer shed", "Buyer parking", "Moved mulch", "Account "):
+    assert "Gate repair" in body and "Seller fence" in body
+    assert "Trash and recycling" in body and "Parking and vehicles" not in body
+    for not_theirs in ("Buyer patio", "Buyer shed", "Moved mulch", 'data-testid="era-sold"'):
         assert not_theirs not in body
     # A former owner with no home and no role reads no documents (D194).
     assert "Seller approval letter" not in body and "Boundary survey" not in body
@@ -330,8 +332,9 @@ def test_the_board_sends_the_current_owners_part_by_their_chosen_way(w, client):
     page = client.get(url, {"period": "s2026", "channel": "chosen"}).content.decode()
     assert 'value="s2026" selected' in page and "Yearly summary for 2026" in page
     assert not mail.outbox  # nothing goes by looking
-    reply = client.post(url, {"channel": "chosen", "period": "s2026"})
-    assert reply.status_code == 302
+    reply = client.post(url, {"channel": "chosen", "period": "s2026"}, follow=True)
+    notes = [str(m) for m in reply.context["messages"]]
+    assert notes and notes[0].startswith("Statement sent"), notes
     (message,) = mail.outbox
     assert message.to == ["bea@example.test"] and "yearly summary for 2026" in message.subject
     name, data, _kind = message.attachments[0]
