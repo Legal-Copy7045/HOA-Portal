@@ -13,6 +13,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 | 5 | `claude/b089-test-quality` | `acd2503f` | Wider gate, shuffled order with a printed seed, frozen-date guard, query budgets from a fixed start, id sequences put back, `run.py readiness` |
 | 6 | `claude/b089-community` | `07ac41bb` | Our community and About the community as one page, Board and committees card, Neighbor directory, board members' photos and shared contacts |
 | 7 | `claude/b089-walk-fixes` | `71336800` | Security review E-1, E-3, E-4, E-5: red walks stay red and are kept 7 days, a refused cache trim explained, errors recorded by name |
+| 8 | `claude/b089-resale-fixes` | `3b0cf134` | Security review C-1, B-1, Q2, C-8, B-6 to B-9, B-11: the certificate pinned to the seller's account, no issue after a sale, unscanned documents never attached, Attachment A without account number or history |
 
 ## 1. Hand-off gaps (`claude/b089-gaps`)
 
@@ -97,6 +98,7 @@ Every builder branched from the integration branch (main 0.88.1 already in), so 
 - Shuffled whole suite, seed 435427 (`run.py readiness --only shuffle --seed 435427`), on `d2b648d7`, migrated from zero (`HOA_TEST_DB_TEMPLATE=0`, a fresh database), 4 workers: 23,936 passed, 8 skipped, 3 failed (49.5 min). All three failed alone too: branches meeting in the persona suite, not test order. `test_variants_guard[contact.staff_change]` (community's Board and committees reads the directory switch on that path; declared in `NOT_VARIANTS` with the reason); `test_reconcile_before_the_books_says_so_and_records_nothing[auditor]` (walk-findings draws the setup link only for `accounting.manage`); `test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_reserve` (resale states the reserve's source as one clause; items 1 to 17). Fixed in `df8be245`; the two files and the guard: 869 passed. No shared test setup changed, so the shuffle was not rerun (owner's leaner process, 2026-12-10).
 - ci stage: CI-003 (bandit B608) on `core/tests/test_sequences_kept.py`'s f-string query (review B-13); the query is now built with psycopg's `sql.Identifier` (`4c93d6cf`). 14/14.
 - `claude/b089-walk-fixes` (`71336800`, review E-1, E-3 to E-5): merged cleanly. IDs UNIT-21275..21289; UNIT-21264 and UNIT-21265 retired (folded into the parametrized plain-words test), never reused. Three changelog lines; the earlier retention line now says green 2 days, red 7.
+- `claude/b089-resale-fixes` (`3b0cf134`): merged cleanly. New migration `ledger/0070_resale_account` (AddField and a backfill; after `0069`, the only leaf; migrations in the pushed head untouched). A D192 addendum. IDs UNIT-21290..21305 (the handback's order). One changelog line folded under the resale lines.
 
 ## Tests
 

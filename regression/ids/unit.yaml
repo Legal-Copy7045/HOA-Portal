@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21289
+# highest issued: UNIT-21305
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8765,8 +8765,24 @@ UNIT-21287: "regression/tests/test_nightly_walkthrough.py::test_a_red_report_is_
 UNIT-21288: "regression/tests/test_nightly_walkthrough.py::test_the_workflow_computes_the_verdict_before_the_upload_and_stores_it_in_the_marker"
 UNIT-21289: "regression/tests/test_walk_progress.py::test_errors_are_recorded_by_name_never_by_text"
 UNIT-2129: "community/tests/test_board_and_committees.py::test_ended_seats_and_offices_leave_the_page"
+UNIT-21290: "ledger/tests/test_resale_fixes_089.py::test_the_request_pins_the_sellers_account"
+UNIT-21291: "ledger/tests/test_resale_fixes_089.py::test_after_the_transfer_the_buyers_data_never_appears"
+UNIT-21292: "ledger/tests/test_resale_fixes_089.py::test_attachment_a_is_the_statement_in_certificate_mode"
+UNIT-21293: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_restraints]"
+UNIT-21294: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_other_fees]"
+UNIT-21295: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_reserve_designations]"
+UNIT-21296: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_judgments]"
+UNIT-21297: "ledger/tests/test_resale_fixes_089.py::test_a_blank_explicit_item_refuses_issue[resale_leaseholds]"
+UNIT-21298: "ledger/tests/test_resale_fixes_089.py::test_none_typed_is_an_answer"
+UNIT-21299: "ledger/tests/test_resale_fixes_089.py::test_item_2_states_assessments_and_other_amounts_separately"
 UNIT-213: "community/tests/test_authorization.py::test_anonymous_sees_nothing[user1]"
 UNIT-2130: "community/tests/test_board_and_committees.py::test_committee_member_links_to_their_space"
+UNIT-21300: "ledger/tests/test_resale_fixes_089.py::test_a_surplus_credit_is_not_netted_against_unpaid"
+UNIT-21301: "ledger/tests/test_resale_fixes_089.py::test_an_unscanned_document_is_never_parsed_or_attached"
+UNIT-21302: "ledger/tests/test_resale_fixes_089.py::test_amendments_follow_the_base_documents_in_date_order"
+UNIT-21303: "ledger/tests/test_resale_fixes_089.py::test_attachment_a_always_has_its_heading"
+UNIT-21304: "ledger/tests/test_resale_fixes_089.py::test_notice_dates_are_the_communitys_date"
+UNIT-21305: "ledger/tests/test_resale_fixes_089.py::test_verify_calls_a_draft_not_the_issued_copy"
 UNIT-2131: "community/tests/test_board_and_committees.py::test_committees_section_follows_the_feature"
 UNIT-2132: "community/tests/test_board_and_committees.py::test_service_refuses_without_the_permission"
 UNIT-2133: "community/tests/test_board_and_committees.py::test_coverage_and_audit_unchanged"

@@ -24,6 +24,7 @@ adds an entry here.
 - New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
 - Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
 - New: governing documents record their amended-through date and recording reference.
+- Fixed (security review): a resale certificate always uses the requesting owner's own account and cannot be issued after the home changes hands; unscanned governing documents are never included; Attachment A shows only what is due, without the account number or history.
 - Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
 - Fixed: status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
 - Fixed: the homeowner banner's payment slip link is easier to tap on a phone.
