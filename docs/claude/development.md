@@ -73,16 +73,26 @@ The rules above and the D143 gate below already asked for most of this; 0.86.0 t
 5. **The guard check after every change, the full gate before handback.** `run.py gate --guards` (about two minutes) runs only the whole-project guards that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue guard, rule guard, keep_config, maskcopy, query budgets, frozen dates, the scoping, safe-HTML and dark-mode color inventories, the URL list, CLAUDE.md, setup wizard, ID files). Builders, the integrator and the coordinator run it after every change, docs and wording included, and before any push to a release branch (0.88.0: "untick" in a docs-only change after the readiness run). The full `run.py gate` (the guards plus the URL matrix, demo walk and the rest of `GATE_TESTS`) runs before every handback and after each merge.
 6. **Merge as each branch lands.** The integrator merges each gated branch as it is handed back and runs the gate plus that branch's areas, so clashes between branches show one at a time. No release waits for every branch to merge at the end.
 
-## Lean test passes (0.90.0)
+## Lean test passes (owner 2026-12-09: "the most logical least amount of testing time to give good quality results")
 
-Run the smallest pass that answers the question; the larger ones run at the points below, not after every edit.
+Each kind of check runs once, where it finds the most:
 
-| When | Run | About |
+| When | Who | Run |
 | --- | --- | --- |
-| After every change (code, docs, wording) | `python3 regression/run.py gate --guards` | 2 min |
-| While building a feature | `pytest <app>/tests/<the files touched>` | seconds to minutes |
-| Before a handback, and after each merge into the integration branch | `python3 regression/run.py gate <the branch's test paths>` (the full gate), `python3 regression/run.py --stage ci`, `pytest` on the touched apps | 15 to 20 min |
-| Before the pull request is marked ready | `python3 regression/run.py readiness` and a `workflow_dispatch` CI run on the same tree | CI time |
+| After every change (code, docs, wording) | everyone | `python3 regression/run.py gate --guards` (about 1-2 min) |
+| While building | builder | `pytest` on the files touched |
+| Before handback | builder | the full gate on its paths, its apps' tests, `run.py --stage ci` |
+| After each merge | integrator | `gate --guards` + the merged branch's own apps (never every app) |
+| Before freeze | integrator | one shuffled whole-suite run from a migrated-from-zero database (`run.py readiness --only shuffle`) + ci stage; no local CI-order shards (the PR's CI runs them) |
+| In parallel | reviewer | the release security review |
+| PR | CI | the whole suite, once |
+
+A failure is fixed at its cause and re-checked on the affected files plus the guards; the whole shuffled run is repeated only when shared test setup (conftest, fixtures, sequences) changed.
+
+Lessons (0.90.0):
+- Install `shellcheck-py` (and node with Playwright where a test uses it) before running infra or browser tests, and run with `-rs`: a skipped check is not a pass (0.90.0: SC2034 in lib.sh skipped locally and failed in CI).
+- A change that narrows who gets a task or page (`offered()`, `may_see_*`, stage checks) includes the tests that list every task or page (`core/tests/test_host_tasks.py`, the URL matrix) in its affected set.
+- Start a session on a branch name or a full commit id, never a short one (it fails to start).
 
 How to (0.89.0 tooling):
 

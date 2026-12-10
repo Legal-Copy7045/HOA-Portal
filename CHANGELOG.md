@@ -6,6 +6,10 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## Unreleased: 0.91.0 (draft)
+
+- Tooling: the Lean test passes table is restored (one shuffled whole-suite run before freeze, no local CI-order shards) with the 0.90.0 lessons (install shellcheck before infra tests; a narrowed task list re-runs its list tests).
+
 ## 0.90.0 — 2026-12-10
 
 - Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).
