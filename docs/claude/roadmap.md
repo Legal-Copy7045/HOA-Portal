@@ -181,6 +181,7 @@ Coordinator decisions for the owner to confirm: D199 named insured/agent in Note
 - Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
 
 ## 0.91.0 queue (owner 2026-12-09)
+- First commit on integ-0910: take docs/claude/development.md "Lean test passes" from claude/festive-carson-c60uuq (0.90.0 replaced its table with one that runs local CI shards; lessons added).
 - Agenda sources for violations, invoices, disbursements, approval-rule notices and resale (packet builder question, coordinator 2026-12-10).
 - Insurance: own fields for named insured, agent/broker and additional insureds if the owner wants them (now in Notes, D199).
 - Nightly walk: a dark-mode phone contrast pass (guards builder proposal).
