@@ -771,11 +771,13 @@ def test_owner_vote_window_is_at_least_the_owners_notice_days():
     """The owner vote put from the chair's screen stays open at least the
     owners' notice period for a meeting when the governing rules set one
     (rule meeting.owner_notice_days; the shortest voting period otherwise)."""
+    from community.rules import rule
     from governance import window
 
     shortest = window.min_open_days()
-    assert live_chair.owner_vote_days() == max(shortest, 1)
-    longer = shortest + 7
+    notice = int(rule("meeting.owner_notice_days") or 0)
+    assert live_chair.owner_vote_days() == max(shortest, notice, 1)
+    longer = max(shortest, notice) + 7
     community.set_rule(
         key="meeting.owner_notice_days",
         value=str(longer),
