@@ -1540,6 +1540,15 @@
 "ledger/year_end.py":
   "operating_available": {uses: 1, reason: "year end: operating account"}
   "sweep_working": {uses: 1, reason: "year end: operating surplus"}
+"ledger/yearly_summary.py":
+  "_board_windows": {uses: 1, reason: "yearly summary: the home's ownership accounts, after the caller's finance.view check and scoped home fetch"}
+  "_money": {uses: 1, reason: "yearly summary: the era's own account entries (period statement), the era chosen from the reader's roles or the board's scoped home"}
+  "_owner_names": {uses: 1, reason: "yearly summary, board side: names of the owners on each account of a home the board may read"}
+  "_owner_windows": {uses: 1, reason: "yearly summary: the reader's own current and former accounts, from their own roles only"}
+  "_plans": {uses: 1, reason: "yearly summary: payment plans on the era's account (a former owner's own plan is outside their for_user scope)"}
+  "current_era": {uses: 1, reason: "yearly summary sent by statements.send: the current owners' account only, filtered to what they see (noticed violations, D194 documents)"}
+"ledger/yearly_summary_views.py":
+  "_owner_lot": {uses: 1, reason: "yearly summary: the home fetched only after the roles show the reader's own current or former time with it"}
 "operations/batch_approvals.py":
   "_get": {uses: 1, reason: "batch decision: the target record by id, before its own service checks the actor"}
 "operations/onboarding_views.py":

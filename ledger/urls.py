@@ -12,6 +12,7 @@ from ledger import (
     views,
     views_finextras,
     writeoff_views,
+    yearly_summary_views,
 )
 from ledger.bankfeeds import views as bank_views
 
@@ -19,9 +20,31 @@ urlpatterns = [
     path("budget/", views.owner_budget, name="owner_budget"),
     path("my-account/", views.my_account, name="my_account"),
     path("my-account/<int:lot_id>/statement.pdf", views.my_statement_pdf, name="my_statement_pdf"),
+    # D202: a home's yearly summary, the owner's own eras only.
+    path(
+        "my-account/<int:lot_id>/yearly-summary/",
+        yearly_summary_views.my_yearly_summary,
+        name="my_yearly_summary",
+    ),
+    path(
+        "my-account/<int:lot_id>/yearly-summary.pdf",
+        yearly_summary_views.my_yearly_summary_pdf,
+        name="my_yearly_summary_pdf",
+    ),
     path("finance/overview/", views.finance_overview, name="finance_overview"),
     path("finance/ledger/", views.ledger_home, name="ledger_home"),
     path("finance/ledger/lot/<int:pk>/", views.lot_ledger, name="lot_ledger"),
+    # D202: the whole year for the board, manager and auditor, eras marked.
+    path(
+        "finance/ledger/lot/<int:pk>/yearly-summary/",
+        yearly_summary_views.lot_yearly_summary,
+        name="lot_yearly_summary",
+    ),
+    path(
+        "finance/ledger/lot/<int:pk>/yearly-summary.pdf",
+        yearly_summary_views.lot_yearly_summary_pdf,
+        name="lot_yearly_summary_pdf",
+    ),
     path("finance/ledger/record-payments/", views.record_payments, name="record_payments"),
     # Charge-backs (0.54.0): Owner accounts → a home's account → Charge back a cost.
     path(

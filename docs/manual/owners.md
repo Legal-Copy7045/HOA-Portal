@@ -69,6 +69,7 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 - **Payment plan**: if the board prepared one, agree to it here.
 - **Selling your home?** **Request a resale certificate** (owners on the deed only). You (and the "Email for updates" address, such as your agent) are emailed when it is issued; sign in to download it.
 - **Former owners** keep a read-only **My history** with their own records from their ownership period. **Statement for…** there gives a statement for a year or dates within that period only.
+- **Yearly summary** (0.91.0): on My account (and on My history for a home you sold), choose a year (last year is chosen for you) and open the summary: what was billed (monthly charges, special assessments, and any fees or fines with the rule each was charged under), your payments, credits and refunds, your balance at the start and end of the year, any payment plan, your architectural requests and their decisions, violations opened or closed, and the home's documents. **Download PDF** gives the same on the association's letterhead. It covers only your own time as owner: if the home was sold during the year, each owner sees only their own part.
 
 ## Requests
 

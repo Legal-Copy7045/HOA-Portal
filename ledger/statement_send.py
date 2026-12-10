@@ -34,6 +34,11 @@ account). Record: append-only ``StatementSend`` (counts and ids), shown on
 the home's account page. Audit ``ledger.statement_sent``: ids and counts.
 Emails go through the normal backend, so the test system's routing to the
 Testers list (comms/testmail.py, D163) applies.
+
+D202: the same send carries a home's yearly summary (``s2025``, from the
+board's Yearly summary page): the current owners' part of that year only
+(``yearly_summary.current_era``), never a former owner's, to the same people
+by the same delivery rules.
 """
 
 from __future__ import annotations
@@ -113,11 +118,33 @@ def periods(account: Account, today: datetime.date | None = None) -> list[tuple[
     return out
 
 
+_SUMMARY_KEY = re.compile(r"s(\d{4})")
+
+
+def summary_year(key: str) -> int | None:
+    """The year of a yearly summary key (``s2025``, D202); None otherwise."""
+    found = _SUMMARY_KEY.fullmatch(key or "")
+    return int(found.group(1)) if found else None
+
+
+def _summary_as_of(account: Account, year: int, today: datetime.date) -> datetime.date:
+    """The last day a summary of ``year`` covers; StatementSendError when the
+    current owners had no time in it."""
+    if year > today.year or year < account.opened_on.year:
+        raise StatementSendError(
+            "The current owners had no time with the home in that year. Download the "
+            "summary instead."
+        )
+    return min(datetime.date(year, 12, 31), today)
+
+
 def offered(account: Account, key: str = "") -> list[tuple[str, str]]:
     """The send page's choices: ``periods``, with a "Statement for..."
-    period first when one was asked for."""
+    period or a yearly summary first when one was asked for."""
     out = periods(account)
-    if _custom_period(key or "") is not None:
+    if summary_year(key or "") is not None:
+        out.insert(0, (key, f"Yearly summary for {summary_year(key)}"))
+    elif _custom_period(key or "") is not None:
         out.insert(0, (key, "Statement" + period_label(key)))
     return out
 
@@ -199,6 +226,9 @@ def read_period(account: Account, key: str, today: datetime.date | None = None):
     period; StatementSendError otherwise."""
     today = today or timezone.localdate()
     key = (key or CURRENT).strip()
+    year = summary_year(key)
+    if year is not None:
+        return key, _summary_as_of(account, year, today), f"yearly summary for {year}"
     custom = _custom_period(key)
     if custom is not None:
         period = _key_period(account, key, today)
@@ -220,6 +250,8 @@ def period_label(key: str) -> str:
     """' for March 2026', ' for 2025' and so on; '' for today's."""
     if not key or key == CURRENT:
         return ""
+    if summary_year(key) is not None:
+        return f" (yearly summary for {summary_year(key)})"
     custom = _custom_period(key)
     if custom is not None:
         return " " + _period_words(custom)
@@ -283,6 +315,10 @@ def statement_pdf(account: Account, key: str) -> bytes:
 
     if key == CURRENT:
         return services.statement_pdf(account.lot)
+    if summary_year(key) is not None:
+        from ledger import letters
+
+        return letters.yearly_summary_pdf(_summary(account, key), name=_owner_names(account.lot_id))
     return period_statements.pdf(
         lot=account.lot,
         account=account,
@@ -290,6 +326,13 @@ def statement_pdf(account: Account, key: str) -> bytes:
         period=_key_period(account, key),
         clipped_from=_custom_period(key),  # "covers only..." when cut to the account or today
     )
+
+
+def _summary(account: Account, key: str, today: datetime.date | None = None):
+    """The current owners' part of the key's year (D202)."""
+    from ledger import yearly_summary
+
+    return yearly_summary.current_era(account.lot, account, summary_year(key), today=today)
 
 
 def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
@@ -327,6 +370,11 @@ def enclosure_paragraphs(spec: dict):
     # 0.64.0 has none stored: the account's own owners then, never the
     # home's owners at print time.
     names = _names_of(people or _account_owner_ids(account, as_of))
+    if summary_year(key) is not None:
+        # The summary as of the day it was sent (later entries never change it).
+        return letters.yearly_summary_paragraphs(
+            _summary(account, key, today=as_of), name=names
+        ), letters.STATEMENT_MARGIN
     if key == CURRENT and account.closed_on is None:
         paras, _amount = letters.statement_paragraphs(
             account.lot, as_of=as_of, recipient=(names, "")
@@ -482,6 +530,15 @@ def plan(lot, *, channel: str, period: str, actor) -> Plan:
 
 def _letter_words(p: Plan) -> tuple[str, str]:
     street = " ".join(p.lot.street_address.split())
+    year = summary_year(p.period)
+    if year is not None:
+        return (
+            f"Your yearly summary for {year}",
+            f"Your home's yearly summary for {street} for {year} is enclosed. It shows what "
+            "was billed, paid and credited in your time as owner that year, with the balance "
+            "at its start and end, and the year's requests, violations and documents for the "
+            "home.\n\nYou can also see it at any time on our website, on My account.",
+        )
     subject = f"Your account statement {p.period_label}"
     from core import pdf
     from payments.services import online_payments_enabled
@@ -510,6 +567,26 @@ def _email_body(p: Plan) -> str:
     base = settings.PORTAL_BASE_URL
     owed = services.balance(p.lot.pk, account=p.account.pk)
     v = charge_term().variants()
+    year = summary_year(p.period)
+    if year is not None:
+        return "\n".join(
+            [
+                f"Your yearly summary for {p.lot.street_address} for {year} is attached (PDF).",
+                "",
+                "It shows what was billed, paid and credited in your time as owner that year, "
+                "with the balance at its start and end, and the year's requests, violations "
+                "and documents for the home.",
+                "",
+                "See it online at any time on My account:",
+                base + reverse("my_account"),
+                "",
+                "The association sent you this summary. To change how you get statements and "
+                "notices, see My profile:",
+                base + reverse("my_profile"),
+                "",
+                f"-- \n{settings.SITE_NAME}",
+            ]
+        )
     if p.period == CURRENT:
         lines = [f"Your statement for {p.lot.street_address}.", ""]
     elif _custom_period(p.period) is not None:
@@ -556,6 +633,10 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     subject = f"[{short_name()}] Your account statement{when}"
     body = _email_body(p)
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
+    year = summary_year(p.period)
+    if year is not None:
+        subject = f"[{short_name()}] Your yearly summary for {year}"
+        name = f"yearly-summary-{year}.pdf"  # no names or numbers in the name
     sent = failed = 0
     try:
         connection = get_connection(fail_silently=False)
@@ -788,11 +869,16 @@ def history(lot_id: int, limit: int = 10) -> list[dict]:
                 "not_sent": "marked not sent",
                 "waiting": "waiting in Paper mail to print and mail by hand",
             }[state["state"]]
-        period = period_label(r.period)
+        year = summary_year(r.period)
+        what = (
+            f"Yearly summary for {year}"
+            if year is not None
+            else "Statement" + period_label(r.period)
+        )
         out.append(
             {
                 "record": r,
-                "text": f"Statement{period} sent " + " and ".join(how) + f" on {on:%b} {on.day}",
+                "text": f"{what} sent " + " and ".join(how) + f" on {on:%b} {on.day}",
                 "post": post,
                 "by": senders.get(r.sent_by_id, ""),
                 "channel": CHANNEL_LABELS.get(r.channel, r.channel),
