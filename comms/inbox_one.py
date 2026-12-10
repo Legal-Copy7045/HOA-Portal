@@ -279,10 +279,8 @@ def email_rows(user, request=None, *, q: str = "") -> list[Row]:
     unmatched senders. A fixed number of queries however many rows (D200)."""
     if not email_on(user, request):
         return []
-    from comms import inbox_phishing, inbox_speed, inbox_ui
+    from comms import inbox_list, inbox_phishing, inbox_speed, inbox_ui
     from comms.models import InboundEmail
-
-    from comms import inbox_list
 
     waiting = inbox_list.email_search(inbox_ui._waiting(user), _clean(q))
     light = list(waiting.values(*inbox_speed.LIGHT, "sender_address")[: inbox_speed.GROUP_ROWS_MAX])
