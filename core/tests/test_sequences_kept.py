@@ -9,6 +9,7 @@ sequence, and later tests failed on ``arc_arcprojecttype_pkey`` and
 import pytest
 from django.core.management.color import no_style
 from django.db import connection, transaction
+from psycopg import sql
 
 from arc.models import ArcProjectType
 from core.tests import sequences
@@ -19,8 +20,11 @@ pytestmark = pytest.mark.django_db
 def _position(model):
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_get_serial_sequence(%s, 'id')", [model._meta.db_table])
-        name = cursor.fetchone()[0]
-        cursor.execute(f"SELECT last_value, is_called FROM {name}")
+        schema, _, name = cursor.fetchone()[0].rpartition(".")
+        query = sql.SQL("SELECT last_value, is_called FROM {}").format(
+            sql.Identifier(schema.strip('"'), name.strip('"'))
+        )
+        cursor.execute(query.as_string(cursor.connection))
         return cursor.fetchone()
 
 
