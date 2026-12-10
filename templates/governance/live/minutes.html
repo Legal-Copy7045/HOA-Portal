@@ -6,7 +6,8 @@
   <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}">{{ m.title }}</a> / Minutes</div>
   <div class="page-head"><div><h1>Review and publish the minutes</h1>
     <div class="meta"><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y" }}</span>{% if minutes %}<span>Assembled {{ minutes.assembled_at|date:"g:i A" }} from the agenda, the votes and the chair's notes</span>{% endif %}</div></div></div>
-  {% if not minutes %}<section class="card"><p class="muted">The minutes are assembled when the chair ends the meeting.</p></section>
+  {% if not minutes %}<section class="card stack"><p class="muted">The minutes are assembled when the chair ends the meeting.</p>
+    {% if may_assemble %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="assemble"><button type="submit" data-testid="minutes-assemble">Assemble minutes</button></form>{% endif %}</section>
   {% else %}
   <div class="split">
     <section class="card stack" data-testid="minutes-draft">
@@ -27,6 +28,7 @@
             <button type="submit" data-testid="minutes-send">{% if minutes.sent_at %}Send again{% else %}Send to the board for approval{% endif %}</button></form>{% endif %}
           {% if minutes.sent_at %}<p class="small">Approvals so far: <strong data-testid="minutes-count">{{ approvers|length }} of {{ serving }}</strong> ({{ needed }} needed){% if approvers %}: {{ approvers|join:", " }}{% endif %}.</p>
             {% if stale %}<p class="small muted">{{ stale }} approval{{ stale|pluralize }} of an earlier text no longer count{{ stale|pluralize:"s," }}.</p>{% endif %}
+            {% if may_publish %}<p class="small">A majority has approved; the minutes are not yet published.</p><form method="post">{% csrf_token %}<input type="hidden" name="action" value="publish"><button type="submit" data-testid="minutes-publish-now">Publish now</button></form>{% endif %}
             {% if may_approve %}{% if approved_by_me %}<p class="small">{% icon "check" %} You approved this text.</p>{% else %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="sha" value="{{ minutes.sha256 }}"><button type="submit" data-testid="minutes-approve-button">Approve these minutes</button></form>{% endif %}{% endif %}
           {% endif %}
         {% endif %}

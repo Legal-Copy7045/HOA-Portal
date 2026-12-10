@@ -207,10 +207,15 @@ def save_general(meeting, text, *, actor, request=None) -> None:
     text = (text or "").replace("\r\n", "\n").strip()[:NOTES_MAX]
     with transaction.atomic():
         live_row = _chair_running(meeting, actor, request)
-        if text == live_row.general_notes:
+        # 0.90.0 review C-3: during the executive session the box is the
+        # board-only part's, never the open minutes'.
+        field = "private_notes" if live_row.executive else "general_notes"
+        if text == getattr(live_row, field):
             return
-        live._touch(live_row, general_notes=text)
-        live._audit("meeting.general_notes_saved", actor, request, meeting)
+        live._touch(live_row, **{field: text})
+        live._audit(
+            "meeting.general_notes_saved", actor, request, meeting, private=live_row.executive
+        )
 
 
 def _current(meeting, actor, request, action):
@@ -370,8 +375,10 @@ def start_owner_vote(meeting, item, decision, *, actor, request=None) -> Vote | 
             vote, opens_at=now, closes_at=closes, actor=actor, request=request
         )
     except services.GovernanceError as exc:
-        agenda._set_state(item, AgendaState.ADOPTED, f"Not yet sent to owners: {exc}")
-        return None
+        # 0.90.0 review B-5: called inside close_vote's transaction, so the
+        # close is undone with it: the vote stays open, nothing is left
+        # "asked" without an owner vote.
+        raise LiveMeetingError(f"The owner vote could not open: {exc}") from exc
     with transaction.atomic():
         work = _work_locked(meeting, item, actor)
         work.owner_vote, work.outcome = vote, LiveOutcome.OWNER_VOTE
@@ -486,9 +493,26 @@ def end_and_review(meeting, *, actor, request=None):
     move on, and the minutes are assembled for the chair to review."""
     from governance import live_minutes
 
-    live.end(meeting, actor=actor, request=request)
-    move_tabled(meeting, actor=actor, request=request)
-    return live_minutes.assemble(meeting, actor=actor, request=request)
+    # 0.90.0 review B-3: all or nothing.
+    with transaction.atomic():
+        live.end(meeting, actor=actor, request=request)
+        move_tabled(meeting, actor=actor, request=request)
+        return live_minutes.assemble(meeting, actor=actor, request=request)
+
+
+def assemble_after_end(meeting, *, actor, request=None):
+    """ "Assemble minutes" on the minutes page (B-3): a meeting that ended
+    without its minutes being assembled. Tabled items move on too (once)."""
+    from governance import live_minutes
+
+    live_row = live.live_of(meeting)
+    if live_row is None or live_row.ended_at is None:
+        raise LiveMeetingError("End the meeting first: the minutes are assembled then.")
+    if not live_minutes._may_edit(meeting, actor):
+        raise LiveMeetingError("Only the chair assembles the minutes.")
+    with transaction.atomic():
+        move_tabled(meeting, actor=actor, request=request)
+        return live_minutes.assemble(meeting, actor=actor, request=request)
 
 
 # --- Action items -------------------------------------------------------------------------------
@@ -536,9 +560,16 @@ def add_action(meeting, *, item_id=None, text, assignee_id, due_on, actor, reque
         agenda._refuse_own(actor, item, "action_item", request)
     if meeting.status == MeetingStatus.CANCELLED:
         raise LiveMeetingError("This meeting was canceled.")
+    live_row = live.live_of(meeting)
     action = ActionItem.objects.create(
         meeting=meeting,
         item=item,
+        # C-3: added during the executive session (or on a private item):
+        # board only, in the minutes' executive part.
+        private=bool(
+            (live_row is not None and live_row.executive and live_row.ended_at is None)
+            or (item is not None and item.private)
+        ),
         text=text,
         assignee_id=assignee_id,
         due_on=due_on,
@@ -612,17 +643,22 @@ def meeting_actions(meeting) -> list[ActionItem]:
     )
 
 
-def packet_action_lines(meeting) -> list[str]:
+def packet_action_lines(meeting, *, member=None) -> list[str]:
     """For the next board packet: action items from earlier meetings still
-    open, and those done since the previous meeting."""
+    open, and those done since the previous meeting. A recused member's
+    copy (``member``, D197) leaves out the action items of their own
+    matters (0.90.0 review C-9)."""
     from core.people import display_name
 
     previous = agenda.previous_board_meeting(meeting)
     rows = ActionItem.objects.filter(meeting__starts_at__lt=meeting.starts_at).select_related(
-        "assignee", "meeting"
+        "assignee", "meeting", "item"
     )
+    person = agenda._person(member) if member is not None else None
     lines = []
     for a in rows.order_by("due_on", "pk"):
+        if person is not None and a.item is not None and agenda._is_own(person, a.item):
+            continue
         done = a.done_at is not None
         if done and (previous is None or a.done_at < previous.starts_at):
             continue
@@ -676,7 +712,12 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["progress"] = _progress(out["items"])
     out["arrivals"] = checkin.arrivals(meeting) if checkin.applies(meeting) else []
     out["exec_times"] = executive_times(meeting) if live_row is not None else []
-    out["general_notes"] = live_row.general_notes if live_row is not None else ""
+    out["general_notes"] = (
+        (live_row.private_notes if live_row.executive else live_row.general_notes)
+        if live_row is not None
+        else ""
+    )
+    out["general_private"] = bool(live_row is not None and live_row.executive)
     out["vote_progress"] = vote_progress(out["decision"]) if out.get("decision") else None
     out["current_work"] = None
     out["current_documents"] = []

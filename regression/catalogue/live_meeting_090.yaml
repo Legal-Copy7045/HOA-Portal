@@ -28,6 +28,9 @@
 - feature: "Live meeting authorization: owners get 404 on the live page, minutes review, check-in screen of a board meeting and every chair step; the manager reads the live page and the check-in screen and never acts; approval rules rows live.owner_vote and live.minutes_publish"
   since: "0.90.0"
   match: ["^unit:governance/tests/test_live_meeting_090.py::test_owners_and_former_roles", "^unit:core/tests/test_url_matrix.py", "^unit:core/tests/test_approval_rules.py"]
+- feature: "0.90.0 review fixes: a recused member's packet copy and the executive part of a next-meeting draft are never the auditor's or an owner's; every edit refiles the draft; executive-session notes and action items go to the board-only part; executive items numbered one by one; the owners' minutes line names the previous board meeting, never an executive session; only the title's (draft) is removed; a refused publish keeps the approval with a message, publishes when the dispute is settled, and the chair's Publish now retries; end and review is all or nothing and the minutes page offers Assemble minutes; the owner vote opens with the close or nothing closes; committee meetings belong to their committee; a malformed check-in code is a 400; a recused copy leaves out the member's own action items and a recusal after the build rebuilds the packet; the chair marks a check-in Not present (append-only, with a reason), left out of quorum and the minutes"
+  since: "0.90.0"
+  match: ["^unit:governance/tests/test_live_review_fixes_090.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_a_recused"]
 - feature: "Live meeting by a person (MAN-895..898): the chair runs a meeting from a laptop, voting on a phone, QR check-in from a phone through a shared screen, the approved minutes reach owners by Documents, email and Paper mail"
   since: "0.90.0"
   docs: docs/decisions.md

@@ -13,8 +13,14 @@ still works (``VALID_MINUTES``: signing in can take a while).
 * Board and owners' meetings: always on. Arrivals are listed as Present in
   the official minutes, and an owners' meeting counts the homes of owners
   who arrived towards its quorum (``governance.elections.quorum_status``).
-* Committee meetings: optional; the committee's chair turns the code on
-  (``set_committee_code``); a simple attendance list.
+* Committee meetings: optional; the chair of the meeting's committee
+  (``Meeting.committee``) turns the code on (``set_committee_code``); a
+  simple attendance list.
+* "Not present" (E-3, owner 2026-12-10: check-ins count toward quorum): the
+  person running the meeting reverses a check-in of someone who is not
+  there, with a reason (``MeetingArrivalReversal``, append-only). Quorum,
+  the list and the minutes leave reversed arrivals out. Not an elevation
+  (core.approval_rules): the chair's ordinary duty, like adding a walk-in.
 * Executive sessions: none (board only; members check in with "I'm here"
   on the live page).
 
@@ -37,6 +43,7 @@ from audit.services import record_event
 from community.models import Person
 from core.policy import can, require
 from core.scoping import system_access
+from core.text import single_line
 from governance.models import (
     ArrivalHow,
     CommitteeMembership,
@@ -44,6 +51,7 @@ from governance.models import (
     LiveMeeting,
     Meeting,
     MeetingArrival,
+    MeetingArrivalReversal,
     MeetingKind,
     MeetingQR,
     MeetingStatus,
@@ -317,6 +325,10 @@ def set_committee_code(meeting, committee_id, *, on: bool, actor, request=None) 
         raise CheckInError("Choose your committee.") from None
     if not committee_chaired(actor, committee_id):
         raise CheckInError("Only the committee's chair turns its check-in code on or off.")
+    # 0.90.0 review C-4: a meeting of one committee is never claimed by
+    # another committee's chair.
+    if meeting.committee_id and meeting.committee_id != committee_id:
+        raise CheckInError("Only the chair of this meeting's committee turns its code on or off.")
     if ended(meeting):
         raise CheckInError("This meeting has ended.")
     qr = code_record(meeting)
@@ -344,10 +356,51 @@ def set_committee_code(meeting, committee_id, *, on: bool, actor, request=None) 
 # --- Reading -----------------------------------------------------------------------------------
 
 
+def _counted(meeting):
+    """The meeting's arrivals not marked "Not present" (E-3)."""
+    return MeetingArrival.objects.filter(meeting=meeting, reversal__isnull=True)
+
+
+def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
+    """E-3: the person running the meeting marks a check-in "Not present"
+    (an append-only reversal, with a reason). Audit: ids only."""
+    require(actor, "meeting.view", request=request)
+    if not runs(actor, meeting):
+        raise CheckInError("Only the person running the meeting marks someone not present.")
+    if ended(meeting):
+        raise CheckInError("This meeting has ended: check-in is closed.")
+    reason = single_line(reason)[:300]
+    if not reason:
+        raise CheckInError("Say why: for example, checked in from home but not at the meeting.")
+    try:
+        pk = int(arrival_id)
+    except (TypeError, ValueError):
+        raise CheckInError("Choose who is not present.") from None
+    with transaction.atomic():
+        arrival = _counted(meeting).select_for_update().filter(pk=pk).first()
+        if arrival is None:
+            raise CheckInError("Choose who is not present.")
+        reversal = MeetingArrivalReversal.objects.create(
+            arrival=arrival, reason=reason, reversed_by=actor
+        )
+        record_event(
+            "meeting.arrival_reversed",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={
+                "meeting_id": meeting.pk,
+                "arrival_id": arrival.pk,
+                "reversal_id": reversal.pk,
+            },
+        )
+    return reversal
+
+
 def arrivals(meeting) -> list[dict]:
     """Who checked in and when, in arrival order (names for the board's
-    page and the minutes)."""
-    rows = list(MeetingArrival.objects.filter(meeting=meeting).order_by("arrived_at", "pk"))
+    page and the minutes); "Not present" ones left out (E-3)."""
+    rows = list(_counted(meeting).order_by("arrived_at", "pk"))
     with system_access("check-in: names"):
         names = dict(
             Person.objects.filter(pk__in=[r.person_id for r in rows]).values_list(
@@ -356,6 +409,7 @@ def arrivals(meeting) -> list[dict]:
         )
     return [
         {
+            "id": r.pk,
             "person_id": r.person_id,
             "name": names.get(r.person_id, ""),
             "at": r.arrived_at,
@@ -367,7 +421,8 @@ def arrivals(meeting) -> list[dict]:
 
 
 def arrived_person_ids(meeting) -> set[int]:
-    return set(MeetingArrival.objects.filter(meeting=meeting).values_list("person_id", flat=True))
+    """Who counts as present (quorum): "Not present" ones left out (E-3)."""
+    return set(_counted(meeting).values_list("person_id", flat=True))
 
 
 def my_arrival(meeting, user) -> MeetingArrival | None:

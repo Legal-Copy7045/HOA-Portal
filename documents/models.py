@@ -89,7 +89,10 @@ class DocumentQuerySet(ScopedQuerySet):
             if not policy.can(user, "meeting.view_executive"):
                 # The auditor reads board documents but never an executive
                 # session's minutes or packets (owner 2026-12-08).
-                scoped = scoped.exclude(pk__in=executive_session_document_ids())
+                # 0.90.0 review C-1: nor a recused member's packet copy.
+                scoped = scoped.exclude(pk__in=executive_session_document_ids()).exclude(
+                    pk__in=recused_copy_document_ids(user)
+                )
             else:
                 # The board and the manager read the full board packet, not
                 # the auditor's copy of it (0.85.0 review).
@@ -140,7 +143,30 @@ def executive_session_document_ids() -> list[int]:
             variant="board",
             meeting__in=MeetingPacket.objects.filter(variant="auditor").values("meeting"),
         ).values_list("document_id", flat=True)
-        return sorted({*minutes, *packets, *private_minutes, *private_only, *full_packets})
+        # A recused member's own packet copy (D197): only that member reads
+        # it (0.90.0 review C-1); the board and manager branch leaves it out
+        # by member, everyone else through this list.
+        recused = MeetingPacket.objects.filter(variant="recused").values_list(
+            "document_id", flat=True
+        )
+        # The executive part of live minutes filed as the next meeting's
+        # draft (0.90.0 review C-2).
+        from governance.models import LiveMinutes
+
+        live_private = LiveMinutes.objects.filter(private_document__isnull=False).values_list(
+            "private_document_id", flat=True
+        )
+        return sorted(
+            {
+                *minutes,
+                *packets,
+                *private_minutes,
+                *private_only,
+                *full_packets,
+                *recused,
+                *live_private,
+            }
+        )
 
 
 def auditor_packet_document_ids():

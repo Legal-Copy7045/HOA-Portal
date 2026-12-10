@@ -131,7 +131,7 @@ urlpatterns = [
     path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
     path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),
     re_path(
-        r"^meetings/(?P<pk>[0-9]+)/check-in/(?P<action>code_on|code_off|walk_in)/$",
+        r"^meetings/(?P<pk>[0-9]+)/check-in/(?P<action>code_on|code_off|walk_in|not_present)/$",
         lmv.meeting_checkin_action,
         name="meeting_checkin_action",
     ),

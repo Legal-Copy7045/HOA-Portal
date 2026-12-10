@@ -1,0 +1,27 @@
+# Proposed IDs for b090-review-fixes (0.90.0 security review fixes). Numbers are placeholders: the integrator issues real ones.
+# Parametrized tests get one ID per case when issued.
+unit:
+  - "governance/tests/test_live_review_fixes_090.py::test_the_auditor_never_reads_a_recused_members_packet_copy"
+  - "governance/tests/test_live_review_fixes_090.py::test_the_next_meeting_draft_files_the_executive_part_on_its_own"
+  - "governance/tests/test_live_review_fixes_090.py::test_every_edit_refiles_the_next_meeting_draft"
+  - "governance/tests/test_live_review_fixes_090.py::test_executive_session_notes_and_action_items_stay_out_of_the_open_minutes"
+  - "governance/tests/test_live_review_fixes_090.py::test_executive_items_are_numbered_one_by_one"
+  - "governance/tests/test_live_review_fixes_090.py::test_the_owners_minutes_line_names_the_previous_board_meeting_never_an_executive_session"
+  - "governance/tests/test_live_review_fixes_090.py::test_publishing_removes_only_the_titles_draft_mark"
+  - "governance/tests/test_live_review_fixes_090.py::test_a_refused_publish_keeps_the_approval_shows_a_message_and_publish_now_retries"
+  - "governance/tests/test_live_review_fixes_090.py::test_settling_the_last_dispute_publishes_minutes_a_majority_approved"
+  - "governance/tests/test_live_review_fixes_090.py::test_end_and_review_is_all_or_nothing_and_the_minutes_page_assembles"
+  - "governance/tests/test_live_review_fixes_090.py::test_a_meeting_ended_without_minutes_offers_assemble_minutes"
+  - "governance/tests/test_live_review_fixes_090.py::test_a_failed_owner_vote_start_leaves_the_vote_open_and_nothing_asked_without_a_vote"
+  - "governance/tests/test_live_review_fixes_090.py::test_another_committees_chair_cannot_claim_a_committee_meeting"
+  - "governance/tests/test_live_review_fixes_090.py::test_the_meeting_form_asks_for_the_committee_of_a_committee_meeting"
+  - "governance/tests/test_live_review_fixes_090.py::test_the_arc_section_is_open_in_portal_for_an_owner_packet"
+  - "governance/tests/test_live_review_fixes_090.py::test_im_here_with_a_malformed_code_is_a_bad_request"  # 6 cases
+  - "governance/tests/test_live_review_fixes_090.py::test_a_recused_copy_leaves_out_action_items_of_the_members_own_matter"
+  - "governance/tests/test_live_review_fixes_090.py::test_a_recusal_after_the_build_rebuilds_the_packet"
+  - "governance/tests/test_live_review_fixes_090.py::test_the_chair_marks_a_check_in_not_present_and_quorum_ignores_it"
+  - "governance/tests/test_live_review_fixes_090.py::test_not_present_is_not_an_elevation"
+  - "governance/tests/test_live_review_fixes_090.py::test_a_reversed_arrival_is_left_out_of_the_minutes"
+  - "core/tests/test_url_matrix.py::test_the_auditor_never_reaches_a_recused_members_packet_copy"
+manual:
+  - "live meeting 090: the chair marks a QR check-in Not present on a phone; the count and the minutes drop it"

@@ -751,13 +751,15 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
         to_owners = live_chair.asked_owner_vote(meeting, item)
         agenda._close(decision, outcome, "meeting", actor, request, apply_source=not to_owners)
         _touch(live)
-    if to_owners:
-        if outcome == DecisionOutcome.ADOPTED:
-            live_chair.start_owner_vote(meeting, item, decision, actor=actor, request=request)
-        else:
-            live_chair.LiveItemWork.objects.filter(meeting=meeting, item=item).update(
-                owner_vote_asked=False
-            )
+        # 0.90.0 review B-5: the owner vote opens in the same transaction
+        # as the close; if it can't, nothing is closed.
+        if to_owners:
+            if outcome == DecisionOutcome.ADOPTED:
+                live_chair.start_owner_vote(meeting, item, decision, actor=actor, request=request)
+            else:
+                live_chair.LiveItemWork.objects.filter(meeting=meeting, item=item).update(
+                    owner_vote_asked=False
+                )
     return BoardDecisionResult.objects.get(decision=decision)
 
 
@@ -944,6 +946,13 @@ def resolve_dispute(answer_id, *, outcome: str, note: str = "", actor, request=N
             answer_id=answer.pk,
             outcome=outcome,
         )
+        meeting = answer.meeting
+    # 0.90.0 review B-1: minutes a majority approved while this dispute was
+    # open are published now that it is settled.
+    from governance import live_minutes
+
+    if not open_disputes(meeting).exists():
+        live_minutes.publish_after_dispute(meeting, actor=actor, request=request)
     return resolution
 
 
