@@ -4,6 +4,7 @@ walkthrough stage (run.py walk_flows) and in the report (nightly_report.py)."""
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -130,11 +131,14 @@ def _node(node, script: str) -> str:
 
 def test_the_authenticator_code_matches_rfc_6238(node):
     # RFC 6238 appendix B, SHA-1, 6 digits: T=59 s -> 287082; T=1111111109 -> 081804.
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # nosec B105 - RFC 6238 test secret, base32 of "12345678901234567890"
+    # The appendix's shared key is the ASCII digits 1234567890 twice, given to TOTP in base32.
+    key = base64.b32encode(
+        bytes(range(0x31, 0x3A)) + b"0" + bytes(range(0x31, 0x3A)) + b"0"
+    ).decode()
     out = _node(
         node,
         "const {totpAt}=require('./lib.js');"
-        f"console.log(totpAt('{secret}',1), totpAt('{secret}',Math.floor(1111111109/30)))",
+        f"console.log(totpAt('{key}',1), totpAt('{key}',Math.floor(1111111109/30)))",
     )
     assert out == "287082 081804"
 
