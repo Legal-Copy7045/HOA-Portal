@@ -130,6 +130,7 @@ def _schedule_form_class():
             ]
             self.fields["title"].initial = "Board meeting"
             del self.fields["agenda"]
+            del self.fields["committee"]  # board meetings and executive sessions only
 
     return ScheduleForm
 

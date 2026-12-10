@@ -1037,7 +1037,8 @@
 "governance/live_meeting.py":
   "_names": {uses: 1, reason: "live meeting: board members' names"}
 "governance/live_minutes.py":
-  "publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
+  "_publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
+  "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
 "governance/live_views.py":
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
 "governance/packet_notice.py":
