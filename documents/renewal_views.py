@@ -177,8 +177,10 @@ class CoverageLineForm(forms.Form):
 PartFormSet = forms.formset_factory(
     CoveragePartForm, extra=0, max_num=12, validate_max=True, absolute_max=12
 )
+# Room for every recorded line, the named slots and the blank rows; the
+# service allows 40 lines that are not blank.
 LineFormSet = forms.formset_factory(
-    CoverageLineForm, extra=0, max_num=40, validate_max=True, absolute_max=40
+    CoverageLineForm, extra=0, max_num=60, validate_max=True, absolute_max=60
 )
 EXTRA_PARTS = 2
 EXTRA_LINES = 3
@@ -224,9 +226,8 @@ def _coverage_forms(request, policy=None, *, kind=None, reading_rows=None):
     line_set = LineFormSet(data, prefix="lines", initial=None if data else lines)
     for f in line_set.forms:
         k = f["kind"].value()
-        f.slot_label = (
-            LineKind(k).label if k in LineKind.values and k != LineKind.OTHER else "Other coverage"
-        )
+        f.is_other = k not in LineKind.values or k == LineKind.OTHER
+        f.slot_label = (f["name"].value() or "Other coverage") if f.is_other else LineKind(k).label
         f.has_values = any(
             f[n].value() not in (None, "")
             for n in ("limit_cents", "limit_text", "deductible_cents")
