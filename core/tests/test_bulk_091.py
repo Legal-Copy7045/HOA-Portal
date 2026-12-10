@@ -271,7 +271,9 @@ def test_another_board_member_cannot_requeue_someone_elses_failed_batch(client, 
     BackgroundRun.objects.exclude(pk=run.pk).delete()
     BackgroundRun.objects.filter(pk=run.pk).update(key=f"{bulk.BACKGROUND_KIND}:{other.pk}:t2")
     with pytest.raises(bulk.BulkError, match="someone else"):
-        bulk.start_email_run(bulk.get("collections.reminder"), other, ids, token="t2", page="/")
+        bulk.start_email_run(  # nosec B106 - a form token for the test, not a password
+            bulk.get("collections.reminder"), other, ids, token="t2", page="/"
+        )
 
 
 @pytest.mark.parametrize("who", ["owner", "auditor", "arc"])
