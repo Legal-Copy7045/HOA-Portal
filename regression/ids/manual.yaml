@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-904
+# highest issued: MAN-905
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -530,3 +530,4 @@ MAN-901: "live meeting 090: the chair marks a QR check-in Not present on a phone
 MAN-902: "bulk 091: check, confirm and send on a phone"
 MAN-903: "yearly summary 091: the PDF reads well printed and on a phone"
 MAN-904: "yearly summary 091: the emailed summary arrives as chosen"
+MAN-905: "record sources in the board packet"

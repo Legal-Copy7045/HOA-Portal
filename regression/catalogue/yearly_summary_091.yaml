@@ -7,8 +7,8 @@
 - feature: "Yearly summary era scoping: a sale in the year splits it, a back-dated transfer gives the buyer their entries, a former owner sees only their own time; board, manager and auditor see every era marked; another home is 404"
   since: "0.91.0"
   docs: docs/claude/authorization.md
-  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(a_sale|a_back_dated|a_former|the_buyer|the_board_sees|another_homes|owners_cannot|the_auditor)", "^scenarios: yearly_summary_091::"]
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(a_sale|a_back_dated|a_former|the_buyer|the_board_sees|another_homes|owners_cannot|the_auditor)", "^scenarios:scenarios: yearly_summary_091::"]
 - feature: "Yearly summary sent by the board through Send statement (s<year>): the current owners' part only, by each owner's chosen way, never one's own home"
   since: "0.91.0"
   docs: docs/claude/finance.md
-  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(the_board_sends|a_year_before)", "^scenarios: yearly_summary_091::"]
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(the_board_sends|a_year_before)", "^scenarios:scenarios: yearly_summary_091::"]

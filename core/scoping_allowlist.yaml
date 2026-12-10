@@ -840,6 +840,7 @@
   "notice_letter": {uses: 1, reason: "violation notice letter"}
   "respond": {uses: 1, reason: "owner response"}
   "set_follow_up": {uses: 1, reason: "follow-up"}
+  "waiting_on_board": {uses: 1, reason: "the board agenda lists violations waiting on the board (D204)"}
 "core/backups.py":
   "referenced_files": {uses: 1, reason: "list stored files"}
 "core/board_matrix.py":
@@ -1062,6 +1063,17 @@
   "president": {uses: 1, reason: "letter: president"}
   "signer": {uses: 1, reason: "letter: signer"}
   "year_closed": {uses: 1, reason: "letter: year closed"}
+"governance/record_sections.py":
+  "_disbursement": {uses: 1, reason: "board packet section: the refund or surplus lines (D204)"}
+  "_resale": {uses: 1, reason: "board packet section: the resale certificate's home (D204)"}
+  "_violation": {uses: 2, reason: "board packet section: the violation's home and the owner's responses (D204)"}
+"governance/record_sources.py":
+  "_item_for": {uses: 1, reason: "the agenda item whose adoption is being applied (D204)"}
+  "_open_items": {uses: 1, reason: "whether a record is already on the board agenda (D204)"}
+  "_refund_line": {uses: 1, reason: "the refunded account, for the own-matter rule (D204)"}
+  "_resale_get": {uses: 1, reason: "the agenda item's resale certificate (D204)"}
+  "_resale_waiting": {uses: 1, reason: "the board agenda lists resale requests waiting on the board (D204)"}
+  "_violation_get": {uses: 1, reason: "the agenda item's violation (D204)"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
 "governance/services.py":

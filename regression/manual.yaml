@@ -2090,3 +2090,7 @@
   check: "Send to the current owners from the board's Yearly summary: an owner who chose email gets the PDF attached, an owner on paper gets a letter in Paper mail with the summary enclosed; a former owner gets nothing (0.91.0, D202)."
   steps: "Dev site with test mail; one owner on email and one on paper on the same home; send last year's summary; check the test mailbox and Paper mail."
   last: "not done yet"
+- key: "record sources in the board packet"
+  check: "A board packet with a violation, an invoice, a refund, an approval-rule notice and a resale certificate reads well printed and on a phone: each section is complete, the private ones are in the sealed executive section, and the owner packet shows the invoice's vendor, amount and budget line only (0.91.0, D204)."
+  steps: "On a test system: put each record on a board meeting from its page, build the board packet with an owner copy, print both PDFs."
+  last: "not done yet"

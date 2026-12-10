@@ -242,9 +242,9 @@ def sync_sources(*, actor=SYSTEM) -> int:
                     source_key=source.key,
                     source_id=pk,
                     motion_text=source.motion(obj),
-                    private=bool(source.private_topic),
-                    private_topic=source.private_topic,
-                    private_locked=bool(source.private_topic),
+                    private=bool(source.topic_for(obj)),
+                    private_topic=source.topic_for(obj),
+                    private_locked=bool(source.topic_for(obj)),
                     position=_next_position(None),
                 )
                 record_event(
@@ -294,9 +294,9 @@ def propose(source_key: str, obj, *, actor=SYSTEM, request=None) -> AgendaItem:
             source_key=source.key,
             source_id=obj.pk,
             motion_text=source.motion(obj),
-            private=bool(source.private_topic),
-            private_topic=source.private_topic,
-            private_locked=bool(source.private_topic),
+            private=bool(source.topic_for(obj)),
+            private_topic=source.topic_for(obj),
+            private_locked=bool(source.topic_for(obj)),
             position=_next_position(None),
             created_by=_user(actor),
         )

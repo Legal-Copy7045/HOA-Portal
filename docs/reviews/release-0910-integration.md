@@ -8,7 +8,7 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 |---|---|---|---|
 | 1 | `claude/b091-bulk` | `cc1da81f` | Bulk actions for low-risk board items (D203); C-6 scoping label guard |
 | 2 | `claude/b091-yearly-summary` | `a8b2e582` | Yearly summary (D202) |
-| 3 | `claude/b091-agenda-sources` | | Agenda sources (D204) |
+| 3 | `claude/b091-agenda-sources` | `32a63f76` | Agenda sources (D204) |
 | 4 | `claude/b091-insurance-fields` | | Insurance fields (D205) |
 | 5 | `claude/b091-walk-flows` | | Walk flows (D201) |
 
@@ -26,6 +26,15 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 - IDs: the handback proposed UNIT-21734.. and MAN-902..903, taken by bulk. Issued: the 18 tests of `test_yearly_summary_091.py` UNIT-21775..21792 (collection order), the eight URL-matrix cases for `my_yearly_summary`, `my_yearly_summary_pdf`, `lot_yearly_summary` and `lot_yearly_summary_pdf` (owner A/B and anonymous) UNIT-21793..21800; persona scenarios SCN-6528..6535 (`yearly_summary_091`); manual checks MAN-903 ("the PDF reads well printed and on a phone") and MAN-904 ("the emailed summary arrives as chosen"), added to `regression/manual.yaml` from the handback's text, and `^manual:yearly summary 091: ` added to the catalogue's first feature as the handback asked. HANDBACK file removed.
 - Changelog: one line written from D202.
 - Found on the way (not this branch's): `docs/manual/finance.md`, `docs/manual/owners.md` and `docs/claude/ui-navigation.md` have carried unresolved merge-conflict markers since 0.88.0 (`<<<<<<< HEAD` / `>>>>>>> origin/claude/integ-0870`). The HEAD side is the 0.88.0 text in each (statements always on paper for owners not on email, the six-card My profile, the 0.88.0 menu wording); kept, markers dropped (`5a0c48a`). Nothing checks for markers in the repository; proposed: a guard that refuses them in tracked text files.
+
+## 3. Agenda sources (`claude/b091-agenda-sources`, D204)
+
+- Base `ab599a5f`. Conflict: `docs/decisions.md` (D204 after D202 and D203; all kept). No migration.
+- IDs: the handback's proposals (UNIT-21734.., SCN-6519.., MAN-902) were taken. Issued: the 13 tests of `test_record_sources_091.py` UNIT-21801..21813 (collection order), the two URL-matrix cases for `agenda_source_put` UNIT-21814..21815; SCN-6536..6538 (`record_sources_091`); MAN-905 ("record sources in the board packet", the handback's text added to `regression/manual.yaml`). HANDBACK file removed.
+- Catalogue fixes (integrator; checked by matching every issued ID against each file):
+  - `record_sources_091.yaml` matched `^unit:core/tests/test_url_matrix.py`, the whole matrix, so its first feature would have claimed every matrix case; narrowed to the `agenda_source_put` cases. MAN-905 matched in the packet-sections feature.
+  - `bulk_actions_091.yaml` and `yearly_summary_091.yaml` (merged earlier) matched scenarios as `^scenarios: <area>::`; match runs over `<stage>:<check>`, so that found nothing; now `^scenarios:scenarios: <area>::` (9 and 8 scenarios matched).
+- Changelog: one line written from D204.
 
 ## Tests
 

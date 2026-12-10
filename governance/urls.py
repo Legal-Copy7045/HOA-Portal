@@ -18,6 +18,11 @@ urlpatterns = [
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
     path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
+    path(
+        "board/agenda/from/<slug:key>/<int:pk>/",
+        av.put_source_on_agenda,
+        name="agenda_source_put",
+    ),
     path("meetings/<int:pk>/agenda/", av.meeting_agenda, name="meeting_agenda"),
     path("meetings/archive/", av.meetings_archive, name="meetings_archive"),
     path(

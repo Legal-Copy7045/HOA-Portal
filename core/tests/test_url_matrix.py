@@ -649,6 +649,8 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    # D204: put a violation (or another record source) on the board agenda.
+    "agenda_source_put": ("POST", "violation_b"),
     # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET
     # redirects there for the board and manager, owners still get 404.
     "meeting_agenda": ("GET", "packet_meeting"),
@@ -2059,6 +2061,8 @@ def _url(name, key, targets):
         kwargs.update(kind="request", code_id=1)
     elif name == "thread_discard":
         kwargs.update(kind="request", message_id=1)
+    elif name == "agenda_source_put":
+        kwargs["key"] = "violation"
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":

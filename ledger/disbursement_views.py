@@ -359,9 +359,13 @@ def _detail_context(request, batch, **forms_):
     )
     to_issue = [r for r in rows if r["status"] == "to_issue" and not r["refusal"]]
     left_for_others = [r for r in rows if r["status"] == "to_issue" and r["refusal"]]
+    from governance import record_sources
+
     return {
         "batch": batch,
         "state": state,
+        # 0.91.0 (D204): put it on the board agenda, where the board decides it.
+        "put_agenda": record_sources.put_offer(request.user, "disbursement", batch),
         "rows": rows,
         "to_issue": to_issue,
         "left_for_others": left_for_others,

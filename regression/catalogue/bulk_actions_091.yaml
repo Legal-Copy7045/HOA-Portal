@@ -3,7 +3,7 @@
 - feature: "Bulk actions (D203): an allowlist of low-risk actions (Collections reminders, Inbox assign to me, Resolutions mark read); checkboxes, select all on the page, a bar with the count and a confirm step naming what happens; each item through the single action's service with the same actor (permission, scoping, own matters), refused items skipped with the reason; audit per item and per batch (ids only); email batches on the worker's email queue one at a time; anything else 404; the guard refuses any Approval rules row, decision or money action"
   since: "0.91.0"
   docs: docs/claude/ui-navigation.md
-  match: ["^unit:core/tests/test_bulk_091\\.py::", "^scenarios: bulk_091::", "^manual:bulk 091: "]
+  match: ["^unit:core/tests/test_bulk_091\\.py::", "^scenarios:scenarios: bulk_091::", "^manual:bulk 091: "]
 - feature: "C-6 (0.90.0 review): a new scoping allowlist entry's reason must say more than the code's own label; today's label-only reasons are frozen and the list only shrinks"
   since: "0.91.0"
   docs: docs/claude/development.md
