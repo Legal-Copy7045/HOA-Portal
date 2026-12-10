@@ -377,7 +377,7 @@ def not_present(meeting, arrival_id, *, reason: str, actor, request=None):
     except (TypeError, ValueError):
         raise CheckInError("Choose who is not present.") from None
     with transaction.atomic():
-        arrival = _counted(meeting).select_for_update().filter(pk=pk).first()
+        arrival = _counted(meeting).select_for_update(of=("self",)).filter(pk=pk).first()
         if arrival is None:
             raise CheckInError("Choose who is not present.")
         reversal = MeetingArrivalReversal.objects.create(
