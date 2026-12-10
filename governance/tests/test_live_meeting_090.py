@@ -52,7 +52,7 @@ from governance.models import (
 
 pytestmark = pytest.mark.django_db
 
-SECRET_NOTE = "Zebra settlement figure discussed"
+PRIVATE_NOTE = "Zebra settlement figure discussed"
 
 
 @pytest.fixture
@@ -247,14 +247,14 @@ def test_the_executive_session_has_times_only_in_the_open_minutes(w):
     secret = _item(m, b[0], title="Collections for a named owner", private=True)
     _post(c[0], m, "phase", executive="1")
     _post(c[0], m, "item", item=secret.pk)
-    _post(c[0], m, "save_item", xhr=True, item=secret.pk, notes=SECRET_NOTE)
+    _post(c[0], m, "save_item", xhr=True, item=secret.pk, notes=PRIVATE_NOTE)
     _post(c[0], m, "phase", executive="0")
     assert LivePhase.objects.filter(meeting=m).count() == 2
     _post(c[0], m, "end_review")
     minutes = LiveMinutes.objects.get(meeting=m)
     assert "Executive session:" in minutes.text
-    assert SECRET_NOTE not in minutes.text and "Collections for a named owner" not in minutes.text
-    assert SECRET_NOTE in minutes.private
+    assert PRIVATE_NOTE not in minutes.text and "Collections for a named owner" not in minutes.text
+    assert PRIVATE_NOTE in minutes.private
 
 
 # --- Put to an owner vote ------------------------------------------------------------------------

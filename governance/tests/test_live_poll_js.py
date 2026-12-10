@@ -10,7 +10,7 @@ import datetime
 import os
 import pathlib
 import shutil
-import subprocess
+import subprocess  # nosec B404 - runs node on the repository's own test scripts
 import time
 
 import pytest
