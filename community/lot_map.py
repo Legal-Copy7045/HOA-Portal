@@ -32,7 +32,7 @@ STREET_HINTS = {
 }
 MAX_NAME = 60
 # Where along each road its name sits (as the site plan places them).
-LABEL_AT = {"loop": "22%", "main": "40%", "west": "50%", "north": "50%", "east": "50%"}
+LABEL_AT = {"loop": "20%", "main": "27%", "west": "50%", "north": "50%", "east": "50%"}
 
 
 class LotMapError(ValueError):
@@ -52,7 +52,13 @@ def layout() -> dict:
         "streets": [{"key": s["key"], "points": pts(s["points"])} for s in data["streets"]],
         "lots": sorted(
             (
-                {"position": int(lot["position"]), "points": pts(lot["points"])}
+                {
+                    "position": int(lot["position"]),
+                    "points": pts(lot["points"]),
+                    # Where the number sits: a fixed distance in from the road,
+                    # so a row's numbers line up (owner 2026-12-10).
+                    "label": tuple(float(v) for v in lot["label"]),
+                }
                 for lot in data["lots"]
             ),
             key=lambda lot: lot["position"],
@@ -67,10 +73,6 @@ def _points(points) -> str:
 def _path(points) -> str:
     head, *rest = points
     return f"M{head[0]:.1f},{head[1]:.1f} " + " ".join(f"L{x:.1f},{y:.1f}" for x, y in rest)
-
-
-def _centre(points) -> tuple[float, float]:
-    return (sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points))
 
 
 def street_names() -> dict[str, str]:
@@ -150,7 +152,7 @@ def map_for(user) -> dict:
     names = street_names()
     shapes = []
     for spot, lot in zip(shape["lots"], lots, strict=False):
-        cx, cy = _centre(spot["points"])
+        cx, cy = spot["label"]
         shapes.append(
             {
                 "id": lot.pk,

@@ -22,11 +22,29 @@ def test_the_drawing_has_44_lots_and_named_street_keys():
     shape = lot_map.layout()
     assert [lot["position"] for lot in shape["lots"]] == list(range(1, 45))
     assert all(len(lot["points"]) >= 4 for lot in shape["lots"])
+    # Neighbors share one boundary line (owner 2026-12-10): their corners are
+    # the same points, so many corners belong to two or more lots.
+    corners = {}
+    for lot in shape["lots"]:
+        for p in lot["points"]:
+            corners.setdefault(p, set()).add(lot["position"])
+    assert sum(1 for lots in corners.values() if len(lots) > 1) > 60
+    # Each number sits inside its own lot.
+    assert all(_inside(lot["label"], lot["points"]) for lot in shape["lots"])
     assert [s["key"] for s in shape["streets"]] == list(lot_map.STREET_KEYS)
     assert shape["roads"] and all(len(ring) >= 4 for ring in shape["roads"])
     # The drawing holds shapes only: no names, addresses or lot numbers.
     text = lot_map.LAYOUT_FILE.read_text()
     assert "Drive" not in text and "Lane" not in text and '"lot"' not in text
+
+
+def _inside(point, polygon) -> bool:
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
 
 
 @pytest.fixture
