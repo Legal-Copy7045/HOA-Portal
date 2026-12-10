@@ -130,7 +130,7 @@ def _node(node, script: str) -> str:
 
 def test_the_authenticator_code_matches_rfc_6238(node):
     # RFC 6238 appendix B, SHA-1, 6 digits: T=59 s -> 287082; T=1111111109 -> 081804.
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # base32 of "12345678901234567890"
+    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # nosec B105 - RFC 6238 test secret, base32 of "12345678901234567890"
     out = _node(
         node,
         "const {totpAt}=require('./lib.js');"

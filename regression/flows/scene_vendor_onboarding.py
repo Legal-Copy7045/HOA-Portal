@@ -71,7 +71,8 @@ def setup(scene) -> dict:
     features.set_feature("vendor_onboarding", True, actor=SYSTEM)
     # The vendor has no login: a signed-out browser (the flow's t.stranger).
     scene.people.setdefault(
-        "vendor", {"email": "", "password": "", "secret": "", "name": "Creekside Supply Co. (walk)"}
+        "vendor",
+        {"email": "", "password": "", "secret": "", "name": "Creekside Supply Co. (walk)"},  # nosec B105 - a signed-out vendor: no sign-in
     )
     return {
         "w9": pdf(
