@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-893
+# highest issued: MAN-894
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -518,3 +518,4 @@ MAN-890: "declarations page read by AI"
 MAN-891: "preview 090: use a preview on the POC"
 MAN-892: "preview 090: back to the release"
 MAN-893: "preview 090: never on production"
+MAN-894: "inbox views and toolbar on desktop and phone"

@@ -18,6 +18,9 @@ its own permission (``request.manage``, ``inbox.act``,
   email only (``InboundEmail.objects.for_user``), never owner questions.
 - An unmatched sender is never an owner: their email is under "Unmatched
   senders" until a person is matched or linked by staff.
+
+D200 (0.90.0): the page's views, toolbar and counts are ``comms.inbox_list``;
+this module gives the rows.
 """
 
 from __future__ import annotations
@@ -48,11 +51,11 @@ FILTERS = {
     "mine": ("Mine", "Questions assigned to you and email you are handling"),
     "owners": ("Owners", "Owners' questions and email from matched owners"),
     "vendors": (
-        "Vendors and other",
+        "Vendors",
         "Email from vendors and from known people who are not owners (tenants, former owners)",
     ),
     "unmatched": (
-        "Unmatched senders",
+        "Unknown senders",
         "Email from addresses the portal does not know: never treated as an owner until matched",
     ),
     "records": (
@@ -131,6 +134,26 @@ class Row:
     phishing: bool = False
     not_checked: bool = False
     due_on: datetime.date | None = None
+    # D200 (0.90.0): the list's columns.
+    role: str = ""  # "Owner", "Vendor", "Unknown sender"...
+    place: str = ""  # the home or the vendor's type
+    preview: str = ""
+    files: int = 0
+    unknown: bool = False  # an email from no known person: "Match to a person or home"
+    reply_by: datetime.date | None = None  # for "Reply due soonest"
+    late: bool | None = None  # None: the list's waiting rule decides
+    ids: list[int] = field(default_factory=list)  # every email in the row (bulk)
+    phishing_reasons: list[str] = field(default_factory=list)
+    tags: list = field(default_factory=list)
+    snoozed_until: datetime.date | None = None
+    claimable: bool = False
+    vote_reply: bool = False
+    bulk: bool = False  # filed automatically (bulk or marketing)
+    waiting: bool = True  # False on Filed, Junk and Everything: the date instead
+
+    @property
+    def value(self) -> str:
+        return ",".join(str(i) for i in (self.ids or [self.pk]))
 
 
 def _clean(q: str) -> str:
@@ -206,6 +229,11 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
                 detail=detail,
                 tone=tone,
                 holder=(r.assignee.display_name if r.assignee_id else ""),
+                role="Owner",
+                place=r.lot.label,
+                preview=_first_line(r.description),
+                reply_by=r.respond_by,
+                late=(r.is_overdue if r.respond_by else None),
                 group="owners",
                 # Owner 2026-12-08: nothing waits on the owner any more.
                 needs_reply=r.is_open,
@@ -214,6 +242,16 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
             )
         )
     return out
+
+
+def _first_line(text: str) -> str:
+    from comms.inbox_ui import FIRST_LINE_CHARS
+
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line:
+            return line[:FIRST_LINE_CHARS] + ("…" if len(line) > FIRST_LINE_CHARS else "")
+    return ""
 
 
 def _requests_with_email(ids) -> dict[int, tuple[bool, bool]]:
@@ -238,50 +276,33 @@ def email_rows(user, request=None, *, q: str = "") -> list[Row]:
     """Waiting email, one row per conversation (``inbox_speed.group``),
     through ``InboundEmail.objects.for_user`` (an ARC reviewer: the ARC
     topic only). Each conversation is one of owners, vendors and other, or
-    unmatched senders."""
+    unmatched senders. A fixed number of queries however many rows (D200)."""
     if not email_on(user, request):
         return []
-    from comms import inbox_phishing, inbox_speed, inbox_ui
-    from comms.models import InboundEmail, InboundEmailPerson
+    from comms import inbox_list, inbox_phishing, inbox_speed, inbox_ui
+    from comms.models import InboundEmail
 
-    waiting = inbox_ui.search(inbox_ui._waiting(user), _clean(q))
-    light = list(waiting.values(*inbox_speed.LIGHT)[: inbox_speed.GROUP_ROWS_MAX])
+    waiting = inbox_list.email_search(inbox_ui._waiting(user), _clean(q))
+    light = list(waiting.values(*inbox_speed.LIGHT, "sender_address")[: inbox_speed.GROUP_ROWS_MAX])
     groups = inbox_speed.group(light)
     if not groups:
         return []
     newest = {e.pk: e for e in waiting.filter(pk__in=[g.newest for g in groups])}
     all_ids = [i for g in groups for i in g.ids]
-    with system_access("one inbox matched people"):
-        matched: dict[int, list] = {}
-        for row in InboundEmailPerson.objects.filter(email_id__in=all_ids).select_related("person"):
-            matched.setdefault(row.email_id, []).append(row.person)
-    owner_ids = _current_owner_ids({p.pk for people in matched.values() for p in people})
-    vendors = _vendor_addresses()
+    sorts = sort_conversations(groups, light)
     see_claims = inbox_speed.may_see_claims(user)
     claims = inbox_speed.claims_for(all_ids) if see_claims else {}
     days = inbox_speed.response_days()
     phishing = inbox_phishing.warnings_for(list(newest.values()))
+    files = files_by_email(user, all_ids)
     out = []
     for g in groups:
         e: InboundEmail | None = newest.get(g.newest)
         if e is None:
             continue
-        people = []
-        for i in g.ids:
-            for p in matched.get(i, []):
-                if p not in people:
-                    people.append(p)
-        if any(p.pk in owner_ids for p in people):
-            kind = "owners"
-        elif people or (e.sender_address or "").lower() in vendors:
-            kind = "vendors"
-        else:
-            kind = "unmatched"
+        sort = sorts[g.newest]
         holder = next((claims[i] for i in g.ids if i in claims), None)
         age = inbox_speed.age(g.oldest_at, days)
-        who = " or ".join(p.display_name for p in people) or (
-            f"{e.sender_name} <{e.sender_address}>" if e.sender_name else e.sender_address
-        )
         out.append(
             Row(
                 kind="email",
@@ -290,39 +311,127 @@ def email_rows(user, request=None, *, q: str = "") -> list[Row]:
                 url=reverse("inbox_email", args=[e.pk]),
                 since=g.oldest_at,
                 sources=[SOURCE_EMAIL],
-                who=who,
+                who=sort.who or _sender_words(e),
                 detail=age.text,
                 tone=age.tone,
                 holder=inbox_speed.holder_name(holder, user) if holder else "",
                 count=g.count,
-                group=kind,
+                group=sort.group,
                 needs_reply=True,
                 mine=bool(holder and holder.actor_id == user.pk),
                 phishing=bool(phishing.get(e.pk)),
+                phishing_reasons=list(phishing.get(e.pk) or []),
                 not_checked=e.auth == "not_checked",
+                role=sort.role,
+                place=sort.place,
+                preview=inbox_ui.first_line(e),
+                files=sum(files.get(i, 0) for i in g.ids),
+                unknown=sort.group == "unmatched",
+                reply_by=(
+                    timezone.localtime(g.oldest_at).date() + datetime.timedelta(days=days)
+                    if days
+                    else None
+                ),
+                ids=list(g.ids),
+                vote_reply=e.hold == "vote_reply",
             )
         )
     return out
 
 
-def _current_owner_ids(person_ids) -> set[int]:
-    """The people among ``person_ids`` on a home's deed today."""
+def _sender_words(e) -> str:
+    return f"{e.sender_name} <{e.sender_address}>" if e.sender_name else e.sender_address
+
+
+@dataclass
+class Sort:
+    """Who a conversation is from, for its row and the view counts."""
+
+    group: str  # "owners", "vendors" or "unmatched"
+    role: str
+    place: str = ""
+    who: str = ""
+
+
+def sort_conversations(groups, light) -> dict[int, Sort]:
+    """Per conversation (keyed by its newest email): owners when a matched
+    person (a hand link included) is on a deed today, vendors when a matched
+    person is not or the sender is a vendor's address, else unmatched: never
+    an owner until matched. Three queries however many conversations."""
+    from comms.models import InboundEmailPerson
+
+    if not groups:
+        return {}
+    address = {r["pk"]: (r.get("sender_address") or "").lower() for r in light}
+    all_ids = [i for g in groups for i in g.ids]
+    with system_access("one inbox matched people"):
+        matched: dict[int, list] = {}
+        for row in InboundEmailPerson.objects.filter(email_id__in=all_ids).select_related("person"):
+            matched.setdefault(row.email_id, []).append(row.person)
+    homes = _current_owner_homes({p.pk for people in matched.values() for p in people})
+    vendors = _vendor_types()
+    out = {}
+    for g in groups:
+        people = []
+        for i in g.ids:
+            for p in matched.get(i, []):
+                if p not in people:
+                    people.append(p)
+        who = " or ".join(p.display_name for p in people)
+        owners = [p for p in people if p.pk in homes]
+        sender = address.get(g.newest, "")
+        if owners:
+            places = []
+            for p in owners:
+                for home in homes[p.pk]:
+                    if home not in places:
+                        places.append(home)
+            out[g.newest] = Sort("owners", "Owner", ", ".join(places), who)
+        elif sender in vendors:
+            out[g.newest] = Sort("vendors", "Vendor", vendors[sender], who)
+        elif people:
+            out[g.newest] = Sort("vendors", "Known contact, not an owner", "", who)
+        else:
+            out[g.newest] = Sort("unmatched", "Unknown sender", "", "")
+    return out
+
+
+def files_by_email(user, email_ids) -> dict[int, int]:
+    """The number of files per email the viewer may see (one query)."""
+    from django.db.models import Count
+
+    from comms.models import InboundAttachment
+
+    if not email_ids:
+        return {}
+    return dict(
+        InboundAttachment.objects.for_user(user)
+        .filter(email_id__in=list(email_ids))
+        .values("email_id")
+        .annotate(n=Count("id"))
+        .values_list("email_id", "n")
+    )
+
+
+def _current_owner_homes(person_ids) -> dict[int, list[str]]:
+    """The people among ``person_ids`` on a home's deed today, with those
+    homes."""
     if not person_ids:
-        return set()
+        return {}
     from community.models import Ownership
 
+    out: dict[int, list[str]] = {}
     with system_access("one inbox owners"):
-        return set(
-            Ownership.objects.active()
-            .filter(person_id__in=person_ids)
-            .values_list("person_id", flat=True)
-        )
+        for o in Ownership.objects.active().filter(person_id__in=person_ids).select_related("lot"):
+            out.setdefault(o.person_id, []).append(o.lot.label)
+    return out
 
 
-def _vendor_addresses() -> set[str]:
-    from operations.services import vendor_email_addresses
+def _vendor_types() -> dict[str, str]:
+    """Vendors' email addresses (lower case) and what each does."""
+    from operations.services import vendor_types_by_email
 
-    return set(vendor_email_addresses())
+    return vendor_types_by_email()
 
 
 def records_rows(user, request=None, *, q: str = "") -> list[Row]:
@@ -360,6 +469,10 @@ def records_rows(user, request=None, *, q: str = "") -> list[Row]:
                 tone=tone,
                 own=conflicts.own_matter(user, r),
                 due_on=r.due_on,
+                role="Records request",
+                preview=_first_line(r.description),
+                reply_by=r.due_on,
+                late=bool(r.due_on and r.due_on < timezone.localdate()),
             )
         )
     return out
@@ -385,14 +498,6 @@ def deadline_words(due_on, today=None) -> tuple[str, str]:
 # --- The page ---------------------------------------------------------------------------------
 
 
-@dataclass
-class Filter:
-    key: str
-    label: str
-    count: int
-    help: str
-
-
 def _keep(row: Row, key: str) -> bool:
     if key == "needs":
         return row.needs_reply
@@ -403,27 +508,19 @@ def _keep(row: Row, key: str) -> bool:
     return False
 
 
-def listing(user, request=None, *, key: str = "needs", q: str = "", closed: bool = False):
-    """``(filters, rows)``: every filter this person has with its count, and
-    the rows of ``key`` (oldest waiting first; records by deadline)."""
-    keys = filter_keys(user, request)
-    if key not in keys:
-        key = keys[0]
-    conversations = request_rows(user, q=q) + email_rows(user, request, q=q)
-    records = records_rows(user, request, q=q) if "records" in keys else []
-    filters = []
-    for k in keys:
-        label, help_text = FILTERS[k]
-        n = len(records) if k == "records" else sum(1 for r in conversations if _keep(r, k))
-        filters.append(Filter(k, label, n, help_text))
+def rows_for(user, request=None, *, key: str = "needs", q: str = "", closed: bool = False):
+    """The rows of one conversation view (``FILTERS`` key), unsorted: owner
+    questions and email for Needs reply, Mine and Owners; email only for
+    Vendors and Unknown senders; records requests on their own."""
     if key == "records":
-        rows = records
-    elif key == "owners" and closed:
-        rows = request_rows(user, q=q, closed=True)
-        rows.sort(key=lambda r: r.since, reverse=True)
-    else:
-        rows = sorted((r for r in conversations if _keep(r, key)), key=lambda r: r.since)
-    return key, filters, rows
+        return records_rows(user, request, q=q)
+    if key == "owners" and closed:
+        return request_rows(user, q=q, closed=True)
+    rows = []
+    if key in ("needs", "mine", "owners"):
+        rows += request_rows(user, q=q)
+    rows += email_rows(user, request, q=q)
+    return [r for r in rows if _keep(r, key)]
 
 
 # --- Old addresses ----------------------------------------------------------------------------
@@ -434,8 +531,8 @@ def from_requests_query(params) -> str:
     link (``/requests/`` with its show, assigned and q parameters)."""
     from urllib.parse import urlencode
 
-    query = {"f": "mine" if params.get("assigned") == "1" else "owners"}
-    if params.get("show") == "closed" and query["f"] == "owners":
+    query = {"view": "mine" if params.get("assigned") == "1" else "owners"}
+    if params.get("show") == "closed" and query["view"] == "owners":
         query["closed"] = "1"
     q = _clean(params.get("q", ""))
     if q:

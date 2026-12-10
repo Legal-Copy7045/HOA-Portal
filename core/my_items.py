@@ -285,16 +285,19 @@ def items_for(user) -> list[Item]:
 
         from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
-        mine = Q(assignee__isnull=True)
-        if roles.person_id:
-            mine |= Q(assignee_id=roles.person_id)
-        open_requests = list(
+        # Every open question in scope is read once: the Inbox entry's count
+        # (D200, "Needs reply") takes their number from here, so the menu
+        # costs no extra query; My items keeps those assigned to me or nobody.
+        every_open = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
-            .filter(mine)
             .select_related("lot")
             .order_by("respond_by", "created_at")
         )
+        user._open_question_count = len(every_open)
+        open_requests = [
+            r for r in every_open if r.assignee_id is None or r.assignee_id == roles.person_id
+        ]
         from operations.services import asker_names
 
         names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)
@@ -2423,14 +2426,16 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
-    # The association inbox (0.73.0): email conversations waiting to be sorted,
-    # on the Inbox menu entry and its hub tile only (never in My items or its
-    # total). D179: the entry also counts owner questions (My items, area
-    # "Owner requests"); an email on a question's thread is no longer waiting,
-    # so nothing counts twice.
-    waiting = inbox_waiting(user, request)
+    # The Inbox entry, its hub tile and the phone tab (D200, 0.90.0): the same
+    # number as the page's "Needs reply" view, open owner questions and waiting
+    # email conversations, each once (never part of My items or its total; the
+    # My items rows filed under the Inbox still count in My items).
+    from comms import inbox_list
+
+    counts.pop("inbox", None)
+    waiting = inbox_list.sidebar_count(user, request)
     if waiting:
-        counts["inbox"] = counts.get("inbox", 0) + waiting
+        counts["inbox"] = waiting
     return counts
 
 

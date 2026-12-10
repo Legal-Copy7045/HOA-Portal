@@ -224,7 +224,7 @@ def test_bulk_file_with_tags_across_people(client, w):
             "step": "file_tags",
             "emails": [a.pk, b.pk, c.pk],
             "tags": [tag("Snow removal").pk, tag("Common areas").pk],
-            "tab": "held",
+            "view": "held",
         },
     )
     tags = inbox_tags.current_tags([a, b, c])
@@ -249,7 +249,7 @@ def test_create_tag_from_the_list_keeps_the_ticks(client, w):
     client.force_login(w["board"])
     response = client.post(
         reverse("inbox_bulk"),
-        {"step": "create_tag", "emails": [a.pk, b.pk], "new_tag": "Pool gate", "tab": "other"},
+        {"step": "create_tag", "emails": [a.pk, b.pk], "new_tag": "Pool gate", "view": "unsorted"},
     )
     html = response.content.decode()
     assert response.status_code == 200
@@ -280,7 +280,7 @@ def test_create_from_the_list_refused_for_others(client, w, who):
     client.force_login(w[who])
     response = client.post(
         reverse("inbox_bulk"),
-        {"step": "create_tag", "emails": [a.pk], "new_tag": "Nope", "tab": "other"},
+        {"step": "create_tag", "emails": [a.pk], "new_tag": "Nope", "view": "unsorted"},
     )
     assert response.status_code in (200, 403)
     assert not InboxTag.objects.filter(name_key="nope").exists()
@@ -317,15 +317,15 @@ def test_filed_counts_filter_and_no_tag(client, w):
     inbox_ui.file_email(b, w["board"], tags=[tag("Snow removal"), tag("Parking")])
     inbox_ui.file_email(c, w["board"])  # filed before tags existed
     client.force_login(w["board"])
-    html = client.get(reverse("inbox") + "?tab=filed").content.decode()
+    html = client.get(reverse("inbox") + "?view=filed").content.decode()
     snow, parking = tag("Snow removal"), tag("Parking")
     assert f'data-testid="tag-count-{snow.pk}">Snow removal (2)' in html
     assert f'data-testid="tag-count-{parking.pk}">Parking (1)' in html
     assert 'data-testid="tag-count-none">No tag (1)' in html
     assert f'data-testid="row-tags-{b.pk}"' in html
-    html = client.get(reverse("inbox") + f"?tab=filed&tag={parking.pk}").content.decode()
+    html = client.get(reverse("inbox") + f"?view=filed&tag={parking.pk}").content.decode()
     assert "Plow again" in html and "Plow late" not in html
-    html = client.get(reverse("inbox") + "?tab=filed&tag=none").content.decode()
+    html = client.get(reverse("inbox") + "?view=filed&tag=none").content.decode()
     assert "Before tags" in html and "Plow" not in html
 
 
@@ -333,7 +333,7 @@ def test_tag_names_are_searchable(client, w):
     a = mail(subject="Unrelated words")
     inbox_ui.file_email(a, w["board"], tags=[tag("Trash and recycling")])
     client.force_login(w["board"])
-    html = client.get(reverse("inbox") + "?tab=filed&q=recycling").content.decode()
+    html = client.get(reverse("inbox") + "?view=filed&q=recycling").content.decode()
     assert "Unrelated words" in html
 
 
@@ -371,10 +371,10 @@ def test_tag_search_matches_current_tags_only(client, w):
     inbox_tags.retag(email, [tag("Insurance")], w["board"])
     client.force_login(w["board"])
     assert (
-        "Retagged one" not in client.get(reverse("inbox") + "?tab=filed&q=legal").content.decode()
+        "Retagged one" not in client.get(reverse("inbox") + "?view=filed&q=legal").content.decode()
     )
     assert (
-        "Retagged one" in client.get(reverse("inbox") + "?tab=filed&q=insurance").content.decode()
+        "Retagged one" in client.get(reverse("inbox") + "?view=filed&q=insurance").content.decode()
     )
 
 

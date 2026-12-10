@@ -1436,7 +1436,7 @@
   last: "not done yet"
 - key: inbox file under type-ahead desktop and phone
   check: "On the Inbox list, ticking emails and typing a home, person, title or number in File the selected… shows matching items after a short pause without pressing Find; Enter looks up instead of filing; the same on an email's Add to an item; with JavaScript off the Find buttons still work; nothing needs sideways scrolling at 390 px (0.77.0)."
-  steps: "POC with fictional data; board login; Inbox, Other email tab; desktop window and a phone-size window; then the browser with JavaScript off."
+  steps: "POC with fictional data; board login; Inbox, More, Not yet sorted (Other email before 0.90.0); desktop window and a phone-size window; then the browser with JavaScript off."
   last: "not done yet"
 - key: inbox possible phishing on a real look-alike email
   check: "An email sent to the association inbox from a fictional look-alike domain of the association's own (e.g. one letter changed), with a board member's name as the sender name, a link whose words show the association's site but go elsewhere and 'our bank details have changed', shows Possible phishing with those reasons in plain words on the Inbox list and the email page; it is not deleted, blocked or filed; an ordinary email from a known owner shows no warning (0.77.0)."
@@ -1663,8 +1663,8 @@
   steps: "Test box, fictional meeting, auditor and board logins, desktop."
   last: "not done yet"
 - key: one inbox on desktop and phone
-  check: "As a board member and as the manager, on desktop and phone: Association shows one Inbox entry (no Owner questions and problems); its filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests read clearly, each row shows Portal form or Email, records requests show their deadline, and the email folders sit below the filters (MAN-690, D179)."
-  steps: "Test system with the association inbox on and a few fictional questions, emails and records requests; open Board Mode, Association, Inbox; try each filter and search; repeat as an ARC reviewer (ARC email only)."
+  check: "As a board member and as the manager, on desktop and phone: Association shows one Inbox entry (no Owner questions and problems); its views Needs reply, Mine, Owners, Vendors, Unknown senders and Records requests read clearly, More holds Held replies, Not yet sorted, Filed, Junk and Everything, each row shows Portal form or Email, and records requests show their deadline (MAN-690, D179; views since 0.90.0, D200)."
+  steps: "Test system with the association inbox on and a few fictional questions, emails and records requests; open Board Mode, Association, Inbox; try each view and search; repeat as an ARC reviewer (ARC email only)."
   last: "not done yet"
 - key: owner email turned into a question reaches the owner
   check: "An email from a fictional owner's known address shows Turn into an owner question; pressing it opens the new question, the owner sees it under My requests with the email's words, and the board's reply reaches them on the portal and their usual way (MAN-691, D179)."
@@ -2041,4 +2041,8 @@
 - key: "preview 090: never on production"
   check: "On the live portal (production stage) there is no Use preview anywhere and Server tasks lists no preview task (MAN-893, 0.90.0, D198)."
   steps: "Sign in as the sysadmin on the production site; open System status and Server tasks."
+  last: "not done yet"
+- key: "inbox views and toolbar on desktop and phone"
+  check: "As a board member, the manager, the auditor and an ARC reviewer, on desktop and a phone: the Inbox shows one row of views with counts of what waits (Needs reply, Mine, Owners, Vendors, Unknown senders, Records requests), More holds the rest, the toolbar's search, Sort and Show keep the view, rows show the sender's role and home, and on a phone the View select and the rows as cards need no sideways scrolling (MAN-894, 0.90.0, D200)."
+  steps: "Test system with the association inbox on and fictional questions, emails and records requests; Board Mode, Association, Inbox; each view, search, Sort and Show; repeat on a phone-size window and as each role."
   last: "not done yet"

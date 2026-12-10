@@ -191,6 +191,11 @@ def test_section_heading_counts_the_hidden_pages_once(client, board, monkeypatch
         Item("Owner requests", "Reply", "x", "/requests/1/", nav="inbox"),
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
+    # D200 (0.90.0): the Inbox entry counts "Needs reply" (here one waiting
+    # question), never the My items rows filed under it.
+    from comms import inbox_list
+
+    monkeypatch.setattr(inbox_list, "sidebar_count", lambda user, request=None: 1)
     nav = _get(client, board, mode="board").context["nav"]
     section = next(s for s in nav["work_sections"] if s["title"] == "Association")
     # Paper mail lives only on the overview: its count is the heading's (and

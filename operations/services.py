@@ -1958,6 +1958,21 @@ def vendor_email_addresses(limit: int = 2000) -> list[str]:
     ]
 
 
+def vendor_types_by_email(limit: int = 2000) -> dict[str, str]:
+    """Vendors' email addresses (lower case) and what each does (its
+    services, else "Vendor"), for the Inbox's sender line (D200; read only)."""
+    from operations.models import Vendor
+
+    out: dict[str, str] = {}
+    for email, services in Vendor.objects.exclude(email="").values_list("email", "services")[
+        :limit
+    ]:
+        key = (email or "").strip().lower()
+        if key and key not in out:
+            out[key] = (services or "").strip()
+    return out
+
+
 def vendor_uses_email(value: str, *, domain: bool = False) -> bool:
     """Whether a vendor's email is ``value`` (or, with ``domain``, ends with
     ``value``, e.g. "@example.org"). The association inbox never blocks a

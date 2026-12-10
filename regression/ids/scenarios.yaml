@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6484
+# highest issued: SCN-6490
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6134,7 +6134,13 @@ SCN-6481: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_previ
 SCN-6482: "scenarios: walks_090_preview::test_nobody_but_a_sysadmin_uses_a_preview[sole_owner]"
 SCN-6483: "scenarios: walks_090_preview::test_a_visitor_never_reaches_a_preview"
 SCN-6484: "scenarios: walks_090_preview::test_on_the_production_stage_it_is_gone"
+SCN-6485: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[president]"
+SCN-6486: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[treasurer]"
+SCN-6487: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[secretary]"
+SCN-6488: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[director]"
+SCN-6489: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[manager]"
 SCN-649: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[joint_a]"
+SCN-6490: "scenarios: area_comms_inbox::test_inbox_views_090_each_reader_sees_the_views_and_what_waits[auditor]"
 SCN-650: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[joint_b]"
 SCN-651: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[manager]"
 SCN-652: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[mixed_joint]"

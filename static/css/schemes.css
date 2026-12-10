@@ -79,6 +79,9 @@ html[data-theme="dark"] { --control-line: #6f7b74; --accent-line: var(--green-70
 :where(html[data-theme="dark"]) .selling-card > svg,
 :where(html[data-theme="dark"]) details.rm-area > summary::after,
 :where(html[data-theme="dark"]) details.rm-area-fold > summary::after,
+:where(html[data-theme="dark"]) .inbox-views a[aria-current="page"],
+:where(html[data-theme="dark"]) .inbox-more > summary.is-current,
+:where(html[data-theme="dark"]) .inbox-more-menu a[aria-current="page"],
 :where(html[data-theme="dark"]) .not-this-person > summary,
 :where(html[data-theme="dark"]) .seg-opt:has(input:checked),
 :where(html[data-theme="dark"]) details.bring-change > summary { color: var(--accent-text); }
@@ -139,6 +142,9 @@ html[data-theme="dark"] { --control-line: #6f7b74; --accent-line: var(--green-70
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .selling-card > svg,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.rm-area > summary::after,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.rm-area-fold > summary::after,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-views a[aria-current="page"],
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-more > summary.is-current,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-more-menu a[aria-current="page"],
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .not-this-person > summary,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .seg-opt:has(input:checked),
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) details.bring-change > summary { color: var(--accent-text); }

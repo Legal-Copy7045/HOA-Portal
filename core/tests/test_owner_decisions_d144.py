@@ -61,7 +61,7 @@ def test_the_two_tabs_and_each_list_keeps_its_page(client):
     tabs = page.split('data-testid="requests-tabs"', 1)[1].split("</nav>", 1)[0]
     assert f'href="{reverse("inbox")}"' in tabs
     assert 'aria-current="page">Records requests</a>' in tabs
-    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?f=owners"
+    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?view=owners"
     assert "<h1>Records requests</h1>" in client.get(reverse("records_requests")).content.decode()
     # The Records requests page marks the Requests entry current.
     response = client.get(reverse("records_requests"))

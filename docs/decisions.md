@@ -3146,3 +3146,13 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **Trade-off**: the page goes to Google; a master policy can list unit owners as additional insureds or mortgagees, so the instruction asks only for businesses and public bodies by name, but the file itself is sent whole (as with bank statements, D123). Without a malware scanner configured nothing is ever read.
 
 **Coordinator's decisions (0.90.0, 2026-12-10; the owner may revisit)**: named insured, agent or broker and additional insureds stay in Notes for now. Sending the whole page, which may list unit owners as additional insureds or mortgagees, is accepted on the same footing as bank statements (D123): the board turned on the AI connection and the page is the association's own record. The scan must be strictly clean: `DOCUMENT_REQUIRE_CLEAN_SCAN=false` does not let an unscanned page be read (unlike downloads and bank statements).
+
+## D200. The Inbox: one row of views, one toolbar, one list (owner, 2026-12-10)
+
+**Finding**: the Inbox had two rows of filters (the D179 conversation filters and the 0.70.0 email folders), a separate order and grouping row, and two list layouts; the menu entry's count was not the number on any filter.
+
+**Owner's decision**: the approved mockup ("build it"). Views Needs reply, Mine, Owners, Vendors, Unknown senders and Records requests (with the nearest due date), and under More: Held replies, Not yet sorted (was Other email), Filed, Junk (mail filed automatically) and Everything; one toolbar (search; Sort: Oldest waiting first, Newest first, Reply due soonest; Show: Everyone's, Not assigned, Assigned to someone, With attachments) as GET parameters; rows with the sender's role and home or vendor type, the subject and a preview, files, a records request's due line, Assigned to and Waiting (red past the reply-time setting, else after 3 days); on a phone a View select, then search, Sort and Show, and rows as cards. Counts show what is waiting, not totals. The menu entry's count is now the same as Needs reply.
+
+**What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
+
+**Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
