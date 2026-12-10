@@ -83,3 +83,13 @@ def test_every_guard_test_exists_and_is_also_in_the_full_gate():
     for test in gate.GUARD_TESTS:
         if "::" not in test:
             assert test in full, test
+
+
+def test_the_summary_names_the_gate_that_ran(monkeypatch, capsys):
+    for step in ("lint", "migrations", "secrets"):
+        monkeypatch.setattr(gate, step, lambda: (True, "ok"))
+    monkeypatch.setattr(gate, "tests", lambda extra, guards=False: (True, "1 passed"))
+    assert gate.main(["--guards"]) == 0
+    assert "gate --guards: passed in" in capsys.readouterr().out
+    assert gate.main([]) == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith("gate: passed in")

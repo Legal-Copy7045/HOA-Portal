@@ -268,10 +268,10 @@ def main(argv: list[str] | None = None) -> int:
     name = "gate --guards" if guards else "gate"
     started = time.monotonic()
     results = []
-    for name, step in (("lint", lint), ("migrations", migrations), ("secrets", secrets)):
+    for step_name, step in (("lint", lint), ("migrations", migrations), ("secrets", secrets)):
         ok, detail = step()
-        results.append((name, ok, detail))
-        print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail.splitlines()[0] if ok else ''}")
+        results.append((step_name, ok, detail))
+        print(f"{'PASS' if ok else 'FAIL'}  {step_name}: {detail.splitlines()[0] if ok else ''}")
         if not ok:
             print(detail)
     ok, detail = tests(extra, guards=guards)
