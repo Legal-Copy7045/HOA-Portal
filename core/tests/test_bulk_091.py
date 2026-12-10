@@ -383,6 +383,7 @@ def test_mark_the_selected_resolutions_read_for_this_login_only(client):
                 text="Fictional.",
                 adopted_on=timezone.localdate(),
                 votes_for=3,
+                recorded_by=board,
             )
             for n in range(3)
         ]
