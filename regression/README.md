@@ -209,6 +209,29 @@ numbers in the path are one page type as in the page stage).
   every reachable page opens (HTTP 200, not only a redirect), no console or CSP
   errors.
 
+After the crawl, the stage runs the multi-person flows and the dark-mode phone
+pass (D201, `regression/flows/`): every process that takes more than one person
+(ARC request to decision, board vote with a recusal, live board meeting, owner
+vote from a meeting, upload retry, home transfer, statements by mail, records
+request, resale certificate, reimbursement to a check, vendor onboarding, an
+approval-rule two-person step, Inbox reply and assignment, insurance
+declarations with a fake AI answer, and more) end to end in Chromium, each demo
+person signing in as themselves in their own browser context; then every page
+the crawl and the flows opened, in dark mode at 390 px, checked with axe-core's
+color-contrast rule.
+
+- `out/walk-flows.json`: each flow's result, steps (who, what, pass or fail,
+  seconds), the failed step and its 1x screenshots (`out/walkthrough/flows/`);
+  checks `flow: <title>` (a failure makes the nightly walk red).
+- `out/walk-dark.json` (and `dark` in `walk-flows.json`): each page's
+  contrast violations; checks `dark phone: <who> <page> color contrast` (a
+  warning when there are violations).
+- A flow is `flows/<key>.flow.js` (`{ key, title, order, run(t, facts) }`, steps
+  with `t.step(who, what, fn)`, people with `t.as(key)`); its scene, if a page
+  cannot make it, is `flows/scene_<key>.py` (`setup(scene) -> facts`). Run some:
+  `WALK_FLOWS_ONLY=arc,inbox python3 regression/run.py --stage walkthrough`;
+  none: `WALK_FLOWS=off`.
+
 `/walkthrough` then has two fresh reviewers (desktop and phone) read the
 inventory and screenshots and write findings (merge, rename, move, remove,
 flow, mobile, keep separate for legal or role reasons, proposed menus) to

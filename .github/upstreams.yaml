@@ -3,6 +3,8 @@
 # docker:<image>. track: stay on that release line (a new line is a deliberate decision, see `why`).
 - {name: Playwright (page crawl and walkthrough browser), current: "1.63.0", source: "npm:playwright",
    where: ".github/workflows/ci.yml (pages job) and full-check.yml, PLAYWRIGHT_VERSION in both; nightly-walkthrough.yml (PLAYWRIGHT_VERSION and the image tag) and regression/package.json with its package-lock.json"}
+- {name: axe-core (the nightly walk's dark-mode contrast pass, D201), current: "4.10.3", source: "npm:axe-core",
+   where: "regression/package.json with its package-lock.json (exact version; regression/tests/test_nightly_walkthrough.py checks both)"}
 - {name: Trivy (image scan), current: "0.70.0", source: "github:aquasecurity/trivy",
    where: ".github/workflows/ci.yml (image-scan job, trivy-action input version)"}
 - {name: PostgreSQL major line, current: "16", track: "16", source: "docker:postgres",

@@ -1,0 +1,63 @@
+"""Scene for the paper statements flow (D201): the print-and-mail service on, PostGrid in test
+mode (``regression/page_settings.py`` gives the demo site a fictional ``test_sk_`` key).
+
+The demo site has no background worker: the send a board member presses is run here when the
+flow asks (``python -m regression.flows.scene_statements_mail send <mailing id>``), the way the
+worker would, with PostGrid replaced by the test suite's fake (``comms.tests.test_print_mail.
+FakePostGrid``): no letter and no request leaves the machine. It prints the send's result.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+
+from regression.flows.scene_vendor_onboarding import worker_env
+
+
+def setup(scene) -> dict:
+    from comms import print_mail
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("print_mail_service", True, actor=SYSTEM)
+    ready, why = print_mail.service_ready(enclosure=True)
+    if not ready:
+        raise RuntimeError(f"print and mail service not ready: {why}")
+    if print_mail.provider() != "postgrid" or not print_mail.test_mode("postgrid"):
+        raise RuntimeError("PostGrid in test mode is not the chosen service")
+    from community.models import Ownership
+
+    home = Ownership.objects.active().filter(person=scene.person("owner")).select_related("lot")
+    lot = home.order_by("lot__number").first().lot
+    return {**worker_env(), "address": (lot.street_address or "").splitlines()[0]}
+
+
+def send(mailing_id: int) -> dict:
+    """The worker's send of the mailing, PostGrid faked; its result and the letters accepted."""
+    from comms import postgrid, service_send
+    from comms.models import Mailing
+    from comms.tests.test_print_mail import FakePostGrid
+    from core.scoping import system_access
+
+    fake = FakePostGrid(live=False)
+    # The fake numbers its orders from 1 in each process; real PostGrid ids never repeat, so
+    # each night's run starts past every id this demo database already holds.
+    fake.n = int(time.time() * 10) % 10**9
+    postgrid.transport = fake
+    with system_access("flow: the worker's send"):
+        mailing = Mailing.objects.get(pk=mailing_id)
+    pending = service_send.pending(mailing)
+    if pending is None:
+        return {"state": "none", "letters": 0}
+    result = service_send.run(pending.pk)
+    return {"state": result.get("state", ""), "letters": len(fake.letters())}
+
+
+if __name__ == "__main__":
+    import django
+
+    django.setup()
+    if sys.argv[1:2] == ["send"]:
+        print(json.dumps(send(int(sys.argv[2]))))

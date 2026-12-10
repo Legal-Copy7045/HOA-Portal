@@ -10,7 +10,7 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 | 2 | `claude/b091-yearly-summary` | `a8b2e582` | Yearly summary (D202) |
 | 3 | `claude/b091-agenda-sources` | `32a63f76` | Agenda sources (D204) |
 | 4 | `claude/b091-insurance-fields` | `22d6a969` | Insurance fields (D205) |
-| 5 | `claude/b091-walk-flows` | | Walk flows (D201) |
+| 5 | `claude/b091-walk-flows` | `0c8c23ff` | Walk flows (D201) |
 
 ## 1. Bulk actions (`claude/b091-bulk`, D203, C-6)
 
@@ -44,6 +44,13 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 - Catalogue `insurance_fields_091.yaml` (integrator's fixes): its scenario match used `^scenario:regression/scenarios/...` (found nothing), now `^scenarios:scenarios: insurance_fields_091::`; `^unit:ledger/tests/test_resale_issue\.py::test_` dropped (the branch adds no test there, and the file sorts before `resale_pdf_089.yaml`, so it would have taken those checks); the three manual checks matched. Checked: with it loaded, no issued ID changes feature.
 - Found on the way (main since 0.89.0): `regression/catalogue/gaps_089.yaml` was not valid YAML (a bare `"..."` inside a quoted string), so `catalogue.load_catalogue()` could not load the catalogue at all; escaped. New check `regression/tests/test_ids_files.py::test_every_catalogue_file_loads_and_each_feature_says_what_covers_it` (one test over every catalogue file, so one ID: UNIT-21898; in the guards through `test_ids_files.py`; fails on the 0.90.0 file, checked).
 - Changelog: one line written from D205.
+
+## 5. Walk flows (`claude/b091-walk-flows`, D201)
+
+- Base `ab599a5f`. Merged with `git merge --squash` (one commit), as the coordinator asked: two of its intermediate commits (`2f367b81`, `703c54ae`) wrote out the public RFC 6238 test-vector key, which gitleaks flags; the branch head computes it instead. Conflict: `docs/decisions.md` (D201 before D202..D205; all kept). No migration; regression and tooling only.
+- IDs: the walkthrough block WALK-13456..14697 (1,242 checks: fifteen flows and the dark-mode phone checks) as proposed (main's highest was WALK-13455); the 18 tests of `test_walk_flows.py` and `test_nightly_walkthrough.py` UNIT-21899..21916 (the handback's order); MAN-909..910 ("nightly walk flows: the Flows section reads well", "...: dark mode on a phone section"), entries added to `regression/manual.yaml` from the handback and matched in `walk_flows_091.yaml`'s first feature. Checked: every issued ID of this branch is catalogued and none moves feature. HANDBACK file removed.
+- Expected until the review fixes land (coordinator): three flows fail on product bugs the fixes branch now covers (live meeting, reimbursement, vendor onboarding). The walkthrough stage is not run here; the nightly run covers it.
+- Changelog: one line written from D201.
 
 ## Tests
 

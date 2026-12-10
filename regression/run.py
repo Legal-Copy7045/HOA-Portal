@@ -602,7 +602,15 @@ def _port_free(port: int) -> bool:
 
 
 def _demo_site(
-    st: Stage, *, db: str, port: int, log: str, sessions: list[str], snapshot: str = "", prefix=""
+    st: Stage,
+    *,
+    db: str,
+    port: int,
+    log: str,
+    sessions: list[str],
+    snapshot: str = "",
+    prefix="",
+    extra: dict | None = None,
 ):
     """Fresh demo database (or the simulation `snapshot`), one session per
     role, and a server on `port`.
@@ -615,6 +623,10 @@ def _demo_site(
         # REGRESSION_PG_HOST / _PORT: the nightly walkthrough reaches its own throwaway
         # Postgres as the job service "postgres" (.github/workflows/nightly-walkthrough.yml).
         "DATABASE_URL": f"postgres://hoa_owner:hoa_owner@{PG_HOST}:{PG_PORT}/{db}",
+        # One connection per request (D201): the threaded server otherwise keeps one per
+        # thread for 10 minutes, and the flows' many browsers filled Postgres's 100 slots.
+        "DATABASE_CONN_MAX_AGE": "0",
+        **(extra or {}),
     }
     steps = [
         ("fresh database", [PY, "regression/page_setup.py", "reset-db", db]),
@@ -784,6 +796,10 @@ def stage_walkthrough(st: Stage) -> None:
         port=WALK_PORT,
         log="walk",
         sessions=["walk-sessions", str(OUT / "walk-sessions.json")],
+        # D201: the AI and virus scanner faked in the server's own process (never a real
+        # call), so the insurance declarations flow reads its page and a refused upload is
+        # refused as a real scanner would (regression/fake_services.py).
+        extra={"REGRESSION_FAKE_SERVICES": "1"},
     )
     if site is None:
         return
@@ -835,8 +851,119 @@ def stage_walkthrough(st: Stage) -> None:
                 item.get("detail", ""),
                 item.get("evidence") or "regression/out/logs/walk-crawl.log",
             )
+        # D201: every multi-person flow end to end, then the dark-mode phone pass.
+        walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}")
     finally:
         os.killpg(server.pid, signal.SIGTERM)
+        (OUT / "flow-people.json").unlink(missing_ok=True)
+
+
+# The flows' people's sign-ins (regression/flows/scene.py): removed as soon as the flows end.
+FLOW_PEOPLE = "flow-people.json"
+
+
+def walk_flows(st: Stage, env: dict, base: str) -> None:
+    """The nightly walk's multi-person flows and the dark-mode phone pass (D201, owner
+    2026-12-10), after the crawl, on the same throwaway demo site.
+
+    Each flow (regression/flows/*.flow.js) runs end to end in a real browser, each person
+    signed in as themselves in their own context; one check per flow, "flow: <title>", fails
+    with the step that failed (a red flow makes the walk red). Every page the crawl and the
+    flows opened is then checked in dark mode at 390 px wide with axe-core color-contrast:
+    one check per role (or flow person) and page type, "dark phone: <who> <page> color
+    contrast", a warning when it has violations. WALK_FLOWS=off skips both;
+    WALK_FLOWS_ONLY=key,key runs only those flows."""
+    if os.environ.get("WALK_FLOWS", "on").lower() == "off":
+        st.add("flows: run", "skip", "WALK_FLOWS=off")
+        return
+    people = OUT / FLOW_PEOPLE
+    flows_out, dark_out = OUT / "walk-flows.json", OUT / "walk-dark.json"
+    for stale in (flows_out, dark_out):
+        stale.unlink(missing_ok=True)
+    # Failure shots beside the crawl's, so the report copies them the same way (shots/flows/).
+    shots = OUT / "walkthrough" / "flows"
+    shutil.rmtree(shots, ignore_errors=True)
+    only = os.environ.get("WALK_FLOWS_ONLY", "").strip()
+    try:
+        code, text = run(
+            [PY, "regression/page_setup.py", "flow-scene", str(people), *([only] if only else [])],
+            env=env,
+            log="walk-flow-scene.log",
+        )
+        if code != 0:
+            st.add(
+                "flows: scene set", "fail", tail(text), "regression/out/logs/walk-flow-scene.log"
+            )
+        else:
+            started = time.time()
+            run_streaming(
+                [
+                    "node",
+                    str(HERE / "flows" / "run.js"),
+                    base,
+                    str(people),
+                    str(flows_out),
+                    str(shots),
+                    *(["--only", only] if only else []),
+                ],
+                log="walk-flows.log",
+                env=env,
+                on_line=lambda line: line.startswith("FLOW ") and print(line, flush=True),
+            )
+            print(f"flows took {walk_progress.clock(int(time.time() - started))}", flush=True)
+    finally:
+        people.unlink(missing_ok=True)
+    flows = _flow_results(st, flows_out)
+    run(
+        [
+            "node",
+            str(HERE / "flows" / "dark.js"),
+            base,
+            str(OUT / "walk-sessions.json"),
+            str(OUT / "walkthrough.json"),
+            str(dark_out),
+        ],
+        env=env,
+        log="walk-dark.log",
+    )
+    pages = flows.get("dark", [])
+    if dark_out.exists():
+        pages = json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []) + pages
+    else:
+        st.add(
+            "dark phone: the pass ran", "fail", "no results", "regression/out/logs/walk-dark.log"
+        )
+    for page in pages:
+        st.add(*dark_check(page), "regression/out/logs/walk-dark.log")
+
+
+def _flow_results(st: Stage, flows_out: Path) -> dict:
+    if not flows_out.exists():
+        st.add("flows ran", "fail", "no results", "regression/out/logs/walk-flows.log")
+        return {}
+    data = json.loads(flows_out.read_text(encoding="utf-8"))
+    for flow in data.get("flows", []):
+        detail = flow.get("detail") or f"{len(flow.get('steps', []))} steps in {flow['seconds']} s"
+        st.add(
+            f"flow: {flow['title']}", flow["status"], detail, "regression/out/logs/walk-flows.log"
+        )
+    return data
+
+
+def dark_check(page: dict) -> tuple[str, str, str]:
+    """(check, status, detail) of one page of the dark-mode phone pass: a warning when axe-core
+    finds text below the WCAG AA contrast, or when the page could not be checked."""
+    check = f"dark phone: {page['who']} {page['key']} color contrast"
+    if page.get("error"):
+        return check, "warn", f"not checked: {page['error']}"
+    if not page.get("nodes"):
+        return check, "pass", ""
+    worst = [
+        f'"{n.get("text") or n.get("target")}" {n.get("ratio")}:1 ({n.get("fg")} on {n.get("bg")})'
+        for v in page.get("violations", [])
+        for n in v.get("nodes", [])
+    ]
+    return check, "warn", f"{page['nodes']} element(s) below WCAG AA: " + "; ".join(worst[:6])
 
 
 # --- simulation (D102) -----------------------------------------------------------------
