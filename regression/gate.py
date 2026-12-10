@@ -72,6 +72,7 @@ GATE_TESTS = (
     # 0.90.0: every scoping bypass and every piece of unescaped HTML has its reason.
     "core/tests/test_scoping_inventory.py",
     "core/tests/test_safe_html_inventory.py",
+    "core/tests/test_css_dark_mode_guard.py",
 )
 
 # The fast gate (`run.py gate --guards`, 0.90.0): only the whole-project
@@ -89,6 +90,8 @@ GUARD_TESTS = (
     # Every scoping bypass and every piece of unescaped HTML has its reason.
     "core/tests/test_scoping_inventory.py",
     "core/tests/test_safe_html_inventory.py",
+    # Hard-coded colors in static/css and :hover backgrounds (dark mode on a phone).
+    "core/tests/test_css_dark_mode_guard.py",
     "core/tests/test_url_matrix.py::test_every_named_url_is_classified",
     "core/tests/test_claude_md.py",
     "community/tests/test_setup_wizard_guard.py",

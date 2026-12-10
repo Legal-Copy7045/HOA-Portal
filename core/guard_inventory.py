@@ -7,6 +7,14 @@ Two guards (0.90.0) read these, so a new use fails until someone writes down why
   migrations or the regression tooling), keyed by file and function, with the
   number of uses and a one-line reason. Reads that have a real actor go through
   ``Model.objects.for_user(actor)`` instead (docs/claude/authorization.md).
+* **Dark-mode colors** (``core/css_color_allowlist.yaml``): every hard-coded hex,
+  rgb() or hsl() color in a color, background, border, outline, shadow, fill or
+  stroke declaration in ``static/css``, keyed by file and rule, outside the
+  token blocks (custom properties), dark-only rules and print styles. Colors
+  belong in tokens (``:root`` for light, ``schemes.css`` for dark) so dark mode
+  follows; an exception (a white QR backing, a badge pair that is the same in
+  both modes) is listed with its reason. Also: a ``:hover`` background is only
+  inside ``@media (hover: hover)``, so a tapped row on a phone does not stay lit.
 * **Safe HTML** (``core/safe_html_allowlist.yaml``): every ``mark_safe(...)``
   in Python, keyed by file and function, and every ``|safe`` / ``|safeseq`` in
   a template, keyed by template and the expression, each with its reason.
@@ -32,6 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCOPING_FILE = ROOT / "core" / "scoping_allowlist.yaml"
 SAFE_HTML_FILE = ROOT / "core" / "safe_html_allowlist.yaml"
+CSS_COLOR_FILE = ROOT / "core" / "css_color_allowlist.yaml"
 TODO = "TODO"
 
 SCOPING_CALLS = frozenset({"system_access", "internal", "unscoped"})
@@ -122,6 +131,80 @@ def scan_safe_html() -> dict[str, dict[str, dict]]:
     return out
 
 
+CSS_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl)a?\(")
+CSS_PROPS = re.compile(
+    r"^(?:background(?:-color|-image)?|color|border(?:-[a-z-]+)?|outline(?:-color)?|box-shadow"
+    r"|fill|stroke|text-decoration-color|caret-color|accent-color)$"
+)
+DARK_OR_PRINT = re.compile(r'@media print|prefers-color-scheme:\s*dark|data-theme="dark"')
+
+
+def css_declarations(text: str) -> list[tuple[list[str], str]]:
+    """(the enclosing selectors and at-rules, outermost first; one declaration)."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    stack: list[str] = []
+    out = []
+    buf = ""
+    for ch in text:
+        if ch == "{":
+            stack.append(" ".join(buf.split()))
+            buf = ""
+        elif ch == "}":
+            if buf.strip() and stack:
+                out.append((list(stack), buf.strip()))
+            if stack:
+                stack.pop()
+            buf = ""
+        elif ch == ";" and stack and not stack[-1].startswith("@"):
+            out.append((list(stack), buf.strip()))
+            buf = ""
+        else:
+            buf += ch
+    return out
+
+
+def css_colors(text: str) -> dict[str, dict]:
+    """{"<at-rules> selector { property }": {"uses"}} of hard-coded colors outside
+    tokens, dark-only rules and print styles."""
+    found: dict[str, dict] = {}
+    for stack, decl in css_declarations(text):
+        prop, _, value = decl.partition(":")
+        prop = prop.strip().lower()
+        if not value or prop.startswith("--") or not CSS_PROPS.match(prop):
+            continue
+        if not CSS_COLOR.search(re.sub(r"var\([^()]*\)", "", value)):
+            continue
+        if DARK_OR_PRINT.search(" ".join(stack)) or stack[-1] == ":root":
+            continue
+        key = " ".join([*stack[:-1], stack[-1]]) + " { " + prop + " }"
+        found.setdefault(key, {"uses": 0, "said": []})["uses"] += 1
+    return found
+
+
+def hover_backgrounds_outside_media(text: str) -> list[str]:
+    """``:hover`` rules that set a background outside ``@media (hover: hover)``
+    (dark-only and print rules aside): on a phone a tap leaves them lit."""
+    out = []
+    for stack, decl in css_declarations(text):
+        prop = decl.partition(":")[0].strip().lower()
+        if not prop.startswith("background") or ":hover" not in stack[-1]:
+            continue
+        context = " ".join(stack[:-1])
+        if "hover: hover" in context or DARK_OR_PRINT.search(" ".join(stack)):
+            continue
+        out.append(stack[-1])
+    return out
+
+
+def scan_css_colors() -> dict[str, dict[str, dict]]:
+    out = {}
+    for path in _tracked("static/css/*.css"):
+        found = css_colors((ROOT / path).read_text(encoding="utf-8"))
+        if found:
+            out[path] = found
+    return out
+
+
 def load(path: Path) -> dict[str, dict[str, dict]]:
     import yaml
 
@@ -187,10 +270,17 @@ Every piece must be escaped or built by our own code. New entry: python3 -m
 core.guard_inventory --write, then replace TODO."""
 
 
+CSS_HEADER = """Hard-coded colors in static/css outside tokens, dark-only rules and print styles,
+each with its reason (core/guard_inventory.py, the dark-mode color guard). Keyed by
+file and rule. Use a token (site.css :root for light, schemes.css for dark) instead
+of a new entry. New entry: python3 -m core.guard_inventory --write, then replace TODO."""
+
+
 def main(argv: list[str]) -> int:
     pairs = (
         (SCOPING_FILE, scan_scoping(), SCOPING_HEADER),
         (SAFE_HTML_FILE, scan_safe_html(), SAFE_HEADER),
+        (CSS_COLOR_FILE, scan_css_colors(), CSS_HEADER),
     )
     status = 0
     for path, found, header in pairs:
