@@ -130,7 +130,7 @@ def test_board_packet_sections(world):
     w = world
     budget = _budget(w)
     agenda.sync_sources()
-    item = AgendaItem.objects.get(source_key="budget", source_id=budget.pk)
+    item = AgendaItem.objects.unscoped("test").get(source_key="budget", source_id=budget.pk)
     agenda.send_many_to_meeting([item.pk], w["meeting"], actor=w["board"])
     _item(
         w,
@@ -277,6 +277,7 @@ def test_minutes_default_to_the_last_unapproved_draft(world):
 
 
 def test_records_past_retention_section(world, monkeypatch):
+    from community.rules import AFTER_DATE
     from documents import retention
 
     doc = documents.create_document(
@@ -289,7 +290,7 @@ def test_records_past_retention_section(world, monkeypatch):
     due = retention.DueVersion(
         version=doc.current_version,
         document=doc,
-        basis="created",
+        basis=AFTER_DATE,
         years=7,
         kept_until=datetime.date(2026, 1, 1),
     )
@@ -304,7 +305,7 @@ def test_records_past_retention_section(world, monkeypatch):
     assert "Old fictional invoice file" in text and "eligible since January 1, 2026" in text
     assert "Proposed action: Dispose of (proposed)" in text
     owner = packet_sections.Context(world["meeting"], world["owner"], "owner", timezone.localdate())
-    item = AgendaItem.objects.get(source_key="records_retention")
+    item = AgendaItem.objects.unscoped("test").get(source_key="records_retention")
     _summary, paras = packet_sections.DETAILS["records_retention"](item, owner)
     assert "Old fictional invoice file" not in str(paras)  # owners: a count
 
@@ -456,7 +457,7 @@ def test_arc_request_near_its_deadline_is_suggested_but_not_to_its_owner(world):
     keys = {s.key for s in agenda_suggest.suggestions(world["meeting"], world["second"])}
     assert f"arc:{other.pk}" in keys and f"arc:{own.pk}" not in keys
     agenda_suggest.add(world["meeting"], [f"arc:{other.pk}"], actor=world["board"])
-    item = AgendaItem.objects.get(source_key="arc_request", source_id=other.pk)
+    item = AgendaItem.objects.unscoped("test").get(source_key="arc_request", source_id=other.pk)
     assert item.private and item.meeting_id == world["meeting"].pk
 
 

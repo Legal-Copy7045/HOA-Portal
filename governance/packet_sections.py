@@ -493,7 +493,8 @@ def _arc(item, ctx):
     else:
         out.append(("normal", "No committee positions recorded yet."))
     out += [("normal", ""), ("normal", "**Neighbor sign-offs**")]
-    signoffs = list(req.signoffs.exclude(state=SignoffState.WITHDRAWN))
+    with system_access("packet: the request's neighbor sign-off counts"):
+        signoffs = list(req.signoffs.exclude(state=SignoffState.WITHDRAWN))
     if signoffs:
         counts = {}
         for s in signoffs:

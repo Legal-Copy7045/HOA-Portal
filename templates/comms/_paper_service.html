@@ -1,4 +1,5 @@
 {# The print-and-mail service box of a Paper mail batch (comms/paper_mail_detail.html): first when the service is connected (owner request 0.90.0), after "Print and mail it yourself" otherwise. #}
+{% load portal %}
   {% if service %}<section class="card" id="service" data-testid="print-mail-service"><h2>{% if service.configured %}Send through the mail service{% else %}Print and mail service{% endif %} ({{ service.name }})</h2>
     {% if service.docupost %}
       {% if service.test_mode %}<p class="badge tone-warning" data-testid="print-mail-test-mode">Test mode (DocuPost's Sandbox Mode): nothing is mailed.</p>{% elif service.test_mode is None and not service.sent %}<p class="small muted" data-testid="print-mail-sandbox-unknown">DocuPost's Sandbox Mode is switched in DocuPost (Account Settings, API); the portal sees it once DocuPost accepts a letter.</p>{% endif %}
