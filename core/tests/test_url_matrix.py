@@ -186,9 +186,10 @@ MEMBER_PAGES = {
     "signoffs_mine",
     "owner_budget",
     "reservations",
-    # Navigation and UX review (ux_nav): hub pages.
+    # Navigation and UX review (ux_nav): hub pages. (About the community,
+    # community_info, is a redirect to Our community since 0.89.0:
+    # MERGED_REDIRECTS.)
     "voting",
-    "community_info",
     # Portal search (core.search): see also test_search_never_shows_board_only_content.
     "search",
     # Verify a signed document (D121): any signed-in role; says nothing about
@@ -240,6 +241,11 @@ VOTING_REDIRECTS = {
     # board, manager, auditor and sysadmin.
     "role_map": "/who-can-do-what/",
 }
+
+# Merged pages (0.89.0, owner 2026-12-09): the old address redirects
+# permanently to the page it became part of, keeping its query string, for
+# whoever may open that page; anonymous visitors sign in first.
+MERGED_REDIRECTS = {"community_info": "our_community"}
 
 # Detail pages every member may open by design (community-wide, not lot
 # data): checked for sign-in and that nothing board-only shows.
@@ -1175,6 +1181,7 @@ def test_every_named_url_is_classified():
         | OWN_ACCOUNT
         | MEMBER_PAGES
         | set(VOTING_REDIRECTS)
+        | set(MERGED_REDIRECTS)
         | set(PROTECTED)
         | set(COMMUNITY_DETAIL)
         | set(OWN_READ_MARKS)
@@ -2474,6 +2481,18 @@ def test_export_contains_only_my_own_records(client, world):
     data = json.loads(client.get(reverse("export_my_data")).content)
     assert [o["lot"] for o in data["community"]["ownerships"]] == [world["lot_a"].number]
     assert "Bravo" not in json.dumps(data)
+
+
+@pytest.mark.parametrize("name", sorted(MERGED_REDIRECTS))
+def test_merged_page_redirects_keep_the_query_for_members_only(client, world, name):
+    url = reverse(name) + "?from=bookmark"
+    response = client.get(url)
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_login"))
+    client.force_login(world["owner_a"])
+    response = client.get(url)
+    assert response.status_code == 301
+    assert response["Location"] == reverse(MERGED_REDIRECTS[name]) + "?from=bookmark"
 
 
 @pytest.mark.parametrize("name", sorted(NAMES_AND_OFFICES))

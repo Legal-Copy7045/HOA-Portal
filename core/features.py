@@ -76,7 +76,7 @@ FEATURES: list[Feature] = [
     ),
     _f(
         "directory",
-        "Owner directory",
+        "Neighbor directory",
         "Opt-in directory of owners' contact details.",
         {"directory"},
     ),

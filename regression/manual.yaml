@@ -1519,7 +1519,7 @@
   steps: "Board: Settings > ARC request types > Patio > Sometimes needed + note. Owner: Start a home change request > Patio. Committee: ARC list and the request > Approve."
   last: "not done yet"
 - key: our community on a phone and a desktop
-  check: "As an owner and as a tenant, the home's task buttons read two to a row with no half-empty row and Our community follows Update my phone and email. The page's cards read clearly in one column on a phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists (MAN-615)."
+  check: "As an owner and as a tenant, the home's task buttons read two to a row with no half-empty row and Our community follows Update my phone and email. The page's cards read clearly in one column on a phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists (MAN-615). 0.89.0: no sideways scroll at 390 px; Board and committees lists the Board then each committee as links, one short line each, no members or message button; an old About the community bookmark opens Our community; on Board and committees a board member who shares email and photo in the Neighbor directory shows them to the owner, not to the tenant, and one who shares nothing shows initials and office only."
   steps: "Owner login, then a tenant login, on a phone and a desktop: Dashboard > Our community; follow each card's links."
   last: "not done yet"
 - key: special assessment paper mailing and upcoming charges

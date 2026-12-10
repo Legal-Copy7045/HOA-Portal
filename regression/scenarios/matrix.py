@@ -697,8 +697,8 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "community.our_community",
         "Community",
-        "0.81.0: Our community cards by role, no directory names",
-        ("community.yaml", "our_community_081.yaml"),
+        "0.81.0: Our community cards by role, no directory names; 0.89.0: one page with About the community",
+        ("community.yaml", "our_community_081.yaml", "our_community_089.yaml"),
         tuple(k for k in LOGINS if k != "unenrolled"),
     ),
     F(

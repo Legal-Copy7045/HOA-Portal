@@ -10,7 +10,7 @@
         <form method="post" action="{% url 'my_photo' %}" enctype="multipart/form-data" data-testid="photo-form">{% csrf_token %}
           <label for="photo-file">{% if photo_url %}A new photo{% else %}Your photo{% endif %} (JPEG or PNG, up to 5 MB)</label>
           <input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png" required>
-          <p class="small muted">Cropped to a square. Only you see it{% if is_owner %}, and the owner directory when you're listed and choose to show it{% endif %}.</p>
+          <p class="small muted">Cropped to a square. Only you see it{% if is_owner %}, and the neighbor directory when you're listed and choose to show it{% endif %}.</p>
           <div class="form-actions"><button type="submit">Save photo</button></div>
         </form>
         {% if photo_url %}<form method="post" action="{% url 'my_photo' %}" data-confirm="Remove your photo?">{% csrf_token %}<input type="hidden" name="action" value="remove"><button type="submit" class="secondary small" data-testid="photo-remove">Remove photo</button></form>{% endif %}
@@ -18,7 +18,7 @@
     </details>{% endif %}
     <div><h1>My profile</h1>
       {% if person %}<p class="subtitle" data-testid="profile-who">{{ person.display_name }}{% if role_words %} · {{ role_words }}{% endif %}{% for h in homes %}{% if forloop.first %}, {% else %}; {% endif %}{{ h.label }}{% endfor %}</p>
-      <p class="small muted">{% if photo_url %}Tap your photo to change or remove it.{% else %}Tap the circle to add a photo.{% endif %}{% if is_owner %} It shows in the owner directory only if you're listed and choose to show it.{% endif %}</p>{% endif %}</div>
+      <p class="small muted">{% if photo_url %}Tap your photo to change or remove it.{% else %}Tap the circle to add a photo.{% endif %}{% if is_owner %} It shows in the neighbor directory only if you're listed and choose to show it.{% endif %}</p>{% endif %}</div>
   </div>
   {% if from_letter %}
   {# Arrived by the short link printed on a mailed letter (owner 2026-12-02): the email option first. #}
@@ -169,9 +169,9 @@
     </section>
 
     {% if form.in_directory %}
-    {# 3. Owner directory (owners only): listed, and what it shows (the photo off by default) #}
+    {# 3. Neighbor directory (owners only; named Owner directory before 0.89.0): listed, and what it shows (the photo off by default) #}
     <section class="card" id="directory" data-testid="directory-card">
-      <h2>Owner directory</h2>
+      <h2>Neighbor directory</h2>
       {% with form=forms.directory %}
       {% include "partials/form_errors.html" %}
       <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="directory">

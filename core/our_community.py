@@ -3,12 +3,17 @@ going on, for owners and tenants (and the board and staff in Owner mode).
 
 Each card is drawn only where the viewer's role may open the page it links
 to (``core.policy.can``) and that page's feature is on (``core.features``):
-Coming up, Have your say, Committees, Neighbors, Places to book, Community
-projects and Latest announcements. Every row comes from the same scoped
+Coming up, Have your say, Board and committees, Neighbor directory, Places
+to book, Community projects and Latest announcements. Every row comes from the same scoped
 reads and services as the page it links to; nothing here writes.
 
-Neighbors is a count only: names stay on the owner directory with its
+Neighbor directory is a count only: names stay on the directory with its
 opt-in (owner decision 2026-12-06).
+
+0.89.0 (owner 2026-12-09): this page and the About the community hub are one
+page. The hub's two tiles are cards here: Board and committees (the
+committees card, renamed, with the board first) and the owner directory (the
+Neighbor directory card); ``/community-info/`` redirects here.
 """
 
 from __future__ import annotations
@@ -37,7 +42,7 @@ def build(user, request=None, *, today: datetime.date | None = None) -> dict:
     return {
         "coming": _coming(user, today, on),
         "say": _say(user, request, on),
-        "committees": _committees(user, request),
+        "committees": _board_and_committees(user, request, on),
         "neighbors": _neighbors(user, on),
         "places": _places(user, on),
         "projects": _projects(user, on),
@@ -163,41 +168,45 @@ def _say(user, request, on) -> dict | None:
     return {"rows": rows[:SAY_LIMIT], "more": len(rows) > SAY_LIMIT, "all_url": reverse("voting")}
 
 
-def _committees(user, request) -> dict | None:
-    """Each active committee's purpose and members' names, exactly as Board
-    and committees shows them to this viewer, with the actions that already
-    exist: open its space (its members and the board) and, for a social
-    committee, Message the committee (as on its events)."""
-    if not policy.can(user, "board_committees.view"):
+def _board_and_committees(user, request, on) -> dict | None:
+    """Board and committees (0.89.0, owner 2026-12-09): the Board first, then
+    every active committee, each a link to its page; one short purpose line,
+    no members and no message button. A committee's own space opens for its
+    members and the board (``can_open``); anyone else is taken to its part of
+    the Board and committees page. The card was the About the community
+    hub's Board and committees tile, so it follows that page's permission and
+    switch."""
+    if not policy.can(user, "board_committees.view") or not on("board_and_committees"):
         return None
-    if not features.enabled("committees", request):
-        return None
-    from governance import services as governance
-    from governance.models import CommitteeKind
+    page = reverse("board_and_committees")
+    rows = [
+        {
+            "key": "board",
+            "name": "Board of directors",
+            "purpose": "Who is on the board and their offices.",
+            "url": page + "#board-h",
+        }
+    ]
+    if features.enabled("committees", request):
+        from governance import services as governance
 
-    may_message = policy.roles_for(user).person_id is not None and policy.can(user, "event.bring")
-    rows = []
-    for c in governance.committees_public(actor=user):
-        committee = c["committee"]
-        rows.append(
-            {
-                "pk": committee.pk,
-                "name": committee.name,
-                "purpose": committee.purpose,
-                "members": c["members"],
-                "open_url": reverse("committee_detail", args=[committee.pk])
-                if c["can_open"]
-                else "",
-                "message_url": reverse("committee_conversation_start", args=[committee.pk])
-                if may_message and committee.kind == CommitteeKind.SOCIAL
-                else "",
-            }
-        )
-    return {"rows": rows, "all_url": reverse("board_and_committees")}
+        for c in governance.committees_public(actor=user):
+            committee = c["committee"]
+            rows.append(
+                {
+                    "key": f"committee-{committee.pk}",
+                    "name": committee.name,
+                    "purpose": committee.purpose,
+                    "url": reverse("committee_detail", args=[committee.pk])
+                    if c["can_open"]
+                    else f"{page}#committee-{committee.pk}",
+                }
+            )
+    return {"rows": rows, "all_url": page}
 
 
 def _neighbors(user, on) -> dict | None:
-    """The owner directory as a count of the people who share their
+    """The Neighbor directory as a count of the people who share their
     details: no names here (owner decision 2026-12-06)."""
     if not policy.can(user, "directory.view") or not on("directory"):
         return None

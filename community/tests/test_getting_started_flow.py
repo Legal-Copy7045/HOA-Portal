@@ -360,7 +360,7 @@ def test_the_faq_tile_follows_its_feature_and_is_not_on_the_hub(client, w):
     from core import navigation
     from core.models import FeatureSetting
 
-    assert "faq" not in [e[1] for e in navigation.HUBS["community_info"]]
+    assert "faq" not in [e[1] for rows in navigation.HUBS.values() for e in rows]
     client.force_login(w["owner"])
     assert 'data-testid="help-tile-faq"' in client.get(reverse("help")).content.decode()
     FeatureSetting.objects.create(key="faq", enabled=False)

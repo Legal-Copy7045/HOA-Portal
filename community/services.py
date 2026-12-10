@@ -1802,8 +1802,11 @@ def staff_people(action: str) -> list[Person]:
 
 def board_members_public(*, actor, on=None) -> list[dict]:
     """Board and committees page: each current board member's name and
-    offices, nothing else (no contact details, lots or seat history), for
-    everyone who sees the community pages."""
+    offices for everyone who sees the community pages; since 0.89.0 (owner
+    2026-12-09) also their photo and contact details, each only as the owner
+    directory would show them to this viewer (``_board_directory_details``).
+    Never seat history; a board seat grants no extra disclosure; former
+    members are not listed."""
     from community.models import BoardSeat, Office, OfficeHolding
 
     require(actor, "board_committees.view")
@@ -1818,16 +1821,83 @@ def board_members_public(*, actor, on=None) -> list[dict]:
             "person_id", "office"
         ):
             offices.setdefault(person_id, []).append(office)
+    details = _board_directory_details(actor, list(seated))
     order = {value: i for i, value in enumerate(Office.values)}
     labels = dict(Office.choices)
     rows = []
     for person_id, name in seated.items():
         held = sorted((o for o in offices.get(person_id, []) if o in labels), key=order.get)
         rank = order[held[0]] if held else len(order)
-        rows.append({"name": name, "offices": [labels[o] for o in held], "rank": rank})
+        shown = details.get(person_id, {})
+        rows.append(
+            {
+                "name": name,
+                "offices": [labels[o] for o in held],
+                "rank": rank,
+                "initials": _initials(name),
+                "photo_url": shown.get("photo_url", ""),
+                "email": shown.get("email", ""),
+                "phone": shown.get("phone", ""),
+                "addresses": shown.get("addresses", []),
+            }
+        )
     # Officers first, in the usual order; then the other directors by name.
     rows.sort(key=lambda r: (r["rank"], r["name"]))
     return rows
+
+
+def _board_directory_details(viewer, person_ids: list[int]) -> dict[int, dict]:
+    """What the owner directory shows this viewer about these people, and
+    nothing more (0.89.0, owner 2026-12-09): contact details only while the
+    directory is on, the viewer may open it (``directory.view``) and the
+    person is a current owner listed in it, each field only where they chose
+    to share it; the photo only where ``profile_photo.can_view`` allows it.
+    A person's board seat changes none of this."""
+    from django.urls import reverse
+
+    from community import profile_photo
+    from community.models import ContactProfile
+    from core import features
+
+    if not person_ids:
+        return {}
+    viewer_person = roles_for(viewer).person_id
+    directory_on = features.enabled("directory") and can(viewer, "directory.view")
+    out: dict[int, dict] = {}
+    with system_access("board page: directory-shared fields only"):
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in=person_ids).select_related(
+                "person"
+            )
+        }
+        listed: dict[int, list[str]] = {}
+        if directory_on:
+            listed_ids = [pid for pid, p in profiles.items() if p.in_directory]
+            for o in (
+                Ownership.objects.active().filter(person_id__in=listed_ids).select_related("lot")
+            ):
+                listed.setdefault(o.person_id, []).append(o.lot)
+    for person_id in person_ids:
+        p = profiles.get(person_id)
+        if p is None:
+            continue
+        row: dict = {}
+        if person_id in listed:
+            lots = sorted(listed[person_id], key=lambda lot: lot.sort_key)
+            row["addresses"] = [lot.label for lot in lots]
+            row["email"] = p.person.email if p.directory_show_email else ""
+            row["phone"] = p.phone if p.directory_show_phone else ""
+        # The photo: the person themselves, or a directory viewer while they
+        # show it there; the same test that serves the picture.
+        if (
+            p.photo
+            and (person_id == viewer_person or (person_id in listed and p.directory_show_photo))
+            and profile_photo.can_view(viewer, person_id)
+        ):
+            row["photo_url"] = reverse("profile_photo", args=[person_id])
+        out[person_id] = row
+    return out
 
 
 def notice_emails_for_users(users) -> list[str]:

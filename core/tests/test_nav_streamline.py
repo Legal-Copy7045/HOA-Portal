@@ -118,9 +118,9 @@ COMMUNITY = [
     "Documents",
     "Resolutions and policies",
     "Budget and money",
-    # 0.81.0 (owner 2026-12-06): Our community, before About the community.
+    # 0.81.0 (owner 2026-12-06): Our community; 0.89.0 it is also About the
+    # community (one entry).
     "Our community",
-    "About the community",
 ]
 CONTACT_HOME = ["My home", "My account", "My requests", "Violation notices"]
 
@@ -144,7 +144,7 @@ def _owner_menu(home: list[str]) -> dict[str, list[str]]:
         "My home": mine,
         "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
         "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-        "Community": ["Our community", "About the community"],
+        "Community": ["Our community"],
     }
 
 
@@ -267,7 +267,7 @@ def _same_community_info(sections):
     and committees is open the entry is that page itself (one-page rule);
     count it as About the community here."""
     return {
-        title: ["About the community" if i == "Board and committees" else i for i in items]
+        title: [i for i in items if i not in ("About the community", "Board and committees")]
         for title, items in sections.items()
     }
 
@@ -385,12 +385,15 @@ def test_sysadmin_settings_opens_site_settings_with_branding_and_clarity(client)
     assert reverse("branding_settings") in html and reverse("clarity_settings") in html
 
 
-def test_a_hub_with_one_page_uses_that_pages_name(client, board):
+def test_board_and_committees_opens_from_our_community_not_the_menu(client, board):
+    """0.89.0 (owner 2026-12-09): About the community (which for a tenant was
+    Board and committees alone, the one-page rule) is part of Our community;
+    Board and committees is its card, never its own menu entry."""
     tenant = role_users(board)["tenant"]
-    # Board and committees is the one page of About the community a tenant
-    # may open (no directory; the FAQ is a tile on Help, 2026-11-30).
-    item = entry(client, tenant, "Board and committees")
-    assert item["url"] == reverse("board_and_committees")
+    labels = [label for items in menu(client, tenant).values() for label in items]
+    assert "Board and committees" not in labels and "Our community" in labels
+    item = entry(client, tenant, "Our community")
+    assert item["url"] == reverse("our_community")
 
 
 def test_hub_with_several_pages_links_to_the_hub(client, board):

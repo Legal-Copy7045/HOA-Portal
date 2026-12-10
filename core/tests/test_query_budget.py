@@ -183,6 +183,9 @@ BUDGETS = {
         "board",
         "our_community",
     ): 193,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4
+    # 0.89.0: Board and committees with photos and directory-shared contacts.
+    ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
+    ("board", "board_and_committees"): 190,  # 187 measured with fixed data
 }
 
 
