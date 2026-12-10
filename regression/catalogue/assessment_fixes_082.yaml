@@ -9,10 +9,17 @@
   since: "0.82.0"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_assessment_fixes_082.py::test_installments_beyond_three_months", "^unit:ledger/tests/test_assessment_fixes_082.py::test_credit_is_drawn_down", "^unit:ledger/tests/test_assessment_fixes_082.py::test_dashboard_next_payment_adds", "^unit:ledger/tests/test_assessment_fixes_082.py::test_owner_b_never_sees", "^unit:ledger/tests/test_assessment_fixes_082.py::test_showing_the_schedule_posts_nothing", "^unit:ledger/tests/test_dues_schedule.py::test_upcoming_charges_include_special_and_plan_installments"]
-- feature: "With autopay on, each upcoming charge says whether autopay pays it: the monthly dues 'paid by autopay', a special assessment or payment plan installment 'not paid by autopay' (pay it yourself); the dashboard's next payment says how much autopay pays; what autopay charges is unchanged (B082)"
+- feature: "With autopay on, each upcoming charge says whether autopay pays it: the monthly dues 'paid by autopay', a special assessment or payment plan installment 'not paid by autopay' with a Pay now link (and, on monthly autopay, a link to include special assessments, 0.91.0); the dashboard's next payment says how much autopay pays and how to pay the rest; marking changes nothing autopay charges (B082)"
   since: "0.82.0"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_assessment_autopay_082.py::"]
 - feature: "The special assessment's paper letter prints correctly and Upcoming charges read correctly on portal-dev (a person checks)"
   since: "0.82.0"
   match: ["^manual:special assessment paper mailing and upcoming charges$"]
+- feature: "Special assessments in monthly autopay (0.91.0, owner 2026-12-10, D201): a payer includes special assessment installments in the monthly automatic payment with the authorization ticked (audited, append-only event) or takes them out; the monthly charge then pays the month's assessment and every installment due by the end of the month (later ones early, drawn down as credit), waits for the month's assessment to post, and goes to the board's review above the limit; yearly payers and nobody else may not include them (another home is 404); a new payment method keeps the choice, a new set-up starts without it; notices link to Pay now and to including it"
+  since: "0.91.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_autopay_installments.py::", "^scenarios: finance::test_the_payer_includes_special_assessments_in_monthly_autopay", "^scenarios: finance::test_nobody_else_changes_what_a_homes_autopay_pays"]
+- feature: "Special assessments in monthly autopay read and work on portal-dev, desktop and phone (a person checks)"
+  since: "0.91.0"
+  match: ["^manual:special assessments in monthly autopay$"]

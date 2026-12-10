@@ -362,6 +362,22 @@ def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
     return out
 
 
+@internal("ledger service")
+def special_installments_not_posted(lot_id: int, account_id, through: datetime.date) -> int:
+    """Cents of the home's special assessment installments not posted yet
+    that fall due on or before ``through``, on the ownership account
+    ``account_id`` (monthly automatic payments that include installments pay
+    them early, owner 2026-12-10)."""
+    from ledger import special_assessments
+
+    return sum(
+        row["amount_cents"]
+        for sa in special_assessments.for_lot(lot_id, account=account_id)
+        for row in sa["installments"]
+        if row["status"] == "upcoming" and row["due_on"] <= through
+    )
+
+
 def _upcoming_plan_installments(
     lot_id: int, on: datetime.date, horizon: datetime.date
 ) -> list[UpcomingCharge]:

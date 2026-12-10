@@ -3188,3 +3188,16 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
 
 **Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
+
+## D201. Special assessments in monthly autopay, and a Pay now link (owner, 2026-12-10)
+
+**Owner's request**: the My account notice "installment 2 of 10 not paid by autopay (special assessment: autopay pays only the monthly charge, so pay this yourself)" leaves the reader without a how. "I want a pay now option, but also for them to 'include in monthly payment' option - if that changes a standing debit, or credit card authorization, then that's fine."
+
+**How**: every notice that says autopay does not pay an installment (Upcoming charges, the assessment card, the dashboard's next payment) links to **Pay now** (Make a payment's one-time option) and, on monthly auto-pay, to **include special assessments in your monthly autopay**. Monthly auto-pay gets **Include special assessments in my monthly payment**: the payer ticks an authorization naming what is charged (every installment due by the end of the month, those due later in the month early, credit first, the board's review above the limit, the card surcharge); recorded as an append-only `AutopayEvent` (kind `special`), audited, and undone with **Stop including special assessments**. The monthly charge on the due day then pays the month's assessment and those installments in one debit, after the month's assessment has posted.
+
+**Choices made (the owner may revisit)**:
+- *Timing*: an installment rides with the monthly charge of the month it falls due; one due after the due day is paid early with it (its money is a credit until the installment posts). The alternative, the next month's charge, would be up to a month late and could draw a late fee.
+- *Yearly auto-pay* pays the monthly charges only; switching to it takes the installments out (recorded), and switching back asks again.
+- *Same safeguards*: the review limit (`payments.autopay_review_cents`) applies to the whole charge, so a large installment waits for a board member, as any large automatic charge does. No new elevated action: the payer's own choice for their own home, like the schedule (D47, D168).
+- *Authorization*: the payer's tick in the portal is the new authorization; the bank mandate or card on file at Stripe is reused (multi-use), as for a schedule change.
+- *Open-item allocation is unchanged* (D30): money for an installment not yet posted first pays any older open charges on the account.

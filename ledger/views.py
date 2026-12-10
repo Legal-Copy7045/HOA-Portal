@@ -194,6 +194,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import mark_upcoming as autopay_mark_upcoming
     from payments.autopay import paying as autopay_paying
+    from payments.autopay import pays_installments as autopay_pays_installments
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import processing as bank_processing
 
@@ -259,10 +260,23 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["grace"] = go_live.owner_line(lot.pk)
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
-        # Which upcoming charges autopay pays (B082): the dues, never a
-        # special assessment or payment plan installment.
+        # Which upcoming charges autopay pays (B082): the dues, and special
+        # assessment installments only when the payer included them in the
+        # monthly payment (owner 2026-12-10); never a payment plan installment.
         a["autopay_paying"] = bool(online and autopay_paying(lot.pk))
+        a["autopay_installments"] = a["autopay_paying"] and autopay_pays_installments(lot.pk)
         autopay_mark_upcoming(lot.pk, a["upcoming"], on=a["autopay_paying"])
+        # How to pay an installment autopay does not pay (owner 2026-12-10):
+        # Pay now, or include special assessments in monthly auto-pay.
+        a["pay_now_url"] = hub.option_url(lot.pk, hub.PAY) if a["can_pay_online"] else ""
+        a["include_url"] = (
+            hub.option_url(lot.pk, hub.MONTHLY, include=1)
+            if a["can_pay_online"]
+            and a["autopay"]
+            and a["autopay"]["status"] == "on"
+            and a["autopay"]["schedule"] != hub.ANNUAL
+            else ""
+        )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)

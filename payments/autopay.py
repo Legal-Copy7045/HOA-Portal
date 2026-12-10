@@ -164,6 +164,15 @@ class State:
     schedule: str = MONTHLY  # D47: monthly or annual
     annual_month: int | None = None  # annual: the month of the charge (1-12)
     schedule_since: datetime.datetime | None = None  # when this schedule took effect
+    # Owner 2026-12-10: the payer included special assessment installments.
+    installments: bool = False
+
+    @property
+    def pays_installments(self) -> bool:
+        """Whether the monthly charge also pays special assessment
+        installments: the payer included them and the schedule is monthly
+        (yearly payments pay the {term}s only)."""
+        return self.status != OFF and self.installments and self.schedule == MONTHLY
 
     @property
     def label(self) -> str:
@@ -230,10 +239,13 @@ def state(account_id) -> State:
                 schedule=previous.schedule if previous.status != OFF else MONTHLY,
                 annual_month=previous.annual_month if previous.status != OFF else None,
                 schedule_since=previous.schedule_since or event.created_at,
+                installments=previous.installments if previous.status != OFF else False,
             )
             _apply_schedule(current, event)
         elif event.kind == AutopayEventKind.SCHEDULE and current.status != OFF:
             _apply_schedule(current, event)
+        elif event.kind == AutopayEventKind.SPECIAL and current.status != OFF:
+            current.installments = bool(event.installments)
         elif event.kind == AutopayEventKind.CANCELLED:
             current = State(OFF)
         elif event.kind == AutopayEventKind.PAUSED and current.status != OFF:
@@ -857,8 +869,94 @@ def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None
                 "month": annual_month or 0,
             },
         )
+        if schedule == ANNUAL and before.installments:
+            # Yearly payments pay the {term}s only: the installments stop
+            # being included (recorded, so switching back asks again).
+            _record_installments(account, before, user, False, request=request, code="schedule")
         _close_reviews_for_schedule(account, code="schedule_changed")
     return event
+
+
+def installments_authorization_text(method_type: str = "") -> str:
+    """What the payer authorizes when they include special assessment
+    installments in the monthly automatic payment (owner 2026-12-10)."""
+    text = (
+        f"Each monthly automatic payment on the {_day_text(_due_day())} also pays every "
+        "special assessment installment due by the end of that month: any still unpaid, "
+        "and those due later in the month, which are paid early with it. Any credit on the "
+        f"account is used first. A payment above {format_cents(review_cents())} waits for a "
+        "board member's approval before it is charged"
+    )
+    if method_type != AutopayType.BANK and fees.surcharge_applies():
+        text += (
+            f"; credit cards add a surcharge of {fees.surcharge_words()} on the whole amount, "
+            "never more than our cost of accepting the card"
+        )
+    return text + ". You can stop including them any time on My account."
+
+
+def _record_installments(account, before: State, user, include: bool, *, request=None, code=""):
+    from community.models import Person
+
+    event = AutopayEvent.objects.create(
+        lot_id=account.lot_id,
+        account=account,
+        kind=AutopayEventKind.SPECIAL,
+        person_id=Person.objects.filter(user=user).values_list("pk", flat=True).first(),
+        user=user,
+        customer_id=before.method.customer_id if before.method else "",
+        payment_method_id=before.method.payment_method_id if before.method else "",
+        installments=include,
+        code=code,
+    )
+    record_event(
+        "payments.autopay_installments_changed",
+        actor=user,
+        request=request,
+        target=account,
+        metadata={
+            "lot_id": account.lot_id,
+            "account_id": account.pk,
+            "included": include,
+        },
+    )
+    return event
+
+
+def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
+    """A payer includes special assessment installments in the monthly
+    automatic payment, or takes them out (owner 2026-12-10: "include in
+    monthly payment"; changing the standing authorization is accepted).
+    Monthly schedule only; audited; takes effect from the next charge (a
+    charge already made or waiting for the board's review stands)."""
+    from community.services import _refuse_read_only
+
+    _refuse_read_only(user)
+    flow.require_can_pay(user, lot)
+    if include:
+        _refuse_if_locked(user)
+    if not autopay_enabled():
+        raise AutopayError("Automatic payments are not available right now.")
+    account = _current_account(lot.pk)
+    if account is None:
+        raise AutopayError("Automatic payments are not set up for this home.")
+    with transaction.atomic(), system_access("autopay installments"):
+        _lock_account(account)
+        before = state(account.pk)
+        if before.status == OFF:
+            raise AutopayError("Automatic payments are not set up for this home.")
+        if include and before.schedule != MONTHLY:
+            raise AutopayError(
+                "Only monthly automatic payments can include special assessments. Switch to "
+                "monthly first, or pay them with Pay now."
+            )
+        if bool(before.installments) == bool(include):
+            raise AutopayError(
+                "Special assessments are already included."
+                if include
+                else "Special assessments are not included."
+            )
+        return _record_installments(account, before, user, include, request=request)
 
 
 def _lock_account(account) -> None:
@@ -1056,6 +1154,51 @@ def amount_for(lot_id: int, account_id: int, period: str) -> tuple[object, int]:
     return view, max(view.open_cents - max(credit, 0), 0)
 
 
+def _month_end(period: str) -> datetime.date:
+    year, month = (int(x) for x in period.split("-"))
+    nxt_year, nxt_month = _shift(year, month, 1)
+    return datetime.date(nxt_year, nxt_month, 1) - datetime.timedelta(days=1)
+
+
+def installment_amount(lot_id: int, account_id: int, period: str) -> tuple[list, int]:
+    """Special assessment installments a monthly charge for ``period`` pays
+    when the payer included them (owner 2026-12-10): (the open installment
+    charges on the account posted by the end of the month, as open-charge
+    views; the cents of installments not posted yet that fall due by then,
+    paid early and drawn down as a credit when they post)."""
+    from ledger import allocation
+    from ledger.services import special_installments_not_posted
+
+    end = _month_end(period)
+    views = [
+        v
+        for v in allocation.open_charges(lot_id, account=account_id)
+        if v.entry.kind == "special_assess" and not v.reversed and v.entry.posted_on <= end
+    ]
+    return views, special_installments_not_posted(lot_id, account_id, end)
+
+
+def month_amount(
+    lot_id: int, account_id: int, period: str, *, installments: bool = False
+) -> tuple[list, int]:
+    """(the open charges a monthly automatic charge for ``period`` pays, as
+    open-charge views, and the amount): the month's assessment at its open
+    amount and, when the payer included them, the special assessment
+    installments (``installment_amount``), less any credit not yet applied.
+    Without installments this is ``amount_for``."""
+    from ledger import allocation
+
+    view = _assessment(lot_id, account_id, period)
+    views = [view] if view is not None else []
+    need = view.open_cents if view is not None else 0
+    if installments:
+        more, ahead = installment_amount(lot_id, account_id, period)
+        views += more
+        need += sum(v.open_cents for v in more) + ahead
+    credit = allocation.unapplied_credit(lot_id, account=account_id)
+    return views, max(need - max(credit, 0), 0)
+
+
 def _grown(account, review, total: int) -> None:
     """An approved amount grew before it was charged (the assessment amount
     changed): nothing is charged, the board checks."""
@@ -1120,6 +1263,17 @@ def _charge(
         charge_ids = [v.entry.pk for v in views]
         if base < flow.MIN_CENTS:
             return None  # credit already covers the year
+    elif st.pays_installments:
+        # Owner 2026-12-10: the month's assessment and the special assessment
+        # installments due by the end of the month. Waits for the month's
+        # assessment to post, so the two go in one charge.
+        if _monthly_cents(period) > 0 and not _posted(account, period):
+            return None
+        views, base = month_amount(account.lot_id, account.pk, period, installments=True)
+        if base < flow.MIN_CENTS:
+            return None  # already paid, or covered by credit
+        charge = views[0].entry if views else None
+        charge_ids = [v.entry.pk for v in views]
     else:
         view, base = amount_for(account.lot_id, account.pk, period)
         if view is None or base < flow.MIN_CENTS:
@@ -1812,7 +1966,9 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
         )
         if not posted:
             base = _monthly_after_credit(account, _monthly_cents(period))
-        if view is not None or not posted:
+        if st.pays_installments:
+            base = _with_installments(account, period, 0 if posted else _monthly_cents(period))
+        if view is not None or not posted or (st.pays_installments and base > 0):
             when = max(due_on, today)
             return when, base, fees.surcharge(base, _surcharge_method(st.method))
     for months in range(1, 25):
@@ -1820,9 +1976,25 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
         when = datetime.date(year, month, due_day)
         if covered_by_annual(account.pk, _period(when), st):
             continue
-        base = _monthly_after_credit(account, _monthly_cents(_period(when)))
+        if st.pays_installments:
+            base = _with_installments(account, _period(when), _monthly_cents(_period(when)))
+        else:
+            base = _monthly_after_credit(account, _monthly_cents(_period(when)))
         return when, base, fees.surcharge(base, _surcharge_method(st.method))
     return None
+
+
+def _with_installments(account, period: str, unposted_dues: int) -> int:
+    """The monthly charge for ``period`` with installments included: the
+    month's {term} (open, or ``unposted_dues`` when not posted yet) and the
+    installments ``installment_amount`` names, less credit."""
+    from ledger import allocation
+
+    view = _assessment(account.lot_id, account.pk, period)
+    dues = view.open_cents if view is not None else unposted_dues
+    views, ahead = installment_amount(account.lot_id, account.pk, period)
+    credit = max(allocation.unapplied_credit(account.lot_id, account=account.pk), 0)
+    return max(dues + sum(v.open_cents for v in views) + ahead - credit, 0)
 
 
 def next_annual_date(account, st: State) -> datetime.date | None:
@@ -2080,16 +2252,28 @@ def paying(lot_id: int) -> bool:
 def mark_upcoming(lot_id: int, rows: list, *, on: bool | None = None) -> list:
     """Mark ``ledger.services.upcoming_charges`` rows with whether automatic
     payments will pay them (owner 2026-12-07, B082). Autopay charges only
-    the month's assessment (D46, D47): the monthly dues are paid by it,
-    special assessment and payment plan installments never are, so the owner
-    pays those. Nothing is marked (None) while autopay is not on. ``on``
+    the month's assessment (D46, D47): the monthly dues are paid by it, and
+    special assessment installments only when the payer included them in the
+    monthly payment (owner 2026-12-10); payment plan installments never are,
+    so the owner pays those. Nothing is marked (None) while autopay is not on. ``on``
     passes ``paying(lot_id)`` when the caller has it already. Display only:
     nothing here changes what is charged."""
     if on is None:
         on = paying(lot_id)
+    specials = on and pays_installments(lot_id)
     for row in rows:
-        row.autopay = (row.kind == "dues") if on else None
+        row.autopay = (row.kind == "dues" or (specials and row.kind == "special")) if on else None
     return rows
+
+
+@internal("autopay upcoming charges")
+def pays_installments(lot_id: int) -> bool:
+    """Whether the home's monthly automatic payments also pay special
+    assessment installments (owner 2026-12-10)."""
+    if not autopay_enabled():
+        return False
+    account = _current_account(lot_id)
+    return account is not None and state(account.pk).pays_installments
 
 
 @internal("autopay status line")
@@ -2172,7 +2356,29 @@ def for_payer(user, lot) -> dict | None:
         "next": nxt,
         "prepaid_through": prepaid_through(account) if st.schedule == ANNUAL else None,
         "bridge_text": bridge_text(account, st) if st.status != OFF else [],
+        # Owner 2026-12-10: special assessment installments in the monthly payment.
+        "installments": st.pays_installments,
+        "installments_owed": installments_owed(account) if st.status != OFF else False,
+        "installments_authorization": (
+            installments_authorization_text(st.method.method_type if st.method else "")
+            if st.status != OFF
+            else ""
+        ),
     }
+
+
+def installments_owed(account) -> bool:
+    """Whether the account has a special assessment installment still to pay
+    (open, or not posted yet)."""
+    from ledger import allocation
+    from ledger.services import special_installments_not_posted
+
+    if any(
+        v.entry.kind == "special_assess" and not v.reversed
+        for v in allocation.open_charges(account.lot_id, account=account.pk)
+    ):
+        return True
+    return special_installments_not_posted(account.lot_id, account.pk, datetime.date.max) > 0
 
 
 @internal("autopay bridge text")

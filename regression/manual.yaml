@@ -2078,3 +2078,7 @@
   check: "As the president, the manager and an owner, every menu entry or tile with a number opens a page whose 'Waiting for you' strip shows the same number and says what each item is; a page whose number is 0 shows no strip."
   steps: "Sign in as each demo persona; click each entry with a number (People, Inbox, Finance overview, Settings tiles) on desktop and a phone."
   last: "not done yet"
+- key: "special assessments in monthly autopay"
+  check: "As an owner with monthly autopay by bank and a levied special assessment: My account's Upcoming charges and the assessment card say the installment is not paid by autopay with a Pay now link and an include link; Pay now opens the one-time payment; the include link opens Monthly auto-pay with the authorization shown; ticking it and Include marks the installments paid by autopay; on the next due day one debit pays the month and the installment; Stop including asks to confirm and the links come back; a yearly payer sees Pay now only. Desktop and a 390 px phone (MAN-902, 0.91.0)."
+  steps: "Dev site: board levies a special assessment due this month; owner login with test bank autopay: My account, then Make a payment > Monthly auto-pay."
+  last: "not done yet"

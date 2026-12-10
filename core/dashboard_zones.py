@@ -1186,11 +1186,15 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             elif getattr(nxt, "autopay", None) is False and getattr(nxt, "special", ""):
                 # B082: autopay pays only the monthly charge.
                 paid = getattr(nxt, "autopay_cents", 0)
+                # Owner 2026-12-10: say how (My account has Pay now, and
+                # monthly autopay can include special assessments).
                 line += (
                     f" Autopay pays {format_cents(paid)} of it (the monthly charge), not the "
-                    "special assessment, so pay that part yourself."
+                    "special assessment: pay that part with Pay now on My account, or include "
+                    "special assessments in your monthly autopay there."
                     if paid
-                    else " Autopay doesn't pay special assessments, so pay it yourself."
+                    else " Autopay doesn't pay special assessments: pay it with Pay now on My "
+                    "account, or include special assessments in your monthly autopay there."
                 )
         # The Your home card under More is gone (owner 2026-12-03); its open
         # requests line moved here, linked to My requests.

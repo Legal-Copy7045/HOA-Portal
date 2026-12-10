@@ -6,6 +6,11 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.91.0 — 2026-12-10
+
+- New: monthly auto-pay can include special assessments (D201). On Make a payment > Monthly auto-pay, **Include special assessments in my monthly payment** (tick the authorization) makes each monthly payment also pay the installments due by the end of that month, in one debit; **Stop including special assessments** takes them out. Yearly auto-pay pays the monthly charges only. A payment above the review amount still waits for a board member.
+- Changed: where My account or the dashboard says an installment is not paid by autopay, it now says how: a **Pay now** link and, on monthly auto-pay, a link to include special assessments (was "so pay this yourself").
+
 ## 0.90.0 — 2026-12-10
 
 - Security: a board member who approved someone's two-step sign-in reset can't change that person's email, phone or mailing address until the code is used, canceled or expires; another board member can (review C-7).
