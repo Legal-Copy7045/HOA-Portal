@@ -100,6 +100,13 @@ def navigation(request):
 
     until = locked_until(request.user)
     data["recovery_locked_until"] = when(until) if until else ""
+    # 0.89.0: what this page's menu or tile count stands for (core.waiting_strip).
+    from core import waiting_strip
+
+    try:
+        data["waiting_strip"] = waiting_strip.strip(request, data)
+    except Exception:  # a count's explanation must never break the page
+        data["waiting_strip"] = None
     return {"nav": data}
 
 

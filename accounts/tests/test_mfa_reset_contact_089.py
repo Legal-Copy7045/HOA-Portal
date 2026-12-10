@@ -237,3 +237,21 @@ def test_at_high_the_resets_own_row_still_refuses_the_starter_first(w):
     with pytest.raises(mfa_reset.MfaResetError, match="different board member"):
         mfa_reset.approve_reset(reset, actor=w["b1"], request=fresh(w["b1"]))
     assert not _uses().exists()
+
+
+def test_the_sole_board_member_falls_back_alone_recorded(django_capture_on_commit_callbacks):
+    """Reviewer Q4 (2026-12-10): set to "a different board member", the board's
+    only member (D177) finishes alone with a fresh check, recorded as done
+    alone as the sole board member, as other two-person rows do."""
+    from core import sole_board
+    from core.models import SoloApproval
+
+    _level(ar.MEDIUM)
+    sole = make_member(board=True)
+    w = {"b1": sole, "owner": make_member(email="owner089b@example.com")}
+    ar._record(KEY, ar.APPROVERS, ar.OTHER, actor=None, how="test")
+    _add_email(w, "b1")
+    reset = _reset(w)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert mfa_reset.approve_reset(reset, actor=sole, request=fresh(sole))
+    assert SoloApproval.objects.filter(basis=sole_board.BASIS).exists()

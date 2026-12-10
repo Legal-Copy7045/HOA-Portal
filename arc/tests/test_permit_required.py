@@ -23,6 +23,7 @@ from arc.tests import test_arc
 from community.models import Ownership
 from community.tests.factories import LotFactory, make_member
 from core.scoping import system_access
+from core.tests.page_parts import without_waiting_strip
 from documents.tests.helpers import pdf
 
 pytestmark = pytest.mark.django_db
@@ -492,7 +493,9 @@ def test_the_required_filter_includes_requests_with_no_size_given(client, w, kin
     small = _req(w, ["Shed"], {"Shed": "10"})
     client.force_login(w["reviewer"])
     for value in ("required", "likely"):
-        page = client.get(reverse("arc_list"), {"show": "open", "permit": value}).content.decode()
+        page = without_waiting_strip(
+            client.get(reverse("arc_list"), {"show": "open", "permit": value}).content.decode()
+        )
         assert f"/arc/{unsized.pk}/" in page and f"/arc/{small.pk}/" not in page
     csv = client.get(
         reverse("arc_list"), {"show": "open", "permit": "required", "export": "csv"}

@@ -340,6 +340,12 @@ class ResaleRequest(ScopedModel):
     objects = ScopedQuerySet.as_manager()
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    # The selling owners' ownership account when the request was made (0.89.0
+    # review C-1): every figure and Attachment A come from it, never from a
+    # buyer's account opened after the transfer.
+    account = models.ForeignKey(
+        "community.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

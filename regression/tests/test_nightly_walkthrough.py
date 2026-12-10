@@ -265,9 +265,11 @@ def test_skips_when_walked_then_database_browser_walk_report_check_upload_mark()
     order = [steps.index(s) for s in (db, walk, build, check, upload, mark)]
     assert order == sorted(order)
     assert upload["with"]["name"] == "${{ steps.due.outputs.name }}"
-    assert upload["with"]["retention-days"] == 2
+    assert upload["with"]["retention-days"] == "${{ steps.verdict.outputs.retention }}"
     assert "steps.artifact.outcome == 'success'" in upload["if"]
     assert mark["if"] == "steps.upload.outcome == 'success'"
+    verdict_step = _step("verdict")
+    assert steps.index(check) < steps.index(verdict_step) < steps.index(upload)
     cleanup = steps[-1]
     assert cleanup["if"] == "always()"
     for name in ("walk-sessions.json", "walk-secrets.json", "passkey-user.json"):
@@ -702,3 +704,95 @@ def test_the_verdict_is_red_with_no_report_data(tmp_path, capsys):
 def test_the_manual_says_what_a_red_run_means():
     manual = (ROOT / "docs" / "manual" / "sysadmin-setup.md").read_text(encoding="utf-8")
     assert "a red nightly run means some checks failed: open report.html" in manual.lower()
+
+
+# --- E-1 (0.89.0 security review): a red walk stays red on the nights that skip its commit ----
+
+
+def test_the_marker_stores_the_verdict_and_the_date(tmp_path):
+    sha = "a" * 40
+    nightly_walk.mark(sha, tmp_path, "red")
+    verdict, when = nightly_walk.read_marker(sha, tmp_path)
+    assert verdict == "red" and re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
+    nightly_walk.mark(sha, tmp_path, "green")
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "green"
+    nightly_walk.mark(sha, tmp_path, "whatever")  # anything but a clear green is red
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "red"
+    nightly_walk.mark(sha, tmp_path)  # no word given: green, as before
+    assert nightly_walk.read_marker(sha, tmp_path)[0] == "green"
+    assert nightly_walk.read_marker("b" * 40, tmp_path) == ("", "")
+    assert nightly_walk.read_marker(sha, None) == ("", "")
+
+
+def test_an_old_marker_counts_as_green_and_an_unreadable_one_as_red(tmp_path):
+    (tmp_path / ("c" * 40)).write_text("2026-12-08T07:31:00+00:00\n")
+    assert nightly_walk.read_marker("c" * 40, tmp_path) == ("green", "2026-12-08")
+    (tmp_path / ("d" * 40)).write_bytes(b"\xff\xfe\x00")
+    assert nightly_walk.read_marker("d" * 40, tmp_path)[0] == "red"
+
+
+def test_a_skipped_night_says_what_the_earlier_walk_found(tmp_path):
+    sha = "e" * 40
+    nightly_walk.mark(sha, tmp_path, "red")
+    run, why = nightly_walk.due(sha, markers=tmp_path)
+    assert run is False and "red" in why
+    assert nightly_walk.due(sha, force=True, markers=tmp_path)[0] is True  # force walks again
+
+
+def test_the_skipped_command_is_red_for_a_red_walk_and_green_otherwise(
+    monkeypatch, tmp_path, capsys
+):
+    sha = "f" * 40
+    work = tmp_path / "work" / "checkout"
+    work.mkdir(parents=True)
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("RUNNER_WORKSPACE", str(work))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Owner/Repo")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(nightly_walk, "head", lambda: sha)
+    folder = nightly_walk.marker_dir()
+    assert nightly_walk.main(["skipped"]) == 0  # nothing recorded
+    nightly_walk.mark(sha, folder, "green")
+    assert nightly_walk.main(["skipped"]) == 0
+    assert not summary.exists()
+    nightly_walk.mark(sha, folder, "red")
+    assert nightly_walk.main(["skipped"]) == 1
+    line = summary.read_text()
+    assert "This commit's last walk on " in line and "failed; see that run's report" in line
+    assert "or run with force" in line
+    assert "::error::" in capsys.readouterr().out
+    # `mark red` through the command line, as the workflow calls it.
+    nightly_walk.mark(sha, folder, "green")
+    assert nightly_walk.main(["mark", "red"]) == 0
+    assert nightly_walk.read_marker(sha, folder)[0] == "red"
+
+
+def test_a_red_report_is_kept_seven_days_and_a_green_one_two(tmp_path, monkeypatch):
+    assert nightly_report.RETENTION_DAYS == {"green": 2, "red": 7}
+    out = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert nightly_report.main(["--classify", str(_report_with(tmp_path, failed=2))]) == 0
+    assert out.read_text() == "verdict=red\nretention=7\n"
+    out.write_text("")
+    green = tmp_path / "ok"
+    green.mkdir()
+    assert nightly_report.main(["--classify", str(_report_with(green))]) == 0
+    assert out.read_text() == "verdict=green\nretention=2\n"
+    out.write_text("")
+    assert nightly_report.main(["--classify", str(tmp_path / "nothing")]) == 0
+    assert out.read_text() == "verdict=red\nretention=7\n"  # no data is red
+
+
+def test_the_workflow_computes_the_verdict_before_the_upload_and_stores_it_in_the_marker():
+    steps = _job()["steps"]
+    verdict_step = _step("verdict")
+    assert verdict_step["id"] == "verdict" and "--classify" in verdict_step["run"]
+    assert "steps.artifact.outcome == 'success'" in verdict_step["if"]
+    mark = _step("nightly_walk.py mark")
+    assert mark["env"]["VERDICT"] == "${{ steps.verdict.outputs.verdict }}"
+    assert 'nightly_walk.py mark "$VERDICT"' in mark["run"]  # no workflow text inside the command
+    skipped = _step("nightly_walk.py skipped")
+    assert skipped["if"] == "steps.due.outputs.run == 'false'"
+    assert steps.index(_step("nightly_walk.py mark")) < steps.index(skipped)
+    assert "retention-days: ${{ steps.verdict.outputs.retention }}" in WORKFLOW.read_text()

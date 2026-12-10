@@ -235,6 +235,8 @@ def detail(request, pk):
             "document": document,
             "versions": versions,
             "can_manage": can_manage,
+            "can_set_goes": document.visibility == Visibility.LOT
+            and services.may_set_goes_with_home(request.user, document.lot),
             "version_form": VersionForm(),
             "folders": services.folders_for(request.user) if can_manage else [],
             "current_disposed": document.current_version_id in disposals,
@@ -286,8 +288,8 @@ def set_date(request, pk):
 @login_required
 @require_POST
 def set_transfers_with_lot(request, pk):
-    """D194: "Goes with the home" on a home's document (board and manager)."""
-    policy.require(request.user, "document.manage")
+    """D194: "Goes with the home" on a home's document (a board decision)."""
+    policy.require(request.user, services.GOES_PERMISSION)
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
     value = request.POST.get("transfers_with_lot") == "on"
     try:
@@ -309,16 +311,25 @@ def set_transfers_with_lot(request, pk):
 def home_documents_save(request, pk):
     """D194 follow-up: "Home documents: choose which go to the new owner" on
     the transfer pages. Board and manager (``document.manage``), this home
-    only (read through the person's scoping)."""
+    only (read through the person's scoping); a board decision, never on
+    one's own home (D65), changing only the documents the page showed."""
     from django.utils.http import url_has_allowed_host_and_scheme
 
     from community.models import Lot
 
-    policy.require(request.user, "document.manage")
+    policy.require(request.user, services.GOES_PERMISSION)
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
-    changed = services.set_home_documents(
-        lot, going_ids=request.POST.getlist("goes"), actor=request.user, request=request
-    )
+    try:
+        changed = services.set_home_documents(
+            lot,
+            shown_ids=request.POST.getlist("shown"),
+            going_ids=request.POST.getlist("goes"),
+            actor=request.user,
+            request=request,
+        )
+    except services.DocumentError as exc:
+        messages.error(request, str(exc))
+        return redirect("lot_detail", pk=lot.pk)
     messages.success(
         request,
         f"Saved: {changed} document{'s' if changed != 1 else ''} changed."
@@ -499,9 +510,10 @@ def send_version(request, document, version):
 @login_required
 def download(request, pk):
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
-    if document.current_version is None:
+    version = services.version_for(request.user, document)
+    if version is None:
         raise Http404
-    return _send(request, document, document.current_version)
+    return _send(request, document, version)
 
 
 @login_required

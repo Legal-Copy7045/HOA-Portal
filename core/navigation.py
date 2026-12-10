@@ -1801,6 +1801,8 @@ def build(request) -> dict:
         counts = nav_counts(user, request) if user.is_authenticated else {}
     except Exception:  # a count must never break the page
         counts = {}
+    # The page's "Waiting for you" strip reads the same counts (core.waiting_strip).
+    request._nav_counts = counts
     staff = bool(roles.groups & STAFF_GROUPS)
     mode = current_mode(request, roles.groups)
     toggle = has_toggle(roles.groups)

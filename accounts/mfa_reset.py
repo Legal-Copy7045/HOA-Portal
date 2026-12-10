@@ -196,12 +196,19 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         from core import approval_rules
 
         after_contact = changed_contact_recently(actor, subject)
+        contact_basis = approval_rules.BASIS_RULE
         if after_contact and approval_rules.needs_second(CONTACT_RULE):
-            days = approval_rules.window_days(CONTACT_RULE)
-            raise MfaResetError(
-                f"You changed this person's email or contact details in the last {days} "
-                "days, so a different board member must approve this reset (Approval rules)."
+            # Reviewer Q4: in initial setup mode or as the sole board member
+            # (D177) the row's fallbacks let one person finish, recorded and told.
+            contact_basis = approval_rules.fallback(
+                CONTACT_RULE, actor, request, started_at=reset.started_at
             )
+            if not contact_basis:
+                days = approval_rules.window_days(CONTACT_RULE)
+                raise MfaResetError(
+                    f"You changed this person's email or contact details in the last {days} "
+                    "days, so a different board member must approve this reset (Approval rules)."
+                )
         Authenticator.objects.filter(user=subject).delete()
         from accounts.phone_signin import remove_for_reset
 
@@ -227,7 +234,7 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
                 request,
                 "mfa_reset.approve",
                 reset,
-                basis=approval_rules.BASIS_RULE,
+                basis=contact_basis,
             )
         record_event(
             "mfa_reset.approved",

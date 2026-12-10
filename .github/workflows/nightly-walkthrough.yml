@@ -3,7 +3,7 @@
 # read"). Every role, every menu and hub page, desktop and phone, with the automated UX and layout checks
 # (regression/run.py --stage walkthrough, the fictional demo community), turned into one report folder
 # (regression/nightly_report.py: report.html, walkthrough.json and the screenshots) uploaded as the artifact
-# walkthrough-<date>-<shortsha>, kept 2 days. The owner reviews it; nothing is fixed or published here.
+# walkthrough-<date>-<shortsha>, kept 2 days (7 when red). The owner reviews it; nothing is fixed or published here.
 #
 # Where (owner 2026-12-09; 0.88.0 review E1, decided): a SECOND self-hosted runner on Bruce with its own label,
 # hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. Only main runs there: the
@@ -200,6 +200,14 @@ jobs:
           # check says the private terms were not read.
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
         run: python .github/scripts/nightly_walk.py artifact "regression/out/nightly/$NAME"
+      # The run's colour and how long to keep the report (owner 2026-12-09; 0.89.0 security review E-1):
+      # read from the report's own data. A red walk is kept 7 days, a green one 2.
+      - name: Verdict (red or green, and the report's retention)
+        id: verdict
+        if: steps.due.outputs.run == 'true' && !cancelled() && steps.artifact.outcome == 'success'
+        env:
+          NAME: ${{ steps.due.outputs.name }}
+        run: python regression/nightly_report.py --classify "regression/out/nightly/$NAME"
       # Only what passed the check above is uploaded.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         id: upload
@@ -207,12 +215,20 @@ jobs:
         with:
           name: ${{ steps.due.outputs.name }}
           path: regression/out/nightly/${{ steps.due.outputs.name }}
-          # Owner 2026-12-09: 2 days, because a night's artifact is about 240 MB.
-          retention-days: 2
+          # Owner 2026-12-09: 2 days, because a night's artifact is about 240 MB; a red walk is kept
+          # 7 days (E-1) so its report can still be opened on the nights that show the same red.
+          retention-days: ${{ steps.verdict.outputs.retention }}
           if-no-files-found: error
-      - name: Record the commit as walked
+      - name: Record the commit as walked (with its verdict)
         if: steps.upload.outcome == 'success'
-        run: python .github/scripts/nightly_walk.py mark
+        env:
+          VERDICT: ${{ steps.verdict.outputs.verdict }}
+        run: python .github/scripts/nightly_walk.py mark "$VERDICT"
+      # A night skipped because this commit was walked before shows that walk's verdict again: red
+      # stays red (with the summary line) until the commit changes or someone runs it with force.
+      - name: Skipped night (show the earlier walk's verdict)
+        if: steps.due.outputs.run == 'false'
+        run: python .github/scripts/nightly_walk.py skipped
       - name: Summary
         if: steps.due.outputs.run == 'true' && always()
         shell: bash

@@ -93,10 +93,15 @@ def test_the_transfer_review_lists_this_homes_documents_to_choose(client, w):
     assert "Home documents: choose which go to the new owner" in html
     assert "Pool permit (test)" in html and "Fence letter (test)" in html
     assert "Other home's note (test)" not in html and "Bylaws (test)" not in html
-    assert "Documents not checked stay with the seller." in html
+    assert "Documents not checked stay with the owners of their time." in html
+    shown = [w["survey"].pk, w["letter"].pk]
     response = client.post(
         reverse("home_documents_save", args=[w["lot"].pk]),
-        {"goes": [w["survey"].pk], "next": reverse("lot_transfer_review", args=[w["lot"].pk])},
+        {
+            "shown": shown,
+            "goes": [w["survey"].pk],
+            "next": reverse("lot_transfer_review", args=[w["lot"].pk]),
+        },
     )
     assert response["Location"] == reverse("lot_transfer_review", args=[w["lot"].pk])
     w["survey"].refresh_from_db()
@@ -106,7 +111,7 @@ def test_the_transfer_review_lists_this_homes_documents_to_choose(client, w):
     assert event.metadata == {"document_id": w["survey"].pk, "lot_id": w["lot"].pk, "on": True}
     assert event.actor == w["board"]
     # Unchecking it again is recorded too.
-    client.post(reverse("home_documents_save", args=[w["lot"].pk]), {})
+    client.post(reverse("home_documents_save", args=[w["lot"].pk]), {"shown": shown})
     w["survey"].refresh_from_db()
     assert not w["survey"].transfers_with_lot
     assert AuditEvent.objects.filter(action="document.transfers_with_lot_set").count() == 2
@@ -114,7 +119,10 @@ def test_the_transfer_review_lists_this_homes_documents_to_choose(client, w):
 
 def test_the_save_never_touches_another_homes_documents(client, w):
     client.force_login(w["board"])
-    client.post(reverse("home_documents_save", args=[w["lot"].pk]), {"goes": [w["elsewhere"].pk]})
+    client.post(
+        reverse("home_documents_save", args=[w["lot"].pk]),
+        {"shown": [w["elsewhere"].pk], "goes": [w["elsewhere"].pk]},
+    )
     w["elsewhere"].refresh_from_db()
     assert not w["elsewhere"].transfers_with_lot
 
@@ -147,8 +155,7 @@ def test_beside_the_owners_transfer_request_for_the_board_not_the_manager(client
     client.force_login(w["board"])
     page = client.get(reverse("lot_detail", args=[w["lot"].pk])).content.decode()
     assert 'data-testid="home-documents"' in page and "Fence letter (test)" in page
-    # The manager may set it on a document's page (document.manage) but does
-    # not record sales, so the list is not on their view of the home.
+    # A board decision (reviewer Q3): never on the manager's view of the home.
     client.force_login(w["manager"])
     page = client.get(reverse("lot_detail", args=[w["lot"].pk])).content.decode()
     assert 'data-testid="home-documents"' not in page
@@ -181,3 +188,28 @@ def test_owners_get_no_filter_and_no_state(client, w):
         "Fence letter (test)",
         "Bylaws (test)",
     }
+
+
+def test_only_the_documents_the_page_showed_change(client, w):
+    """Security review B-5: a document not on the page that was posted (added
+    or changed since) is left as it is; one transaction, rows locked."""
+    services.set_transfers_with_lot(w["letter"], value=True, actor=w["board"])
+    client.force_login(w["board"])
+    client.post(
+        reverse("home_documents_save", args=[w["lot"].pk]),
+        {"shown": [w["survey"].pk], "goes": [w["survey"].pk]},
+    )
+    w["survey"].refresh_from_db()
+    w["letter"].refresh_from_db()
+    assert w["survey"].transfers_with_lot and w["letter"].transfers_with_lot
+
+
+def test_the_manager_cannot_save_the_list(client, w):
+    client.force_login(w["manager"])
+    response = client.post(
+        reverse("home_documents_save", args=[w["lot"].pk]),
+        {"shown": [w["letter"].pk], "goes": [w["letter"].pk]},
+    )
+    assert response.status_code == 403
+    w["letter"].refresh_from_db()
+    assert not w["letter"].transfers_with_lot

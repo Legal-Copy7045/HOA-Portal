@@ -221,3 +221,12 @@ def test_expected_pages_must_ask_and_a_surprise_landing_is_a_warning():
     assert "should ask for a fresh check but opened without one" in js
     assert "asked for a fresh check unexpectedly" in js and "status: 'warn'" in js
     assert "&& !reauth;" in js
+
+
+def test_errors_are_recorded_by_name_never_by_text():
+    js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
+    assert "const errName = (e) =>" in js
+    # Only the page's own error event (the app's text, not a host or path) keeps its message.
+    kept = [ln for ln in js.splitlines() if "String(e)" in ln or "String(err)" in ln]
+    assert all("pageerror" in ln or ln.lstrip().startswith("//") for ln in kept), kept
+    assert "type = errName(err)" in js and "errors.push(errName(e))" in js

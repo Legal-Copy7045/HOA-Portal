@@ -13,6 +13,7 @@ from comms.models import Event
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features
+from core.tests.page_parts import without_waiting_strip
 from documents.models import Document
 from documents.tests.helpers import pdf
 from governance import elections, surveys
@@ -55,9 +56,11 @@ def _formal(w, title="Repave the loop", **kw):
 
 
 def _page(client, url):
+    """The page's own lists: the Waiting for you strip above them (0.89.0) lists
+    what needs the person whatever the filter, so it is left out here."""
     response = client.get(url)
     assert response.status_code == 200, url
-    return response.content.decode()
+    return without_waiting_strip(response.content.decode())
 
 
 # --- One Voting page -----------------------------------------------------------------------

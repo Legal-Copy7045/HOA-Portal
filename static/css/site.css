@@ -226,6 +226,8 @@ table { border-collapse: collapse; width: 100%; background: var(--surface); }
 .card table, .card .table-wrap table { background: transparent; }
 th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid var(--line-2); vertical-align: top; }
 thead th { font-size: .76rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; background: var(--surface-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+/* Only where a pointer can hover: a tap on a touch screen leaves :hover on, and a fixed light
+   color made a tapped row white with light text in dark mode (0.89.0); 0.90.0: its own token. */
 @media (hover: hover) { tbody tr:hover { background: var(--row-hover); } }
 tbody tr:last-child td { border-bottom: 0; }
 td.actions { text-align: right; white-space: nowrap; }
@@ -2694,6 +2696,13 @@ input[type=radio] { width: 18px !important; height: 18px !important; min-width: 
 td .status, td .badge { align-self: flex-start; }
 /* A link inside a row of small print (the resolutions' "Replaces 2026-01") is a 44 px tap target on a phone. */
 @media (max-width: 820px) { .meta.small a, .meta .small a, .meta span > a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; } }
+/* 0.89.0: "Waiting for you" strip: what the page's menu or tile count stands for (core.waiting_strip). */
+.waiting-strip { margin: 0 0 1rem; padding: .7rem 1rem; border: 1px solid var(--line); border-left: 4px solid var(--green-700); border-radius: var(--radius); background: var(--surface); }
+.waiting-strip-title { display: flex; align-items: center; gap: .45rem; margin: 0 0 .35rem; font-size: 1rem; }
+.waiting-strip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.waiting-strip-list li { overflow-wrap: anywhere; }
+.waiting-strip-list a { display: inline-flex; align-items: center; min-height: 32px; }
+.waiting-where { font-weight: 600; }
 
 /* The chair's and members' live meeting (0.90.0, D195): agenda | the item and
    the vote | who's here and progress; one column on a phone. */

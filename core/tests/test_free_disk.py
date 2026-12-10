@@ -14,6 +14,7 @@ update days out."""
 from __future__ import annotations
 
 import datetime
+import re
 import shutil
 import subprocess  # nosec B404 - runs the repository's own scripts
 from pathlib import Path
@@ -249,29 +250,67 @@ def test_the_cache_cap_uses_the_command_and_option_this_docker_lists(
 
 
 @needs_bash
-def test_a_failed_cache_trim_says_why_and_the_update_still_succeeds(tmp_path):
+@pytest.mark.parametrize(
+    ("raw", "plain"),
+    [
+        (
+            (
+                "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. "
+                "Is the docker daemon running?"
+            ),
+            "Docker is not reachable",
+        ),
+        (
+            (
+                "failed to connect to the docker API at unix:///var/run/docker.sock; "
+                "check if the path is correct"
+            ),
+            "Docker is not reachable",
+        ),
+        (
+            "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock",
+            "Docker refused access",
+        ),
+        ("docker: 'buildx' is not a docker command.", "Docker's build tool is not installed"),
+        (
+            "unknown flag: --max-used-space",
+            "this version of Docker does not support the cache limit",
+        ),
+        ("ERROR: another prune is running", "Docker refused the cache trim"),
+        ("", "Docker refused the cache trim"),
+    ],
+    ids=["daemon", "daemon-api", "permission", "no-buildx", "unknown-flag", "other", "no-message"],
+)
+def test_a_failed_cache_trim_is_told_in_plain_words_and_the_update_still_succeeds(
+    tmp_path, raw, plain
+):
     bin_dir, state = _fake(tmp_path)
-    (state / "prune-fail").write_text(
-        "ERROR: failed to prune\nERROR: another prune is running\x1b\n\n"
-    )
+    (state / "prune-fail").write_text(raw + "\x1b\n\n")
     result = _run(bin_dir)
     assert result.returncode == 0, result.stderr  # the update that ran it still succeeds
-    assert "Docker's build cache was not trimmed: ERROR: another prune is running" in result.stdout
-    assert "\x1b" not in result.stdout  # printable characters only
-    # What the Free disk space task shows is the Freed line: it carries the reason too.
+    assert f"Docker's build cache was not trimmed: {plain}" in result.stdout
+    # What the Free disk space task shows is the Freed line: plain words, nothing raw.
     last = [ln for ln in result.stdout.splitlines() if ln.startswith("Freed ")]
     assert len(last) == 1
-    assert "build cache NOT trimmed (ERROR: another prune is running)" in last[0]
+    assert f"build cache NOT trimmed ({plain})" in last[0]
     assert "build cache at most" not in last[0]
+    # No path, socket or command name from Docker's own message reaches the output (D117).
+    shown = result.stdout + result.stderr
+    for word in ("unix://", "docker.sock", "/var/", "--max-used-space", "buildx", "docker:"):
+        assert word not in shown, word
+    assert "\x1b" not in shown
 
 
 @needs_bash
-def test_a_failed_trim_without_a_message_still_gets_a_reason(tmp_path):
-    bin_dir, state = _fake(tmp_path)
-    (state / "prune-fail").write_text("")
-    result = _run(bin_dir)
-    assert result.returncode == 0
-    assert "build cache NOT trimmed (Docker gave no reason)" in result.stdout
+def test_the_help_text_is_captured_before_it_is_searched(tmp_path):
+    """A long help text with the flag near the top must not break the choice."""
+    code = SCRIPT.read_text(encoding="utf-8")
+    assert 'BUILDX_HELP="$(docker buildx prune --help' in code
+    assert not re.search(r"--help 2>/dev/null \| *grep", code)
+    long_help = HELP_BUILDX_NEW + ("      --padding-line  " + "x" * 80 + "\n") * 4000
+    bin_dir, state = _fake(tmp_path, buildx_help=long_help)
+    assert _run(bin_dir).returncode == 0
+    assert "buildx prune --force --all --max-used-space 2GB" in _calls(state)
 
 
 @needs_bash

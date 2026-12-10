@@ -273,7 +273,9 @@ _ENTRIES: tuple[Entry, ...] = (
         "One board member taking over an owner's login by adding their own email to the "
         "owner's record and then resetting the owner's sign-in.",
         approvers=ONE,
-        setup=None,
+        # Reviewer Q4 (2026-12-10): alone in initial setup mode or as the
+        # sole board member (D177), recorded and told, as other rows.
+        setup=True,
         escalate=False,
         fresh=None,
         window=7,

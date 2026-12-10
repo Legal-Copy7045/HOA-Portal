@@ -218,6 +218,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "task.manage": "Manage recurring deadlines and board tasks",
             "document.view_board": "Open board-only documents",
             "document.manage": "Add and organize documents",
+            "document.goes_with_home": "Decide which home documents go to the next owner",
             "esign.view": "See documents sent for signature",
             "esign.send": "Send a document for signature",
             "esign.sign": "Sign a document sent to you",

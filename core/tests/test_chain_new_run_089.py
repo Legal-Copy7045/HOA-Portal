@@ -129,3 +129,35 @@ def test_system_status_stays_closed_to_owners(client, people):
     _old_mismatch()
     client.force_login(people["owner"])
     assert client.get(reverse("system_status")).status_code in (403, 404)
+
+
+def test_a_new_run_never_checked_fails_the_health_check_after_the_stale_window(client, people):
+    """Security review C-4: with no verification since the new run started,
+    the alarm comes back after STALE_HOURS; the card says so and keeps the
+    mismatch from before the new run."""
+    _old_mismatch()
+    record_chain.start_epoch("restart")
+    assert record_chain.health()[0] is True
+    later = timezone.now() + datetime.timedelta(hours=record_chain.STALE_HOURS + 1)
+    with mock.patch("django.utils.timezone.now", return_value=later):
+        ok, detail = record_chain.health()
+        assert not ok and "has not been checked since" in detail
+        page = _card(client, people["sysadmin"])
+    assert 'data-testid="chain-before-run"' in page
+    assert "Last result before the new run: mismatch on" in page
+    assert "check the background worker" in page
+
+
+def test_the_card_names_the_mismatch_before_the_new_run(client, people):
+    _old_mismatch()
+    record_chain.start_epoch("restart")
+    overview = record_chain.overview()
+    assert overview["before_run"] is not None and overview["stale"] is False
+    page = _card(client, people["sysadmin"])
+    assert 'data-testid="chain-before-run"' in page and "the next check confirms it" in page
+
+
+def test_the_restart_task_is_a_row_of_the_approval_rules_page():
+    from core import approval_rules as ar
+
+    assert "a new records integrity run" in ar.REGISTRY["server.guarded_task"].name

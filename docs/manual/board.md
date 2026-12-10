@@ -19,6 +19,9 @@ Three rules apply to everything on this page:
 | **Decisions waiting for you** | My items, the dashboard (shown first on a phone), the Board agenda | Every decision waiting on a board member, grouped by type (D134). Batch types (written consents, board seats, sysadmin nominations, delayed changes, invoices, disbursements, reimbursements, payment plans, vendor activations, capital projects) take one fresh passkey or authenticator check for many: choose approve, object or skip per item, read the summary, confirm once; each is recorded separately. Some types keep their own page (sign-in resets: "Approve and show code"; key changes; shorter recovery waits; owners' topic replies). Items you are recused from show as "Recused". Board only. |
 | **Board digest** | My profile → Email updates → Board emails | Immediately (default), Daily digest (07:05) or Weekly digest (Monday 07:10). Urgent and security emails are never held. |
 
+
+**Numbers in the menu** (0.89.0): a number beside a menu entry or Settings tile is what waits for you there. The page it opens starts with **Waiting for you**, the same number and each item, linked to where you deal with it; for People that can be the quarterly access review, suspended logins or sign-in methods.
+
 ## Board agenda and decisions (D124)
 
 **Where:** Board Mode → Publish and decide → **Board agenda**. Board and manager read and prepare; board members send and decide.
@@ -184,11 +187,11 @@ The rule does not apply for 90 days to a board member who ended another board me
 
 ## Documents for one home: who sees them (0.89.0, D194)
 
-A document shared with one home is seen by the owners and household of that home **who were on it when the document was added**. After a sale the new owner does not see what you shared with the previous owner, and the previous owner keeps their own (read-only, while they still have a login that reads documents, such as another home here).
+A document shared with one home is seen by the owners and household of that home **who were on it when the document was added**. The previous owner keeps those added up to the later of the sale date and the day the sale was recorded, so a document added on the sale day, or between a back-dated sale date and the day it was recorded, is seen by both. A previous owner downloads the version from their own time, never a newer one you add later. After a sale the new owner does not see what you shared with the previous owner, and the previous owner keeps their own (read-only, while they still have a login that reads documents, such as another home here).
 
-For property records the next owner should have (a survey, a permit, a recorded easement), open the document and check **Goes with the home** (board and manager). Every current owner of the home then sees it, whenever it was added. Changing it is recorded in the activity log.
+For property records the next owner should have (a survey, a permit, a recorded easement), open the document and check **Goes with the home** (a board decision: the manager sees the setting but cannot change it, and nobody sets it on their own home). Every current owner of the home then sees it, whenever it was added. Changing it is recorded in the activity log.
 
-At a sale you can choose them all at once. **Transfer to new owner**'s Review step, and the home's page while the owners' "Sale to a new owner" request waits, list **Home documents: choose which go to the new owner**. Check the ones the new owner should see and Save; documents not checked stay with the seller. To review every home's documents at once, check **This home only** next to the search box in Documents (board and manager): each home document shows "Goes with the home" or "Stays with the owners of its time".
+At a sale you can choose them all at once. **Transfer to new owner**'s Review step, and the home's page while the owners' "Sale to a new owner" request waits, list **Home documents: choose which go to the new owner**. Check the ones the new owner should see and Save; documents not checked stay with the owners of their time. To review every home's documents at once, check **This home only** next to the search box in Documents (board and manager): each home document shows "Goes with the home" or "Stays with the owners of its time".
 
 **Action needed after updating to 0.89.0:** home documents added before this release are now seen only by the owners of their time. Check **Goes with the home** on any the next owner should see.
 
