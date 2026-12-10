@@ -11,6 +11,7 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 | 3 | `claude/b091-agenda-sources` | `32a63f76` | Agenda sources (D204) |
 | 4 | `claude/b091-insurance-fields` | `22d6a969` | Insurance fields (D205) |
 | 5 | `claude/b091-walk-flows` | `0c8c23ff` | Walk flows (D201) |
+| 6 | `claude/b091-review-fixes` | `26e5c1af` | 0.91.0 security review fixes, the walk-flow product bugs, the vendor form's Referrer-Policy (D79 addendum) |
 
 ## 1. Bulk actions (`claude/b091-bulk`, D203, C-6)
 
@@ -51,6 +52,13 @@ IDs are issued above 0.90.0's highest (UNIT-21733, SCN-6518, MAN-901).
 - IDs: the walkthrough block WALK-13456..14697 (1,242 checks: fifteen flows and the dark-mode phone checks) as proposed (main's highest was WALK-13455); the 18 tests of `test_walk_flows.py` and `test_nightly_walkthrough.py` UNIT-21899..21916 (the handback's order); MAN-909..910 ("nightly walk flows: the Flows section reads well", "...: dark mode on a phone section"), entries added to `regression/manual.yaml` from the handback and matched in `walk_flows_091.yaml`'s first feature. Checked: every issued ID of this branch is catalogued and none moves feature. HANDBACK file removed.
 - Expected until the review fixes land (coordinator): three flows fail on product bugs the fixes branch now covers (live meeting, reimbursement, vendor onboarding). The walkthrough stage is not run here; the nightly run covers it.
 - Changelog: one line written from D201.
+
+## 6. Review fixes (`claude/b091-review-fixes`)
+
+- Base `ce2f8b52` (this branch after insurance). Merged cleanly; no migration. Holds the 0.91.0 security review fixes (B-1, B-2, B-5, B-7, C-1..C-7, E-1, E-2, E-4 and nits), the product bugs the nightly flows found (QR fit, minutes wrap, reimbursement stage and names, topic request answered on adoption, sticky bar room, no nomination for a sysadmin), the owner-approved `Referrer-Policy: same-origin` on the vendor form's steps (D79 addendum, relayed by the coordinator; new guard `core/tests/test_referrer_policy_guard.py`, in `GUARD_TESTS` and `GATE_TESTS`) and the yearly summary's phone table.
+- Read against the integrator's guards: it tightens `test_conflict_markers_guard.py` (trailing spaces after `=======`, the diff3 `|||||||` marker, a missing git fails in CI) and the catalogue check in `test_ids_files.py` (duplicate keys, entries that are not mappings); it drops a duplicated `last:` line in `regression/manual.yaml`. Nothing loosened.
+- IDs: the handback's 53 proposals (from UNIT-21899, taken by walk flows and the integrator) issued UNIT-21922..21974 in its order, four `test_the_catalogue_check_names_each_problem` keys written as pytest prints them (`\n` escaped); the two `test_ids_files.py` cases for `scenarios.yaml`, missing on main, UNIT-21975..21976. Every ID issued in 0.91.0 is catalogued. HANDBACK file removed.
+- Changelog: two lines written from the branch's commits and decisions.
 
 ## Tests
 
