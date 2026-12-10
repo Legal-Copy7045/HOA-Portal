@@ -2,1396 +2,1398 @@
 # (core/scoping_allowlist.yaml), frozen on 2026-12-10 (0.91.0, security review
 # C-6 of 0.90.0). These are left alone; a NEW entry must say more than its
 # label (core/tests/test_scoping_inventory.py). This list may only shrink:
-# remove a line when its reason is improved or its code is gone.
-accounts/access_review.py :: rows
-accounts/board_views.py :: invitation_action
-accounts/invite_email.py :: _has_coming_home
-accounts/keep_logins.py :: _hold
-accounts/keep_logins.py :: _security_holds
-accounts/keep_logins.py :: export_data
-accounts/keep_logins.py :: kept_users
-accounts/management/commands/breakglass_enrollment_code.py :: Command.handle
-accounts/management/commands/print_invitation_link.py :: Command.handle
-accounts/mfa_reset.py :: approve_reset
-accounts/mfa_reset.py :: approved_reset_pending
-accounts/mfa_reset.py :: cancel_reset
-accounts/mfa_reset.py :: changed_contact_recently
-accounts/mfa_reset.py :: open_reset_for
-accounts/mfa_reset.py :: redeem_code
-accounts/mfa_reset.py :: start_reset
-accounts/mfa_reset.py :: tell_subject
-accounts/new_methods.py :: _holds
-accounts/new_methods.py :: cancel
-accounts/new_methods.py :: confirm
-accounts/new_methods.py :: hold
-accounts/new_methods.py :: phone_session
-accounts/phone_signin.py :: _check
-accounts/phone_signin.py :: _elevated_ids
-accounts/phone_signin.py :: _events
-accounts/phone_signin.py :: _first_number_or_fresh
-accounts/phone_signin.py :: _send
-accounts/phone_signin.py :: check_reconfirm_code
-accounts/phone_signin.py :: check_signin_code
-accounts/phone_signin.py :: confirm_enrolment
-accounts/phone_signin.py :: count_users
-accounts/phone_signin.py :: elevated
-accounts/phone_signin.py :: fresh
-accounts/phone_signin.py :: method_of
-accounts/phone_signin.py :: needs_fresh_for_email
-accounts/phone_signin.py :: notify_change
-accounts/phone_signin.py :: remove
-accounts/phone_signin.py :: remove_for_reset
-accounts/phone_signin.py :: send_reconfirm_code
-accounts/phone_signin.py :: send_signin_code
-accounts/phone_signin.py :: start_enrolment
-accounts/phone_stage.py :: PhoneCodeStage.handle
-accounts/phone_views.py :: phone_reconfirm
-accounts/phone_views.py :: phone_setup
-accounts/recovery.py :: _recent_count
-accounts/recovery.py :: _staff_recently
-accounts/recovery.py :: _use
-accounts/recovery.py :: board_items_queryset
-accounts/recovery.py :: cancel
-accounts/recovery.py :: complete
-accounts/recovery.py :: find_link
-accounts/recovery.py :: has_recovery_on_record
-accounts/recovery.py :: link_from_session
-accounts/recovery.py :: locked_until
-accounts/recovery.py :: open_recovery
-accounts/recovery.py :: send_link
-accounts/recovery.py :: start
-accounts/recovery_shorten.py :: decide
-accounts/recovery_shorten.py :: proposals
-accounts/recovery_shorten.py :: propose
-accounts/recovery_views.py :: _board_recovery
-accounts/recovery_views.py :: _recovery_shorten_decide
-accounts/recovery_views.py :: account_recovery_status
-accounts/recovery_views.py :: recovery_board
-accounts/rollout.py :: homes_of
-accounts/rollout.py :: invitation_letter_pdf
-accounts/rollout.py :: letters_to_mail
-accounts/rollout.py :: overview
-accounts/rollout.py :: print_letters
-accounts/rollout.py :: record_mailed
-accounts/rollout.py :: stale_person_ids
-accounts/services.py :: _matches_record
-accounts/services.py :: accept_invitation
-accounts/services.py :: create_invitation
-accounts/services.py :: email_on_a_login
-accounts/services.py :: find_open_invitation
-accounts/services.py :: issue_invitation_link
-accounts/services.py :: mark_opened
-accounts/services.py :: onboarding_rows
-accounts/services.py :: resend_invitation
-accounts/services.py :: revoke_for_new_address
-accounts/services.py :: revoke_invitation
-accounts/services.py :: send_invitation_email
-accounts/services.py :: setup_again_refusal
-accounts/services.py :: signin_phone_number
-accounts/services.py :: stuck_logins
-accounts/setup_requests.py :: _open_since
-accounts/setup_requests.py :: open_requests
-accounts/setup_requests.py :: record_request
-accounts/stronger_signin.py :: _phone_only.read
-accounts/suspension.py :: _approvers
-accounts/suspension.py :: _cool_down_until
-accounts/suspension.py :: _events
-accounts/suspension.py :: _open_q
-accounts/suspension.py :: _person
-accounts/suspension.py :: _proposal
-accounts/suspension.py :: _suspension
-accounts/suspension.py :: auto_lift_expired
-accounts/suspension.py :: lapse_proposals
-accounts/suspension.py :: listing
-accounts/suspension.py :: staff_logins
-accounts/suspension.py :: waiting_for
-accounts/templatetags/phone_signin.py :: phone_signin_state
-accounts/views.py :: invite_accept
-arc/approval_notice.py :: _name
-arc/approval_notice.py :: _ownerships
-arc/approval_notice.py :: _user_name
-arc/approval_notice.py :: acknowledge
-arc/approval_notice.py :: collect
-arc/approval_notice.py :: email_targets
-arc/approval_notice.py :: letter_pdf
-arc/approval_notice.py :: paper_letter_sent
-arc/approval_notice.py :: run_reminders
-arc/neighbor_import.py :: _open_requests
-arc/neighbor_import.py :: check
-arc/neighbor_import.py :: export_rows
-arc/neighbor_import.py :: recorded
-arc/neighbor_import.py :: write
-arc/notify.py :: decision_email
-arc/notify.py :: send_changes_requested_email
-arc/notify.py :: send_decision_email
-arc/paper.py :: _actor_person
-arc/paper.py :: _check_rows
-arc/paper.py :: _lock_unchecked
-arc/paper.py :: application_for_email
-arc/paper.py :: confirm
-arc/paper.py :: from_inbox
-arc/paper.py :: issue_application_reference
-arc/paper.py :: keep_only
-arc/paper.py :: objection_marked_ids
-arc/paper.py :: reference_for_request
-arc/paper.py :: resolve
-arc/paper.py :: return_to_inbox
-arc/paper.py :: scans_for
-arc/paper.py :: waiting
-arc/paper.py :: waiting_count
-arc/paper.py :: waiting_requests
-arc/services.py :: _add_neighbors_as_affected
-arc/services.py :: _apply_agreed
-arc/services.py :: _has_neighbors
-arc/services.py :: _latest_return
-arc/services.py :: _names_for
-arc/services.py :: _not_recused_ids
-arc/services.py :: _participants
-arc/services.py :: _record_decision
-arc/services.py :: _record_position
-arc/services.py :: _resubmit_to_neighbors
-arc/services.py :: _user_ids_with
-arc/services.py :: _vote
-arc/services.py :: _waiting_acknowledgements
-arc/services.py :: add_owner_files
-arc/services.py :: add_permit_files
-arc/services.py :: apply_deemed_approvals
-arc/services.py :: create_request
-arc/services.py :: create_request_for_owner
-arc/services.py :: decision_letter
-arc/services.py :: edit_request
-arc/services.py :: intake_role.holders
-arc/services.py :: is_recused
-arc/services.py :: lapse_unresubmitted
-arc/services.py :: letter_shows_mailing_address
-arc/services.py :: paper_application_for_email
-arc/services.py :: recusal_reason
-arc/services.py :: refer_if_short
-arc/services.py :: refer_short_requests
-arc/services.py :: remind_voter
-arc/services.py :: remove_file
-arc/services.py :: removed_file_ids
-arc/services.py :: reviewer_shortfalls
-arc/services.py :: roles_for_person
-arc/services.py :: set_affected_lots
-arc/services.py :: set_project_sizes
-arc/services.py :: track_shortfall
-arc/services.py :: voters
-arc/services.py :: votes_now
-arc/signoff_views.py :: _of
-arc/signoffs.py :: _lapse_all
-arc/signoffs.py :: _owners_of
-arc/signoffs.py :: _withdraw_waiting
-arc/signoffs.py :: add_signoff_lot
-arc/signoffs.py :: application_form_pdf
-arc/signoffs.py :: ask_affected_homes
-arc/signoffs.py :: asked_because
-arc/signoffs.py :: deadline
-arc/signoffs.py :: neighbor_address
-arc/signoffs.py :: neighbor_sides
-arc/signoffs.py :: neighbors_of
-arc/signoffs.py :: owner_names
-arc/signoffs.py :: prepare_signoffs
-arc/signoffs.py :: recorded_answers
-arc/signoffs.py :: respond
-arc/signoffs.py :: run_deadlines
-arc/signoffs.py :: run_reading
-arc/signoffs.py :: send_signoffs
-arc/signoffs.py :: set_neighbors
-arc/signoffs.py :: signing_capacity
-arc/signoffs.py :: signoff_for_token
-arc/signoffs.py :: signoff_form_pdf
-arc/signoffs.py :: submit_if_acknowledged
-arc/signoffs.py :: summary
-arc/signoffs.py :: withdraw_removed_affected
-arc/views.py :: _affected_labels
-arc/views.py :: _affected_value
-arc/views.py :: _removed_files
-comms/background_kinds.py :: owner_communication
-comms/board_digest.py :: send_digests
-comms/bounces.py :: _known_addresses
-comms/bounces.py :: _person_addresses
-comms/bounces.py :: _was_recipient
-comms/bounces.py :: bouncing
-comms/bounces.py :: health
-comms/bounces.py :: paper_copies_needed
-comms/bounces.py :: record
-comms/delivery.py :: _sent_recently
-comms/delivery.py :: bounce_counts
-comms/delivery.py :: ingest
-comms/delivery.py :: status_for
-comms/delivery.py :: tail_until
-comms/document_send.py :: _email
-comms/document_send.py :: _people
-comms/document_send.py :: chosen_way
-comms/document_send.py :: mail_groups
-comms/document_send.py :: render_letter
-comms/inbox.py :: code_record
-comms/inbox.py :: current_state
-comms/inbox.py :: file_on_arc_request
-comms/inbox.py :: issue_reply_code
-comms/inbox.py :: known_addresses
-comms/inbox.py :: people_for_address
-comms/inbox.py :: released_files
-comms/inbox.py :: return_paper_form
-comms/inbox.py :: thread_of_about
-comms/inbox.py :: with_current_state
-comms/inbox_filing.py :: _last_activity
-comms/inbox_filing.py :: _lot_ids
-comms/inbox_filing.py :: _related_by_item
-comms/inbox_filing.py :: _to_related
-comms/inbox_filing.py :: _to_thread
-comms/inbox_filing.py :: items_for_people
-comms/inbox_match.py :: _outgoing_for
-comms/inbox_match.py :: recent_landed
-comms/inbox_one.py :: _requests_with_email
-comms/inbox_phishing.py :: _store
-comms/inbox_phishing.py :: known
-comms/inbox_phishing.py :: record
-comms/inbox_phishing.py :: warnings_for
-comms/inbox_reader.py :: _one
-comms/inbox_reader.py :: _trash_junk
-comms/inbox_receive.py :: _add_outside
-comms/inbox_receive.py :: _apply_purge
-comms/inbox_receive.py :: _outside_writer
-comms/inbox_receive.py :: _protected_domain
-comms/inbox_receive.py :: _purge
-comms/inbox_receive.py :: _remove_originals
-comms/inbox_receive.py :: add_to_thread
-comms/inbox_receive.py :: approve_purge
-comms/inbox_receive.py :: deletable
-comms/inbox_receive.py :: delete_junk
-comms/inbox_receive.py :: file_email
-comms/inbox_receive.py :: may_write_as
-comms/inbox_receive.py :: originals_cutoff
-comms/inbox_receive.py :: purge_originals
-comms/inbox_receive.py :: rescan_waiting
-comms/inbox_receive.py :: retention
-comms/inbox_receive.py :: store
-comms/inbox_speed.py :: claim_annotation
-comms/inbox_speed.py :: claims_for
-comms/inbox_speed.py :: current_snooze
-comms/inbox_speed.py :: end_snooze
-comms/inbox_speed.py :: follow_up_done
-comms/inbox_speed.py :: my_items
-comms/inbox_speed.py :: open_follow_ups
-comms/inbox_speed.py :: returned_snooze
-comms/inbox_speed.py :: snooze_annotation
-comms/inbox_speed.py :: thread_person_home
-comms/inbox_staff_reply.py :: _waiting
-comms/inbox_staff_reply.py :: confirm
-comms/inbox_staff_reply.py :: held_email
-comms/inbox_staff_reply.py :: held_for
-comms/inbox_staff_reply.py :: my_items
-comms/inbox_staff_reply.py :: not_mine
-comms/inbox_staff_reply.py :: person_of
-comms/inbox_staff_reply.py :: still_waiting_ids
-comms/inbox_staff_reply.py :: waited_for
-comms/inbox_tags.py :: _latest_tagged_action
-comms/inbox_tags.py :: attach
-comms/inbox_tags.py :: counts
-comms/inbox_tags.py :: current_tags
-comms/inbox_tags.py :: filter_by_tag
-comms/inbox_tags.py :: retag
-comms/inbox_tags.py :: search
-comms/inbox_tags.py :: with_tag_action
-comms/inbox_topic_move.py :: move
-comms/inbox_topic_move.py :: moved_actions
-comms/inbox_topic_move.py :: moved_into
-comms/inbox_topic_move.py :: moved_to
-comms/inbox_ui.py :: _apply_save_address
-comms/inbox_ui.py :: _copy_attachments
-comms/inbox_ui.py :: _purge_pending
-comms/inbox_ui.py :: address_added_note
-comms/inbox_ui.py :: communication_for
-comms/inbox_ui.py :: decide_save_address
-comms/inbox_ui.py :: files_of
-comms/inbox_ui.py :: history
-comms/inbox_ui.py :: lots_of
-comms/inbox_ui.py :: made_from_email
-comms/inbox_ui.py :: make_new_item
-comms/inbox_ui.py :: pending_addresses
-comms/inbox_ui.py :: people_of
-comms/inbox_ui.py :: tab_rows
-comms/mailhold.py :: _allowed_people
-comms/mailhold.py :: _read_allowed
-comms/mailhold_release.py :: _contact
-comms/mailhold_release.py :: _current
-comms/mailhold_release.py :: _person
-comms/mailhold_release.py :: _person_for_number
-comms/mailhold_release.py :: _release_one
-comms/mailhold_release.py :: _release_paper
-comms/mailhold_release.py :: _role_words
-comms/mailhold_release.py :: _source_changed
-comms/mailhold_release.py :: keep_push
-comms/models.py :: _inbox_scope
-comms/notify.py :: _wants_digest
-comms/notify.py :: board_digest_modes
-comms/notify.py :: hold_for_board_digest
-comms/notify.py :: send_digests
-comms/owner_comms.py :: _bounce_copies
-comms/owner_comms.py :: _of_source
-comms/owner_comms.py :: _open_for_my_items
-comms/owner_comms.py :: _waiting_paper
-comms/owner_comms.py :: deliveries
-comms/owner_comms.py :: email_people
-comms/owner_comms.py :: for_mailing
-comms/owner_comms.py :: held_mailing_ids
-comms/owner_comms.py :: on_bounce
-comms/owner_comms.py :: paper_state
-comms/owner_comms.py :: release_of
-comms/owner_comms.py :: status
-comms/owner_comms_views.py :: owner_communication
-comms/paper_statements.py :: _skipped_for
-comms/paper_statements.py :: batch_for
-comms/paper_statements.py :: for_lot
-comms/papermail.py :: _no_live_mailing
-comms/papermail.py :: _on_the_layer
-comms/papermail.py :: _pieces
-comms/papermail.py :: audit_printed
-comms/papermail.py :: closing_event
-comms/papermail.py :: meeting_status
-comms/papermail.py :: open_mailings
-comms/papermail.py :: record_mailed
-comms/papermail_views.py :: _service_context
-comms/papermail_views.py :: postgrid_bill
-comms/postgrid_trueup.py :: _expense_account
-comms/postgrid_trueup.py :: _standing
-comms/postgrid_trueup.py :: estimated_cents
-comms/postgrid_trueup.py :: history
-comms/postgrid_trueup.py :: record
-comms/print_mail.py :: _refuse_own
-comms/print_mail.py :: case_letter
-comms/print_mail.py :: failed_pieces
-comms/print_mail.py :: mark_checked
-comms/print_mail.py :: open_pieces
-comms/print_mail.py :: piece_rows
-comms/print_mail.py :: poll
-comms/print_mail.py :: provider_mailing
-comms/print_mail.py :: returned_pieces
-comms/print_mail.py :: settle
-comms/print_mail.py :: skipped_letters
-comms/print_mail.py :: status_summary
-comms/print_mail.py :: unsettled
-comms/push.py :: _drop_oldest_devices
-comms/push.py :: deliver
-comms/push.py :: queue_for_users
-comms/push.py :: subscribe
-comms/push.py :: unsubscribe
-comms/rsvp.py :: _going_emails
-comms/rsvp.py :: _household_person_ids
-comms/rsvp.py :: _household_since
-comms/rsvp.py :: _invited_without_login
-comms/rsvp.py :: _lot_label
-comms/rsvp.py :: answer
-comms/rsvp.py :: answers_with_names
-comms/rsvp.py :: head_count
-comms/rsvp.py :: households_for
-comms/rsvp.py :: save_household
-comms/rsvp.py :: sign_up
-comms/rsvp.py :: slots_for
-comms/rsvp.py :: tally
-comms/sendable.py :: _current_account
-comms/sendable.py :: _lot
-comms/sendable.py :: _scoped
-comms/sendable.py :: _sold_since
-comms/sendable.py :: arc_decision
-comms/sendable.py :: arc_signoff_form
-comms/sendable.py :: arc_signoff_form.mark_asked
-comms/sendable.py :: collection_notice.render
-comms/sendable.py :: invitation
-comms/sendable.py :: owners_on
-comms/sendable.py :: payment_plan.render
-comms/sendable.py :: resale_certificate
-comms/sendable.py :: resale_certificate.render
-comms/service_send.py :: _recorded
-comms/service_send.py :: _steps
-comms/service_send.py :: end_step
-comms/service_send.py :: latest
-comms/service_send.py :: pending
-comms/service_send.py :: resume_stalled
-comms/service_send.py :: run
-comms/services.py :: _announcement_link
-comms/services.py :: case_letter_sent_by_service
-comms/services.py :: mailing_outcome
-comms/services.py :: paper_copy_of_case_letter
-comms/services.py :: send_if_service_ready
-comms/sms.py :: confirm
-comms/sms.py :: start_verification
-comms/social.py :: _bring_rows
-comms/social.py :: _claimed
-comms/social.py :: _current_owner
-comms/social.py :: _decline
-comms/social.py :: _home_keys
-comms/social.py :: _locked_line
-comms/social.py :: _notify_members
-comms/social.py :: _owns
-comms/social.py :: _person_for_address
-comms/social.py :: _tell_asked
-comms/social.py :: _tell_declined
-comms/social.py :: add_bring_item
-comms/social.py :: answer_assignment
-comms/social.py :: assign_bring_item
-comms/social.py :: assignment_items
-comms/social.py :: bring_list
-comms/social.py :: change_bring_item
-comms/social.py :: change_want
-comms/social.py :: committee_recipients
-comms/social.py :: conversation_byline
-comms/social.py :: conversation_for
-comms/social.py :: conversations_of
-comms/social.py :: homes_to_ask
-comms/social.py :: line_for_user
-comms/social.py :: owners_to_name
-comms/social.py :: remove_bring_item
-comms/social.py :: remove_want
-comms/social.py :: wants_for
-comms/thread_anonymity.py :: _apply_off
-comms/thread_anonymity.py :: _off
-comms/thread_anonymity.py :: on_for
-comms/thread_anonymity.py :: rows_for
-comms/thread_anonymity.py :: turn_on
-comms/thread_people.py :: _add_participant
-comms/thread_people.py :: _bouncing
-comms/thread_people.py :: _check_caps
-comms/thread_people.py :: _from_added_person
-comms/thread_people.py :: _issue_outside_code
-comms/thread_people.py :: _previous
-comms/thread_people.py :: _record_outside
-comms/thread_people.py :: code_valid
-comms/thread_people.py :: conversation_for
-comms/thread_people.py :: deliver
-comms/thread_people.py :: discard
-comms/thread_people.py :: discards
-comms/thread_people.py :: end_participant
-comms/thread_people.py :: former_owner_user_ids
-comms/thread_people.py :: is_participant
-comms/thread_people.py :: match_outside
-comms/thread_people.py :: outside_code_record
-comms/thread_people.py :: outside_codes
-comms/thread_people.py :: participants
-comms/thread_people.py :: refuse_address
-comms/thread_people.py :: revoke_code
-comms/thread_people.py :: stop_code
-comms/threads.py :: _notify_committee
-comms/threads.py :: _owner_side_emails
-comms/threads.py :: _reply_addresses
-comms/threads.py :: _staff_emails
-comms/threads.py :: messages_for
-comms/threads.py :: post
-comms/threads.py :: post_from_email
-comms/threads.py :: replies_after_closed
-comms/usage.py :: _count
-comms/usps_tracking.py :: _load
-comms/usps_tracking.py :: eligible_pieces
-comms/usps_tracking.py :: mailing_tracking
-comms/usps_tracking.py :: missing_pieces
-comms/usps_tracking.py :: poll
-comms/usps_tracking.py :: sorted_count
-comms/usps_tracking.py :: store_scans
-community/account_views.py :: _former_period
-community/account_views.py :: account_context
-community/account_views.py :: my_account_people
-community/account_views.py :: my_history_statement_pdf
-community/batch_vendor_reviews.py :: _review
-community/checklist.py :: _autopay_step
-community/checklist.py :: _has_asked
-community/checklist.py :: _profile
-community/checklist.py :: _welcome_letter_step
-community/config_transfer.py :: blank_problems
-community/demo/attach.py :: attach_requester
-community/demo/fresh_start.py :: seed
-community/demo/oak_creek.py :: seed
-community/demo/states/__init__.py :: seed
-community/docread.py :: sources
-community/forms.py :: _PersonLabels.label_from_instance
-community/help_views.py :: _own_welcome_letter
-community/home_picker.py :: HomeField.prepare_value
-community/home_picker.py :: all_homes
-community/home_picker.py :: owner_names
-community/management/commands/bootstrap_first_officer.py :: Command.handle
-community/management/commands/bootstrap_first_officer.py :: bootstrap_status
-community/management/commands/breakglass_end_ownership.py :: Command.handle
-community/management/commands/breakglass_end_role.py :: Command.handle
-community/management/commands/data_status.py :: Command.handle
-community/management/commands/demo_make_me_owner.py :: Command.handle
-community/management/commands/seed_demo.py :: Command.handle
-community/management/commands/seed_demo_operations.py :: Command.handle
-community/merges.py :: _contact_rows
-community/merges.py :: _do_merge
-community/merges.py :: _do_unmerge
-community/merges.py :: _get
-community/merges.py :: _has_active_login
-community/merges.py :: _moved_ties
-community/merges.py :: _refusal_for_approval
-community/merges.py :: decide
-community/merges.py :: history
-community/merges.py :: merges_of
-community/merges.py :: open_merge
-community/merges.py :: plan
-community/merges.py :: proposal_merge
-community/merges.py :: propose
-community/merges.py :: start_undo
-community/merges.py :: structural_refusal
-community/merges.py :: undo_refusal
-community/models.py :: Person.scope_for_owner
-community/models_vendor_reviews.py :: CommunityVendor.survivor
-community/models_vendor_reviews.py :: VendorQuerySet.public_q
-community/models_vendor_reviews.py :: VendorQuerySet.with_public_reviews
-community/models_vendor_reviews.py :: VendorReview.edit_waiting
-community/name_changes.py :: apply
-community/name_changes.py :: looks_like_another_person
-community/name_changes.py :: own_ownership
-community/name_changes.py :: pending_own_request
-community/name_changes.py :: shares_a_home
-community/owned_homes.py :: has_owner
-community/owned_homes.py :: owned_lot_ids
-community/owned_homes.py :: uncounted_homes
-community/profile_photo.py :: _person_of
-community/profile_photo.py :: _profile
-community/profile_photo.py :: in_directory_with_photo
-community/profile_photo.py :: remove_photo
-community/profile_photo.py :: set_photo
-community/profile_views.py :: _is_owner
-community/register_import.py :: _apply
-community/register_import.py :: _deliveries
-community/register_import.py :: _email_holders
-community/register_import.py :: _importer_email
-community/register_import.py :: _person_of
-community/register_import.py :: _profiles
-community/register_import.py :: check
-community/register_import.py :: export_rows
-community/register_import.py :: refuse_own_stages
-community/register_import.py :: write
-community/register_views.py :: _page
-community/register_views.py :: _preview_rows
-community/reservation_views.py :: reservations_page
-community/reservations.py :: _check_rules
-community/reservations.py :: _locked
-community/reservations.py :: _overlapping
-community/reservations.py :: bookable_lot_ids
-community/reservations.py :: flag_event_cancelled
-community/reservations.py :: flagged_for_staff
-community/reservations.py :: pending_for_staff
-community/reservations.py :: schedule
-community/retention.py :: candidates
-community/retention.py :: run
-community/services.py :: _account_for
-community/services.py :: _address_change_notice
-community/services.py :: _board_directory_details
-community/services.py :: _close_account_if_empty
-community/services.py :: _end_office
-community/services.py :: _left_home
-community/services.py :: _next_account_number
-community/services.py :: _person_name
-community/services.py :: _person_of
-community/services.py :: _record_role
-community/services.py :: _refuse_own_owner_change
-community/services.py :: _refuse_self_grant
-community/services.py :: _reopen_account
-community/services.py :: _sole_self_grant_refusal
-community/services.py :: _staff_change_notice
-community/services.py :: _tell_change_requester
-community/services.py :: _transfer
-community/services.py :: _welcome_after_sale
-community/services.py :: add_account_contact
-community/services.py :: add_contact_method
-community/services.py :: approve_sysadmin
-community/services.py :: board_emails
-community/services.py :: board_members_public
-community/services.py :: board_roster_public
-community/services.py :: board_user_ids
-community/services.py :: close_transfer_requests
-community/services.py :: current_homes
-community/services.py :: decide_account_change
-community/services.py :: decide_seat_nomination
-community/services.py :: decline_sysadmin
-community/services.py :: delivery_reset_due
-community/services.py :: directory_count
-community/services.py :: directory_entries
-community/services.py :: email_in_use
-community/services.py :: end_account_contact
-community/services.py :: end_board_seat
-community/services.py :: end_ownership
-community/services.py :: end_role
-community/services.py :: fill_email_from_register
-community/services.py :: has_board_seat
-community/services.py :: link_login
-community/services.py :: lot_letter_recipient
-community/services.py :: lots_by_ids
-community/services.py :: needs_address_check
-community/services.py :: nominate_sysadmin
-community/services.py :: notice_choice_counts
-community/services.py :: notice_choice_due.read
-community/services.py :: notice_emails
-community/services.py :: notice_emails_for_users
-community/services.py :: old_address
-community/services.py :: own_first_phone
-community/services.py :: owner_notice_plan
-community/services.py :: owner_notice_recipients
-community/services.py :: paper_mail_groups
-community/services.py :: paper_mail_letters
-community/services.py :: paper_statement_groups
-community/services.py :: paper_statement_lots
-community/services.py :: person_and_homes
-community/services.py :: postal_address
-community/services.py :: propose_board_seat
-community/services.py :: record_board_seat
-community/services.py :: record_imported_contact
-community/services.py :: record_lot
-community/services.py :: record_mailing_address
-community/services.py :: record_office
-community/services.py :: record_ownership
-community/services.py :: record_person
-community/services.py :: recovery_contacts
-community/services.py :: remove_contact_method
-community/services.py :: request_account_change
-community/services.py :: seat_needs_second_approval
-community/services.py :: set_account_number
-community/services.py :: set_common_area_in_use
-community/services.py :: set_email_by_board
-community/services.py :: set_email_from_signup
-community/services.py :: set_lot_address
-community/services.py :: set_method_notices
-community/services.py :: set_ownership_type
-community/services.py :: set_sms_number
-community/services.py :: sms_recipients
-community/services.py :: sms_settings
-community/services.py :: staff_people
-community/services.py :: statement_emailed_lots
-community/services.py :: stop_sms
-community/services.py :: transfer_lot
-community/services.py :: update_my_profile
-community/services.py :: withdraw_account_change
-community/setup.py :: homes_check
-community/transfer_flow.py :: _consented
-community/transfer_flow.py :: _contribution_note
-community/transfer_flow.py :: _current
-community/transfer_flow.py :: _email_on_record
-community/transfer_flow.py :: _existing
-community/transfer_flow.py :: _invitation_items
-community/transfer_flow.py :: _refundable
-community/transfer_flow.py :: complete
-community/transfer_flow.py :: email_taken
-community/transfer_flow.py :: enclosure_paragraphs
-community/transfer_flow.py :: forwarding_items
-community/transfer_flow.py :: seller_how
-community/transfer_flow.py :: send_queued
-community/transfer_flow.py :: service_items
-community/transfer_flow.py :: settlement
-community/transfer_flow.py :: summary
-community/vendor_review_photos.py :: _decide_photo
-community/vendor_review_photos.py :: add_photo
-community/vendor_review_photos.py :: decide_photo
-community/vendor_review_photos.py :: photo_count
-community/vendor_review_photos.py :: photos_of
-community/vendor_review_photos.py :: remove_photo
-community/vendor_review_views.py :: VendorEditForm.__init__
-community/vendor_review_views.py :: vendor_review_vendor
-community/vendor_reviews.py :: _decide
-community/vendor_reviews.py :: _decide_reports
-community/vendor_reviews.py :: _parents
-community/vendor_reviews.py :: _rate_limit
-community/vendor_reviews.py :: aliases
-community/vendor_reviews.py :: decide
-community/vendor_reviews.py :: decide_reports
-community/vendor_reviews.py :: decision_of
-community/vendor_reviews.py :: edit_review
-community/vendor_reviews.py :: edit_vendor
-community/vendor_reviews.py :: ensure_default_trades
-community/vendor_reviews.py :: hidden_reason
-community/vendor_reviews.py :: is_new_business
-community/vendor_reviews.py :: merge
-community/vendor_reviews.py :: report
-community/vendor_reviews.py :: save_trade
-community/vendor_reviews.py :: search_q
-community/vendor_reviews.py :: submit_review
-community/vendor_reviews.py :: unmerge
-community/vendor_reviews.py :: withdraw
-community/vendor_reviews.py :: writer_label
-community/vendor_reviews.py :: writer_lots
-community/views.py :: _board_mailing_form
-community/views.py :: _sale_money
-community/welcome_letter.py :: _documents
-community/welcome_letter.py :: current
-community/welcome_letter.py :: history
-community/welcome_letter.py :: home_for
-community/welcome_letter.py :: kind_for
-community/welcome_letter.py :: save
-community/welcome_letter.py :: values
-compliance/services.py :: notice_letter
-compliance/services.py :: respond
-compliance/services.py :: set_follow_up
-core/backups.py :: referenced_files
-core/board_matrix.py :: _read_holders
-core/capacity.py :: board_member
-core/capacity.py :: for_home
-core/capacity.py :: homes_for
-core/capacity.py :: person_of
-core/conflicts.py :: _conflicted_people
-core/conflicts.py :: coverage_gaps
-core/conflicts.py :: deed_account_ids
-core/conflicts.py :: parties
-core/conflicts.py :: person_ties
-core/context_processors.py :: navigation
-core/credentials.py :: make_push_keys
-core/dashboard.py :: _tenant_at
-core/decision_kinds.py :: _seat
-core/decision_kinds.py :: _sysadmin
-core/decisions.py :: _name_resets
-core/decisions.py :: own_proposals
-core/decisions.py :: recused
-core/demo_mode.py :: mark_persona
-core/demo_mode.py :: names
-core/demo_mode.py :: refuse_real_target
-core/demo_monitoring.py :: _bounces
-core/elevation.py :: held_mail_addresses
-core/elevation.py :: notice_due
-core/elevation.py :: uses_phone_codes
-core/growth.py :: files_total
-core/keep_config.py :: export_data
-core/keep_config.py :: import_data
-core/make_production.py :: demo_people
-core/manager_routing.py :: manager_serving.read
-core/maskcopy.py :: write_placeholders
-core/my_items.py :: _online_payment_items
-core/my_items.py :: items_for
-core/people.py :: display_name
-core/policy.py :: _preview_roles
-core/policy.py :: _read_people_by_group
-core/policy.py :: _roles_of_person
-core/policy.py :: held_roles
-core/policy_mfa.py :: _read_people_with_mfa
-core/preview.py :: OwnerPreviewMiddleware.__call__
-core/preview.py :: _viewer_person_id
-core/preview.py :: start
-core/scoping.py :: ScopedModel.validate_constraints
-core/scoping.py :: ScopedModel.validate_unique
-core/sole_board.py :: _lot_number
-core/sole_board.py :: board_people_now
-core/subject_timeline.py :: _election
-core/subject_timeline.py :: _files
-core/views.py :: _feature_open_items
-documents/demo_renewals.py :: _board
-documents/esign.py :: _board_people
-documents/esign.py :: _office_at_signing
-documents/esign.py :: _resale_check
-documents/esign.py :: complete
-documents/esign.py :: replace_signer
-documents/esign.py :: resolve
-documents/esign.py :: send_standing_for_seat
-documents/esign.py :: standing_sweep
-documents/esign_views.py :: signature_action
-documents/management/commands/rescan_files.py :: Command.handle
-documents/models.py :: DocumentQuerySet.for_user
-documents/models.py :: executive_session_document_ids
-documents/renewals.py :: send_reminders
-documents/renewals.py :: tracked
-documents/retention.py :: _dispose
-documents/retention.py :: _due
-documents/retention.py :: scan
-documents/retention.py :: verify
-documents/scan_queue.py :: rescan
-documents/scan_queue.py :: waiting_count
-documents/scan_queue.py :: waiting_files
-documents/services.py :: _store_version
-documents/services.py :: move_document
-documents/services.py :: scan_summary
-documents/services.py :: set_archived
-documents/services.py :: set_dated_on
-documents/services.py :: set_governing_details
-documents/services.py :: set_transfers_with_lot
-governance/agenda.py :: _doc_hashes
-governance/agenda.py :: _items
-governance/agenda.py :: _person.read
-governance/agenda.py :: _send_consent
-governance/agenda.py :: _subject
-governance/agenda.py :: _topic_follows
-governance/agenda.py :: _vote_rows
-governance/agenda.py :: accept_topic
-governance/agenda.py :: agree_reply
-governance/agenda.py :: close_due
-governance/agenda.py :: decline_topic
-governance/agenda.py :: record_meeting_votes
-governance/agenda.py :: request_topic
-governance/agenda.py :: serving_people
-governance/agenda.py :: sign
-governance/agenda.py :: topic_request_for_item
-governance/agenda.py :: withdraw_item
-governance/agenda.py :: withdraw_topic
-governance/agenda_sources.py :: _case
-governance/agenda_sources.py :: _referrals
-governance/agenda_sources.py :: with_the_board
-governance/agenda_views.py :: topic_request_file
-governance/ballot_links.py :: issue
-governance/ballot_links.py :: new_link
-governance/ballot_links.py :: resolve
-governance/election_views.py :: _owned_homes
-governance/election_views.py :: _owner_choices
-governance/election_views.py :: consent_detail
-governance/election_views.py :: election_action
-governance/election_views.py :: meeting_extras
-governance/election_views.py :: proxy_grant
-governance/elections.py :: _email_new_close
-governance/elections.py :: _email_nominee
-governance/elections.py :: _is_owner
-governance/elections.py :: _login_email
-governance/elections.py :: _person.read
-governance/elections.py :: _tell_nominator
-governance/elections.py :: consents_awaiting
-governance/elections.py :: grant_proxy
-governance/elections.py :: is_candidate
-governance/elections.py :: lots_actor_may_vote_for
-governance/elections.py :: my_lots_participation
-governance/elections.py :: open_nominations_for
-governance/elections.py :: propose_consent
-governance/elections.py :: quorum_status
-governance/elections.py :: remind_nominee
-governance/elections.py :: revoke_proxy
-governance/elections.py :: sign_consent
-governance/elections.py :: tally
-governance/elections.py :: unaccepted_count
-governance/govcal.py :: _board_terms
-governance/govcal.py :: _open_coi_envelope
-governance/letter_facts.py :: build
-governance/letter_facts.py :: latest_closed_year
-governance/letter_facts.py :: personal_terms
-governance/live_meeting.py :: _names
-governance/live_views.py :: _person_from_post
-governance/packets.py :: agenda_document_ids
-governance/packets.py :: approved_minutes
-governance/packets.py :: financial_summary
-governance/packets.py :: open_items
-governance/paper_voting.py :: existing
-governance/paper_voting.py :: unreached_lot_ids
-governance/presidents_letter.py :: board_people
-governance/presidents_letter.py :: president
-governance/presidents_letter.py :: signer
-governance/presidents_letter.py :: year_closed
-governance/resolution_summary.py :: send_summaries
-governance/services.py :: _end_membership
-governance/services.py :: _lock_open
-governance/services.py :: _notice_meeting
-governance/services.py :: _own_request
-governance/services.py :: _requester_emails
-governance/services.py :: _requester_user
-governance/services.py :: _tell_requester
-governance/services.py :: appoint_committee_member
-governance/services.py :: approve_minutes
-governance/services.py :: ballot_choices_for
-governance/services.py :: committee_members
-governance/services.py :: documents_requester_may_open
-governance/services.py :: end_committee_membership
-governance/services.py :: mark_shared_homes
-governance/services.py :: minutes_approval
-governance/services.py :: move_memberships_for_merge
-governance/services.py :: my_ballots
-governance/services.py :: requester_homes
-governance/services.py :: submit_records_request
-governance/services.py :: submit_records_request_for_owner
-governance/services.py :: take_records_step
-governance/services.py :: tell_co_owners
-governance/services.py :: unshare_document
-governance/social_views.py :: committee_conversation_start
-governance/surveys.py :: _announce
-governance/surveys.py :: audience_people
-governance/surveys.py :: export_csv
-governance/surveys.py :: has_responded
-governance/surveys.py :: my_answers
-governance/surveys.py :: results
-governance/surveys.py :: waiting_for
-governance/vote_documents.py :: serve
-governance/window.py :: _not_voted_people
-governance/window.py :: _owner_people_count
-governance/window.py :: _voter_emails
-governance/window.py :: turnout
-governance/window.py :: who_has_voted
-ledger/accounting.py :: _read_deposited_ids
-ledger/accounting.py :: _returned_items
-ledger/accounting.py :: generate_case_letter
-ledger/accounting.py :: journal_lines
-ledger/accounting.py :: letter_due_on
-ledger/accounting.py :: letters_due
-ledger/accounting.py :: next_letter
-ledger/accounting.py :: send_courtesy_reminders
-ledger/accounting.py :: undeposited_payments
-ledger/accounting.py :: void_deposit
-ledger/accounts.py :: _read_periods
-ledger/accounts.py :: check_account
-ledger/accounts.py :: for_new_entry
-ledger/accounts.py :: lot_accounts
-ledger/accounts.py :: moves_after_change
-ledger/allocation.py :: _number
-ledger/allocation.py :: after_post
-ledger/allocation.py :: applications_of
-ledger/allocation.py :: apply
-ledger/allocation.py :: charge_status
-ledger/allocation.py :: charges
-ledger/allocation.py :: load_book
-ledger/allocation.py :: open_before
-ledger/allocation.py :: post_moved
-ledger/allocation.py :: state_as_of
-ledger/allocation.py :: unapplied_credit
-ledger/anomalies.py :: _check_gaps
-ledger/anomalies.py :: _large_payments
-ledger/anomalies.py :: _off_hours
-ledger/anomalies.py :: _owner_credits
-ledger/anomalies.py :: _refund_payees
-ledger/anomalies.py :: _reversal_clusters
-ledger/anomalies.py :: _split_claims
-ledger/anomalies.py :: _staff_names
-ledger/anomalies.py :: detect
-ledger/anomalies.py :: open_findings
-ledger/anomalies.py :: run
-ledger/bankfeeds/matching.py :: _open_items
-ledger/bankfeeds/owner_hints.py :: _accounts_on
-ledger/bankfeeds/owner_hints.py :: _deposit_for
-ledger/bankfeeds/owner_hints.py :: confirm
-ledger/bankfeeds/reversal.py :: blockers
-ledger/batch_approvals.py :: _charge_reversal
-ledger/batch_approvals.py :: _disbursement
-ledger/batch_approvals.py :: _payment_plan
-ledger/books/audit_export.py :: _StaffWho.__init__
-ledger/books/audit_export.py :: _adjustments
-ledger/books/audit_export.py :: _aging
-ledger/books/audit_export.py :: _document_index
-ledger/books/audit_export.py :: build
-ledger/books/close.py :: _assessment_check
-ledger/books/close.py :: _refuse_own_lot
-ledger/books/close.py :: closed_fund_positions
-ledger/books/close.py :: evaluate_month
-ledger/books/close.py :: evaluate_year
-ledger/books/close.py :: fund_positions
-ledger/books/close.py :: run
-ledger/books/general_ledger.py :: _links
-ledger/books/journal.py :: CashLocator.__init__
-ledger/books/journal.py :: activity
-ledger/books/journal.py :: balances_as_of
-ledger/books/journal.py :: cash_items
-ledger/books/journal.py :: opening_lines
-ledger/books/journal.py :: reconcile_account
-ledger/books/package.py :: _Who.__init__
-ledger/books/package.py :: _approval_trail
-ledger/books/package.py :: _disbursement_files
-ledger/books/package.py :: _owner_subledger
-ledger/books/package.py :: build
-ledger/books/package.py :: handover_paragraphs
-ledger/books/start_history.py :: _posted_between
-ledger/books/statements.py :: _owner_split
-ledger/books/statements.py :: accrual_to_bank
-ledger/books/statements.py :: aging_totals
-ledger/books/statements.py :: annual_accounting
-ledger/books/statements.py :: balance_sheet
-ledger/books/statements.py :: budget_vs_actual
-ledger/books/statements.py :: income_statement
-ledger/books/statements.py :: statement_set
-ledger/books/statements.py :: tax_worksheet
-ledger/books/tax.py :: deadline_rows
-ledger/books/tax.py :: form_1120h
-ledger/books/tax.py :: iris_rows
-ledger/books/tax.py :: package_files
-ledger/books/tax.py :: recipient_paragraphs
-ledger/books/tax.py :: vendor_1099s
-ledger/books/workbench.py :: build
-ledger/books_config.py :: problems
-ledger/budget_prep.py :: homes
-ledger/budget_prep.py :: income_actuals
-ledger/capital_contribution.py :: _refuse_own
-ledger/capital_contribution.py :: board_items
-ledger/capital_contribution.py :: for_lot
-ledger/capital_contribution.py :: fund_of_entries
-ledger/capital_contribution.py :: record_on_transfer
-ledger/carried_stage.py :: applying
-ledger/carried_stage.py :: for_case
-ledger/carried_stage.py :: history
-ledger/carried_stage.py :: in_force
-ledger/carried_stage.py :: in_force_map
-ledger/carried_stage.py :: opening_rows
-ledger/carried_stage.py :: record
-ledger/cashflow.py :: _billed_per_month
-ledger/cashflow.py :: _interest_income
-ledger/cashflow.py :: collection_rate_bp
-ledger/charge_reversals.py :: _entry
-ledger/charge_reversals.py :: _own_matter
-ledger/charge_reversals.py :: _refuse_own_matter
-ledger/charge_reversals.py :: _waiting_for
-ledger/charge_reversals.py :: approve
-ledger/charge_reversals.py :: pending
-ledger/charge_reversals.py :: propose
-ledger/charge_reversals.py :: propose_credit
-ledger/chargeback_views.py :: chargeback_detail
-ledger/chargebacks.py :: pending
-ledger/chargebacks.py :: propose
-ledger/chargebacks.py :: recipients
-ledger/chargebacks.py :: reverse
-ledger/check_numbers.py :: suggest_next
-ledger/check_numbers.py :: taken
-ledger/collect_views.py :: notice_emailed_message
-ledger/collection_costs.py :: charge
-ledger/collection_costs.py :: existing
-ledger/collection_policy.py :: _letter
-ledger/collection_policy.py :: _letters
-ledger/collection_policy.py :: _reminded
-ledger/collection_policy.py :: _sellers_case
-ledger/collection_policy.py :: referral_packet_pdf
-ledger/collection_policy.py :: reminder_emails
-ledger/collection_policy.py :: timeline
-ledger/collection_policy.py :: timelines
-ledger/demo_anomalies.py :: seed
-ledger/demo_books.py :: seed
-ledger/demo_finance_gaps.py :: seed
-ledger/demo_finance_options.py :: _board_logins
-ledger/demo_finance_options.py :: _lot
-ledger/demo_finance_options.py :: _new_case
-ledger/demo_resale.py :: _insurance
-ledger/disbursement_views.py :: _detail_context
-ledger/disbursement_views.py :: disbursements
-ledger/disbursements.py :: _checks_to_write
-ledger/disbursements.py :: _create
-ledger/disbursements.py :: _open_account
-ledger/disbursements.py :: _refuse_own_refund
-ledger/disbursements.py :: _refuse_payment
-ledger/disbursements.py :: account_credit
-ledger/disbursements.py :: account_owners
-ledger/disbursements.py :: approve
-ledger/disbursements.py :: assessments_paid
-ledger/disbursements.py :: batches
-ledger/disbursements.py :: board_items
-ledger/disbursements.py :: board_person_ids
-ledger/disbursements.py :: book_cents
-ledger/disbursements.py :: check_status
-ledger/disbursements.py :: checks_for_account
-ledger/disbursements.py :: clearing_suggestions
-ledger/disbursements.py :: decline
-ledger/disbursements.py :: dormant_credits
-ledger/disbursements.py :: issue_checks
-ledger/disbursements.py :: journal_roles
-ledger/disbursements.py :: line_recipient_ids
-ledger/disbursements.py :: line_status
-ledger/disbursements.py :: lines_for_actor
-ledger/disbursements.py :: lines_to_issue
-ledger/disbursements.py :: live_check
-ledger/disbursements.py :: mark_cleared
-ledger/disbursements.py :: outstanding_checks
-ledger/disbursements.py :: payee_owners
-ledger/disbursements.py :: propose_refund
-ledger/disbursements.py :: recipient_person_ids
-ledger/disbursements.py :: register_rows
-ledger/disbursements.py :: reserve_surplus
-ledger/disbursements.py :: reserved_cents
-ledger/disbursements.py :: stale_checks
-ledger/disbursements.py :: surplus_accounts
-ledger/disbursements.py :: surplus_check_journal
-ledger/disbursements.py :: void_check
-ledger/double_payments.py :: _treasurer_or_board
-ledger/double_payments.py :: flags
-ledger/double_payments.py :: mark_checked
-ledger/duties.py :: build
-ledger/exports.py :: _ledger
-ledger/finance_gaps_views.py :: payment_plan_letter
-ledger/finance_option_views.py :: interest_page
-ledger/former_owners.py :: _sent
-ledger/former_owners.py :: _statement_args
-ledger/former_owners.py :: due_accounts
-ledger/former_owners.py :: email_statements
-ledger/former_owners.py :: enclosure_paragraphs
-ledger/former_owners.py :: former_owners
-ledger/former_owners.py :: notice_emails
-ledger/former_owners.py :: standing
-ledger/former_owners.py :: take_step
-ledger/insights.py :: _homes_total
-ledger/insights.py :: collections_at
-ledger/interest.py :: candidates
-ledger/interest.py :: recent_postings
-ledger/legal.py :: events
-ledger/legal.py :: is_with_counsel
-ledger/legal.py :: my_items
-ledger/legal.py :: post_cost
-ledger/letters.py :: _recipients
-ledger/letters.py :: statement_paragraphs
-ledger/models_adjustments.py :: ChargeBack.scope_for_owner
-ledger/money.py :: _position
-ledger/money.py :: current_budget
-ledger/money.py :: latest_closed_statements
-ledger/notice_email.py :: recipients
-ledger/notice_email.py :: recipients_by_lot
-ledger/opening_statements.py :: _accounts_not_reached
-ledger/opening_statements.py :: _sent_accounts
-ledger/opening_statements.py :: email_sends
-ledger/opening_statements.py :: plan
-ledger/opening_statements.py :: resend
-ledger/opening_statements.py :: sent_rows
-ledger/opening_statements.py :: status
-ledger/owner_words.py :: _late_fee_words
-ledger/payables.py :: aging
-ledger/payables.py :: vendor_statement
-ledger/payment_plans.py :: _case
-ledger/payment_plans.py :: _events
-ledger/payment_plans.py :: acknowledge
-ledger/payment_plans.py :: active_on_current_account
-ledger/payment_plans.py :: approve
-ledger/payment_plans.py :: approved_plan
-ledger/payment_plans.py :: board_items
-ledger/payment_plans.py :: check_plans
-ledger/payment_plans.py :: covered_charges
-ledger/payment_plans.py :: for_owner
-ledger/payment_plans.py :: late_fee_suspended
-ledger/payment_plans.py :: late_fee_suspended_lots
-ledger/payment_plans.py :: paid_cents
-ledger/payment_plans.py :: plan_for_case
-ledger/payment_plans.py :: plan_kept
-ledger/payment_plans.py :: prepare
-ledger/payment_plans.py :: schedule
-ledger/payment_slips.py :: homes
-ledger/payment_slips.py :: slips
-ledger/period_statements.py :: download
-ledger/resale.py :: current_insurance
-ledger/resale.py :: facts
-ledger/resale.py :: governing_documents
-ledger/resale.py :: issue_problems
-ledger/resale.py :: signatory
-ledger/resale.py :: special_assessment_schedule
-ledger/resale.py :: surplus_credit_cents
-ledger/reserve_views.py :: _lot_count
-ledger/returned_checks.py :: record
-ledger/returned_checks.py :: returnable
-ledger/services.py :: _actual_for
-ledger/services.py :: _duplicate_reference
-ledger/services.py :: _issue
-ledger/services.py :: _recorded_refunds
-ledger/services.py :: _refuse_own_account
-ledger/services.py :: _tell_resale_requester
-ledger/services.py :: account_balances
-ledger/services.py :: account_periods_change
-ledger/services.py :: assessment_months
-ledger/services.py :: auto_post_status
-ledger/services.py :: balance
-ledger/services.py :: balances
-ledger/services.py :: budget_vs_actual
-ledger/services.py :: charges_began
-ledger/services.py :: check_move_notice
-ledger/services.py :: delinquent_lots
-ledger/services.py :: first_owner_start
-ledger/services.py :: homes_owing
-ledger/services.py :: late_fee_candidates
-ledger/services.py :: month_charge_posted
-ledger/services.py :: move_entries
-ledger/services.py :: moved_notes
-ledger/services.py :: open_case
-ledger/services.py :: owner_entry_text
-ledger/services.py :: owner_open_charges
-ledger/services.py :: owner_statement
-ledger/services.py :: paper_statement_paragraphs
-ledger/services.py :: period_statement
-ledger/services.py :: post_charge
-ledger/services.py :: post_credit
-ledger/services.py :: post_first_month
-ledger/services.py :: post_late_fees
-ledger/services.py :: post_monthly_assessments
-ledger/services.py :: reassign_entry
-ledger/services.py :: record_capital_contribution
-ledger/services.py :: record_online_payment
-ledger/services.py :: record_online_refund
-ledger/services.py :: record_payment
-ledger/services.py :: record_payments
-ledger/services.py :: request_resale
-ledger/services.py :: resale_capital_by_year
-ledger/services.py :: resale_capital_expenditures
-ledger/services.py :: resale_certificate
-ledger/services.py :: reverse_entry
-ledger/services.py :: save_disclosures
-ledger/services.py :: set_case_follow_up
-ledger/services.py :: statement_pdf
-ledger/services.py :: uncharged_since_owner
-ledger/services.py :: upcoming_charges
-ledger/services.py :: upcoming_within
-ledger/signers.py :: _board_ids.read
-ledger/signers.py :: _read_current
-ledger/signers.py :: add
-ledger/signers.py :: capacity_of
-ledger/signers.py :: eligible_people
-ledger/signers.py :: history
-ledger/signers.py :: remove
-ledger/signers.py :: signed_by
-ledger/special_assessments.py :: _notice_title
-ledger/special_assessments.py :: _on_release
-ledger/special_assessments.py :: _posted_numbers
-ledger/special_assessments.py :: due_by_month
-ledger/special_assessments.py :: for_lot
-ledger/special_assessments.py :: homes
-ledger/special_assessments.py :: installments
-ledger/special_assessments.py :: late_fee_candidates
-ledger/special_assessments.py :: letter_matter_lots
-ledger/special_assessments.py :: notice_wording
-ledger/special_assessments.py :: post_due
-ledger/special_assessments.py :: post_late_fees
-ledger/special_assessments.py :: shares
-ledger/stages.py :: _batch_state
-ledger/stages.py :: _budget_state
-ledger/statement_email.py :: recipients
-ledger/statement_email.py :: send_for_account
-ledger/statement_email.py :: send_monthly_statements
-ledger/statement_email.py :: status_line
-ledger/statement_send.py :: _account_owner_ids
-ledger/statement_send.py :: _names_of
-ledger/statement_send.py :: _owner_names
-ledger/statement_send.py :: _people
-ledger/statement_send.py :: _recent
-ledger/statement_send.py :: current_account
-ledger/statement_send.py :: email_recipients
-ledger/statement_send.py :: enclosure_paragraphs
-ledger/statement_send.py :: history
-ledger/statement_send.py :: send
-ledger/views.py :: _account_opened
-ledger/views.py :: _reserve_suggestion
-ledger/views_049.py :: _year_end_context
-ledger/views_finextras.py :: petty_cash_page
-ledger/writeoffs.py :: JournalRoles.__init__
-ledger/writeoffs.py :: _account_now
-ledger/writeoffs.py :: _close_case
-ledger/writeoffs.py :: _fresh
-ledger/writeoffs.py :: _lien_open
-ledger/writeoffs.py :: _refuse_own_account
-ledger/writeoffs.py :: approve
-ledger/writeoffs.py :: candidates
-ledger/writeoffs.py :: charge_fund
-ledger/writeoffs.py :: credit_available
-ledger/writeoffs.py :: lien_stays
-ledger/writeoffs.py :: overview
-ledger/writeoffs.py :: pending_charge_ids
-ledger/writeoffs.py :: propose
-ledger/writeoffs.py :: recover
-ledger/writeoffs.py :: recovered_cents
-ledger/writeoffs.py :: refuse_reversal
-ledger/writeoffs.py :: rows
-ledger/writeoffs.py :: status
-ledger/writeoffs.py :: unrecovered_cents
-ledger/writeoffs.py :: written_off_by_charge
-ledger/writeoffs.py :: year_rows
-ledger/year_end.py :: operating_available
-ledger/year_end.py :: sweep_working
-operations/onboarding_views.py :: _render_review
-operations/onboarding_views.py :: action
-operations/reimbursements.py :: _board_person_ids
-operations/reimbursements.py :: approve
-operations/reimbursements.py :: board_items
-operations/reimbursements.py :: claim_for_invoice
-operations/reimbursements.py :: decline
-operations/reimbursements.py :: payee_and_address
-operations/reimbursements.py :: tell_claimant
-operations/reimbursements.py :: withdraw
-operations/services.py :: _owner_spoke_last
-operations/services.py :: asker_names
-operations/services.py :: assign_request
-operations/services.py :: mark_request_responded
-operations/services.py :: request_to_work_order
-operations/services.py :: set_request_sharing
-operations/services.py :: start_on_staff_reply
-operations/services.py :: submit_request
-operations/services.py :: submit_request_for_person
-operations/vendor_checks.py :: clearing_suggestions
-operations/vendor_onboarding.py :: _tell_inviter_activated
-operations/vendor_onboarding.py :: possible_conflict_people
-operations/work_order_send.py :: _other_files
-operations/work_order_send.py :: _owner_lines
-operations/work_order_send.py :: _quote_for
-operations/work_order_send.py :: _requests
-payments/autopay.py :: _account
-payments/autopay.py :: _bind
-payments/autopay.py :: _cancel
-payments/autopay.py :: _charge
-payments/autopay.py :: _current_account
-payments/autopay.py :: _customer
-payments/autopay.py :: _enrol
-payments/autopay.py :: _enrolled_accounts
-payments/autopay.py :: _failed
-payments/autopay.py :: _monthly_held
-payments/autopay.py :: _payer_emails
-payments/autopay.py :: _read_back
-payments/autopay.py :: _set_setup_state
-payments/autopay.py :: _submit
-payments/autopay.py :: annual_coverage_end
-payments/autopay.py :: board_failure_items
-payments/autopay.py :: board_summary
-payments/autopay.py :: bridge_text
-payments/autopay.py :: change_schedule
-payments/autopay.py :: charge_approved
-payments/autopay.py :: charge_due
-payments/autopay.py :: check_setup
-payments/autopay.py :: covered_by_annual
-payments/autopay.py :: describe_for_statement
-payments/autopay.py :: for_payer
-payments/autopay.py :: handle
-payments/autopay.py :: next_charge
-payments/autopay.py :: next_charge_kind
-payments/autopay.py :: ownership_changed
-payments/autopay.py :: payer_emails
-payments/autopay.py :: payer_items
-payments/autopay.py :: paying
-payments/autopay.py :: poll_attempts
-payments/autopay.py :: poll_setups
-payments/autopay.py :: prepaid_through
-payments/autopay.py :: retry_due
-payments/autopay.py :: start_setup
-payments/autopay.py :: state
-payments/autopay.py :: status_line
-payments/autopay_review.py :: approve
-payments/autopay_review.py :: approved_uncharged
-payments/autopay_review.py :: board_items
-payments/autopay_review.py :: board_list
-payments/autopay_review.py :: close_waiting
-payments/autopay_review.py :: decline
-payments/autopay_review.py :: expire_due
-payments/autopay_review.py :: hold
-payments/autopay_review.py :: pays_for
-payments/autopay_review.py :: status
-payments/autopay_review.py :: waiting_for
-payments/bank_status.py :: email_failed
-payments/bank_status.py :: email_returned
-payments/bank_status.py :: one_time_processing_cents
-payments/checkout.py :: _from_payment_intent
-payments/checkout.py :: _payer_account
-payments/checkout.py :: _person_and_account
-payments/checkout.py :: _record
-payments/checkout.py :: _set_state
-payments/checkout.py :: check
-payments/checkout.py :: start
-payments/differences.py :: _settle_alerts
-payments/differences.py :: _ties
-payments/differences.py :: describe
-payments/failure_alerts.py :: figures
-payments/models.py :: PaymentAlert.account_ids
-payments/receipts.py :: email_receipt
-payments/receipts.py :: lines
-payments/receipts.py :: receipt_pdf
-payments/saved_bank.py :: _end
-payments/saved_bank.py :: _failed
-payments/saved_bank.py :: _read_back
-payments/saved_bank.py :: debit_failed
-payments/saved_bank.py :: handle
-payments/saved_bank.py :: latest
-payments/saved_bank.py :: ownership_changed
-payments/saved_bank.py :: poll
-payments/saved_bank.py :: remove
-payments/saved_bank.py :: save_from_payment
-payments/saved_bank.py :: save_status
-payments/saved_bank.py :: start
-payments/saved_bank.py :: submit
-payments/services.py :: journal_items
-payments/services.py :: online_entry_ids
-payments/services.py :: owner_payment_text
-payments/services.py :: record_refund
-payments/services.py :: refund_portions
-payments/sync.py :: _email_board_and_sysadmins
-payments/sync.py :: health
-payments/sync.py :: poll_open_checkouts
-payments/sync.py :: poll_processing
-payments/sync.py :: poll_recorded
-payments/sync.py :: reconcile
-payments/views.py :: payment_alert_resolve
-reports/registry.py :: _violation_rows
-reports/registry.py :: ar_aging
-reports/registry.py :: arc_report
-reports/registry.py :: collections_report
-reports/registry.py :: owner_transfers
-reports/views.py :: _pdf
+# remove a line when its reason is improved or its code is gone. Each line is
+# "file :: function :: uses": a new use in a frozen function is not frozen, and
+# the test pins the list's sha256 (C-3 of the 0.91.0 review), so a swap fails.
+accounts/access_review.py :: rows :: 2
+accounts/board_views.py :: invitation_action :: 1
+accounts/invite_email.py :: _has_coming_home :: 1
+accounts/keep_logins.py :: _hold :: 1
+accounts/keep_logins.py :: _security_holds :: 3
+accounts/keep_logins.py :: export_data :: 1
+accounts/keep_logins.py :: kept_users :: 1
+accounts/management/commands/breakglass_enrollment_code.py :: Command.handle :: 2
+accounts/management/commands/print_invitation_link.py :: Command.handle :: 1
+accounts/mfa_reset.py :: approve_reset :: 1
+accounts/mfa_reset.py :: approved_reset_pending :: 1
+accounts/mfa_reset.py :: cancel_reset :: 1
+accounts/mfa_reset.py :: changed_contact_recently :: 1
+accounts/mfa_reset.py :: open_reset_for :: 1
+accounts/mfa_reset.py :: redeem_code :: 1
+accounts/mfa_reset.py :: start_reset :: 1
+accounts/mfa_reset.py :: tell_subject :: 1
+accounts/new_methods.py :: _holds :: 1
+accounts/new_methods.py :: cancel :: 2
+accounts/new_methods.py :: confirm :: 2
+accounts/new_methods.py :: hold :: 2
+accounts/new_methods.py :: phone_session :: 2
+accounts/phone_signin.py :: _check :: 1
+accounts/phone_signin.py :: _elevated_ids :: 1
+accounts/phone_signin.py :: _events :: 1
+accounts/phone_signin.py :: _first_number_or_fresh :: 1
+accounts/phone_signin.py :: _send :: 1
+accounts/phone_signin.py :: check_reconfirm_code :: 1
+accounts/phone_signin.py :: check_signin_code :: 2
+accounts/phone_signin.py :: confirm_enrolment :: 1
+accounts/phone_signin.py :: count_users :: 1
+accounts/phone_signin.py :: elevated :: 1
+accounts/phone_signin.py :: fresh :: 1
+accounts/phone_signin.py :: method_of :: 1
+accounts/phone_signin.py :: needs_fresh_for_email :: 1
+accounts/phone_signin.py :: notify_change :: 1
+accounts/phone_signin.py :: remove :: 1
+accounts/phone_signin.py :: remove_for_reset :: 2
+accounts/phone_signin.py :: send_reconfirm_code :: 1
+accounts/phone_signin.py :: send_signin_code :: 1
+accounts/phone_signin.py :: start_enrolment :: 1
+accounts/phone_stage.py :: PhoneCodeStage.handle :: 1
+accounts/phone_views.py :: phone_reconfirm :: 1
+accounts/phone_views.py :: phone_setup :: 1
+accounts/recovery.py :: _recent_count :: 1
+accounts/recovery.py :: _staff_recently :: 1
+accounts/recovery.py :: _use :: 1
+accounts/recovery.py :: board_items_queryset :: 1
+accounts/recovery.py :: cancel :: 1
+accounts/recovery.py :: complete :: 1
+accounts/recovery.py :: find_link :: 1
+accounts/recovery.py :: has_recovery_on_record :: 1
+accounts/recovery.py :: link_from_session :: 1
+accounts/recovery.py :: locked_until :: 1
+accounts/recovery.py :: open_recovery :: 1
+accounts/recovery.py :: send_link :: 1
+accounts/recovery.py :: start :: 1
+accounts/recovery_shorten.py :: decide :: 3
+accounts/recovery_shorten.py :: proposals :: 1
+accounts/recovery_shorten.py :: propose :: 1
+accounts/recovery_views.py :: _board_recovery :: 1
+accounts/recovery_views.py :: _recovery_shorten_decide :: 1
+accounts/recovery_views.py :: account_recovery_status :: 1
+accounts/recovery_views.py :: recovery_board :: 1
+accounts/rollout.py :: homes_of :: 1
+accounts/rollout.py :: invitation_letter_pdf :: 2
+accounts/rollout.py :: letters_to_mail :: 1
+accounts/rollout.py :: overview :: 1
+accounts/rollout.py :: print_letters :: 1
+accounts/rollout.py :: record_mailed :: 1
+accounts/rollout.py :: stale_person_ids :: 1
+accounts/services.py :: _matches_record :: 1
+accounts/services.py :: accept_invitation :: 1
+accounts/services.py :: create_invitation :: 1
+accounts/services.py :: email_on_a_login :: 1
+accounts/services.py :: find_open_invitation :: 1
+accounts/services.py :: issue_invitation_link :: 1
+accounts/services.py :: mark_opened :: 1
+accounts/services.py :: onboarding_rows :: 1
+accounts/services.py :: resend_invitation :: 1
+accounts/services.py :: revoke_for_new_address :: 1
+accounts/services.py :: revoke_invitation :: 1
+accounts/services.py :: send_invitation_email :: 2
+accounts/services.py :: setup_again_refusal :: 3
+accounts/services.py :: signin_phone_number :: 1
+accounts/services.py :: stuck_logins :: 2
+accounts/setup_requests.py :: _open_since :: 1
+accounts/setup_requests.py :: open_requests :: 1
+accounts/setup_requests.py :: record_request :: 1
+accounts/stronger_signin.py :: _phone_only.read :: 1
+accounts/suspension.py :: _approvers :: 1
+accounts/suspension.py :: _cool_down_until :: 1
+accounts/suspension.py :: _events :: 1
+accounts/suspension.py :: _open_q :: 1
+accounts/suspension.py :: _person :: 1
+accounts/suspension.py :: _proposal :: 1
+accounts/suspension.py :: _suspension :: 1
+accounts/suspension.py :: auto_lift_expired :: 2
+accounts/suspension.py :: lapse_proposals :: 2
+accounts/suspension.py :: listing :: 2
+accounts/suspension.py :: staff_logins :: 1
+accounts/suspension.py :: waiting_for :: 1
+accounts/templatetags/phone_signin.py :: phone_signin_state :: 1
+accounts/views.py :: invite_accept :: 1
+arc/approval_notice.py :: _name :: 1
+arc/approval_notice.py :: _ownerships :: 1
+arc/approval_notice.py :: _user_name :: 1
+arc/approval_notice.py :: acknowledge :: 1
+arc/approval_notice.py :: collect :: 1
+arc/approval_notice.py :: email_targets :: 1
+arc/approval_notice.py :: letter_pdf :: 1
+arc/approval_notice.py :: paper_letter_sent :: 1
+arc/approval_notice.py :: run_reminders :: 1
+arc/neighbor_import.py :: _open_requests :: 2
+arc/neighbor_import.py :: check :: 1
+arc/neighbor_import.py :: export_rows :: 1
+arc/neighbor_import.py :: recorded :: 1
+arc/neighbor_import.py :: write :: 1
+arc/notify.py :: decision_email :: 1
+arc/notify.py :: send_changes_requested_email :: 1
+arc/notify.py :: send_decision_email :: 1
+arc/paper.py :: _actor_person :: 1
+arc/paper.py :: _check_rows :: 1
+arc/paper.py :: _lock_unchecked :: 1
+arc/paper.py :: application_for_email :: 1
+arc/paper.py :: confirm :: 1
+arc/paper.py :: from_inbox :: 3
+arc/paper.py :: issue_application_reference :: 1
+arc/paper.py :: keep_only :: 1
+arc/paper.py :: objection_marked_ids :: 1
+arc/paper.py :: reference_for_request :: 1
+arc/paper.py :: resolve :: 1
+arc/paper.py :: return_to_inbox :: 1
+arc/paper.py :: scans_for :: 1
+arc/paper.py :: waiting :: 1
+arc/paper.py :: waiting_count :: 1
+arc/paper.py :: waiting_requests :: 1
+arc/services.py :: _add_neighbors_as_affected :: 2
+arc/services.py :: _apply_agreed :: 1
+arc/services.py :: _has_neighbors :: 1
+arc/services.py :: _latest_return :: 1
+arc/services.py :: _names_for :: 1
+arc/services.py :: _not_recused_ids :: 1
+arc/services.py :: _participants :: 1
+arc/services.py :: _record_decision :: 1
+arc/services.py :: _record_position :: 1
+arc/services.py :: _resubmit_to_neighbors :: 1
+arc/services.py :: _user_ids_with :: 1
+arc/services.py :: _vote :: 1
+arc/services.py :: _waiting_acknowledgements :: 1
+arc/services.py :: add_owner_files :: 1
+arc/services.py :: add_permit_files :: 1
+arc/services.py :: apply_deemed_approvals :: 1
+arc/services.py :: create_request :: 1
+arc/services.py :: create_request_for_owner :: 1
+arc/services.py :: decision_letter :: 1
+arc/services.py :: edit_request :: 1
+arc/services.py :: intake_role.holders :: 1
+arc/services.py :: is_recused :: 1
+arc/services.py :: lapse_unresubmitted :: 1
+arc/services.py :: letter_shows_mailing_address :: 1
+arc/services.py :: paper_application_for_email :: 1
+arc/services.py :: recusal_reason :: 1
+arc/services.py :: refer_if_short :: 2
+arc/services.py :: refer_short_requests :: 2
+arc/services.py :: remind_voter :: 2
+arc/services.py :: remove_file :: 2
+arc/services.py :: removed_file_ids :: 1
+arc/services.py :: reviewer_shortfalls :: 1
+arc/services.py :: roles_for_person :: 1
+arc/services.py :: set_affected_lots :: 2
+arc/services.py :: set_project_sizes :: 1
+arc/services.py :: track_shortfall :: 2
+arc/services.py :: voters :: 2
+arc/services.py :: votes_now :: 1
+arc/signoff_views.py :: _of :: 1
+arc/signoffs.py :: _lapse_all :: 1
+arc/signoffs.py :: _owners_of :: 1
+arc/signoffs.py :: _withdraw_waiting :: 1
+arc/signoffs.py :: add_signoff_lot :: 1
+arc/signoffs.py :: application_form_pdf :: 2
+arc/signoffs.py :: ask_affected_homes :: 1
+arc/signoffs.py :: asked_because :: 1
+arc/signoffs.py :: deadline :: 1
+arc/signoffs.py :: neighbor_address :: 1
+arc/signoffs.py :: neighbor_sides :: 1
+arc/signoffs.py :: neighbors_of :: 1
+arc/signoffs.py :: owner_names :: 1
+arc/signoffs.py :: prepare_signoffs :: 1
+arc/signoffs.py :: recorded_answers :: 1
+arc/signoffs.py :: respond :: 1
+arc/signoffs.py :: run_deadlines :: 2
+arc/signoffs.py :: run_reading :: 2
+arc/signoffs.py :: send_signoffs :: 1
+arc/signoffs.py :: set_neighbors :: 1
+arc/signoffs.py :: signing_capacity :: 1
+arc/signoffs.py :: signoff_for_token :: 1
+arc/signoffs.py :: signoff_form_pdf :: 1
+arc/signoffs.py :: submit_if_acknowledged :: 2
+arc/signoffs.py :: summary :: 2
+arc/signoffs.py :: withdraw_removed_affected :: 1
+arc/views.py :: _affected_labels :: 1
+arc/views.py :: _affected_value :: 1
+arc/views.py :: _removed_files :: 1
+comms/background_kinds.py :: owner_communication :: 1
+comms/board_digest.py :: send_digests :: 1
+comms/bounces.py :: _known_addresses :: 1
+comms/bounces.py :: _person_addresses :: 1
+comms/bounces.py :: _was_recipient :: 1
+comms/bounces.py :: bouncing :: 1
+comms/bounces.py :: health :: 1
+comms/bounces.py :: paper_copies_needed :: 1
+comms/bounces.py :: record :: 1
+comms/delivery.py :: _sent_recently :: 1
+comms/delivery.py :: bounce_counts :: 1
+comms/delivery.py :: ingest :: 1
+comms/delivery.py :: status_for :: 1
+comms/delivery.py :: tail_until :: 1
+comms/document_send.py :: _email :: 1
+comms/document_send.py :: _people :: 1
+comms/document_send.py :: chosen_way :: 1
+comms/document_send.py :: mail_groups :: 1
+comms/document_send.py :: render_letter :: 1
+comms/inbox.py :: code_record :: 1
+comms/inbox.py :: current_state :: 1
+comms/inbox.py :: file_on_arc_request :: 1
+comms/inbox.py :: issue_reply_code :: 1
+comms/inbox.py :: known_addresses :: 1
+comms/inbox.py :: people_for_address :: 1
+comms/inbox.py :: released_files :: 1
+comms/inbox.py :: return_paper_form :: 1
+comms/inbox.py :: thread_of_about :: 1
+comms/inbox.py :: with_current_state :: 1
+comms/inbox_filing.py :: _last_activity :: 1
+comms/inbox_filing.py :: _lot_ids :: 1
+comms/inbox_filing.py :: _related_by_item :: 1
+comms/inbox_filing.py :: _to_related :: 1
+comms/inbox_filing.py :: _to_thread :: 2
+comms/inbox_filing.py :: items_for_people :: 1
+comms/inbox_match.py :: _outgoing_for :: 1
+comms/inbox_match.py :: recent_landed :: 1
+comms/inbox_one.py :: _requests_with_email :: 1
+comms/inbox_phishing.py :: _store :: 1
+comms/inbox_phishing.py :: known :: 1
+comms/inbox_phishing.py :: record :: 1
+comms/inbox_phishing.py :: warnings_for :: 1
+comms/inbox_reader.py :: _one :: 1
+comms/inbox_reader.py :: _trash_junk :: 1
+comms/inbox_receive.py :: _add_outside :: 1
+comms/inbox_receive.py :: _apply_purge :: 1
+comms/inbox_receive.py :: _outside_writer :: 1
+comms/inbox_receive.py :: _protected_domain :: 1
+comms/inbox_receive.py :: _purge :: 1
+comms/inbox_receive.py :: _remove_originals :: 1
+comms/inbox_receive.py :: add_to_thread :: 3
+comms/inbox_receive.py :: approve_purge :: 2
+comms/inbox_receive.py :: deletable :: 1
+comms/inbox_receive.py :: delete_junk :: 1
+comms/inbox_receive.py :: file_email :: 1
+comms/inbox_receive.py :: may_write_as :: 1
+comms/inbox_receive.py :: originals_cutoff :: 1
+comms/inbox_receive.py :: purge_originals :: 1
+comms/inbox_receive.py :: rescan_waiting :: 1
+comms/inbox_receive.py :: retention :: 1
+comms/inbox_receive.py :: store :: 1
+comms/inbox_speed.py :: claim_annotation :: 1
+comms/inbox_speed.py :: claims_for :: 1
+comms/inbox_speed.py :: current_snooze :: 1
+comms/inbox_speed.py :: end_snooze :: 1
+comms/inbox_speed.py :: follow_up_done :: 1
+comms/inbox_speed.py :: my_items :: 1
+comms/inbox_speed.py :: open_follow_ups :: 1
+comms/inbox_speed.py :: returned_snooze :: 1
+comms/inbox_speed.py :: snooze_annotation :: 1
+comms/inbox_speed.py :: thread_person_home :: 1
+comms/inbox_staff_reply.py :: _waiting :: 1
+comms/inbox_staff_reply.py :: confirm :: 1
+comms/inbox_staff_reply.py :: held_email :: 1
+comms/inbox_staff_reply.py :: held_for :: 2
+comms/inbox_staff_reply.py :: my_items :: 1
+comms/inbox_staff_reply.py :: not_mine :: 1
+comms/inbox_staff_reply.py :: person_of :: 1
+comms/inbox_staff_reply.py :: still_waiting_ids :: 1
+comms/inbox_staff_reply.py :: waited_for :: 1
+comms/inbox_tags.py :: _latest_tagged_action :: 1
+comms/inbox_tags.py :: attach :: 1
+comms/inbox_tags.py :: counts :: 1
+comms/inbox_tags.py :: current_tags :: 2
+comms/inbox_tags.py :: filter_by_tag :: 1
+comms/inbox_tags.py :: retag :: 1
+comms/inbox_tags.py :: search :: 1
+comms/inbox_tags.py :: with_tag_action :: 1
+comms/inbox_topic_move.py :: move :: 1
+comms/inbox_topic_move.py :: moved_actions :: 1
+comms/inbox_topic_move.py :: moved_into :: 1
+comms/inbox_topic_move.py :: moved_to :: 1
+comms/inbox_ui.py :: _apply_save_address :: 2
+comms/inbox_ui.py :: _copy_attachments :: 2
+comms/inbox_ui.py :: _purge_pending :: 1
+comms/inbox_ui.py :: address_added_note :: 1
+comms/inbox_ui.py :: communication_for :: 1
+comms/inbox_ui.py :: decide_save_address :: 1
+comms/inbox_ui.py :: files_of :: 1
+comms/inbox_ui.py :: history :: 1
+comms/inbox_ui.py :: lots_of :: 1
+comms/inbox_ui.py :: made_from_email :: 1
+comms/inbox_ui.py :: make_new_item :: 1
+comms/inbox_ui.py :: pending_addresses :: 1
+comms/inbox_ui.py :: people_of :: 1
+comms/inbox_ui.py :: tab_rows :: 1
+comms/mailhold.py :: _allowed_people :: 1
+comms/mailhold.py :: _read_allowed :: 2
+comms/mailhold_release.py :: _contact :: 1
+comms/mailhold_release.py :: _current :: 1
+comms/mailhold_release.py :: _person :: 1
+comms/mailhold_release.py :: _person_for_number :: 1
+comms/mailhold_release.py :: _release_one :: 1
+comms/mailhold_release.py :: _release_paper :: 1
+comms/mailhold_release.py :: _role_words :: 1
+comms/mailhold_release.py :: _source_changed :: 1
+comms/mailhold_release.py :: keep_push :: 1
+comms/models.py :: _inbox_scope :: 1
+comms/notify.py :: _wants_digest :: 1
+comms/notify.py :: board_digest_modes :: 1
+comms/notify.py :: hold_for_board_digest :: 1
+comms/notify.py :: send_digests :: 1
+comms/owner_comms.py :: _bounce_copies :: 1
+comms/owner_comms.py :: _of_source :: 1
+comms/owner_comms.py :: _open_for_my_items :: 1
+comms/owner_comms.py :: _waiting_paper :: 1
+comms/owner_comms.py :: deliveries :: 1
+comms/owner_comms.py :: email_people :: 1
+comms/owner_comms.py :: for_mailing :: 1
+comms/owner_comms.py :: held_mailing_ids :: 1
+comms/owner_comms.py :: on_bounce :: 3
+comms/owner_comms.py :: paper_state :: 1
+comms/owner_comms.py :: release_of :: 1
+comms/owner_comms.py :: status :: 1
+comms/owner_comms_views.py :: owner_communication :: 1
+comms/paper_statements.py :: _skipped_for :: 1
+comms/paper_statements.py :: batch_for :: 1
+comms/paper_statements.py :: for_lot :: 1
+comms/papermail.py :: _no_live_mailing :: 1
+comms/papermail.py :: _on_the_layer :: 1
+comms/papermail.py :: _pieces :: 2
+comms/papermail.py :: audit_printed :: 1
+comms/papermail.py :: closing_event :: 1
+comms/papermail.py :: meeting_status :: 1
+comms/papermail.py :: open_mailings :: 1
+comms/papermail.py :: record_mailed :: 1
+comms/papermail_views.py :: _service_context :: 1
+comms/papermail_views.py :: postgrid_bill :: 1
+comms/postgrid_trueup.py :: _expense_account :: 1
+comms/postgrid_trueup.py :: _standing :: 1
+comms/postgrid_trueup.py :: estimated_cents :: 1
+comms/postgrid_trueup.py :: history :: 1
+comms/postgrid_trueup.py :: record :: 1
+comms/print_mail.py :: _refuse_own :: 1
+comms/print_mail.py :: case_letter :: 1
+comms/print_mail.py :: failed_pieces :: 2
+comms/print_mail.py :: mark_checked :: 1
+comms/print_mail.py :: open_pieces :: 1
+comms/print_mail.py :: piece_rows :: 1
+comms/print_mail.py :: poll :: 2
+comms/print_mail.py :: provider_mailing :: 1
+comms/print_mail.py :: returned_pieces :: 2
+comms/print_mail.py :: settle :: 1
+comms/print_mail.py :: skipped_letters :: 1
+comms/print_mail.py :: status_summary :: 1
+comms/print_mail.py :: unsettled :: 1
+comms/push.py :: _drop_oldest_devices :: 1
+comms/push.py :: deliver :: 2
+comms/push.py :: queue_for_users :: 1
+comms/push.py :: subscribe :: 1
+comms/push.py :: unsubscribe :: 1
+comms/rsvp.py :: _going_emails :: 1
+comms/rsvp.py :: _household_person_ids :: 1
+comms/rsvp.py :: _household_since :: 1
+comms/rsvp.py :: _invited_without_login :: 1
+comms/rsvp.py :: _lot_label :: 1
+comms/rsvp.py :: answer :: 1
+comms/rsvp.py :: answers_with_names :: 1
+comms/rsvp.py :: head_count :: 1
+comms/rsvp.py :: households_for :: 1
+comms/rsvp.py :: save_household :: 1
+comms/rsvp.py :: sign_up :: 1
+comms/rsvp.py :: slots_for :: 1
+comms/rsvp.py :: tally :: 1
+comms/sendable.py :: _current_account :: 1
+comms/sendable.py :: _lot :: 1
+comms/sendable.py :: _scoped :: 1
+comms/sendable.py :: _sold_since :: 1
+comms/sendable.py :: arc_decision :: 1
+comms/sendable.py :: arc_signoff_form :: 1
+comms/sendable.py :: arc_signoff_form.mark_asked :: 1
+comms/sendable.py :: collection_notice.render :: 1
+comms/sendable.py :: invitation :: 1
+comms/sendable.py :: owners_on :: 1
+comms/sendable.py :: payment_plan.render :: 1
+comms/sendable.py :: resale_certificate :: 1
+comms/sendable.py :: resale_certificate.render :: 1
+comms/service_send.py :: _recorded :: 1
+comms/service_send.py :: _steps :: 1
+comms/service_send.py :: end_step :: 1
+comms/service_send.py :: latest :: 1
+comms/service_send.py :: pending :: 1
+comms/service_send.py :: resume_stalled :: 1
+comms/service_send.py :: run :: 1
+comms/services.py :: _announcement_link :: 1
+comms/services.py :: case_letter_sent_by_service :: 1
+comms/services.py :: mailing_outcome :: 1
+comms/services.py :: paper_copy_of_case_letter :: 1
+comms/services.py :: send_if_service_ready :: 1
+comms/sms.py :: confirm :: 2
+comms/sms.py :: start_verification :: 2
+comms/social.py :: _bring_rows :: 1
+comms/social.py :: _claimed :: 1
+comms/social.py :: _current_owner :: 1
+comms/social.py :: _decline :: 1
+comms/social.py :: _home_keys :: 1
+comms/social.py :: _locked_line :: 1
+comms/social.py :: _notify_members :: 1
+comms/social.py :: _owns :: 1
+comms/social.py :: _person_for_address :: 1
+comms/social.py :: _tell_asked :: 1
+comms/social.py :: _tell_declined :: 1
+comms/social.py :: add_bring_item :: 1
+comms/social.py :: answer_assignment :: 1
+comms/social.py :: assign_bring_item :: 1
+comms/social.py :: assignment_items :: 1
+comms/social.py :: bring_list :: 1
+comms/social.py :: change_bring_item :: 1
+comms/social.py :: change_want :: 1
+comms/social.py :: committee_recipients :: 1
+comms/social.py :: conversation_byline :: 1
+comms/social.py :: conversation_for :: 1
+comms/social.py :: conversations_of :: 1
+comms/social.py :: homes_to_ask :: 1
+comms/social.py :: line_for_user :: 1
+comms/social.py :: owners_to_name :: 1
+comms/social.py :: remove_bring_item :: 1
+comms/social.py :: remove_want :: 1
+comms/social.py :: wants_for :: 1
+comms/thread_anonymity.py :: _apply_off :: 1
+comms/thread_anonymity.py :: _off :: 1
+comms/thread_anonymity.py :: on_for :: 1
+comms/thread_anonymity.py :: rows_for :: 1
+comms/thread_anonymity.py :: turn_on :: 1
+comms/thread_people.py :: _add_participant :: 1
+comms/thread_people.py :: _bouncing :: 1
+comms/thread_people.py :: _check_caps :: 1
+comms/thread_people.py :: _from_added_person :: 1
+comms/thread_people.py :: _issue_outside_code :: 1
+comms/thread_people.py :: _previous :: 1
+comms/thread_people.py :: _record_outside :: 1
+comms/thread_people.py :: code_valid :: 1
+comms/thread_people.py :: conversation_for :: 1
+comms/thread_people.py :: deliver :: 1
+comms/thread_people.py :: discard :: 2
+comms/thread_people.py :: discards :: 1
+comms/thread_people.py :: end_participant :: 1
+comms/thread_people.py :: former_owner_user_ids :: 1
+comms/thread_people.py :: is_participant :: 1
+comms/thread_people.py :: match_outside :: 1
+comms/thread_people.py :: outside_code_record :: 1
+comms/thread_people.py :: outside_codes :: 1
+comms/thread_people.py :: participants :: 1
+comms/thread_people.py :: refuse_address :: 1
+comms/thread_people.py :: revoke_code :: 1
+comms/thread_people.py :: stop_code :: 1
+comms/threads.py :: _notify_committee :: 1
+comms/threads.py :: _owner_side_emails :: 1
+comms/threads.py :: _reply_addresses :: 1
+comms/threads.py :: _staff_emails :: 1
+comms/threads.py :: messages_for :: 1
+comms/threads.py :: post :: 1
+comms/threads.py :: post_from_email :: 1
+comms/threads.py :: replies_after_closed :: 1
+comms/usage.py :: _count :: 1
+comms/usps_tracking.py :: _load :: 1
+comms/usps_tracking.py :: eligible_pieces :: 1
+comms/usps_tracking.py :: mailing_tracking :: 1
+comms/usps_tracking.py :: missing_pieces :: 2
+comms/usps_tracking.py :: poll :: 1
+comms/usps_tracking.py :: sorted_count :: 1
+comms/usps_tracking.py :: store_scans :: 1
+community/account_views.py :: _former_period :: 1
+community/account_views.py :: account_context :: 1
+community/account_views.py :: my_account_people :: 1
+community/account_views.py :: my_history_statement_pdf :: 1
+community/batch_vendor_reviews.py :: _review :: 1
+community/checklist.py :: _autopay_step :: 1
+community/checklist.py :: _has_asked :: 1
+community/checklist.py :: _profile :: 1
+community/checklist.py :: _welcome_letter_step :: 1
+community/config_transfer.py :: blank_problems :: 1
+community/demo/attach.py :: attach_requester :: 1
+community/demo/fresh_start.py :: seed :: 1
+community/demo/oak_creek.py :: seed :: 1
+community/demo/states/__init__.py :: seed :: 1
+community/docread.py :: sources :: 1
+community/forms.py :: _PersonLabels.label_from_instance :: 1
+community/help_views.py :: _own_welcome_letter :: 1
+community/home_picker.py :: HomeField.prepare_value :: 1
+community/home_picker.py :: all_homes :: 1
+community/home_picker.py :: owner_names :: 1
+community/management/commands/bootstrap_first_officer.py :: Command.handle :: 1
+community/management/commands/bootstrap_first_officer.py :: bootstrap_status :: 1
+community/management/commands/breakglass_end_ownership.py :: Command.handle :: 1
+community/management/commands/breakglass_end_role.py :: Command.handle :: 1
+community/management/commands/data_status.py :: Command.handle :: 1
+community/management/commands/demo_make_me_owner.py :: Command.handle :: 1
+community/management/commands/seed_demo.py :: Command.handle :: 1
+community/management/commands/seed_demo_operations.py :: Command.handle :: 2
+community/merges.py :: _contact_rows :: 1
+community/merges.py :: _do_merge :: 1
+community/merges.py :: _do_unmerge :: 1
+community/merges.py :: _get :: 1
+community/merges.py :: _has_active_login :: 1
+community/merges.py :: _moved_ties :: 1
+community/merges.py :: _refusal_for_approval :: 1
+community/merges.py :: decide :: 2
+community/merges.py :: history :: 1
+community/merges.py :: merges_of :: 1
+community/merges.py :: open_merge :: 1
+community/merges.py :: plan :: 1
+community/merges.py :: proposal_merge :: 1
+community/merges.py :: propose :: 2
+community/merges.py :: start_undo :: 1
+community/merges.py :: structural_refusal :: 2
+community/merges.py :: undo_refusal :: 1
+community/models.py :: Person.scope_for_owner :: 1
+community/models_vendor_reviews.py :: CommunityVendor.survivor :: 1
+community/models_vendor_reviews.py :: VendorQuerySet.public_q :: 1
+community/models_vendor_reviews.py :: VendorQuerySet.with_public_reviews :: 1
+community/models_vendor_reviews.py :: VendorReview.edit_waiting :: 1
+community/name_changes.py :: apply :: 1
+community/name_changes.py :: looks_like_another_person :: 1
+community/name_changes.py :: own_ownership :: 1
+community/name_changes.py :: pending_own_request :: 1
+community/name_changes.py :: shares_a_home :: 1
+community/owned_homes.py :: has_owner :: 1
+community/owned_homes.py :: owned_lot_ids :: 1
+community/owned_homes.py :: uncounted_homes :: 1
+community/profile_photo.py :: _person_of :: 1
+community/profile_photo.py :: _profile :: 1
+community/profile_photo.py :: in_directory_with_photo :: 1
+community/profile_photo.py :: remove_photo :: 1
+community/profile_photo.py :: set_photo :: 1
+community/profile_views.py :: _is_owner :: 1
+community/register_import.py :: _apply :: 1
+community/register_import.py :: _deliveries :: 1
+community/register_import.py :: _email_holders :: 1
+community/register_import.py :: _importer_email :: 1
+community/register_import.py :: _person_of :: 1
+community/register_import.py :: _profiles :: 1
+community/register_import.py :: check :: 1
+community/register_import.py :: export_rows :: 1
+community/register_import.py :: refuse_own_stages :: 1
+community/register_import.py :: write :: 7
+community/register_views.py :: _page :: 1
+community/register_views.py :: _preview_rows :: 1
+community/reservation_views.py :: reservations_page :: 1
+community/reservations.py :: _check_rules :: 1
+community/reservations.py :: _locked :: 1
+community/reservations.py :: _overlapping :: 1
+community/reservations.py :: bookable_lot_ids :: 1
+community/reservations.py :: flag_event_cancelled :: 1
+community/reservations.py :: flagged_for_staff :: 1
+community/reservations.py :: pending_for_staff :: 1
+community/reservations.py :: schedule :: 1
+community/retention.py :: candidates :: 1
+community/retention.py :: run :: 1
+community/services.py :: _account_for :: 1
+community/services.py :: _address_change_notice :: 1
+community/services.py :: _board_directory_details :: 1
+community/services.py :: _close_account_if_empty :: 1
+community/services.py :: _end_office :: 1
+community/services.py :: _left_home :: 1
+community/services.py :: _next_account_number :: 1
+community/services.py :: _person_name :: 1
+community/services.py :: _person_of :: 1
+community/services.py :: _record_role :: 1
+community/services.py :: _refuse_own_owner_change :: 1
+community/services.py :: _refuse_self_grant :: 1
+community/services.py :: _reopen_account :: 1
+community/services.py :: _sole_self_grant_refusal :: 1
+community/services.py :: _staff_change_notice :: 1
+community/services.py :: _tell_change_requester :: 1
+community/services.py :: _transfer :: 1
+community/services.py :: _welcome_after_sale :: 1
+community/services.py :: add_account_contact :: 2
+community/services.py :: add_contact_method :: 1
+community/services.py :: approve_sysadmin :: 1
+community/services.py :: board_emails :: 1
+community/services.py :: board_members_public :: 1
+community/services.py :: board_roster_public :: 1
+community/services.py :: board_user_ids :: 1
+community/services.py :: close_transfer_requests :: 1
+community/services.py :: current_homes :: 1
+community/services.py :: decide_account_change :: 2
+community/services.py :: decide_seat_nomination :: 1
+community/services.py :: decline_sysadmin :: 1
+community/services.py :: delivery_reset_due :: 1
+community/services.py :: directory_count :: 1
+community/services.py :: directory_entries :: 1
+community/services.py :: email_in_use :: 1
+community/services.py :: end_account_contact :: 2
+community/services.py :: end_board_seat :: 2
+community/services.py :: end_ownership :: 1
+community/services.py :: end_role :: 1
+community/services.py :: fill_email_from_register :: 1
+community/services.py :: has_board_seat :: 1
+community/services.py :: link_login :: 1
+community/services.py :: lot_letter_recipient :: 1
+community/services.py :: lots_by_ids :: 1
+community/services.py :: needs_address_check :: 1
+community/services.py :: nominate_sysadmin :: 1
+community/services.py :: notice_choice_counts :: 1
+community/services.py :: notice_choice_due.read :: 1
+community/services.py :: notice_emails :: 1
+community/services.py :: notice_emails_for_users :: 1
+community/services.py :: old_address :: 1
+community/services.py :: own_first_phone :: 1
+community/services.py :: owner_notice_plan :: 1
+community/services.py :: owner_notice_recipients :: 1
+community/services.py :: paper_mail_groups :: 1
+community/services.py :: paper_mail_letters :: 1
+community/services.py :: paper_statement_groups :: 1
+community/services.py :: paper_statement_lots :: 1
+community/services.py :: person_and_homes :: 1
+community/services.py :: postal_address :: 1
+community/services.py :: propose_board_seat :: 1
+community/services.py :: record_board_seat :: 1
+community/services.py :: record_imported_contact :: 1
+community/services.py :: record_lot :: 1
+community/services.py :: record_mailing_address :: 1
+community/services.py :: record_office :: 2
+community/services.py :: record_ownership :: 1
+community/services.py :: record_person :: 1
+community/services.py :: recovery_contacts :: 1
+community/services.py :: remove_contact_method :: 1
+community/services.py :: request_account_change :: 1
+community/services.py :: seat_needs_second_approval :: 1
+community/services.py :: set_account_number :: 1
+community/services.py :: set_common_area_in_use :: 1
+community/services.py :: set_email_by_board :: 1
+community/services.py :: set_email_from_signup :: 1
+community/services.py :: set_lot_address :: 1
+community/services.py :: set_method_notices :: 1
+community/services.py :: set_ownership_type :: 1
+community/services.py :: set_sms_number :: 1
+community/services.py :: sms_recipients :: 1
+community/services.py :: sms_settings :: 1
+community/services.py :: staff_people :: 1
+community/services.py :: statement_emailed_lots :: 1
+community/services.py :: stop_sms :: 1
+community/services.py :: transfer_lot :: 1
+community/services.py :: update_my_profile :: 2
+community/services.py :: withdraw_account_change :: 1
+community/setup.py :: homes_check :: 2
+community/transfer_flow.py :: _consented :: 1
+community/transfer_flow.py :: _contribution_note :: 1
+community/transfer_flow.py :: _current :: 1
+community/transfer_flow.py :: _email_on_record :: 1
+community/transfer_flow.py :: _existing :: 1
+community/transfer_flow.py :: _invitation_items :: 1
+community/transfer_flow.py :: _refundable :: 1
+community/transfer_flow.py :: complete :: 1
+community/transfer_flow.py :: email_taken :: 1
+community/transfer_flow.py :: enclosure_paragraphs :: 1
+community/transfer_flow.py :: forwarding_items :: 1
+community/transfer_flow.py :: seller_how :: 1
+community/transfer_flow.py :: send_queued :: 2
+community/transfer_flow.py :: service_items :: 1
+community/transfer_flow.py :: settlement :: 1
+community/transfer_flow.py :: summary :: 1
+community/vendor_review_photos.py :: _decide_photo :: 2
+community/vendor_review_photos.py :: add_photo :: 3
+community/vendor_review_photos.py :: decide_photo :: 1
+community/vendor_review_photos.py :: photo_count :: 1
+community/vendor_review_photos.py :: photos_of :: 1
+community/vendor_review_photos.py :: remove_photo :: 2
+community/vendor_review_views.py :: VendorEditForm.__init__ :: 1
+community/vendor_review_views.py :: vendor_review_vendor :: 1
+community/vendor_reviews.py :: _decide :: 1
+community/vendor_reviews.py :: _decide_reports :: 1
+community/vendor_reviews.py :: _parents :: 1
+community/vendor_reviews.py :: _rate_limit :: 1
+community/vendor_reviews.py :: aliases :: 1
+community/vendor_reviews.py :: decide :: 1
+community/vendor_reviews.py :: decide_reports :: 1
+community/vendor_reviews.py :: decision_of :: 1
+community/vendor_reviews.py :: edit_review :: 3
+community/vendor_reviews.py :: edit_vendor :: 2
+community/vendor_reviews.py :: ensure_default_trades :: 1
+community/vendor_reviews.py :: hidden_reason :: 1
+community/vendor_reviews.py :: is_new_business :: 1
+community/vendor_reviews.py :: merge :: 4
+community/vendor_reviews.py :: report :: 3
+community/vendor_reviews.py :: save_trade :: 1
+community/vendor_reviews.py :: search_q :: 1
+community/vendor_reviews.py :: submit_review :: 1
+community/vendor_reviews.py :: unmerge :: 3
+community/vendor_reviews.py :: withdraw :: 2
+community/vendor_reviews.py :: writer_label :: 1
+community/vendor_reviews.py :: writer_lots :: 1
+community/views.py :: _board_mailing_form :: 1
+community/views.py :: _sale_money :: 1
+community/welcome_letter.py :: _documents :: 1
+community/welcome_letter.py :: current :: 1
+community/welcome_letter.py :: history :: 1
+community/welcome_letter.py :: home_for :: 1
+community/welcome_letter.py :: kind_for :: 1
+community/welcome_letter.py :: save :: 1
+community/welcome_letter.py :: values :: 1
+compliance/services.py :: notice_letter :: 1
+compliance/services.py :: respond :: 1
+compliance/services.py :: set_follow_up :: 1
+core/backups.py :: referenced_files :: 1
+core/board_matrix.py :: _read_holders :: 1
+core/capacity.py :: board_member :: 1
+core/capacity.py :: for_home :: 1
+core/capacity.py :: homes_for :: 1
+core/capacity.py :: person_of :: 1
+core/conflicts.py :: _conflicted_people :: 1
+core/conflicts.py :: coverage_gaps :: 1
+core/conflicts.py :: deed_account_ids :: 1
+core/conflicts.py :: parties :: 1
+core/conflicts.py :: person_ties :: 1
+core/context_processors.py :: navigation :: 1
+core/credentials.py :: make_push_keys :: 1
+core/dashboard.py :: _tenant_at :: 1
+core/decision_kinds.py :: _seat :: 1
+core/decision_kinds.py :: _sysadmin :: 1
+core/decisions.py :: _name_resets :: 1
+core/decisions.py :: own_proposals :: 3
+core/decisions.py :: recused :: 5
+core/demo_mode.py :: mark_persona :: 1
+core/demo_mode.py :: names :: 1
+core/demo_mode.py :: refuse_real_target :: 1
+core/demo_monitoring.py :: _bounces :: 1
+core/elevation.py :: held_mail_addresses :: 3
+core/elevation.py :: notice_due :: 1
+core/elevation.py :: uses_phone_codes :: 1
+core/growth.py :: files_total :: 1
+core/keep_config.py :: export_data :: 1
+core/keep_config.py :: import_data :: 1
+core/make_production.py :: demo_people :: 1
+core/manager_routing.py :: manager_serving.read :: 1
+core/maskcopy.py :: write_placeholders :: 1
+core/my_items.py :: _online_payment_items :: 1
+core/my_items.py :: items_for :: 1
+core/people.py :: display_name :: 1
+core/policy.py :: _preview_roles :: 2
+core/policy.py :: _read_people_by_group :: 1
+core/policy.py :: _roles_of_person :: 1
+core/policy.py :: held_roles :: 1
+core/policy_mfa.py :: _read_people_with_mfa :: 1
+core/preview.py :: OwnerPreviewMiddleware.__call__ :: 2
+core/preview.py :: _viewer_person_id :: 1
+core/preview.py :: start :: 1
+core/scoping.py :: ScopedModel.validate_constraints :: 1
+core/scoping.py :: ScopedModel.validate_unique :: 1
+core/sole_board.py :: _lot_number :: 1
+core/sole_board.py :: board_people_now :: 1
+core/subject_timeline.py :: _election :: 1
+core/subject_timeline.py :: _files :: 1
+core/views.py :: _feature_open_items :: 1
+documents/demo_renewals.py :: _board :: 1
+documents/esign.py :: _board_people :: 1
+documents/esign.py :: _office_at_signing :: 1
+documents/esign.py :: _resale_check :: 1
+documents/esign.py :: complete :: 1
+documents/esign.py :: replace_signer :: 1
+documents/esign.py :: resolve :: 1
+documents/esign.py :: send_standing_for_seat :: 1
+documents/esign.py :: standing_sweep :: 1
+documents/esign_views.py :: signature_action :: 1
+documents/management/commands/rescan_files.py :: Command.handle :: 1
+documents/models.py :: DocumentQuerySet.for_user :: 1
+documents/models.py :: executive_session_document_ids :: 1
+documents/renewals.py :: send_reminders :: 1
+documents/renewals.py :: tracked :: 1
+documents/retention.py :: _dispose :: 2
+documents/retention.py :: _due :: 2
+documents/retention.py :: scan :: 1
+documents/retention.py :: verify :: 1
+documents/scan_queue.py :: rescan :: 1
+documents/scan_queue.py :: waiting_count :: 1
+documents/scan_queue.py :: waiting_files :: 1
+documents/services.py :: _store_version :: 2
+documents/services.py :: move_document :: 1
+documents/services.py :: scan_summary :: 1
+documents/services.py :: set_archived :: 1
+documents/services.py :: set_dated_on :: 1
+documents/services.py :: set_governing_details :: 1
+documents/services.py :: set_transfers_with_lot :: 1
+governance/agenda.py :: _doc_hashes :: 1
+governance/agenda.py :: _items :: 1
+governance/agenda.py :: _person.read :: 1
+governance/agenda.py :: _send_consent :: 1
+governance/agenda.py :: _subject :: 1
+governance/agenda.py :: _topic_follows :: 2
+governance/agenda.py :: _vote_rows :: 1
+governance/agenda.py :: accept_topic :: 1
+governance/agenda.py :: agree_reply :: 2
+governance/agenda.py :: close_due :: 1
+governance/agenda.py :: decline_topic :: 1
+governance/agenda.py :: record_meeting_votes :: 1
+governance/agenda.py :: request_topic :: 3
+governance/agenda.py :: serving_people :: 1
+governance/agenda.py :: sign :: 1
+governance/agenda.py :: topic_request_for_item :: 1
+governance/agenda.py :: withdraw_item :: 3
+governance/agenda.py :: withdraw_topic :: 1
+governance/agenda_sources.py :: _case :: 1
+governance/agenda_sources.py :: _referrals :: 1
+governance/agenda_sources.py :: with_the_board :: 1
+governance/agenda_views.py :: topic_request_file :: 1
+governance/ballot_links.py :: issue :: 1
+governance/ballot_links.py :: new_link :: 1
+governance/ballot_links.py :: resolve :: 1
+governance/election_views.py :: _owned_homes :: 1
+governance/election_views.py :: _owner_choices :: 1
+governance/election_views.py :: consent_detail :: 1
+governance/election_views.py :: election_action :: 1
+governance/election_views.py :: meeting_extras :: 2
+governance/election_views.py :: proxy_grant :: 4
+governance/elections.py :: _email_new_close :: 1
+governance/elections.py :: _email_nominee :: 1
+governance/elections.py :: _is_owner :: 1
+governance/elections.py :: _login_email :: 1
+governance/elections.py :: _person.read :: 1
+governance/elections.py :: _tell_nominator :: 1
+governance/elections.py :: consents_awaiting :: 1
+governance/elections.py :: grant_proxy :: 1
+governance/elections.py :: is_candidate :: 1
+governance/elections.py :: lots_actor_may_vote_for :: 2
+governance/elections.py :: my_lots_participation :: 1
+governance/elections.py :: open_nominations_for :: 1
+governance/elections.py :: propose_consent :: 1
+governance/elections.py :: quorum_status :: 1
+governance/elections.py :: remind_nominee :: 1
+governance/elections.py :: revoke_proxy :: 1
+governance/elections.py :: sign_consent :: 1
+governance/elections.py :: tally :: 1
+governance/elections.py :: unaccepted_count :: 1
+governance/govcal.py :: _board_terms :: 1
+governance/govcal.py :: _open_coi_envelope :: 1
+governance/letter_facts.py :: build :: 1
+governance/letter_facts.py :: latest_closed_year :: 1
+governance/letter_facts.py :: personal_terms :: 2
+governance/live_meeting.py :: _names :: 1
+governance/live_views.py :: _person_from_post :: 1
+governance/packets.py :: agenda_document_ids :: 1
+governance/packets.py :: approved_minutes :: 1
+governance/packets.py :: financial_summary :: 1
+governance/packets.py :: open_items :: 1
+governance/paper_voting.py :: existing :: 1
+governance/paper_voting.py :: unreached_lot_ids :: 1
+governance/presidents_letter.py :: board_people :: 1
+governance/presidents_letter.py :: president :: 1
+governance/presidents_letter.py :: signer :: 1
+governance/presidents_letter.py :: year_closed :: 1
+governance/resolution_summary.py :: send_summaries :: 1
+governance/services.py :: _end_membership :: 1
+governance/services.py :: _lock_open :: 1
+governance/services.py :: _notice_meeting :: 1
+governance/services.py :: _own_request :: 1
+governance/services.py :: _requester_emails :: 1
+governance/services.py :: _requester_user :: 1
+governance/services.py :: _tell_requester :: 1
+governance/services.py :: appoint_committee_member :: 1
+governance/services.py :: approve_minutes :: 1
+governance/services.py :: ballot_choices_for :: 1
+governance/services.py :: committee_members :: 1
+governance/services.py :: documents_requester_may_open :: 3
+governance/services.py :: end_committee_membership :: 1
+governance/services.py :: mark_shared_homes :: 1
+governance/services.py :: minutes_approval :: 1
+governance/services.py :: move_memberships_for_merge :: 1
+governance/services.py :: my_ballots :: 1
+governance/services.py :: requester_homes :: 1
+governance/services.py :: submit_records_request :: 1
+governance/services.py :: submit_records_request_for_owner :: 1
+governance/services.py :: take_records_step :: 1
+governance/services.py :: tell_co_owners :: 1
+governance/services.py :: unshare_document :: 1
+governance/social_views.py :: committee_conversation_start :: 1
+governance/surveys.py :: _announce :: 1
+governance/surveys.py :: audience_people :: 2
+governance/surveys.py :: export_csv :: 1
+governance/surveys.py :: has_responded :: 1
+governance/surveys.py :: my_answers :: 1
+governance/surveys.py :: results :: 2
+governance/surveys.py :: waiting_for :: 1
+governance/vote_documents.py :: serve :: 1
+governance/window.py :: _not_voted_people :: 2
+governance/window.py :: _owner_people_count :: 1
+governance/window.py :: _voter_emails :: 1
+governance/window.py :: turnout :: 2
+governance/window.py :: who_has_voted :: 2
+ledger/accounting.py :: _read_deposited_ids :: 1
+ledger/accounting.py :: _returned_items :: 1
+ledger/accounting.py :: generate_case_letter :: 1
+ledger/accounting.py :: journal_lines :: 2
+ledger/accounting.py :: letter_due_on :: 1
+ledger/accounting.py :: letters_due :: 1
+ledger/accounting.py :: next_letter :: 1
+ledger/accounting.py :: send_courtesy_reminders :: 1
+ledger/accounting.py :: undeposited_payments :: 1
+ledger/accounting.py :: void_deposit :: 1
+ledger/accounts.py :: _read_periods :: 1
+ledger/accounts.py :: check_account :: 1
+ledger/accounts.py :: for_new_entry :: 1
+ledger/accounts.py :: lot_accounts :: 1
+ledger/accounts.py :: moves_after_change :: 1
+ledger/allocation.py :: _number :: 1
+ledger/allocation.py :: after_post :: 1
+ledger/allocation.py :: applications_of :: 1
+ledger/allocation.py :: apply :: 1
+ledger/allocation.py :: charge_status :: 1
+ledger/allocation.py :: charges :: 1
+ledger/allocation.py :: load_book :: 1
+ledger/allocation.py :: open_before :: 1
+ledger/allocation.py :: post_moved :: 1
+ledger/allocation.py :: state_as_of :: 1
+ledger/allocation.py :: unapplied_credit :: 1
+ledger/anomalies.py :: _check_gaps :: 1
+ledger/anomalies.py :: _large_payments :: 1
+ledger/anomalies.py :: _off_hours :: 1
+ledger/anomalies.py :: _owner_credits :: 1
+ledger/anomalies.py :: _refund_payees :: 1
+ledger/anomalies.py :: _reversal_clusters :: 1
+ledger/anomalies.py :: _split_claims :: 1
+ledger/anomalies.py :: _staff_names :: 1
+ledger/anomalies.py :: detect :: 1
+ledger/anomalies.py :: open_findings :: 1
+ledger/anomalies.py :: run :: 1
+ledger/bankfeeds/matching.py :: _open_items :: 1
+ledger/bankfeeds/owner_hints.py :: _accounts_on :: 1
+ledger/bankfeeds/owner_hints.py :: _deposit_for :: 1
+ledger/bankfeeds/owner_hints.py :: confirm :: 1
+ledger/bankfeeds/reversal.py :: blockers :: 1
+ledger/batch_approvals.py :: _charge_reversal :: 1
+ledger/batch_approvals.py :: _disbursement :: 1
+ledger/batch_approvals.py :: _payment_plan :: 1
+ledger/books/audit_export.py :: _StaffWho.__init__ :: 1
+ledger/books/audit_export.py :: _adjustments :: 2
+ledger/books/audit_export.py :: _aging :: 1
+ledger/books/audit_export.py :: _document_index :: 2
+ledger/books/audit_export.py :: build :: 1
+ledger/books/close.py :: _assessment_check :: 1
+ledger/books/close.py :: _refuse_own_lot :: 1
+ledger/books/close.py :: closed_fund_positions :: 1
+ledger/books/close.py :: evaluate_month :: 1
+ledger/books/close.py :: evaluate_year :: 1
+ledger/books/close.py :: fund_positions :: 1
+ledger/books/close.py :: run :: 1
+ledger/books/general_ledger.py :: _links :: 1
+ledger/books/journal.py :: CashLocator.__init__ :: 1
+ledger/books/journal.py :: activity :: 1
+ledger/books/journal.py :: balances_as_of :: 1
+ledger/books/journal.py :: cash_items :: 1
+ledger/books/journal.py :: opening_lines :: 1
+ledger/books/journal.py :: reconcile_account :: 1
+ledger/books/package.py :: _Who.__init__ :: 1
+ledger/books/package.py :: _approval_trail :: 1
+ledger/books/package.py :: _disbursement_files :: 1
+ledger/books/package.py :: _owner_subledger :: 1
+ledger/books/package.py :: build :: 1
+ledger/books/package.py :: handover_paragraphs :: 1
+ledger/books/start_history.py :: _posted_between :: 1
+ledger/books/statements.py :: _owner_split :: 1
+ledger/books/statements.py :: accrual_to_bank :: 1
+ledger/books/statements.py :: aging_totals :: 2
+ledger/books/statements.py :: annual_accounting :: 1
+ledger/books/statements.py :: balance_sheet :: 1
+ledger/books/statements.py :: budget_vs_actual :: 1
+ledger/books/statements.py :: income_statement :: 1
+ledger/books/statements.py :: statement_set :: 1
+ledger/books/statements.py :: tax_worksheet :: 1
+ledger/books/tax.py :: deadline_rows :: 1
+ledger/books/tax.py :: form_1120h :: 1
+ledger/books/tax.py :: iris_rows :: 1
+ledger/books/tax.py :: package_files :: 1
+ledger/books/tax.py :: recipient_paragraphs :: 1
+ledger/books/tax.py :: vendor_1099s :: 1
+ledger/books/workbench.py :: build :: 1
+ledger/books_config.py :: problems :: 1
+ledger/budget_prep.py :: homes :: 1
+ledger/budget_prep.py :: income_actuals :: 1
+ledger/capital_contribution.py :: _refuse_own :: 1
+ledger/capital_contribution.py :: board_items :: 1
+ledger/capital_contribution.py :: for_lot :: 1
+ledger/capital_contribution.py :: fund_of_entries :: 1
+ledger/capital_contribution.py :: record_on_transfer :: 1
+ledger/carried_stage.py :: applying :: 1
+ledger/carried_stage.py :: for_case :: 1
+ledger/carried_stage.py :: history :: 1
+ledger/carried_stage.py :: in_force :: 1
+ledger/carried_stage.py :: in_force_map :: 1
+ledger/carried_stage.py :: opening_rows :: 1
+ledger/carried_stage.py :: record :: 2
+ledger/cashflow.py :: _billed_per_month :: 1
+ledger/cashflow.py :: _interest_income :: 1
+ledger/cashflow.py :: collection_rate_bp :: 1
+ledger/charge_reversals.py :: _entry :: 1
+ledger/charge_reversals.py :: _own_matter :: 1
+ledger/charge_reversals.py :: _refuse_own_matter :: 1
+ledger/charge_reversals.py :: _waiting_for :: 1
+ledger/charge_reversals.py :: approve :: 1
+ledger/charge_reversals.py :: pending :: 1
+ledger/charge_reversals.py :: propose :: 1
+ledger/charge_reversals.py :: propose_credit :: 1
+ledger/chargeback_views.py :: chargeback_detail :: 1
+ledger/chargebacks.py :: pending :: 1
+ledger/chargebacks.py :: propose :: 2
+ledger/chargebacks.py :: recipients :: 1
+ledger/chargebacks.py :: reverse :: 1
+ledger/check_numbers.py :: suggest_next :: 1
+ledger/check_numbers.py :: taken :: 1
+ledger/collect_views.py :: notice_emailed_message :: 1
+ledger/collection_costs.py :: charge :: 1
+ledger/collection_costs.py :: existing :: 1
+ledger/collection_policy.py :: _letter :: 1
+ledger/collection_policy.py :: _letters :: 1
+ledger/collection_policy.py :: _reminded :: 1
+ledger/collection_policy.py :: _sellers_case :: 1
+ledger/collection_policy.py :: referral_packet_pdf :: 3
+ledger/collection_policy.py :: reminder_emails :: 1
+ledger/collection_policy.py :: timeline :: 1
+ledger/collection_policy.py :: timelines :: 1
+ledger/demo_anomalies.py :: seed :: 1
+ledger/demo_books.py :: seed :: 1
+ledger/demo_finance_gaps.py :: seed :: 1
+ledger/demo_finance_options.py :: _board_logins :: 1
+ledger/demo_finance_options.py :: _lot :: 1
+ledger/demo_finance_options.py :: _new_case :: 1
+ledger/demo_resale.py :: _insurance :: 1
+ledger/disbursement_views.py :: _detail_context :: 1
+ledger/disbursement_views.py :: disbursements :: 1
+ledger/disbursements.py :: _checks_to_write :: 1
+ledger/disbursements.py :: _create :: 1
+ledger/disbursements.py :: _open_account :: 1
+ledger/disbursements.py :: _refuse_own_refund :: 2
+ledger/disbursements.py :: _refuse_payment :: 1
+ledger/disbursements.py :: account_credit :: 1
+ledger/disbursements.py :: account_owners :: 1
+ledger/disbursements.py :: approve :: 1
+ledger/disbursements.py :: assessments_paid :: 1
+ledger/disbursements.py :: batches :: 1
+ledger/disbursements.py :: board_items :: 1
+ledger/disbursements.py :: board_person_ids :: 1
+ledger/disbursements.py :: book_cents :: 1
+ledger/disbursements.py :: check_status :: 1
+ledger/disbursements.py :: checks_for_account :: 1
+ledger/disbursements.py :: clearing_suggestions :: 1
+ledger/disbursements.py :: decline :: 1
+ledger/disbursements.py :: dormant_credits :: 1
+ledger/disbursements.py :: issue_checks :: 2
+ledger/disbursements.py :: journal_roles :: 1
+ledger/disbursements.py :: line_recipient_ids :: 1
+ledger/disbursements.py :: line_status :: 1
+ledger/disbursements.py :: lines_for_actor :: 1
+ledger/disbursements.py :: lines_to_issue :: 1
+ledger/disbursements.py :: live_check :: 1
+ledger/disbursements.py :: mark_cleared :: 2
+ledger/disbursements.py :: outstanding_checks :: 1
+ledger/disbursements.py :: payee_owners :: 1
+ledger/disbursements.py :: propose_refund :: 1
+ledger/disbursements.py :: recipient_person_ids :: 1
+ledger/disbursements.py :: register_rows :: 1
+ledger/disbursements.py :: reserve_surplus :: 1
+ledger/disbursements.py :: reserved_cents :: 1
+ledger/disbursements.py :: stale_checks :: 1
+ledger/disbursements.py :: surplus_accounts :: 1
+ledger/disbursements.py :: surplus_check_journal :: 1
+ledger/disbursements.py :: void_check :: 3
+ledger/double_payments.py :: _treasurer_or_board :: 1
+ledger/double_payments.py :: flags :: 1
+ledger/double_payments.py :: mark_checked :: 1
+ledger/duties.py :: build :: 1
+ledger/exports.py :: _ledger :: 1
+ledger/finance_gaps_views.py :: payment_plan_letter :: 1
+ledger/finance_option_views.py :: interest_page :: 1
+ledger/former_owners.py :: _sent :: 1
+ledger/former_owners.py :: _statement_args :: 1
+ledger/former_owners.py :: due_accounts :: 1
+ledger/former_owners.py :: email_statements :: 1
+ledger/former_owners.py :: enclosure_paragraphs :: 1
+ledger/former_owners.py :: former_owners :: 1
+ledger/former_owners.py :: notice_emails :: 1
+ledger/former_owners.py :: standing :: 1
+ledger/former_owners.py :: take_step :: 1
+ledger/insights.py :: _homes_total :: 1
+ledger/insights.py :: collections_at :: 1
+ledger/interest.py :: candidates :: 1
+ledger/interest.py :: recent_postings :: 1
+ledger/legal.py :: events :: 1
+ledger/legal.py :: is_with_counsel :: 1
+ledger/legal.py :: my_items :: 1
+ledger/legal.py :: post_cost :: 1
+ledger/letters.py :: _recipients :: 1
+ledger/letters.py :: statement_paragraphs :: 1
+ledger/models_adjustments.py :: ChargeBack.scope_for_owner :: 1
+ledger/money.py :: _position :: 1
+ledger/money.py :: current_budget :: 1
+ledger/money.py :: latest_closed_statements :: 1
+ledger/notice_email.py :: recipients :: 1
+ledger/notice_email.py :: recipients_by_lot :: 1
+ledger/opening_statements.py :: _accounts_not_reached :: 1
+ledger/opening_statements.py :: _sent_accounts :: 1
+ledger/opening_statements.py :: email_sends :: 1
+ledger/opening_statements.py :: plan :: 1
+ledger/opening_statements.py :: resend :: 1
+ledger/opening_statements.py :: sent_rows :: 1
+ledger/opening_statements.py :: status :: 1
+ledger/owner_words.py :: _late_fee_words :: 1
+ledger/payables.py :: aging :: 1
+ledger/payables.py :: vendor_statement :: 1
+ledger/payment_plans.py :: _case :: 1
+ledger/payment_plans.py :: _events :: 1
+ledger/payment_plans.py :: acknowledge :: 1
+ledger/payment_plans.py :: active_on_current_account :: 1
+ledger/payment_plans.py :: approve :: 2
+ledger/payment_plans.py :: approved_plan :: 1
+ledger/payment_plans.py :: board_items :: 1
+ledger/payment_plans.py :: check_plans :: 1
+ledger/payment_plans.py :: covered_charges :: 1
+ledger/payment_plans.py :: for_owner :: 1
+ledger/payment_plans.py :: late_fee_suspended :: 1
+ledger/payment_plans.py :: late_fee_suspended_lots :: 1
+ledger/payment_plans.py :: paid_cents :: 1
+ledger/payment_plans.py :: plan_for_case :: 1
+ledger/payment_plans.py :: plan_kept :: 1
+ledger/payment_plans.py :: prepare :: 1
+ledger/payment_plans.py :: schedule :: 1
+ledger/payment_slips.py :: homes :: 1
+ledger/payment_slips.py :: slips :: 1
+ledger/period_statements.py :: download :: 1
+ledger/resale.py :: current_insurance :: 1
+ledger/resale.py :: facts :: 2
+ledger/resale.py :: governing_documents :: 1
+ledger/resale.py :: issue_problems :: 1
+ledger/resale.py :: signatory :: 1
+ledger/resale.py :: special_assessment_schedule :: 2
+ledger/resale.py :: surplus_credit_cents :: 2
+ledger/reserve_views.py :: _lot_count :: 1
+ledger/returned_checks.py :: record :: 2
+ledger/returned_checks.py :: returnable :: 1
+ledger/services.py :: _actual_for :: 1
+ledger/services.py :: _duplicate_reference :: 1
+ledger/services.py :: _issue :: 1
+ledger/services.py :: _recorded_refunds :: 1
+ledger/services.py :: _refuse_own_account :: 1
+ledger/services.py :: _tell_resale_requester :: 2
+ledger/services.py :: account_balances :: 1
+ledger/services.py :: account_periods_change :: 1
+ledger/services.py :: assessment_months :: 1
+ledger/services.py :: auto_post_status :: 1
+ledger/services.py :: balance :: 1
+ledger/services.py :: balances :: 1
+ledger/services.py :: budget_vs_actual :: 1
+ledger/services.py :: charges_began :: 1
+ledger/services.py :: check_move_notice :: 1
+ledger/services.py :: delinquent_lots :: 2
+ledger/services.py :: first_owner_start :: 1
+ledger/services.py :: homes_owing :: 2
+ledger/services.py :: late_fee_candidates :: 1
+ledger/services.py :: month_charge_posted :: 2
+ledger/services.py :: move_entries :: 1
+ledger/services.py :: moved_notes :: 2
+ledger/services.py :: open_case :: 1
+ledger/services.py :: owner_entry_text :: 1
+ledger/services.py :: owner_open_charges :: 2
+ledger/services.py :: owner_statement :: 1
+ledger/services.py :: paper_statement_paragraphs :: 1
+ledger/services.py :: period_statement :: 1
+ledger/services.py :: post_charge :: 1
+ledger/services.py :: post_credit :: 1
+ledger/services.py :: post_first_month :: 1
+ledger/services.py :: post_late_fees :: 1
+ledger/services.py :: post_monthly_assessments :: 2
+ledger/services.py :: reassign_entry :: 3
+ledger/services.py :: record_capital_contribution :: 1
+ledger/services.py :: record_online_payment :: 1
+ledger/services.py :: record_online_refund :: 2
+ledger/services.py :: record_payment :: 1
+ledger/services.py :: record_payments :: 1
+ledger/services.py :: request_resale :: 1
+ledger/services.py :: resale_capital_by_year :: 1
+ledger/services.py :: resale_capital_expenditures :: 1
+ledger/services.py :: resale_certificate :: 1
+ledger/services.py :: reverse_entry :: 1
+ledger/services.py :: save_disclosures :: 1
+ledger/services.py :: set_case_follow_up :: 1
+ledger/services.py :: statement_pdf :: 1
+ledger/services.py :: uncharged_since_owner :: 2
+ledger/services.py :: upcoming_charges :: 1
+ledger/services.py :: upcoming_within :: 1
+ledger/signers.py :: _board_ids.read :: 1
+ledger/signers.py :: _read_current :: 1
+ledger/signers.py :: add :: 1
+ledger/signers.py :: capacity_of :: 1
+ledger/signers.py :: eligible_people :: 1
+ledger/signers.py :: history :: 1
+ledger/signers.py :: remove :: 1
+ledger/signers.py :: signed_by :: 1
+ledger/special_assessments.py :: _notice_title :: 1
+ledger/special_assessments.py :: _on_release :: 1
+ledger/special_assessments.py :: _posted_numbers :: 1
+ledger/special_assessments.py :: due_by_month :: 1
+ledger/special_assessments.py :: for_lot :: 1
+ledger/special_assessments.py :: homes :: 1
+ledger/special_assessments.py :: installments :: 1
+ledger/special_assessments.py :: late_fee_candidates :: 1
+ledger/special_assessments.py :: letter_matter_lots :: 1
+ledger/special_assessments.py :: notice_wording :: 1
+ledger/special_assessments.py :: post_due :: 1
+ledger/special_assessments.py :: post_late_fees :: 1
+ledger/special_assessments.py :: shares :: 1
+ledger/stages.py :: _batch_state :: 1
+ledger/stages.py :: _budget_state :: 1
+ledger/statement_email.py :: recipients :: 1
+ledger/statement_email.py :: send_for_account :: 1
+ledger/statement_email.py :: send_monthly_statements :: 1
+ledger/statement_email.py :: status_line :: 1
+ledger/statement_send.py :: _account_owner_ids :: 1
+ledger/statement_send.py :: _names_of :: 1
+ledger/statement_send.py :: _owner_names :: 1
+ledger/statement_send.py :: _people :: 1
+ledger/statement_send.py :: _recent :: 1
+ledger/statement_send.py :: current_account :: 1
+ledger/statement_send.py :: email_recipients :: 1
+ledger/statement_send.py :: enclosure_paragraphs :: 2
+ledger/statement_send.py :: history :: 1
+ledger/statement_send.py :: send :: 1
+ledger/views.py :: _account_opened :: 1
+ledger/views.py :: _reserve_suggestion :: 1
+ledger/views_049.py :: _year_end_context :: 1
+ledger/views_finextras.py :: petty_cash_page :: 1
+ledger/writeoffs.py :: JournalRoles.__init__ :: 1
+ledger/writeoffs.py :: _account_now :: 1
+ledger/writeoffs.py :: _close_case :: 1
+ledger/writeoffs.py :: _fresh :: 1
+ledger/writeoffs.py :: _lien_open :: 1
+ledger/writeoffs.py :: _refuse_own_account :: 1
+ledger/writeoffs.py :: approve :: 1
+ledger/writeoffs.py :: candidates :: 1
+ledger/writeoffs.py :: charge_fund :: 1
+ledger/writeoffs.py :: credit_available :: 1
+ledger/writeoffs.py :: lien_stays :: 1
+ledger/writeoffs.py :: overview :: 1
+ledger/writeoffs.py :: pending_charge_ids :: 1
+ledger/writeoffs.py :: propose :: 1
+ledger/writeoffs.py :: recover :: 2
+ledger/writeoffs.py :: recovered_cents :: 1
+ledger/writeoffs.py :: refuse_reversal :: 1
+ledger/writeoffs.py :: rows :: 1
+ledger/writeoffs.py :: status :: 1
+ledger/writeoffs.py :: unrecovered_cents :: 1
+ledger/writeoffs.py :: written_off_by_charge :: 1
+ledger/writeoffs.py :: year_rows :: 1
+ledger/year_end.py :: operating_available :: 1
+ledger/year_end.py :: sweep_working :: 1
+operations/onboarding_views.py :: _render_review :: 1
+operations/onboarding_views.py :: action :: 1
+operations/reimbursements.py :: _board_person_ids :: 1
+operations/reimbursements.py :: approve :: 1
+operations/reimbursements.py :: board_items :: 1
+operations/reimbursements.py :: claim_for_invoice :: 1
+operations/reimbursements.py :: decline :: 1
+operations/reimbursements.py :: payee_and_address :: 1
+operations/reimbursements.py :: tell_claimant :: 1
+operations/reimbursements.py :: withdraw :: 1
+operations/services.py :: _owner_spoke_last :: 1
+operations/services.py :: asker_names :: 1
+operations/services.py :: assign_request :: 1
+operations/services.py :: mark_request_responded :: 1
+operations/services.py :: request_to_work_order :: 2
+operations/services.py :: set_request_sharing :: 1
+operations/services.py :: start_on_staff_reply :: 1
+operations/services.py :: submit_request :: 1
+operations/services.py :: submit_request_for_person :: 1
+operations/vendor_checks.py :: clearing_suggestions :: 1
+operations/vendor_onboarding.py :: _tell_inviter_activated :: 1
+operations/vendor_onboarding.py :: possible_conflict_people :: 1
+operations/work_order_send.py :: _other_files :: 1
+operations/work_order_send.py :: _owner_lines :: 1
+operations/work_order_send.py :: _quote_for :: 1
+operations/work_order_send.py :: _requests :: 1
+payments/autopay.py :: _account :: 1
+payments/autopay.py :: _bind :: 1
+payments/autopay.py :: _cancel :: 1
+payments/autopay.py :: _charge :: 1
+payments/autopay.py :: _current_account :: 1
+payments/autopay.py :: _customer :: 1
+payments/autopay.py :: _enrol :: 1
+payments/autopay.py :: _enrolled_accounts :: 1
+payments/autopay.py :: _failed :: 1
+payments/autopay.py :: _monthly_held :: 1
+payments/autopay.py :: _payer_emails :: 1
+payments/autopay.py :: _read_back :: 1
+payments/autopay.py :: _set_setup_state :: 1
+payments/autopay.py :: _submit :: 1
+payments/autopay.py :: annual_coverage_end :: 1
+payments/autopay.py :: board_failure_items :: 1
+payments/autopay.py :: board_summary :: 1
+payments/autopay.py :: bridge_text :: 1
+payments/autopay.py :: change_schedule :: 1
+payments/autopay.py :: charge_approved :: 1
+payments/autopay.py :: charge_due :: 1
+payments/autopay.py :: check_setup :: 1
+payments/autopay.py :: covered_by_annual :: 1
+payments/autopay.py :: describe_for_statement :: 1
+payments/autopay.py :: for_payer :: 1
+payments/autopay.py :: handle :: 1
+payments/autopay.py :: next_charge :: 1
+payments/autopay.py :: next_charge_kind :: 1
+payments/autopay.py :: ownership_changed :: 1
+payments/autopay.py :: payer_emails :: 1
+payments/autopay.py :: payer_items :: 1
+payments/autopay.py :: paying :: 1
+payments/autopay.py :: poll_attempts :: 1
+payments/autopay.py :: poll_setups :: 1
+payments/autopay.py :: prepaid_through :: 1
+payments/autopay.py :: retry_due :: 1
+payments/autopay.py :: start_setup :: 2
+payments/autopay.py :: state :: 1
+payments/autopay.py :: status_line :: 1
+payments/autopay_review.py :: approve :: 1
+payments/autopay_review.py :: approved_uncharged :: 1
+payments/autopay_review.py :: board_items :: 1
+payments/autopay_review.py :: board_list :: 1
+payments/autopay_review.py :: close_waiting :: 1
+payments/autopay_review.py :: decline :: 1
+payments/autopay_review.py :: expire_due :: 1
+payments/autopay_review.py :: hold :: 1
+payments/autopay_review.py :: pays_for :: 1
+payments/autopay_review.py :: status :: 1
+payments/autopay_review.py :: waiting_for :: 1
+payments/bank_status.py :: email_failed :: 1
+payments/bank_status.py :: email_returned :: 1
+payments/bank_status.py :: one_time_processing_cents :: 1
+payments/checkout.py :: _from_payment_intent :: 1
+payments/checkout.py :: _payer_account :: 1
+payments/checkout.py :: _person_and_account :: 1
+payments/checkout.py :: _record :: 1
+payments/checkout.py :: _set_state :: 1
+payments/checkout.py :: check :: 1
+payments/checkout.py :: start :: 2
+payments/differences.py :: _settle_alerts :: 1
+payments/differences.py :: _ties :: 1
+payments/differences.py :: describe :: 1
+payments/failure_alerts.py :: figures :: 1
+payments/models.py :: PaymentAlert.account_ids :: 3
+payments/receipts.py :: email_receipt :: 1
+payments/receipts.py :: lines :: 1
+payments/receipts.py :: receipt_pdf :: 1
+payments/saved_bank.py :: _end :: 1
+payments/saved_bank.py :: _failed :: 2
+payments/saved_bank.py :: _read_back :: 1
+payments/saved_bank.py :: debit_failed :: 1
+payments/saved_bank.py :: handle :: 1
+payments/saved_bank.py :: latest :: 1
+payments/saved_bank.py :: ownership_changed :: 1
+payments/saved_bank.py :: poll :: 1
+payments/saved_bank.py :: remove :: 1
+payments/saved_bank.py :: save_from_payment :: 1
+payments/saved_bank.py :: save_status :: 1
+payments/saved_bank.py :: start :: 2
+payments/saved_bank.py :: submit :: 1
+payments/services.py :: journal_items :: 1
+payments/services.py :: online_entry_ids :: 1
+payments/services.py :: owner_payment_text :: 1
+payments/services.py :: record_refund :: 3
+payments/services.py :: refund_portions :: 2
+payments/sync.py :: _email_board_and_sysadmins :: 1
+payments/sync.py :: health :: 1
+payments/sync.py :: poll_open_checkouts :: 1
+payments/sync.py :: poll_processing :: 1
+payments/sync.py :: poll_recorded :: 1
+payments/sync.py :: reconcile :: 1
+payments/views.py :: payment_alert_resolve :: 1
+reports/registry.py :: _violation_rows :: 1
+reports/registry.py :: ar_aging :: 1
+reports/registry.py :: arc_report :: 1
+reports/registry.py :: collections_report :: 1
+reports/registry.py :: owner_transfers :: 1
+reports/views.py :: _pdf :: 1

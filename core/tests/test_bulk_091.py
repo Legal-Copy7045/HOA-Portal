@@ -14,6 +14,7 @@ import itertools
 
 import pytest
 from django.core import mail
+from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -252,6 +253,27 @@ def test_the_result_page_is_the_requesters_only(client, homes, background_worker
     assert client.get(response["Location"]).status_code == 404
 
 
+def test_another_board_member_cannot_requeue_someone_elses_failed_batch(client, homes):
+    """E-4 (0.91.0 review): the run key carries the requester; the same form
+    token posted by someone else never re-queues or takes over the batch."""
+    from core.models import BackgroundRun
+
+    ids = [homes["lots"][0].pk]
+    _go(client, homes["board"], "collections.reminder", ids, run_key="shared-token")
+    run = BackgroundRun.objects.get(kind=bulk.BACKGROUND_KIND)
+    assert run.key == f"{bulk.BACKGROUND_KIND}:{homes['board'].pk}:shared-token"
+    BackgroundRun.objects.filter(pk=run.pk).update(state=BackgroundRun.State.FAILED)
+    other = make_member(board=True)
+    _go(client, other, "collections.reminder", ids, run_key="shared-token")
+    run.refresh_from_db()
+    assert run.state == BackgroundRun.State.FAILED and run.requested_by_id == homes["board"].pk
+    # A run under another's key that someone else asked for is refused outright.
+    BackgroundRun.objects.exclude(pk=run.pk).delete()
+    BackgroundRun.objects.filter(pk=run.pk).update(key=f"{bulk.BACKGROUND_KIND}:{other.pk}:t2")
+    with pytest.raises(bulk.BulkError, match="someone else"):
+        bulk.start_email_run(bulk.get("collections.reminder"), other, ids, token="t2", page="/")
+
+
 @pytest.mark.parametrize("who", ["owner", "auditor", "arc"])
 def test_people_without_the_single_actions_permission_get_403(client, homes, who):
     user = {
@@ -358,6 +380,20 @@ def test_assign_skips_own_household_and_someone_elses_and_audits_each(client, in
     claimed = AuditEvent.objects.filter(action="inbox.claimed", actor=inbox["board_at_a"])
     assert claimed.count() == 3
     assert not mail.outbox  # nothing emailed; claiming tells no one
+
+
+def test_a_two_email_conversations_checkbox_assigns_both(client, inbox):
+    """B-1 (0.91.0 review): a conversation's checkbox carries "12,15"."""
+    first, second = _email(subject="Pool gate"), _email(subject="Re: Pool gate")
+    client.force_login(inbox["board"])
+    response = client.post(
+        reverse("bulk_confirm", args=["inbox.claim"]),
+        {"ids": [f"{first.pk},{second.pk}"], "step": "go"},
+    )
+    assert response.status_code == 302
+    for e in (first, second):
+        assert inbox_speed.current_claim(e).actor_id == inbox["board"].pk
+    assert bulk.chosen_ids(bulk.get("inbox.claim"), QueryDict("ids=3,x,4&ids=-1,3")) == [3, 4]
 
 
 def test_owners_and_arc_reviewers_cannot_assign_in_bulk(client, inbox):

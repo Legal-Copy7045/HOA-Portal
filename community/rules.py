@@ -1564,8 +1564,9 @@ REGISTRY: dict[str, RuleSpec] = {
             "for example an entrance monument, signs, fences, lighting and landscaping; open "
             "land itself is not counted. The property limit is compared with 80% of it. Some "
             "communities' only facilities are open space and a monument, so a small value is "
-            "normal. Cite where it comes from (an appraisal, the agent's valuation, a board "
-            "resolution with its date). Blank: confirm with your agent.",
+            'normal. Cite where it comes from, starting with its source: "Other: appraisal '
+            '...", "Other: agent\'s valuation ..." or "Board resolution" with its date. '
+            "Blank: confirm with your agent.",
             optional=True,
         ),
         # D127: the board may keep every record forever, with no disposal at all.

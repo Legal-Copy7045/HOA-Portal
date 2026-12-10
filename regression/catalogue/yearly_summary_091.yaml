@@ -12,3 +12,7 @@
   since: "0.91.0"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(the_board_sends|a_year_before)", "^scenarios:scenarios: yearly_summary_091::"]
+- feature: "0.91.0 review fixes: the sent summary is scoped as the current owners' own pages (a seller's request decided or violation closed after the sale never in it, C-1); a violation's closed day is its first cure, dismissal or upholding, owners count from the notice (B-4); the bought mark on Jan 1, never on the first account (B-7)"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(a_sellers_record_finished|closed_is_the_first|the_bought_mark)"]

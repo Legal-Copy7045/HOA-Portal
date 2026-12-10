@@ -440,21 +440,52 @@ class Found:
         return self.cents is not None or self.text_only
 
 
+GL_LINES = (
+    LineKind.GL_OCCURRENCE,
+    LineKind.GL_AGGREGATE,
+    LineKind.GL_PRODUCTS,
+    LineKind.GL_PERSONAL,
+    LineKind.GL_PREMISES,
+    LineKind.GL_MEDICAL,
+)
+
+
+def package_without_gl(p) -> bool:
+    """A package policy with no general liability line recorded: it covers
+    liability through its main limit (B-2 of the 0.91.0 review)."""
+    return p.kind == PolicyKind.PACKAGE and not any(
+        x.kind in GL_LINES for x in p.coverage_lines.all()
+    )
+
+
+def package_without_lines(p) -> bool:
+    """A package policy with no coverage line at all: its property coverage
+    is unknown, never "none" (B-2)."""
+    return p.kind == PolicyKind.PACKAGE and not list(p.coverage_lines.all())
+
+
 def best(
     policies, line_kinds: tuple[str, ...], policy_kind: str, attr: str = "coverage_cents"
 ) -> Found:
     """The highest limit among the in-force policies' lines of these kinds;
     a policy of ``policy_kind`` with no such line counts by its own
-    ``attr`` (the main limit recorded before D205)."""
+    ``attr`` (the main limit recorded before D205), and so, for general
+    liability, does a package policy with no general liability line."""
     found = Found()
     for p in policies:
         lines = [x for x in p.coverage_lines.all() if x.kind in line_kinds]
+        if policy_kind == PolicyKind.GENERAL_LIABILITY and package_without_gl(p):
+            value = getattr(p, attr)
+            if value is not None and (found.cents is None or value > found.cents):
+                found.cents = value
+                found.where.append(p.carrier)
+            continue
         for x in lines:
             if x.limit_cents is not None:
                 if found.cents is None or x.limit_cents > found.cents:
                     found.cents = x.limit_cents
                 found.where.append(p.carrier)
-            elif x.limit_text:
+            elif _printed_limit(x.limit_text):
                 found.text_only = True
                 found.where.append(p.carrier)
         if not lines and p.kind == policy_kind:
@@ -627,6 +658,31 @@ def _policies(on: datetime.date) -> tuple[list[InsurancePolicy], list[InsuranceP
     return every, [p for p in every if p.starts_on <= on <= p.ends_on]
 
 
+EXCLUSION_WORDS = frozenset({"excluded", "not covered", "none", "no coverage", "n/a"})
+
+
+def _printed_limit(text: str | None) -> bool:
+    """A limit printed as text that is not an exclusion (C-4 of the 0.91.0
+    review: "Excluded" on a declarations page is no coverage)."""
+    words = " ".join((text or "").split()).strip(" .").casefold()
+    return bool(words) and words not in EXCLUSION_WORDS
+
+
+def _excluded(x) -> bool:
+    """A line whose printed limit says it is not covered."""
+    return x.limit_cents is None and bool(x.limit_text) and not _printed_limit(x.limit_text)
+
+
+def _property_deductible(policies) -> bool:
+    """Whether a deductible is recorded on any property coverage line."""
+    return any(
+        x.deductible_cents
+        and (x.kind in (LineKind.PROPERTY_BLANKET, LineKind.WIND_HAIL) or x.location)
+        for p in policies
+        for x in p.coverage_lines.all()
+    )
+
+
 def _property_found(policies) -> Found:
     found = best(policies, (LineKind.PROPERTY_BLANKET,), PolicyKind.PROPERTY)
     # A property schedule may list each location as its own line.
@@ -635,19 +691,32 @@ def _property_found(policies) -> Found:
             if x.kind in (LineKind.OTHER, LineKind.PROPERTY_BLANKET) and x.location:
                 if x.limit_cents:
                     found.cents = max(found.cents or 0, x.limit_cents)
-                elif x.limit_text:
+                elif _printed_limit(x.limit_text):
                     found.text_only = True
     return found
 
 
 def _covers(p: InsurancePolicy, coverage: str) -> bool:
+    """Whether a policy carries the coverage (for the lapse check and the
+    policy terms). A package with no lines may carry property (unknown, never
+    a lapse); a package with no general liability line carries liability
+    through its main limit (B-2)."""
     if coverage == "property":
-        return p.kind == PolicyKind.PROPERTY or any(
-            x.kind == LineKind.PROPERTY_BLANKET or (x.location and (x.limit_cents or x.limit_text))
-            for x in p.coverage_lines.all()
+        return (
+            p.kind == PolicyKind.PROPERTY
+            or package_without_lines(p)
+            or any(
+                (x.kind == LineKind.PROPERTY_BLANKET and not _excluded(x))
+                or (x.location and (x.limit_cents or _printed_limit(x.limit_text)))
+                for x in p.coverage_lines.all()
+            )
         )
-    return p.kind == PolicyKind.GENERAL_LIABILITY or any(
-        x.kind == LineKind.GL_OCCURRENCE for x in p.coverage_lines.all()
+    return (
+        p.kind == PolicyKind.GENERAL_LIABILITY
+        or package_without_gl(p)
+        or any(
+            x.kind == LineKind.GL_OCCURRENCE and not _excluded(x) for x in p.coverage_lines.all()
+        )
     )
 
 
@@ -658,7 +727,20 @@ def _act(on, policies) -> list[Requirement]:
     label = "Property insurance on the common facilities"
     found = _property_found(policies)
     value, value_cite = _rule(FACILITIES_VALUE)
-    if not found.any:
+    if not found.any and any(package_without_lines(p) for p in policies):
+        out.append(
+            Requirement(
+                "act.a1",
+                label,
+                cite,
+                UNKNOWN,
+                "in force",
+                "a package policy is in force with no coverage lines recorded. " + CONFIRM,
+                "The Act",
+                True,
+            )
+        )
+    elif not found.any:
         out.append(
             Requirement(
                 "act.a1",
@@ -672,13 +754,20 @@ def _act(on, policies) -> list[Requirement]:
             )
         )
     elif value:
-        needed = int(value) * 80 // 100
+        # Ceiling division (B-7 of the 0.91.0 review): never a cent under 80%.
+        needed = -(-int(value) * 80 // 100)
         req = _compare("act.a1", label, cite, needed, found)
         req.needed = (
             f"at least {format_cents(needed)} (80% of the facilities' insurable value "
             f"{format_cents(int(value))}{', ' + value_cite if value_cite else ''})"
         )
         req.source, req.act = "The Act", True
+        if _property_deductible(policies) and CONFIRM not in req.found:
+            # C-4: a deductible on the property coverage may change what the
+            # limit pays; the agent confirms.
+            if req.status == MET:
+                req.status = UNKNOWN
+            req.found += ". A deductible is recorded. " + CONFIRM
         out.append(req)
     else:
         out.append(
@@ -698,7 +787,14 @@ def _act(on, policies) -> list[Requirement]:
     # (a)(2) commercial general liability, including medical payments.
     cite = f"{ACT}(a)(2)"
     gl = best(policies, (LineKind.GL_OCCURRENCE,), PolicyKind.GENERAL_LIABILITY)
-    medical = any(x.kind == LineKind.GL_MEDICAL for p in policies for x in p.coverage_lines.all())
+    # C-4: medical payments counts only with an amount, or a printed limit that
+    # is not an exclusion ("Excluded", "Not covered", "None").
+    medical = any(
+        x.kind == LineKind.GL_MEDICAL
+        and (x.limit_cents is not None or _printed_limit(x.limit_text))
+        for p in policies
+        for x in p.coverage_lines.all()
+    )
     label = "Commercial general liability, including medical payments"
     if not gl.any:
         out.append(

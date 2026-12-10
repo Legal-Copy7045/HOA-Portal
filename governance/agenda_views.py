@@ -14,7 +14,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -310,8 +310,8 @@ def put_source_on_agenda(request, key, pk):
         raise Http404 from None
     except (agenda.AgendaError, conflicts.OwnMatterError) as exc:
         messages.error(request, str(exc))
-        source = agenda_sources.SOURCES[key]
-        obj = source.visible(request.user, pk)
+        source = agenda_sources.SOURCES.get(key)
+        obj = source.visible(request.user, pk) if source is not None else None
         return redirect(source.url(obj) if obj is not None else "board_agenda")
     if item.meeting_id:
         messages.success(request, "On the board meeting's agenda: the board decides it there.")
@@ -731,6 +731,9 @@ def meeting_agenda(request, pk):
         from governance import agenda_suggest
 
         keys = [k for k in request.POST.getlist("suggested") if k][:60]
+        if not all(agenda_suggest.well_formed(k) for k in keys):
+            # E-7 of the 0.91.0 review: a malformed key is a bad request, never a 500.
+            return HttpResponseBadRequest("A suggestion could not be read.")
         _ok(
             request,
             lambda: agenda_suggest.add(meeting, keys, actor=user, request=request) and None,

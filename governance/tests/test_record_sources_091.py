@@ -222,6 +222,45 @@ def test_who_may_put_it_on_the_agenda(w):
     assert AgendaItem.objects.unscoped("t").get(source_key="violation").meeting_id is None
 
 
+def test_a_refused_meeting_leaves_no_orphan_item(w):
+    """E-2 (0.91.0 review): agenda.send and the meeting are checked before
+    anything is proposed; a refusal adds nothing to the agenda."""
+    from django.core.exceptions import PermissionDenied
+
+    v = _violation(w)
+    with pytest.raises(PermissionDenied):
+        _put(w, "violation", v, by=w["manager"])
+    Meeting.objects.filter(pk=w["meeting"].pk).update(
+        starts_at=timezone.now() - datetime.timedelta(minutes=5)
+    )
+    with pytest.raises(agenda.AgendaError, match="still ahead"):
+        _put(w, "violation", v)
+    annual = gov.create_meeting(
+        title="Annual owners meeting",
+        kind="annual",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=30),
+        actor=w["board"][0],
+    )
+    with pytest.raises(agenda.AgendaError, match="still ahead"):
+        record_sources.put_on_agenda("violation", v.pk, meeting_id=annual.pk, actor=w["board"][0])
+    assert not AgendaItem.objects.unscoped("t").filter(source_key="violation").exists()
+
+
+def test_the_notices_proposer_is_recused(w):
+    """C-5 (owner decision, 0.91.0 review): the proposer's own matter."""
+    from core import conflicts
+
+    action = _notice(w)  # proposed by board[0]
+    source = agenda_sources.SOURCES["approval_notice"]
+    assert conflicts.is_own(w["board"][0], source.subject(action))
+    assert not conflicts.is_own(w["board"][1], source.subject(action))
+    if action.pk in {a.pk for a in source.waiting()}:
+        with pytest.raises(agenda.AgendaError):
+            _put(w, "approval_notice", action, meeting=False)
+        assert not AgendaItem.objects.unscoped("t").filter(source_key="approval_notice").exists()
+
+
 def test_a_record_not_waiting_on_the_board_is_refused(w):
     v = _violation(w, respond=False)  # notice sent: the owner's turn
     page = _client(w["board"][0]).get(reverse("violation_detail", args=[v.pk])).content.decode()
@@ -261,7 +300,7 @@ def test_each_section_carries_its_details_in_the_board_packet_only(w):
     _put(w, "violation", v)
     _put(w, "invoice", inv)
     _put(w, "disbursement", _refund(w))
-    _put(w, "approval_notice", _notice(w))
+    _put(w, "approval_notice", _notice(w), by=w["board"][1])  # not the proposer (C-5)
     _put(w, "resale", _resale(w))
     packets.build_packet(w["meeting"], variant="board", owner_copy=True, actor=w["board"][0])
     board = _pdf(MeetingPacket.objects.get(meeting=w["meeting"], variant="board"))
@@ -314,6 +353,29 @@ def test_waiting_records_are_suggested_and_added_to_the_meeting(w):
     assert {i.source_key for i in items} == {"violation", "invoice"}
     keys = {s.key for s in agenda_suggest.suggestions(w["meeting"], w["board"][1])}
     assert f"src:violation:{v.pk}" not in keys  # on the agenda now
+
+
+@pytest.mark.parametrize("key", ["src:violation:12x", "src:violation", "src::5", "src:v:1:2", "x"])
+def test_a_malformed_suggestion_key_is_a_bad_request(w, key):
+    """E-7 (0.91.0 review): 400, never a 500."""
+    client = _client(w["board"][0])
+    response = client.post(
+        reverse("meeting_agenda", args=[w["meeting"].pk]),
+        {"action": "add_suggested", "suggested": [key]},
+    )
+    assert response.status_code == 400
+    assert not AgendaItem.objects.unscoped("t").filter(meeting=w["meeting"]).exists()
+
+
+def test_a_suggestion_gone_by_the_time_it_is_added_is_refused_not_a_crash(w, monkeypatch):
+    v = _violation(w)
+
+    def gone(*a, **k):
+        raise LookupError("violation")
+
+    monkeypatch.setattr(record_sources, "put_on_agenda", gone)
+    with pytest.raises(agenda.AgendaError, match="no longer waiting"):
+        agenda_suggest.add(w["meeting"], [f"src:violation:{v.pk}"], actor=w["board"][1])
 
 
 # --- The live meeting: the adoption updates the record --------------------------------------------
@@ -377,13 +439,69 @@ def test_an_invoice_needing_two_approvals_keeps_its_two_person_steps(w):
     assert ops.approvals_required(inv) == 2
     item = _put(w, "invoice", inv)
     page = _client(w["board"][1]).get(reverse("agenda_item", args=[item.pk])).content.decode()
-    assert "Approvals: 0 of 2" in page and "the meeting cannot" in page
+    assert "Approvals: 0 of 2" in page and "a meeting records the outcome only" in page
     m, clients = _live(w, item)
     _vote_through(m, clients, item)
     inv.refresh_from_db()
     assert inv.state == "pending_approval" and not ops.approvers(inv)
     item.refresh_from_db()
-    assert item.state == AgendaState.RECORDED and "Approvals 0 of 2" in item.outcome_note
+    assert item.state == AgendaState.RECORDED and "approvals: 0 of 2" in item.outcome_note
+    assert "The board adopted this at the" in item.outcome_note
+
+
+def _two_person_rule():
+    from community import services as community
+    from core.policy import SYSTEM
+
+    community.set_rule(
+        key="invoice.dual_approval_cents",
+        value="50000",
+        citation="Board resolution (test)",
+        actor=SYSTEM,
+    )
+
+
+def test_the_meeting_never_gives_the_second_of_two_approvals(w):
+    """Owner decision Q1 (0.91.0 review B-5): one approval already given, the
+    adoption still records the outcome only, never an approval by name."""
+    _two_person_rule()
+    inv = _invoice(w, 90000, number="A-300")
+    ops.approve(inv, actor=w["board"][1])
+    item = _put(w, "invoice", inv)
+    m, clients = _live(w, item)
+    _vote_through(m, clients, item)
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval" and ops.approvers(inv) == {w["board"][1].pk}
+    item.refresh_from_db()
+    assert "approvals: 1 of 2, approve on the invoice page" in item.outcome_note
+    assert "The board adopted this at the" in item.outcome_note
+
+
+def test_one_who_objected_or_entered_it_never_records_the_approval(w):
+    inv = _invoice(w, 10000, number="A-400")  # one approval completes it
+    item = _put(w, "invoice", inv)
+    m, clients = _live(w, item)
+    # The chair (who applies it) objected; the motion still passes 2-1.
+    _vote_through(m, clients, item, choices=("object", "approve", "approve"))
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval" and not ops.approvers(inv)
+    item.refresh_from_db()
+    assert "approvals: 0 of 1" in item.outcome_note
+    # The one who entered an invoice never records the meeting's approval.
+    mine = ops.create_invoice(
+        vendor=w["vendor"],
+        number="A-401",
+        invoice_date=timezone.localdate(),
+        amount_cents=10000,
+        category=w["cat"],
+        actor=w["board"][2],
+    )
+    attach_sample_invoice(mine, w["board"][2])
+    mine = ops.INVOICE.apply(mine, "submit", actor=w["board"][2])
+    note = agenda_sources.SOURCES["invoice"].on_adopted(mine, None, w["board"][2], None)
+    mine.refresh_from_db()
+    assert mine.state == "pending_approval" and not ops.approvers(mine)
+    assert "approvals: 0 of 1" in note
 
 
 def test_a_refund_follows_its_approval_rule_at_the_meeting(w):
@@ -403,7 +521,7 @@ def test_a_refund_follows_its_approval_rule_at_the_meeting(w):
     other = _refund(w, cents=2500)
     assert disb.batch_state(other).needed == 2
     note = agenda_sources.SOURCES["disbursement"].on_adopted(other, None, w["board"][0], None)
-    assert "Approvals 0 of 2" in note and disb.batch_state(other).status == "awaiting"
+    assert "approvals: 0 of 2" in note and disb.batch_state(other).status == "awaiting"
 
 
 def test_a_notice_and_a_resale_certificate_record_the_outcome_only(w):

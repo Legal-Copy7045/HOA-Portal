@@ -9,6 +9,7 @@ them (a page explaining git) goes in ALLOWED with its reason.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess  # nosec B404 - git ls-files only, no shell
 from pathlib import Path
@@ -20,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # path -> reason. Keep this short.
 ALLOWED: dict[str, str] = {}
 
-MARKER = re.compile(r"^(<{7}|>{7})( |$)|^={7}$")
+# C-6 (0.91.0 review): "=======" with trailing spaces and a diff3 "|||||||"
+# base marker count too.
+MARKER = re.compile(r"^(<{7}|>{7}|\|{7})( |$)|^={7}[ \t]*$")
 
 # Binary and generated files: not read.
 SKIP_SUFFIXES = {
@@ -38,6 +41,9 @@ def _tracked() -> list[str]:
             check=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError):
+        # In CI a missing git is a failure, never a silent skip (C-6).
+        if os.environ.get("CI"):
+            pytest.fail("git is needed to list the tracked files in CI")
         pytest.skip("not a git checkout")
     return [p for p in out.decode("utf-8", "replace").split("\0") if p]
 
@@ -72,6 +78,24 @@ def test_the_guard_finds_each_marker_and_nothing_like_it(tmp_path):
         "Title\n========\n<<<<<<<<\n== a =======\nx <<<<<<< y\n>>>>>>>>\n", encoding="utf-8"
     )
     assert [f.split(":")[1] for f in findings(["a.md", "b.md"], tmp_path)] == ["2", "4", "6"]
+
+
+def test_the_guard_finds_trailing_spaces_and_the_diff3_base_marker(tmp_path):
+    (tmp_path / "c.md").write_text(
+        "<<<<<<< HEAD\nours\n||||||| base\nold\n=======  \ntheirs\n>>>>>>> x\n|||||||| not one\n",
+        encoding="utf-8",
+    )
+    assert [f.split(":")[1] for f in findings(["c.md"], tmp_path)] == ["1", "3", "5", "7"]
+
+
+def test_a_missing_git_fails_in_ci(monkeypatch):
+    def no_git(*a, **k):
+        raise OSError("git: not found")
+
+    monkeypatch.setattr(subprocess, "run", no_git)
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises(pytest.fail.Exception):
+        _tracked()
 
 
 def test_allowed_entries_exist_and_give_a_reason():

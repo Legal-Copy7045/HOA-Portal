@@ -13,6 +13,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -251,9 +252,22 @@ def paper_mail_new(request):
         messages.error(request, str(exc))
         return redirect("paper_mail")
     homes = _homes(request.user)
+    lapse_notice = data.get("notice") == "insurance_lapse"
     preview = preview_at = None
     if request.method == "POST":
         form = ComposeForm(request.POST, homes=homes)
+        if (
+            form.is_valid()
+            and lapse_notice
+            and (form.cleaned_data["audience"] != "all" or form.cleaned_data["home"])
+        ):
+            # Owner decision (C-2/E-1 of the 0.91.0 review): the § 5312(c)
+            # notice always goes to every owner, whatever they chose.
+            form.add_error(
+                None,
+                "The insurance notice (§ 5312(c)) goes to every owner: choose "
+                '"Every owner" and leave "Only one home" empty.',
+            )
         if form.is_valid():
             everyone = form.cleaned_data["audience"] == "all"
             home = form.cleaned_data["home"]
@@ -268,15 +282,18 @@ def paper_mail_new(request):
             }
             try:
                 if request.POST.get("step") == "create":
-                    mailing = papermail.create_mailing(request=request, **args)
-                    if data.get("notice") == "insurance_lapse":
-                        # D205 (§ 5312(c)): this mailing is the notice; the
-                        # board's task closes once it is marked mailed.
-                        from documents.services import record_insurance_lapse_mailing
+                    # One transaction (E-1): the mailing and its record as the
+                    # notice land together or not at all.
+                    with transaction.atomic():
+                        mailing = papermail.create_mailing(request=request, **args)
+                        if lapse_notice:
+                            # D205 (§ 5312(c)): this mailing is the notice; the
+                            # board's task closes once it is marked mailed.
+                            from documents.services import record_insurance_lapse_mailing
 
-                        record_insurance_lapse_mailing(
-                            mailing.pk, actor=request.user, request=request
-                        )
+                            record_insurance_lapse_mailing(
+                                mailing.pk, actor=request.user, request=request
+                            )
                     messages.success(
                         request,
                         f"Mailing prepared: {mailing.letters_count} letter(s). Print them below.",
@@ -295,7 +312,7 @@ def paper_mail_new(request):
                 form.add_error(None, str(exc))
     else:
         initial = {"subject": defaults.get("subject", ""), "body": defaults.get("body", "")}
-        if data.get("everyone") == "1":
+        if data.get("everyone") == "1" or lapse_notice:
             initial["audience"] = "all"
         if _int(data.get("home")):
             initial["home"] = _int(data.get("home"))

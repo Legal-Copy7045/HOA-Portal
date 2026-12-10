@@ -364,8 +364,16 @@ def test_the_silent_declaration_raises_no_flags_and_setup_is_complete(client, bo
     assert insurance.COUNSEL_QUESTION in body and "30 days' notice" in body
 
 
+def _no_deductible():
+    return [
+        {**x, "deductible_cents": None} if x["kind"] == "property_blanket" else x
+        for x in LINES
+        if x["kind"] != "wind_hail"
+    ]
+
+
 def test_a1_property_against_80_percent_of_the_facilities_value(board):
-    _package(board)  # property blanket limit $750,000
+    _package(board, lines=_no_deductible())  # property blanket limit $750,000
     assert _act()["act.a1"].status == insurance.UNKNOWN
     assert "Confirm with your agent" in _act()["act.a1"].found
     cite = "Board resolution 2026-06-01 (test)"
@@ -377,6 +385,114 @@ def test_a1_property_against_80_percent_of_the_facilities_value(board):
     # A monument and open space: a small value is normal, met with no warning.
     _rule("insurance.common_facilities_value_cents", "4000000", board, cite)
     assert _act()["act.a1"].status == insurance.MET
+
+
+def test_a1_asks_to_confirm_whenever_a_property_deductible_is_recorded(board):
+    """C-4 (0.91.0 review): met on the limit, but a deductible is recorded."""
+    _package(board)  # the blanket line carries a $5,000 deductible
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "4000000", board, cite)
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.UNKNOWN and "Confirm with your agent" in a1.found
+
+
+def test_a1_80_percent_rounds_up_to_the_cent(board):
+    """B-7 (0.91.0 review): 80% of $9,375,000.01 is $7,500,000.008: the
+    limit must reach $7,500,000.01, never a cent under."""
+    lines = [
+        {**x, "limit_cents": 750_000_000} if x["kind"] == "property_blanket" else x
+        for x in _no_deductible()
+    ]
+    _package(board, lines=lines)
+    _rule("insurance.common_facilities_value_cents", "937500001", board, "Bylaws §8 (test)")
+    a1 = _act()["act.a1"]
+    assert "$7,500,000.01" in a1.needed and a1.status == insurance.NOT_MET
+
+
+@pytest.mark.parametrize("printed", ["Excluded", "Not covered", "None", " none. "])
+def test_a2_medical_payments_printed_as_an_exclusion_is_not_coverage(board, printed):
+    """C-4 (0.91.0 review): "Excluded" is not medical payments coverage."""
+    medical = {"kind": "gl_medical", "limit_text": printed, "limit_basis": "person"}
+    _package(board, lines=[*LINES, medical])
+    assert _act()["act.a2"].status == insurance.UNKNOWN
+
+
+def test_a2_medical_payments_printed_as_included_counts(board):
+    medical = {"kind": "gl_medical", "limit_text": "Included", "limit_basis": "person"}
+    _package(board, lines=[*LINES, medical])
+    assert _act()["act.a2"].status == insurance.MET
+
+
+def test_an_excluded_gl_line_does_not_carry_liability(board):
+    _lapsed_gl(board)
+    lines = [{"kind": "gl_occurrence", "limit_text": "Excluded"}, *_no_deductible()[1:]]
+    _package(board, lines=lines, kind="property")
+    assert ("liability", TODAY - datetime.timedelta(days=1)) in insurance.check(TODAY).lapsed
+
+
+def _lapsed_gl(board):
+    return renewals.record_policy(
+        actor=board,
+        **_term(
+            kind="general_liability",
+            policy_number="GL-OLD-01",
+            starts_on=TODAY - datetime.timedelta(days=366),
+            ends_on=TODAY - datetime.timedelta(days=1),
+        ),
+    )
+
+
+def test_a_package_without_lines_counts_liability_by_its_main_limit_and_no_false_lapse(board):
+    """B-2 (0.91.0 review): a package recorded with no lines covers liability
+    through its main limit, and its property is Unknown, never a lapse."""
+    from core.my_items import items_for
+
+    _lapsed_gl(board)
+    _lapsed(board)
+    _package(board, lines=[])
+    chk = insurance.check(TODAY)
+    assert chk.lapsed == []
+    assert not [i for i in items_for(board) if "Notify all owners" in i.title]
+    act = _act()
+    assert act["act.a2"].status != insurance.NOT_MET
+    assert act["act.a1"].status == insurance.UNKNOWN
+    assert "Confirm with your agent" in act["act.a1"].found
+    _rule(
+        "insurance.req.gl_occurrence_cents",
+        "100000000",
+        board,
+        "Board resolution 2026-06-01 (test)",
+    )
+    assert _act()["insurance.req.gl_occurrence_cents"].status == insurance.MET
+
+
+def test_a_package_with_property_lines_only_counts_liability_by_its_main_limit(board):
+    _lapsed_gl(board)
+    _package(board, lines=[x for x in LINES if not x["kind"].startswith("gl_")])
+    assert insurance.check(TODAY).lapsed == []
+    assert _act()["act.a1"].status != insurance.NOT_MET
+
+
+def test_recording_a_package_without_a_gl_line_warns_but_saves(client, manager):
+    client.force_login(manager)
+    response = client.post(
+        reverse("renewal_policy_new"),
+        _form_post(**{"lines-0-kind": "other", "lines-0-name": "Crime (test)"}),
+        follow=True,
+    )
+    assert response.status_code == 200
+    assert InsurancePolicy.objects.count() == 1
+    shown = [str(m) for m in response.context["messages"]]
+    assert any("no general liability each-occurrence line" in m for m in shown), shown
+
+
+def test_the_facilities_value_help_names_a_source_the_rule_accepts(board):
+    """C-8 (0.91.0 review): the help text's examples are citations that save."""
+    from community.rules import REGISTRY
+
+    spec = REGISTRY[insurance.FACILITIES_VALUE]
+    assert '"Other: appraisal ..."' in spec.help
+    _rule(insurance.FACILITIES_VALUE, "4000000", board, "Other: appraisal of 2026-05-01 (test)")
 
 
 def test_a1_and_a2_without_any_policy_are_not_met(board):
@@ -692,6 +808,58 @@ def test_a_letter_marked_not_sent_leaves_the_task_open(client, board):
     papermail.record_mailed(mailing, actor=board, discard=True)
     [task] = [i for i in renewals.my_items(board, TODAY) if "Notify all owners" in i.title]
     assert "notice=insurance_lapse" in task.url  # draft it again
+
+
+@pytest.mark.parametrize("extra", [{"audience": "paper"}, {"audience": "all", "home": "single"}])
+def test_the_lapse_notice_goes_only_to_every_owner(client, board, extra):
+    """C-2 (owner decision, 0.91.0 review): the § 5312(c) notice always goes
+    to every owner; paper-only or a single home is refused, nothing recorded."""
+    from comms.models import Mailing
+    from documents.models import InsuranceLapseNotice
+
+    lot = LotFactory()
+    make_member(lots=[lot])
+    _lapsed(board)
+    client.force_login(board)
+    subject, body = insurance.lapse_letter(insurance.check(TODAY).lapsed)
+    post = {"subject": subject, "body": body, "step": "create", "notice": "insurance_lapse"}
+    post.update(extra)
+    if post.get("home") == "single":
+        post["home"] = str(lot.number)
+    response = client.post(reverse("paper_mail_new") + "?notice=insurance_lapse", post)
+    assert response.status_code == 400
+    assert "goes to every owner" in response.content.decode()
+    assert not Mailing.objects.unscoped("test: none").exists()
+    assert not InsuranceLapseNotice.objects.exists()
+
+
+def test_the_lapse_mailing_and_its_notice_record_land_together(client, board, monkeypatch):
+    """E-1 (0.91.0 review): a failure recording the notice leaves no mailing."""
+    from comms.models import Mailing
+    from documents import services as doc_services
+
+    make_member(lots=[LotFactory()])
+    _lapsed(board)
+    client.force_login(board)
+
+    def boom(*a, **k):
+        raise RuntimeError("recording failed (test)")
+
+    monkeypatch.setattr(doc_services, "record_insurance_lapse_mailing", boom)
+    subject, body = insurance.lapse_letter(insurance.check(TODAY).lapsed)
+    client.raise_request_exception = False
+    response = client.post(
+        reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1",
+        {
+            "subject": subject,
+            "body": body,
+            "audience": "all",
+            "step": "create",
+            "notice": "insurance_lapse",
+        },
+    )
+    assert response.status_code == 500
+    assert not Mailing.objects.unscoped("test: rolled back").exists()
 
 
 def test_no_lapse_letter_while_the_coverage_is_in_force(client, board):

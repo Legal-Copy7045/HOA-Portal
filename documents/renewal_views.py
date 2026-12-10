@@ -503,6 +503,17 @@ def policy_new(request):
 
                 declarations.mark_filed(reading, created.document)
             messages.success(request, "Policy recorded.")
+            if (
+                created.kind == PolicyKind.PACKAGE
+                and not created.coverage_lines.filter(kind=LineKind.GL_OCCURRENCE).exists()
+            ):
+                # B-2 of the 0.91.0 review: a warning, never a block.
+                messages.warning(
+                    request,
+                    "This package policy has no general liability each-occurrence line: the "
+                    "main limit is counted as its liability limit. Add the line from the "
+                    "declarations page if it shows one.",
+                )
             return redirect("renewal_policy", pk=created.pk)
     if part_set is None:
         part_set, line_set = _coverage_forms(

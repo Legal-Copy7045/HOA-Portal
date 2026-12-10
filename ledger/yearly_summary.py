@@ -53,7 +53,9 @@ OTHER_CHARGE_KINDS = (
     "other_charge",
     "capital_contrib",
 )
-CLOSED_VIOLATION_STATES = ("cured", "dismissed", "closed")
+CLOSED_VIOLATION_STATES = ("cured", "dismissed", "upheld", "closed")
+# The steps that end a violation's case, first one counts as "closed" (B-4).
+RESOLVED_VIOLATION_STATES = ("cured", "dismissed", "upheld")
 
 
 class SummaryError(ValueError):
@@ -67,8 +69,9 @@ class Era:
     account: Account
     start: datetime.date  # inclusive, within the year
     end: datetime.date  # inclusive, within the year and never after today
-    opened_on: datetime.date  # the whole era, for the boundary marks
-    closed_on: datetime.date | None
+    opened_on: datetime.date  # the account's opening (bought), for the board's marks
+    closed_on: datetime.date | None  # the sale day (sold), for the board's marks
+    first: bool = False  # the home's first account (no "bought" mark: never a sale)
     owners: str = ""  # board side only: the owners on the account
     own: bool = False  # the reader's own era (owner side)
     statement: object = None
@@ -90,7 +93,9 @@ class Era:
 
     @property
     def starts_in_year(self) -> bool:
-        return self.opened_on > datetime.date(self.start.year, 1, 1)
+        """The "bought" mark: the account opened in this year, Jan 1 included
+        (B-7 of the 0.91.0 review), never on the home's first account."""
+        return not self.first and self.opened_on >= datetime.date(self.start.year, 1, 1)
 
     @property
     def ends_in_year(self) -> bool:
@@ -373,19 +378,41 @@ def _q_in(field_name: str, values):
 
 
 def _violations(summary: Summary, scoped) -> None:
-    """Violations opened in an era (reported, or for owners noticed) or
-    closed in one (cured, dismissed or closed)."""
+    """Violations opened in an era (reported for the board; for owners, the
+    day the notice went, as their pages show it) or closed in one: the first
+    day it was cured, dismissed or upheld, from its history (B-4 of the 0.91.0
+    review; a record with no history step uses its last change)."""
     from compliance.models import Violation, ViolationCategory, ViolationState
+    from core.models import WorkflowEvent
 
     eras = summary.eras
+    opened_field = "created_at" if summary.board else "noticed_at"
+    first_end = WorkflowEvent.objects.filter(
+        workflow="violation", to_state__in=RESOLVED_VIOLATION_STATES
+    )
+    ended_ids = first_end.filter(_windows_q(eras, "created_at")).values("object_id")
     closed = _windows_q(eras, "state_changed_at") & _q_in("state", CLOSED_VIOLATION_STATES)
     qs = scoped(Violation.objects).filter(lot_id=summary.lot.pk)
-    rows = list(qs.filter(_windows_q(eras, "created_at") | closed).order_by("created_at", "pk"))
+    rows = list(
+        qs.filter(
+            _windows_q(eras, opened_field)
+            | closed
+            | _q_in("pk", [int(i) for i in ended_ids.values_list("object_id", flat=True)])
+        ).order_by("created_at", "pk")
+    )
+    ends: dict[str, datetime.date] = {}
+    for e in first_end.filter(object_id__in=[str(v.pk) for v in rows]).order_by("created_at", "id"):
+        ends.setdefault(e.object_id, _local(e.created_at))
     states = dict(ViolationState.choices)
     categories = dict(ViolationCategory.choices)
     for v in rows:
-        opened = _local(v.created_at)
-        ended = _local(v.state_changed_at) if v.state in CLOSED_VIOLATION_STATES else None
+        opened = _local(getattr(v, opened_field))
+        ended = ends.get(str(v.pk))
+        if ended is None and v.state in CLOSED_VIOLATION_STATES:
+            ended = _local(v.state_changed_at)
+        era = _era_of(eras, opened) or _era_of(eras, ended)
+        if era is None:
+            continue
         summary.violations.append(
             {
                 "violation": v,
@@ -393,7 +420,7 @@ def _violations(summary: Summary, scoped) -> None:
                 "opened": opened if _era_of(eras, opened) else None,
                 "closed": ended if _era_of(eras, ended) else None,
                 "state": states.get(v.state, v.state),
-                "era": _era_of(eras, opened) or _era_of(eras, ended),
+                "era": era,
             }
         )
 
@@ -429,10 +456,12 @@ def _build(
 ) -> Summary:
     today = today or timezone.localdate()
     summary = Summary(lot=lot, year=year, board=board)
+    first_pk = windows[0][0].pk if board and windows else None  # sorted by opening
     for account, lo, hi in windows:
         era = _clip(account, lo, hi, year, today)
         if era is not None:
             era.own = not board
+            era.first = account.pk == first_pk
             summary.eras.append(era)
     summary.eras.sort(key=lambda e: (e.start, e.account.pk))
     if not summary.eras:
@@ -481,6 +510,31 @@ def for_board(user, lot, year: int, today: datetime.date | None = None) -> Summa
     return _build(lot, year, _board_windows(lot), board=True, scoped=scoped, today=today)
 
 
+def _current_owner_q(model, lot, since, owners):
+    """What the current owners of ``lot`` (account opened ``since``) see of
+    ``model`` on their own pages (``scope_for_owner`` with their roles): ARC
+    requests created in their time or filed by them; violations noticed and
+    from their time, or still unresolved (carried over to cure); the home's
+    documents with a current file, added in their time or going with the home."""
+    from django.db.models import Q
+
+    era = Q(lot_id=lot.pk, created_at__date__gte=since)
+    label = model._meta.label
+    if label == "arc.ArcRequest":
+        return era | Q(lot_id=lot.pk, applicant_id__in=owners)
+    if label == "compliance.Violation":
+        from compliance.models import ViolationState
+
+        unresolved = Q(
+            lot_id=lot.pk,
+            state__in=[ViolationState.NOTICED, ViolationState.RESPONDED, ViolationState.HEARING],
+        )
+        return Q(noticed_at__isnull=False) & (era | unresolved)
+    if label == "documents.Document":
+        return Q(current_version__isnull=False) & (era | Q(lot_id=lot.pk, transfers_with_lot=True))
+    return Q(pk__in=[])
+
+
 # --- Sending (the board's side, through Send statement) -----------------------------------
 
 
@@ -491,9 +545,17 @@ def current_era(lot, account, year: int, today: datetime.date | None = None) -> 
     home's documents added in their time or marked "goes with the home"
     (D194). Never a former owner's era."""
     windows = [(a, lo, hi) for a, lo, hi in _board_windows(lot) if a.pk == account.pk]
+    since = account.opened_on
+    with system_access("yearly summary: the current account's owners"):
+        owners = list(
+            Ownership.objects.filter(account_id=account.pk).values_list("person_id", flat=True)
+        )
 
     def scoped(manager):
-        return manager.all()
+        # Scoped as the current owners' own pages scope them (C-1 of the 0.91.0
+        # review): only rows from their own time on the home, never the seller's
+        # requests or violations finished after the sale.
+        return manager.all().filter(_current_owner_q(manager.model, lot, since, owners))
 
     with system_access("yearly summary: the current owners' era, as they see it"):
         summary = _build(lot, year, windows, board=False, scoped=scoped, today=today)
