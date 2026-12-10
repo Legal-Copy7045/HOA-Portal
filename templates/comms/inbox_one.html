@@ -11,7 +11,7 @@
   </section>{% endif %}
   <div data-swap-region id="results" class="swap-anchor inbox-page">
   <div class="inbox-viewbar">{% include "comms/inbox/_views.html" %}</div>
-  <form method="get" action="{% url 'inbox' %}#results" class="inbox-toolbar" role="search" data-testid="inbox-toolbar">
+  <form method="get" action="{% url 'inbox' %}" class="inbox-toolbar" role="search" data-testid="inbox-toolbar">
     <div class="inbox-view-pick field"><label for="inbox-view">View</label><select id="inbox-view" name="view" data-submit-on-change data-testid="inbox-view-select">{% for v in views %}<option value="{{ v.key }}"{% if v.key == view %} selected{% endif %}>{{ v.option }}</option>{% endfor %}</select></div>
     {% if closed %}<input type="hidden" name="closed" value="1">{% endif %}{% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}{% if keep.group %}<input type="hidden" name="group" value="{{ keep.group }}">{% endif %}
     <div class="inbox-search"><label class="sr-only" for="inbox-q">Search the inbox</label><input type="search" id="inbox-q" name="q" value="{{ q }}" maxlength="100" placeholder="Search by sender, home, subject or words" data-testid="inbox-q"></div>

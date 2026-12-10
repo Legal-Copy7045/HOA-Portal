@@ -2414,7 +2414,7 @@ label.tap-choice input { flex: none; }
    a "More" menu, one toolbar, rows in columns; on a phone a View select,
    search over Sort and Show side by side, and rows as cards (no sideways
    scroll at 375 px). */
-.inbox-viewbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+.inbox-viewbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
 .inbox-views { display: flex; flex-wrap: wrap; gap: .25rem; }
 .inbox-views a, .inbox-more-menu a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .5rem .8rem; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .inbox-views a:hover, .inbox-more-menu a:hover { color: var(--ink); }
@@ -2423,8 +2423,10 @@ label.tap-choice input { flex: none; }
 .inbox-views a[aria-current="page"] .badge-count { background: var(--green-700); color: #fff; }
 .inbox-views .badge-count.tone-warning, .inbox-views .badge-count.tone-danger { background: var(--warning-bg); color: var(--ink); }
 .inbox-views .badge-count.tone-danger { background: var(--danger-bg); }
-.inbox-more { position: relative; }
-.inbox-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.inbox-more { position: relative; display: flex; }
+.inbox-more > summary::after { content: "\25BE"; margin-left: .35rem; }
+.inbox-more > summary::-webkit-details-marker { display: none; }
+.inbox-more > summary { list-style: none; display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .inbox-more > summary.is-current { color: var(--green-700); border-bottom-color: var(--green-700); }
 .inbox-more-menu { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 14rem; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
 .inbox-more-menu a { border-bottom: 0; margin: 0; }
@@ -2444,6 +2446,7 @@ label.tap-choice input { flex: none; }
 .inbox-row > div { min-width: 0; display: flex; flex-direction: column; gap: .15rem; overflow-wrap: anywhere; }
 .inbox-cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .inbox-preview { display: block; }
+.inbox-row .file-chip, .inbox-row .badge { align-self: flex-start; }
 .file-chip { display: inline-flex; align-items: center; gap: .2rem; font-size: .78rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 0 .4rem; }
 .inbox-due { color: var(--ink-2); }
 .inbox-due.tone-text-danger, .wait-late { color: var(--danger); font-weight: 600; }

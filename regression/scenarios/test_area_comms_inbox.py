@@ -3532,7 +3532,7 @@ def test_the_president_has_the_inbox_only_while_the_feature_is_on(world, as_, ef
     on = variant.on("feature:inbox")
     response = as_("president").get(reverse("inbox"))
     assert response.status_code == 200
-    assert ('data-testid="inbox-tabs"' in response.content.decode()) is on
+    assert ('data-testid="inbox-more"' in response.content.decode()) is on  # D200: More
     assert f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))
     assert effects.nothing_changed(), effects.changes()
 
