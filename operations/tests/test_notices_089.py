@@ -97,6 +97,37 @@ def test_a_claim_paid_by_check_emails_the_claimant_with_the_number(
     assert check.number == "5101"
 
 
+def test_after_a_partial_payment_the_email_states_the_checks_amount(
+    claims, django_capture_on_commit_callbacks
+):
+    """Security review B-12: the check pays what was left; the email says that
+    amount, never the claim's total as paid by this check."""
+    from operations import services as ops
+
+    ops.record_payment(
+        claims["invoice"],
+        paid_on=timezone.localdate(),
+        method="ach",
+        amount_cents=1000,
+        reference="PART-1",
+        note="Part of the claim (test)",
+        actor=claims["manager"],
+        from_claim=True,
+    )
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        (check,) = vc.issue(
+            [claims["invoice"].pk],
+            first_number="5150",
+            issued_on=timezone.localdate(),
+            actor=claims["manager"],
+        )
+    assert check.amount_cents == 3250
+    (message,) = _paid_mail()
+    assert "check #5150 for $32.50" in message.body
+    assert "of $42.50" in message.body  # the claim, named as the claim
+
+
 def test_a_refused_check_emails_nobody(claims, django_capture_on_commit_callbacks):
     mail.outbox = []
     with (

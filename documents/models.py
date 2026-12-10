@@ -211,23 +211,26 @@ class Document(ScopedModel):
         """Owners: current owner-wide documents, documents for lots on their
         account, and documents of committees they sit on.
 
-        D194 (owner 2026-12-09): a home's document is scoped by ownership era
-        (``core.scoping.owner_era_q`` on ``created_at``): each owner sees the
-        ones added since their own access to the home began, and a former
-        owner keeps the ones from their own period (read-only, as owners'
-        access to documents always is). One marked "goes with the home"
+        D194 (owner 2026-12-09): a home's document is scoped by ownership era.
+        Each owner sees the ones added on or after their own access to the
+        home began. A former owner keeps the ones added in their own period,
+        up to and including the later of the day their ownership ended and
+        the day the sale was recorded (reviewer Q1: the sale day and a
+        back-dated transfer; both sides see an overlap). Read-only, as owners'
+        access to documents always is. One marked "goes with the home"
         (``transfers_with_lot``) is seen by every current owner of the home,
-        whenever it was added; never by a former owner for that reason."""
-        from core.scoping import owner_era_q
-
+        whenever it was added; never by a former owner for that reason. Only
+        here: ``core.scoping.owner_era_q`` is unchanged for other records."""
+        era = models.Q(pk__in=[])
+        for lot_id, since in roles.lot_since.items():
+            era |= models.Q(lot_id=lot_id, created_at__date__gte=since)
+        for lot_id, start, until in _former_document_periods(roles):
+            era |= models.Q(lot_id=lot_id, created_at__date__gte=start, created_at__date__lte=until)
         visible = (
             models.Q(visibility=Visibility.OWNERS)
             | (
                 models.Q(visibility=Visibility.LOT)
-                & (
-                    owner_era_q(roles, lot_path="lot", created_field="created_at")
-                    | models.Q(transfers_with_lot=True, lot_id__in=roles.account_lot_ids)
-                )
+                & (era | models.Q(transfers_with_lot=True, lot_id__in=roles.account_lot_ids))
             )
             | models.Q(visibility=Visibility.COMMITTEE, committee_id__in=roles.committee_ids)
         )
@@ -377,3 +380,31 @@ class RecordsRequestDocument(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Records request #{self.records_request_id}: document #{self.document_id}"
+
+
+def _former_document_periods(roles) -> list[tuple]:
+    """(lot id, start, last day) of each former period for home documents
+    (reviewer Q1): the last day is the later of the ownership's end date and
+    the day that end was recorded (its first history row with that end date,
+    in the community's time zone). One query, and none without a former
+    period."""
+    if not roles.former_periods or roles.person_id is None:
+        return []
+    from django.db.models import Min
+
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    with system_access("home documents: when a sale was recorded"):
+        recorded = {
+            (row["lot_id"], row["start_date"], row["end_date"]): row["at"]
+            for row in Ownership.history.filter(person_id=roles.person_id, end_date__isnull=False)
+            .values("lot_id", "start_date", "end_date")
+            .annotate(at=Min("history_date"))
+        }
+    out = []
+    for lot_id, start, end in roles.former_periods:
+        at = recorded.get((lot_id, start, end))
+        until = max(end, timezone.localtime(at).date()) if at is not None else end
+        out.append((lot_id, start, until))
+    return out

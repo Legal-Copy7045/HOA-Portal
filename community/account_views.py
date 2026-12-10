@@ -218,8 +218,9 @@ def _home_documents_at_a_sale(user, lot) -> dict:
     (who records the sale, ``ownership.manage``) chooses which of the home's
     documents go to the new owner."""
     from community.models import AccountChangeAction, AccountChangeRequest
+    from documents.services import may_set_goes_with_home
 
-    if not (policy.can(user, "ownership.manage") and policy.can(user, "document.manage")):
+    if not (policy.can(user, "ownership.manage") and may_set_goes_with_home(user, lot)):
         return {}
     waiting = (
         AccountChangeRequest.objects.for_user(user)

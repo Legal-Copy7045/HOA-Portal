@@ -127,6 +127,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "document.view_owner": COMMUNITY,
     "document.view_board": frozenset({BOARD, AUDITOR, MANAGER}),
     "document.manage": frozenset({BOARD, MANAGER}),
+    # D194 (reviewer Q3, 2026-12-10): "Goes with the home" is a board decision;
+    # the manager sees the state read-only.
+    "document.goes_with_home": frozenset({BOARD}),
     # Governance
     "meeting.view": COMMUNITY,
     "meeting.manage": frozenset({BOARD, MANAGER}),

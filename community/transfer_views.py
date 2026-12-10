@@ -324,9 +324,9 @@ def lot_transfer_review(request, pk):
         {s["person"].pk for s in plan["sellers"]} | {p.pk for p in plan["continuing"]}
     )
     transfer_flow.save_draft(request, lot, data)
-    from documents.services import home_documents
+    from documents.services import home_documents, may_set_goes_with_home
 
-    can_docs = policy.can(request.user, "document.manage")
+    can_docs = may_set_goes_with_home(request.user, lot)
     return _page(
         request,
         lot,

@@ -336,7 +336,7 @@ def test_every_notice_kind_names_its_rule():
 OLD = {
     "accounts.mfa_reset": [(OTHER, None, None, True, True)] * 3,
     # D193: before 0.89.0 nothing looked at a recent contact change (one board member).
-    "accounts.mfa_reset_contact": [(ONE, None, None, None, None)] * 3,
+    "accounts.mfa_reset_contact": [(ONE, None, None, True, None)] * 3,
     "accounts.recovery_shorten": [(OTHER, None, None, False, True)] * 3,
     "accounts.recovery_lock": [(None, None, 24, None, None)] * 3,
     "accounts.new_method_confirm": [(OTHER, None, 24, False, True)] * 3,

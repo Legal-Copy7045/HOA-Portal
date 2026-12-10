@@ -853,9 +853,12 @@ def overview() -> dict:
         return {
             "last": None,
             "anchor": anchor_row,
-            "stale": False,
+            # Security review C-4: a new run never checked within the stale
+            # window is stale too, and a failure before it stays on the card.
+            "stale": timezone.now() - epoch.started_at > datetime.timedelta(hours=STALE_HOURS),
             "expected": [],
             "new_run": epoch,
+            "before_run": last if not last.ok else None,
         }
     stale = last is not None and (
         timezone.now() - last.ran_at > datetime.timedelta(hours=STALE_HOURS)
@@ -876,6 +879,7 @@ def overview() -> dict:
         "stale": stale,
         "expected": expected,
         "new_run": None,
+        "before_run": None,
     }
 
 
@@ -893,6 +897,12 @@ def health():
     epoch = current_epoch() if stale_or_failed else None
     if _superseded(last, epoch):
         started = timezone.localtime(epoch.started_at).strftime("%b %-d, %-I:%M %p")
+        if timezone.now() - epoch.started_at > datetime.timedelta(hours=STALE_HOURS):
+            # Security review C-4: never checked since: the alarm comes back.
+            return False, (
+                f"A new records integrity run started {started} and has not been checked "
+                "since: check the background worker."
+            )
         return True, f"A new records integrity run started {started}; the next check confirms it."
     if last is None:
         return True, "Not verified yet: the first check runs tonight."

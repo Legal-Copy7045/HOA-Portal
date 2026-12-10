@@ -1,9 +1,9 @@
 {% comment %}D194 follow-up: at a sale, the board chooses which of this home's documents go to the new owner. Context: lot, home_docs, home_docs_next.{% endcomment %}
 <section class="card" id="home-documents" data-testid="home-documents"><h2>Home documents: choose which go to the new owner</h2>
   {% if home_docs %}<form method="post" action="{% url 'home_documents_save' lot.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ home_docs_next }}">
-    <ul class="list">{% for d in home_docs %}<li data-testid="home-document"><div class="grow"><label class="choice" for="goes-{{ d.pk }}"><input type="checkbox" id="goes-{{ d.pk }}" name="goes" value="{{ d.pk }}"{% if d.transfers_with_lot %} checked{% endif %}> <a href="{% url 'document_detail' d.pk %}">{{ d.title }}</a></label>
+    <ul class="list">{% for d in home_docs %}<li data-testid="home-document"><input type="hidden" name="shown" value="{{ d.pk }}"><div class="grow"><label class="choice" for="goes-{{ d.pk }}"><input type="checkbox" id="goes-{{ d.pk }}" name="goes" value="{{ d.pk }}"{% if d.transfers_with_lot %} checked{% endif %}> <a href="{% url 'document_detail' d.pk %}">{{ d.title }}</a></label>
       <div class="small muted">Added {{ d.created_at|date:"M j, Y" }} · {% if d.transfers_with_lot %}Goes with the home{% else %}Stays with the seller{% endif %}</div></div></li>{% endfor %}</ul>
-    <p class="help">Documents not checked stay with the seller. Check property records such as a survey, permit or recorded easement; the new owner then sees them.</p>
+    <p class="help">Documents not checked stay with the owners of their time. Check property records such as a survey, permit or recorded easement; the new owner then sees them.</p>
     <div class="form-actions"><button type="submit" class="secondary">Save</button></div></form>
   {% else %}<p class="muted small">This home has no documents of its own.</p>{% endif %}
 </section>
