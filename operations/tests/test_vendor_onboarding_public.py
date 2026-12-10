@@ -69,7 +69,9 @@ def test_opening_the_link_swaps_the_token_for_a_session_and_leaves_the_url(w):
     csp = page["Content-Security-Policy"]
     assert "script-src 'none'" in csp and "default-src 'none'" in csp
     assert "frame-ancestors 'none'" in csp
-    assert page["Referrer-Policy"] == "no-referrer"
+    # The form sends the referrer to this site only (D79 addendum, 2026-12-10).
+    assert page["Referrer-Policy"] == "same-origin"
+    assert '<meta name="referrer" content="same-origin">' in body
 
 
 def test_the_link_reopens_until_submission_and_counts_opens(w):
@@ -311,3 +313,44 @@ def test_the_draft_of_one_round_is_not_visible_from_another(w):
     assert VendorFile.objects.get().round_id == w["rnd"].pk
     with VendorFile.objects.get().file.open("rb") as fh:
         assert fh.read() != FAKE_W9
+
+
+# --- Referrer policy and the CSRF origin check (D79 addendum, owner 2026-12-10) -------------
+
+
+def _csrf_client(w):
+    client = Client(enforce_csrf_checks=True)
+    _open(client, w["token"])
+    page = client.get(reverse("vendor_onboarding_form"))
+    assert page.status_code == 200
+    return client, client.cookies["csrftoken"].value
+
+
+def test_a_post_from_the_sites_own_origin_passes_the_csrf_check(w):
+    client, token = _csrf_client(w)
+    response = client.post(
+        reverse("vendor_onboarding_upload"),
+        {"kind": "w9", "file": pdf(), "csrfmiddlewaretoken": token},
+        HTTP_ORIGIN="http://testserver",
+    )
+    assert response.status_code != 403
+    assert VendorFile.objects.count() == 1
+
+
+def test_a_post_with_origin_null_is_still_refused(w):
+    client, token = _csrf_client(w)
+    response = client.post(
+        reverse("vendor_onboarding_upload"),
+        {"kind": "w9", "file": pdf(), "csrfmiddlewaretoken": token},
+        HTTP_ORIGIN="null",
+    )
+    assert response.status_code == 403
+    assert not VendorFile.objects.exists()
+
+
+def test_the_token_link_keeps_no_referrer_and_the_steps_send_same_origin(w):
+    client = Client()
+    assert _open(client, w["token"])["Referrer-Policy"] == "no-referrer"
+    for name in FORM_PAGES - {"vendor_onboarding_start"}:
+        response = client.get(reverse(name))
+        assert response["Referrer-Policy"] == "same-origin", name

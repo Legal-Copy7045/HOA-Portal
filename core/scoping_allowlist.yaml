@@ -966,6 +966,7 @@
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
   "_send_consent": {uses: 1, reason: "lock"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
+  "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
   "_vote_rows": {uses: 1, reason: "agenda: names of voters"}
   "accept_topic": {uses: 1, reason: "accept"}

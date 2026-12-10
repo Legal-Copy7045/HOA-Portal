@@ -1081,6 +1081,7 @@ The owner asked: "Also create a vendor onboarding process that captures the requ
 
 Tests: `operations/tests/test_vendor_onboarding.py`, `test_vendor_onboarding_public.py`, `test_vendor_onboarding_demo.py`; URL matrix PUBLIC and PROTECTED entries.
 
+**Addendum (owner, 2026-12-10, "Same-site referrer"; relayed by the 0.91.0 coordinator)**: the public form's steps (form, upload, submit, done) send `Referrer-Policy: same-origin`, both in the header and in their own `<meta name="referrer">`, the policy every other portal page already sends (`SECURE_REFERRER_POLICY`). With `no-referrer` browsers sent `Origin: null` on the form's posts and the CSRF check refused every one (403). The CSRF check stays fully on: nothing is exempted and `CSRF_TRUSTED_ORIGINS` is unchanged, and a post with `Origin: null` is still refused. The emailed link that carries the token (`vendor_onboarding_start`, a redirect and never a post) keeps `no-referrer`. Trade-off the owner approved: the referrer reaches this site only, and the onboarding link never leaves the site. A guard (`core/tests/test_referrer_policy_guard.py`, in the guards) lists the only files that may set their own referrer policy.
 
 ## D75. Special assessments (2026-11-27)
 
