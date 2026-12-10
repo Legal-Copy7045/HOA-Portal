@@ -233,6 +233,18 @@ def test_one_sysadmin_asks_the_board_is_told_and_it_is_audited(poc, admin):
     assert task.kind == Kind.INSTALL_PREVIEW and task.state == State.REQUESTED
     assert (task.preview_tag, task.preview_commit) == ("preview/0.90.0-2", COMMIT)
     assert HostTaskDecision.objects.get(task=task).alone is True
+    # Completed alone by the approval rule's own value: recorded like every
+    # other one-person completion (core.approval_rules.record_alone).
+    from core.models import ApprovalRuleUse
+
+    use = ApprovalRuleUse.objects.get(key="server.release_preview")
+    assert (use.basis, use.action, use.target_id, use.by) == (
+        "rule",
+        "install_preview",
+        str(task.pk),
+        admin,
+    )
+    assert AuditEvent.objects.filter(action="approval_rules.completed_alone").exists()
     assert "preview of 0.90.0" in told.call_args.kwargs["subject"]
     assert "0123456" in told.call_args.kwargs["body"]
     event = AuditEvent.objects.get(action="system.preview_requested")

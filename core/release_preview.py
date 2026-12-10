@@ -253,6 +253,9 @@ def request_install(actor, *, request=None, commit: str = "", confirmation: str 
                 HostTaskDecision.objects.create(
                     task=task, decision=HostTaskDecision.Decision.APPROVE, by=actor, alone=True
                 )
+                approval_rules.record_alone(
+                    RULE, actor, request, "install_preview", task, basis=approval_rules.BASIS_RULE
+                )
     except IntegrityError as exc:
         raise HostTaskRefused(
             "Another server task is already waiting or running. Try again once it has finished."

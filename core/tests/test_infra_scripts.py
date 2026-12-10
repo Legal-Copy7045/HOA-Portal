@@ -398,7 +398,9 @@ def test_updates_install_only_from_main_unless_allowed(branch, allow, ok):
 
 def test_agent_checks_the_branch_before_installing_and_vm_defaults_to_main():
     agent = Path(POC, "portal-agent.sh").read_text()
-    refuse = agent.index('branch_allowed "$BRANCH" "$(env_value ALLOW_BRANCH)"')
+    # D198 (0.90.0): a preview checks as main (TRACK); any other branch as itself.
+    assert 'TRACK="$BRANCH"\n[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main' in agent
+    refuse = agent.index('branch_allowed "$TRACK" "$(env_value ALLOW_BRANCH)"')
     assert refuse < agent.index('update-portal.sh" "${UPDATE_ARGS[@]}" >>')
     # The VM starts on main at the newest release tag (D90, D94); a branch only on purpose.
     provision = Path(POC, "provision-vm.sh").read_text()
@@ -709,7 +711,7 @@ def test_update_script_and_agent_follow_release_tags():
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
     assert 'g rev-list --count "$RUN_BASE..$TARGET"' in agent
-    assert '[ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")' in agent
+    assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in agent
 
 
 def test_no_script_installs_from_dev_stdin():
@@ -727,7 +729,8 @@ def test_the_update_message_names_the_release_version():
     """Owner 2026-12-02: "Update installed: Running 912d69ff" should say the
     version: the release tag with the commit beside it."""
     text = (POC / "portal-agent.sh").read_text()
-    assert "g describe --tags --exact-match HEAD" in text
+    # Only a release tag names the version (a preview/* tag never does, D198).
+    assert "g describe --tags --exact-match --match 'v*' HEAD" in text
     assert 'WANT_LABEL="$TAG ($SHORT)"' in text
     assert 'MESSAGE="Running $WANT_LABEL"' in text
     assert "pre-release ($SHORT)" in text

@@ -152,6 +152,7 @@ TASK_GROUPS = (
     (
         "Updates, restarts and repairs",
         (
+            "install_preview",
             "harden_host",
             "livepatch_on",
             "livepatch_off",

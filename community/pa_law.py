@@ -389,6 +389,12 @@ GUIDES: dict[str, Guide] = {
         fallback="10",
         fallback_citation=f"{ACT} § 5308 (statutory minimum)",
     ),
+    "meeting.packet_notice_days": Guide(
+        BOARD,
+        "Not set by the Act: when board members receive the meeting packet is the board's own "
+        "practice (the Bylaws or a board resolution may set it).",
+        "7 days before each meeting: Board resolution 2027-05 (board packets).",
+    ),
     "records.response_days": Guide(
         BYLAWS,
         f"Records must be reasonably available to owners ({ACT} § 5316); this setting is the "
