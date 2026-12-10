@@ -1,29 +1,31 @@
 {% extends "base.html" %}
-{% load portal %}{# Change name (owner, 2026-12-02): one's own name directly, a co-owner's as a request to the board (My home), or the board's change from the person's page (with a reason and a fresh check). Each change keeps the old name in the name history. #}
-{% block title %}Change name · {{ SHORT_NAME }}{% endblock %}
+{% load portal %}{# Change name (owner, 2026-12-02; 0.88.0): Change my name on My profile (one's own name only, sent to the board), or the board's change from the person's page (with a reason and a fresh check). Each change keeps the old name in the name history. #}
+{% block title %}{% if mine %}Change my name{% else %}Change name{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if board_side %}<a href="{% url 'people' %}">People</a> / <a href="{{ back }}">{{ person.display_name }}</a>{% else %}<a href="{% url 'my_lot' %}">My home</a>{% endif %} / Change name</div>
-  <div class="page-head"><div><h1>Change name</h1>
+  <div class="crumbs">{% if board_side %}<a href="{% url 'people' %}">People</a> / <a href="{{ back }}">{{ person.display_name }}</a>{% else %}<a href="{% url 'my_profile' %}">My profile</a>{% endif %} / {% if mine %}Change my name{% else %}Change name{% endif %}</div>
+  <div class="page-head"><div><h1>{% if mine %}Change my name{% else %}Change name{% endif %}</h1>
     <p class="subtitle" data-testid="name-change-who">{{ person.display_name }}{% if person.legal_name %} (legal name: {{ person.legal_name }}){% endif %}{% if lot %} · {{ lot.label }}{% endif %}</p></div></div>
   <section class="card">
     {% if board_side %}<p class="small muted">The board records a name change with a reason. You'll confirm with your passkey or authenticator app; the person is told by email.</p>
-    {% elif mine %}<p class="small muted">Correct your own name, for example after a marriage. It changes at once; the board is told and your old name stays in the name history.</p>
-    {% else %}<p class="small muted" data-testid="name-change-request">A co-owner's name changes once a board member approves. You'll see the result on My home.</p>{% endif %}
+    {% else %}<p class="small muted" data-testid="name-change-request">Ask the board to correct your own name, for example after a marriage or to fix a spelling. It changes once a board member approves; your old name stays in the name history. Each owner asks for their own name.</p>{% endif %}
     <p class="small muted">Letters, statements and the directory show the current name from now on; letters and records already made keep the name they showed.</p>
     {% if refusal %}<div class="alert warning" data-testid="name-change-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>
+    {% elif mine and waiting %}<div class="alert info" role="status" data-testid="name-change-waiting">{% icon "clock" %}<span>Waiting for the board: change to <strong>{{ waiting.name }}</strong>{% if waiting.legal_name %} (legal name {{ waiting.legal_name }}){% endif %}, asked {{ waiting.created_at|date:"M j, Y" }}. You can withdraw it on My home.</span></div>
+    {% elif mine and not can_ask %}<div class="alert info" role="status" data-testid="name-change-not-owner">{% icon "info" %}<span>Only an owner on the deed asks here. To correct your name, {% if user|can:"request.submit" %}<a href="{% url 'requests' %}?mine=1">send the board a message</a>{% else %}ask the board{% endif %}.</span></div>
     {% elif prompt %}<div data-testid="ownership-prompt">
       <h2>Are you trying to change ownership?</h2>
-      <p>{{ form.cleaned_data.display_name }} looks like a different person from {{ person.display_name }}. A change of name is for the same person, for example after a marriage or to fix a spelling. If someone else now owns the home with you, that is a change of the owners on the deed.</p>
+      <p>{{ form.cleaned_data.display_name }} looks like a different person from {{ person.display_name }}. A change of name is for the same person, for example after a marriage or to fix a spelling. If the home is being sold, or someone is joining or leaving the deed, that is a change of ownership.</p>
       <form method="post" class="form-actions">{% csrf_token %}
         {% for f in form %}<input type="hidden" name="{{ f.html_name }}" value="{{ f.value|default:'' }}">{% endfor %}
-        <button type="submit" name="different" value="ownership" data-testid="prompt-ownership">Yes, start an ownership change</button>
-        <button type="submit" name="different" value="same" class="secondary" data-testid="prompt-same">No, it's the same person with a new name</button>
+        <button type="submit" name="different" value="transfer" data-testid="prompt-transfer">Yes, the home is being sold</button>
+        <button type="submit" name="different" value="deed" class="secondary" data-testid="prompt-ownership">Yes, an owner joins or leaves the deed</button>
+        <button type="submit" name="different" value="same" class="secondary" data-testid="prompt-same">No, it's my name</button>
         <a class="btn secondary" href="{{ back }}">Cancel</a>
       </form>
-      <p class="small muted">An ownership change goes to the board with the recorded deed; the board decides. Nothing is sent until you choose.</p>
+      <p class="small muted">A sale or a deed change goes to the board from My home; the board decides. Nothing is sent until you choose.</p>
     </div>
     {% else %}<form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
-      <div class="form-actions"><button type="submit">{% if board_side or mine %}Change name{% else %}Send to the board{% endif %}</button><a class="btn secondary" href="{{ back }}">Cancel</a></div>
+      <div class="form-actions"><button type="submit">{% if board_side %}Change name{% else %}Send to the board{% endif %}</button><a class="btn secondary" href="{{ back }}">Cancel</a></div>
     </form>{% endif %}
   </section>
   {% if history %}<section class="card" data-testid="name-history"><h2>Name history</h2>

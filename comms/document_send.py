@@ -81,6 +81,19 @@ class Document:
     classes: tuple = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
     default_class: str = FIRST_CLASS
     extra_check: Callable[[object], bool] | None = field(repr=False, default=None)
+    # 0.88.0: people addressed at their own homes (Person id -> Lot): a
+    # document sent to several homes (the ARC neighbor form goes to each
+    # waiting neighbor). Without it everyone is addressed at ``lot``.
+    people_lots: dict | None = field(repr=False, default=None)
+    # Called after a send succeeded, with the channel (the neighbor form
+    # marks the neighbors it went to as asked).
+    after_send: Callable[[str], None] | None = field(repr=False, default=None)
+    # Called when a Paper mail mailing of it is recorded as actually mailed
+    # (by hand or by the print-and-mail service), with the homes its letters
+    # went to and when (0.88.0 review, C-N1: the neighbor form counts as
+    # asked, and its deadline starts, only then; a held or unsent mailing
+    # starts nothing).
+    after_mailed: Callable[[set, object], None] | None = field(repr=False, default=None)
 
     @property
     def spec(self) -> dict:
@@ -185,15 +198,16 @@ def mail_groups(doc: Document) -> list[dict]:
 
     groups: dict[str, dict] = {}
     for person in _people(doc):
+        lot = (doc.people_lots or {}).get(person.pk, doc.lot)
         with system_access("document send: postal address"):
-            address, _source = postal_address(person, doc.lot)
+            address, _source = postal_address(person, lot)
         address = (address or "").strip()
-        if not address or doc.lot is None:
+        if not address or lot is None:
             continue
         key = " ".join(address.lower().split())
         group = groups.setdefault(
             key,
-            {"lot": doc.lot, "people": [], "names": [], "address": address, "fixed": True},
+            {"lot": lot, "people": [], "names": [], "address": address, "fixed": True},
         )
         group["people"].append(person.pk)
         group["names"].append(person.display_name)
@@ -361,6 +375,8 @@ def send(
         )
     else:
         raise SendError("Choose email or mail.")
+    if doc.after_send is not None and (emailed or mailing is not None):
+        doc.after_send(channel)
     record_event(
         "document.sent",
         actor=actor,
@@ -445,6 +461,25 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
         # revoked, a stored file the store lost): that letter is left out.
         logger.warning("comms.document_render_failed", extra={"kind": doc.kind})
         return None
+
+
+def mailing_mailed(mailing, when) -> None:
+    """A mailing of a document was mailed (``papermail.record_mailed``):
+    tell the document (``Document.after_mailed``), with the homes written
+    to. A document that is gone, or has no such step, is left alone."""
+    from comms.papermail import DOCUMENT
+
+    spec = (mailing.shared_values or {}).get(DOCUMENT)
+    if not spec:
+        return
+    try:
+        doc = load(str(spec["kind"]), str(spec["key"]), None)
+    except (Http404, KeyError, TypeError):
+        return
+    if doc.after_mailed is None:
+        return
+    lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
+    doc.after_mailed(lots, when)
 
 
 def matter_of(spec: dict):

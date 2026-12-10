@@ -1,30 +1,20 @@
 {% load static portal %}
-<section class="card" id="app">
-  <h3>Install the app</h3>
-  <p class="small muted">Put the portal on your phone's home screen or your computer's dock. It opens like an app and still asks you to sign in.</p>
-  <ul class="small">
-    <li><strong>iPhone or iPad:</strong> in Safari, tap Share, then "Add to Home Screen".</li>
-    <li><strong>Android:</strong> in Chrome, tap the menu, then "Install app" or "Add to Home screen".</li>
-    <li><strong>Computer:</strong> in Chrome or Edge, use the install icon in the address bar.</li>
-  </ul>
-  <div class="form-actions"><button type="button" class="secondary" data-install-app hidden>{% icon "download" %} Install the app</button></div>
-</section>
 {% if push_on %}
-<section class="card" id="notifications" data-push data-vapid-key="{{ vapid_public_key }}" data-subscribe-url="{% url 'push_subscribe' %}" data-unsubscribe-url="{% url 'push_unsubscribe' %}">
+<div class="reach-section" id="notifications" data-push data-vapid-key="{{ vapid_public_key }}" data-subscribe-url="{% url 'push_subscribe' %}" data-unsubscribe-url="{% url 'push_unsubscribe' %}">
   <h3>Notifications on this device</h3>
-  <p class="small muted">A short alert when there is an update for you, with a link to sign in and read it. Alerts never show names, amounts or message text. Official notices still come by email.</p>
+  <p class="small muted">A short alert when there is an update for you, with a link to sign in and read it. Alerts never show names, amounts or message text. Official notices still come the way you chose under How we reach you.</p>
   <p class="small" data-push-status role="status">{% if push_devices %}On for {{ push_devices }} device{{ push_devices|pluralize }}.{% else %}Off.{% endif %}</p>
   <div class="form-actions">
     <button type="button" class="btn secondary small" data-push-on hidden>Turn on for this device</button>
     <button type="button" class="secondary" data-push-off hidden>Turn off for this device</button>
   </div>
   {% if push_devices %}<form method="post" action="{% url 'push_unsubscribe' %}">{% csrf_token %}<button type="submit" class="secondary small">Turn off on all my devices</button></form>{% endif %}
-</section>
+</div>
 {% elif push_devices %}
-<section class="card" id="notifications">
+<div class="reach-section" id="notifications">
   <h3>Notifications</h3>
   <p class="small">Notifications are switched off for the community right now. {{ push_devices }} device{{ push_devices|pluralize }} of yours {{ push_devices|pluralize:"is,are" }} still signed up and would get alerts again if they are switched back on.</p>
   <form method="post" action="{% url 'push_unsubscribe' %}">{% csrf_token %}<button type="submit" class="secondary small">Turn off on all my devices</button></form>
-</section>
+</div>
 {% endif %}
 <script src="{% static 'js/alerts.js' %}" defer></script>

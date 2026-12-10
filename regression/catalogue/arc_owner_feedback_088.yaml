@@ -1,0 +1,52 @@
+# ARC owner feedback from the dev site (0.88.0, owner 2026-12-08), arc/tests/test_owner_feedback_088.py.
+# IDs issued at integration (HANDBACK_arc_088_ids.yaml); `match` runs over "<stage>:<check>".
+- feature: "Start a home change request (ARC) on the Requests page and the ARC list"
+  since: "0.88.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_requests_page_and_arc_list_say_arc"]
+- feature: "A committee member not recused votes without citation or minutes reference, referred or not; a refused vote leaves no vote, referral or agenda item; the minutes field only for a vote at the board meeting; an approval needs no citation, a denial does"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(a_lone_committee_member|a_refused_vote|a_board_member_does_not_vote|an_approval_needs_no_citation|the_minutes_field|the_vote_form_posts)", "^manual:arc: a lone ARC reviewer", "^manual:arc: a board member on a referred request"]
+- feature: "Too few reviewers: the board is asked for another reviewer first; referral to the board meeting only arc.refer_days_before_deadline business days before the review deadline (cited, never on the first day), cancelled by an appointment; arc.approvals_required = 1 lets one member decide with a warning"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(a_short_review_asks|never_referred_on_the_day|the_referral_day_counts|an_appointed_reviewer_cancels|one_approval_required)", "^scenarios:scenarios: area_governance::test_a_too_few_reviewers_asks_the_board"]
+- feature: "Decision panel: one line plus How this works; Who can vote, who cannot and why, with Remind (once a day, audited, never the recused); My items for every eligible voter"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(the_panel_|remind_emails|a_recused_person_and_the_owner|my_items_ask_every)", "^scenarios:scenarios: area_governance::test_a_(board_member_sees_who_can_vote|the_owner_cannot_remind)", "^manual:arc: Who can vote"]
+- feature: "The applicant removes a plan or photo from a draft only (append-only removal, the file kept, hidden from neighbors)"
+  since: "0.88.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(the_applicant_removes|only_the_applicant_and_only|a_removed_file)", "^scenarios:scenarios: area_governance::test_a_the_owner_removes_a_wrong_file", "^manual:arc: the owner removes a wrong plan"]
+- feature: "A refused upload's error beside the upload (files, permits, signed forms) and at the top"
+  since: "0.88.0"
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_a_refused_(upload|permit_upload)", "^manual:arc: a refused upload"]
+- feature: "Acknowledgments card actions in one row; status chips never wrap"
+  since: "0.88.0"
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(the_acknowledgment_actions|status_chips_never_wrap)", "^manual:arc: the acknowledgments card"]
+- feature: "Neighbors are asked: a home added later at once, Send by email asks them, Send by mail mails them the form and marks them asked; one warm email for all"
+  since: "0.88.0"
+  match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(a_neighbor_added_later|send_by_email|send_by_mail|the_neighbor_email)", "^manual:arc: (a neighbor added later|the neighbor email)"]
+# 0.88.0 security review fixes (decided overnight 2026-12-09), arc/tests/test_review_fixes_088.py.
+- feature: "A short appeal goes to the board meeting when filed; the minutes field shows and is required exactly when the vote is at a meeting (a vote that would refer counts)"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_short_appeal|an_appeal_enough|a_board_member_sees_the_vote)"]
+- feature: "A file removed from a draft is served to nobody, never read, and does not count toward the attachment caps"
+  since: "0.88.0"
+  docs: docs/manual/arc.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_removed_file_is_served|removed_files_do_not_count)"]
+- feature: "The referral sweep works on the locked row once; votes a referral makes enough decide the request; disagreeing votes decide nothing"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(the_sweep_refers|votes_a_referral_makes|a_referral_decides_nothing)"]
+- feature: "A new round counts its reviewer shortfall afresh; Remind only for an active login; a recused board member labeled a board member"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_(a_new_round|remind_only_for|a_recused_board_member)"]
+- feature: "A mailed neighbor form counts as asked, and its deadline starts, when the mailing is recorded as mailed (not when queued; a mailing not sent starts nothing)"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_review_fixes_088\\.py::test_a_maile?d?_?(form|mailing)", "^unit:arc/tests/test_review_fixes_088\\.py::test_a_mailing_"]

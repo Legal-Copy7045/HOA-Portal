@@ -195,26 +195,63 @@ def arc_decision(key: str, user, *, final: bool = False) -> Document | None:
 
 
 def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
+    """The neighbor acknowledgment form, mailed to the neighbors still asked
+    (owner 2026-12-09, 0.88.0; it went to the applicant before, so the
+    neighbors were never asked). Only while the request waits for its
+    neighbors; one letter to each waiting home's owners, at that home; by
+    email the neighbors get their review link instead (the card's "Send by
+    email"), so this kind is mail only. A home it is mailed to counts as
+    asked, like a printed form, once the mailing is recorded as mailed
+    (0.88.0 review, C-N1)."""
     from arc import signoffs
-    from arc.models import ArcRequest
+    from arc.models import ArcRequest, ArcState, SignoffRequest, SignoffState
 
     req = _scoped(ArcRequest, user, _int(key))
     if req is None:
         return None
+    people, people_lots, waiting = [], {}, []
+    if req.state == ArcState.NEIGHBORS:
+        with system_access("document send: waiting neighbors"):
+            waiting = list(
+                SignoffRequest.objects.filter(
+                    arc_request=req, state=SignoffState.PENDING, lot__isnull=False
+                ).select_related("lot")
+            )
+        for row in waiting:
+            for person_id in owners_on(row.lot_id):
+                if person_id not in people_lots:
+                    people.append(person_id)
+                    people_lots[person_id] = row.lot
+
+    def mark_asked(lot_ids, when):
+        # 0.88.0 review (C-N1, decided): the homes a mailing went to count as
+        # asked, and their deadline starts, when it is actually mailed, not
+        # when it is queued; a held or unsent mailing starts nothing.
+        with system_access("document send: neighbors asked on paper"):
+            SignoffRequest.objects.filter(
+                arc_request=req,
+                state=SignoffState.PENDING,
+                sent_at__isnull=True,
+                lot_id__in=list(lot_ids),
+            ).update(sent_at=when)
+
     return Document(
         kind="arc_signoff_form",
         key=str(req.pk),
-        title="Neighbor sign-off form",
-        filename="arc-signoff-form.pdf",
+        title="Neighbor acknowledgment form",
+        filename="arc-acknowledgment-form.pdf",
         lot=_lot(req.lot_id),
-        people=[req.applicant_id] if req.applicant_id else [],
+        people=people,
         matter=req,
         area="arc",
         permission="arc.intake",
         page_url=reverse("arc_detail", args=[req.pk]),
         source_url="arc_signoff_form",
         render=lambda final=False: signoffs.signoff_form_pdf(req),
+        email_ok=False,
         extra_check=_not_recused(req),
+        people_lots=people_lots,
+        after_mailed=mark_asked,
     )
 
 

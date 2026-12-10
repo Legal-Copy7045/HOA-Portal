@@ -518,6 +518,8 @@ def transfer_lot(
                 )
             except LedgerError as exc:
                 raise CommunityError(str(exc)) from exc
+            # 0.88.0: the owners' "Sale to a new owner" request closes.
+            close_transfer_requests(lot, actor=actor, request=request)
     return created
 
 
@@ -1553,16 +1555,25 @@ def old_address(person_id: int, profile=None) -> str:
     return (value or "").strip()
 
 
-def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
+_UNREAD = object()
+
+
+def postal_address(
+    person: Person, lot: Lot | None = None, *, profile=_UNREAD, old=_UNREAD, left=None
+) -> tuple[str, str]:
     """(address, source) for paper notices and letters to this person.
 
     The structured address they entered first; if they chose their home's
     address, that; otherwise an address typed before D44; otherwise the
-    home's address. ``source`` is "structured", "home", "old" or "none"."""
+    home's address. ``source`` is "structured", "home", "old" or "none".
+    A caller listing many people passes what it read for all of them at once
+    (``profile``, ``old`` the address typed before D44, ``left`` whether they
+    left ``lot``), so the list costs no query per person (0.88.0)."""
     from community.models import ContactProfile
 
     with system_access("postal address"):
-        profile = ContactProfile.objects.filter(person=person).first()
+        if profile is _UNREAD:
+            profile = ContactProfile.objects.filter(person=person).first()
         if lot is None:
             own = Ownership.objects.active().filter(person=person).select_related("lot").first()
             lot = own.lot if own else None
@@ -1577,20 +1588,26 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
     home = home_mailing_address(lot) if lot else ""
     if profile and profile.mail_to_home is False and profile.mail_street:
         return structured_address(profile), "structured"
+
+    def gone() -> bool:
+        return _left_home(person, lot) if left is None else left
+
     if not (profile and profile.mail_to_home):
-        old = old_address(person.pk, profile)
+        if old is _UNREAD or (profile is not None and profile.mailing_address.strip()):
+            old = old_address(person.pk, profile)
+        old = (old or "").strip()
         same_street = (
             old
             and lot is not None
             and " ".join(old.split()) == " ".join((lot.street_address or "").split())
         )
-        if same_street and home and home != old and not _left_home(person, lot):
+        if same_street and home and home != old and not gone():
             # The home's street typed as their address: mail it as the home's,
             # with the homes' town, state and ZIP (Community settings).
             return home, "home"
         if old:
             return old, "old"
-    if home and _left_home(person, lot):
+    if home and gone():
         # Never post to a home they sold or left (D167, 0.58 addendum): a
         # former owner with no address of their own has none.
         return "", "none"
@@ -1785,8 +1802,11 @@ def staff_people(action: str) -> list[Person]:
 
 def board_members_public(*, actor, on=None) -> list[dict]:
     """Board and committees page: each current board member's name and
-    offices, nothing else (no contact details, lots or seat history), for
-    everyone who sees the community pages."""
+    offices for everyone who sees the community pages; since 0.89.0 (owner
+    2026-12-09) also their photo and contact details, each only as the owner
+    directory would show them to this viewer (``_board_directory_details``).
+    Never seat history; a board seat grants no extra disclosure; former
+    members are not listed."""
     from community.models import BoardSeat, Office, OfficeHolding
 
     require(actor, "board_committees.view")
@@ -1801,16 +1821,83 @@ def board_members_public(*, actor, on=None) -> list[dict]:
             "person_id", "office"
         ):
             offices.setdefault(person_id, []).append(office)
+    details = _board_directory_details(actor, list(seated))
     order = {value: i for i, value in enumerate(Office.values)}
     labels = dict(Office.choices)
     rows = []
     for person_id, name in seated.items():
         held = sorted((o for o in offices.get(person_id, []) if o in labels), key=order.get)
         rank = order[held[0]] if held else len(order)
-        rows.append({"name": name, "offices": [labels[o] for o in held], "rank": rank})
+        shown = details.get(person_id, {})
+        rows.append(
+            {
+                "name": name,
+                "offices": [labels[o] for o in held],
+                "rank": rank,
+                "initials": _initials(name),
+                "photo_url": shown.get("photo_url", ""),
+                "email": shown.get("email", ""),
+                "phone": shown.get("phone", ""),
+                "addresses": shown.get("addresses", []),
+            }
+        )
     # Officers first, in the usual order; then the other directors by name.
     rows.sort(key=lambda r: (r["rank"], r["name"]))
     return rows
+
+
+def _board_directory_details(viewer, person_ids: list[int]) -> dict[int, dict]:
+    """What the owner directory shows this viewer about these people, and
+    nothing more (0.89.0, owner 2026-12-09): contact details only while the
+    directory is on, the viewer may open it (``directory.view``) and the
+    person is a current owner listed in it, each field only where they chose
+    to share it; the photo only where ``profile_photo.can_view`` allows it.
+    A person's board seat changes none of this."""
+    from django.urls import reverse
+
+    from community import profile_photo
+    from community.models import ContactProfile
+    from core import features
+
+    if not person_ids:
+        return {}
+    viewer_person = roles_for(viewer).person_id
+    directory_on = features.enabled("directory") and can(viewer, "directory.view")
+    out: dict[int, dict] = {}
+    with system_access("board page: directory-shared fields only"):
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in=person_ids).select_related(
+                "person"
+            )
+        }
+        listed: dict[int, list[str]] = {}
+        if directory_on:
+            listed_ids = [pid for pid, p in profiles.items() if p.in_directory]
+            for o in (
+                Ownership.objects.active().filter(person_id__in=listed_ids).select_related("lot")
+            ):
+                listed.setdefault(o.person_id, []).append(o.lot)
+    for person_id in person_ids:
+        p = profiles.get(person_id)
+        if p is None:
+            continue
+        row: dict = {}
+        if person_id in listed:
+            lots = sorted(listed[person_id], key=lambda lot: lot.sort_key)
+            row["addresses"] = [lot.label for lot in lots]
+            row["email"] = p.person.email if p.directory_show_email else ""
+            row["phone"] = p.phone if p.directory_show_phone else ""
+        # The photo: the person themselves, or a directory viewer while they
+        # show it there; the same test that serves the picture.
+        if (
+            p.photo
+            and (person_id == viewer_person or (person_id in listed and p.directory_show_photo))
+            and profile_photo.can_view(viewer, person_id)
+        ):
+            row["photo_url"] = reverse("profile_photo", args=[person_id])
+        out[person_id] = row
+    return out
 
 
 def notice_emails_for_users(users) -> list[str]:
@@ -1845,7 +1932,7 @@ def _person_of(user) -> int | None:
 def record_board_seat(
     *,
     person: Person,
-    seat_type: str,
+    seat_type: str = SeatType.OWNER_ELECTED,
     term_start: datetime.date,
     term_end: datetime.date | None = None,
     citation: str = "",
@@ -2048,8 +2135,13 @@ def grant_role(
     if role not in Role.values:
         raise CommunityError("Unknown role.")
     _authorize(actor, f"role.{role}.manage")
+    # Owner 2026-12-08 (0.88.0): "the declarant isn't a factor anymore": an
+    # ARC member is recorded as appointed by the board without asking (the
+    # stored choice stays on earlier records).
+    if role == Role.ARC_REVIEWER and not appointed_by:
+        appointed_by = AppointedBy.BOARD
     if role == Role.ARC_REVIEWER and appointed_by not in AppointedBy.values:
-        raise CommunityError("Record who appointed this ARC member (board or declarant).")
+        raise CommunityError("Unknown appointing body.")
     _refuse_self_grant(actor, person, "a role")
     _require_fresh(actor, request)
     if actor is not SYSTEM:
@@ -2755,15 +2847,19 @@ def update_my_profile(
     phone: str | None = None,
     mailing_address: str | None = None,
     electronic_notice_consent: bool | None = None,
-    in_directory: bool = False,
+    in_directory: bool | None = False,
     directory_show_email: bool = False,
     directory_show_phone: bool = False,
+    directory_show_photo: bool | None = None,
     weekly_digest: bool | None = None,
     board_email_mode: str | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
-    directory and routine-update choices. ``None`` leaves a field as it is.
+    directory and routine-update choices. ``None`` leaves a field as it is;
+    ``in_directory=None`` leaves the whole directory listing as it is (My
+    profile's Email updates card, 0.88.0), otherwise the "also show" choices
+    not given are off.
 
     Since D44 My profile sets phones with ``add_contact_method``, the postal
     address with ``set_mailing_address`` and the notices choice with
@@ -2812,9 +2908,18 @@ def update_my_profile(
             profile.electronic_notice_consent = electronic_notice_consent
             profile.consent_changed_at = timezone.now()
             profile.notice_consent_version = CONSENT_VERSION
-        profile.in_directory = in_directory
-        profile.directory_show_email = in_directory and directory_show_email
-        profile.directory_show_phone = in_directory and directory_show_phone
+        if in_directory is not None:
+            profile.in_directory = in_directory
+            profile.directory_show_email = in_directory and directory_show_email
+            profile.directory_show_phone = in_directory and directory_show_phone
+            # 0.88.0 review (B8): a caller that does not offer the photo
+            # choice (None) keeps the person's earlier choice.
+            show_photo = (
+                profile.directory_show_photo
+                if directory_show_photo is None
+                else directory_show_photo
+            )
+            profile.directory_show_photo = in_directory and show_photo
         if weekly_digest is not None:
             profile.weekly_digest = weekly_digest
         if board_email_mode is not None:
@@ -2828,7 +2933,7 @@ def update_my_profile(
             metadata={
                 "notice_consent": profile.electronic_notice_consent,
                 "consent_changed": consent_changed,
-                "in_directory": in_directory,
+                "in_directory": profile.in_directory,
                 "board_email_mode": profile.board_email_mode,
             },
         )
@@ -2909,7 +3014,8 @@ def sms_recipients() -> list[str]:
 
 
 def board_roster_public():
-    """Who is on the board now: names, seat type, office and term end only."""
+    """Who is on the board now: names, office and term end only (no seat
+    type since 0.88.0, owner 2026-12-08)."""
     with system_access("directory: board roster"):
         offices = {
             h.person_id: h.get_office_display()
@@ -2918,7 +3024,6 @@ def board_roster_public():
         return [
             {
                 "name": seat.person.display_name,
-                "seat": seat.get_seat_type_display(),
                 "office": offices.get(seat.person_id, ""),
                 "term_end": seat.term_end,
             }
@@ -2930,6 +3035,8 @@ def board_roster_public():
 
 def directory_entries():
     """Current owners who opted in, with only the fields they chose to share."""
+    from django.urls import reverse
+
     from community.models import ContactProfile
 
     with system_access("directory: opted-in fields only"):
@@ -2951,11 +3058,23 @@ def directory_entries():
                     "street_address": o.lot.street_address,
                     "email": o.person.email if p.directory_show_email else "",
                     "phone": p.phone if p.directory_show_phone else "",
+                    # 0.88.0: the photo only when they ticked "Also show my
+                    # photo" (served after community.profile_photo.can_view).
+                    "photo_url": reverse("profile_photo", args=[o.person_id])
+                    if p.directory_show_photo and p.photo
+                    else "",
+                    "initials": _initials(o.person.display_name),
                     "_sort": o.lot.sort_key,
                 }
             )
     entries.sort(key=lambda e: e.pop("_sort"))
     return entries
+
+
+def _initials(name: str) -> str:
+    from community.profile_photo import initials
+
+    return initials(name)
 
 
 def directory_count() -> int:
@@ -3042,13 +3161,18 @@ def request_account_change(
     deed=None,
     reason: str = "",
     legal_name: str = "",
+    settlement_date: datetime.date | None = None,
+    name_looks_different: bool | None = None,
     actor,
     request=None,
 ):
     """An owner on the deed asks to add or remove a contact on their account,
     or (with the recorded deed attached) an owner on the deed (D41), or to
-    change a co-owner's name (``rename_owner``: ``name`` is the new name
-    shown, ``legal_name`` the new legal name; owner, 2026-12-02)."""
+    change their own name (``rename_owner``: ``name`` is the new name shown,
+    ``legal_name`` the new legal name; owner 2026-12-02; only one's own name
+    since 0.88.0, from My profile), or tells the board the home is being sold
+    (``transfer``, 0.88.0: ``settlement_date`` the expected closing, ``name``
+    the buyers when known; the board records it with Transfer to new owner)."""
     from community.models import (
         ADDED_OWNER_TYPES,
         DEED_FILE_LABEL,
@@ -3108,8 +3232,9 @@ def request_account_change(
             or ownership.end_date is not None
         ):
             raise CommunityError("Choose a current owner on this account.")
-        if actor is not SYSTEM and ownership.person_id == roles_for(actor).person_id:
-            raise CommunityError("Change your own name directly: it needs no approval.")
+        if actor is not SYSTEM and ownership.person_id != roles_for(actor).person_id:
+            # Owner 2026-12-08 (0.88.0): each person asks for their own name only.
+            raise CommunityError("You can ask to change only your own name.")
         display, legal, why = name_changes.clean(name, legal_name, reason)
         if display == ownership.person.display_name and legal == ownership.person.legal_name:
             raise CommunityError("That is already the name on record.")
@@ -3121,8 +3246,25 @@ def request_account_change(
             # Owner 2026-12-08: the board sees "Name looks like a different person".
             name_looks_different=name_changes.looks_like_another_person(
                 ownership.person, display, legal
-            ),
+            )
+            or bool(name_looks_different),
         )
+    elif action == AccountChangeAction.TRANSFER:
+        if settlement_date is None:
+            raise CommunityError("Enter the expected closing date.")
+        if not (
+            today() - datetime.timedelta(days=90)
+            <= settlement_date
+            <= today() + datetime.timedelta(days=730)
+        ):
+            raise CommunityError(
+                "Enter a closing date from 90 days ago to two years ahead. A sale that closed "
+                "longer ago: send the board a message with the recorded deed."
+            )
+        buyers = " ".join((name or "").split())[:200]
+        if any(c in buyers for c in "<>"):
+            raise CommunityError("A name cannot contain < or >.")
+        fields.update(settlement_date=settlement_date, name=buyers)
     else:
         raise CommunityError("Choose add or remove.")
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
@@ -3142,7 +3284,9 @@ def request_account_change(
             action == AccountChangeAction.RENAME_OWNER
             and pending.filter(action=action, ownership=ownership).exists()
         ):
-            raise CommunityError("A name change for them is already waiting for the board.")
+            raise CommunityError("A change to your name is already waiting for the board.")
+        if action == AccountChangeAction.TRANSFER and pending.filter(action=action).exists():
+            raise CommunityError("A sale of this home is already waiting for the board.")
         change = AccountChangeRequest.objects.create(
             account=account, action=action, requested_by=actor, **fields
         )
@@ -3367,6 +3511,10 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             action="approve" if approve else "decline",
             request=request,
         )
+        if approve and change.action == AccountChangeAction.TRANSFER:
+            # 0.88.0: a sale is recorded with Transfer to new owner (its rules,
+            # the buyers' new account, the notices), which closes the request.
+            raise CommunityError(TRANSFER_APPROVE_MESSAGE)
         if approve:
             account = Account.objects.select_related("lot").get(pk=change.account_id)
             if change.is_owner_change:
@@ -3426,7 +3574,79 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
         with system_access("record invitation outcome"):
             AccountChangeRequest.objects.filter(pk=change.pk).update(invitation_sent=sent)
     change.refresh_from_db()
+    _tell_change_requester(change)
     return change
+
+
+TRANSFER_APPROVE_MESSAGE = (
+    "Record the sale with Transfer to new owner on the home's page: the request closes when "
+    "the transfer is recorded. Decline it if the sale is not going ahead."
+)
+TRANSFER_RECORDED_NOTE = "The board recorded the transfer to the new owners."
+
+
+def close_transfer_requests(lot, *, actor, request=None) -> int:
+    """Called inside ``transfer_lot``'s transaction: the owners' waiting
+    "Sale to a new owner" requests for this home close as approved, by the
+    board member who recorded the transfer (0.88.0)."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    with system_access("close the owners' transfer requests"):
+        ids = list(
+            AccountChangeRequest.objects.filter(
+                account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending"
+            ).values_list("pk", flat=True)
+        )
+        if not ids:
+            return 0
+        AccountChangeRequest.objects.filter(pk__in=ids).update(
+            state="approved",
+            decided_by=None if actor is SYSTEM else actor,
+            decided_at=timezone.now(),
+            decision_note=TRANSFER_RECORDED_NOTE,
+        )
+    for pk in ids:
+        _audit(
+            "account.change_decided",
+            actor=actor,
+            request=request,
+            target=lot,
+            metadata={
+                "action": AccountChangeAction.TRANSFER,
+                "decision": "approved",
+                "change_id": pk,
+                "how": "transfer_recorded",
+            },
+        )
+    return len(ids)
+
+
+def _tell_change_requester(change) -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the owner who asked
+    learns the board's decision by email (it showed only on My home), with
+    the board's note; sent after the decision commits."""
+    from django.urls import reverse
+
+    from accounts.models import User
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    with system_access("account change: who asked"):
+        asker = User.objects.filter(pk=change.requested_by_id, is_active=True).first()
+        home = Lot.objects.get(pk=Account.objects.get(pk=change.account_id).lot_id).label
+    if asker is None or not asker.email:
+        return
+    outcome = "approved" if change.state == "approved" else "declined"
+    what = change.get_action_display().lower()
+    lines = [f"The board {outcome} your request ({what}) for {home}."]
+    if change.decision_note:
+        lines.append(f"The board's note: {change.decision_note}")
+    lines.append(f"My home:\n{settings.PORTAL_BASE_URL}{reverse('my_lot')}")
+    send_now(
+        [asker.email],
+        subject=f"[{short_name()}] Your account change was {outcome}"[:200],
+        body="\n\n".join([*lines, f"-- \n{settings.SITE_NAME}"]),
+    )
 
 
 def withdraw_account_change(change, *, actor, request=None):
@@ -3521,7 +3741,7 @@ def seat_needs_second_approval(actor, *, elected: bool = False) -> bool:
 def propose_board_seat(
     *,
     person: Person,
-    seat_type: str,
+    seat_type: str = SeatType.OWNER_ELECTED,
     term_start: datetime.date,
     term_end: datetime.date | None = None,
     citation: str = "",
@@ -3761,6 +3981,17 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
                 "person_id", flat=True
             )
         )
+        # Each letter's address read for everyone at once (0.88.0): no query
+        # per person (postal_address's ``profile``, ``old`` and ``left``).
+        people = {o.person_id for o in ownerships}
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=people)}
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=people, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -3771,7 +4002,9 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
         email = person.user.email if person.user_id else person.email
         if not everyone and person.pk in consent and email:
             continue
-        address, _source = postal_address(person, lot)
+        address, _source = postal_address(
+            person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
+        )
         key = (lot.pk, _address_key(address))
         group = groups.setdefault(
             key, {"lot": lot, "people": [], "names": [], "address": address.strip()}
@@ -3788,8 +4021,11 @@ def paper_mail_groups(*, everyone: bool = False, lot_id: int | None = None) -> l
 def paper_mail_letters(groups: list[dict]) -> list[dict]:
     """The letters of a saved mailing, from its ``[{"lot", "people"}]``:
     names and the postal address as they are now (the first person's
-    address), plus the home and its current account number. Internal."""
-    from community.models import Account
+    address), plus the home and its current account number. Internal.
+    0.89.0: each letter's address inputs (``postal_address``'s ``profile``,
+    ``old`` and ``left``) are read for every letter at once, so the Paper
+    mail page of a mailing costs no query per home."""
+    from community.models import Account, ContactProfile
 
     lot_ids = {int(g["lot"]) for g in groups}
     person_ids = {int(p) for g in groups for p in g["people"]}
@@ -3801,6 +4037,17 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "lot_id", "number"
             )
         )
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=person_ids)}
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=person_ids, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
+        rows = Ownership.objects.filter(person_id__in=person_ids, lot_id__in=lot_ids)
+        on_deed = set(rows.values_list("person_id", "lot_id"))
+        on_deed_now = set(rows.active().values_list("person_id", "lot_id"))
     out = []
     for index, g in enumerate(groups):
         lot = lots.get(int(g["lot"]))
@@ -3810,7 +4057,15 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         if g.get("address"):
             address = str(g["address"])  # a forwarding address kept with the letter
         else:
-            address, _source = postal_address(members[0], lot)
+            first = members[0]
+            pair = (first.pk, lot.pk)
+            address, _source = postal_address(
+                first,
+                lot,
+                profile=profiles.get(first.pk),
+                old=olds.get(first.pk, ""),
+                left=pair in on_deed and pair not in on_deed_now,
+            )
         names = [p.display_name for p in members]
         out.append(
             {
@@ -3871,35 +4126,24 @@ def delivery_choice(profile) -> str:
     return POST if profile.consent_changed_at else ""
 
 
-def paper_statements_on() -> bool:
-    """Whether the association mails statements (``statements.paper_frequency``
-    monthly or quarterly)."""
-    from comms import paper_statements
-
-    return paper_statements.frequency() != paper_statements.OFF
-
-
-def statement_by_post(person, profile, *, paper_on: bool | None = None) -> bool:
+def statement_by_post(person, profile) -> bool:
     """Whether an owner on the deed gets the periodic statement on paper:
     exactly when they get no statement email (``statement_by_email``). One
     channel per person, never both (0.86.0)."""
-    return not statement_by_email(person, profile, paper_on=paper_on)
+    return not statement_by_email(person, profile)
 
 
-def statement_by_email(person, profile, *, paper_on: bool | None = None) -> bool:
+def statement_by_email(person, profile) -> bool:
     """Whether someone gets the periodic statement email: an active login
-    with an address, unless their delivery choice is mail and the
-    association mails statements. Until a person answers, the statement
-    email still reaches a login (D42's default); official notices wait for
-    the consent (D44). Owner 2026-12-08: a person who chose mail keeps the
-    statement email while paper statements are switched off."""
+    with an address and the delivery choice email (D44 consent). Owner
+    2026-12-08 (0.88.0): "If the HO hasn't opted into email, then we should
+    mail everything, including statements": an owner who chose mail or never
+    answered gets the statement on paper, whatever was set before; 0.86.0's
+    "keep emailing until the association mails statements" and D42's
+    "email until they answer" are gone."""
     user = person.user if person.user_id else None
     has_login = bool(user is not None and user.is_active and user.email)
-    if not has_login:
-        return False
-    if delivery_choice(profile) != POST:
-        return True
-    return not (paper_statements_on() if paper_on is None else paper_on)
+    return has_login and delivery_choice(profile) == EMAIL
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
@@ -3918,12 +4162,35 @@ def statement_emailed_lots(lot_ids) -> set[int]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
-    paper_on = paper_statements_on()
     return {
         own.lot_id
         for own in ownerships
-        if statement_by_email(own.person, profiles.get(own.person_id), paper_on=paper_on)
+        if statement_by_email(own.person, profiles.get(own.person_id))
     }
+
+
+def paper_statement_lots() -> tuple[set[int], set[int]]:
+    """(homes where a current owner on the deed gets a paper statement,
+    homes where one gets the statement email), in two queries: My items
+    asks on every board page, and since 0.88.0 every owner without the email
+    choice gets paper, so building each letter's address there grew with the
+    community. Internal: the caller checks ``mail.print``."""
+    from community.models import ContactProfile
+
+    with system_access("paper statement recipients"):
+        ownerships = list(Ownership.objects.active().select_related("person", "person__user"))
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
+    paper, emailed = set(), set()
+    for o in ownerships:
+        profile = profiles.get(o.person_id)
+        if statement_by_post(o.person, profile):
+            paper.add(o.lot_id)
+        if statement_by_email(o.person, profile):
+            emailed.add(o.lot_id)
+    return paper, emailed
 
 
 def paper_statement_groups(lot_ids=None) -> list[dict]:
@@ -3940,11 +4207,16 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         if lot_ids is not None:
             ownerships = ownerships.filter(lot_id__in=list(lot_ids))
         ownerships = list(ownerships.order_by("lot_id", "start_date", "pk"))
-        profiles = {
-            p.person_id: p
-            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
-        }
-    paper_on = paper_statements_on()
+        people = {o.person_id for o in ownerships}
+        profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=people)}
+        # The address each typed before D44 (the first, as old_address reads it).
+        olds: dict[int, str] = {}
+        for pid, value in (
+            ContactMethod.objects.filter(person_id__in=people, kind=ContactMethodKind.ADDRESS)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            olds.setdefault(pid, value)
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -3952,9 +4224,12 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        if not statement_by_post(person, profiles.get(person.pk), paper_on=paper_on):
+        if not statement_by_post(person, profiles.get(person.pk)):
             continue
-        address, _source = postal_address(person, lot)
+        # Read for everyone above; a current owner of ``lot`` has not left it.
+        address, _source = postal_address(
+            person, lot, profile=profiles.get(person.pk), old=olds.get(person.pk, ""), left=False
+        )
         key = (lot.pk, _address_key(address))
         group = groups.setdefault(
             key, {"lot": lot, "people": [], "names": [], "address": address.strip()}

@@ -138,8 +138,8 @@ def seed() -> SeedResult:
         summary=(
             "Fresh start created: 44 homes (couples on lots 7 and 23, a trust on lot "
             f"{TRUST_LOT}, a company on lot {ENTITY_LOT}, no email for lots "
-            f"{', '.join(str(n) for n in sorted(NO_EMAIL_LOTS))}), a declarant-appointed "
-            "board of three, a sysadmin and a placeholder Declaration. No history, settings "
+            f"{', '.join(str(n) for n in sorted(NO_EMAIL_LOTS))}), a first board of "
+            "three, a sysadmin and a placeholder Declaration. No history, settings "
             "at their defaults, no invitations sent."
         ),
         logins=[(author.email, f"{board[0].display_name}, author of the Declaration only")],

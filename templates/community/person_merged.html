@@ -7,7 +7,7 @@
     {% if can_undo %}<div class="actions"><a class="btn secondary" href="{% url 'person_unmerge' current.pk %}" data-testid="merge-undo">Undo the merge</a></div>{% endif %}</div>
   <section class="card"><h2>Records</h2>
     <ul class="list">{% for o in ownerships %}<li><div class="grow"><div class="title">Owner of {{ o.lot.label }}</div><div class="small muted">{{ o.start_date|date:"M j, Y" }} to {{ o.end_date|date:"M j, Y"|default:"today" }}</div></div></li>{% endfor %}
-    {% for s in seats %}<li><div class="grow"><div class="title">Board seat ({{ s.get_seat_type_display }})</div><div class="small muted">{{ s.term_start|date:"M j, Y" }} to {{ s.ended_on|date:"M j, Y"|default:"today" }}{% if s.end_reason %} · {{ s.get_end_reason_display }}{% endif %}</div></div></li>{% endfor %}
+    {% for s in seats %}<li><div class="grow"><div class="title">Board seat</div><div class="small muted">{{ s.term_start|date:"M j, Y" }} to {{ s.ended_on|date:"M j, Y"|default:"today" }}{% if s.end_reason %} · {{ s.get_end_reason_display }}{% endif %}</div></div></li>{% endfor %}
     {% for h in offices %}<li><div class="grow"><div class="title">{{ h.get_office_display }}</div><div class="small muted">{{ h.start_date|date:"M j, Y" }} to {{ h.end_date|date:"M j, Y"|default:"today" }}</div></div></li>{% endfor %}
     {% for r in roles %}<li><div class="grow"><div class="title">{{ r.get_role_display }}</div><div class="small muted">{{ r.start_date|date:"M j, Y" }} to {{ r.end_date|date:"M j, Y"|default:"today" }}</div></div></li>{% endfor %}</ul>
     {% if history %}<p class="small muted" data-testid="merged-history">Also on this record: {% for what, n in history %}{{ n }} {{ what }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}

@@ -43,12 +43,17 @@ def w():
     community.set_rule(key="dues.monthly_cents", value=str(DUES), citation="Decl §6", actor=SYSTEM)
     lot, other_lot = LotFactory(), LotFactory()
     owner = make_member(lots=[lot])
+    neighbor = make_member(lots=[other_lot])
+    # 0.88.0 (owner 2026-12-08): only those who chose email get the statement
+    # email, so the people here chose it.
+    for user in (owner, neighbor):
+        _set_pref(user, True)
     return {
         "board": board,
         "lot": lot,
         "other_lot": other_lot,
         "owner": owner,
-        "neighbor": make_member(lots=[other_lot]),
+        "neighbor": neighbor,
         "account": _account(lot),
     }
 
@@ -63,19 +68,17 @@ def _person(user):
         return Person.objects.get(user=user)
 
 
-def _contact(w, kind):
+def _contact(w, kind, *, email: bool = True):
     user = make_member()
     community.add_account_contact(w["account"], person=_person(user), kind=kind, actor=SYSTEM)
+    if email:
+        _set_pref(user, True)
     return user
 
 
 def _set_pref(user, on: bool):
-    """The one delivery choice (0.86.0): email, or mail (no statement email
-    once the association mails statements, owner 2026-12-08)."""
-    if not on:
-        community.set_rule(
-            key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
-        )
+    """The one delivery choice (0.86.0): email, or mail (no statement email;
+    since 0.88.0 whatever the paper statements setting)."""
     with system_access("t"):
         profile, _ = ContactProfile.objects.get_or_create(person=_person(user))
         profile.electronic_notice_consent = on
@@ -98,13 +101,17 @@ def _to(mail, user):
     return [m for m in mail if m.to == [user.email]]
 
 
-def test_the_statement_email_reaches_a_login_until_the_person_chooses(w):
-    from community.services import delivery_choice, statement_by_email
+def test_the_statement_email_waits_for_the_email_choice(w):
+    """0.88.0 (owner 2026-12-08): never answered means paper, not the email
+    (D42's "email until they choose" is gone)."""
+    from community.services import delivery_choice, statement_by_email, statement_by_post
 
+    unanswered = make_member(lots=[LotFactory()])
     with system_access("t"):
-        profile = ContactProfile.objects.create(person=_person(w["owner"]))
-        person = _person(w["owner"])
-    assert delivery_choice(profile) == "" and statement_by_email(person, profile)
+        profile = ContactProfile.objects.get_or_create(person=_person(unanswered))[0]
+        person = _person(unanswered)
+    assert delivery_choice(profile) == "" and not statement_by_email(person, profile)
+    assert statement_by_post(person, profile)
     # The separate statement choices are gone (folded into the one choice).
     from django.db import connection
 
@@ -178,8 +185,11 @@ def test_former_owners_never_get_it(w, mailoutbox, django_capture_on_commit_call
         transfer_date=TODAY - datetime.timedelta(days=3),
         actor=w["board"],
     )
+    _set_pref(buyer, True)  # 0.88.0: the statement email only with the email choice
     _post(django_capture_on_commit_callbacks)
-    assert not _to(mailoutbox, w["owner"])
+    # The monthly statement email: never to a former owner (a former owner who
+    # chose email and still owes gets the separate "Statement of your account").
+    assert not [m for m in _to(mailoutbox, w["owner"]) if "assessment statement" in m.subject]
     assert _to(mailoutbox, buyer)
 
 
@@ -302,26 +312,24 @@ def test_an_email_chooser_is_told_where_to_change_the_one_choice(
     [msg] = _to(mailoutbox, w["owner"])
     assert '"Notices, statements and letters" on My profile' in msg.body
     assert reverse("my_profile") + "#notices" in msg.body
-    assert statement_email.CHOSE_MAIL_LINE not in msg.body
+    assert "Until the association mails statements" not in msg.body
 
 
-def test_a_mail_chooser_while_paper_statements_are_off_is_told_why_it_is_emailed(
+def test_a_mail_chooser_gets_no_statement_email_whatever_the_setting(
     w, mailoutbox, django_capture_on_commit_callbacks
 ):
+    """0.88.0 (owner 2026-12-08): "If the HO hasn't opted into email, then we
+    should mail everything, including statements". The mail chooser and the
+    neighbor who never chose get no statement email (both get paper); 0.86.0's
+    "Until the association mails statements, we email yours" is gone."""
     with system_access("t"):
         profile, _ = ContactProfile.objects.get_or_create(person=_person(w["owner"]))
         profile.electronic_notice_consent = False
         profile.consent_changed_at = timezone.now()
         profile.save()
-    _post(django_capture_on_commit_callbacks)  # paper statements are off (the default)
-    [msg] = _to(mailoutbox, w["owner"])
-    assert (
-        "You chose mail. Until the association mails statements, we email yours; it is "
-        "always in My account." in msg.body
-    )
-    # The neighbor never chose: the ordinary footer.
-    [other] = _to(mailoutbox, w["neighbor"])
-    assert statement_email.CHOSE_MAIL_LINE not in other.body
+    _post(django_capture_on_commit_callbacks)
+    assert _to(mailoutbox, w["owner"]) == []
+    assert not hasattr(statement_email, "CHOSE_MAIL_LINE")
 
 
 REMOVED_BOXES = ("Email me a statement", "Also mail me a paper statement", "uncheck it there")

@@ -1,0 +1,22 @@
+# 0.88.0: the disk filled with Docker leftovers of updates (owner's dev VM, 2026-12-09).
+# `match` runs over "<stage>:<check>".
+- feature: "After every healthy update the server removes what earlier updates left in Docker: this project's older portal images (by both compose labels, never the running one, the one kept for going back or one a container uses, never --force) and the build cache beyond 2 GB; never volumes, containers, networks, pinned base images or other projects' images; a dry run lists what would go; one plain Freed line"
+  since: "0.88.0"
+  match: ["^unit:core/tests/test_free_disk.py::test_(dry_run_lists|only_old_portal_images|older_docker_gets|an_image_docker_refuses|without_containers|docker_not_answering|a_strange_option|the_script_never_touches|start_portal_holds)"]
+- feature: "The image that ran until an update is kept as oak-creek-portal:previous (exactly one image back, by tag), held by a second tag during the build so Docker 29's image store does not drop it; a rebuild of the same image keeps the previous there was"
+  since: "0.88.0"
+  match: ["^unit:core/tests/test_free_disk.py::test_(the_image_that_ran_until_now|a_rebuild_of_the_same_image)"]
+- feature: "Server tasks -> Free disk space: sysadmins only, through the agent's allowlist with a 15-minute limit, audited with the kind only, its summary the Freed line; everyone else refused"
+  since: "0.88.0"
+  match: ["^unit:core/tests/test_free_disk.py::test_(free_disk_is_on_the_agents_allowlist|the_summary_is_the_freed_line|sysadmins_ask_for_it|others_may_not|free_disk_sits_with)", "^unit:core/tests/test_host_tasks_agent.py::test_the_case_statement_is_the_only_mapping", "^scenarios:scenarios: area_ops_vendors::test_(sysadmin_frees_disk_space|everyone_else_is_refused_freeing_disk_space)"]
+- feature: "The disk-full estimate leaves out each stretch between two daily figures with an update or a Free disk space run in it in which disk use went down (its change and its days); growth on update days counts (0.88.0 review D-L1), and the System status card and the health check say how many were left out"
+  since: "0.88.0"
+  match: ["^unit:core/tests/test_free_disk.py::test_(growth_on_update_days_counts|without_updates_the_fit|a_clean_up_drop_is_left_out|steady_points_keep|the_card_says_when_updates)", "^unit:core/tests/test_monitoring_d74.py::test_growth_check"]
+- feature: "Disk clean-up build-cache cap (0.89.0): docker buildx prune --max-used-space 2GB where this Docker's buildx prune --help lists it (whole-word match), else docker builder prune --keep-storage 2GB; never --reserved-space; a refused trim exits 0 and the Freed line says why ('build cache NOT trimmed (Docker's last error line)'); the cache trim is Docker-wide on a server dedicated to the portal"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_free_disk.py::test_(the_cache_cap_uses|a_flag_that_only_contains|a_failed_cache_trim|a_failed_trim_without|the_script_never_names_reserved)"]
+- feature: "Disk clean-up after the 0.89.0 security review: the build-cache option is chosen from help text captured into a variable first (no pipe into grep -q, so pipefail cannot fail on SIGPIPE); a refused trim is told in plain words (Docker is not reachable, access refused, build tool not installed, option not supported, else Docker refused the cache trim) with no paths, sockets or command names on the page; Docker's own line goes to the server log only"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_free_disk.py::test_(a_failed_cache_trim_is_told|the_help_text_is_captured)"]

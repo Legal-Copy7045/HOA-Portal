@@ -23,7 +23,7 @@
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <a class="brand" href="{% url 'home' %}">
         {% site_logo_img 34 %}
-        <span class="brand-text" data-testid="brand-text">{# One portal name for everyone with the person's role under it (b068, WP-HOME-027): never "Owner portal". #}{% if not site_logo.includes_name %}<span class="brand-name" title="{{ SHORT_NAME }} portal">{{ SHORT_NAME }} portal</span>{% endif %}<small data-testid="brand-role">{% if site_logo.includes_name %}Portal{% if nav.roles %} · {% endif %}{% endif %}{{ nav.roles|join:" · " }}</small></span>
+        <span class="brand-text" data-testid="brand-text">{# One portal name for everyone with the person's role under it (b068, WP-HOME-027): never "Owner portal". #}{% if not site_logo.includes_name %}<span class="brand-name" title="{{ SHORT_NAME }}">{{ SHORT_NAME }}</span>{% endif %}<small data-testid="brand-role">{% if site_logo.includes_name %}Portal{% if nav.roles %} · {% endif %}{% endif %}{{ nav.roles|join:" · " }}</small></span>
       </a>
       {% if nav.mode_info %}{% include "partials/mode_switch.html" %}{% endif %}
       <form class="nav-search" method="get" action="{% url 'search' %}" role="search"><label for="nav-search-q" class="sr-only">Search the portal</label><input id="nav-search-q" type="search" name="q" placeholder="Search" maxlength="100" autocomplete="off" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q|truncatechars:100 }}{% endif %}"><button type="submit" aria-label="Search">{% icon "search" %}</button></form>
@@ -75,6 +75,7 @@
         {% if setup_mode_banner %}{% include "partials/setup_mode_banner.html" %}{% endif %}
         {% if sole_board_banner %}{% include "partials/sole_board_banner.html" %}{% endif %}
         {% if mail_hold_banner %}{% include "partials/mail_hold_banner.html" %}{% endif %}
+        {% if nav.waiting_strip %}{% include "partials/waiting_strip.html" %}{% endif %}
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
     {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}

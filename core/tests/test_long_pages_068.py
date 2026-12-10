@@ -134,7 +134,7 @@ def test_tasks_do_first_gives_the_board_no_task_links(client):
     assert 'href="#backups"' in block
 
 
-# --- WP-HOME-025: My profile in three parts; the notices explanation folds ----------------------
+# --- WP-HOME-025: My profile in parts (five since 0.88.0); the notices explanation folds -------
 
 
 def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
@@ -144,10 +144,16 @@ def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
     assert "<summary>What does this cover?</summary>" in html
     about = html.split('data-testid="notice-about"', 1)[1].split("</details>", 1)[0]
     assert "They include:" in about  # the full explanation is still there, folded
-    parts = html.split('data-testid="profile-parts"', 1)[1].split("</nav>", 1)[0]
-    assert 'href="#reach"' in parts and 'href="#choices"' in parts and 'href="#app-data"' in parts
-    assert "<h2>Directory and emails</h2>" in html and 'id="app-data"' in html
-    assert html.index('id="reach"') < html.index('id="choices"') < html.index('id="app-data"')
+    # 0.88.0 (owner 2026-12-08, the owner's mockup): six cards two by two
+    # (About me, How we reach you, Owner directory, Email updates, Sign-in and
+    # security, Words and data), then Appearance across; no jump links.
+    anchors = ["about", "reach", "directory", "choices", "security", "words", "appearance"]
+    positions = [html.index(f'id="{a}"') for a in anchors]
+    assert positions == sorted(positions)
+    grid = html.split('class="profile-grid"', 1)[1].split('id="appearance"', 1)[0]
+    assert all(f'id="{a}"' in grid for a in anchors[:-1])
+    assert "<h2>Neighbor directory</h2>" in html and "<h2>Email updates</h2>" in html
+    assert 'id="app-data"' not in html and 'data-testid="profile-parts"' not in html
 
 
 # --- WP-HOME-026: the resale request is filled in; "Selling your home?" on My account -----------

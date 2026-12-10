@@ -16,7 +16,7 @@
   {% if supplementary %}<div class="alert warning" data-testid="gl-supplementary">{% icon "alert" %}<span><strong>{{ basis_label }}: {{ supplementary_words }}.</strong></span></div>{% endif %}
   {% if source == "historic" %}<div class="alert warning" data-testid="gl-historic">{% icon "alert" %}<span><strong>Historic figures, imported and unaudited:</strong> the management company's monthly lines before the portal's books, never part of them. Each account's figures here are the imported lines only.</span></div>
   {% elif source %}<p class="small muted">Only postings from {% for v, l in sources %}{% if v == source %}{{ l|lower }}{% endif %}{% endfor %}: balances count these postings from the start of the range.</p>{% endif %}
-  {% if data.no_books and source != "historic" %}<div class="alert warning">{% icon "alert" %}<span>The books have no start date yet: <a href="{% url 'accounting' %}?tab=setup">Accounting setup</a>.</span></div>
+  {% if data.no_books and source != "historic" %}<div class="alert warning">{% icon "alert" %}<span>The books have no start date yet{% if user|can:"accounting.manage" %}: <a href="{% url 'accounting' %}?tab=setup">Accounting setup</a>{% else %}; a board member sets the start in Accounting setup{% endif %}.</span></div>
   {% elif not data.blocks %}<p class="muted">No postings for these filters.</p>
   {% else %}
   <p data-testid="gl-totals"><strong>Debits {{ data.debit|cents }} · credits {{ data.credit|cents }}</strong> for {{ start|date:"M j, Y" }} to {{ end|date:"M j, Y" }}.</p>

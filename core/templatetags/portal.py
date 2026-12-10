@@ -22,6 +22,15 @@ def can(user, action: str) -> bool:
 
 
 @register.filter
+def can_view_deed(user, change) -> bool:
+    """{% if user|can_view_deed:ch %} - the deed download's own check (0.89.0:
+    the manager was offered a deed link that answers 404)."""
+    from community.account_views import can_view_deed as check
+
+    return bool(user and user.is_authenticated and check(user, change))
+
+
+@register.filter
 def cents(value) -> str:
     """{{ amount_cents|cents }} -> $1,234.56"""
     from core.money import format_cents

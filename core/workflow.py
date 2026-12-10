@@ -352,6 +352,14 @@ def outcome(label: str, *states: str, who: str | WhoFn = "") -> Outcome:
     return Outcome(label, frozenset(str(s) for s in states), who)
 
 
+def _who_words(text):
+    """0.88.0 (owner 2026-12-08): with no manager serving, a "Next:" line
+    naming the manager names the board (core.manager_routing)."""
+    from core.manager_routing import who_words
+
+    return who_words(text) if isinstance(text, str) else text
+
+
 def you_or(staff_permission: str, others: str, you: str = "You") -> WhoFn:
     """A "Next:" actor that reads "You" for the person the item belongs to
     and ``others`` ("The owner") for staff with ``staff_permission``."""
@@ -547,7 +555,7 @@ def strip(obj, viewer=None) -> Strip | None:
             items.append(StageView(s.label, "done"))
         cur = StageView(ended.label, "outcome")
         items.append(cur)
-        who = ended.who(obj, viewer) if callable(ended.who) else ended.who
+        who = _who_words(ended.who(obj, viewer) if callable(ended.who) else ended.who)
         due = path._due(obj) if (path._due and who) else None
         return Strip(items, len(items), len(items), cur, True, False, who or "", due)
 
@@ -593,6 +601,6 @@ def strip(obj, viewer=None) -> Strip | None:
     due = None
     if not finished:
         here = main[at]
-        who = here.who(obj, viewer) if callable(here.who) else here.who
+        who = _who_words(here.who(obj, viewer) if callable(here.who) else here.who)
         due = path._due(obj) if (path._due and who) else None
     return Strip(items, step, len(items), cur, False, finished, who or "", due)

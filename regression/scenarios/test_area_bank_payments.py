@@ -1050,7 +1050,10 @@ def test_reconcile_before_the_books_says_so_and_records_nothing(world, signed, e
     AccountingSetup.objects.update(opening_cash_on=None)
     client = signed(who)
     page = client.get(reverse("reconcile")).content.decode()
-    assert 'data-testid="books-not-started"' in page and "?tab=setup" in page
+    assert 'data-testid="books-not-started"' in page
+    # 0.89.0 (walk findings): the setup link only for those who may start the books;
+    # the auditor, who reads the page, gets the plain words, not a link that refuses.
+    assert ("?tab=setup" in page) == (who != "auditor"), who
     with nothing_happens(effects, BankReconciliation):
         response = client.post(reverse("reconcile"), {"statement_date": today().isoformat()})
         # The auditor reads it but posts nothing (accounting.manage).
@@ -1108,8 +1111,9 @@ def test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_rese
     assert pdf.status_code == 200 and pdf["Content-Type"].startswith("application/pdf")
     text = " ".join(pdf_text(pdf.content).split())
     assert "42,000.00" in text and TYPED.lower() in text.lower()
-    assert "The books have not started in the portal" in text
-    for n in range(1, 14):
+    # 0.89.0 (D192): the reserve's source is one plain clause in item 5.
+    assert "typed figures, before the books started" in text
+    for n in range(1, 18):
         assert f"{n}. " in text, n
     assert world.lots["arrears_owner"].street_address not in text
     other = as_("joint_a")
@@ -2627,10 +2631,11 @@ def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_w
     ("delivery", "who"),
     [
         *zip(states("statement_delivery"), ("arrears_owner", "paper_no_login"), strict=True),
-        # One delivery choice (0.86.0): this owner chose mail, but the association mails
-        # no statements (paper statements are off in the world), so they keep the email
-        # until it does (owner 2026-12-08; community.services.statement_by_email).
-        ("email", "paper_owner"),
+        # One delivery choice (0.86.0): this owner chose mail, so the statement goes by
+        # post whatever the paper-statements setting (0.88.0, owner 2026-12-08: "If the
+        # HO hasn't opted into email, then we should mail everything, including
+        # statements"; community.services.statement_by_email).
+        ("post", "paper_owner"),
     ],
 )
 def test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post(

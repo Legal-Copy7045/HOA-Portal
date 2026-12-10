@@ -157,6 +157,11 @@ urlpatterns = [
     path("resolutions/<int:pk>/open/", views.resolution_open, name="resolution_open"),
     path("records-requests/", views.records_requests, name="records_requests"),
     path("records-requests/<int:pk>/", views.records_request_detail, name="records_request_detail"),
+    path(
+        "records-requests/<int:pk>/share/",
+        views.records_request_share,
+        name="records_request_share",
+    ),
     re_path(
         r"^records-requests/(?P<pk>[0-9]+)/(?P<action>[a-z_]+)/$",
         views.records_request_action,

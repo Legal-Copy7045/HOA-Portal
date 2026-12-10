@@ -88,6 +88,11 @@ def library(request):
         if current is None:
             raise Http404
         documents = documents.filter(folder=current)
+    # D194 follow-up: "This home only" (board and manager), to review in bulk
+    # which home documents go with the home.
+    home_only = can_manage and request.GET.get("home") == "1"
+    if home_only:
+        documents = documents.filter(visibility=Visibility.LOT)
     q = (request.GET.get("q") or "").strip()
     documents = services.search_documents(documents, q)
     # Governing documents (Declaration, bylaws) first, then rules and
@@ -119,6 +124,7 @@ def library(request):
             "current": current,
             "subfolders": current.children.all() if current else [],
             "q": q,
+            "home_only": home_only,
             "folder_visibilities": [c for c in Visibility.choices if c[0] in ("owners", "board")],
             "pinned_group": Category.GOVERNING.label,
             "can_ask_records": policy.can(request.user, "records_request.submit")
@@ -229,6 +235,8 @@ def detail(request, pk):
             "document": document,
             "versions": versions,
             "can_manage": can_manage,
+            "can_set_goes": document.visibility == Visibility.LOT
+            and services.may_set_goes_with_home(request.user, document.lot),
             "version_form": VersionForm(),
             "folders": services.folders_for(request.user) if can_manage else [],
             "current_disposed": document.current_version_id in disposals,
@@ -245,6 +253,27 @@ def detail(request, pk):
 def set_date(request, pk):
     policy.require(request.user, "document.manage")
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
+    if (
+        request.POST.get("section") == "governing"
+        and document.category in services.GOVERNING_CATEGORIES
+    ):
+        # 0.89.0: a governing document's "amended through" date and recording
+        # reference (the resale certificate lists both).
+        raw = request.POST.get("amended_through", "")
+        try:
+            through = datetime.date.fromisoformat(raw) if raw else None
+        except ValueError:
+            messages.error(request, "Enter a date.")
+            return redirect("document_detail", pk=document.pk)
+        services.set_governing_details(
+            document,
+            amended_through=through,
+            recording_reference=request.POST.get("recording_reference", ""),
+            actor=request.user,
+            request=request,
+        )
+        messages.success(request, "Saved.")
+        return redirect("document_detail", pk=document.pk)
     raw = request.POST.get("dated_on", "")
     try:
         dated_on = datetime.date.fromisoformat(raw) if raw else None
@@ -254,6 +283,66 @@ def set_date(request, pk):
         services.set_dated_on(document, dated_on=dated_on, actor=request.user, request=request)
         messages.success(request, "Document date saved.")
     return redirect("document_detail", pk=document.pk)
+
+
+@login_required
+@require_POST
+def set_transfers_with_lot(request, pk):
+    """D194: "Goes with the home" on a home's document (a board decision)."""
+    policy.require(request.user, services.GOES_PERMISSION)
+    document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
+    value = request.POST.get("transfers_with_lot") == "on"
+    try:
+        services.set_transfers_with_lot(document, value=value, actor=request.user, request=request)
+    except services.DocumentError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Saved: the next owner of the home will see this document."
+            if value
+            else "Saved: only the owners of the home when it was added see this document.",
+        )
+    return redirect("document_detail", pk=document.pk)
+
+
+@login_required
+@require_POST
+def home_documents_save(request, pk):
+    """D194 follow-up: "Home documents: choose which go to the new owner" on
+    the transfer pages. Board and manager (``document.manage``), this home
+    only (read through the person's scoping); a board decision, never on
+    one's own home (D65), changing only the documents the page showed."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from community.models import Lot
+
+    policy.require(request.user, services.GOES_PERMISSION)
+    lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    try:
+        changed = services.set_home_documents(
+            lot,
+            shown_ids=request.POST.getlist("shown"),
+            going_ids=request.POST.getlist("goes"),
+            actor=request.user,
+            request=request,
+        )
+    except services.DocumentError as exc:
+        messages.error(request, str(exc))
+        return redirect("lot_detail", pk=lot.pk)
+    messages.success(
+        request,
+        f"Saved: {changed} document{'s' if changed != 1 else ''} changed."
+        if changed
+        else "Nothing changed.",
+    )
+    target = request.POST.get("next", "")
+    if not (
+        target.startswith(f"/lots/{lot.pk}/")
+        and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()})
+    ):
+        target = reverse("lot_detail", args=[lot.pk])
+    return redirect(target)
 
 
 ACCESS_ACTIONS = ("document.viewed", "document.downloaded")
@@ -421,9 +510,10 @@ def send_version(request, document, version):
 @login_required
 def download(request, pk):
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)
-    if document.current_version is None:
+    version = services.version_for(request.user, document)
+    if version is None:
         raise Http404
-    return _send(request, document, document.current_version)
+    return _send(request, document, version)
 
 
 @login_required

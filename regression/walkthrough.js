@@ -15,6 +15,9 @@
 //   - a menu entry or hub tile has the same label as its page's <h1>;
 //   - no sideways scroll; nothing (button, input, card, table cell...) wider
 //     than its container or running off the screen;
+//   - (0.88.0, owner 2026-12-08) every 50%-radius circle is square, status chips and badges
+//     are one line, buttons on one line of an action row share top and height, event and
+//     calendar title links are not underlined at rest;
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
@@ -27,6 +30,10 @@
 // The inventory (role -> width -> menu + pages) is what the reviewers read.
 const { chromium } = require('playwright');
 const fs = require('fs');
+// The report records the kind of error (err.name), never String(err): its text can carry a
+// server address, a path or a page's own words (0.89.0 security review, E-5).
+const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
+const { isReauthLanding, isDownloadError, isDownloadOk } = require('./walk_rules.js');
 const path = require('path');
 
 const [base, sessionsFile, inventoryFile, shotsDir, checksFile] = process.argv.slice(2);
@@ -47,14 +54,25 @@ const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\
 // Downloads checked as downloads (expect a file, not a page): the meeting
 // packet .zip (WT-003, WT-042).
 const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'application/zip' }];
-// Pages that ask for a fresh second factor before they open (server tasks,
-// Keys and connections, the recovery kit): their expected landing is
-// /accounts/2fa/reauthenticate/ (WD-010), so it is not counted as a redirect.
+// Pages that must ask for a fresh second factor before they open (server tasks, Keys and
+// connections, Mail hold, the recovery kit): landing on /accounts/2fa/reauthenticate/ is
+// expected (WD-010), so it is a pass ("asks for a fresh check"), not a redirect
+// (walk_rules.js). A link that sends a file is a download pass, not HTTP 0 (0.89.0).
 const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
 const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 1000);
+// Progress (0.89.0): short lines on stderr that run.py shows as they arrive (walk_progress.py
+// rebuilds each one from checked parts). Only the role name, counts and elapsed seconds.
+const T0 = Date.now();
+const PROGRESS_EVERY = Math.max(1, Number(process.env.WALK_PROGRESS_EVERY || 10));
+function progress(event, role, extra = {}) {
+  const n = roles.indexOf(role) + 1;
+  if (n < 1) return;
+  const line = { event, role, n, of: roles.length, s: Math.round((Date.now() - T0) / 1000), ...extra };
+  process.stderr.write(`WALK-PROGRESS ${JSON.stringify(line)}\n`);
+}
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
 const TAP = 40;
 
@@ -109,7 +127,8 @@ function readMenu() {
     };
   });
   const foot = [...document.querySelectorAll('#sidebar .foot-links a')].map((a) => ({ label: clean(a), href: a.getAttribute('href') }));
-  return { sections, foot, roles: txt(document.querySelector('#sidebar .who-sub')), mode: document.body.getAttribute('data-ui-mode') || '' };
+  // name: the persona's display name (fictional demo person), for the nightly report.
+  return { sections, foot, name: txt(document.querySelector('#sidebar .who')), roles: txt(document.querySelector('#sidebar .who-sub')), mode: document.body.getAttribute('data-ui-mode') || '' };
 }
 
 function readPage() {
@@ -252,7 +271,61 @@ function layoutChecks(args) {
     const widths = all('.split.dash .card').filter(visible).map((el) => Math.round(el.getBoundingClientRect().width));
     if (widths.length > 1 && Math.max(...widths) - Math.min(...widths) > 2) touch.push(`dashboard cards differ in width (${widths.join(', ')}px)`);
   }
-  return { scroll, overflow, small, touch };
+  // 0.88.0 (owner 2026-12-08): the layout faults the owner found by eye fail the
+  // stage. (1) A circle (radio, avatar, initials, swatch, dot: anything with a
+  // 50% radius) is as wide as it is tall; (2) a status chip or badge is one
+  // line; (3) buttons on one line of an action row share top and height;
+  // (4) an event or calendar title link has no underline until hovered or
+  // focused. (5) no sideways scroll is `scroll` above.
+  const round = [];
+  for (const el of all('*')) {
+    const cs = getComputedStyle(el);
+    if (cs.borderTopLeftRadius !== '50%' || !visible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (Math.abs(r.width - r.height) > 1) round.push(describe(el, `is ${Math.round(r.width)}x${Math.round(r.height)}px, not round`));
+  }
+  const wrapped = [];
+  // A chip is one line: its box is no taller than about one line of its text
+  // (a stacked calendar date chip, month over day, is two lines by design).
+  for (const el of all('.status, .badge, .badge-count, .chip')) {
+    if (!visible(el) || el.closest('.sr-only')) continue;
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize) || 14;
+    const lh = parseFloat(cs.lineHeight) || fs * 1.3;
+    const inner = el.getBoundingClientRect().height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+      - (parseFloat(cs.borderTopWidth) || 0) - (parseFloat(cs.borderBottomWidth) || 0);
+    if (inner > lh * 1.6) wrapped.push(describe(el, `wraps onto more than one line (${Math.round(inner)}px tall, line ${Math.round(lh)}px)`));
+  }
+  const misaligned = [];
+  for (const row of all('.form-actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row')) {
+    if (!visible(row)) continue;
+    const btns = [...row.querySelectorAll('button, a.btn, input[type=submit]')].filter(visible);
+    const lines = [];
+    for (const b of btns) {
+      const r = b.getBoundingClientRect();
+      const line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
+      if (line) line.items.push([b, r]); else lines.push({ top: r.top, items: [[b, r]] });
+    }
+    for (const line of lines) {
+      const [first, fr] = line.items[0];
+      for (const [b, r] of line.items.slice(1)) {
+        if (Math.abs(r.height - fr.height) > 2 || Math.abs(r.top - fr.top) > 2) {
+          misaligned.push(describe(b, `is ${Math.round(r.height)}px tall at ${Math.round(r.top)}, beside ${describe(first, '')} ${Math.round(fr.height)}px at ${Math.round(fr.top)}`));
+        }
+      }
+    }
+  }
+  const underlined = [];
+  for (const a of all('a.todo-link, .hub-dates .grow > a:first-child, .card a.title[href*="/calendar/"], .list a.title[href*="/calendar/"]')) {
+    if (!visible(a)) continue;
+    if (a.matches(':hover, :focus-visible')) continue;
+    if (a.closest('nav, .crumbs, .filters, .subnav, .page-actions')) continue;
+    const t = a.querySelector('.title');
+    if (getComputedStyle(a).textDecorationLine.includes('underline') || (t && getComputedStyle(t).textDecorationLine.includes('underline'))) {
+      underlined.push(describe(a, 'is underlined at rest'));
+    }
+  }
+  return { scroll, overflow, small, touch, round, wrapped, misaligned, underlined };
 }
 
 // --- Crawl ---------------------------------------------------------------------------
@@ -290,7 +363,8 @@ async function menuFor(view, role, width, add) {
   // Open every group, then measure the entries (tap size on a phone).
   const sizes = await page.evaluate((tap) => {
     document.querySelectorAll('#sidebar details').forEach((d) => { d.open = true; });
-    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].map((a) => {
+    // A hidden heading (a hub group with no pages under it) is not an entry anyone taps.
+    return [...document.querySelectorAll('#sidebar .nav a, #sidebar summary')].filter((a) => !a.closest('[hidden]') && getComputedStyle(a).display !== 'none').map((a) => {
       const r = a.getBoundingClientRect();
       return { label: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), w: Math.round(r.width), h: Math.round(r.height), ok: r.width >= tap && r.height >= tap };
     });
@@ -324,16 +398,29 @@ async function visit(view, role, width, p) {
     const resp = await page.goto(base + p, { waitUntil: 'load' });
     status = resp ? resp.status() : 0;
     for (let r = resp && resp.request().redirectedFrom(); r; r = r.redirectedFrom()) redirects += 1;
-  } catch (e) { errors.push(String(e).slice(0, 200)); }
+  } catch (e) {
+    if (isDownloadError(e)) {
+      // A download, not a page: fetch it the way the browser would and record what came back.
+      let type = '';
+      try {
+        const resp = await page.request.get(base + p);
+        status = resp.status();
+        type = (resp.headers()['content-type'] || '').split(';')[0];
+        await resp.body();
+      } catch (err) { type = errName(err); }
+      return { key: pattern(p), path: p, final: p, status, redirects: 0, download: { type }, layout: { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] }, console: [], screenshot: '' };
+    }
+    errors.push(errName(e));
+  }
   await page.waitForTimeout(50);
   const u = new URL(page.url());
   const final = u.pathname + u.search;
   let info = {};
-  let layout = { scroll: 0, overflow: [], small: [], touch: [] };
+  let layout = { scroll: 0, overflow: [], small: [], touch: [], round: [], wrapped: [], misaligned: [], underlined: [] };
   try {
     info = await page.evaluate(readPage);
     layout = await page.evaluate(layoutChecks, { phone: width === 'phone', tap: TAP });
-  } catch (e) { errors.push(String(e).slice(0, 200)); }
+  } catch (e) { errors.push(errName(e)); }
   const key = pattern(p);
   const file = path.join(shotsDir, role, width, `${slug(key)}.png`);
   try { await page.screenshot({ path: file, fullPage: true }); } catch (e) { /* page gone: recorded by status */ }
@@ -380,13 +467,17 @@ async function firstTimeOwner(views, role, add) {
     const { page } = views[width];
     const label = `${role} ${width}: first-time homeowner`;
     await page.goto(base + '/', { waitUntil: 'load' });
+    // 0.67.0 (WP-HOME-004): the balance card is the one route to the amount owed, so the
+    // "balance" task is the card's own button ("Pay now" or "See my account") or, where online payment is off and
+    // the card has none, the first button of "For you to do" (Pay by check), not a fifth button.
     const present = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="owner-task-"]')]
-      .map((a) => a.getAttribute('data-testid').replace('owner-task-', '')));
+      .map((a) => a.getAttribute('data-testid').replace('owner-task-', ''))
+      .concat(document.querySelector('[data-testid="owner-balance"]') ? ['balance'] : []));
     add(`${label}: the home page has the five tasks`, FIRST_TIME_TASKS.every((t) => present.includes(t)),
       `found: ${present.join(', ') || '(none)'}`);
     for (const task of FIRST_TIME_TASKS) {
       await page.goto(base + '/', { waitUntil: 'load' });
-      const link = page.locator(`[data-testid="owner-task-${task}"]`).first();
+      const link = page.locator(task === 'balance' ? '[data-testid="owner-pay-now"], [data-testid="owner-see-account"], #todos a.btn' : `[data-testid="owner-task-${task}"]`).first();
       const there = (await link.count()) > 0 && (await link.isVisible());
       add(`${label} task "${task}" is on the home page`, there, there ? '' : 'no visible button on the home page');
       if (!there) continue;
@@ -503,6 +594,7 @@ async function modePass(views, role, add, inv) {
 }
 
 async function walkRole(browser, role) {
+  progress('start', role);
   const results = [];
   const add = (check, ok, detail = '', evidence = '') => results.push({ check, status: ok ? 'pass' : 'fail', detail, evidence });
   const views = {};
@@ -532,6 +624,7 @@ async function walkRole(browser, role) {
   while (queue.length && count < MAX_PAGES) {
     const p = queue.shift();
     count += 1;
+    if (count % PROGRESS_EVERY === 0) progress('page', role, { page: count, pages: count + queue.length });
     const key = pattern(p);
     for (const width of Object.keys(WIDTHS)) {
       const rec = await visit(views[width], role, width, p);
@@ -545,6 +638,11 @@ async function walkRole(browser, role) {
         rec.layout.overflow.slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} buttons and boxes do not overlap or touch`, (rec.layout.touch || []).length === 0,
         (rec.layout.touch || []).slice(0, 6).join('; '), ev);
+      const list = (k) => (rec.layout[k] || []);
+      add(`${role} ${width}: ${key} every circle is round (width equals height)`, list('round').length === 0, list('round').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
       if (width === 'phone') {
         add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
           `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);
@@ -559,10 +657,22 @@ async function walkRole(browser, role) {
     // A sensitive server-task page first asks to confirm it's you (a fresh
     // passkey or authenticator check, D136): landing on the re-authentication
     // step is the expected result there, not a dead end (WD-010).
-    const reauth = REAUTH_EXPECTED.some((re) => re.test(key)) && REAUTH_LANDING.test(d.final || '');
+    const expected = REAUTH_EXPECTED.some((re) => re.test(key));
+    const landed = REAUTH_LANDING.test(d.final || '') && isReauthLanding(d.final);
+    const reauth = expected && landed;
     const redirected = p !== '/' && pattern(d.final) !== key && !reauth;
-    add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, d.status === 200 && !redirected,
-      `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
+    const opens = `${role}: ${key} opens a page (HTTP 200, not only a redirect)`;
+    if (d.download) {
+      add(opens, isDownloadOk(d.status, d.download.type), `download, HTTP ${d.status} ${d.download.type}`, d.screenshot);
+    } else if (landed && !expected) {
+      // Any page may ask for a fresh check; one off the list is shown to the owner as a warning.
+      results.push({ check: opens, status: 'warn', detail: 'asked for a fresh check unexpectedly', evidence: d.screenshot });
+    } else if (expected && !landed && d.status === 200) {
+      add(opens, false, 'should ask for a fresh check but opened without one', d.screenshot);
+    } else {
+      add(opens, d.status === 200 && !redirected,
+        reauth ? 'asks for a fresh check' : `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
+    }
     for (const href of d.hrefs || []) push(href, 'link', key);
     for (const href of (pages[key].phone && pages[key].phone.hrefs) || []) push(href, 'link', key);
   }
@@ -576,7 +686,7 @@ async function walkRole(browser, role) {
       status = resp.status();
       type = (resp.headers()['content-type'] || '').split(';')[0];
       await resp.body();
-    } catch (e) { type = String(e).slice(0, 120); }
+    } catch (e) { type = errName(e); }
     add(`${role}: ${key} downloads a file (HTTP 200, ${want.type})`, status === 200 && type === want.type,
       `HTTP ${status} ${type}`);
   }
@@ -632,11 +742,12 @@ async function walkRole(browser, role) {
     inv[width].menu.tile_count = Object.values(hubs).reduce((n, h) => n + h.tiles.length, 0);
     for (const rec of inv[width].pages) delete rec.hrefs;
   }
-  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, String(e).slice(0, 300)); }
+  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, errName(e)); }
   if (role === 'owner') {
-    try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, String(e).slice(0, 300)); }
+    try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, errName(e)); }
   }
   for (const v of Object.values(views)) await v.ctx.close();
+  progress('done', role, { page: count, pages: count });
   console.log(`${role}: ${count} page types, ${results.filter((r) => r.status === 'fail').length} failing checks`);
   return { role, inv, results };
 }
@@ -652,7 +763,7 @@ async function walkRole(browser, role) {
       try {
         done[role] = await walkRole(browser, role);
       } catch (e) {
-        done[role] = { role, inv: {}, results: [{ check: `${role}: walkthrough ran`, status: 'fail', detail: String(e).slice(0, 400), evidence: '' }] };
+        done[role] = { role, inv: {}, results: [{ check: `${role}: walkthrough ran`, status: 'fail', detail: errName(e), evidence: '' }] };
       }
     }
   }
@@ -668,7 +779,7 @@ async function walkRole(browser, role) {
         spec: JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SPEC, 'utf8')),
       });
     } catch (e) {
-      effort = { rows: [], results: [{ check: 'board effort: the pass ran', status: 'fail', detail: String(e).slice(0, 300), evidence: '' }] };
+      effort = { rows: [], results: [{ check: 'board effort: the pass ran', status: 'fail', detail: errName(e), evidence: '' }] };
     }
   }
   await browser.close();

@@ -99,7 +99,7 @@ def people(user, q):
     ]
 
 
-@register("directory", "Owner directory", url_name="directory")
+@register("directory", "Neighbor directory", url_name="directory")
 def directory(user, q):
     from community import services
 

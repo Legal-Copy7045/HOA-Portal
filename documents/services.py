@@ -5,6 +5,7 @@ import hashlib
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Max
+from django.utils import timezone
 
 from audit.services import record_event
 from core.policy import require
@@ -207,6 +208,169 @@ def set_dated_on(document: Document, *, dated_on, actor, request=None) -> Docume
         metadata={"dated_on": dated_on.isoformat() if dated_on else None},
     )
     return document
+
+
+# The Declaration and Bylaws are filed as governing documents; the Rules and
+# Regulations as rules and policies (community.docread.CATEGORY).
+GOVERNING_CATEGORIES = ("governing", "policies")
+
+
+def set_governing_details(
+    document: Document, *, amended_through, recording_reference: str, actor, request=None
+) -> Document:
+    """A governing document's "amended through" date and recording reference
+    (0.89.0): what the resale certificate lists for the Declaration, Bylaws
+    and Rules and Regulations."""
+    require(actor, "document.manage")
+    if document.category not in GOVERNING_CATEGORIES:
+        raise ValueError("Only governing documents have these details.")
+    reference = " ".join((recording_reference or "").split())[:200]
+    Document.objects.unscoped("set governing details").filter(pk=document.pk).update(
+        amended_through=amended_through, recording_reference=reference
+    )
+    document.amended_through, document.recording_reference = amended_through, reference
+    record_event(
+        "document.governing_details",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"document_id": document.pk},
+    )
+    return document
+
+
+def version_for(user, document: Document):
+    """The version this person downloads. D194 (security review C-3): a
+    former owner who reaches a home's document only through their former
+    period gets the newest version uploaded by the last day of that period,
+    never one the board added for the next owner; everyone else the current
+    version."""
+    from core import policy
+
+    if (
+        document.visibility != Visibility.LOT
+        or policy.can(user, "document.view_board")
+        or document.current_version_id is None
+    ):
+        return document.current_version
+    roles = policy.roles_for(user)
+    if document.lot_id in roles.account_lot_ids:
+        return document.current_version
+    from documents.models import _former_document_periods
+
+    created = timezone.localtime(document.created_at).date()
+    ends = [
+        until
+        for lot_id, start, until in _former_document_periods(roles)
+        if lot_id == document.lot_id and start <= created <= until
+    ]
+    if not ends:
+        return None
+    with system_access("former owner's version"):
+        return (
+            DocumentVersion.objects.filter(document=document, uploaded_at__date__lte=max(ends))
+            .order_by("-number")
+            .first()
+        )
+
+
+GOES_PERMISSION = "document.goes_with_home"
+
+
+def _refuse_own_home(actor, lot, request=None) -> None:
+    """D65 (security review B-4): nobody decides what passes with their own
+    home (or a home they owned), audited and refused."""
+    from core import conflicts
+
+    conflicts.refuse(
+        actor, lot, area="document", action="goes_with_home", request=request, error=DocumentError
+    )
+
+
+def may_set_goes_with_home(user, lot) -> bool:
+    """Whether the page offers the control: a board member, not on their own
+    home (the manager sees the state read-only)."""
+    from core import conflicts, policy
+
+    return policy.can(user, GOES_PERMISSION) and not conflicts.own_matter(user, lot)
+
+
+def _write_goes(document: Document, value: bool, *, actor, request) -> None:
+    Document.objects.unscoped("document goes with the home").filter(pk=document.pk).update(
+        transfers_with_lot=value
+    )
+    document.transfers_with_lot = value
+    record_event(
+        "document.transfers_with_lot_set",
+        actor=actor,
+        request=request,
+        target=document,
+        metadata={"document_id": document.pk, "lot_id": document.lot_id, "on": value},
+    )
+
+
+def set_transfers_with_lot(document: Document, *, value: bool, actor, request=None) -> Document:
+    """D194: mark a home's document as going with the home (the next owner
+    sees it) or as the owners' of its period only. A board decision
+    (``document.goes_with_home``, reviewer Q3), never on one's own home
+    (D65); audited with ids only."""
+    require(actor, GOES_PERMISSION)
+    if document.visibility != Visibility.LOT:
+        raise DocumentError("Only a document for one home can go with the home.")
+    _refuse_own_home(actor, document.lot, request)
+    value = bool(value)
+    with transaction.atomic():
+        locked = Document.objects.unscoped("document goes with the home").select_for_update()
+        current = locked.get(pk=document.pk).transfers_with_lot
+        if current != value:
+            _write_goes(document, value, actor=actor, request=request)
+        document.transfers_with_lot = value
+    return document
+
+
+def home_documents(lot, user) -> list[Document]:
+    """D194 (the reviewer's follow-up): a home's own documents, for the board
+    at a sale (Transfer to new owner, a transfer request) to choose which go
+    to the new owner. Read through the person's scoping; none without the
+    board permission or on one's own home."""
+    if not may_set_goes_with_home(user, lot):
+        return []
+    return list(
+        Document.objects.for_user(user)
+        .filter(visibility=Visibility.LOT, lot_id=lot.pk, archived=False)
+        .order_by("-created_at", "pk")
+    )
+
+
+def set_home_documents(lot, *, shown_ids, going_ids, actor, request=None) -> int:
+    """Set "Goes with the home" on the home's documents the page showed
+    (``shown_ids``, security review B-5): checked (in ``going_ids``) or not.
+    One transaction with the rows locked; a document added or changed
+    elsewhere since the page was drawn is left alone unless it was shown.
+    Each change is audited as on the document's page. Returns how many
+    changed."""
+    require(actor, GOES_PERMISSION)
+    _refuse_own_home(actor, lot, request)
+
+    def ids(values) -> set[int]:
+        return {int(i) for i in values if str(i).isdigit()}
+
+    shown, going = ids(shown_ids), ids(going_ids) & ids(shown_ids)
+    allowed = {d.pk for d in home_documents(lot, actor)}
+    changed = 0
+    with transaction.atomic():
+        rows = (
+            Document.objects.unscoped("home documents at a sale")
+            .select_for_update()
+            .filter(pk__in=shown & allowed, visibility=Visibility.LOT, lot_id=lot.pk)
+            .order_by("pk")
+        )
+        for document in rows:
+            want = document.pk in going
+            if document.transfers_with_lot != want:
+                _write_goes(document, want, actor=actor, request=request)
+                changed += 1
+    return changed
 
 
 # --- Folders and search (Milestone 3) --------------------------------------------------

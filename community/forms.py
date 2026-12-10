@@ -2,7 +2,6 @@ from django import forms
 
 from community.home_picker import HomeField
 from community.models import (
-    AppointedBy,
     Lot,
     Office,
     Ownership,
@@ -10,7 +9,6 @@ from community.models import (
     Person,
     Role,
     SeatEndReason,
-    SeatType,
     today,
 )
 
@@ -170,7 +168,8 @@ class TransferForm(forms.Form):
 
 
 class SeatForm(forms.Form):
-    seat_type = forms.ChoiceField(choices=SeatType.choices)
+    # Owner 2026-12-08 (0.88.0): no seat type is asked; a new seat is
+    # owner-elected (community.services.record_board_seat).
     term_start = forms.DateField(widget=DateInput, initial=today)
     term_end = forms.DateField(widget=DateInput, required=False)
     citation = forms.CharField(max_length=200, required=False, help_text='e.g. "Bylaws §3.2"')
@@ -195,11 +194,8 @@ class RoleForm(forms.Form):
         ]
     )
     start_date = forms.DateField(widget=DateInput, initial=today)
-    appointed_by = forms.ChoiceField(
-        choices=[("", "-"), *AppointedBy.choices],
-        required=False,
-        help_text="Required for ARC members.",
-    )
+    # Owner 2026-12-08 (0.88.0): "Appointed by" is not asked; an ARC member
+    # is recorded as appointed by the board.
     citation = forms.CharField(max_length=200, required=False)
 
 
@@ -358,6 +354,38 @@ class OwnerAddRequestForm(_AddedPersonForm):
         if value and value > today():
             raise forms.ValidationError("The deed date cannot be in the future.")
         return value
+
+
+class TransferRequestForm(forms.Form):
+    """Request a transfer to a new owner (owner 2026-12-08, 0.88.0): the
+    owners tell the board the home is being sold; the board records the sale
+    with Transfer to new owner."""
+
+    settlement_date = forms.DateField(
+        label="Expected closing date",
+        widget=DateInput,
+        help_text="The settlement date on the agreement of sale. You can change it by "
+        "withdrawing and asking again.",
+    )
+    name = forms.CharField(
+        label="Buyers' names (optional, if you know them)", required=False, max_length=200
+    )
+    reason = forms.CharField(
+        label="Anything the board should know (optional)",
+        required=False,
+        max_length=500,
+        help_text="For example the title company's name. No account numbers.",
+    )
+    resale_certificate = forms.BooleanField(
+        label="Also ask for the resale certificate the buyers must get before closing",
+        required=False,
+        initial=True,
+    )
+
+    def __init__(self, *args, resale: bool = True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not resale:
+            del self.fields["resale_certificate"]
 
 
 class OwnerRemoveRequestForm(forms.Form):

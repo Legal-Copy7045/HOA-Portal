@@ -43,12 +43,10 @@ def _paper_people(lot) -> set[int]:
     return {p for g in services.paper_statement_groups(lot_ids=[lot.pk]) for p in g["people"]}
 
 
-def _paper_on(on: bool = True):
+def _paper_on():
+    """Paper statements are always on since 0.88.0; only how often is set."""
     services.set_rule(
-        key="statements.paper_frequency",
-        value="monthly" if on else "off",
-        citation="Board policy 1",
-        actor=SYSTEM,
+        key="statements.paper_frequency", value="monthly", citation="Board policy 1", actor=SYSTEM
     )
 
 
@@ -86,14 +84,17 @@ def test_email_means_email_for_everything_and_mail_means_paper_for_everything():
     assert owner.email not in _emailed(lot) and person.pk in _paper_people(lot)
 
 
-def test_never_answered_notices_by_mail_statement_email_to_a_login_paper_without_one():
+def test_never_answered_everything_by_mail_statements_included():
+    """Owner 2026-12-08 (0.88.0): "If the HO hasn't opted into email, then we
+    should mail everything, including statements" (D42's statement email
+    until they answer is gone)."""
     lot = LotFactory()
     owner = make_member(lots=[lot])
     nologin = PersonFactory(display_name="Nia Nologin")
     services.record_ownership(person=nologin, lot=lot, start_date=days_ago(100), actor=SYSTEM)
-    # The login: notices by mail (no consent), the statement by email (D42).
+    # The login who never answered: notices and the statement by mail.
     assert services.notice_addresses(_person(owner).pk) == []
-    assert owner.email in _emailed(lot) and _person(owner).pk not in _paper_people(lot)
+    assert owner.email not in _emailed(lot) and _person(owner).pk in _paper_people(lot)
     # No login: paper, whatever the choice.
     assert nologin.pk in _paper_people(lot)
 
@@ -103,7 +104,7 @@ def test_household_member_choice_covers_only_their_statement_email():
     lot = LotFactory()
     make_member(lots=[lot])
     member = _contact("authorized", lot)
-    assert member.email in _emailed(lot)  # never answered: the email (D42)
+    assert member.email not in _emailed(lot)  # never answered: no email (0.88.0)
     services.record_notice_choice(user=member, consent=False)
     assert member.email not in _emailed(lot)
     # Household members never get paper statements or official notices.
@@ -367,33 +368,51 @@ def test_a_household_member_is_offered_their_household_home(client):
     assert address.startswith("55 Fictional Lane") and source == "home"
 
 
-# --- Owner 2026-12-08: mail choosers keep the email until statements are mailed ----------
+# --- Owner 2026-12-08 (0.88.0): without email consent, statements come by mail ----------
 
 
-def test_mail_choosers_keep_the_statement_email_while_paper_statements_are_off(client):
+@pytest.mark.parametrize("frequency", ["monthly", "quarterly", "off"])
+def test_mail_choosers_get_paper_statements_whatever_the_setting(client, frequency):
+    """0.86.0 kept the statement email for a mail chooser while paper
+    statements were off; 0.88.0 reverses it: mail means paper, always. A
+    stored "off" (from before 0.88.0) reads as monthly."""
+    from comms import paper_statements
+
+    with system_access("t"):
+        from community.models import GoverningRule
+
+        GoverningRule.objects.update_or_create(
+            key="statements.paper_frequency", defaults={"value": frequency}
+        )
+    assert paper_statements.frequency() == ("quarterly" if frequency == "quarterly" else "monthly")
+    assert paper_statements.current() is not None
     lot = LotFactory()
     owner = make_member(lots=[lot])
     services.record_notice_choice(user=owner, consent=False)
     person = _person(owner)
-    # Paper statements off (the default): the email continues, no paper.
-    assert owner.email in _emailed(lot) and person.pk not in _paper_people(lot)
-    assert services.notice_addresses(person.pk) == []  # notices still by mail
-    client.force_login(owner)
-    page = client.get(reverse("my_profile")).content.decode()
-    assert "Until the association mails statements, we'll keep emailing yours." in page
-    # Paper statements on: paper only.
-    _paper_on()
     assert owner.email not in _emailed(lot) and person.pk in _paper_people(lot)
+    assert services.notice_addresses(person.pk) == []  # notices by mail
+    client.force_login(owner)
     page = client.get(reverse("my_profile")).content.decode()
-    assert 'data-testid="statement-email-until-paper"' not in page
+    assert "keep emailing" not in page and 'data-testid="statement-email-until-paper"' not in page
 
 
-def test_email_choosers_never_see_the_until_line(client):
-    owner = make_member(lots=[LotFactory()])
+def test_email_choosers_get_the_statement_email_and_no_paper(client):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
     services.record_notice_choice(user=owner, consent=True)
+    assert owner.email in _emailed(lot) and _person(owner).pk not in _paper_people(lot)
     client.force_login(owner)
     page = client.get(reverse("my_profile")).content.decode()
     assert 'data-testid="statement-email-until-paper"' not in page
+
+
+def test_my_profile_says_unanswered_means_everything_by_mail(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="not-chosen"' in page
+    assert "everything comes by mail, your statements included" in page
 
 
 # --- Owner 2026-12-08: a choice made before owning a home does not carry over -----------
@@ -467,18 +486,6 @@ def test_every_ownership_is_recorded_through_the_one_service_that_resets():
 # --- Owner 2026-12-08: a rename that looks like another person ------------------------
 
 
-def _co_owned(name="Jane Doe"):
-    lot = LotFactory()
-    owner = make_member(lots=[lot])
-    co = PersonFactory(display_name=name)
-    services.record_ownership(person=co, lot=lot, start_date=days_ago(100), actor=SYSTEM)
-    with system_access("t"):
-        from community.models import Ownership
-
-        ownership = Ownership.objects.active().get(person=co, lot=lot)
-    return lot, owner, co, ownership
-
-
 @pytest.mark.parametrize(
     ("old", "new", "different"),
     [
@@ -505,9 +512,9 @@ def test_the_name_of_another_person_in_the_portal_looks_like_them():
     assert name_changes.looks_like_another_person(person, "Jane Smith") is True
 
 
-def _post_rename(client, ownership, name, **extra):
+def _post_rename(client, name, **extra):
     return client.post(
-        reverse("owner_name_change", args=[ownership.pk]),
+        reverse("my_name_change"),
         {"display_name": name, "legal_name": "", "reason": "New owner", **extra},
     )
 
@@ -518,20 +525,40 @@ def _changes(ownership):
     return list(AccountChangeRequest.objects.unscoped("t").filter(ownership=ownership))
 
 
+def _own(name="Jane Doe"):
+    """An owner on the deed named ``name`` with a co-owner (0.88.0: each asks
+    for their own name only)."""
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    with system_access("t"):
+        Person.objects.filter(user=owner).update(display_name=name)
+        from community.models import Ownership
+
+        ownership = Ownership.objects.active().get(person__user=owner, lot=lot)
+    services.record_ownership(
+        person=PersonFactory(display_name="Chris Coowner"),
+        lot=lot,
+        start_date=days_ago(100),
+        actor=SYSTEM,
+    )
+    return lot, owner, ownership
+
+
 def test_a_different_name_asks_are_you_trying_to_change_ownership(client):
-    _lot, owner, _co, ownership = _co_owned()
+    _lot, owner, ownership = _own()
     client.force_login(owner)
-    page = _post_rename(client, ownership, "Mark Twain").content.decode()
+    page = _post_rename(client, "Mark Twain").content.decode()
     assert "Are you trying to change ownership?" in page
-    assert "Yes, start an ownership change" in page
-    assert "No, it's the same person with a new name" in page
+    assert "Yes, the home is being sold" in page
+    assert "Yes, an owner joins or leaves the deed" in page
+    assert "No, it&#x27;s my name" in page or "No, it's my name" in page
     assert _changes(ownership) == []  # nothing sent yet
 
 
 def test_yes_opens_the_deed_change_request_for_that_home_prefilled(client):
-    _lot, owner, _co, ownership = _co_owned()
+    _lot, owner, ownership = _own()
     client.force_login(owner)
-    response = _post_rename(client, ownership, "Mark Twain", different="ownership")
+    response = _post_rename(client, "Mark Twain", different="deed")
     assert response.status_code == 302
     assert response["Location"] == reverse("my_lot") + f"#deed-change-{ownership.account_id}"
     assert _changes(ownership) == []
@@ -539,16 +566,16 @@ def test_yes_opens_the_deed_change_request_for_that_home_prefilled(client):
     assert 'data-testid="ownership-change-prefilled"' in page
     assert 'value="Mark Twain"' in page
     event = AuditEvent.objects.get(action="account.rename_prompted")
-    assert event.metadata == {"choice": "ownership"} and "Twain" not in str(event.metadata)
+    assert event.metadata == {"choice": "deed"} and "Twain" not in str(event.metadata)
     # The prefill is used once.
     page = client.get(reverse("my_lot")).content.decode()
     assert 'data-testid="ownership-change-prefilled"' not in page
 
 
 def test_no_sends_the_rename_flagged_for_the_board(client):
-    lot, owner, _co, ownership = _co_owned()
+    lot, owner, ownership = _own()
     client.force_login(owner)
-    response = _post_rename(client, ownership, "Mark Twain", different="same")
+    response = _post_rename(client, "Mark Twain", different="same")
     assert response.status_code == 302
     [change] = _changes(ownership)
     assert change.action == "rename_owner" and change.name_looks_different is True
@@ -565,9 +592,9 @@ def test_no_sends_the_rename_flagged_for_the_board(client):
 
 
 def test_a_spelling_fix_goes_straight_to_the_board_unflagged(client):
-    lot, owner, _co, ownership = _co_owned("Jon Smith")
+    lot, owner, ownership = _own("Jon Smith")
     client.force_login(owner)
-    response = _post_rename(client, ownership, "John Smith")
+    response = _post_rename(client, "John Smith")
     assert response.status_code == 302
     [change] = _changes(ownership)
     assert change.name_looks_different is False
@@ -578,12 +605,12 @@ def test_a_spelling_fix_goes_straight_to_the_board_unflagged(client):
 
 
 def test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs(client):
-    _lot, _owner, _co, ownership = _co_owned()
+    _lot, _owner, ownership = _own()
     stranger = make_member(lots=[LotFactory()])
     client.force_login(stranger)
-    response = _post_rename(client, ownership, "Mark Twain", different="ownership")
-    assert response.status_code == 404
-    assert not AuditEvent.objects.filter(action="account.rename_prompted").exists()
+    # The prompt's "Yes" only ever opens the stranger's own home.
+    response = _post_rename(client, "Mark Twain", different="deed")
+    assert response.status_code == 302 and str(ownership.account_id) not in response["Location"]
     # A prefill naming someone else's account opens nothing on My home.
     from community.name_views import OWNERSHIP_PREFILL
 
@@ -592,6 +619,7 @@ def test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs(client)
         "account": ownership.account_id,
         "name": "Mark Twain",
         "ownership": ownership.pk,
+        "panel": "deed",
     }
     session.save()
     page = client.get(reverse("my_lot")).content.decode()
@@ -628,11 +656,11 @@ def test_the_owner_prompt_never_reveals_another_persons_name_but_the_board_flag_
     has, that shares a name with the co-owner (a married name), goes straight
     through for the owner (no prompt, so nothing reveals the other person);
     the board's card still flags it."""
-    _lot, owner, co, ownership = _co_owned()
-    first = co.display_name.split()[0]
+    _lot, owner, ownership = _own()
+    first = "Jane"
     PersonFactory(display_name=f"{first} Someone-Else")
     client.force_login(owner)
-    response = _post_rename(client, ownership, f"{first} Someone-Else")
+    response = _post_rename(client, f"{first} Someone-Else")
     page = response.content.decode() if response.status_code == 200 else ""
     assert "Are you trying to change ownership?" not in page
     [change] = _changes(ownership)

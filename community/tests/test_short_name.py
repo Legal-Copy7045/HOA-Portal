@@ -42,7 +42,7 @@ def test_blank_short_name_falls_back_to_site_name(client, board):
     assert short_name() == settings.SITE_NAME
     client.force_login(board)
     html = client.get(reverse("home")).content.decode()
-    assert f'class="brand-name" title="{settings.SITE_NAME} portal"' in html
+    assert f'class="brand-name" title="{settings.SITE_NAME}"' in html
 
 
 def test_set_short_name_shows_in_brand_title_and_aria_label(client, board):
@@ -50,7 +50,7 @@ def test_set_short_name_shows_in_brand_title_and_aria_label(client, board):
     assert short_name() == "Oak Creek"
     client.force_login(board)
     html = client.get(reverse("home")).content.decode()
-    assert '<span class="brand-name" title="Oak Creek portal">Oak Creek portal</span>' in html
+    assert '<span class="brand-name" title="Oak Creek">Oak Creek</span>' in html
     assert 'aria-label="Oak Creek"' in html
     assert "<title>" in html and "Oak Creek</title>" in html
 

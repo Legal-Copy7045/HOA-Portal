@@ -31,6 +31,8 @@ class Guarded:
     # D178: offered only on a POC install (DEPLOYMENT_STAGE=poc), never on
     # the test box; gone once the server is the production site.
     poc_only: bool = False
+    # A reason is typed with the request (shown on it, emailed to the board).
+    reason: bool = False
 
 
 GUARDED: dict[str, Guarded] = {
@@ -266,6 +268,19 @@ GUARDED: dict[str, Guarded] = {
             word="PRODUCTION",
             approval=False,
             poc_only=True,
+        ),
+        Guarded(
+            Kind.RESTART_RECORD_CHAIN,
+            "Start a new records integrity run",
+            "After an update that changed the layout of a kept record table (System status's "
+            "Records integrity card says so), the nightly check can no longer read back the "
+            "records sealed before it and reports a mismatch. This starts a new run: every "
+            "record is sealed afresh as it is now, the next nightly check starts from it, and "
+            "the board and the sysadmins are told, with your reason. Nothing is changed or "
+            "repaired; the earlier run's seals and anchors are kept. Use it only for a mismatch "
+            "you can explain: a new run nobody expected is a warning sign.",
+            word="RESTART",
+            reason=True,
         ),
     )
 }

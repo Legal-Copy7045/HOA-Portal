@@ -311,9 +311,13 @@ def test_a_member_enters_a_sign_up_for_someone_and_it_shows_entered_by(client, w
     assert response.status_code == 302
     line = _bring().get(event=e, person=w["bob"].person)
     assert line.added_by == w["ben"] and line.quantity == 3
-    client.force_login(w["dina"])
+    # 0.88.0 security review P-M1: only the committee and the board see who
+    # entered it; another owner does not.
     page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())
     assert "Added by Ben Fictional" in page
+    client.force_login(w["dina"])
+    page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())
+    assert "Added by Ben Fictional" not in page
     # An owner cannot name someone else.
     assert (
         client.post(

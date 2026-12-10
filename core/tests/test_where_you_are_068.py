@@ -70,7 +70,9 @@ def test_completeness_check_names_the_manager_and_is_only_the_managers_todo(w):
     assert _intake_items(w["stranger"]) == [] and _intake_items(w["owner"]) == []
 
 
-def test_without_a_manager_the_committee_checks_completeness(w):
+def test_without_a_manager_the_board_checks_completeness(w):
+    # 0.88.0 (owner 2026-12-08, D188): the manager's work goes to the board
+    # when no manager serves (it was the committee).
     from community.models import RoleAssignment
     from core.scoping import system_access
 
@@ -79,15 +81,17 @@ def test_without_a_manager_the_committee_checks_completeness(w):
             end_date=timezone.localdate() - datetime.timedelta(days=1)
         )
     req = _submitted(w)
-    assert arc.intake_role() == policy.ARC_REVIEWER
-    assert strip(req, w["board"]).next_who.startswith("The committee: ")
-    assert len(_intake_items(w["reviewer"])) == 1
-    assert _intake_items(w["board"]) == []
+    assert arc.intake_role() == policy.BOARD
+    assert strip(req, w["board"]).next_who.startswith("You: ")
+    assert strip(req, w["reviewer"]).next_who.startswith("The board: ")
+    assert len(_intake_items(w["board"])) == 1
+    assert _intake_items(w["reviewer"]) == []
 
 
-def test_a_recused_manager_passes_the_completeness_check_to_the_committee():
+def test_a_recused_manager_passes_the_completeness_check_to_the_board():
     # integ 0.68.0: the manager is a party to this home (D65), so the step
-    # is the committee's on this request, and still the manager's elsewhere.
+    # is another role's on this request, and still the manager's elsewhere;
+    # 0.88.0 (D188): the board's (it was the committee's).
     lot = LotFactory()
     community.set_rule(key="arc.review_days", value="45", citation="Declaration §9.3", actor=SYSTEM)
     owner = make_member(lots=[lot])
@@ -106,14 +110,28 @@ def test_a_recused_manager_passes_the_completeness_check_to_the_committee():
         "submit",
         actor=other_owner,
     )
-    assert arc.intake_role(own) == policy.ARC_REVIEWER
+    assert arc.intake_role(own) == policy.BOARD
     assert arc.intake_role(other) == policy.MANAGER
-    assert strip(own, board).next_who.startswith("The committee: ")
+    assert strip(own, reviewer).next_who.startswith("The board: ")
     assert not strip(own, manager).next_who.startswith("You")
-    assert arc.waiting_on(own) == "The committee"
+    assert arc.waiting_on(own) == "The board"
     titles = [i.title for i in _intake_items(manager)]
     assert titles == [f"Request #{other.pk} · Deck"]
-    assert [i.title for i in _intake_items(reviewer)] == [f"Request #{own.pk} · Shed"]
+    assert [i.title for i in _intake_items(board)] == [f"Request #{own.pk} · Shed"]
+    assert _intake_items(reviewer) == []
+
+
+def test_with_the_whole_board_recused_the_committee_checks_completeness():
+    lot = LotFactory()
+    owner = make_member(board=True, lots=[lot])
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    req = arc.ARC.apply(
+        arc.create_request(lot=lot, title="Fence", description="x", actor=owner),
+        "submit",
+        actor=owner,
+    )
+    assert arc.intake_role(req) == policy.ARC_REVIEWER
+    assert [i.title for i in _intake_items(reviewer)] == [f"Request #{req.pk} · Fence"]
 
 
 def test_review_period_wording_uses_the_configured_period(w):
@@ -350,6 +368,7 @@ def test_manager_prepares_contract_renewals_the_board_decides(w):
     assert not policy.can(w["manager"], "renewals.decide")
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_manager_is_not_shown_waiting_on_the_treasurer_and_manager(w):
     from core import dashboard_zones as zones
     from ledger.models import Budget

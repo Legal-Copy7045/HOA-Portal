@@ -22,13 +22,15 @@ def test_profile_is_grouped_with_legends(client):
     page = client.get(reverse("my_profile")).content.decode()
     # D44: contact details live in "How we reach you"; the choices below.
     assert "<h2>How we reach you</h2>" in page
-    for legend in ("Owner directory", "Email updates"):
-        assert f"<legend>{legend}</legend>" in page, legend
-    # The "show my email/phone" choices sit inside the directory group.
-    directory = page[page.index("<legend>Owner directory</legend>") :]
-    directory = directory[: directory.index("<legend>Email updates</legend>")]
+    # 0.88.0 (the owner's mockup): Owner directory and Email updates are cards.
+    for title in ("Neighbor directory", "Email updates"):
+        assert f"<h2>{title}</h2>" in page, title
+    # The "show my email/phone/photo" choices sit inside the directory card.
+    directory = page[page.index("<h2>Neighbor directory</h2>") :]
+    directory = directory[: directory.index("<h2>Email updates</h2>")]
     assert 'class="nested"' in directory
     assert 'name="directory_show_email"' in directory and 'name="directory_show_phone"' in directory
+    assert 'name="directory_show_photo"' in directory
     assert "...and show" not in page
 
 

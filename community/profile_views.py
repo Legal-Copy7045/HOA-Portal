@@ -7,7 +7,8 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from community import notices, services
+from accounts.auth import has_strong_authenticator
+from community import name_changes, notices, services
 from community.models import (
     ContactMethod,
     ContactMethodKind,
@@ -29,7 +30,7 @@ class ProfileForm(djforms.Form):
 
     in_directory = djforms.BooleanField(
         required=False,
-        label="List me in the owner directory (name and address)",
+        label="List me in the neighbor directory (name and address)",
         widget=djforms.CheckboxInput(attrs=_described("in_directory")),
         help_text="Leave this unchecked to stay out of the directory.",
     )
@@ -37,6 +38,8 @@ class ProfileForm(djforms.Form):
     directory_show_phone = djforms.BooleanField(
         required=False, label="My phone number (the first on my Phone list)"
     )
+    # 0.88.0 (owner 2026-12-08): off by default for everyone.
+    directory_show_photo = djforms.BooleanField(required=False, label="My photo")
     weekly_digest = djforms.TypedChoiceField(
         label="Routine updates (replies, discussions, requests to you)",
         choices=[
@@ -71,8 +74,29 @@ class ProfileForm(djforms.Form):
         if not owner:
             # The owner directory lists current owners only (b068, WD-HOME-023):
             # nobody else is offered a choice that does nothing for them.
-            for name in ("in_directory", "directory_show_email", "directory_show_phone"):
+            for name in DIRECTORY_FIELDS:
                 del self.fields[name]
+
+
+DIRECTORY_FIELDS = ("in_directory", "directory_show_email", "directory_show_phone")
+DIRECTORY_FIELDS += ("directory_show_photo",)
+
+
+class DirectoryForm(ProfileForm):
+    """My profile's Neighbor directory card (0.88.0; renamed 0.89.0): the listing alone."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, owner=True, **kwargs)
+        for name in [n for n in self.fields if n not in DIRECTORY_FIELDS]:
+            del self.fields[name]
+
+
+class UpdatesForm(ProfileForm):
+    """My profile's Email updates card (0.88.0): the email choices alone; the
+    directory listing is left as it is."""
+
+    def __init__(self, *args, board_member: bool = False, **kwargs):
+        super().__init__(*args, board_member=board_member, owner=False, **kwargs)
 
 
 class NoticeChoiceForm(djforms.Form):
@@ -179,7 +203,7 @@ class MailingForm(djforms.Form):
         return data
 
 
-SECTIONS = ("notices", "email_add", "phone_add", "mailing", "prefs")
+SECTIONS = ("notices", "email_add", "phone_add", "mailing", "prefs", "directory", "updates")
 
 
 def _has_account(user) -> bool:
@@ -246,6 +270,13 @@ def my_profile(request):
             initial=initial,
             board_member=services.has_board_work(user),
             owner=_is_owner(person),
+        ),
+        # 0.88.0: the Owner directory and Email updates cards save on their own.
+        "directory": DirectoryForm(posted if section == "directory" else None, initial=initial),
+        "updates": UpdatesForm(
+            posted if section == "updates" else None,
+            initial=initial,
+            board_member=services.has_board_work(user),
         ),
     }
     if section:
@@ -322,6 +353,14 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
             request=request,
         )
         return "Mailing address saved.", "#mailing"
+    if section == "directory":
+        if not _is_owner(person):
+            raise services.CommunityError("The neighbor directory lists current owners only.")
+        services.update_my_profile(user=user, request=request, **data)
+        return "Directory listing saved.", "#directory"
+    if section == "updates":
+        services.update_my_profile(user=user, request=request, in_directory=None, **data)
+        return "Email updates saved.", "#choices"
     services.update_my_profile(user=user, request=request, **data)
     return "Profile saved.", "#choices"
 
@@ -340,9 +379,19 @@ def _context(request, person, profile, forms) -> dict:
         "is_owner": owner,
         "has_account": _has_account(user),
         "has_login_email": bool(user.is_active and user.email),
-        # Owner 2026-12-08: mail choosers keep the statement email until the
-        # association mails statements.
-        "paper_on": services.paper_statements_on(),
+        # About me (0.88.0): Change my name, one's own only, for the board.
+        "name_waiting": name_changes.pending_own_request(person) if person else None,
+        "name_can_ask": bool(person)
+        and name_changes.own_ownership(person) is not None
+        and policy.can(user, "account.request_change"),
+        # Sign-in and security (0.88.0): on/off chips; the pages are mfa_index's.
+        "has_mfa": has_strong_authenticator(user),
+        "signin_methods": _signin_methods(user),
+        # About me (0.88.0): home, role and the photo (or initials).
+        "homes": services.current_homes(person) if person else [],
+        "role_words": _role_words(user, owner),
+        "photo_url": _photo_url(person),
+        "initials": _initials(person),
         "emails": [m for m in methods if m.kind == ContactMethodKind.EMAIL],
         "phones": [m for m in methods if m.kind == ContactMethodKind.PHONE],
         "old_methods": [m for m in methods if m.kind == ContactMethodKind.ADDRESS],
@@ -375,6 +424,62 @@ def _context(request, person, profile, forms) -> dict:
     }
 
 
+def _signin_methods(user) -> list[tuple[str, bool]]:
+    """(label, on) for the Sign-in and security card's chips: passkey,
+    authenticator app, and codes by phone while the board offers them."""
+    from allauth.mfa.models import Authenticator
+
+    from accounts import phone_signin
+
+    types = set(Authenticator.objects.filter(user_id=user.pk).values_list("type", flat=True))
+    rows = [
+        ("Passkey", Authenticator.Type.WEBAUTHN in types),
+        ("Authenticator app", Authenticator.Type.TOTP in types),
+    ]
+    if phone_signin.feature_on() or phone_signin.method_of(user) is not None:
+        rows.append(("Codes by phone", phone_signin.method_of(user) is not None))
+    return rows
+
+
+def _role_words(user, owner: bool) -> str:
+    """What the person is here, in plain words (About me)."""
+    roles = policy.roles_for(user)
+    words = []
+    if owner:
+        words.append("Owner")
+    elif roles.authorized_lot_ids:
+        words.append("Household member")
+    elif roles.groups & policy.ACCOUNT_VIEWERS:
+        words.append("View-only contact")
+    elif policy.TENANT in roles.groups:
+        words.append("Tenant")
+    if policy.BOARD in roles.groups:
+        words.append("Board member")
+    for group, label in (
+        (policy.MANAGER, "Manager"),
+        (policy.AUDITOR, "Auditor"),
+        (policy.SYSADMIN, "System administrator"),
+        (policy.ARC_REVIEWER, "ARC reviewer"),
+    ):
+        if group in roles.groups:
+            words.append(label)
+    return ", ".join(words)
+
+
+def _photo_url(person) -> str:
+    if person is None:
+        return ""
+    from community import profile_photo
+
+    return reverse("profile_photo", args=[person.pk]) if profile_photo.photo_of(person.pk) else ""
+
+
+def _initials(person) -> str:
+    from community import profile_photo
+
+    return profile_photo.initials(person.display_name if person else "")
+
+
 def _bouncing(person) -> list[dict]:
     """The person's own addresses that bounce (D74)."""
     from comms import bounces
@@ -397,6 +502,54 @@ def _home_address(person) -> str:
     line."""
     homes = services.current_homes(person) if person is not None else []
     return _one_line(homes[0]) if len(homes) == 1 else ""
+
+
+# --- Profile photo (owner 2026-12-08, 0.88.0) -----------------------------------------------
+
+
+@login_required
+@require_http_methods(["POST"])
+def my_photo(request):
+    """Set or remove the signed-in person's own photo (no id in the address:
+    nobody sets another person's)."""
+    from community import profile_photo
+
+    try:
+        if request.POST.get("action") == "remove":
+            profile_photo.remove_photo(actor=request.user, request=request)
+            messages.success(request, "Your photo is removed.")
+        else:
+            profile_photo.set_photo(request.FILES.get("photo"), actor=request.user, request=request)
+            messages.success(request, "Your photo is saved.")
+    except (profile_photo.PhotoError, services.CommunityError) as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("my_profile") + "#about")
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET"])
+def profile_photo(request, pk):
+    """A person's photo: to themselves, or to a directory viewer while they
+    show it in the owner directory; anyone else 404. Private, never cached."""
+    from django.http import FileResponse
+
+    from community import profile_photo as photos
+
+    if not photos.can_view(request.user, pk):
+        raise Http404
+    profile = photos.photo_of(pk)
+    if profile is None:
+        raise Http404
+    try:
+        stream = profile.photo.open("rb")
+    except (FileNotFoundError, OSError):
+        raise Http404 from None
+    response = FileResponse(stream, content_type="image/jpeg")
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
 
 
 # --- The short link printed on mailed letters (owner 2026-12-02) ------------------------

@@ -46,5 +46,30 @@ def restore_seeded_rows() -> int:
         if ContentType.objects.using(conn.alias).exists():
             continue  # not flushed: nothing to put back
         conn.creation.deserialize_db_from_string(data)
+        _reset_sequences(conn)
         restored += 1
     return restored
+
+
+def _reset_sequences(conn) -> None:
+    """The flush restarts every id sequence and the restored rows keep their own
+    ids, so move each sequence past them; otherwise the next row a test creates
+    in a seeded table (ARC request types, Inbox tags...) collides with a restored
+    one (0.89.0: ``duplicate key`` on ``arc_arcprojecttype`` in whatever test
+    ran next on that worker)."""
+    from django.apps import apps
+    from django.core.management.color import no_style
+
+    # The unwrapped original (core/tests/sequences.py wraps it to note positions a
+    # test moved): this reset is the put-back itself and must not be undone by
+    # sequences.restore() in the same teardown.
+    reset = getattr(type(conn.ops).sequence_reset_sql, "__wrapped__", None)
+    models = apps.get_models(include_auto_created=True)
+    if reset is not None:
+        statements = reset(conn.ops, no_style(), models)
+    else:
+        statements = conn.ops.sequence_reset_sql(no_style(), models)
+    if statements:
+        with conn.cursor() as cursor:
+            for sql in statements:
+                cursor.execute(sql)

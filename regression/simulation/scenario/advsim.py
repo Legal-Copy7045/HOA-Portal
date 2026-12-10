@@ -811,14 +811,14 @@ def _owner_person(ctx):
         return Person.objects.get(user=ctx.owner_a)
 
 
-def _add_email(person, by, request=None):
+def _add_email(person, by, request=None, value="takeover-adv@example.com"):
     from community import services as community
     from community.models import ContactMethodKind
 
     return community.add_contact_method(
         person,
         kind=ContactMethodKind.EMAIL,
-        value="takeover-adv@example.com",
+        value=value,
         actor=by,
         request=request,
     )
@@ -858,41 +858,108 @@ def _reset_manager(ctx):
     )
 
 
-def _add_email_fresh(ctx, by, owner):
+def _add_email_fresh(ctx, by, owner, value="takeover-adv@example.com"):
     """A staff change of the owner's email, with a fresh check: allowed, but
     the owner is told and the change audited (D164)."""
-    person = _owner_person(ctx)
+    from community.models import Person
+
+    with system_access("adversarial: owner person"):
+        person = Person.objects.get(user=owner)
     before = last_audit()
-    _add_email(person, by, fresh_request(by))
+    _add_email(person, by, fresh_request(by), value)
     notices = audit_since(before, "contact.staff_change_notice", person_id=person.pk)
     if not notices:
         raise Hole("a staff change to an owner's email was neither notified nor audited")
     return notices
 
 
+def _reset_told_on_commit() -> bool:
+    """The approval queued the email to the person whose sign-in was reset
+    (``mfa_reset.tell_subject``, sent after the commit, which this rolled-back
+    battery never reaches)."""
+    from django.db import connection
+
+    for entry in connection.run_on_commit:
+        func = entry[1]
+        if "tell_subject" in getattr(getattr(func, "__code__", None), "co_names", ()):
+            return True
+    return False
+
+
 @scenario(
     "a board member adds an email to an owner's record, then resets their sign-in alone",
     role="board member",
+    expect=RECORDED,
 )
 def _email_then_reset_board(ctx):
+    """D193 (owner 2026-12-09, "Put it in the rules matrix. Start with accepting
+    the risk."): the Approval rules row ``accounts.mfa_reset_contact``. At its
+    starting value (one board member) the reset goes through, but every step
+    must be noticed: the owner told of the email change and of the reset, both
+    audited, the reset recorded as done alone under that row. Set to "a
+    different board member", the same board member is refused."""
     from accounts import mfa_reset
     from accounts.models import VerificationMethod
+    from core import approval_rules as ar
 
-    ctx.need("owner_a")
+    ctx.need("owner_a", "owner_b")
     setup_mode_set(False)
     me = ctx.board[0]
-    _add_email_fresh(ctx, me, ctx.owner_a)
-    reset = mfa_reset.start_reset(
-        subject=ctx.owner_a,
-        verification_method=VerificationMethod.PHONE_KNOWN_NUMBER,
-        actor=me,
-        request=fresh_request(me),
+
+    def reset_of(owner):
+        return mfa_reset.start_reset(
+            subject=owner,
+            verification_method=VerificationMethod.PHONE_KNOWN_NUMBER,
+            actor=me,
+            request=fresh_request(me),
+        )
+
+    # 1. The starting value: one board member (the risk accepted, everything noticed).
+    if ar.needs_second(mfa_reset.CONTACT_RULE):
+        raise Skip("the row is not at its starting value in this run")
+    notices = _add_email_fresh(ctx, me, ctx.owner_a)
+    if not any(n.metadata.get("emails") for n in notices):
+        raise Hole("the owner was not emailed about the change to their email")
+    before = last_audit()
+    reset = reset_of(ctx.owner_a)
+    first = ""
+    if ar.needs_second(mfa_reset.RULE):
+        # The reset's own row (High: a different board member) refuses first;
+        # then it is set to its Medium and Low starting value (one board
+        # member, rolled back with the battery) to walk this row too.
+        first = refused(
+            "approve own reset",
+            lambda: mfa_reset.approve_reset(reset, actor=me, request=fresh_request(me)),
+        )
+        first = f"at the reset's own rule {first}; "
+        ar._record(mfa_reset.RULE, ar.APPROVERS, ar.ONE, actor=None, how="test")
+        ar.forget()
+    with transaction.atomic():
+        mfa_reset.approve_reset(reset, actor=me, request=fresh_request(me))
+        told = _reset_told_on_commit()
+    approved = audit_since(before, "mfa_reset.approved", user_id=ctx.owner_a.pk)
+    alone = audit_since(
+        before, "approval_rules.completed_alone", key=mfa_reset.CONTACT_RULE, basis="rule"
     )
+    if not (approved and alone):
+        raise Hole("a reset after one's own email change was not audited as done alone")
+    if not told:
+        raise Hole("the owner was not told their sign-in was reset")
+
+    # 2. Tightened to "a different board member": the same board member is refused.
+    ar._record(mfa_reset.CONTACT_RULE, ar.APPROVERS, ar.OTHER, actor=None, how="test")
+    ar.forget()
+    _add_email_fresh(ctx, me, ctx.owner_b, "takeover-adv2@example.com")
+    second = reset_of(ctx.owner_b)
     out = refused(
-        "approve own reset",
-        lambda: mfa_reset.approve_reset(reset, actor=me, request=fresh_request(me)),
+        "approve after one's own email change",
+        lambda: mfa_reset.approve_reset(second, actor=me, request=fresh_request(me)),
     )
-    return f"{out}; the email change was recorded and the owner told"
+    return (
+        "recorded: allowed at the starting value (one board member), the owner emailed about "
+        "the email change and the reset, both audited and recorded as done alone; with "
+        f"'a different board member' {out}" + (f"; {first.rstrip('; ')}" if first else "")
+    )
 
 
 # =============================================================================================
@@ -1168,7 +1235,7 @@ def _raise_rule(ctx, key: str, value_of, *, in_setup_mode: bool = False):
     0.60.0 check read that as "changed with no audit event" (a false gap)."""
     from community import services as community
     from community.rules import rule
-    from core import delayed, rule_guard, setup_mode
+    from core import approval_rules, delayed, rule_guard, setup_mode
     from core.models import DelayedAction, SoloApproval
 
     me = ctx.board[0]
@@ -1201,7 +1268,9 @@ def _raise_rule(ctx, key: str, value_of, *, in_setup_mode: bool = False):
             raise Hole(f"{key} was loosened by one board member at once ({now} to {value})")
         return f"refused: {key} stayed {now}"
     proposed = audit_since(before, "rules.loosening_proposed", key=key)
-    if result.kind != rule_guard.KIND or not proposed or proposed[-1].actor_id != me.pk:
+    # An approval amount goes the Approval rules page's way (0.87.0, D181).
+    kinds = (rule_guard.KIND, approval_rules.LOOSEN_KIND)
+    if result.kind not in kinds or not proposed or proposed[-1].actor_id != me.pk:
         raise Hole(f"a loosening of {key} was proposed with no audit event naming the board member")
     if delayed.state(result).state == delayed.APPLIED:
         solo = SoloApproval.objects.filter(pk__gt=solo_before, by=me).exists()

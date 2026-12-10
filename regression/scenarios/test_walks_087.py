@@ -657,7 +657,9 @@ def test_an_owner_without_a_login_gets_the_welcome_letter_with_the_button(
     assert f"welcome home to {street}!" in text
     assert "$" in text and "You can now set up your Homeowner Account" in text
     assert text.count(LINK) == 1
-    assert text.index(LINK) < text.index("Not sure this email is real?")
+    # 0.88.0: the why-line after the button (no "Not sure this email is real?").
+    assert text.index(LINK) < text.index("You were sent this email because")
+    assert "Not sure this email is real?" not in text
     assert ">Create your Account</a>" in _html(message)
     # One owner's invitation never names another home; the audit never the token.
     assert world["sole_owner"].lots[0].street_address not in text
@@ -698,7 +700,9 @@ def test_someone_with_no_home_gets_the_short_invitation(world, as_, effects, bra
     (message,) = effects.emailed("nadia.nohome@persona.example.com")
     assert message.subject != "Welcome to the neighborhood!"
     assert "Persona Lane" not in message.body and "$" not in message.body
-    assert "Not sure this email is real?" in message.body
+    # 0.88.0: a warm welcome with the why-line, no "ignore it" or "not sure" advice.
+    assert "You were sent this email because" in message.body
+    assert "Not sure this email is real?" not in message.body
     assert message.body.count(LINK) == 1 and ">Create your account</a>" in _html(message)
 
 

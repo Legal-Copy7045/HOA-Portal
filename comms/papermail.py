@@ -576,6 +576,14 @@ def closing_event(mailing: Mailing) -> MailingEvent | None:
         return MailingEvent.objects.filter(mailing=mailing).first()
 
 
+def _mailed_moment(mailed_on: datetime.date) -> datetime.datetime:
+    """When a letter mailed on ``mailed_on`` counts as sent: now when that is
+    today, else noon that day (a date entered after the fact)."""
+    if mailed_on >= timezone.localdate():
+        return timezone.now()
+    return timezone.make_aware(datetime.datetime.combine(mailed_on, datetime.time(12)))
+
+
 def record_mailed(
     mailing: Mailing,
     *,
@@ -626,6 +634,12 @@ def record_mailed(
                     "homes": mailing.homes_count,
                 },
             )
+            if not discard:
+                from comms import document_send
+
+                # 0.88.0 review (C-N1): a document's step for "it went out"
+                # (the ARC neighbor form: those homes are asked from now).
+                document_send.mailing_mailed(mailing, _mailed_moment(mailed_on))
     except IntegrityError as exc:
         raise PaperMailError("This mailing is already marked.") from exc
     return event

@@ -19,8 +19,9 @@ groups:
   lockfiles: ['^requirements/.*\.(txt|in)$']
   # Pinned dependencies (EXP-001, 0.57.0 review): a pull request that changes them runs its test job on
   # GitHub's disposable runners, never the owner's PC (job "changes", step "where"). The workflows'
-  # scripts too (0.85.0 review, finding 7): the test database script picks the image and its flags.
+  # scripts too (0.85.0 review, finding 7): the test database script picks the image and its flags. And this
+  # file (0.88.0 review, E1): a branch that narrows the pins group would otherwise decide for itself.
   pins: ['^requirements/', '(^|/)package(-lock)?\.json$', '(^|/)Dockerfile[^/]*$', '^\.github/workflows/',
-         '^\.github/scripts/']
+         '^\.github/scripts/', '^\.github/changes\.yaml$']
 # A changed file that matches nothing above starts every group but pins (safe default; an unknown
 # file is not a pinned dependency, so it never moves the tests off the owner's PC).

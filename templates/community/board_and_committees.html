@@ -2,13 +2,15 @@
 {% load portal %}
 {% block title %}Board and committees · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "community_info" %}Board and committees</nav>
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "our_community" %}Board and committees</nav>
   <div class="page-head"><div><h1>Board and committees</h1>
     <p class="subtitle">Who serves the community.{% if user|can:"request.submit" %} To reach the board, <a href="{% url 'requests' %}?mine=1">send a request</a>.{% endif %}</p></div></div>
   {% if user|can:"rolemap.view" %}<p class="small"><a href="{% url 'who_can_do_what' %}">{% icon "list" %} Who can do what (every role)</a></p>{% elif user|can:"rolemap.view_simple" %}<p class="small"><a href="{% url 'who_can_do_what' %}">{% icon "list" %} Who can do what</a></p>{% endif %}
   <section class="card" aria-labelledby="board-h">
     <h2 id="board-h">Board of directors</h2>
-    {% if board %}<ul class="list">{% for m in board %}<li><div class="todo-icon">{% icon "users" %}</div><div class="grow"><div class="title">{{ m.name }}</div><div class="small muted">{% if m.offices %}{{ m.offices|join:", " }}{% else %}Director{% endif %}</div></div></li>{% endfor %}</ul>
+    {# 0.89.0 (owner 2026-12-09): the photo only where the viewer may see it (else initials); contact details only as the member shares them in the neighbor directory, for those who may open it (community.services._board_directory_details). #}
+    {% if board %}<ul class="list board-members">{% for m in board %}<li data-testid="board-member">{% if m.photo_url %}<img class="avatar" src="{{ m.photo_url }}" alt="" width="48" height="48" loading="lazy" data-testid="board-photo">{% else %}<span class="avatar" aria-hidden="true" data-testid="board-initials">{{ m.initials }}</span>{% endif %}<div class="grow"><div class="title">{{ m.name }}</div><div class="small muted" data-testid="board-office">{% if m.offices %}{{ m.offices|join:", " }}{% else %}Director{% endif %}</div>
+      {% for a in m.addresses %}<div class="small" data-testid="board-address">{{ a }}</div>{% endfor %}{% if m.email %}<div class="small" data-testid="board-email">{% icon "mail" %} <a href="mailto:{{ m.email }}">{{ m.email }}</a></div>{% endif %}{% if m.phone %}<div class="small" data-testid="board-phone">{{ m.phone|phone }}</div>{% endif %}</div></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="users" title="No board members recorded yet" %}{% endif %}
   </section>
   {% if show_committees %}

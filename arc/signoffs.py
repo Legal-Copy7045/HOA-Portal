@@ -470,6 +470,79 @@ def _owners_of(lot_id: int):
         return list(Ownership.objects.active().filter(lot_id=lot_id).select_related("person__user"))
 
 
+REVIEW_BUTTON = "Review the plans and respond"
+
+
+def neighbor_request_email(
+    req: ArcRequest,
+    signoff: SignoffRequest,
+    *,
+    name: str,
+    where: str,
+    link: str,
+    reminder=False,
+    due=None,
+) -> tuple[str, str]:
+    """The email asking a neighbor to acknowledge a project (owner 2026-12-09,
+    0.88.0): the same for plan neighbors, affected homes and homes added by
+    hand. Warm and plain: who is asking and why them, what is expected (read
+    the plans, say whether they have concerns; their view informs the
+    committee, which decides), the deadline, the online answer first (a
+    button), and that a paper form is available. Only the project's address
+    and the link: never the plans or anyone's details."""
+    from core.email_html import association_name
+
+    association = association_name()
+    due = due or respond_by(signoff)
+    contact = contact_line()
+    subject = (
+        f"[{short_name()}] Reminder: your neighbor's planned home change at {where}"
+        if reminder
+        else f"[{short_name()}] Please review your neighbor's planned home change at {where}"
+    )
+    because = asked_because(signoff)
+    lines = [
+        f"Hello {name}," if name else "Hello,",
+        "",
+        f"Your neighbor at {where} is planning a change to the outside of their home and has "
+        f"asked {association}'s Architectural Review Committee (ARC) to approve it. Before the "
+        "committee reviews a project, it asks the neighbors who might notice it to take a look. "
+        + because,
+        "",
+        "What we're asking you to do:",
+        "- Read the project description and look at the plans and photos.",
+        "- Tell the committee whether you have any concerns, or that you have none. You can "
+        "add a comment either way.",
+        "",
+        "Your view helps the committee. The committee makes the decision; neighbors don't "
+        "approve or reject the project.",
+        "",
+    ]
+    if due:
+        lines.append(f"Please respond by {due:%B} {due.day}, {due:%Y}.")
+        if (rule("arc.signoff_on_no_response") or "proceed") == "proceed":
+            lines.append(
+                "If we haven't heard from you by then, the request goes on to the committee and "
+                "you are recorded as 'no response' (neither for nor against)."
+            )
+        lines.append("")
+    lines += [
+        "The quickest way is online: sign in, read the details and answer in a few minutes.",
+        link,
+        "",
+        "Prefer paper? A printed acknowledgment form is available"
+        + (f" from {contact}" if contact else " from the association")
+        + ". Sign it to show you have been told about the project, and return it.",
+        "",
+        "If you weren't expecting this email, you can let us know or simply ignore it.",
+        "",
+        "Thank you for helping your neighbor and the committee.",
+        "",
+        f"-- \n{settings.SITE_NAME}",
+    ]
+    return subject, "\n".join(lines)
+
+
 def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     """Email every waiting neighbor who has a portal login a link to their
     review page. The page needs sign-in: there is no anonymous access to any
@@ -487,7 +560,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     # "recent": neighbors skipped because they were emailed in the last day,
     # so the page can say so instead of "Reminders sent" (owner 2026-12-04).
     sent = {"portal": 0, "no_contact": 0, "recent": 0}
-    messages: list[tuple[str, str]] = []
+    messages: list[tuple] = []
     # A neighbor is emailed at most once a day, however often the button is
     # pressed (SEC-006).
     recent = timezone.now() - datetime.timedelta(hours=23)
@@ -498,13 +571,13 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
         if only is not None:
             pending = pending.filter(pk__in=list(only))
         for signoff in pending.select_related("lot"):
-            emails = set()
+            people = {}
             if signoff.lot_id:
                 for o in _owners_of(signoff.lot_id):
                     user = o.person.user
-                    if user is not None and user.is_active:
-                        emails.add(user.email)
-            if not emails:
+                    if user is not None and user.is_active and user.email:
+                        people.setdefault(user.email, o.person.display_name)
+            if not people:
                 sent["no_contact"] += 1
                 if signoff.lot_id and not signoff.sent_at:
                     SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
@@ -512,23 +585,20 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             if signoff.sent_at and signoff.sent_at > recent:
                 sent["recent"] += 1
                 continue
+            first_ask = signoff.sent_at is None
+            now = timezone.now()
+            SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=now)
+            signoff.sent_at = signoff.sent_at or now
             link = base + reverse("signoff_detail", args=[signoff.pk])
-            for email in emails:
-                messages.append((email, link))
+            for email, name in people.items():
+                messages.append((email, link, name, signoff, first_ask))
                 sent["portal"] += 1
-            SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
     where = single_line(req.lot.street_address)
-    subject = f"[{short_name()}] Please review your neighbor's project"
-    for email, link in messages:
-        body = (
-            f"Your neighbor at {where} is applying to the architectural committee for "
-            "an exterior project. Before the committee reviews it, each neighbor is asked "
-            "to acknowledge it, and may comment or object.\n\n"
-            f"Please sign in to look over the details and plans and let us know:\n{link}\n\n"
-            "Your answer and any comments go to the committee, which makes the "
-            f"decision. If you did not expect this, you can ignore it.\n\n-- \n{settings.SITE_NAME}"
+    for email, link, name, signoff, first_ask in messages:
+        subject, body = neighbor_request_email(
+            req, signoff, name=name, where=where, link=link, reminder=not first_ask
         )
-        send_update({email}, subject=subject, body=body, link=link)
+        send_update({email}, subject=subject, body=body, link=link, buttons={link: REVIEW_BUTTON})
     record_event(
         "arc.signoffs_sent",
         actor=_user(actor),
@@ -1014,7 +1084,12 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
         raise SignoffError(
             "Automatic reading is not set up (no Gemini key). Enter the answers by hand."
         )
-    if not attachments_for(req).filter(pk=attachment_id).exists():
+    from arc.services import removed_file_ids
+
+    # 0.88.0 review (B2): never a file removed from the draft.
+    if attachment_id in removed_file_ids(req) or (
+        not attachments_for(req).filter(pk=attachment_id).exists()
+    ):
         raise SignoffError("Choose one of this request's files.")
     reading = ScanReading.objects.create(
         arc_request=req, attachment_id=attachment_id, requested_by=actor
@@ -1225,18 +1300,23 @@ def _remind(signoff, number: int, by) -> str:
         req = signoff.arc_request
         link = settings.PORTAL_BASE_URL + reverse("signoff_detail", args=[signoff.pk])
         where = single_line(req.lot.street_address)
-        when = f"{by:%B} {by.day}, {by.year}"
+        names = {}
+        for o in _owners_of(signoff.lot_id) if signoff.lot_id else ():
+            if o.person.user_id and o.person.user.email:
+                names.setdefault(o.person.user.email, o.person.display_name)
         for email in emails:
-            send_update(
-                {email},
-                subject=f"[{short_name()}] Reminder: please review your neighbor's project",
-                body=(
-                    f"Your neighbor at {where} asked for your acknowledgment of an exterior "
-                    f"project. Please answer by {when}: sign in to look over the plans and "
-                    f"reply.\n{link}\n\nIf you do not answer by then, the committee reviews "
-                    "it without your answer.\n\n-- \n" + settings.SITE_NAME
-                ),
+            # 0.88.0: the same warm, clear email as the first ask.
+            subject, body = neighbor_request_email(
+                req,
+                signoff,
+                name=names.get(email, ""),
+                where=where,
                 link=link,
+                reminder=True,
+                due=by,
+            )
+            send_update(
+                {email}, subject=subject, body=body, link=link, buttons={link: REVIEW_BUTTON}
             )
     record_event(
         "arc.signoff_reminded",

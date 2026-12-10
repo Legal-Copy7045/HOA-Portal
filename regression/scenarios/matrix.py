@@ -697,8 +697,8 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "community.our_community",
         "Community",
-        "0.81.0: Our community cards by role, no directory names",
-        ("community.yaml", "our_community_081.yaml"),
+        "0.81.0: Our community cards by role, no directory names; 0.89.0: one page with About the community",
+        ("community.yaml", "our_community_081.yaml", "our_community_089.yaml"),
         tuple(k for k in LOGINS if k != "unenrolled"),
     ),
     F(
@@ -1024,6 +1024,96 @@ FUNCTIONS: tuple[Function, ...] = (
         ("sole_no_login", "paper_no_login"),
     ),
 )
+# Whoever must act sees it (0.88.0, owner 2026-12-08, test_who_must_act_088.py): every
+# persona is checked in each case (its My items and count), with and without a manager.
+FUNCTIONS += (
+    F(
+        "routing.who_must_act",
+        "Governance",
+        "A matter someone creates (resale certificate, records request, question, ARC, account change, booking, topic, setup link, vendor form, expense claim) reaches exactly those who must act, the board when no manager serves",
+        ("manager_records_088.yaml",),
+        ALL,
+    ),
+)
+# No seat type or "appointed by" (0.88.0, owner 2026-12-08, test_no_declarant_088.py).
+FUNCTIONS += (
+    F(
+        "people.no_declarant",
+        "People",
+        "Board seats and ARC members recorded without a seat type or appointing body (owner-elected, board-appointed); no page shows a seat type; stored values kept",
+        ("manager_records_088.yaml",),
+        ("president", "treasurer", "secretary", "sole_owner"),
+    ),
+)
+# End-to-end hand-offs (0.88.0, owner 2026-12-08: "the process flows end-to-end not just
+# each step"; test_flow_*.py): each flow walks every actor in turn, with and without a
+# manager, checking after each step who has it waiting (flows.handed_to).
+_FLOW_FILES = ("manager_records_088.yaml",)
+FUNCTIONS += (
+    F(
+        "flow.owner_request",
+        "Requests",
+        "Owner question end to end: ask, reply, owner reply, resolve, reopen; each hand-off checked",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.resale",
+        "Finance",
+        "Resale certificate end to end: request, prepare, issue, the owner told and downloading it",
+        (*_FLOW_FILES, "resale_pdf_089.yaml"),  # 0.89.0: Issue needs every § 5407(a) answer
+        ("sole_owner",),
+    ),
+    F(
+        "flow.records_request",
+        "Governance",
+        "Records request end to end: ask, acknowledge, share a document, fulfil, the owner opens it",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.arc",
+        "Architectural review",
+        "ARC application end to end: submit, completeness, neighbors asked, reviewers, decision, applicant",
+        _FLOW_FILES,
+        ("sole_owner",),
+    ),
+    F(
+        "flow.account_change",
+        "Homes and owners",
+        "Account change end to end: the owner asks, the board decides, the owner is told",
+        _FLOW_FILES,
+        ("sole_owner", "joint_a"),
+    ),
+    F(
+        "flow.vendor_onboarding",
+        "Vendors",
+        "Vendor onboarding end to end: invited, the form submitted, board review, active",
+        (*_FLOW_FILES, "gaps_089.yaml"),
+        ("manager",),
+    ),
+    F(
+        "flow.owner_comms",
+        "Notices",
+        "Owner communication end to end: drafted, approved, emailed and queued on paper, mailed",
+        _FLOW_FILES,
+        ("manager",),
+    ),
+    F(
+        "flow.reimbursement",
+        "Finance",
+        "Expense claim end to end: claimed, approved, paid, the claimant told",
+        (*_FLOW_FILES, "gaps_089.yaml"),
+        ("committee_member",),
+    ),
+    F(
+        "flow.disbursement",
+        "Finance",
+        "Disbursement end to end: proposed, second approval, paid",
+        (*_FLOW_FILES, "gaps_089.yaml"),
+        ("treasurer",),
+    ),
+)
 # Area ops/vendors (B084, test_area_ops_vendors.py): every persona is decided for each
 # function there (DECISIONS), so each expects all of them.
 FUNCTIONS += (
@@ -1086,8 +1176,8 @@ FUNCTIONS += (
     F(
         "ops.server_tasks",
         "Operations",
-        "Restart the portal and Restore from a backup: sysadmin only, confirmed, audited, the board told; result emails",
-        ("ops_043.yaml", "ops_045.yaml"),
+        "Restart the portal and Restore from a backup: sysadmin only, confirmed, audited, the board told; result emails; 0.88.0: Free disk space",
+        ("ops_043.yaml", "ops_045.yaml", "free_disk_088.yaml"),
         ALL,
     ),
     F(
@@ -1689,8 +1779,9 @@ FUNCTIONS += (
     F(
         "arc.two_votes",
         "ARC",
-        "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals",
-        ("arc_two_votes_056.yaml",),
+        "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals"
+        " (0.88.0: Who can vote, Remind, draft file removal, a short appeal referred at filing)",
+        ("arc_two_votes_056.yaml", "arc_owner_feedback_088.yaml"),
     ),
     # --- B084 area governance, part B (regression/scenarios/test_area_governance.py) ----------
     # Every persona with a login is walked (allowed or refused with the exact status), plus
@@ -1909,6 +2000,64 @@ FUNCTIONS += (
             not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
         ),
     ),
+    # --- 0.88.0: My home, My profile and My account (owner 2026-12-08;
+    # test_home_profile_088.py) ---
+    F(
+        "names.own_only",
+        "People",
+        "0.88.0: Change my name on My profile, one's own name only; another board member approves",
+        ("home_profile_088.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "mixed_sole",
+            "authorized",
+            "view_only",
+            "tenant",
+            "president",
+            "manager",
+        ),
+    ),
+    F(
+        "account_change.transfer_request",
+        "People",
+        "0.88.0: Request a transfer to a new owner; the recorded transfer closes it",
+        ("home_profile_088.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "authorized",
+            "view_only",
+            "tenant",
+            "former_owner",
+            "manager",
+            "secretary",
+            "director",
+        ),
+    ),
+    F(
+        "profile.cards",
+        "People",
+        "0.88.0: My profile as six cards and Appearance; a profile photo; Install the app removed",
+        ("home_profile_088.yaml",),
+        ("sole_owner", "paper_owner", "authorized", "tenant", "president", "manager", "auditor"),
+    ),
+    F(
+        "statements.no_consent_by_mail",
+        "Notices",
+        "0.88.0: without the email choice everything comes by mail, statements included",
+        ("home_profile_088.yaml", "delivery_choice_086.yaml"),
+        ("sole_owner", "paper_owner", "paper_no_login", "authorized"),
+    ),
+    F(
+        "my_account.upcoming_and_special",
+        "Finance",
+        "0.88.0: Upcoming charges (next 90 days); a special assessment as N of M payments made",
+        ("home_profile_088.yaml",),
+        ("sole_owner", "joint_a", "authorized", "tenant", "former_owner"),
+    ),
     # B087 walks (test_walks_087.py): the 0.84.0/0.85.0 baseline, phone codes by role, schemes
     F(
         "arc.neighbor_import",
@@ -2094,7 +2243,8 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     # Finance and statements
     "statements.send": ((_CHECKS, _ONLINE), (_ONLINE_ON, _AUTOPAY), (_DELIVERY,)),
     "statements.monthly_paper": (
-        (A("rule:statements.paper_frequency", ("off", "monthly")),),
+        # 0.88.0 (owner 2026-12-08): paper statements are always on; "off" is gone.
+        (A("rule:statements.paper_frequency", ("monthly", "quarterly")),),
         (A("rule:statements.paper_every_home"),),
         (_CHECKS, _ONLINE),
         (_ONLINE_ON, _AUTOPAY),
@@ -2466,6 +2616,11 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
             "the review clock's length, a date (review_due_on); set to 45 in the "
             "clock_on_resubmission variant"
         ),
+        "rule:arc.refer_days_before_deadline": (
+            "the day a review short of reviewers goes to the board meeting (0.88.0): a date; "
+            "the personas walk before it and on it (_a_near_deadline), the business-day count "
+            "and other values are unit tests (arc/tests/test_owner_feedback_088)"
+        ),
     },
     # --- end part A ---
     # --- governance area part B (B084, fork b) ---
@@ -2509,6 +2664,10 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     },
     "contact.staff_change": {
         "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "feature:directory": (
+            "the Neighbor directory switch decides what Board and committees shows "
+            "(0.89.0), not who may change a contact or who is told"
+        ),
         "setup_mode": "setup mode never waives the staff fresh check (read for other steps)",
         "rule:security.confirm_window_minutes": (
             "the window follows the security level's preset unless the board records its own "
@@ -4735,6 +4894,111 @@ DECISIONS_D = {
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
+for _flow in (
+    "flow.owner_request",
+    "flow.resale",
+    "flow.records_request",
+    "flow.arc",
+    "flow.account_change",
+    "flow.vendor_onboarding",
+    "flow.owner_comms",
+    "flow.reimbursement",
+    "flow.disbursement",
+):
+    # A flow is walked from its first actor; every other actor's hand-off is
+    # checked inside it for every persona (flows.handed_to), not walked alone.
+    DECISIONS[_flow] = D(
+        (),
+        "Each flow names its first actor; every persona's My items is checked at each "
+        "hand-off inside the flow (regression/scenarios/flows.py)",
+        (),
+    )
+DECISIONS["people.no_declarant"] = D(
+    (),
+    _NOT_WALKED,
+    ("role.arc_reviewer.manage", "seat.manage", "person.manage"),
+)
+DECISIONS["routing.who_must_act"] = D(
+    (),
+    "",
+    (
+        "resale.manage",
+        "records_request.manage",
+        "request.manage",
+        "arc.intake",
+        "account.approve_change",
+        "reservation.manage",
+        "agenda.decide",
+        "invite.send",
+        "vendor.onboarding_approve",
+        "reimbursement.approve",
+    ),
+)
+
+DECISIONS.update(
+    {
+        "names.own_only": Decision(
+            refused=("mixed_sole", "authorized", "view_only", "tenant", "president", "manager"),
+            na=_NOT_WALKED,
+            permissions=("account.request_change", "account.approve_change"),
+            targets=(
+                ("revoke", "account.request_change", "sole_owner"),
+                ("grant", "account.request_change", "authorized"),
+                ("revoke", "account.approve_change", "secretary"),
+                ("grant", "account.approve_change", "manager"),
+            ),
+            equivalent=(
+                (
+                    "grant:account.request_change:authorized",
+                    "request_own_name_change also requires an owner on the deed today; the "
+                    "household member's refusal is asserted either way",
+                ),
+            ),
+        ),
+        "account_change.transfer_request": Decision(
+            refused=(
+                "authorized",
+                "view_only",
+                "tenant",
+                "former_owner",
+                "manager",
+                "secretary",
+                "director",
+            ),
+            na=_NOT_WALKED,
+            permissions=("account.request_change", "ownership.manage"),
+            targets=(
+                ("revoke", "account.request_change", "sole_owner"),
+                ("grant", "account.request_change", "authorized"),
+                ("revoke", "ownership.manage", "president"),
+            ),
+            equivalent=(
+                (
+                    "grant:account.request_change:authorized",
+                    "request_account_change also requires an owner on the deed of that account; "
+                    "the household member's refusal is asserted either way",
+                ),
+            ),
+        ),
+        "profile.cards": Decision(
+            refused=(),
+            na=_NOT_WALKED + "; every login sees the same cards (a sample of each group)",
+        ),
+        "statements.no_consent_by_mail": Decision(
+            refused=(),
+            na=(
+                "Not on a deed or account (staff, tenants, the vendor and the visitor get no "
+                "statement); other owners follow the same rule as these choices"
+            ),
+        ),
+        "my_account.upcoming_and_special": Decision(
+            refused=("tenant", "former_owner"),
+            na=_NOT_WALKED,
+            permissions=("ledger.view_own",),
+            targets=(("revoke", "ledger.view_own", "sole_owner"),),
+        ),
+    }
+)
 
 _B087_NA = "Not a party to this function; their permissions are checked by access.permission_rules"
 DECISIONS.update(

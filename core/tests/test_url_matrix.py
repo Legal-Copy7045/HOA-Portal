@@ -85,6 +85,10 @@ OWN_ACCOUNT_PREFIXES = ("account_", "mfa_")
 OWN_ACCOUNT = {
     "enroll_with_code",
     "my_profile",
+    # 0.88.0: Change my name and the profile photo, the signed-in person's own
+    # (no id).
+    "my_name_change",
+    "my_photo",
     "export_my_data",
     "owner_preview_stop",
     "contact_method_add",
@@ -182,9 +186,10 @@ MEMBER_PAGES = {
     "signoffs_mine",
     "owner_budget",
     "reservations",
-    # Navigation and UX review (ux_nav): hub pages.
+    # Navigation and UX review (ux_nav): hub pages. (About the community,
+    # community_info, is a redirect to Our community since 0.89.0:
+    # MERGED_REDIRECTS.)
     "voting",
-    "community_info",
     # Portal search (core.search): see also test_search_never_shows_board_only_content.
     "search",
     # Verify a signed document (D121): any signed-in role; says nothing about
@@ -236,6 +241,11 @@ VOTING_REDIRECTS = {
     # board, manager, auditor and sysadmin.
     "role_map": "/who-can-do-what/",
 }
+
+# Merged pages (0.89.0, owner 2026-12-09): the old address redirects
+# permanently to the page it became part of, keeping its query string, for
+# whoever may open that page; anonymous visitors sign in first.
+MERGED_REDIRECTS = {"community_info": "our_community"}
 
 # Detail pages every member may open by design (community-wide, not lot
 # data): checked for sign-in and that nothing board-only shows.
@@ -405,8 +415,12 @@ PROTECTED = {
     "approvals": ("GET", None),
     "people": ("GET", None),
     "person_detail": ("GET", "person"),
-    # Change name (owner, 2026-12-02): the board's page, and My home's for B's owner.
+    # Change name (owner, 2026-12-02): the board's page (Change my name, 0.88.0,
+    # has no id: OWN_ACCOUNT).
     "person_name_change": ("GET", "person"),
+    # 0.88.0: a person's photo, to themselves or the directory when shown
+    # (community.profile_photo.can_view); B's owner gets 404.
+    "profile_photo": ("GET", "person"),
     # Merge duplicate people (D-MERGE, owner 2026-12-02): board only.
     "person_merge": ("GET", "person"),
     "person_merge_confirm": ("GET", "person"),
@@ -423,7 +437,6 @@ PROTECTED = {
     "login_suspension_confirm": ("POST", "suspension_b"),
     "login_suspension_lift": ("POST", "suspension_b"),
     "login_removal_decide": ("POST", "removal_b"),
-    "owner_name_change": ("GET", "ownership"),
     "person_add_ownership": ("POST", "person"),
     "person_add_seat": ("POST", "person"),
     "person_add_office": ("POST", "person"),
@@ -628,6 +641,8 @@ PROTECTED = {
     "topic_request_file": ("GET", "agenda_topic_b"),
     "records_request_detail": ("GET", "records_request_b"),
     "records_request_action": ("POST", "records_request_b"),
+    # 0.88.0: share a portal document with a records request (board or manager).
+    "records_request_share": ("POST", "records_request_b"),
     "vote_detail": ("GET", "draft_vote"),
     "vote_action": ("POST", "draft_vote"),
     # Who has voted (D61): board and manager only.
@@ -645,6 +660,9 @@ PROTECTED = {
     "arc_decide": ("POST", "arc_b"),
     "arc_position": ("POST", "arc_b"),
     "arc_attach": ("POST", "arc_b"),
+    # 0.88.0: the applicant removes a file from a draft; reminders to vote.
+    "arc_file_remove": ("POST", "arc_b"),
+    "arc_remind": ("POST", "arc_b"),
     "arc_file": ("GET", "arc_b"),
     "arc_letter": ("GET", "arc_b"),
     # D-ARC-ACK: an owner of the home acknowledges; the board stops reminders.
@@ -888,6 +906,8 @@ PROTECTED = {
     # (disposal and holds board only); a document's date, access history and
     # version comparison are scoped like the document (lot B's is 404).
     "document_set_date": ("POST", "lot_b_document"),
+    "document_transfers_with_lot": ("POST", "lot_b_document"),
+    "home_documents_save": ("POST", "lot"),
     "document_access": ("GET", "lot_b_document"),
     "document_compare": ("GET", "lot_b_document"),
     "renewals": ("GET", None),
@@ -1161,6 +1181,7 @@ def test_every_named_url_is_classified():
         | OWN_ACCOUNT
         | MEMBER_PAGES
         | set(VOTING_REDIRECTS)
+        | set(MERGED_REDIRECTS)
         | set(PROTECTED)
         | set(COMMUNITY_DETAIL)
         | set(OWN_READ_MARKS)
@@ -1943,7 +1964,7 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "arc_decide":
         kwargs["kind"] = "decision"
-    elif name == "arc_file":
+    elif name in ("arc_file", "arc_file_remove"):
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "arc_letter":
         kwargs["decision_id"] = 1
@@ -2460,6 +2481,18 @@ def test_export_contains_only_my_own_records(client, world):
     data = json.loads(client.get(reverse("export_my_data")).content)
     assert [o["lot"] for o in data["community"]["ownerships"]] == [world["lot_a"].number]
     assert "Bravo" not in json.dumps(data)
+
+
+@pytest.mark.parametrize("name", sorted(MERGED_REDIRECTS))
+def test_merged_page_redirects_keep_the_query_for_members_only(client, world, name):
+    url = reverse(name) + "?from=bookmark"
+    response = client.get(url)
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_login"))
+    client.force_login(world["owner_a"])
+    response = client.get(url)
+    assert response.status_code == 301
+    assert response["Location"] == reverse(MERGED_REDIRECTS[name]) + "?from=bookmark"
 
 
 @pytest.mark.parametrize("name", sorted(NAMES_AND_OFFICES))

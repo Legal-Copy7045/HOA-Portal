@@ -11,7 +11,7 @@ from community.tests.factories import LONG_AGO, LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import UnscopedQueryError, system_access
-from ledger import services
+from ledger import demo_resale, services
 from ledger.models import LedgerEntry
 from operations.models import ExpenseCategory, Invoice, Vendor
 
@@ -253,6 +253,7 @@ def test_resale_certificate_fee_posted_on_issue(w):
     community.set_rule(key="resale.deadline_days", value="10", citation="Demo", actor=w["board"])
     req = services.request_resale(lot=w["lot"], requester_name="Seller", actor=w["owner"])
     assert req.fee_cents == 15000 and req.due_on
+    demo_resale.ready(w["board"], req, preparer=w["manager"])
     services.RESALE.apply(req, "issue", actor=w["manager"])
     assert services.balance(w["lot"].pk) == 15000
     assert services.resale_certificate(req).startswith(b"%PDF")
@@ -327,6 +328,7 @@ def test_issued_resale_certificate_is_stored_and_served_unchanged(w, client):
     community.set_rule(key="resale.fee_cents", value="15000", citation="Demo", actor=w["board"])
     req = services.request_resale(lot=w["lot"], requester_name="Seller", actor=w["owner"])
     services.save_disclosures(req, "Pending roof claim (demo)", actor=w["manager"])
+    demo_resale.ready(w["board"], req, preparer=w["manager"])
     req = services.RESALE.apply(req, "issue", actor=w["manager"])
     stored = services.issued_certificate(req)
     assert stored is not None

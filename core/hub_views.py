@@ -13,10 +13,6 @@ PAGES = {
         "Set-up pages the board uses now and then. Each page is open only to the roles"
         " that manage it.",
     ),
-    "community_info": (
-        "About the community",
-        "Answers to common questions, who is on the board and committees, and the owner directory.",
-    ),
 }
 SITE_SETTINGS_PAGE = (
     nav_labels.SITE_SETTINGS,
@@ -127,14 +123,26 @@ def section_hub(request, hub):
 
 @login_required
 def community_info(request):
-    return _hub(request, "community_info")
+    """About the community is part of Our community since 0.89.0 (owner
+    2026-12-09: one page): its Board and committees and owner directory
+    tiles are cards there. The old address forwards permanently, keeping its
+    query string, to anyone who may open Our community (403 otherwise, as
+    there)."""
+    from django.http import HttpResponsePermanentRedirect
+    from django.urls import reverse
+
+    policy.require(request.user, "community.overview")
+    target = reverse("our_community")
+    query = request.GET.urlencode()
+    return HttpResponsePermanentRedirect(f"{target}?{query}" if query else target)
 
 
 @login_required
 def our_community(request):
     """Our community (0.81.0, owner 2026-12-06): coming up, have your say,
-    committees, neighbors (a count), places to book, projects and news; each
-    card only where the viewer may open its page and its feature is on."""
+    board and committees, the neighbor directory (a count), places to book,
+    projects and news; each card only where the viewer may open its page and
+    its feature is on. Since 0.89.0 also the About the community hub."""
     from core import our_community as oc
 
     policy.require(request.user, "community.overview")

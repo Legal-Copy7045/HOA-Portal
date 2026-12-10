@@ -3,6 +3,7 @@ contact details, and read-only history for former owners."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -208,6 +209,34 @@ def account_context(user, lot) -> dict:
         and not conflicts.own_matter(user, lot),
         "pending_changes": pending_changes_for_lot(user, lot),
         "can_approve_changes": policy.can(user, "account.approve_change"),
+        **_home_documents_at_a_sale(user, lot),
+    }
+
+
+def _home_documents_at_a_sale(user, lot) -> dict:
+    """D194 follow-up: while the owners' transfer request waits, the board
+    (who records the sale, ``ownership.manage``) chooses which of the home's
+    documents go to the new owner."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+    from documents.services import may_set_goes_with_home
+
+    if not (policy.can(user, "ownership.manage") and may_set_goes_with_home(user, lot)):
+        return {}
+    waiting = (
+        AccountChangeRequest.objects.for_user(user)
+        .filter(account__lot=lot, action=AccountChangeAction.TRANSFER, state="pending")
+        .exists()
+    )
+    if not waiting:
+        return {}
+    from django.urls import reverse
+
+    from documents.services import home_documents
+
+    return {
+        "show_home_docs": True,
+        "home_docs": home_documents(lot, user),
+        "home_docs_next": reverse("lot_detail", args=[lot.pk]) + "#home-documents",
     }
 
 
@@ -235,11 +264,13 @@ def _owner_ownerships(user, account):
 
 
 def _request_forms(user, account, bound=None, prefill=None) -> dict:
-    """The owner's three request forms for one account (D41), with the one
-    just sent bound when it came back with errors. ``prefill`` (owner
-    2026-12-08, from a rename that looked like another person): {"account",
-    "name", "ownership"}: the deed-change panel opens with the new name in
-    Add an owner and the owner it replaces in Remove an owner."""
+    """The owner's request forms for one account (D41; the sale, 0.88.0),
+    with the one just sent bound when it came back with errors. ``prefill``
+    (owner 2026-12-08, from a name change that looked like another person):
+    {"account", "name", "ownership", "panel"}: ``panel`` "transfer" opens
+    Request a transfer to a new owner with the new name as the buyer;
+    otherwise the deed-change panel opens with the new name in Add an owner
+    and the owner it replaces in Remove an owner."""
     from community import forms
 
     def auto_id(kind):
@@ -247,10 +278,13 @@ def _request_forms(user, account, bound=None, prefill=None) -> dict:
 
     ownerships = _owner_ownerships(user, account)
     mine = bool(prefill) and prefill.get("account") == account.pk
-    add_initial = {"name": prefill.get("name", "")} if mine else {}
+    sale = mine and prefill.get("panel") == "transfer"
+    deed = mine and not sale
+    add_initial = {"name": prefill.get("name", "")} if deed else {}
     remove_initial = {}
-    if mine and prefill.get("ownership") in {o.pk for o in ownerships}:
+    if deed and prefill.get("ownership") in {o.pk for o in ownerships}:
         remove_initial = {"ownership": prefill["ownership"]}
+    resale = resale_offered(user, account.lot_id)
     out = {
         "contact_form": forms.ContactAddRequestForm(auto_id=auto_id("contact")),
         "owner_add_form": forms.OwnerAddRequestForm(
@@ -259,14 +293,34 @@ def _request_forms(user, account, bound=None, prefill=None) -> dict:
         "owner_remove_form": forms.OwnerRemoveRequestForm(
             auto_id=auto_id("owner-remove"), ownerships=ownerships, initial=remove_initial
         ),
-        "open_panel": "owner_add_form" if mine else "",
-        "ownership_change_prefilled": mine,
+        "transfer_form": forms.TransferRequestForm(
+            auto_id=auto_id("transfer"),
+            initial={"name": prefill.get("name", "")} if sale else {},
+            resale=resale,
+        ),
+        "open_panel": "transfer_form" if sale else ("owner_add_form" if deed else ""),
+        "ownership_change_prefilled": deed,
+        "transfer_prefilled": sale,
     }
     if bound is not None and bound[0] == account.pk:
         _pk, key, form = bound
         out[key] = form
         out["open_panel"] = key
     return out
+
+
+def resale_offered(user, lot_id: int) -> bool:
+    """Request a transfer offers "Also ask for the resale certificate" to an
+    owner who may ask for one, while none is open for the home (0.88.0)."""
+    from ledger.models import ResaleRequest
+
+    if not policy.can(user, "resale.request"):
+        return False
+    return (
+        not ResaleRequest.objects.for_user(user)
+        .filter(lot_id=lot_id, state__in=("submitted", "in_progress"))
+        .exists()
+    )
 
 
 def can_view_deed(user, change) -> bool:
@@ -316,6 +370,8 @@ def account_change_request(request, pk):
         form = forms.OwnerAddRequestForm(
             request.POST, request.FILES, auto_id=f"owner-add-{account.pk}-%s"
         )
+    elif action == AccountChangeAction.TRANSFER:
+        return _transfer_request(request, account)
     elif action == AccountChangeAction.REMOVE_OWNER:
         key = "owner_remove_form"
         form = forms.OwnerRemoveRequestForm(
@@ -353,6 +409,72 @@ def account_change_request(request, pk):
     from community.views import render_my_lot
 
     return render_my_lot(request, bound=(account.pk, key, form))
+
+
+def _transfer_request(request, account):
+    """Request a transfer to a new owner (owner 2026-12-08, 0.88.0): the
+    request goes to the board, and with the box ticked the resale
+    certificate is asked for as the owner (``ledger.services.request_resale``,
+    its own rules and fee). Nobody acts in another's name; the board records
+    the sale with Transfer to new owner."""
+    from community import forms
+    from community.models import AccountChangeAction
+
+    form = forms.TransferRequestForm(
+        request.POST,
+        auto_id=f"transfer-{account.pk}-%s",
+        resale=resale_offered(request.user, account.lot_id),
+    )
+    if form.is_valid():
+        data = form.cleaned_data
+        try:
+            services.request_account_change(
+                account,
+                action=AccountChangeAction.TRANSFER,
+                settlement_date=data["settlement_date"],
+                name=data.get("name", ""),
+                reason=data.get("reason", ""),
+                actor=request.user,
+                request=request,
+            )
+        except services.CommunityError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(
+                request,
+                "Sent to the board. A board member records the sale with you before closing; "
+                "you'll see it here.",
+            )
+            if data.get("resale_certificate"):
+                _ask_for_resale(request, account, data["settlement_date"])
+            return redirect(reverse("my_lot") + f"#people-{account.lot_id}")
+    from community.views import render_my_lot
+
+    return render_my_lot(request, bound=(account.pk, "transfer_form", form))
+
+
+def _ask_for_resale(request, account, settlement_date) -> None:
+    """The resale certificate, asked for by the owner themselves (their name
+    and sign-in email, as the Resale certificates page fills in)."""
+    from ledger import services as ledger_services
+
+    person = Person.objects.for_user(request.user).filter(user=request.user).first()
+    try:
+        ledger_services.request_resale(
+            lot=account.lot,
+            requester_name=person.display_name if person else request.user.email,
+            requester_email=request.user.email or "",
+            expected_settlement=settlement_date,
+            actor=request.user,
+            request=request,
+        )
+    except (ledger_services.LedgerError, PermissionDenied) as exc:
+        messages.warning(
+            request,
+            f"The resale certificate was not asked for: {exc} Ask for it on My account.",
+        )
+    else:
+        messages.success(request, "The resale certificate is asked for too: see My account.")
 
 
 @login_required

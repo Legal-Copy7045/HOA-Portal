@@ -96,22 +96,19 @@ OWNER = {
     ],
     "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-    # 0.81.0 (owner 2026-12-06): Our community leads the group.
-    "Community": ["Our community", "About the community"],
+    # 0.81.0 (owner 2026-12-06): Our community leads the group; 0.89.0 it is
+    # also About the community (one page, one entry).
+    "Community": ["Our community"],
 }
 
 
 def test_the_owner_menu_is_grouped_by_task(client):
     owner = make_member(lots=[LotFactory()])
     got = menu(client, owner)
-    got = {
-        t: ["About the community" if i == "Frequently asked questions" else i for i in v]
-        for t, v in got.items()
-    }
     assert got == OWNER
 
 
-def test_more_is_collapsed_and_the_others_open(client):
+def test_every_group_starts_open(client):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     sections = client.get(reverse("home")).context["nav"]["sections"]
@@ -120,7 +117,7 @@ def test_more_is_collapsed_and_the_others_open(client):
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
-        "Community": False,
+        "Community": True,  # 0.88.0 (owner 2026-12-08): every group starts expanded
     }
 
 
@@ -133,7 +130,7 @@ def test_optional_pages_go_under_more(client):
     owner = make_member(lots=[LotFactory()])
     more = menu(client, owner)["Community"]
     assert more[0] == "Our community"
-    assert more[1] in ("About the community", "Frequently asked questions")
+    assert "About the community" not in more  # part of Our community (0.89.0)
     for label in ("Common area bookings", "Vendor reviews"):
         assert label in more, more
 
@@ -167,8 +164,10 @@ def test_every_owner_page_stays_reachable(client):
         assert names_before == names_after
 
 
-def test_the_hub_is_named_about_the_community(client):
+def test_the_old_hub_address_opens_our_community(client):
+    """0.89.0 (owner 2026-12-09): About the community is part of Our community."""
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     response = client.get(reverse("community_info"), follow=True)
     assert response.status_code == 200
+    assert response.redirect_chain == [(reverse("our_community"), 301)]

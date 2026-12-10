@@ -1,0 +1,17 @@
+# Layout and wording polish (0.88.0, owner feedback 2026-12-08), core/tests/test_polish_088.py and the
+# bring list's "something else". IDs issued at integration (HANDBACK_polish_088_ids.yaml).
+- feature: "Radios are true circles, chips never wrap, Coming up event titles not underlined until hover or focus"
+  since: "0.88.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_polish_088\\.py::test_(radio_buttons|chips_never_wrap|event_titles)", "^manual:chips, radios and event titles on a phone"]
+- feature: "The menu title is the community's short name (no 'portal'); every group starts open and remembers each person's choice per group"
+  since: "0.88.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_polish_088\\.py::test_(menu_groups|the_menu_title)", "^unit:core/tests/test_owner_decisions_d144\\.py::test_every_group_starts_open", "^unit:core/tests/test_layout_046\\.py::test_staff_sections_start_open", "^unit:core/tests/test_menus_069\\.py::test_manager_and_auditor_community_group_starts_open", "^manual:menu title and groups"]
+- feature: "Bring list: 'I'll bring something else' is listed at once, lines with the same name combine with a count of homes; other owners never see which home, the committee and board do"
+  since: "0.88.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_social_committee\\.py::test_(same_name_combines|two_people_in_one_home|other_owners_never_see_which_home|something_else_needs_no_approval|the_something_else_example)", "^manual:bring list something else"]
+- feature: "The account statement's title has room above the names; no invitation tells people to ignore it"
+  since: "0.88.0"
+  match: ["^unit:core/tests/test_polish_088\\.py::test_(the_statement_title|no_invitation_tells)", "^manual:(account statement title|new owner invitation reads)"]

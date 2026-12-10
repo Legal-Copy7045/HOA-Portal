@@ -62,8 +62,10 @@ def w():
 def test_owner_menu_merges_voting_and_community_info(client, w):
     client.force_login(w["owner"])
     found = labels(client.get(reverse("home")))
-    for label in ("Votes and surveys", "About the community", "My requests"):
+    for label in ("Votes and surveys", "Our community", "My requests"):
         assert label in found
+    # 0.89.0: About the community is part of Our community.
+    assert "About the community" not in found
     assert "My violations" not in found  # part of My requests (D-MENUS)
     for label in (
         "Votes and polls",
@@ -111,8 +113,11 @@ def test_rarely_used_setup_pages_move_to_settings(client, w):
     # their headings (Look and features; Records and privacy).
     assert f'href="{reverse("setup_step", args=["features"])}"' in page
     assert f'href="{reverse("setup_step", args=["privacy"])}"' in page
-    for name in ("feature_settings", "retention", "branding_settings"):
+    for name in ("retention", "branding_settings"):
         assert f'href="{reverse(name)}"' in page, name
+    # 0.89.0 (walkthrough P5): the Features tile links straight to the step
+    # (checked above), never through the old address that only redirects.
+    assert f'href="{reverse("feature_settings")}"' not in page
     # Moved out (streamlining 2026-11-26): the compliance calendar is a tab of
     # Board tasks; the access review is a panel on People.
     assert f'href="{reverse("compliance")}"' not in page
@@ -141,16 +146,16 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     assert admin["open"] and admin["hub"]["current"] and admin["hub"]["label"] == "Settings"
     response = client.get(reverse("home"))
     admin = section(response, "Settings")
-    # Collapsed unless the page is inside (staff, D100).
+    # 0.88.0 (owner 2026-12-08): every group starts expanded; a click folds it.
     work = [s for s in nav(response) if s["work"]]
-    assert not [s for s in work if s["open"]]
-    assert not admin["open"]
+    assert all(s["open"] for s in work if s["items"] or s["hub"])
+    assert admin["open"]
     # Homeowner Mode draws what an owner sees, the owner's groups open but
     # More (D116, D144).
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     mine = client.get(reverse("home"))
     assert section(mine, "My home")["open"] and section(mine, "Documents")["open"]
-    assert not section(mine, "Community")["open"]
+    assert section(mine, "Community")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
     assert section(owner, "My home")["open"] and section(owner, "Votes and meetings")["open"]
@@ -191,13 +196,12 @@ def test_feature_switches_still_gate_hubs_and_voting(client, w):
     features.set_feature("faq", False, actor=w["board"])
     features.set_feature("directory", False, actor=w["board"])
     features.set_feature("reserves", False, actor=w["board"])
-    # Board and committees has no switch (every resident sees who serves), so
-    # Community info keeps one page and the menu links straight to it.
+    # 0.89.0: Board and committees and the directory are cards on Our
+    # community (one entry); the directory's card follows its switch.
     menu = labels(client.get(reverse("home")))
-    assert "About the community" not in menu and "Board and committees" in menu
-    assert (
-        "Owner directory" not in client.get(reverse("community_info"), follow=True).content.decode()
-    )
+    assert "About the community" not in menu and "Our community" in menu
+    page = client.get(reverse("community_info"), follow=True).content.decode()
+    assert "Neighbor directory" not in page and "Board and committees" in page
 
 
 def test_permissions_unchanged_owner_still_refused_board_pages(client, w):
@@ -237,7 +241,7 @@ def test_nav_labels_match_page_headings(client, w):
                     if item["label"] == "Dashboard":  # the greeting
                         continue
                     pairs = [(item["label"], item["url"])]
-                    for hub in ("settings_hub", "community_info", "finance_more"):
+                    for hub in ("settings_hub", "finance_more"):
                         if item["url"] == reverse(hub):
                             links = navigation.hub_links(response.wsgi_request, hub)
                             # The board's Settings front shows the setup steps

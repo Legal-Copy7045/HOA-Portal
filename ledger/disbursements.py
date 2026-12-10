@@ -1250,6 +1250,12 @@ def issue_checks(
                 )
                 DisbursementEntry.objects.create(line=line, entry=entry, check_record=check)
             out.append(check)
+            if batch.kind == DisbursementKind.REFUND and account.closed_on is not None:
+                # 0.89.0: the former owners hear their refund is on its way,
+                # by email or Paper mail per their delivery choice.
+                from ledger.former_owners import tell_refund
+
+                tell_refund(account, check, request=request)
             record_event(
                 "disbursement.check_issued",
                 actor=actor,
@@ -1815,7 +1821,13 @@ REGISTER_HEADER = [
 def memo_for(line: DisbursementLine) -> str:
     if line.batch.kind == DisbursementKind.SURPLUS:
         return line.batch.title
-    return f"Refund of credit, account {line.account.number}"
+    # 0.89.0 (owner): the check says what it is, for a former owner who is
+    # told by the check itself; never an account or bank number.
+    return refund_memo(line.lot.label)
+
+
+def refund_memo(home_label: str) -> str:
+    return f"Refund of your account credit, {home_label}"[:80]
 
 
 def _cents_plain(cents: int) -> str:
@@ -2011,7 +2023,11 @@ def checks_pdf(
     pages = []
     for line in lines:
         memo = memo_for(line)
-        stub = f"{on.isoformat()} · {line.lot.label} · account {line.account.number}"
+        stub = (
+            f"{on.isoformat()} · {memo}"
+            if line.batch.kind == DisbursementKind.REFUND
+            else f"{on.isoformat()} · {line.lot.label} · account {line.account.number}"
+        )
         pages.append(
             check_page(
                 settings,

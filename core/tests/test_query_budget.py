@@ -58,7 +58,12 @@ pytestmark = pytest.mark.django_db
 # 0.64.0 (owner 2026-12-02): every board page reads one more: My items asks for
 # person merges waiting for a second board member (community.merges.waiting_for).
 # 0.64.1: board paper_mail, work_orders and opening_statements +1 each in the whole suite
-# (the homes' town line is read once per page; work_orders is order-dependent, like board_agenda).
+# (the homes' town line is read once per page).
+# 0.89.0: the "order-dependent" +1s of 0.64.0 to 0.88.0 were one cause, not the order: the
+# test takes about 15 s and Keys and connections keeps its read 15 s (core.credentials), so
+# the page measured when the copy ran out paid one more read, and which page that was
+# followed the machine's speed. _fixed_start forgets every per-process copy before each
+# page; the counts are now the same alone, after core/tests and in any shuffled order.
 # 0.65.0 (D-SUSPEND, owner 2026-12-03): every board page reads one more: My
 # items asks for emergency suspensions to confirm and login removals to approve
 # (accounts.suspension.waiting_for, one query when none waits).
@@ -91,6 +96,17 @@ pytestmark = pytest.mark.django_db
 # whether they ended a colleague's seat in the last 90 days (one query each).
 # Home measured +5 (230); the three beyond the banner's two are not traced yet
 # (follow-up in HANDBACK_sole_board.md).
+# 0.88.0 (review fixes, 2026-12-09): paper statements are always on, so My items (every board
+# and manager page) checks this period's batch, the month's charge and who gets paper and owes
+# (comms.paper_statements.due_item: a fixed handful of queries, never per home); the Paper mail
+# page also builds the statement batch's letters. Budgets raised to the measured counts.
+# 0.88.0 (integration, after the review fixes): +1 more on board and manager
+# pages, measured once every 0.88.0 branch met: the review fixes' budgets were
+# measured before manager records' resale-certificate read (D187, one query).
+# 0.89.0 (gaps): Paper mail measured 198 board, 92 manager; lowered to +3 (the page reads no
+# balance per home: comms.paper_statements uses ledger.services.homes_owing, one query). A
+# mailing's own page (paper_mail_detail) read four queries per letter for its addresses; batched
+# in community.services.paper_mail_letters, budget in comms/tests/test_paper_mail_queries_089.py.
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -111,49 +127,65 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
-    ("board", "home"): 230,  # see history note above BUDGETS; D-PLAIN +5; b084 +5
-    ("board", "my_items"): 177,  # see history note above BUDGETS
-    ("board", "my_account"): 203,  # see history note above BUDGETS
+    ("board", "home"): 235,  # see history note above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3
+    ("board", "my_items"): 183,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "my_account"): 208,  # see history note above BUDGETS; 0.88.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
     # 111 -> 123 manager.
-    ("board", "finance_overview"): 225,  # see history note above BUDGETS
+    ("board", "finance_overview"): 231,  # see history note above BUDGETS; 0.88.0 +4
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
-    ("board", "people"): 189,  # see history note above BUDGETS
-    ("board", "my_lot"): 183,  # see history note above BUDGETS
-    ("manager", "home"): 114,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110
-    ("manager", "my_items"): 71,  # 0.55.0: 68, 0.56.0: 64
+    ("board", "people"): 195,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "my_lot"): 190,  # see history note above BUDGETS; 0.88.0 +5
+    ("manager", "home"): 119,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4
+    ("manager", "my_items"): 77,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 125,  # 0.55.0: 120, 0.56.0: 109
-    ("manager", "people"): 71,  # 0.55.0: 68, 0.56.0: 64
+    ("manager", "people"): 77,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     # 0.87.0 +2: the Email usage health check counts the day's and the month's email.
     ("sysadmin", "home"): 60,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
-    ("board", "lot_list"): 182,  # see history note above BUDGETS; 0.83.0 +1 (order)
-    ("board", "paper_mail"): 193,  # see history note above BUDGETS; 0.64.1 +1
-    ("board", "print_mail_choice"): 177,  # see history note above BUDGETS
-    ("board", "chart_of_accounts"): 216,  # see history note above BUDGETS
+    ("board", "lot_list"): 187,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order
+    ("board", "paper_mail"): 201,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
+    ("board", "print_mail_choice"): 183,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "chart_of_accounts"): 222,  # see history note above BUDGETS; 0.88.0 +4
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 209,  # 198 alone, 199 in some whole-suite orders (0.64.0)
-    ("board", "work_orders"): 181,  # history note above; 0.64.1 +1; 0.83.0 +1 (order)
-    ("manager", "lot_list"): 75,  # new budget in 0.56.0: 68
-    ("manager", "paper_mail"): 87,  # new budget in 0.56.0: 75
-    ("manager", "print_mail_choice"): 71,  # new budget in 0.56.0: 64
-    ("manager", "chart_of_accounts"): 95,  # new budget in 0.56.0: 88
-    ("manager", "board_agenda"): 103,  # new budget in 0.56.0: 96
-    ("manager", "work_orders"): 74,  # new budget in 0.56.0: 67
+    ("board", "board_agenda"): 215,  # 0.88.0 +4; 0.89.0: 215 in any order (_fixed_start)
+    # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone. Root
+    # cause (0.89.0): Keys and connections' 15-second copy ran out part way
+    # through this test, so whichever page came next read it again; see
+    # _fixed_start. 186 in any order now.
+    ("board", "work_orders"): 186,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187)
+    ("manager", "lot_list"): 81,  # new budget in 0.56.0: 68; 0.88.0 +5
+    ("manager", "paper_mail"): 95,  # 0.89.0: measured 92, lowered from 104
+    ("manager", "print_mail_choice"): 77,  # new budget in 0.56.0: 64; 0.88.0 +5
+    ("manager", "chart_of_accounts"): 101,  # new budget in 0.56.0: 88; 0.88.0 +5
+    ("manager", "board_agenda"): 109,  # new budget in 0.56.0: 96; 0.88.0 +5
+    ("manager", "work_orders"): 80,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
-    ("board", "collections"): 184,  # 182 alone; 0.85.0 +1 (order-dependent)
-    ("board", "opening_statements"): 196,  # 0.64.1 +1, 0.65.0 +1, 0.83.0 +1 (order-dependent)
-    ("board", "double_payments"): 178,  # 0.78.0 +1 (Settings, Server and Committees menus)
-    ("manager", "opening_statements"): 71,  # refused (403), the menu still drawn
+    ("board", "collections"): 189,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start)
+    (
+        "board",
+        "opening_statements",
+    ): 195,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start)
+    (
+        "board",
+        "double_payments",
+    ): 183,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3
+    ("manager", "opening_statements"): 77,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
     ("owner", "our_community"): 64,  # 0.81.0 review: hidden announcements, bookable homes
-    ("board", "our_community"): 187,  # 0.81.0 review: hidden announcements, bookable homes
+    (
+        "board",
+        "our_community",
+    ): 193,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4
+    # 0.89.0: Board and committees with photos and directory-shared contacts.
+    ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
+    ("board", "board_and_committees"): 190,  # 187 measured with fixed data
 }
 
 
@@ -175,13 +207,53 @@ def _queries(client, page) -> tuple[int, int]:
     return response.status_code, len(ctx.captured_queries)
 
 
+def _fixed_start() -> None:
+    """Forget every per-process copy a page keeps for a few seconds of wall
+    clock (0.89.0): Keys and connections (15 s, core.credentials), the time
+    zone and logo (30 s), the environment bar (30 s) and the cash-flow warnings
+    (10 min). The whole budget test takes about 15 seconds, so without this a
+    copy ran out part way through it and the page measured next paid one more
+    read, and which page that was followed the machine's speed and the test
+    order (0.88.0: board Work orders 186 alone, 187 in CI's shard 1; Our
+    community 193 alone, 194 after core/tests). Each page now starts from
+    nothing, its first visit reads them once and the measured visit, a moment
+    later, uses that copy."""
+    from community import branding, site_time
+    from core import credentials, env_appearance
+    from ledger import cashflow
+
+    credentials.forget()
+    site_time.reset()
+    branding._forget_logo()
+    env_appearance.clear_cache()
+    cashflow._cache.clear()
+
+
+def _measure_one(client, community, role, page) -> tuple[int, int]:
+    client.force_login(community[role])
+    _fixed_start()
+    client.get(reverse(page))  # first visit of the session: setup, zones
+    return _queries(client, page)
+
+
 def _measure(client, community) -> dict:
-    out = {}
-    for (role, page), _budget in BUDGETS.items():
-        client.force_login(community[role])
-        client.get(reverse(page))  # first visit of the session: setup, zones
-        out[(role, page)] = _queries(client, page)
-    return out
+    return {key: _measure_one(client, community, *key) for key in BUDGETS}
+
+
+def test_a_copy_running_out_part_way_does_not_change_a_count(client, community):
+    """0.89.0 root cause of the "order-dependent" budgets: a per-process copy
+    that runs out between the first visit and the measured one (here: Keys and
+    connections' copy, marked as ran out) costs nothing in the measurement."""
+    from core import credentials
+
+    before = _measure_one(client, community, "board", "work_orders")
+    # The 0.88.0 failure: the copy runs out between the two visits; one more read.
+    client.get(reverse("work_orders"))
+    credentials._cache[0] = 0.0  # still held, but run out
+    assert _queries(client, "work_orders")[1] == before[1] + 1
+    # Measured from a fixed start, it costs nothing, however long the test ran.
+    credentials._cache[0] = 0.0
+    assert _measure_one(client, community, "board", "work_orders") == before
 
 
 def test_pages_stay_within_their_query_budget(client, community):
@@ -198,10 +270,13 @@ def test_the_menu_and_my_items_do_not_grow_with_the_community(client, community)
     """No query per home, owner or menu entry: more homes and owners cost
     the board member's dashboard nothing."""
     client.force_login(community["board"])
+    _fixed_start()
     client.get(reverse("home"))
     _status, few = _queries(client, "home")
     for _ in range(8):
         make_member(lots=[LotFactory()], mfa=False)
+    _fixed_start()
+    client.get(reverse("home"))
     _status, more = _queries(client, "home")
     assert more <= few + 2
 
@@ -314,6 +389,7 @@ def test_opening_statements_do_not_grow_with_emailed_homes(client, community):
     from core.scoping import system_access
 
     client.force_login(community["board"])
+    _fixed_start()
     client.get(reverse("opening_statements"))
     _status, few = _queries(client, "opening_statements")
     for _ in range(6):
@@ -322,5 +398,7 @@ def test_opening_statements_do_not_grow_with_emailed_homes(client, community):
             ContactProfile.objects.create(
                 person=Person.objects.get(user=user), electronic_notice_consent=True
             )
+    _fixed_start()
+    client.get(reverse("opening_statements"))
     _status, more = _queries(client, "opening_statements")
     assert more <= few + 2

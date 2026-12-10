@@ -581,6 +581,10 @@ def paper_notice_status(meeting, user) -> dict:
     return {
         "can_print_mail": True,
         "paper_homes": len({g["lot"].pk for g in groups}),
+        # 0.89.0 (walkthrough P5): Paper mail prepares a meeting notice by
+        # hand only for a notice sent before 0.83.0; for any other meeting
+        # the link only bounced back to Paper mail, so it is not offered.
+        "by_hand": bool(papermail.legacy_meetings([meeting])),
         **papermail.meeting_status(meeting),
     }
 

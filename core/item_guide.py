@@ -53,6 +53,9 @@ AREAS: dict[str, Guide] = {
     "Records requests": Guide(
         15, "the law sets a deadline for answering an owner's request to see records."
     ),
+    "Resale certificates": Guide(
+        20, "a home is being sold and the law sets a deadline for the buyer's certificate."
+    ),
     "Inbox": Guide(3, "you asked to be reminded about an email on this date."),
     "Records retention": Guide(5, "records are due for their kept-or-destroyed decision."),
     "Recurring deadlines": Guide(10, "a deadline the association must meet is coming up."),

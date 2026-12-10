@@ -66,7 +66,9 @@ def test_open_wide_is_set_for_staff_sections_with_counts(rf):
     wide = {s["title"]: s["open_wide"] for s in sections if s["title"]}
     assert wide.get("Association") is True
     assert not any(v for t, v in wide.items() if t != "Association")
-    assert not next(s for s in sections if s["title"] == "Association")["open"]  # phone: closed
+    assert next(s for s in sections if s["title"] == "Association")[
+        "open"
+    ]  # 0.88.0: starts expanded
 
 
 def test_settings_puts_the_tiles_first_and_folds_the_steps(client):
@@ -124,9 +126,21 @@ def test_the_sysadmin_has_help(client):
 
 
 def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
+    """The sensitive server pages must ask for a fresh check (D136, WD-010): the
+    walk lists them, fails one that opens without asking, and only warns when
+    another page lands on the prompt (0.89.0, coordinator: keep the guard)."""
     walk = Path("regression/walkthrough.js").read_text()
-    assert "const REAUTH_EXPECTED = [" in walk and "/accounts\\/2fa\\/reauthenticate" in walk
-    assert "&& !reauth;" in walk
+    assert "const REAUTH_EXPECTED = [" in walk
+    expected = walk.split("const REAUTH_EXPECTED = [", 1)[1].split("];", 1)[0]
+    for page in ("ops\\/tasks", "ops\\/status\\/keys", "ops\\/status\\/repair"):
+        assert page in expected, page
+    assert "/accounts\\/2fa\\/reauthenticate" in walk
+    # A listed page that opens with no prompt is a failure, not a pass.
+    assert "} else if (expected && !landed && d.status === 200) {" in walk
+    assert "add(opens, false, 'should ask for a fresh check but opened without one'" in walk
+    # A landing off the list is a warning, and only an expected landing passes.
+    assert "status: 'warn', detail: 'asked for a fresh check unexpectedly'" in walk
+    assert "const reauth = expected && landed;" in walk and "&& !reauth;" in walk
 
 
 def test_board_tools_say_manage_and_the_headings_match(client):

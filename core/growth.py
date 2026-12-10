@@ -12,6 +12,15 @@ it: "at this rate, the disk is full in N days". The board's rule
 ``monitoring.disk_full_warn_days`` decides when that becomes a failing
 health check. ``connections()`` is its own check: above 80% of
 ``max_connections`` warns.
+
+Updates (0.88.0): an update builds a new portal image on the server and the
+clean-up after it (infra/poc/free-disk.sh, also Server tasks -> Free disk
+space) removes the older ones. A day-to-day stretch that spans an update or a
+clean-up and in which disk use went down is left out of the fit
+(``steady_points``): freeing space is not a change in the rate, and the card
+says how many were left out. Growth on an update day is kept (0.88.0 review,
+D-L1): an update that leaves more behind is real growth, and leaving it out
+could hide it.
 """
 
 from __future__ import annotations
@@ -163,6 +172,51 @@ def days_until_full(points: list[tuple[datetime.date, int]], free_bytes: int) ->
     return max(0, free_bytes // rate)
 
 
+def update_times(since) -> list:
+    """When updates ran (the agent's timeline lines, installed or not) and
+    when a Free disk space task finished, since ``since``: the moments disk
+    use jumps for a reason other than growth."""
+    from core.models import HostTask, OpsEvent, OpsEventKind
+
+    times = list(
+        OpsEvent.objects.filter(kind=OpsEventKind.UPDATES, key="update", at__gte=since).values_list(
+            "at", flat=True
+        )
+    )
+    times += list(
+        HostTask.objects.filter(
+            kind=HostTask.Kind.FREE_DISK, finished_at__isnull=False, finished_at__gte=since
+        ).values_list("finished_at", flat=True)
+    )
+    return sorted(times)
+
+
+def steady_points(rows, times) -> tuple[list[tuple[datetime.date, int]], int]:
+    """(points, left out): the disk in use per snapshot with every stretch
+    between two snapshots that has an update or a clean-up in it and in which
+    disk use went down taken out (both its change and its days, so the line
+    joins up), and how many such stretches there were. Growth in such a
+    stretch is kept. The first snapshot is taken as it is."""
+    points: list[tuple[datetime.date, int]] = []
+    left_out = 0
+    level = day = prev = None
+    for r in rows:
+        used = r.disk_total_bytes - r.disk_free_bytes
+        before = None if prev is None else prev.disk_total_bytes - prev.disk_free_bytes
+        if prev is None:
+            level, day = used, r.taken_on
+        elif used < before and any(prev.taken_at < t <= r.taken_at for t in times):
+            left_out += 1
+            prev = r
+            continue
+        else:
+            level += used - (prev.disk_total_bytes - prev.disk_free_bytes)
+            day += r.taken_on - prev.taken_on
+        points.append((day, level))
+        prev = r
+    return points, left_out
+
+
 def recent(days: int = TREND_DAYS, now=None) -> list:
     from core.models import GrowthSnapshot
 
@@ -180,11 +234,14 @@ def warn_days() -> int:
         return WARN_DEFAULT_DAYS
 
 
-def estimate(rows=None) -> dict:
-    """The figures for System status and the health check."""
+def estimate(rows=None, times=None) -> dict:
+    """The figures for System status and the health check. ``times``: when
+    updates and clean-ups ran (``update_times``), read when not given."""
     rows = recent() if rows is None else rows
     disk_rows = [r for r in rows if r.disk_total_bytes and r.disk_free_bytes is not None]
-    points = [(r.taken_on, r.disk_total_bytes - r.disk_free_bytes) for r in disk_rows]
+    if times is None:
+        times = update_times(disk_rows[0].taken_at) if disk_rows else []
+    points, left_out = steady_points(disk_rows, times)
     latest = rows[-1] if rows else None
     free = disk_rows[-1].disk_free_bytes if disk_rows else None
     db_points = [(r.taken_on, r.database_bytes) for r in rows]
@@ -195,6 +252,8 @@ def estimate(rows=None) -> dict:
         "db_per_day": slope_per_day(db_points),
         "points": len(rows),
         "warn_days": warn_days(),
+        # Days when an update or a clean-up freed space, left out.
+        "updates_left_out": left_out,
     }
 
 
@@ -247,12 +306,18 @@ def growth_check():
                 f"Measuring: {est['points']} day(s) recorded, an estimate after {MIN_POINTS}"
             )
         return True, "Disk use is not growing"
+    note = (
+        f" ({est['updates_left_out']} day(s) when an update or a clean-up freed space left out)"
+        if est["updates_left_out"]
+        else ""
+    )
     if days < est["warn_days"]:
         return False, (
             f"At this rate the server's disk is full in about {days} days (warning at "
-            f"{est['warn_days']}). Free space on the server, or move uploads to R2, before then"
+            f"{est['warn_days']}){note}. Run Free disk space on Server tasks, or move "
+            "uploads to R2, before then"
         )
-    return True, f"At this rate the disk is full in about {days} days"
+    return True, f"At this rate the disk is full in about {days} days{note}"
 
 
 def connections_check():

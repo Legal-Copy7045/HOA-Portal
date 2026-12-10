@@ -106,11 +106,38 @@ def lot_transfer_sale(request, pk):
                 "agent_name": sale.get("agent_name"),
                 "agent_email": sale.get("agent_email"),
             }
+        else:
+            initial = _from_owner_request(request, lot)
         form = forms.TransferSaleForm(initial=initial, user=request.user)
     from community.models import Ownership, today
 
     current = Ownership.objects.for_user(request.user).filter(lot=lot).active(today())
     return _page(request, lot, "sale", {"form": form, "current": current.select_related("person")})
+
+
+def _from_owner_request(request, lot) -> dict:
+    """ "Start the transfer" from the owners' "Sale to a new owner" request
+    (0.88.0): the expected closing date as the transfer date. The request is
+    read through its scoped manager and must be this home's and waiting;
+    anything else starts empty."""
+    from community.models import AccountChangeAction, AccountChangeRequest
+
+    pk = request.GET.get("from_request", "")
+    if not pk.isdigit():
+        return {}
+    change = (
+        AccountChangeRequest.objects.for_user(request.user)
+        .filter(
+            pk=int(pk),
+            account__lot=lot,
+            action=AccountChangeAction.TRANSFER,
+            state="pending",
+        )
+        .first()
+    )
+    if change is None or change.settlement_date is None:
+        return {}
+    return {"transfer_date": change.settlement_date.isoformat()}
 
 
 def _chosen(user, data) -> list[dict]:
@@ -297,7 +324,22 @@ def lot_transfer_review(request, pk):
         {s["person"].pk for s in plan["sellers"]} | {p.pk for p in plan["continuing"]}
     )
     transfer_flow.save_draft(request, lot, data)
-    return _page(request, lot, "review", {"plan": plan, "confirm_token": data["token"]})
+    from documents.services import home_documents, may_set_goes_with_home
+
+    can_docs = may_set_goes_with_home(request.user, lot)
+    return _page(
+        request,
+        lot,
+        "review",
+        {
+            "plan": plan,
+            "confirm_token": data["token"],
+            # D194 follow-up: choose which home documents go to the new owner.
+            "show_home_docs": can_docs,
+            "home_docs": home_documents(lot, request.user) if can_docs else [],
+            "home_docs_next": reverse("lot_transfer_review", args=[lot.pk]),
+        },
+    )
 
 
 @never_cache

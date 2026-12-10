@@ -332,7 +332,7 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
         # letter for an owner, the household letter for someone at a home, a
         # short invitation for anyone else; the reminder is short too. Each
-        # with a "Create your account" button and a "Not sure this is real?"
+        # with a "Create your account" button and a "why you got this"
         # line (accounts.invite_email).
         from accounts import invite_email
         from core.email import signin_mail

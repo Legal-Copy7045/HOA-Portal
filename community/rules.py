@@ -318,9 +318,24 @@ REGISTRY: dict[str, RuleSpec] = {
             "Architectural review",
             "The decision (approve, approve with conditions, approve pending a permit, deny or "
             "send back for changes) takes effect when this many committee members not recused "
-            "record the same one. Nobody counts on their own request.",
+            "record the same one. Nobody counts on their own request. 1 suits a very small "
+            "committee only: one member then decides alone, with no second member checking.",
             minimum=1,
             maximum=9,
+        ),
+        RuleSpec(
+            "arc.refer_days_before_deadline",
+            "Business days before the ARC review deadline to send a request short of reviewers "
+            "to the board meeting",
+            INT,
+            "5",
+            "Architectural review",
+            "When too few committee members not recused can decide a request, the board is "
+            "first asked to appoint another reviewer. If it is still short this many business "
+            "days before the review deadline, it goes on the next board meeting's agenda "
+            "(never on the day the review starts).",
+            minimum=1,
+            maximum=30,
         ),
         RuleSpec(
             "arc.appeal_approvals_required",
@@ -534,6 +549,175 @@ REGISTRY: dict[str, RuleSpec] = {
             ),
             multiple=True,
         ),
+        # The resale certificate's answers (68 Pa.C.S. § 5407(a), 0.89.0, owner
+        # 2026-12-09): no defaults, so a certificate is never issued with an
+        # answer nobody gave (ledger/resale.py refuses Issue and names it).
+        RuleSpec(
+            "resale.cert.voting",
+            "Resale certificate: cumulative or class voting (item 13)",
+            TEXT,
+            None,
+            "Resale",
+            "Whether the Declaration provides for cumulative voting or class voting.",
+            choices=(
+                ("neither", "Neither cumulative nor class voting"),
+                ("cumulative", "Cumulative voting"),
+                ("class", "Class voting"),
+                ("both", "Both cumulative and class voting"),
+            ),
+        ),
+        RuleSpec(
+            "resale.cert.termination",
+            "Resale certificate: an agreement to terminate the community (item 14)",
+            TEXT,
+            None,
+            "Resale",
+            "Whether an agreement to terminate the planned community has been submitted to "
+            "the owners for approval and remains outstanding.",
+            choices=(
+                ("none", "None submitted and outstanding"),
+                ("outstanding", "One was submitted and remains outstanding"),
+            ),
+        ),
+        RuleSpec(
+            "resale.cert.termination_details",
+            "Resale certificate: the outstanding termination agreement (item 14)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when one is outstanding: what was submitted and when.",
+        ),
+        RuleSpec(
+            "resale.cert.master",
+            "Resale certificate: master association (item 15)",
+            TEXT,
+            None,
+            "Resale",
+            "Whether the planned community is, is part of, or could become (part of) a master "
+            "association.",
+            choices=(
+                ("no", "Is not and could not become a master association or part of one"),
+                ("is_master", "Is a master association"),
+                ("part_of", "Is part of a master association"),
+                ("could", "Could become a master association or part of one"),
+            ),
+        ),
+        RuleSpec(
+            "resale.cert.master_details",
+            "Resale certificate: the master association (item 15)",
+            TEXT,
+            None,
+            "Resale",
+            "Unless the answer is no: which master association, or how it could become one.",
+        ),
+        RuleSpec(
+            "resale.cert.timeshare",
+            "Resale certificate: time-share estates (item 16)",
+            TEXT,
+            None,
+            "Resale",
+            "Whether any units may be owned in time-share estates.",
+            choices=(("none", "No units"), ("some", "Some units")),
+        ),
+        RuleSpec(
+            "resale.cert.timeshare_units",
+            "Resale certificate: units that may be time-share estates (item 16)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when some may be: which units.",
+        ),
+        RuleSpec(
+            "resale.cert.timeshare_max",
+            "Resale certificate: the most time-share estates that may be created (item 16)",
+            INT,
+            None,
+            "Resale",
+            "Only when some units may be time-share estates.",
+        ),
+        RuleSpec(
+            "resale.cert.merger",
+            "Resale certificate: the declarant's right to merge or consolidate (item 17)",
+            TEXT,
+            None,
+            "Resale",
+            "Whether the declarant retains the special declarant right to cause a merger or "
+            "consolidation of the planned community.",
+            choices=(("not_retained", "Not retained"), ("retained", "Retained")),
+        ),
+        RuleSpec(
+            "resale.cert.merger_details",
+            "Resale certificate: the merger right as the Declaration describes it (item 17)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when retained: the information the Declaration gives under § 5205(13).",
+        ),
+        RuleSpec(
+            "resale.cert.gov_requirements",
+            "Resale certificate: violations of governmental requirements on common areas (item 11)",
+            TEXT,
+            None,
+            "Resale",
+            "The board's knowledge of violations of applicable governmental requirements on any "
+            "portion of the planned community other than a unit and its limited common elements "
+            "(each home's own answer is given on its certificate request).",
+            choices=(("none_known", "None known"), ("stated", "Known: stated below")),
+        ),
+        RuleSpec(
+            "resale.cert.gov_requirements_details",
+            "Resale certificate: the governmental violations known (item 11)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when known: what they are.",
+        ),
+        RuleSpec(
+            "resale.cert.hazardous",
+            "Resale certificate: hazardous conditions (item 11, § 5402(a)(27))",
+            TEXT,
+            None,
+            "Resale",
+            "The board's knowledge of hazardous conditions affecting the planned community site "
+            "(contamination, underground storage tanks), any investigation, and any finding or "
+            "recommended action and what was done.",
+            choices=(("none_known", "None known"), ("stated", "Known: stated below")),
+        ),
+        RuleSpec(
+            "resale.cert.hazardous_details",
+            "Resale certificate: the hazardous conditions known (item 11)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when known: the conditions, investigations and actions.",
+        ),
+        RuleSpec(
+            "resale.cert.no_insurance",
+            "Resale certificate: no insurance for the benefit of owners (item 9)",
+            TEXT,
+            None,
+            "Resale",
+            "Only when no policy is recorded under Renewals: say so explicitly.",
+            choices=(
+                ("none", "The Association maintains no insurance for the benefit of unit owners"),
+            ),
+        ),
+        RuleSpec(
+            "resale.cert.officer_authority",
+            "Resale certificate: the Bylaws provision under which officers act",
+            TEXT,
+            None,
+            "Resale",
+            'The officer\'s authority line on a certificate, e.g. "Bylaws Article V, Section 3".',
+        ),
+        RuleSpec(
+            "resale.cert.management_agreement_date",
+            "Resale certificate: the date of the management agreement",
+            DATE,
+            None,
+            "Resale",
+            "The manager's authority line on a certificate. Without it the manager cannot issue.",
+        ),
         RuleSpec(
             "vote.quorum_percent", "Quorum for formal votes (% of homes)", PERCENT, None, "Voting"
         ),
@@ -634,20 +818,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "Declaration or Bylaws allow notice to one owner to count for all, and enter that "
             "section as the citation.",
         ),
-        # Paper statements (0.55): owners who never sign in, or who chose paper
-        # for official notices, get their periodic statement by post.
+        # Paper statements (0.55): owners who never sign in, or who have not
+        # chosen email, get their periodic statement by post; always on since
+        # 0.88.0 (owner 2026-12-08), so only how often is a choice.
         RuleSpec(
             "statements.paper_frequency",
-            "Mail paper statements to owners who get no statement email",
+            "How often to mail statements to owners without email",
             TEXT,
-            "off",
+            "monthly",
             "Notices",
-            "Owners on the deed with no portal login, or who chose mail for notices, statements "
-            "and letters, get their statement on paper. The board or manager prepares the batch "
-            "on Paper mail (My items says when), prints and mails it. Each person gets one or "
-            "the other, never both.",
+            "Owners on the deed who have not chosen email for notices, statements and letters "
+            "(they chose mail, never answered, or have no portal login) get their statement on "
+            "paper. The board or manager prepares the batch on Paper mail (My items says "
+            "when), prints and mails it. Each person gets one or the other, never both.",
             choices=(
-                ("off", "Off: no paper statements"),
                 ("monthly", "Every month"),
                 ("quarterly", "Every quarter (January, April, July, October)"),
             ),

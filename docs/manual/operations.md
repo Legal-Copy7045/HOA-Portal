@@ -12,6 +12,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 - **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
 - **Site color scheme** (System status; sysadmin only, D182): the scheme everyone here sees until they pick their own on My profile → Appearance. A live portal defaults to Oak Green, the development site and the test box to Creek Blue, so they are easy to tell apart; the test box keeps its red banner. There is no colored bar at the top any more; the browser tab is still tinted.
 - **Send a test alert** proves the server's alert path reaches every sysadmin.
+- **Free disk space** (Server tasks, 0.88.0): removes what earlier updates left on the server (older copies of the portal's program, the build cache beyond 2 GB) and shows how much it freed; every update does the same by itself. Days when an update or a clean-up freed space are left out of the disk estimate; growth on update days still counts. Why and what it never touches: [sysadmin-setup.md §9.5](sysadmin-setup.md#95-disk-space-and-updates-free-disk-space).
 
 **Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 
@@ -74,7 +75,7 @@ Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAG
 **Demo data** (Site settings → **Demo data** for a sysadmin; Settings for the board, D53): reseed the portal with a fictional dataset after a backup; real logins are kept.
 
 - **Oak Creek Farms (full demo)**: three years of history; every record in every state; test personas.
-- **Fresh start (just handed over)**: 44 homes and owners and a declarant board, nothing else.
+- **Fresh start (just handed over)**: 44 homes and owners and a first board, nothing else.
 - **Blank (empty portal)**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
 
 Type RESEED, then **Reseed with this dataset**. With "After reseeding, make me a board member and the owner of a demo home" checked, your login gets a board seat and a share of a demo home.

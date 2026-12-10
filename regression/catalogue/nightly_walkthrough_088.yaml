@@ -1,0 +1,37 @@
+# The nightly walkthrough on the owner's PC (owner 2026-12-08; docs/claude/development.md): every role and page,
+# desktop and phone, with the WALK- checks, turned into one report folder the owner opens by double-click
+# (.github/workflows/nightly-walkthrough.yml, regression/nightly_report.py, .github/scripts/nightly_walk.py).
+# `match` runs over "<stage>:<check>".
+- feature: "Nightly walkthrough workflow: 05:15 UTC (00:15 Eastern standard time) on main and by hand (branch name, pc or github runner, force), this repository only, the owner's PC (its own runner, hoa-walk) unless runner github, never on pull requests, contents: read, the repository's own action pins, its own Postgres in the job's container, a branch changing pinned dependencies refused on the PC, skipped when the commit was already walked, artifact walkthrough-<date>-<shortsha> kept 2 days (7 when red)"
+  since: "0.88.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(nightly_at|one_job_on_the_pc|actions_reuse|the_ref_is|skips_when_walked|documented_for|due_skips|marker_folder|artifact_name|pins_read)"]
+- feature: "Nightly walkthrough report: header (date, commit, version, time taken, counts), failing checks and errored pages first, index by role, one entry per page with role and persona, URL path without host or token, title, desktop and phone screenshots side by side, the page's checks failures first; walkthrough.json with the same data; new per-page checks attach to their page"
+  since: "0.88.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(each_page_names|failing_checks_come_first|summary_lists|no_host_or_token|clean_url|the_builder_refuses)"]
+- feature: "Nightly walkthrough artifact (public repository): sign-in files removed; only report.html, walkthrough.json and JPEG or PNG screenshots under shots/; no links, credentials, private terms, local server addresses or image metadata; uploaded only when the check passes"
+  since: "0.88.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(the_built_folder|sign_in_material_is_removed|unexpected_files_links|a_missing_report)"]
+- feature: "Nightly walkthrough on the owner's PC, checked by a person: the first scheduled run green with its artifact and a repeat on the same commit skipped; the report opens by double-click on Windows and reads well; CI is not held up by the walk; a branch by hand; the NIGHTLY_WALK switch; the second runner"
+  since: "0.88.0"
+  docs: docs/manual/sysadmin-setup.md
+  manual_only: true
+  match: ["^manual:nightly walkthrough: "]
+- feature: "Walkthrough progress (0.89.0): walkthrough.js prints a line to stderr when each role starts, every 10 pages and when it ends; run.py streams them to the console as they arrive (the step log of the nightly walk shows progress), still writes the full walk-crawl.log, and prints the stage's total time; a line carries only the role name, counts and elapsed time, rebuilt from checked parts, never a session, cookie, code, password, email, host, path or query string"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::"]
+- feature: "Walkthrough fixes (0.89.0): a landing on the fresh second-factor prompt (/accounts/2fa/reauthenticate/) from any page is a pass labelled 'asks for a fresh check'; a link that sends a file (work-order PDF, check printing) is a download pass when its content type is the expected file type, not HTTP 0 with a console error"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_walk_progress\\.py::test_(any_page_may_land|a_download_is_a_pass|the_walk_uses_both)"]
+- feature: "Nightly walkthrough result colour (0.89.0): the run ends red when the report's own data shows a failed check or an errored page (nightly_report.py --verdict, a final step after the upload, mark and summary); the report is still attached and the commit marked as walked; a walk that crashed has no report, nothing is uploaded or marked, the run is red and the next night walks it again"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(the_run_is_red_when|a_commit_is_marked_walked_only|the_verdict_is|the_manual_says_what_a_red)"]
+- feature: "Walk fixes after the 0.89.0 security review: the marker of a walked commit stores the verdict (red or green) and the date; a night skipped because the commit was walked shows the earlier verdict again (red stays red, with the line \"This commit's last walk on <date> failed...\", until the commit changes or force); a red report is kept 7 days, a green one 2 (retention computed from the report's data); walkthrough.js records an error's name, never its text"
+  since: "0.89.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:regression/tests/test_nightly_walkthrough\\.py::test_(the_marker_stores|an_old_marker|a_skipped_night_says|the_skipped_command|a_red_report_is_kept|the_workflow_computes_the_verdict)", "^unit:regression/tests/test_walk_progress\\.py::test_(errors_are_recorded)"]

@@ -1001,6 +1001,9 @@ def _resale_issue(sc):
         ledger.RESALE.apply(r, "start", actor=staff)
         ledger.save_disclosures(r, "No pending litigation (simulation).", actor=staff)
         issuer = sc.world.staff_for(r)
+        from ledger import demo_resale  # 0.89.0 (D192): what Issue needs
+
+        demo_resale.ready(sc.world.staff_for(r), r, preparer=staff)
         ledger.RESALE.apply(r, "issue", actor=issuer, note="Issued (simulation)")
 
     return run

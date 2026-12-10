@@ -897,7 +897,8 @@ def send_link_email(link_id: int) -> bool:
         f"(for example your Form W-9 and your certificate of insurance).\n\n"
         f"Never send a tax ID number or bank details by email: upload your W-9 on the form. "
         f"The association pays vendors by check only.\n\n"
-        f"If you were not expecting this, you can ignore this email."
+        f"You received this email because {name} has you on its list of vendors. If you have "
+        f"any questions, reply to this email or contact the association's board."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
     return True
@@ -1324,6 +1325,16 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
     return submission
 
 
+def _approvers_words() -> str:
+    """ "one board member needs to approve it", "two board members need to
+    approve it": the approval rule's count (D181), never a fixed two (0.88.0)."""
+    n = approvals_needed()
+    if n <= 1:
+        return "a board member needs to approve it"
+    words = {2: "two", 3: "three"}.get(n, str(n))
+    return f"{words} board members need to approve it"
+
+
 def _tell_board_submitted(rnd, submission) -> None:
     from comms.notify import send_now
     from community.services import board_emails
@@ -1335,8 +1346,8 @@ def _tell_board_submitted(rnd, submission) -> None:
         board_emails(),
         subject=f"{name} sent in its vendor form for your review"[:200],
         body=(
-            f"{name} has sent in its vendor form. It is not active yet: two board "
-            "members need to approve it first.\n\n"
+            f"{name} has sent in its vendor form. It is not active yet: {_approvers_words()} "
+            "first.\n\n"
             "What to do: review the form, then approve it, send it back to the vendor for "
             f"changes, or decline it:\n{url}\n"
         ),
@@ -1559,6 +1570,67 @@ def _activate(rnd, submission, *, request=None) -> None:
         request=request,
         target=vendor,
         metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
+    )
+    _tell_inviter_activated(rnd, vendor)
+    _tell_vendor_activated(rnd, vendor)
+
+
+def _tell_vendor_activated(rnd, vendor) -> None:
+    """0.89.0: the vendor hears its form was approved, at the address the
+    onboarding link went to (``Vendor.email``). Sent after the approval
+    commits; nothing about tax or bank details, and no portal link (vendors
+    have no login)."""
+    from django.core.mail import send_mail
+
+    from core.text import single_line
+
+    email = (vendor.email or "").strip()
+    if not email:
+        return
+    name = association_name()
+    vendor_name = single_line(vendor.name)
+    if rnd.mode == RoundMode.UPDATE:
+        what = f"{name} approved the updated documents you sent for {vendor_name}."
+    else:
+        what = (
+            f"{name} approved the vendor information form for {vendor_name}. You are now "
+            "an active vendor and can be sent work and paid."
+        )
+    body = (
+        f"Hello,\n\n{what}\n\nThank you. You do not need to do anything else for now. "
+        f"The association pays vendors by check only, so never send bank details by "
+        f"email.\n\nIf you have any questions, reply to this email or contact the "
+        f"association's board."
+    )
+    subject = f"Vendor form approved: {name}"[:200]
+    transaction.on_commit(lambda: send_mail(subject, body, None, [email], fail_silently=True))
+
+
+def _tell_inviter_activated(rnd, vendor) -> None:
+    """0.88.0 (owner 2026-12-08, end-to-end hand-offs): whoever sent the
+    onboarding link learns the vendor is active and can be used."""
+    from accounts.models import User
+    from comms.notify import send_now
+    from core.scoping import system_access
+    from core.text import single_line
+
+    if not rnd.created_by_id:
+        return
+    with system_access("vendor activated: who sent the link"):
+        user = User.objects.filter(pk=rnd.created_by_id, is_active=True).first()
+    if user is None or not user.email:
+        return
+    url = settings.PORTAL_BASE_URL + reverse("vendor_onboarding_review", args=[rnd.pk])
+    name = single_line(vendor.name)
+    send_now(
+        [user.email],
+        subject=f"{name} is now an active vendor"[:200],
+        body=(
+            f"The board approved {name}'s vendor form; it is now an active vendor and can "
+            f"be used and paid.\n\n{url}\n"
+        ),
+        board=True,
+        area="Vendors",
     )
 
 

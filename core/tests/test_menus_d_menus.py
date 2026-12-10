@@ -324,7 +324,7 @@ def test_owner_menu_has_one_my_requests_and_a_community_group(client, board):
     assert "More" not in groups
     assert "Common area bookings" not in groups["My home"]
     community = next(s for s in nav["sections"] if s["title"] == "Community")
-    assert community["open"] is False  # the catch-all group starts closed
+    assert community["open"] is True  # 0.88.0: every group starts expanded
     # The ARC and violation lists mark their own entries current.
     for url, label in (
         (reverse("arc_list") + "?mine=1", "Home change requests (ARC)"),

@@ -161,7 +161,6 @@ _ACTIVITY = [(12, "<"), (pdf.FLEX, "<"), _M, _M, _M]
 _SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
 _AHEAD = [(30, "<"), (16, "<"), _M, (pdf.FLEX, "<")]
 _COMING = [(11, "<"), (pdf.FLEX, "<"), (16, "<"), _M]
-_OPEN = [(11, "<"), (pdf.FLEX, "<"), (10, "<"), _M, _M]
 _WHOLE = [(12, "<"), (pdf.FLEX, "<")]  # a note under a table row
 
 
@@ -256,6 +255,14 @@ def _no_check_how_to_pay(profile) -> str:
     )
 
 
+# The statement's modes (0.89.0, owner's privacy decision on review Q2): the owner's
+# own statement, or the same document as a resale certificate's Attachment A, which
+# shows the open charges and the balance as of the certificate's date only: no account
+# number, no payment history, no paying instructions or slip.
+OWNER_STATEMENT = "owner"
+FOR_RESALE_CERTIFICATE = "resale_certificate"
+
+
 def statement_paragraphs(
     lot: Lot,
     *,
@@ -264,6 +271,8 @@ def statement_paragraphs(
     recipient: tuple[str, str] | None = None,
     opening: list | None = None,
     mailed: bool = False,
+    account: int | None = None,
+    mode: str = OWNER_STATEMENT,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -284,12 +293,19 @@ def statement_paragraphs(
     as_of = as_of or timezone.localdate()
     owner_since = since
     since = since or datetime.date(2000, 1, 1)
+    if mode not in (OWNER_STATEMENT, FOR_RESALE_CERTIFICATE):
+        raise ValueError("Unknown statement mode.")
+    certificate = mode == FOR_RESALE_CERTIFICATE
     names, _salutation, address, account_number = _recipients(lot)
     if recipient is not None:
         # A paper statement (0.55) names the owners on that letter and the
         # address it is mailed to.
         names, address = recipient
-    account = current_account_id(lot.pk)
+    # ``account``: one ownership account (a resale certificate's, pinned when
+    # it was requested, review C-1); else the account open today.
+    account = account or current_account_id(lot.pk)
+    if certificate:
+        names, address = _account_owners(account, lot)
     with system_access("statement entries"):
         mine = (
             LedgerEntry.objects.filter(lot=lot)
@@ -332,11 +348,16 @@ def statement_paragraphs(
             pdf.plain(names),
             *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()],
         ],
-        above=[("title", f"{title} as of {_long(as_of)}")],
-        side=[
-            f"Account number **{pdf.plain(account_number)}**",
-            f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
-        ],
+        # A little more room between the title and the names (owner 2026-12-08).
+        above=[("title", f"{title} as of {_long(as_of)}"), ("space", ""), ("gap", ""), ("gap", "")],
+        side=(
+            [f"Home **{pdf.plain(_one_line(lot.legal_label))}**"]
+            if certificate
+            else [
+                f"Account number **{pdf.plain(account_number)}**",
+                f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
+            ]
+        ),
     )
     # The opening statement (D169): what was carried over first.
     paras += list(opening or [])
@@ -497,6 +518,15 @@ def statement_paragraphs(
                 )
             )
 
+    if certificate:
+        # Q2: no paying instructions, payment history or slip on a certificate.
+        note = (
+            "note",
+            "Prepared for a resale certificate: the open charges and the balance as of "
+            f"{_long(as_of)}. The account number and payment history are left out.",
+        )
+        return [*paras, ("gap", ""), note], balance
+
     # 4. How to pay (owner 2026-12-04, "push people towards online
     # payments"): online first (the QR code), then autopay; a check only as a
     # short last line, and only while checks are accepted.
@@ -628,47 +658,21 @@ def statement_paragraphs(
     return [*paras, note, *slip, ("pagebreak", ""), *activity], balance
 
 
+def _account_owners(account_id, lot: Lot) -> tuple[str, str]:
+    """The owners of one ownership account (the sellers, once the home has
+    sold) and the home's address, for a resale certificate's Attachment A."""
+    from community.services import home_mailing_address
+    from ledger.disbursements import payee_owners
+
+    with system_access("resale: the account's owners"):
+        account = Account.objects.filter(pk=account_id).first()
+        people = payee_owners(account) if account is not None else []
+    names = " & ".join(p.display_name for p in people) or "The Owner"
+    return names, home_mailing_address(lot)
+
+
 def _statement_letterhead(profile) -> list[tuple[str, str]]:
     return pdf.letterhead()
-
-
-def open_charges_paragraphs(lot: Lot, *, since=None, account=None) -> list[tuple[str, str]]:
-    """The open charges of the current owners' account (or ``account``),
-    each with its number, due date, original and open amount (open-item
-    accounting, D32-payments)."""
-    from ledger import allocation
-    from ledger.accounts import current_account_id
-
-    if account is None:
-        account = current_account_id(lot.pk)
-    rows = allocation.open_charges(lot.pk, since=since, account=account)
-    before = allocation.open_before(lot.pk, since, account=account) if since else 0
-    paras = [
-        ("normal", ""),
-        ("mono", "OPEN CHARGES"),
-        ("mono", _g(_OPEN, "NUMBER", "DESCRIPTION", "DUE", "ORIGINAL", "OPEN")),
-    ]
-    if before:
-        paras.append(
-            (
-                "mono",
-                _g(_OPEN, "", "From before your ownership", "", "", format_cents(before)),
-            )
-        )
-    for c in rows:
-        title = c.title.replace(allocation.DASH, "-")
-        paras += _rows(
-            "mono",
-            _OPEN,
-            c.number,
-            title,
-            f"{c.due_on:%Y-%m-%d}",
-            format_cents(c.original_cents),
-            format_cents(c.open_cents),
-        )
-    if not rows and not before:
-        paras.append(("mono", _g(_OPEN, "", "None", "", "", "")))
-    return paras
 
 
 def _past_due(lot: Lot, on=None) -> int:
@@ -701,14 +705,34 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
     }
 
 
-def statement_pdf(lot: Lot, *, since=None, mailed: bool = False) -> bytes:
-    """``mailed``: printed to go by post (the prefer-email box, and the
-    window layout). A copy that is not mailed (emailed, downloaded) is
-    plain, with no window gap (D180), unless the caller chose a layout."""
+def statement_document(
+    lot: Lot,
+    *,
+    since=None,
+    as_of=None,
+    mailed: bool = False,
+    account: int | None = None,
+    mode: str = OWNER_STATEMENT,
+) -> list:
+    """The owner's account statement as laid-out paragraphs: the one
+    document behind ``statement_pdf`` (downloaded, emailed, mailed) and the
+    account attached to the resale certificate (0.89.0, owner 2026-12-09:
+    "it should be the same document"). ``mailed``: printed to go by post
+    (the prefer-email box, and the window layout). A copy that is not mailed
+    (emailed, downloaded, attached) is plain, with no window gap (D180),
+    unless the caller chose a layout. ``as_of``: the statement's date
+    (today by default)."""
     with pdf.default_layout(pdf.WINDOW if mailed else pdf.PLAIN):
-        paras, _balance = statement_paragraphs(lot, since=since, mailed=mailed)
+        paras, _balance = statement_paragraphs(
+            lot, since=since, as_of=as_of, mailed=mailed, account=account, mode=mode
+        )
+    return paras
+
+
+def statement_pdf(lot: Lot, *, since=None, as_of=None, mailed: bool = False) -> bytes:
+    """The account statement PDF (``statement_document``, rendered)."""
     return pdf.render(
-        paras,
+        statement_document(lot, since=since, as_of=as_of, mailed=mailed),
         title=f"Account statement {lot.legal_label}",
         margin=STATEMENT_MARGIN,
     )
@@ -1021,3 +1045,586 @@ def payment_plan_pdf(plan) -> bytes:
         title=f"Payment plan {lot.legal_label}",
         margin=STATEMENT_MARGIN,
     )
+
+
+# --- Resale certificate wording (68 Pa.C.S. § 5407; 0.89.0, owner 2026-12-09) ----------------
+#
+# Every word of the certificate and its attachments' titles is here, so counsel's edits
+# are a one-file change. The facts come from ``ledger.resale.facts`` (data with its
+# citation); nothing here looks anything up. Items 1 to 17 follow § 5407(a) in its order
+# (docs/reference/pa-68-5407.txt); RESALE_ITEMS pairs each number with a phrase both the
+# statute and the certificate use (a test compares them).
+
+RESALE_TITLE = "HOMEOWNER ASSOCIATION RESALE CERTIFICATE"
+RESALE_ITEMS = (
+    (1, "right of first refusal"),
+    (2, "monthly common expense assessment"),
+    (3, "other fees"),
+    (4, "capital expenditures"),
+    (5, "reserves for capital expenditures"),
+    (6, "income and expense statement"),
+    (7, "operating budget"),
+    (8, "judgments against the association"),
+    (9, "insurance coverage"),
+    (10, "limited common elements"),
+    (11, "governmental requirements"),
+    (12, "leasehold estate"),
+    (13, "cumulative voting"),
+    (14, "terminate the planned community"),
+    (15, "master association"),
+    (16, "time-share estates"),
+    (17, "merger or consolidation"),
+)
+RESALE_ATTACHMENTS = {
+    "A": "Account statement",
+    "B": "Balance sheet and income and expense statement",
+    "B-cash": "Cash position by fund",  # item 6 itself says none exist (owner 2026-12-10)
+    "C": "Current operating budget",
+    "D": "Insurance coverage",
+    "E": "Accompanying documents",
+}
+_VOTING = {
+    "neither": "The Declaration provides for neither cumulative voting nor class voting",
+    "cumulative": "The Declaration provides for cumulative voting",
+    "class": "The Declaration provides for class voting",
+    "both": "The Declaration provides for cumulative voting and class voting",
+}
+_MASTER = {
+    "no": "The planned community is not a master association, is not part of a master "
+    "association and could not become a master association or part of one",
+    "is_master": "The planned community is a master association",
+    "part_of": "The planned community is part of a master association",
+    "could": "The planned community could become a master association or part of a master "
+    "association",
+}
+
+
+def _rb(text) -> str:
+    """A value filled in from the portal, in bold (pdf ``**`` markers)."""
+    return f"**{pdf.plain(str(text))}**"
+
+
+def _stated(text: str, none: str = "None") -> str:
+    return _rb(text) if (text or "").strip() else _rb(none)
+
+
+def _unanswered(what: str) -> str:
+    """A draft's missing answer (Issue is refused until it is given)."""
+    return _rb(f"[not yet answered: {what}]")
+
+
+def _known(answer: str | None, details: str, what: str) -> str:
+    if answer is None:
+        return _unanswered(what)
+    if answer == "none_known":
+        return _rb("None known")
+    return _rb(details) if details else _unanswered(what)
+
+
+def _policy_line(p: dict) -> str:
+    limits = f"{format_cents(p['coverage_cents'])} per occurrence"
+    if p.get("aggregate_cents"):
+        limits += f", {format_cents(p['aggregate_cents'])} aggregate"
+    term = f"{_short(p['starts_on'])} to {_short(p['ends_on'])}"
+    return f"{p['kind']} with {p['carrier']}, {limits}, {term}"
+
+
+def resale_certificate_blocks(f) -> list[list]:
+    """The certificate as blocks, each kept whole on a page where it fits:
+    its top, each numbered item, the additional information, the
+    accompanying documents, the notice and the signature block."""
+    years = "; ".join(
+        f"fiscal year {fy}: "
+        + ("; ".join(f"{label} {format_cents(cents)}" for label, cents in items) or "None")
+        for fy, items in f.capital
+    )
+    if f.reserve_cents is None:
+        reserves = _unanswered("no reserve balance is recorded")
+    else:
+        reserves = f"{_rb(format_cents(f.reserve_cents))} ({f.reserve_source})"
+    item2 = (
+        "2. The regular monthly common expense assessment of the Unit is "
+        + (_rb(format_cents(f.dues_cents)) if f.dues_cents else _rb("not set"))
+        + f", payable in {_rb('monthly')} installments, due on or before day {_rb(f.due_day)} of "
+        "each month" + (f" ({_rb(f.dues_citation)})" if f.dues_citation else "")
+    )
+    if f.dues_change:
+        item2 += f"; from {_rb(f.dues_change['month'].strftime('%B %Y'))} it is " + _rb(
+            format_cents(f.dues_change["amount_cents"])
+        )
+        if f.dues_change.get("citation"):
+            item2 += f" ({_rb(f.dues_change['citation'])})"
+    item2 += (
+        ". Unpaid common expense or special assessments currently due and payable from the "
+        "selling unit owner: "
+        + (
+            _rb(
+                f"{format_cents(f.unpaid_cents)}, per the attached account statement (Attachment A)"
+            )
+            if f.unpaid_cents
+            else _rb("None")
+        )
+        + ". Surplus fund credits to be applied with regard to the Unit pursuant to section 5313: "
+        + (_rb(format_cents(f.surplus_cents)) if f.surplus_cents else _rb("None"))
+        + "."
+    )
+    if f.statements_label:
+        item6 = (
+            "6. The most recent regularly prepared balance sheet and income and expense statement "
+            f"of the Association ({_rb(f.statements_label)}, from the books) is attached as "
+            "Attachment B."
+        )
+    else:
+        item6 = (
+            "6. "
+            + _rb(
+                "No regularly prepared balance sheet or income and expense statement is "
+                f"available; the Association's cash position as of {_long(f.cash_as_of)} is "
+                "attached as Attachment B"
+            )
+            + "."
+        )
+    item7 = (
+        f"7. The current operating budget of the Association ({_rb(f.budget)}) is attached as "
+        "Attachment C."
+        if f.budget is not None
+        else "7. The current operating budget of the Association: "
+        + _rb("no operating budget is adopted for the current fiscal year")
+        + "."
+    )
+    item9 = (
+        "9. Insurance coverage provided for the benefit of unit owners: "
+        + (
+            _rb("; ".join(_policy_line(p) for p in f.insurance))
+            + " (summary attached as Attachment D)"
+            if f.insurance
+            else _rb("The Association maintains no insurance for the benefit of unit owners")
+            if f.no_insurance
+            else _unanswered("no current policy is recorded under Renewals")
+        )
+        + "."
+    )
+    unit_11 = (
+        _unanswered("item 11 for this home")
+        if not f.unit_conditions_answer
+        else _rb("None known")
+        if f.unit_conditions_answer == "none_known"
+        else _stated(f.unit_conditions)
+    )
+    if f.timeshare is None:
+        item16 = "16. Time-share estates: " + _unanswered("time-share estates") + "."
+    elif f.timeshare == "none":
+        item16 = (
+            f"16. {_rb('No units')} may be owned in time-share estates, and the maximum number of "
+            "time-share estates that may be created in the planned community is "
+            f"{_rb('not applicable')}."
+        )
+    else:
+        item16 = (
+            f"16. {_rb('The following units')} may be owned in time-share estates: "
+            f"{_stated(f.timeshare_units, '[not yet answered: which units]')}, and the maximum "
+            "number of time-share estates that may be created in the planned community is "
+            + (
+                _rb(f.timeshare_max)
+                if f.timeshare_max is not None
+                else _unanswered("the maximum number")
+            )
+            + "."
+        )
+    if f.termination is None:
+        item14 = _unanswered("termination agreement")
+    elif f.termination == "none":
+        item14 = _rb(
+            "No agreement to terminate the planned community has been submitted to the unit "
+            "owners for approval and remains outstanding"
+        )
+    else:
+        item14 = _rb(
+            "An agreement to terminate the planned community has been submitted to the unit "
+            "owners for approval and remains outstanding: "
+            + (f.termination_details or "[details not yet answered]")
+        )
+    if f.master is None:
+        item15 = _unanswered("master association")
+    else:
+        item15 = _rb(
+            _MASTER[f.master]
+            + (f": {f.master_details}" if f.master_details and f.master != "no" else "")
+        )
+    if f.merger is None:
+        item17 = _unanswered("merger or consolidation right")
+    elif f.merger == "not_retained":
+        item17 = _rb(
+            "The declarant does not retain the special declarant right to cause a merger or "
+            "consolidation of the planned community"
+        )
+    else:
+        item17 = _rb(
+            "The declarant retains the special declarant right to cause a merger or "
+            "consolidation of the planned community. As the Declaration describes it under "
+            "section 5205(13): " + (f.merger_details or "[not yet answered]")
+        )
+    body = [
+        *pdf.letterhead(),
+        ("formhead", RESALE_TITLE),
+        ("gap", ""),
+        (
+            "form",
+            "This certificate is provided pursuant to the provisions of Section 5407 of the "
+            f"Pennsylvania Uniform Planned Community Act. {_rb(f.association)} (hereinafter "
+            f'"Association") represents the following with respect to {_rb(f.home)} '
+            f'(hereinafter "Unit"), as of {_rb(_long(f.as_of))}.',
+        ),
+        (
+            "form",
+            "1. The sale of the Unit is not subject to any right of first refusal or any other "
+            "restraint on the free alienability of the Unit known to the Association unless "
+            f"otherwise stated here: {_answered(f.restraints, 'item 1')}",
+        ),
+        ("form", item2),
+        (
+            "form",
+            "3. No other fees are payable by unit owners to the Association except as otherwise "
+            f"stated here: {_answered(f.other_fees, 'item 3')}",
+        ),
+        *_capital_contribution_lines(f),
+        (
+            "form",
+            "4. Capital expenditures proposed by the Association for the current and two next "
+            f"succeeding fiscal years: {_rb(years)}."
+            + (f" Also stated by the board: {_rb(f.capital_typed)}." if f.capital_typed else ""),
+        ),
+        (
+            "form",
+            f"5. The Association has {reserves} in reserves for capital expenditures. Those "
+            "reserves have not been designated by the Association for any specified project "
+            "unless otherwise stated here: "
+            + (
+                _unanswered("item 5, designated reserves")
+                if f.designations is None
+                else "; ".join(f"{_rb(a)} for {_rb(p)}" for a, p in f.designations)
+                if f.designations
+                else _rb("None")
+            ),
+        ),
+        ("form", item6),
+        ("form", item7),
+        (
+            "form",
+            "8. At present, there exist no judgments against the Association known to it, nor are "
+            "there any pending suits known to the Association to which it is a party unless "
+            f"otherwise stated here (with their status): {_answered(f.judgments, 'item 8')}",
+        ),
+        ("form", item9),
+        (
+            "form",
+            "10. The Executive Board of the Association has no knowledge that any alterations or "
+            "improvements to the Unit or to the limited common elements assigned thereto violate "
+            "any provision of the Declaration unless otherwise stated here: "
+            + _stated(f.alterations),
+        ),
+        (
+            "form",
+            "11. The Executive Board's knowledge of any violations of applicable governmental "
+            "requirements or of the existence of any hazardous conditions pursuant to section "
+            "5402(a)(27): with respect to the Unit and the limited common elements assigned to "
+            f"it: {unit_11}; with respect to any other portion of the planned community, "
+            "violations of governmental requirements: "
+            + _known(f.gov_requirements, f.gov_requirements_details, "governmental requirements")
+            + "; hazardous conditions: "
+            + _known(f.hazardous, f.hazardous_details, "hazardous conditions")
+            + ".",
+        ),
+        (
+            "form",
+            "12. No leasehold estate affects the planned community unless otherwise stated here "
+            "(with its remaining term and the provisions governing any extension or renewal): "
+            + _answered(f.leaseholds, "item 12"),
+        ),
+        (
+            "form",
+            "13. Cumulative voting or class voting: "
+            + (_rb(_VOTING[f.voting]) if f.voting else _unanswered("voting"))
+            + ".",
+        ),
+        ("form", f"14. {item14}."),
+        ("form", f"15. {item15}."),
+        ("form", item16),
+        ("form", f"17. {item17}."),
+        *_special_assessment_lines(f),
+        *_other_due_lines(f),
+        *_other_notice_lines(f),
+        ("gap", ""),
+        ("form", "Accompanying documents (68 Pa.C.S. § 5407(a)): " + _documents_line(f)),
+        ("gap", ""),
+        (
+            "form_note",
+            "Notice to the purchaser. Under 68 Pa.C.S. § 5407(c), “A purchaser is not liable "
+            "for any unpaid assessment or fee greater than the amount set forth in the "
+            "certificate prepared by the association.” Under § 5407(d), “The purchase "
+            "contract is voidable by the purchaser until the certificate has been provided and "
+            "for five days thereafter or until conveyance, whichever first occurs.”",
+        ),
+        (
+            "form_note",
+            f"This certificate states amounts as of {_long(f.as_of)}, the date shown on the "
+            "attached account statement. It is not a payoff statement. Assessments, fees and "
+            "other charges that come due after that date remain payable by the owner of the Unit "
+            "when they come due.",
+        ),
+    ]
+    # One block per item (and the top, the additional information, the
+    # documents, the notice), each after a little air ("itemgap").
+    blocks: list[list] = [[]]
+    for style, text in body:
+        numbered = style == "form" and re.match(r"\d+\. ", text or "")
+        if style == "gap" or numbered:
+            if blocks[-1] and any(st != "itemgap" for st, _ in blocks[-1]):
+                blocks.append([])
+            if not blocks[-1]:
+                blocks[-1].append(("itemgap", ""))
+            if style == "gap":
+                continue
+        blocks[-1].append((style, text))
+    return [b for b in blocks if any(st != "itemgap" for st, _ in b)] + [_signature_block(f)]
+
+
+def _answered(value, what: str) -> str:
+    """An item the board must answer (C-8): "[not yet answered]" when blank."""
+    return _unanswered(what) if value is None else _rb(value)
+
+
+def _other_due_lines(f) -> list:
+    """C-8: charges currently due that are not common expense or special
+    assessments (fees, fines, interest): disclosed beside item 2, so § 5407(c)
+    covers them too."""
+    if not f.other_due:
+        return []
+    listed = "; ".join(f"{title} {format_cents(cents)}" for title, cents in f.other_due)
+    total = format_cents(sum(cents for _t, cents in f.other_due))
+    return [
+        ("gap", ""),
+        (
+            "form",
+            "Additional information: other amounts currently due from the selling unit owner "
+            f"(not common expense or special assessments): {_rb(listed)}; total {_rb(total)}, "
+            "per the attached account statement (Attachment A).",
+        ),
+    ]
+
+
+def _other_notice_lines(f) -> list:
+    if not f.other_notices:
+        return []
+    return [
+        ("gap", ""),
+        (
+            "form",
+            "Additional information: other open notices on the Unit (not alterations or "
+            f"improvements): {_rb(f.other_notices)}.",
+        ),
+    ]
+
+
+def _capital_contribution_lines(f) -> list:
+    t = f.capital_contribution
+    if t is None:
+        return []
+    exempt = ", ".join(label.lower() for _k, label in t.exemptions)
+    return [
+        (
+            "form",
+            "Capital contribution: on the transfer of title the buyer pays the Association a "
+            f"capital contribution of {_rb(format_cents(t.amount_cents))} ({t.basis}) to the "
+            f"{_rb(t.fund_words)}" + (f" ({_rb(t.citation)})" if t.citation else "") + ". It is "
+            "not an advance payment of assessments."
+            + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
+        )
+    ]
+
+
+def _special_assessment_lines(f) -> list:
+    if not f.special_assessments:
+        return []
+    parts = []
+    for sa in f.special_assessments:
+        rows = sa["installments"]
+        billed = [r for r in rows if r["billed"]]
+        later = [r for r in rows if not r["billed"]]
+        share = format_cents(sa["share_cents"])
+        text = f"{sa['title']}: the Unit's share {share} in {len(rows)} installment(s)"
+        if billed:
+            open_cents = sum(r["open_cents"] or 0 for r in billed)
+            text += (
+                f"; billed {len(billed)} ({format_cents(sum(r['cents'] for r in billed))}, of "
+                f"which {format_cents(open_cents)} is still open)"
+            )
+        if later:
+            text += (
+                f"; not yet billed {len(later)} ({format_cents(sum(r['cents'] for r in later))}), "
+                f"due {_short(later[0]['due_on'])}"
+                + (f" to {_short(later[-1]['due_on'])}" if len(later) > 1 else "")
+            )
+        parts.append(text)
+    return [
+        ("gap", ""),
+        (
+            "form",
+            "Additional information: special assessments (beyond item 2, which states only "
+            "what is currently due): " + _rb("; ".join(parts)) + ".",
+        ),
+    ]
+
+
+def _documents_line(f) -> str:
+    if not f.documents:
+        return _unanswered("no governing documents are listed") + "."
+    parts = []
+    for label, title, through, ref, cleared in f.documents:
+        text = _rb(label) + (f" ({_rb(title)})" if label == "Amendment" else "")
+        text += (
+            f", as amended through {_rb(_long(through))}"
+            if through
+            else f", {_unanswered('amended through')}"
+        )
+        text += f", recorded at {_rb(ref)}" if ref else f", {_unanswered('recording reference')}"
+        if not cleared:
+            text += f", {_rb('[not yet cleared by the virus scan]')}"  # B-1, drafts only
+        parts.append(text)
+    return "; ".join(parts) + "; furnished with this certificate as Attachment E."
+
+
+def _signature_block(f) -> list:
+    requested = f" on {_rb(_long(f.requested_on))}" if f.requested_on else ""
+    out = [
+        ("itemgap", ""),
+        ("itemgap", ""),
+        ("form", f"Requested by: {_rb(f.requester)}{requested}"),
+    ]
+    s = f.signed
+    if s is None:
+        out += [
+            (
+                "form",
+                _rb("Draft for review: not issued.")
+                + " The person who issues it signs it electronically; their name, capacity and "
+                "authority appear here.",
+            )
+        ]
+        return out
+    out += [
+        (
+            "form",
+            f"Issued on behalf of {_rb(f.association)} by: {_rb(s['name'])}, {_rb(s['capacity'])}.",
+        ),
+        ("form", f"Authority: {_rb(s['authority'])}."),
+        ("form", f"Signed electronically on {_rb(s['at'])}."),
+    ]
+    if s.get("seal_sha256"):
+        out.append(
+            (
+                "form_note",
+                "This file is sealed with the association's document seal (seal certificate "
+                f"fingerprint {s['seal_sha256'][:16]}); any change after issue breaks the seal. "
+                "Check a copy with Verify a signed document in the portal.",
+            )
+        )
+    else:
+        out += [
+            (
+                "form_note",
+                "This file is not sealed (no document seal is set up). Where a signature in ink "
+                "is wanted, print it and sign below.",
+            ),
+            ("gap", ""),
+            ("gap", ""),
+            ("form", "_______________________________________          ____________________"),
+            ("form", f"For {pdf.plain(f.association)}" + " " * 30 + "Date"),
+        ]
+    return out
+
+
+def resale_attachment(paragraphs: list, letter: str, f) -> list:
+    """An attachment: its letterhead, its title (replacing the second
+    paragraph when that is a heading), then which certificate it belongs to."""
+    key = letter
+    if letter == "B" and not f.statements_label:
+        key = "B-cash"
+    title = f"Attachment {letter}: {RESALE_ATTACHMENTS[key]}"
+    note = (
+        "small",
+        f"Attachment {letter} to the resale certificate for {f.home} as of {_long(f.as_of)}.",
+    )
+    head = paragraphs[:1]
+    rest = paragraphs[1:]
+    if letter == "A":
+        # B-8: the statement keeps its own title below; the attachment's
+        # heading is always there. Any other credit on the account is not
+        # item 2's surplus credit (§ 5313), so it is named here.
+        extra = []
+        if f.other_credit_cents:
+            credit = format_cents(f.other_credit_cents)
+            extra = [("small", f"Account credit (not a surplus fund credit): {credit}.")]
+        return [*head, ("heading", title), note, *extra, *rest]
+    if rest and rest[0][0] == "heading":
+        rest = rest[1:]
+        return [*head, ("heading", title), note, *rest]
+    return [*head, note, *rest]
+
+
+def cash_position_paragraphs(pos) -> list:
+    """Attachment B without regularly prepared statements: cash by fund."""
+    from ledger.books.statements import _row
+
+    return [
+        ("small", f"Cash by fund, {pos.label[:1].lower()}{pos.label[1:]}."),
+        ("rowhead", _row("Fund", "Cash")),
+        ("row", _row("Operating fund", format_cents(pos.operating))),
+        ("row", _row("Reserve fund", format_cents(pos.reserve))),
+        ("rowhead", _row("Total", format_cents(pos.total))),
+    ]
+
+
+def insurance_summary_paragraphs(f) -> list:
+    """Attachment D: each policy in force (Renewals)."""
+    from ledger.books.statements import _row
+
+    out: list = []
+    if not f.insurance:
+        return [("normal", "No policy in force is recorded under Renewals.")]
+    for p in f.insurance:
+        out += [
+            ("subheading", p["kind"]),
+            ("row", _row("Carrier", p["carrier"])),
+            ("row", _row("Per occurrence", format_cents(p["coverage_cents"]))),
+        ]
+        if p.get("aggregate_cents"):
+            out.append(("row", _row("Aggregate", format_cents(p["aggregate_cents"]))))
+        if p.get("deductible_cents"):
+            out.append(("row", _row("Deductible", format_cents(p["deductible_cents"]))))
+        out.append(("row", _row("Term", f"{_short(p['starts_on'])} to {_short(p['ends_on'])}")))
+    return out
+
+
+def accompanying_paragraphs(f) -> list:
+    """Attachment E's list page; each document's own pages follow it."""
+    out: list = [
+        (
+            "normal",
+            "Under 68 Pa.C.S. § 5407(a) these accompany the certificate. Their pages follow, in "
+            "this order:",
+        )
+    ]
+    for label, title, through, ref, cleared in f.documents:
+        out.append(
+            (
+                "normal",
+                f"{label}: **{pdf.plain(title)}**"
+                + (f", as amended through {_long(through)}" if through else "")
+                + (f", recorded at {pdf.plain(ref)}" if ref else "")
+                + ("" if cleared else ", **[not yet cleared by the virus scan]**: not attached"),
+            )
+        )
+    if not f.documents:
+        out.append(("normal", "None is listed yet under Governing documents."))
+    return out

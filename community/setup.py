@@ -30,6 +30,18 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
+# A step that is also the only page behind a Settings tile (WT-038: Features
+# has no page of its own) reads the tile's name as its heading, so the tile
+# and the page agree (0.89.0, walkthrough P4); every other step says it is
+# setup ("Setup: <title>", WT-017). Step key -> the tile's URL name.
+WORK_PAGE_STEPS = {"features": "feature_settings"}
+
+
+def heading(key: str, title: str) -> str:
+    """The step page's <h1> and tab title."""
+    return title if key in WORK_PAGE_STEPS else f"Setup: {title}"
+
+
 # Setup runs in seven plain sections, Review last (owner 2026-12-07, b083,
 # replacing the 0.69.0 two parts). Six steps carry a "Needed before opening"
 # tag (BEFORE_OPENING); one count for them and one for all steps, everywhere.
@@ -201,7 +213,10 @@ STEPS: list[Step] = [
         "backups, the off-site copy, the payment and bank keys, the vendor document key "
         "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
         "and connections, the off-site copy's keys included; backups themselves run on "
-        "the server (System status, Server tasks). This step shows where things stand.",
+        "the server (System status, Server tasks). This step shows where things stand. "
+        "After an update whose release notes say so, a sysadmin starts a new records "
+        "integrity run there (Server tasks, Start a new records integrity run, with the "
+        "reason the notes give).",
         kind=SERVER,
     ),
     Step(

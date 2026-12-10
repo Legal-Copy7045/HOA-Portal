@@ -6,6 +6,98 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.89.0 — 2026-12-10
+
+- New: an expense claim paid by check on Vendor checks now emails the claimant that it was paid, with the check number (never bank details); a refused check emails nobody.
+- New: a vendor is emailed once its onboarding (or an update of its documents) is approved and it is active, at the address its onboarding link went to.
+- New: a refund check to a former owner now emails them if they chose email for notices; every refund check's memo and stub say "Refund of your account credit, <home>" (no account or bank number).
+- Fixed: a Paper mail mailing's page no longer slows down with more homes (its letters' addresses are read at once); the Paper mail query budgets are lowered.
+- Fixed: after Start a new records integrity run (or a restore), System status and the health check show the new run's result straight away instead of the old mismatch; the board and sysadmins are still told.
+- Fixed (privacy): after a home is sold, the new owner no longer sees documents the board shared with the previous owner; a new "Goes with the home" setting passes property records on, chosen at a sale on the transfer pages or reviewed in Documents with This home only.
+- Action needed: check "Goes with the home" on any home documents the next owner should see.
+- Fixed (security review): "Goes with the home" is a board decision, never on one's own home, and the sale-time list changes only the documents it showed; a former owner keeps a home's documents up to the day the sale was recorded and downloads only a version from their own time; a new records integrity run never checked fails the health check after the stale window, and the card keeps the earlier mismatch in view; a claim paid by check or transfer states the amount that payment carried; the sign-in reset rule (D193) falls back like the other two-person rules.
+- New: Approval rules has a rule for a sign-in reset by a board member who changed that person's email or contact details in the last 7 days. It starts at one board member (recorded, the board and the person told) and can be tightened to a different board member, with the number of days adjustable (D193).
+- Changed: Our community and About the community are one page: /community-info/ forwards to Our community, and Board and committees and the Neighbor directory are cards on it (owner 2026-12-09).
+- Changed: the Board and committees card lists the Board, then each committee, as links, with one short line each and no member list or message button.
+- Changed: Owner directory is now called Neighbor directory.
+- New: Board and committees shows each board member's office and photo (otherwise initials). Contact details appear only as that member shares them in the Neighbor directory, and only to people who may open it.
+- New: the resale certificate answers items 1-17 of 68 Pa.C.S. § 5407(a), with the accompanying documents, special assessments in full and a notice to the purchaser; Issue is refused until every answer is given (owner 2026-12-09).
+- New: issuing a resale certificate signs it as the issuer (name, office and authority) and seals it with the document seal; Verify a signed document checks a copy (D192).
+- Changed: the certificate's attachments are the owner's own account statement and the board's financial reports, insurance and governing documents, each with the letterhead; legal documents use the association's legal name.
+- New: governing documents record their amended-through date and recording reference.
+- Action needed (before the first resale certificate): answer the resale setup questions, record the association's insurance under Renewals, and give each governing document its amended-through date and recording reference.
+- Fixed (security review): a resale certificate always uses the requesting owner's own account and cannot be issued after the home changes hands; unscanned governing documents are never included; Attachment A shows only what is due, without the account number or history.
+- New: every page whose menu entry or tile shows a count opens with a "Waiting for you" strip saying what the number counts and what to do first (owner feedback on the preview).
+- Fixed: links you cannot open are no longer shown: Approval rules on the Security page (manager, auditor), My requests on Change name (sysadmin, former owner), Accounting setup on the books pages (auditor), deed files on account changes (manager); a request's breadcrumb leads only where you may go.
+- Fixed: on phones in dark mode, a tapped table row no longer turns white.
+- Fixed: Coming up and This week no longer list a meeting once it has been held; the Calendar still shows it, labeled Held.
+- Fixed: status chips (Expired, Referred to counsel, No login yet, Waiting for the manager) stay on one line on phones and desktop.
+- Fixed: the homeowner banner's payment slip link is easier to tap on a phone.
+- Changed: Settings > Features opens a page headed Features.
+- Fixed: links go straight to their page: Features, the Setup guide, a committee discussion's breadcrumb; a meeting offers Prepare paper notices only when the notice is still prepared by hand.
+- Changed: Send by email and Send by mail sit on one row, with the mail class beside its own button, on every send-a-PDF page.
+- Changed (tooling): the builder's gate also runs the whole-project guards that failed late in 0.86.0 to 0.88.0 (US English, email inventory, catalogue, rules, keep_config, masked copies, query budgets), plus a new frozen-dates guard, on up to three workers, and prints its time.
+- New (tooling): `pytest --shuffle-seed N|random` runs the suite in a reproducible shuffled order (works with xdist and --shard). `run.py readiness` runs CI's two shards and one shuffled run with a printed seed.
+- Changed (tooling): date-dependent tests run on a fixed day (the `fixed_day` fixture). A guard lists any helper called without a date.
+- Changed (tooling): query budgets no longer depend on test order: each page is measured from a fixed start. Board work orders 186, board opening statements 195.
+- Fixed (tooling): order-dependent tests: id sequences reset by the keep_config and keep_logins imports are now put back after each test, the cash-flow warning cache is cleared between tests, the rows a committed test's flush removed come back with their id sequences moved past them, and nothing is restored after a process's last test.
+- Fixed (tooling): the install-progress tests check the heartbeat threshold instead of the machine's speed.
+- Changed: the nightly walkthrough's log shows progress as it runs (each role's start, every 10 pages, each role's end) and the stage's total time.
+- Changed: nightly walkthrough reports are kept for 2 days when green and 7 when red (was 7 for all; about 240 MB each); identical screenshots are stored once.
+- Fixed: the walkthrough counts a page that asks for a fresh check, and a link that sends a file, as passes.
+- Fixed: the server's disk clean-up caps Docker's build cache with the right option for the installed Docker version; the docs say the cache trim is server-wide.
+- Changed: the nightly walkthrough shows red when any check fails (the report is still attached), and a walk that crashes is retried the next night.
+- Changed: the nightly walkthrough starts at 12:15 AM Eastern (was 2:31 AM).
+- Changed: the nightly walkthrough's red walk stays red on later nights for the same commit and its report is kept 7 days (green: 2); the walked-commit marker stores the verdict.
+- Fixed: the disk clean-up explains a refused build-cache trim in plain words, and reads the cache option from Docker's help text safely.
+- Changed: walkthrough reports record an error's name, not its text.
+
+## 0.88.1 — 2026-12-09
+
+The nightly walkthrough's first run on the owner's PC stopped while setting up Python.
+
+- Fixed: the nightly walkthrough no longer asks for a pip cache inside its container (the runner's home cache folder is not writable there, so setting up Python failed before the walk began). Packages still go into a fresh folder of their own for each run.
+
+## 0.88.0 — 2026-12-09
+
+ARC reviewers keep their vote when a request is short of reviewers and the board is asked for another reviewer first, neighbors are asked properly when the ARC sends by email or mail, owners change only their own name and tell the board about a sale from My home, My profile is redesigned with an optional photo, owners who have not chosen email get everything by mail, statements included, and a resale certificate request now reaches the board and the manager, with no manager the board gets the manager's work, records requests can share portal documents, the menu and chips are tidier, and a nightly walkthrough report can run on the owner's PC.
+
+- Fixed: an ARC reviewer who was the only one left to vote had their vote refused and was asked for board meeting minutes; the request was sent to the board meeting halfway. A committee member who is not recused now always votes, with no minutes reference, and a refused vote changes nothing.
+- Changed: when too few ARC reviewers can vote, the board is first asked to appoint another reviewer (My items says so, with the day it would go to the board). The request goes on the next board meeting's agenda only if it is still short a set number of business days before the review deadline (new setting, 5 by default, with its citation); appointing a reviewer before then cancels that. A committee may set approvals required to 1 for very small committees (the setting warns that one member then decides alone).
+- Changed: an ARC approval no longer needs a governing citation; a denial still cites the section it rests on.
+- New: the ARC decision panel lists who can vote, who has, who cannot and why, with a Remind button (an email, at most once a day per person). Everyone who may vote sees "Your vote is needed" in My items.
+- Fixed: Send by email on an ARC request emailed the form to the applicant instead of asking the neighbors. It now emails each waiting neighbor their review link; Send by mail mails them the paper form; a home added after the neighbors were asked is asked at once. Every neighbor gets the same clearer email.
+- New: an owner can remove a wrong plan or photo from a draft ARC request (the file is kept on record but no longer shown or sent). A refused upload's error now shows beside the upload that failed.
+- Changed: Change my name moved to My profile; each owner on the deed asks only for their own name, and a board member other than them approves it. Typing someone else's name asks whether the home is being sold.
+- New: Request a transfer to a new owner on My home (expected closing date, the buyers if known, optionally the resale certificate). It tells the board; the board's Start the transfer records the sale as before and closes the request. Ask to change the owners on the deed now says it is for corrections and adding or removing a co-owner.
+- Changed: My home lists everyone on the account in one list with their role.
+- Changed: My profile is redesigned: a header with your photo or initials, six cards (About me, How we reach you, Owner directory, Email updates, Sign-in and security, Words and data) and Appearance with the color schemes as round swatches. Install the app is gone from the page (browsers can still install it).
+- New: a profile photo (JPEG or PNG up to 5 MB, checked, scanned and stored without location data). Other owners see it in the owner directory only if you tick Also show my photo.
+- Changed: without email consent, everything goes by mail, statements included. Owners on the deed who chose mail or never answered get the paper statement; only people who chose email get the statement email (household members and contacts too). Paper statements are always on: the setting now chooses only monthly or quarterly, and a stored "off" became monthly.
+- New: My account lists every charge due in the next 90 days, and the special assessment card shows how many payments are made, how often they fall due and the next one, with the full schedule behind Show the schedule.
+- Fixed: a resale certificate request did not appear on anyone's to-do list. The board and the manager now see it in My items with its legal deadline (red when overdue), it counts on the Finance overview, and they are emailed when one arrives; a board member selling their own home never handles it.
+- New: owners' requests for a topic at a meeting now wait in the board's My items.
+- Changed: with no manager, the manager's work goes to every board member: My items, emails and the "Next:" lines say "The board", and a new ARC application's completeness check goes to the board (the committee when every board member is recused).
+- Changed: a records request shows the board and the manager who asked and the homes they own; its steps (Acknowledge, Mark fulfilled, Deny) sit in one row, and only Deny, or fulfilling with nothing shared, asks for words. The board can share documents from the portal with the request (only documents the requester can already open); the requester sees them on the request and in the email. The requester is emailed when the request is acknowledged, fulfilled or denied, and the board and manager when one arrives.
+- Changed: recording a board seat no longer asks for a seat type, and granting an ARC, auditor or manager role no longer asks who appointed them; the declarant is no longer a factor.
+- New: the person who asked is emailed the board's decision on an account change (with the board's note), an expense claim's approval, decline and payment, and whoever sent a vendor the onboarding link learns when the vendor is active.
+- Changed: the menu's title is the community's short name, without "portal"; every menu group starts open and remembers if you fold it.
+- Changed: on an event's bring list, "I'll bring something else" is listed at once with no approval, and lines with the same name combine with how many homes are bringing it; other owners never see which homes.
+- Fixed: radio buttons stay round on phones, status chips never break over two lines, Coming up event titles are not underlined until you point at them, and the account statement has more room under its title.
+- Changed: the invitation to a new owner or someone with no home is a warm welcome that says what the portal is for and why they got it; no invitation tells people to ignore it.
+- New: a nightly walkthrough on the owner's PC: every role and page on desktop and phone, turned into one report (report.html with screenshots) attached to the run, opened by double-click. It runs on its own runner, so pull requests never wait for it, only once per commit, and only while the repository variable NIGHTLY_WALK is on.
+- Action needed (optional, after installing): to have the nightly walkthrough, install a second GitHub runner on the PC with the label hoa-walk and set the repository variable NIGHTLY_WALK to on, as in the sysadmin manual's "A second runner for the nightly walkthrough"; then use Run workflow once.
+- New: disk space on the server. Every update now removes what earlier updates left behind (older copies of the portal's program, keeping the one running and the one before it, and build cache beyond 2 GB; never data), and Server tasks → Free disk space does the same on demand and says how much it freed. The disk-full estimate leaves out days when an update or a clean-up freed space, so a dev server's "Disk full in about 27 days" settles; growth on update days still counts.
+- Changed: invitations end with one short safety line ("To be safe, you can also open the portal by typing <address> into your browser."), and a household member or tenant reads that they were added to the portal for their home.
+- Fixed: on an event's bring list, only the committee and the board see who added or changed someone's line.
+- Fixed: a records request's "documents shared with you" email lists only documents the person can still open.
+- Action needed (after installing, sites that installed 0.86.0 or later): run Server tasks → Start a new records integrity run, reason 'schema change in 0.86.0'. 0.86.0 removed two old statement-choice columns from contact history, which the nightly records check reports as a mismatch. No records were changed.
+- New: Server tasks → Start a new records integrity run (sysadmins, with a reason, approved as the server-task rule says). System status says when a records check mismatch is a known schema change, and a test now stops any future migration that would change sealed history without saying so.
+- Fixed (security review): an ARC appeal short of reviewers goes to the board meeting when filed; a removed draft file is never served or counted; a mailed neighbor form counts as asked only once it is mailed; profile photos from phone cameras are accepted and very large pictures refused before decoding; photos stay private while the owner directory is off; the paper statements item appears only when the batch would hold a letter; the nightly walkthrough runs only main on the owner's PC.
+- Docs: the PC runner set-up in the sysadmin manual now keeps systemd on in the runner's WSL distribution (`[boot] systemd = true`, which `svc.sh install` needs), keeps each distribution running with a windowless scheduled task (one per distribution, not stopped on battery or after a time limit), and no longer assumes CI's runner has already moved to its own distribution.
+- Fixed: a delivery report from Amazon SES dated more than five minutes in the future is dropped instead of waiting in the queue.
+- Fixed: with "Dispose of records past retention" set to one board member, a proposer who confirms the disposal themselves after the notice is asked for a fresh passkey or app check, and it is recorded by name and emailed to the board, as for the other one-person steps.
+
 ## 0.87.0 — 2026-12-09
 
 The board can now set, action by action, who must approve anything that needs a second person, a notice or a wait; the portal can send its email through Amazon SES and counts how much email goes out; sign-in is faster; and CI finds a failing change sooner.
