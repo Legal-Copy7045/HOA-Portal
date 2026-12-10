@@ -784,6 +784,7 @@ FUNCTIONS: tuple[Function, ...] = (
             "inbox_ui_070.yaml",
             "inbox_receiving_070.yaml",
             "one_inbox_086.yaml",
+            "inbox_views_090.yaml",
         ),
         (*_WITH_MFA, "anonymous"),
     ),

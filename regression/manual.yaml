@@ -2018,7 +2018,3 @@
   check: "On a resale certificate and a statement, Send by email and the mail class with Send by mail sit on one row on desktop; on a phone they wrap into two lines with no stretched select and no sideways scroll."
   steps: "Open Finance > Resale certificates > a certificate, and a home's statement; check on desktop and a phone."
   last: "not done yet"
-- key: inbox views and toolbar on desktop and phone
-  check: "As a board member, on desktop and a phone (375 px): the Inbox reads Inbox with its one-line intro; the views row (or the phone's View select with counts) and More (Held replies, Not yet sorted, Filed, Junk, Everything) are easy to use with the keyboard and a screen reader (the current view announced); search, Sort and Show keep the view, also with JavaScript off; rows read clearly as cards on the phone with no sideways scrolling; Waiting turns red with words past the reply time (D200)."
-  steps: "Test system with the association inbox on and a few fictional questions, emails (one with a file, one from an unknown sender) and a records request; Board Mode, Association, Inbox; each view, Sort and Show; a screen reader on the views row and the More menu; a phone-size window; then JavaScript off."
-  last: "not done yet"

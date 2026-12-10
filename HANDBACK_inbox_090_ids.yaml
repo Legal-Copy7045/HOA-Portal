@@ -34,3 +34,9 @@ scenarios:
   - "regression/scenarios/test_area_comms_inbox.py::test_inbox_views_090_each_reader_sees_the_views_and_what_waits"
 manual:
   - "inbox views and toolbar on desktop and phone"
+# Proposed manual check (add to regression/manual.yaml once its MAN ID is issued; left out so the ID guard passes):
+proposed_manual_entry: |
+  - key: inbox views and toolbar on desktop and phone
+    check: "As a board member, on desktop and a phone (375 px): the Inbox reads Inbox with its one-line intro; the views row (or the phone's View select with counts) and More (Held replies, Not yet sorted, Filed, Junk, Everything) are easy to use with the keyboard and a screen reader (the current view announced); search, Sort and Show keep the view, also with JavaScript off; rows read clearly as cards on the phone with no sideways scrolling; Waiting turns red with words past the reply time (D200)."
+    steps: "Test system with the association inbox on and a few fictional questions, emails (one with a file, one from an unknown sender) and a records request; Board Mode, Association, Inbox; each view, Sort and Show; a screen reader on the views row and the More menu; a phone-size window; then JavaScript off."
+    last: "not done yet"

@@ -296,7 +296,13 @@ def sidebar_count(user, request=None) -> int:
     side = hasattr(request, "session") and my_items.view_side(request)
     if side == my_items.HOME:
         return 0
-    questions = _question_counts(user)[0]
+    if not inbox_one.portal_on(user):
+        questions = 0
+    else:
+        # Read by My items' owner-request query on the same page (no extra query).
+        questions = getattr(user, "_open_question_count", None)
+        if questions is None:
+            questions = _question_counts(user)[0]
     return questions + my_items.inbox_waiting(user, request)
 
 

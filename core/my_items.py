@@ -285,16 +285,19 @@ def items_for(user) -> list[Item]:
 
         from operations.models import OPEN_REQUEST_STATES, OwnerRequest
 
-        mine = Q(assignee__isnull=True)
-        if roles.person_id:
-            mine |= Q(assignee_id=roles.person_id)
-        open_requests = list(
+        # Every open question in scope is read once: the Inbox entry's count
+        # (D200, "Needs reply") takes their number from here, so the menu
+        # costs no extra query; My items keeps those assigned to me or nobody.
+        every_open = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
-            .filter(mine)
             .select_related("lot")
             .order_by("respond_by", "created_at")
         )
+        user._open_question_count = len(every_open)
+        open_requests = [
+            r for r in every_open if r.assignee_id is None or r.assignee_id == roles.person_id
+        ]
         from operations.services import asker_names
 
         names = asker_names(open_requests)  # "" in Anonymous mode (release review B6)

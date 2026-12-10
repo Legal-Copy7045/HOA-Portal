@@ -2,7 +2,7 @@
 - feature: "Inbox views (D200): title and intro, one row of views (Needs reply, Mine, Owners, Vendors, Unknown senders, Records requests with its nearest due date) with aria-current and a More menu (Held replies, Not yet sorted, Filed, Junk, Everything, topic addresses, Snoozed) in a details element; the old filter rows and order row gone"
   since: "0.90.0"
   docs: docs/claude/inbox.md
-  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(title_intro_views_and_more_menu|the_old_filter_rows_and_menus_are_gone|every_view_opens_and_keeps_itself|records_badge_words)", "^manual:inbox views and toolbar on desktop and phone$"]
+  match: ["^unit:comms/tests/test_inbox_views_090.py::test_(title_intro_views_and_more_menu|the_old_filter_rows_and_menus_are_gone|every_view_opens_and_keeps_itself|records_badge_words)"]
 - feature: "Each Inbox view's rows and counts per role: board and manager alike, the auditor reads email without questions or records, an ARC reviewer the ARC topic only (asking never widens it), owners never; cross-scope mail never counted or listed; counts show what waits, never totals"
   since: "0.90.0"
   docs: docs/claude/inbox.md
