@@ -97,23 +97,33 @@ def _entry_for(request, nav: dict) -> dict | None:
 
 
 def _tile_for(request, counts: dict[str, int]) -> dict | None:
-    """A hub tile's page that has no menu entry: the tile's own count."""
+    """A hub or section-overview tile's page that has no counted menu entry:
+    the tile's own count, as its hub draws it."""
     from core import navigation, policy
 
     groups = None
-    for hub, tiles in navigation.HUBS.items():
+    hubs = [(h, tiles, False) for h, tiles in navigation.HUBS.items()]
+    hubs += [(h, pages, True) for h, (_t, _x, pages) in navigation.SECTION_HUBS.items()]
+    for hub, tiles, section in hubs:
         for _label, name, *_rest in tiles:
             url = navigation._url(name)
             if not url or _matches(url, request) < 0:
                 continue
-            if not navigation.tile_count(name, counts):
+            subs = navigation.SUBPAGES if section else navigation.TILE_SUBPAGES
+            keys = {name: counts.get(name, 0)}
+            for sub in subs.get(name, []):
+                keys[sub] = counts.get(sub, 0)
+            if not sum(keys.values()):
                 continue
             groups = groups or policy.roles_for(request.user).groups
-            for link in navigation.hub_links(request, hub, groups, counts):
+            if section:
+                if not navigation.section_hub_shown(request, hub, groups):
+                    continue
+                links = navigation.section_hub_links(request, hub, groups, counts)
+            else:
+                links = navigation.hub_links(request, hub, groups, counts)
+            for link in links:
                 if link["name"] == name and link["count"]:
-                    keys = {name: counts.get(name, 0)}
-                    for sub in navigation.TILE_SUBPAGES.get(name, []):
-                        keys[sub] = counts.get(sub, 0)
                     return {"name": name, "count": link["count"], "keys": keys}
     return None
 

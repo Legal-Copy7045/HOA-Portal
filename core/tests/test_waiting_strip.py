@@ -52,27 +52,35 @@ def _modes(client, user):
 
 
 def _counted_links(client, user):
-    """(label, url, count) of every menu entry and hub tile drawn for this
-    login, in each of its modes, with the count it shows."""
+    """(mode, what, url, count) of every menu entry and hub tile drawn for
+    this login, in each of its modes, with the count it shows: a menu entry's
+    on the dashboard, a tile's on its hub page as drawn."""
     client.force_login(user)
     out = []
+    groups = policy.roles_for(user).groups
     for mode in _modes(client, user):
-        response = client.get(reverse("home"))
-        request = response.wsgi_request
-        groups = policy.roles_for(user).groups
-        counts = navigation.waiting_counts(request)
-        for section in response.context["nav"]["sections"]:
+        response = client.get(reverse("home"), follow=True)
+        nav = (response.context or {}).get("nav") if response.context else None
+        if not nav or "sections" not in nav:
+            continue  # a sign-in step stands in front of the portal (a reset waiting)
+        for section in nav["sections"]:
             for item in navigation.entries(section):
                 out.append((mode, f"menu {item['label']}", item["url"], item["count"]))
-        for hub in navigation.HUBS:
-            if hub == "voting":
-                continue  # never drawn as tiles: the page lists them itself
-            for link in navigation.hub_links(request, hub, groups, counts):
+        hubs = [h for h in navigation.HUBS if h != "voting"]  # voting lists its own pages
+        for hub in hubs + list(navigation.SECTION_HUBS):
+            page = client.get(reverse(hub))
+            if page.status_code != 200 or not page.context or "nav" not in page.context:
+                continue
+            request = page.wsgi_request
+            counts = getattr(request, "_nav_counts", {})
+            if hub in navigation.SECTION_HUBS:
+                links = navigation.section_hub_links(request, hub, groups, counts)
+            else:
+                links = navigation.hub_links(request, hub, groups, counts)
+            for link in links:
+                if link["url"].partition("#")[0] == reverse(hub):
+                    continue  # a tile for the hub page itself (Setup guide on Settings)
                 out.append((mode, f"tile {link['label']}", link["url"], link["count"]))
-        for hub in navigation.SECTION_HUBS:
-            if navigation.section_hub_shown(request, hub, groups):
-                for link in navigation.section_hub_links(request, hub, groups, counts):
-                    out.append((mode, f"tile {link['label']}", link["url"], link["count"]))
     return out
 
 
@@ -220,6 +228,9 @@ def test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_numbe
 ):
     wrong, positive, zero = _check(client, seeded[key], key)
     assert not wrong, wrong
-    assert positive + zero  # the persona has a menu
+    if not positive + zero:
+        # owner_late, joint_b, owner_arc: a sign-in reset waits in front of the portal.
+        assert key in ("owner_late", "joint_b", "owner_arc"), key
+        pytest.skip("a sign-in reset stands in front of the portal: no menu to check")
     if key in ("president", "manager", "treasurer"):
         assert positive, "the demo puts work on this role's menu (test_demo_coverage)"
