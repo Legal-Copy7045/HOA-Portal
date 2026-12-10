@@ -28,3 +28,7 @@
   since: "0.90.0"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_gate\\.py::"]
+- feature: "Conflict-marker guard (0.91.0 integration): no tracked text file keeps a merge-conflict marker line; files that legitimately show them are listed with a reason"
+  since: "0.91.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_conflict_markers_guard\\.py::"]

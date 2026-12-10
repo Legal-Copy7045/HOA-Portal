@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-21815
+# highest issued: UNIT-21818
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9348,6 +9348,9 @@ UNIT-21812: "governance/tests/test_record_sources_091.py::test_a_notice_and_a_re
 UNIT-21813: "governance/tests/test_record_sources_091.py::test_put_offers_reads_a_fixed_number_of_queries"
 UNIT-21814: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[agenda_source_put]"
 UNIT-21815: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[agenda_source_put]"
+UNIT-21816: "core/tests/test_conflict_markers_guard.py::test_no_tracked_file_has_merge_conflict_markers"
+UNIT-21817: "core/tests/test_conflict_markers_guard.py::test_the_guard_finds_each_marker_and_nothing_like_it"
+UNIT-21818: "core/tests/test_conflict_markers_guard.py::test_allowed_entries_exist_and_give_a_reason"
 UNIT-2182: "payments/tests/test_acctfix_payments.py::test_refund_surcharge_parts_never_exceed_the_surcharge[refunds1-expected1]"
 UNIT-2183: "payments/tests/test_acctfix_payments.py::test_refund_surcharge_parts_never_exceed_the_surcharge[refunds2-expected2]"
 UNIT-2184: "payments/tests/test_acctfix_payments.py::test_refund_surcharge_parts_never_exceed_the_surcharge[refunds3-expected3]"
