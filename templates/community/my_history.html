@@ -22,7 +22,7 @@
         </tbody>
       </table></div>
       {% if p.account %}<div class="form-actions"><a class="btn secondary" href="{% url 'my_history_statement_pdf' p.index %}">{% icon "download" %} Download statement (PDF)</a></div>{% endif %}
-      {% if p.account %}{% url 'my_history_statement_pdf' p.index as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=p.period_years prefix=p.index limit_note="It covers only your own time as owner, up to your sale." %}{% endif %}
+      {% if p.account %}{% url 'my_history_statement_pdf' p.index as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=p.period_years prefix=p.index limit_note="It covers only your own time as owner, up to your sale." %}{% url 'my_yearly_summary' p.lot.pk as summary_action %}{% include "ledger/_yearly_summary_picker.html" with action=summary_action years=p.period_years prefix=p.index note="Only your own time as owner, up to your sale." %}{% endif %}
       {% if p.sold_balance or p.credit_owed %}<div class="small" data-testid="balance-questions"><p><strong>Questions about this balance?</strong> <a href="{% url 'ask_board' %}" data-testid="ask-about-past-account">Ask the board</a>.</p>
         {% if questions.remit_lines %}<p>Paying by check? Make it payable to <strong>{{ questions.payable_to }}</strong> and mail it to:</p><address>{% for line in questions.remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% endif %}</div>{% endif %}
       {% include "ledger/_checks_to_you.html" with checks=p.checks show_address=True %}

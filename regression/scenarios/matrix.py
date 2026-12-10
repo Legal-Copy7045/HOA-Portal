@@ -2179,6 +2179,24 @@ FUNCTIONS += (
         ("release_preview_198.yaml",),
         ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
     ),
+    # 0.91.0 (D202): a home's yearly summary, era-scoped (test_yearly_summary_091.py)
+    F(
+        "ledger.yearly_summary",
+        "Finance",
+        "D202: Yearly summary per home: each side of a sale sees its own part; board, "
+        "manager and auditor the whole year with the eras marked",
+        ("yearly_summary_091.yaml",),
+        (
+            "buyer",
+            "former_owner",
+            "authorized",
+            "sole_owner",
+            "tenant",
+            "president",
+            "manager",
+            "auditor",
+        ),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -5325,3 +5343,31 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# 0.91.0 (D202): the yearly summary.
+DECISIONS.update(
+    {
+        "ledger.yearly_summary": Decision(
+            refused=("sole_owner", "tenant"),
+            na=_NOT_WALKED,
+            permissions=("ledger.view_own", "finance.view"),
+            targets=(
+                ("revoke", "ledger.view_own", "buyer"),
+                ("grant", "finance.view", "sole_owner"),
+                ("revoke", "finance.view", "auditor"),
+            ),
+            equivalent=(
+                (
+                    "grant:ledger.view_own:tenant",
+                    "the owner pages also need the home among the reader's own (account lots "
+                    "or former periods, yearly_summary_views._owner_lot): still refused (404)",
+                ),
+                (
+                    "grant:ledger.view_own:sole_owner",
+                    "they hold it already; the sold home is not theirs: 404 either way",
+                ),
+            ),
+        ),
+    }
+)

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Yearly summary {{ summary.year }} · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% if summary.board %}{% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / <a href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a> / Yearly summary</div>
+  {% else %}<div class="crumbs"><a href="{% url 'my_account' %}">My account</a> / Yearly summary</div>{% endif %}
+  <div class="page-head"><div>{% home_title lot prefix="Yearly summary:" %}
+    <p class="subtitle">{% if summary.board %}The whole year for this home, each ownership account marked with its owners and dates. Each owner sees only their own time.{% else %}Your own time as owner in the year: what was billed, paid and credited, the balance at its start and end, and the home's requests, violations and documents.{% endif %}</p></div></div>
+  <section class="card" data-testid="yearly-summary-choose">
+    <form method="get" class="inline-form"><label for="summary-year">Year</label> <select id="summary-year" name="year">{% for y in years %}<option value="{{ y }}"{% if y == summary.year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select> <button type="submit" class="secondary">Show</button></form>
+    <div class="form-actions"><a class="btn secondary" href="{{ pdf_url }}" data-testid="yearly-summary-pdf">{% icon "download" %} Download PDF</a>{% if send_url %} <a class="btn secondary" href="{{ send_url }}" data-testid="yearly-summary-send">{% icon "send" %} Send to the current owners…</a>{% endif %}</div>
+    {% if send_url %}<p class="small muted">Send goes to the current owners only, their part of the year, the way each chose to get statements; it shows who gets it and how before anything goes.</p>{% endif %}
+  </section>
+  {% if summary.empty %}<section class="card"><p data-testid="yearly-summary-empty">{% if summary.board %}No ownership account of this home covers {{ summary.year }}.{% else %}You had no time with this home in {{ summary.year }}.{% endif %}</p></section>
+  {% else %}
+  {% for era in summary.eras %}
+  <section class="card" data-testid="yearly-summary-era">
+    <h2>{% if summary.board %}Account {{ era.account.number }}{% if era.owners %}: {{ era.owners }}{% endif %}{% else %}Your time as owner{% endif %}</h2>
+    <p class="small muted">{{ era.start|date:"M j, Y" }} to {{ era.end|date:"M j, Y" }}{% if summary.board %}{% if era.starts_in_year %} · <span class="badge" data-testid="era-bought">bought {{ era.opened_on|date:"M j, Y" }}</span>{% endif %}{% if era.ends_in_year %} · <span class="badge" data-testid="era-sold">sold {{ era.closed_on|date:"M j, Y" }}</span>{% endif %}{% endif %}</p>
+    <div class="table-wrap"><table class="table stack-on-phone"><thead><tr><th scope="col">What</th><th scope="col" class="num">Amount</th></tr></thead>
+      <tbody><tr><td data-label="What">Balance on {{ era.start|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ era.opening_balance|cents }}</td></tr>
+      {% for label, cents in era.totals %}<tr><td data-label="What">{{ label }}</td><td class="num" data-label="Amount">{{ cents|cents }}</td></tr>{% endfor %}
+      <tr><th scope="row">Balance on {{ era.end|date:"M j, Y" }}</th><td class="num" data-label="Amount"><strong>{{ era.closing_balance|cents }}</strong></td></tr></tbody></table></div>
+    <p class="small muted">A balance below zero is a credit. Charges add to the balance; payments, credits and refunds show with their own sign.</p>
+    <h3>Other charges</h3>
+    {% if era.other_charges %}<ul class="list" data-testid="yearly-summary-other-charges">{% for e in era.other_charges %}<li><span class="grow">{{ e.posted_on|date:"M j, Y" }} · {{ e.description }}</span><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul><p class="small muted">Each shows the rule it was charged under, as recorded when it was charged.</p>{% else %}<p class="muted">None.</p>{% endif %}
+    <h3>Payment plans</h3>
+    {% if era.plans %}<ul class="list" data-testid="yearly-summary-plans">{% for p in era.plans %}<li><span class="grow">Since {{ p.plan.start_on|date:"M j, Y" }} · {{ p.status }} · {{ p.due_in_era }} installment{{ p.due_in_era|pluralize }} due in this time{% if p.citation %} <span class="small muted">({{ p.citation }})</span>{% endif %}</span><span>{{ p.total_cents|cents }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}
+  </section>
+  {% endfor %}
+  <section class="card" data-testid="yearly-summary-arc"><h2>Architectural requests</h2>
+    {% if summary.arc %}<ul class="list">{% for a in summary.arc %}<li><div class="grow"><div><strong>{{ a.title }}</strong> · {{ a.state }}</div><div class="small muted">{% if a.submitted %}Submitted {{ a.submitted|date:"M j, Y" }}{% else %}Submitted earlier{% endif %}{% for d in a.decisions %} · {% if d.appeal %}Appeal{% else %}Decision{% endif %} {{ d.on|date:"M j, Y" }}: {{ d.outcome }}{% if d.citation %} ({{ d.citation }}){% endif %}{% endfor %}{% if summary.board and a.era %} · account {{ a.era.account.number }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted">None in this time.</p>{% endif %}
+  </section>
+  <section class="card" data-testid="yearly-summary-violations"><h2>Violations opened or closed</h2>
+    {% if summary.violations %}<ul class="list">{% for v in summary.violations %}<li><div class="grow"><div><strong>{{ v.category }}</strong> · {{ v.state }}</div><div class="small muted">{% if v.opened %}Opened {{ v.opened|date:"M j, Y" }}{% else %}Opened earlier{% endif %}{% if v.closed %} · closed {{ v.closed|date:"M j, Y" }}{% endif %}{% if summary.board and v.era %} · account {{ v.era.account.number }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted">None in this time.</p>{% endif %}
+  </section>
+  <section class="card" data-testid="yearly-summary-documents"><h2>Documents for the home</h2>
+    {% if summary.documents %}<ul class="list">{% for d in summary.documents %}<li><span class="grow"><strong>{{ d.title }}</strong> <span class="small muted">added {{ d.added|date:"M j, Y" }}{% if summary.board and d.era %} · account {{ d.era.account.number }}{% endif %}</span></span>{% if d.goes_with_home %}<span class="badge">Goes with the home</span>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted">None in this time.</p>{% endif %}
+  </section>
+  {% endif %}
+  <p><a href="{{ back }}">{% if summary.board %}Back to the home's account{% else %}Back to My account{% endif %}</a></p>
+{% endblock %}

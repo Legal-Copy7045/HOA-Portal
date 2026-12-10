@@ -703,6 +703,9 @@ PROTECTED = {
     "invoice_action": ("POST", "invoice"),
     "invoice_file": ("GET", "invoice"),
     "my_statement_pdf": ("GET", "lot_id_b"),
+    # D202: the yearly summary, the reader's own eras only (another home: 404).
+    "my_yearly_summary": ("GET", "lot_id_b"),
+    "my_yearly_summary_pdf": ("GET", "lot_id_b"),
     "ledger_home": ("GET", None),
     "record_payments": ("GET", None),
     "lot_ledger": ("GET", "lot"),
@@ -714,6 +717,9 @@ PROTECTED = {
     "lot_statement_pdf": ("GET", "lot"),
     # Owner 2026-12-02: send one home's statement now (statements.send).
     "lot_statement_send": ("GET", "lot"),
+    # D202: the board's yearly summary (finance.view), every era marked.
+    "lot_yearly_summary": ("GET", "lot"),
+    "lot_yearly_summary_pdf": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     # The welcome letter sample (D157): letters.manage only.
@@ -2061,6 +2067,7 @@ def _url(name, key, targets):
     elif (
         name == "my_payment_slips"
         or name == "my_statement_pdf"
+        or name in ("my_yearly_summary", "my_yearly_summary_pdf")
         or name
         in (
             "pay_online",

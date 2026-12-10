@@ -40,7 +40,8 @@ class StatementSend(ScopedAppendOnlyModel):
     account = models.ForeignKey("community.Account", on_delete=models.PROTECT, related_name="+")
     channel = models.CharField(max_length=8, choices=CHANNELS)
     # "current" (as of ``as_of``, the day it was sent), a past month "YYYY-MM",
-    # or a "Statement for..." period: "y2025", "f2025", "r20250101-20250630".
+    # or a "Statement for..." period: "y2025", "f2025", "r20250101-20250630",
+    # or a yearly summary (D202): "s2025".
     period = models.CharField(max_length=18)
     as_of = models.DateField()
     emailed = models.PositiveIntegerField(default=0)  # how many addresses, never which

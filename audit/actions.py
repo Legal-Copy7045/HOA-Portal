@@ -1864,6 +1864,10 @@ _SPECS = [
         "reversal_id",
     ),
     _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id", "period"),
+    # D202: a home's yearly summary PDF (ids and the year only).
+    _spec(
+        "ledger.yearly_summary_downloaded", "Yearly summary downloaded", "lot_id", "year", "board"
+    ),
     # D42: one per account and month; counts only, never addresses.
     _spec(
         "ledger.statement_emailed",

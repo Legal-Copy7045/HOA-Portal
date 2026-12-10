@@ -3188,3 +3188,12 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **What stays**: every permission, scope and action. The old `?f=` and `?tab=` addresses redirect to `?view=`. Topic addresses and Snoozed are extra entries under More (they existed and must stay reachable; an ARC reviewer's only views). Bulk filing stays on the email folder views, where it was. Contract: `docs/claude/inbox.md`, "Views, toolbar and counts (D200)".
 
 **Trade-off**: the menu count no longer adds records requests and the other My items rows filed under the Inbox (they count in My items); the auditor's menu entry shows no count (they read, they do not answer).
+
+## D202. A home's yearly summary, scoped to the ownership era (owner, 2026-12-10)
+
+**Owner's request**: a one-click yearly summary per home: for a chosen year, a page and a PDF with the letterhead showing what was billed (assessments, special assessments, fees and fines with their citations), payments, credits and refunds, the balance at the start and end, payment plans, ARC requests and decisions, violations opened or closed and the home's documents. "Yearly summary" on My account and on the home's page for the board, with a year picker defaulting to last year; emailable to the owner by their chosen way from the board's side only.
+
+**Decision**: one summary per ownership era (an ownership account), built from the existing period statement (`ledger.services.period_statement`, `letters.period_totals`) and the existing scopes; nothing adds up money of its own. An owner (or household member) sees only their own eras: a sale in the year splits it and each side sees its part, never the other's; a back-dated transfer gives the buyer the entries it moved; a former owner sees their own time up to the day before the sale (and, as before, no documents without a home or role). The board, manager and auditor see the whole year with every account marked (owners, bought and sold dates); the auditor only reads. Sending goes through Send statement (`s<year>`): the current owners' part only, the statements' recipients and delivery rules, never one's own home.
+
+**Trade-offs**: documents follow D194 as the owner's own pages do, so a document marked "goes with the home" added earlier in the year is in the buyer's summary. Fees and fines show the citation written on their ledger line when charged, not today's rule. No new record or migration: a send is a `StatementSend` with period `s2025`.
+
