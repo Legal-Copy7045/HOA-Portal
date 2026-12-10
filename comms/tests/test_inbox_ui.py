@@ -184,9 +184,9 @@ def test_the_board_sees_every_tab_and_the_email(client, world):
     held = mail(hold=InboxHold.NOT_CHECKED, subject="Re: your request", auth="not_checked")
     client.force_login(world["board"])
     page = client.get(reverse("inbox")).content.decode()
-    for label in ("arc@", "finance@", "Held replies", "Other email", "Filed"):
+    for label in ("arc@", "finance@", "Held replies", "Not yet sorted", "Filed"):
         assert label in page
-    assert "Fence" in page  # first tab: arc@
+    assert "Fence" in page  # Needs reply holds every waiting email (D200)
     assert "Cheap pills" in client.get(reverse("inbox") + "?view=unsorted").content.decode()
     held_page = client.get(reverse("inbox") + "?view=held").content.decode()
     assert "Re: your request" in held_page and "Not checked" in held_page
@@ -228,9 +228,9 @@ def test_arc_reviewers_see_the_arc_tab_only(client, world):
     client.force_login(world["arc"])
     page = client.get(reverse("inbox")).content.decode()
     assert "Deck plans" in page
-    assert "finance@" not in page and "Other email" not in page and "Held replies" not in page
-    for tab in ("t-finance", "other", "held", "filed"):
-        assert client.get(reverse("inbox") + f"?tab={tab}").status_code == 404, tab
+    assert "finance@" not in page and "Not yet sorted" not in page and "Held replies" not in page
+    for view in ("t-finance", "unsorted", "held", "filed", "junk", "all"):
+        assert client.get(reverse("inbox") + f"?view={view}").status_code == 404, view
     assert client.get(reverse("inbox_email", args=[fin.pk])).status_code == 404
     assert client.get(reverse("inbox_email", args=[other.pk])).status_code == 404
     assert client.get(reverse("inbox_email", args=[arc_mail.pk])).status_code == 200

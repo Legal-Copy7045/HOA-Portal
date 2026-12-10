@@ -283,10 +283,10 @@ def test_filed_can_be_filtered_to_bulk(client, world):
     client.force_login(world["board"])
     everything = client.get(reverse("inbox") + "?view=filed").content.decode()
     assert "Weekly coupons" in everything and "Thanks for the meeting" in everything
-    assert 'data-testid="inbox-filed-filter"' in everything
+    assert 'data-testid="inbox-view-junk"' in everything  # D200: Junk under More
     only = client.get(reverse("inbox") + "?view=junk").content.decode()
     assert "Weekly coupons" in only and "Thanks for the meeting" not in only
     assert only.count('data-testid="inbox-bulk"') == 1
-    # The filter means nothing on another tab.
-    other = client.get(reverse("inbox") + "?view=unsorted&show=bulk").content.decode()
-    assert 'data-testid="inbox-filed-filter"' not in other
+    # "bulk" means nothing to Show: everything waiting in Not yet sorted shows.
+    other = client.get(reverse("inbox") + "?view=unsorted&show=bulk")
+    assert other.status_code == 200

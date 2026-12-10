@@ -395,9 +395,10 @@ def test_claim_take_over_with_a_note_and_release(client, w, django_capture_on_co
     assert inbox_speed.current_claim(email).actor == w["board"]
     assert events("inbox.claimed").exists()
     html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
-    assert "You're handling this" in html
+    assert f'data-testid="assigned-email-{email.pk}">You<' in html  # Assigned to (D200)
     html = page(client, w["manager"], reverse("inbox") + "?view=unsorted")
-    assert "is handling this" in html and f'data-testid="claim-{email.pk}"' not in html
+    assert f'data-testid="assigned-email-{email.pk}"><span class="muted">' not in html
+    assert f'data-testid="claim-{email.pk}"' not in html
     # Taking over needs a note; the earlier holder is told (no text).
     client.force_login(w["manager"])
     client.post(reverse("inbox_claim", args=[email.pk]), {"note": ""})
@@ -679,8 +680,9 @@ def test_list_is_oldest_first_with_ages(client, w):
     old = mail(subject="Oldest one", imported_days_ago=12)
     html = page(client, w["board"], reverse("inbox") + "?view=unsorted")
     assert html.index("Oldest one") < html.index("Newest one")
-    assert f'data-testid="age-{old.pk}">Waiting 12 days: past the 10-day response time' in html
-    assert 'class="status tone-danger"' in html
+    # D200: the Waiting column, red with words past the reply time.
+    assert f'class="wait-late" data-testid="wait-email-{old.pk}">12 days<' in html
+    assert f'data-testid="late-email-{old.pk}">Late: past the 10-day reply time<' in html
     html = page(client, w["board"], reverse("inbox") + "?view=unsorted&sort=newest")
     assert html.index("Newest one") < html.index("Oldest one")
     assert new.pk

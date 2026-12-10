@@ -30,17 +30,17 @@ def test_list_shown_after_find_links_only_to_the_inbox(client, w):  # noqa: F811
     html = response.content.decode()
     inbox = reverse("inbox")
     assert 'href="?' not in html
-    assert f'href="{inbox}?view=held"' in html
+    assert f'href="{inbox}?view=held#results"' in html
     search = re.search(r'<form method="get"[^>]*role="search"', html).group(0)
     assert f'action="{inbox}"' in search
 
 
 def test_get_on_file_under_goes_to_the_inbox_with_the_same_tab(client, w):  # noqa: F811
     client.force_login(w["board"])
-    response = client.get(reverse("inbox_bulk") + "?view=held&q=gate&sort=oldest")
+    response = client.get(reverse("inbox_bulk") + "?tab=held&q=gate&sort=oldest")  # an old link
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("inbox") + "?")
-    assert "tab=held" in response["Location"] and "q=gate" in response["Location"]
+    assert "view=held" in response["Location"] and "q=gate" in response["Location"]
     assert "sort=oldest" in response["Location"]
 
 
