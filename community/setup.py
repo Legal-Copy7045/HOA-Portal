@@ -547,9 +547,20 @@ STEPS: list[Step] = [
         "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
         "consent stays open, which items need a meeting owners may attend and which topics "
         "may be private (executive session); and which yearly governance topics the portal puts "
-        "on the board agenda and how far ahead.",
-        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
-        groups=("Meetings", "Voting", "Board decisions", "Governance calendar"),
+        "on the board agenda and how far ahead; and the base operational calendar's timing "
+        "(how often the board meets, the annual meeting's month, the budget meeting and its "
+        "publications).",
+        links=(
+            ("Board permissions", "board_permissions", "board_permissions.view"),
+            ("Base operational calendar", "base_calendar", "meeting.manage"),
+        ),
+        groups=(
+            "Meetings",
+            "Voting",
+            "Board decisions",
+            "Governance calendar",
+            "Operational calendar",
+        ),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,

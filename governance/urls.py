@@ -5,6 +5,7 @@ from governance import committee_views as cv
 from governance import election_views as ev
 from governance import letter_views as lv
 from governance import live_views as lmv
+from governance import opcal_views as ocv
 from governance import packet_views as pv
 from governance import social_views as socv
 from governance import survey_views as sv
@@ -15,6 +16,8 @@ from governance import voting_views as vv
 urlpatterns = [
     # Board agenda (D124)
     path("board/agenda/", av.board_agenda, name="board_agenda"),
+    # 0.94.0: the base operational calendar (board and manager read, board confirms).
+    path("board/base-calendar/", ocv.base_calendar, name="base_calendar"),
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
     path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
