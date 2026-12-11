@@ -432,8 +432,10 @@ DECLARATIONS_PROMPT = (
     "owners_insured, waiver_against_owners, owner_acts_no_void and association_primary (yes "
     "or no, only where an endorsement or the policy wording shows it: each unit owner is an "
     "insured for liability arising from membership in the association; the insurer waives "
-    "subrogation against unit owners and their households; no act of a unit owner outside "
-    "their authority voids the policy; the association's policy is primary), audit_type "
+    "subrogation against unit owners and their households; no act or omission of a unit "
+    "owner, unless acting within their authority for the association, voids the policy or is "
+    "a condition to recovery; the association's policy is primary, not contributing with a "
+    "unit owner's own insurance on the same risk), audit_type "
     "(none, annual, semi_annual, quarterly, monthly or other) and am_best_rating (e.g. "
     "'A+ XV'). Also: "
     # us-english: keep (the reply format the AI is asked for)

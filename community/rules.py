@@ -1555,14 +1555,15 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "insurance.common_facilities_value_cents",
-            "Insurable value of the common facilities",
+            "Actual cash value of the common facilities",
             CENTS,
             None,
             INSURANCE_REQ_GROUP,
-            "For the property check (68 Pa.C.S. § 5312(a)(1)): the value of the common and "
-            "controlled facilities' improvements, without land, excavations and foundations, "
-            "for example an entrance monument, signs, fences, lighting and landscaping; open "
-            "land itself is not counted. The property limit is compared with 80% of it. Some "
+            "For the property check (68 Pa.C.S. § 5312(a)(1)): the actual cash value of the "
+            "common and controlled facilities, without land, excavations, foundations and other "
+            "items normally excluded from property policies, for example an entrance monument, "
+            "signs, fences, lighting and landscaping; open land itself is not counted. The "
+            "property limit, after deductibles, is compared with 80% of it. Some "
             "communities' only facilities are open space and a monument, so a small value is "
             'normal. Cite where it comes from, starting with its source: "Other: appraisal '
             '...", "Other: agent\'s valuation ..." or "Board resolution" with its date. '
