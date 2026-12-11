@@ -121,6 +121,13 @@ HUBS = {
             "Logo and sign-in page picture.",
         ),
         (
+            "Lot map",
+            "lot_map_settings",
+            "map",
+            "lot_map.manage",
+            "Street names on the Neighbor directory's lot map.",
+        ),
+        (
             "Features",
             "feature_settings",
             "sliders",
@@ -231,7 +238,7 @@ SETTINGS_GROUPS = (
     ("Letters and mail", ("letters_settings", "paper_mail_settings", "mail_hold")),
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
-    ("Look and features", ("branding_settings", "feature_settings")),
+    ("Look and features", ("branding_settings", "lot_map_settings", "feature_settings")),
     (
         "Board rules and backup",
         ("approval_rules", "board_permissions", "config_export", "demo_data"),

@@ -112,6 +112,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("community.GoverningRule", "community_settings"),
     ("community.HelpText", "community_settings"),
     ("community.BrandLogo", "community_settings"),
+    ("community.LotMapSettings", "community_settings"),
     ("community.LoginBackground", "community_settings"),
     ("comms.PushSubscription", "notification_choices"),
     # The books' structure (owner 2026-12-02: "the reseed appears to have

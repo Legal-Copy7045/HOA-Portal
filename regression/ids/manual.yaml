@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-912
+# highest issued: MAN-913
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -538,3 +538,4 @@ MAN-909: "nightly walk flows: the Flows section reads well"
 MAN-910: "nightly walk flows: dark mode on a phone section"
 MAN-911: "special assessments in monthly autopay"
 MAN-912: "sign-in background loads small on desktop and phone"
+MAN-913: "lot map: hover, tap and the lightbox on a real phone and desktop"

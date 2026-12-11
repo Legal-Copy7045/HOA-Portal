@@ -1284,6 +1284,8 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
+    # The lot map (owner 2026-12-10): how many streets are named, never the names.
+    _spec("lot_map.streets_named", "Lot map street names saved", "named"),
     # Microsoft Clarity (owner 2026-12-05): the setting's name and, for the
     # switch, its new state; never the project ID.
     _spec(

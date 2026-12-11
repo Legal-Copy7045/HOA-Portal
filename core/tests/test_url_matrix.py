@@ -411,6 +411,8 @@ PROTECTED = {
     "owner_preview_start": ("POST", None),
     "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
+    # The lot map's street names (owner 2026-12-10): a board member.
+    "lot_map_settings": ("GET", None),
     # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
     "clarity_settings": ("GET", None),
     # D182: a sysadmin's site default color scheme.

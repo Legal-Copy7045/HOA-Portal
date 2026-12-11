@@ -2119,4 +2119,7 @@
 - key: "special assessments in monthly autopay"
   check: "As an owner with monthly autopay by bank and a levied special assessment: My account's Upcoming charges and the assessment card say the installment is not paid by autopay with a Pay now link and an include link; Pay now opens the one-time payment; the include link opens Monthly auto-pay with the authorization shown; ticking it and Include marks the installments paid by autopay; on the next due day one debit pays the month and the installment; Stop including asks to confirm and the links come back; a yearly payer sees Pay now only. Desktop and a 390 px phone (MAN-911, 0.92.0)."
   steps: "Dev site: board levies a special assessment due this month; owner login with test bank autopay: My account, then Make a payment > Monthly auto-pay."
+- key: "lot map: hover, tap and the lightbox on a real phone and desktop"
+  check: "On a desktop, Neighbor directory, Lot map opens the lightbox; pointing at a lot shows its card beside the pointer, a click keeps it in the panel, Tab and Enter do the same, Escape closes it. On a phone the map scrolls sideways, a tap shows the lot below the map, and the page itself never scrolls sideways (MAN-913, 0.92.0)."
+  steps: "Dev site with demo data and street names set on Settings, Lot map; sign in as an owner on desktop and on a phone in portrait."
   last: "not done yet"

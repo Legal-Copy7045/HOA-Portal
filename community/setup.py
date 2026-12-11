@@ -167,6 +167,8 @@ STEPS: list[Step] = [
         links=(
             ("Import homes and owners", "register_import", "ownership.manage"),
             ("Homes and owners", "lot_list", "lot.view_all"),
+            # The lot map (owner 2026-12-10): name its streets.
+            ("Lot map", "lot_map_settings", "lot_map.manage"),
         ),
     ),
     # D103: the governing documents, read by Gemini into proposals that the

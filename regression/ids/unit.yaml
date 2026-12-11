@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22061
+# highest issued: UNIT-22072
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18120,3 +18120,14 @@ UNIT-22058: "community/tests/test_branding_renditions.py::test_failed_copies_lea
 UNIT-22059: "community/tests/test_branding_renditions.py::test_an_older_picture_gets_copies_from_the_hourly_job"
 UNIT-22060: "community/tests/test_branding_renditions.py::test_copies_count_as_referenced_files"
 UNIT-22061: "community/tests/test_branding_renditions.py::test_test_box_copy_clears_the_copies_list"
+UNIT-22062: "community/tests/test_lot_map.py::test_the_drawing_has_44_lots_and_named_street_keys"
+UNIT-22063: "community/tests/test_lot_map.py::test_every_current_owner_is_named_but_contacts_only_when_listed"
+UNIT-22064: "community/tests/test_lot_map.py::test_the_directory_page_draws_the_map"
+UNIT-22065: "community/tests/test_lot_map.py::test_the_map_needs_the_directory_permission"
+UNIT-22066: "community/tests/test_lot_map.py::test_switching_the_feature_off_hides_the_map"
+UNIT-22067: "community/tests/test_lot_map.py::test_a_board_member_names_the_streets"
+UNIT-22068: "community/tests/test_lot_map.py::test_a_too_long_street_name_is_refused"
+UNIT-22069: "community/tests/test_lot_map.py::test_only_the_board_names_the_streets[owner]"
+UNIT-22070: "community/tests/test_lot_map.py::test_only_the_board_names_the_streets[manager]"
+UNIT-22071: "community/tests/test_lot_map.py::test_only_the_board_names_the_streets[sysadmin]"
+UNIT-22072: "community/tests/test_lot_map.py::test_a_new_owner_appears_after_a_transfer"

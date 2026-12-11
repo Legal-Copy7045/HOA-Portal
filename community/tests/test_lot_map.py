@@ -1,0 +1,172 @@
+"""The lot map on the Neighbor directory (owner 2026-12-10).
+
+Every current owner's name shows on their lot ("All owner names"); email and
+phone only for owners listed in the directory, each as they chose; former
+owners never. Street names are typed by a board member, audited by count."""
+
+import pytest
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community import lot_map, services
+from community.models import LotMapSettings, Ownership, Role
+from community.tests.factories import LotFactory, make_member
+from core import features
+from core.policy import SYSTEM, PermissionDenied
+from core.scoping import system_access
+
+pytestmark = pytest.mark.django_db
+
+
+def test_the_drawing_has_44_lots_and_named_street_keys():
+    shape = lot_map.layout()
+    assert [lot["position"] for lot in shape["lots"]] == list(range(1, 45))
+    assert all(len(lot["points"]) >= 4 for lot in shape["lots"])
+    # Neighbors share one boundary line (owner 2026-12-10): their corners are
+    # the same points, so many corners belong to two or more lots.
+    corners = {}
+    for lot in shape["lots"]:
+        for p in lot["points"]:
+            corners.setdefault(p, set()).add(lot["position"])
+    assert sum(1 for lots in corners.values() if len(lots) > 1) > 60
+    # Each number sits inside its own lot.
+    assert all(_inside(lot["label"], lot["points"]) for lot in shape["lots"])
+    assert [s["key"] for s in shape["streets"]] == list(lot_map.STREET_KEYS)
+    assert shape["roads"] and all(len(ring) >= 4 for ring in shape["roads"])
+    # The drawing holds shapes only: no names, addresses or lot numbers.
+    text = lot_map.LAYOUT_FILE.read_text()
+    assert "Drive" not in text and "Lane" not in text and '"lot"' not in text
+
+
+def _inside(point, polygon) -> bool:
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1], strict=True):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+@pytest.fixture
+def homes():
+    listed = make_member(lots=[LotFactory(number=1, street_address="2 Alpha Way")])
+    unlisted = make_member(lots=[LotFactory(number=2, street_address="4 Alpha Way")])
+    sold = make_member(lots=[LotFactory(number=3, street_address="6 Alpha Way")])
+    services.update_my_profile(
+        user=listed, phone="555-0101", in_directory=True, directory_show_email=True
+    )
+    services.update_my_profile(
+        user=unlisted,
+        phone="555-0102",
+        in_directory=False,
+        directory_show_email=True,
+        directory_show_phone=True,
+    )
+    with system_access("t"):
+        ownership = Ownership.objects.get(person__user=sold)
+    services.end_ownership(ownership, actor=SYSTEM)
+    return listed, unlisted, sold
+
+
+def _lots(user):
+    return {lot["number"]: lot for lot in lot_map.map_for(user)["lots"]}
+
+
+def test_every_current_owner_is_named_but_contacts_only_when_listed(homes):
+    listed, unlisted, _sold = homes
+    lots = _lots(listed)
+    assert lots[1]["owners"] == [
+        {"name": listed.person.display_name, "email": listed.person.email, "phone": ""}
+    ]
+    # Not in the directory: the name only, whatever was ticked.
+    assert lots[2]["owners"] == [{"name": unlisted.person.display_name, "email": "", "phone": ""}]
+    # A former owner is never shown.
+    assert lots[3]["owners"] == []
+    assert lots[1]["mine"] and not lots[2]["mine"]
+    assert lots[1]["address"] == "2 Alpha Way"
+
+
+def test_the_directory_page_draws_the_map(client, homes):
+    listed, unlisted, sold = homes
+    client.force_login(unlisted)
+    page = client.get(reverse("directory")).content.decode()
+    assert 'data-testid="lot-map-open"' in page and 'id="lot-map-dialog"' in page
+    assert listed.person.display_name in page and unlisted.person.display_name in page
+    assert listed.person.email in page
+    assert unlisted.person.email not in page and "555-0102" not in page
+    assert sold.person.display_name not in page
+    assert "js/lot-map.js" in page
+    # Without script, ?map=1 is the map as the page.
+    page = client.get(reverse("directory") + "?map=1").content.decode()
+    assert 'data-testid="lot-map-page"' in page and 'id="lot-map-dialog"' not in page
+
+
+def test_the_map_needs_the_directory_permission(homes):
+    with pytest.raises(PermissionDenied):
+        lot_map.map_for(make_member(roles=[Role.SYSADMIN]))
+
+
+def test_switching_the_feature_off_hides_the_map(client, homes):
+    listed, unlisted, _ = homes
+    board = make_member(board=True, lots=[LotFactory(number=4)])
+    features.set_feature("lot_map", False, actor=board)
+    client.force_login(listed)
+    page = client.get(reverse("directory")).content.decode()
+    assert "lot-map" not in page and unlisted.person.display_name not in page
+    client.force_login(board)
+    assert client.get(reverse("lot_map_settings")).status_code == 404
+
+
+def test_a_board_member_names_the_streets(client, homes):
+    listed, _, _ = homes
+    board = make_member(board=True, lots=[LotFactory(number=5)])
+    client.force_login(board)
+    assert client.get(reverse("lot_map_settings")).status_code == 200
+    response = client.post(
+        reverse("lot_map_settings"),
+        {"street__loop": "  Pretend   Creek Road ", "street__main": "<b>Fake</b> Lane"},
+    )
+    assert response.status_code == 302
+    assert lot_map.street_names()["loop"] == "Pretend Creek Road"
+    event = AuditEvent.objects.get(action="lot_map.streets_named")
+    assert event.metadata["named"] == 2 and "Pretend" not in str(event.metadata)
+    client.force_login(listed)
+    page = client.get(reverse("directory")).content.decode()
+    assert "Pretend Creek Road" in page
+    assert "<b>Fake</b>" not in page and "&lt;b&gt;Fake&lt;/b&gt; Lane" in page
+    # Each save is a new row; the history stays.
+    client.force_login(board)
+    client.post(reverse("lot_map_settings"), {"street__loop": "Other Road"})
+    assert LotMapSettings.objects.count() == 2
+    assert lot_map.street_names()["loop"] == "Other Road"
+
+
+def test_a_too_long_street_name_is_refused(client):
+    board = make_member(board=True, lots=[LotFactory(number=5)])
+    with pytest.raises(lot_map.LotMapError):
+        lot_map.save_street_names({"loop": "x" * 61}, actor=board)
+    assert not LotMapSettings.objects.exists()
+
+
+@pytest.mark.parametrize("who", ["owner", "manager", "sysadmin"])
+def test_only_the_board_names_the_streets(client, who):
+    roles = {"owner": [], "manager": [Role.MANAGER], "sysadmin": [Role.SYSADMIN]}[who]
+    user = make_member(roles=roles, lots=[LotFactory(number=6)] if who == "owner" else [])
+    client.force_login(user)
+    assert client.get(reverse("lot_map_settings")).status_code == 403
+    assert client.post(reverse("lot_map_settings"), {"street__loop": "X"}).status_code == 403
+    assert not LotMapSettings.objects.exists()
+    with pytest.raises(PermissionDenied):
+        lot_map.save_street_names({"loop": "X"}, actor=user)
+
+
+def test_a_new_owner_appears_after_a_transfer(homes):
+    listed, _, _ = homes
+    with system_access("t"):
+        lot = Ownership.objects.get(person__user=listed).lot
+        ownership = Ownership.objects.get(person__user=listed)
+    services.end_ownership(ownership, actor=SYSTEM)
+    buyer = make_member(lots=[lot])
+    lots = _lots(buyer)
+    assert [o["name"] for o in lots[1]["owners"]] == [buyer.person.display_name]
+    assert lots[1]["mine"]
