@@ -45,4 +45,9 @@ regexes = [
   # The test splits it so the scan only ever sees its first part; the entry is that part up
   # to the "+", an exact value without regex characters (core/tests/test_image_pins.py).
   '''wJalrXUtnFEMI/K7MDENG''',
+  # RFC 6238 appendix B's published TOTP test key (the ASCII digits 1234567890 twice), in
+  # base32: regression/tests/test_walk_flows.py wrote it out in commits 2f367b81 and 703c54ae
+  # (0.91.0, walk flows) before it was built from bytes; the whole-history scan flags them as
+  # generic-api-key (owner 2026-12-11: mark as safe). An exact value, never a pattern.
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
 ]
