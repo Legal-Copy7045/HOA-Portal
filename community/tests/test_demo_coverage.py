@@ -237,6 +237,30 @@ def _payment_moved():
     return AuditEvent.objects.filter(action="ledger.entry_reassigned").exists()
 
 
+def _statute_rules():
+    """The 0.95.0 Act 115 rules in the states a tester sees (community/demo/states/statute.py):
+    a session asked for and one scheduled, a recording, a Bylaws vote with its reviewer, and
+    a meeting whose notice will carry the quorum fallback."""
+    from community.demo.states import statute as demo
+    from governance import statute_rules
+    from governance.models import Election, Meeting, Vote
+
+    asked = Election.objects.get(title=demo.SESSION_ASKED_ELECTION)
+    scheduled = Election.objects.get(title=demo.SESSION_SET_ELECTION)
+    held = Meeting.objects.get(title=demo.RECORDED_MEETING)
+    vote = Vote.objects.get(title=demo.BYLAWS_VOTE)
+    nxt = Meeting.objects.get(title=demo.NO_QUORUM_NEXT)
+    return (
+        statute_rules.session_required(asked)
+        and statute_rules.current_session(asked) is None
+        and statute_rules.current_session(scheduled) is not None
+        and [r.url for r in statute_rules.recordings(held)] == [demo.RECORDING_URL]
+        and vote.amends_bylaws
+        and statute_rules.reviewer(vote) is not None
+        and bool(statute_rules.notice_sentence(nxt))
+    )
+
+
 CHECKS = {
     "ARC deemed approval": _deemed,
     "invoice waiting for its second approval": _invoice_waiting_for_second_approval,
@@ -248,6 +272,7 @@ CHECKS = {
     "documents with versions and an archived one": _versions,
     "an extended vote": _vote_extended,
     "a payment moved to another account of the home": _payment_moved,
+    "the Act 115 meeting rules (0.95.0)": _statute_rules,
 }
 
 

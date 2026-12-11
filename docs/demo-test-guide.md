@@ -236,6 +236,19 @@ approved in advance under the mowing contract (GL-M1).
   denied and withdrawn.
 - Committees: Social (with a topic and a done task), Landscaping, and Welcome
   (inactive).
+- Act 115 of 2022 meeting rules (0.95.0): "Board seat: a candidate asked to
+  meet the owners (demo)" has more candidates than seats and a candidate's
+  written request for a meet-the-candidates session (schedule it as a board
+  member; voting can't open until 7 days after it); "Pond liaison:
+  meet-the-candidates session set (demo)" has its session scheduled. "Special
+  owners' meeting: playground (demo)", held three weeks ago, has the link to
+  its recording. "Amend the Bylaws: staggered board terms (demo)" is a draft
+  vote for the annual meeting with its independent reviewer named. "Special
+  owners' meeting: entrance sign (demo)" and its first adjournment had no
+  quorum; the second adjournment's quorum card shows the fallback.
+- Calendar -> Base calendar proposes this fiscal year or the next from the
+  default timing; nothing is confirmed, so confirm a few lines as a board
+  member and see them on Tasks and deadlines as the manager.
 
 ### Money (Finance)
 
@@ -263,6 +276,9 @@ approved in advance under the mowing contract (GL-M1).
   Imaginary Orchard Way has a credit nobody has proposed to refund yet.
 - Bank feed (Accounting and the Finance overview; switched on for the demo): a statement-file account
   with one line matched and the rest to match.
+- Special assessments in monthly autopay and Pay now (0.92.0) need an autopay
+  set-up, so they are not seeded (see Not seeded); the nightly walk's autopay
+  flow sets one up on its own throwaway copy.
 
 ### Community (Community menu)
 
@@ -273,6 +289,8 @@ approved in advance under the mowing contract (GL-M1).
 - Common area bookings (switched on for the demo): the Clubhouse needs approval
   (one waiting from 104 Fictional Meadow Lane, one confirmed, one declined, one
   cancelled); the Pavilion confirms at once (one booking by the tenant).
+- Neighbor directory -> Lot map: the map with its two streets named
+  (Settings -> Lot map); point at a lot or tap it.
 - Documents: the Declaration with two versions, a board-only attorney letter,
   clubhouse rules in a folder, a plot plan only the owners of 104 Fictional
   Meadow Lane see, an archived document, and the meeting packets.

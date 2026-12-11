@@ -163,6 +163,8 @@ AREAS = (
     "ledger",
     "comms",
     "vendor_reviews",
+    "statute",
+    "lot_map",
 )
 
 
