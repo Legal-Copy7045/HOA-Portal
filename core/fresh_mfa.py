@@ -301,6 +301,9 @@ REGISTRY: dict[str, str] = {
     "core.browser_ops_views:make_production_page": "Make this the production site",
     # D198: a preview of the next release on a test system (its approval rule's check).
     "core.browser_ops_views:preview_page": "Use a preview of the next release (a test system only)",
+    # D-AUTOINSTALL (0.98.0, owner 2026-12-11): turning on automatic installs (its approval rule).
+    "core.views:_auto_install_action": "Turn on automatic installs of new releases (a test "
+    "system only)",
     "comms.mailhold:fresh_needed": "Open mail to the community and decide which held "
     "messages are sent",
     "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "

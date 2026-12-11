@@ -140,6 +140,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "requests.household_private",
         "accounts.mfa_reset_contact",  # D193 addendum, owner 2026-12-09
         "server.release_preview",  # D198 (0.90.0): Use preview on a test system
+        "server.auto_install",  # D-AUTOINSTALL (0.98.0): automatic installs on a test system
         "live.owner_vote",  # 0.90.0, D195
         "live.minutes_publish",  # 0.90.0, D195
     }

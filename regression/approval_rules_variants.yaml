@@ -60,6 +60,9 @@ variants:
   server.release_preview:
     persona: "sysadmin"
     variant: "Use a preview of the next release on a test system: set Who approves to 'one sysadmin who did not start it' (stricter than its starting value, at once); Use preview waits, the sysadmin who asked cannot approve it, and another sysadmin approves it on the task's page."
+  server.auto_install:
+    persona: "sysadmin"
+    variant: "Turn on automatic installs of new releases on a test system: switch its fresh check off and on again (the only setting it offers); with it on, a sysadmin whose check is not fresh is sent to confirm it's them first, the board is emailed when it is turned on, and turning it off never asks."
   server.backups_fewer:
     persona: "sysadmin"
     variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."

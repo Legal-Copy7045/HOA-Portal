@@ -177,6 +177,7 @@ def test_the_registry_covers_every_inventory_action():
         "requests.household_private",
         "accounts.mfa_reset_contact",
         "server.release_preview",  # D198 (0.90.0): Use preview on a test system
+        "server.auto_install",  # D-AUTOINSTALL (0.98.0, owner 2026-12-11): test systems
         # 0.90.0 (D195): the live meeting's owner vote and minutes approval.
         "live.owner_vote",
         "live.minutes_publish",
@@ -363,6 +364,8 @@ OLD = {
     "server.guarded_task": [(OTHER, None, None, True, None)] * 3,
     # D198 (0.90.0): new; one sysadmin with a fresh check, no fallbacks.
     "server.release_preview": [(ONE, None, None, None, True)] * 3,
+    # D-AUTOINSTALL (0.98.0, owner 2026-12-11): one sysadmin with a fresh check.
+    "server.auto_install": [(ONE, None, None, None, True)] * 3,
     "server.backups_fewer": [(OTHER, None, 48, True, True)] * 3,
     "security.lower": [(OTHER, None, 168, True, True)] * 3,
     "security.window_longer": [(OTHER, None, 168, True, True)] * 3,

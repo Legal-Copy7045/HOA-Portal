@@ -20,3 +20,7 @@ The review ran on 2026-12-11. Three independent read-only reviewers (bugs, claim
 - EXP-002 (info): a leftover test-box refresh file is reused however old it is.
 - EXP-003 (info): the 15-minute wait reads the commit time, which the commit's author sets.
 - SEC-001 (info, CLM-011 holds): the database cache keeps unsalted email digests for up to an hour (django-axes, allauth).
+
+## Added after the review: the owner's choice on 0.97.0 SEC-001
+
+Steve chose "Fresh check + Approval rules row" (2026-12-11). Turning on automatic installs now asks for a fresh passkey or authenticator check, in both the view (`fresh_mfa.ask`, the POST kept and finished after the check) and the service (`approval_rules.require_fresh`). The switch is a row on Approval rules: `server.auto_install`, one sysadmin, fresh check on, its use recorded with `record_alone`. The board is emailed when it is turned on, and turning it off never asks. This only adds a check to an action that already existed. Tests: `test_turning_it_on_asks_for_a_fresh_check_and_tells_the_board`, `test_a_stale_check_is_refused_by_the_service_too`, and the approval-rules, fresh-registry and email-inventory guards.
