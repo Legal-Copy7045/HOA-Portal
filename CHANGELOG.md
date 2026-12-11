@@ -10,7 +10,9 @@ adds an entry here.
 
 - Fix: a server left on a pre-release branch (for example one deleted on GitHub after it merged) now checks for releases as if it were on main, and Install now takes it back to the newest release; before, the check stopped silently and Install was refused (D206).
 - Fix: when the update check can't reach GitHub, System status and the Portal update card say so and read Needs attention, instead of leaving "Last checked" to go stale without a reason.
-- Fix: an old "Last update failed" clears once the server runs the newest release, including after an update run on the server itself; no result email is sent for it.
+- Fix: an old "Last update failed" clears once the server runs exactly the newest release, including after an update run on the server itself; a failure already emailed is not emailed again.
+- Fix: a server running code newer than the newest release says so ("Newer than the release") instead of offering the release as an update; installing it goes back, and the newer version's database changes stay, so take a backup first.
+- Security review (0.91.2) fixes: a failed update is never cleared while the server runs a commit that is not the release (BUG-001, BUG-003, SEC-001, EXP-002); the older release is labelled as going back (BUG-002); System status no longer says "Up to date" beside a failed check (BUG-004).
 
 ## 0.91.0 — 2026-12-10
 

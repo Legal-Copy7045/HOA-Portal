@@ -677,15 +677,18 @@ CLEAR = AGENT[AGENT.index("clear_failed_when_current() {") :]
 CLEAR = CLEAR[: CLEAR.index("\n}\n") + 3]
 
 
-def _clear(behind: int, branch: str, track: str, run_base: str, current: bool) -> str:
+def _clear(
+    head: str, target: str, run_base: str, current: bool, target_ref: str = "v0.91.2"
+) -> str:
     script = f"""
 set -euo pipefail
 psql_run() {{ {{ printf 'ARGS:'; printf ' [%s]' "$@"; printf '\\nSQL: '; cat; }} >&3; }}
 running_is_current() {{ {"return 0" if current else "return 1"}; }}
-running_label() {{ echo "v0.90.0 (e0841d9fc00e)"; }}
-BRANCH={branch}; TRACK={track}; RUN_BASE={run_base}
+running_label() {{ echo "v0.91.2 (e0841d9fc00e)"; }}
+g() {{ case "$2" in HEAD^{{commit}}) echo {head} ;; *) echo {target} ;; esac; }}
+RUN_BASE={run_base}; TARGET={target_ref}
 {CLEAR}
-clear_failed_when_current {behind} 3>&1
+clear_failed_when_current 3>&1
 """
     done = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", script], capture_output=True, text=True, check=False, timeout=60
@@ -697,32 +700,33 @@ clear_failed_when_current {behind} 3>&1
 def test_a_failed_update_clears_once_the_newest_release_runs():
     """Steve's VM, 0.91.2: updated by hand to the newest release, the card
     still said the last update failed. Now it records the release running,
-    as succeeded, with no result email, and only over a failed state."""
-    out = _clear(0, "main", "main", "HEAD", current=True)
-    assert "[message=Running v0.90.0 (e0841d9fc00e), installed on the server itself.]" in out
-    assert "SET state = 'succeeded'" in out and "result_notified_at = now()" in out
+    as succeeded, only over a failed state; a failure already emailed is not
+    emailed again, one not yet emailed sends the result."""
+    out = _clear("a" * 40, "a" * 40, "HEAD", current=True)
+    assert "[message=Running v0.91.2 (e0841d9fc00e), the newest release.]" in out
+    assert "SET state = 'succeeded'" in out
+    assert "CASE WHEN result_notified_at >= state_changed_at THEN now()" in out
     assert "WHERE id = 1 AND state = 'failed';" in out
 
 
 @pytest.mark.parametrize(
-    ("behind", "branch", "track", "run_base", "current"),
+    ("head", "target", "run_base", "current", "target_ref"),
     [
-        (1, "main", "main", "HEAD", True),  # a release is still to install
-        (0, "main", "main", "HEAD", False),  # web does not serve the checkout
-        (0, "main", "main", "abc1234", True),  # web runs an older commit (task #91)
-        (0, "preview", "main", "HEAD", True),  # a preview is not the release
-        (0, "claude/integ-0890", "main", "HEAD", True),  # nor a stranded branch
+        # A commit ahead of the release (diverged, or newer than release):
+        # the failure stays (security review 0.91.2 SEC-001).
+        ("b" * 40, "a" * 40, "HEAD", True, "v0.91.2"),
+        ("a" * 40, "a" * 40, "HEAD", False, "v0.91.2"),  # web does not serve it
+        ("a" * 40, "a" * 40, "abc1234", True, "v0.91.2"),  # web runs an older commit
+        ("a" * 40, "a" * 40, "HEAD", True, "HEAD"),  # no release on main yet
     ],
 )
-def test_a_failed_update_stays_until_the_release_really_runs(
-    behind, branch, track, run_base, current
+def test_a_failed_update_stays_unless_the_release_itself_runs(
+    head, target, run_base, current, target_ref
 ):
-    assert _clear(behind, branch, track, run_base, current) == ""
+    assert _clear(head, target, run_base, current, target_ref) == ""
 
 
 def test_the_check_clears_a_failure_after_recording_what_runs():
     check = AGENT[AGENT.index("check() {") :]
     check = check[: check.index("\n}\n")]
-    assert check.index("checked_at = now()") < check.index(
-        'clear_failed_when_current "${behind:-0}"'
-    )
+    assert check.index("checked_at = now()") < check.index("  clear_failed_when_current\n")

@@ -323,3 +323,41 @@ def test_a_failed_check_shows_beside_a_failed_update(client, admin):
 def test_a_working_check_shows_no_error(client, admin):
     _status(check_error="")
     assert _update_summary()["check_error"] == "" and "update-check-error" not in _card(client)
+
+
+def test_a_release_older_than_the_running_code_is_offered_as_going_back(client, admin):
+    """0.91.2 review BUG-002: on a branch ahead of the newest release the
+    release is offered to go back to, with the migrations warning, never as
+    an update."""
+    _status(behind=1, latest_version="0.0.1")
+    s = _update_summary()
+    assert s["older"] and s["pill"] == "Newer than the release"
+    assert s["newest"] == "Version 0.0.1 (older than the one running)"
+    assert "goes back to 0.0.1" in s["detail"] and "take a backup first" in s["detail"]
+    assert "is available" not in s["detail"]
+    page = client.get(reverse("system_status")).content.decode()
+    assert "newer than the newest release. Installing goes back to 0.0.1" in page
+
+
+@pytest.mark.parametrize(
+    ("latest", "running", "older"),
+    [
+        ("0.91.2", "0.92.0", True),
+        ("0.92.0", "0.91.2", False),
+        ("0.91.2", "0.91.2", False),
+        ("", "0.91.2", False),
+        ("0.91", "0.92.0", False),
+        ("1.0.0", "0.99.9", False),
+    ],
+)
+def test_release_is_older_compares_numbers(latest, running, older):
+    from core.server_task_views import release_is_older
+
+    assert release_is_older(latest, running) is older
+
+
+def test_system_status_never_says_up_to_date_beside_a_failed_check(client, admin):
+    _status(check_error="Could not fetch main from GitHub.")
+    page = " ".join(client.get(reverse("system_status")).content.decode().split())
+    assert "Not known: the last check did not work" in page
+    assert 'data-testid="update-check-error"' in page
