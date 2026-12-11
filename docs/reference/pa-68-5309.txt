@@ -1,7 +1,7 @@
 68 Pa.C.S. § 5309 (Pennsylvania Uniform Planned Community Act: quorums)
 Source: the current text of 68 Pa.C.S. Chapter 53 supplied by the owner on 2026-12-11
 (the official Pennsylvania Consolidated Statutes, with amendments through Act 115 of 2022).
-Used by the base operational calendar (governance/opcal.py, D-BASECAL); counsel confirms.
+Used by the base operational calendar (D-BASECAL) and the Act 115 meeting rules (governance/statute_rules.py, D-STATUTE-0.95); counsel confirms.
 
 § 5309.  Quorums.
 (a)  Association.--

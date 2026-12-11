@@ -308,6 +308,13 @@ PROTECTED = {
     "finance_more": ("GET", None),
     "finance_overview": ("GET", None),
     "proxy_grant": ("POST", "executive_meeting"),
+    # 0.95.0 (D-STATUTE-0.95): § 5308(e) recordings and the § 5309(a)(2)
+    # quorum record are the board's (meeting.manage); the § 5306(a)(6)(ii)
+    # reviewer and absentee count are the board's or the named reviewer's.
+    "meeting_recording_add": ("POST", "executive_meeting"),
+    "meeting_no_quorum": ("POST", "executive_meeting"),
+    "vote_reviewer": ("POST", "draft_vote"),
+    "vote_certify": ("POST", "draft_vote"),
     "proxy_revoke": ("POST", "proxy_b"),
     "consents": ("GET", None),
     "consent_detail": ("GET", "consent"),

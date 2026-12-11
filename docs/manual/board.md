@@ -132,6 +132,13 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 **Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
 
+### Rules from the 2022 amendments to the Act (0.95.0)
+
+- **Meet the candidates** (68 Pa.C.S. § 5308(d)): a candidate can ask for a session on the election page. When there are more candidates than seats, schedule it from the **Meet the candidates** card: it becomes a special owners' meeting, and each candidate gets equal time. Voting can open 7 days after it, not sooner.
+- **Recordings** (§ 5308(e)): after an owners' meeting, add the link to its recording on the meeting page. The chair must have announced the recording at the start. Owners can open it from that page for at least six months, so use a link that keeps working that long. Board meetings aren't covered. If your Bylaws forbid recording, turn off `meeting.recordings_allowed`.
+- **Bylaws amendment votes** (§ 5306(a)(6)(ii)): check **This vote amends the Bylaws** and choose the owners' meeting. Send the meeting's notice at least 14 days before it, close online voting by the time the meeting starts, and name the independent reviewer on the vote's page before opening it. The reviewer can't be a board member or the manager. After voting closes, the reviewer certifies the absentee count (or you record their signed certificate).
+- **No quorum** (§ 5309(a)(2)): if an owners' meeting can't start for lack of a quorum, schedule the adjourned meeting, then record it on the first meeting's **Adjourned for lack of a quorum** card. After two in a row, the next meeting's card shows when those who attend count as a quorum (15 Pa.C.S. § 5756(b)), and its notice says so if it hasn't gone out yet. Turn off `meeting.quorum_fallback` if your documents say otherwise.
+
 ## Resolutions and policies
 
 **Where:** Documents → **Resolutions and policies** in the owners' menu, Community → Resolutions and policies for others (everyone reads); the board records them from Publish and decide → **Resolutions and policies** (`resolution.record`). Adopted agenda items become resolutions automatically. Written consents proposed from here go through the Board agenda. The resolutions index and the meeting archive open from this page.

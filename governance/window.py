@@ -204,6 +204,13 @@ def extend(target, *, closes_at, reason: str, actor, request=None):
                 f"Choose a time after the current deadline ({when(old)}). "
                 "A deadline is never shortened."
             )
+        if model is Vote and locked.amends_bylaws:
+            from governance import statute_rules
+
+            try:  # § 5306(a)(6)(ii): absentee ballots are in by the meeting's start
+                statute_rules.check_amendment_vote(locked, closes_at)
+            except statute_rules.StatuteError as exc:
+                raise WindowError(str(exc)) from exc
         field = "closes_at" if model is Vote else "voting_closes_at"
         model.objects.filter(pk=locked.pk).update(
             **{field: closes_at, "extended_at": now, "extension_reason": reason}

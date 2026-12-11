@@ -495,6 +495,34 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=60,
         ),
         RuleSpec(
+            "meeting.recordings_allowed",
+            "The board may record owners' meetings",
+            BOOL,
+            "true",
+            "Meetings",
+            "68 Pa.C.S. § 5308(e): unless the Bylaws say otherwise, the board may record a "
+            "meeting of the association if the presiding officer announces it at the start. "
+            "The recording stays available to owners for at least six months. Turn this off "
+            "only if your Bylaws forbid recording.",
+            bool_labels=("Allowed (the Act's default)", "Not allowed (the Bylaws forbid it)"),
+        ),
+        RuleSpec(
+            "meeting.quorum_fallback",
+            "Quorum fallback after two owners' meetings without a quorum",
+            BOOL,
+            "true",
+            "Meetings",
+            "68 Pa.C.S. § 5309(a)(2): if the association fails to meet a quorum at two meetings in "
+            "a row, the next adjourned meeting may use 15 Pa.C.S. § 5756(b): those who attend "
+            "are a quorum for electing directors, and (with 15 days of adjournment and a notice "
+            "that says so) for the matters in the notice. Turn this off only if the Declaration "
+            "or Bylaws provide otherwise.",
+            bool_labels=(
+                "Use it (the Act's default)",
+                "Do not use it (our documents say otherwise)",
+            ),
+        ),
+        RuleSpec(
             "records.response_days", "Days to respond to a records request", DAYS, None, "Records"
         ),
         RuleSpec(

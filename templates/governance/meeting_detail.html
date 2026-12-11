@@ -48,6 +48,7 @@
       {% if quorum.met %}<span class="badge tone-success">Quorum met</span>{% else %}<span class="badge tone-warning">No quorum yet</span>{% endif %}</p>
     {% if quorum.not_counted %}<p class="small muted" data-testid="not-counted">{{ quorum.not_counted }} home{{ quorum.not_counted|pluralize:" without owners is,s without owners are" }} not counted.</p>{% endif %}
     <p class="small muted">Counts owners the board recorded as present at the meeting, and proxies whose holder is present. Attendance is recorded by the board, not on this page.</p></section>{% endif %}
+  {% include "governance/meeting/_statute.html" %}
   {% if proxy_lots and m.status == "scheduled" %}<section class="card" id="proxy"><h2>Give a proxy</h2>
     <p>Can't attend? A proxy lets someone you trust vote for your home at this meeting.</p>
     {% if proxies_mine %}<ul class="list">{% for p in proxies_mine %}<li><span class="grow">{{ p.lot.label }}: your proxy is held by {{ p.holder.display_name }}.</span><form method="post" action="{% url 'proxy_revoke' p.pk %}" class="inline" data-confirm="Revoke the proxy for {{ p.lot.label }}? {{ p.holder.display_name }} can no longer vote for it.">{% csrf_token %}<button type="submit" class="secondary small">Revoke</button></form></li>{% endfor %}</ul>{% endif %}

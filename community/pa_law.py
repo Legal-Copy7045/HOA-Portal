@@ -460,6 +460,28 @@ GUIDES: dict[str, Guide] = {
         "practice (the Bylaws or a board resolution may set it).",
         "7 days before each meeting: Board resolution 2027-05 (board packets).",
     ),
+    "meeting.recordings_allowed": Guide(
+        BYLAWS,
+        f"Unless the Bylaws provide otherwise, the board may record meetings of the association "
+        f"by audio or video if the presiding officer announces it when the meeting starts; a "
+        f"recording stays available to owners for at least six months ({ACT} § 5308(e), added "
+        f"by Act 115 of 2022). Board meetings are not covered.",
+        "Allowed: 68 Pa.C.S. § 5308(e) (the Bylaws say nothing about recording).",
+        fallback="true",
+        fallback_citation=f"{ACT} § 5308(e) (unless the Bylaws provide otherwise)",
+    ),
+    "meeting.quorum_fallback": Guide(
+        BYLAWS,
+        f"If the association fails to meet a quorum at two subsequent meetings, it may use "
+        f"15 Pa.C.S. § 5756(b) to meet quorum requirements, except as otherwise provided in the "
+        f"Declaration or Bylaws ({ACT} § 5309(a)(2), added by Act 115 of 2022). § 5756(b): "
+        f"those who attend an adjourned meeting are a quorum for electing directors, and, after "
+        f"adjournments adding up to at least 15 days and a notice saying so, for the matters in "
+        f"the notice.",
+        "Use it: 68 Pa.C.S. § 5309(a)(2) (the Bylaws are silent on a second failed quorum).",
+        fallback="true",
+        fallback_citation=f"{ACT} § 5309(a)(2) (unless the Declaration or Bylaws say otherwise)",
+    ),
     "records.response_days": Guide(
         BYLAWS,
         f"Records must be reasonably available to owners ({ACT} § 5316); this setting is the "

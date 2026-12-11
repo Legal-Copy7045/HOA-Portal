@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import BoardSeat, Lot, Ownership, Person
@@ -24,9 +25,12 @@ from governance.models import (
 
 
 def _flash(request, fn, ok):
+    from governance import statute_rules
+    from governance.services import GovernanceError
+
     try:
         result = fn()
-    except elections.ElectionError as exc:
+    except (elections.ElectionError, statute_rules.StatuteError, GovernanceError) as exc:
         messages.error(request, str(exc))
         return None
     messages.success(request, ok)
@@ -122,8 +126,18 @@ def _render_election(
         else None
     )
     context = window.page_context(election, user)
+    from governance import statute_rules
+
     context.update(
         {
+            # § 5308(d) pre-election session (0.95.0, D-STATUTE-0.95)
+            "session_requests": statute_rules.requests(election),
+            "session": statute_rules.current_session(election),
+            "session_required": statute_rules.session_required(election),
+            "session_earliest": statute_rules.earliest_voting(election),
+            "session_mine": statute_rules.can_request(user, election),
+            "session_board": statute_rules.board_may_schedule(user, election),
+            "session_days": statute_rules.SESSION_DAYS,
             "window_form": window_form
             or (
                 WindowForm(initial=WindowForm.initial_for())
@@ -227,6 +241,35 @@ def election_action(request, pk, action):
                 lambda: elections.withdraw_candidate(candidate, actor=user, request=request),
                 "Nomination declined. You are not on the ballot." if declining else "Withdrawn.",
             )
+    elif action == "sessionask":
+        from governance import statute_rules
+
+        raw = request.POST.get("candidate", "")
+        candidate = get_object_or_404(
+            Candidate, pk=int(raw) if raw.isdigit() else 0, election=election
+        )
+        _flash(
+            request,
+            lambda: statute_rules.request_session(election, candidate, actor=user, request=request),
+            "Request recorded. The board schedules the session at least "
+            f"{statute_rules.SESSION_DAYS} days before voting opens.",
+        )
+    elif action == "sessionset":
+        from governance import statute_rules
+
+        policy.require(user, "vote.manage")
+        _flash(
+            request,
+            lambda: statute_rules.schedule_session(
+                election,
+                starts_at=statute_rules.parse_local(request.POST.get("starts_at", "")),
+                location=request.POST.get("location", ""),
+                join_url=request.POST.get("join_url", ""),
+                actor=user,
+                request=request,
+            ),
+            "Session scheduled as a special owners' meeting. Send its notice from the meeting.",
+        )
     elif action == "open":
         from governance.voting_views import WindowForm
 
@@ -364,6 +407,39 @@ def meeting_extras(user, meeting) -> dict:
         "proxy_board": board,
         "proxy_lots": my_lots,
         "quorum": elections.quorum_status(meeting) if policy.can(user, "meeting.manage") else None,
+        **_statute_extras(user, meeting),
+    }
+
+
+def _statute_extras(user, meeting) -> dict:
+    """§ 5308(e) recordings and the § 5309(a)(2) quorum record of an owners'
+    meeting (0.95.0, D-STATUTE-0.95)."""
+    from governance import statute_rules
+    from governance.models import MeetingStatus, QuorumAdjournment
+
+    manage = policy.can(user, "meeting.manage")
+    started = meeting.starts_at <= timezone.now() and meeting.status != MeetingStatus.CANCELLED
+    with system_access("quorum adjournment"):
+        adjourned = (
+            QuorumAdjournment.objects.filter(from_meeting=meeting)
+            .select_related("to_meeting")
+            .first()
+        )
+    targets = []
+    if manage and started and adjourned is None:
+        targets = list(
+            Meeting.objects.filter(
+                kind__in=OWNER_MEETING_KINDS,
+                status=MeetingStatus.SCHEDULED,
+                starts_at__gt=meeting.starts_at,
+            ).order_by("starts_at")[:20]
+        )
+    return {
+        "recordings": statute_rules.recordings(meeting),
+        "recording_form": manage and started and statute_rules.may_record(meeting),
+        "recording_months": statute_rules.RECORDING_MONTHS,
+        "adjourned": adjourned,
+        "adjourn_targets": targets,
     }
 
 

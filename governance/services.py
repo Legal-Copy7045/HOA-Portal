@@ -251,7 +251,13 @@ def meeting_notice_wording(meeting: Meeting) -> tuple[str, str, dict]:
         "where": values["meeting_where"],
         "notice days required": rule("meeting.owner_notice_days"),
     }
-    return fill(found["subject"]), fill(found["body"]), facts
+    body = fill(found["body"])
+    from governance import statute_rules
+
+    extra = statute_rules.notice_sentence(meeting)  # § 5756(b)(2), via § 5309(a)(2)
+    if extra:
+        body = f"{body.rstrip()}\n\n{extra}\n"
+    return fill(found["subject"]), body, facts
 
 
 def notice_mail_by(meeting: Meeting) -> datetime.date | None:
@@ -1161,6 +1167,7 @@ def create_vote(
     opens_at=None,
     closes_at=None,
     meeting=None,
+    amends_bylaws=False,
     actor,
     request=None,
 ) -> Vote:
@@ -1178,6 +1185,12 @@ def create_vote(
         or meeting.status != MeetingStatus.SCHEDULED
     ):
         raise GovernanceError("A vote can belong only to a coming owners' meeting.")
+    if amends_bylaws and meeting is None:
+        # § 5306(a)(6)(ii): "only at a scheduled meeting"
+        raise GovernanceError(
+            "A vote to amend the Bylaws is taken only at a scheduled owners' meeting: "
+            "choose the meeting."
+        )
     if len(options) < 2 or len(set(options)) != len(options):
         raise GovernanceError("Give at least two different options.")
     if opens_at and closes_at and closes_at <= opens_at:
@@ -1191,6 +1204,7 @@ def create_vote(
             opens_at=opens_at,
             closes_at=closes_at,
             meeting=meeting,
+            amends_bylaws=bool(amends_bylaws),
             created_by=actor,
         )
         for i, label in enumerate(options):
@@ -1224,6 +1238,12 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         except window.WindowError as exc:
             raise GovernanceError(str(exc)) from exc
         fields.update(opens_at=start, closes_at=closes_at)
+    from governance import statute_rules
+
+    try:  # § 5306(a)(6)(ii): a Bylaws amendment vote belongs to a noticed meeting
+        statute_rules.check_amendment_vote(vote, closes_at)
+    except statute_rules.StatuteError as exc:
+        raise GovernanceError(str(exc)) from exc
     if vote.kind == VoteKind.FORMAL:
         quorum, q_cite = rule_with_citation("vote.quorum_percent")
         passing, p_cite = rule_with_citation("vote.pass_percent")

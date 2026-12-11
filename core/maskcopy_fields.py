@@ -1294,6 +1294,8 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "governance.ConsentSignature": SIGN,
     "governance.FrozenVoteDocument": {"sha256": K, "title": TEXT},
+    # 0.95.0 (D-STATUTE-0.95): a recording's link may name a private host.
+    "governance.MeetingRecording": {"url": CLEAR},
     "governance.GovernanceTopicCycle": {"topic": K},
     # 0.94.0: generated titles and citations; no personal data.
     "governance.BaseCalendarEntry": {"key": K, "kind": K, "title": K, "citation": K},
