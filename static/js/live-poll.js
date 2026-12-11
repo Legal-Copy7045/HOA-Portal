@@ -132,8 +132,13 @@
         note.hidden = !on;
         return on;
       }
+      // One request at a time (0.96.0): a refresh still on its way when the
+      // next is due is not doubled, so a slow server is never sent a growing
+      // queue of refreshes from every screen in the meeting.
+      var inFlight = false;
       function tick() {
-        if (doc.hidden || paused()) { return; }
+        if (inFlight || doc.hidden || paused()) { return; }
+        inFlight = true;
         win.fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
           .then(function (r) { return r.ok ? r.text() : null; })
           .then(function (html) {
@@ -143,7 +148,8 @@
             last = h;
             swap(region, html, win);
           })
-          .catch(function () {});
+          .catch(function () {})
+          .then(function () { inFlight = false; });
       }
       win.setInterval(tick, Math.max(every, 2000));
     });

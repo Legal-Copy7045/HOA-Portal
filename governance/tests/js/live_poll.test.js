@@ -86,3 +86,34 @@ test("the hash tells an unchanged page from a changed one", () => {
   assert.notEqual(poll.hash("<p>a</p>"), poll.hash("<p>b</p>"));
   assert.match(poll.hash(""), /^[0-9a-f]{8}$/);
 });
+
+test("a refresh still on its way is never doubled (0.96.0)", async () => {
+  const live = {
+    getAttribute: (k) => ({ "data-live-url": "/meetings/1/live/?part=1", "data-live-every": "3" })[k] || null,
+    parentNode: { insertBefore: () => {} },
+    addEventListener: () => {},
+    querySelectorAll: () => [],
+    contains: () => false,
+  };
+  const doc = {
+    hidden: false,
+    activeElement: null,
+    querySelectorAll: () => [live],
+    createElement: () => ({ setAttribute: () => {} }),
+  };
+  let ticks = null;
+  const answers = [];
+  const win = {
+    setInterval: (fn) => { ticks = fn; },
+    fetch: () => new Promise((resolve) => { answers.push(resolve); }),
+  };
+  poll.start(doc, win);
+  ticks();
+  ticks();
+  ticks();
+  assert.equal(answers.length, 1, "one request while the first is on its way");
+  answers[0]({ ok: false });
+  await new Promise((r) => setTimeout(r, 0));
+  ticks();
+  assert.equal(answers.length, 2, "the next refresh goes once the first is back");
+});
