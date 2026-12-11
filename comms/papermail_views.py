@@ -782,6 +782,12 @@ def print_mail_choice(request):
                 "current": c.key == current,
                 "state": state,
                 "state_words": words,
+                # A chip is one short line (0.91.0 walk: the long words spilled out of their
+                # column); the rest of the words follow it as plain text.
+                "state_chip": _STATE_CHIP.get(state, words),
+                "state_more": words.split(": ", 1)[1]
+                if ": " in words
+                else words.partition(" (")[2].rstrip(")"),
                 "keys_url": reverse("keys_service", args=[c.credential])
                 if (c.credential and can_keys)
                 else "",
@@ -810,6 +816,9 @@ def print_mail_choice(request):
             "feature_on": print_mail.feature_on(request),
         },
     )
+
+
+_STATE_CHIP = {"none": "Not set up", "test": "Test mode", "live": "Live", "set": "Set up"}
 
 
 def _service_state(which: str) -> tuple[str, str]:

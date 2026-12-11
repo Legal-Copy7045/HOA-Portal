@@ -738,6 +738,13 @@ def _links(request, step):
         if not allowed(groups, permission) or not features.url_name_enabled(name, request):
             continue
         try:
+            if name == "committees":
+                # The old Committees address only redirects (0.78.0): link where it lands for
+                # this login, so the setup step never goes through the redirect (0.91.0 walk).
+                from governance.committee_views import committees_crumb
+
+                out.append({"label": label, "url": committees_crumb(request.user)[1]})
+                continue
             out.append({"label": label, "url": reverse(name)})
         except NoReverseMatch:
             continue
