@@ -14,7 +14,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -285,6 +285,41 @@ def _item_or_404(user, pk) -> AgendaItem:
     )
 
 
+def _source_status(item) -> str:
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item) if source is not None else None
+    return source.status(obj) if obj is not None else ""
+
+
+@login_required
+@require_POST
+def put_source_on_agenda(request, key, pk):
+    """0.91.0 (D204): "Put on the board agenda" from a violation, invoice,
+    disbursement, approval-rule notice or resale certificate page, with an
+    optional board meeting to decide it at."""
+    from governance import record_sources
+
+    policy.require(request.user, "agenda.prepare")
+    raw = request.POST.get("meeting", "")
+    meeting_id = _ids([raw])[0] if raw and _ids([raw]) else None
+    try:
+        item = record_sources.put_on_agenda(
+            key, pk, meeting_id=meeting_id, actor=request.user, request=request
+        )
+    except LookupError:
+        raise Http404 from None
+    except (agenda.AgendaError, conflicts.OwnMatterError) as exc:
+        messages.error(request, str(exc))
+        source = agenda_sources.SOURCES.get(key)
+        obj = source.visible(request.user, pk) if source is not None else None
+        return redirect(source.url(obj) if obj is not None else "board_agenda")
+    if item.meeting_id:
+        messages.success(request, "On the board meeting's agenda: the board decides it there.")
+    else:
+        messages.success(request, "On the board agenda: put it on a meeting from there.")
+    return redirect("agenda_item", pk=item.pk)
+
+
 def _source_link(item) -> tuple[str, str]:
     from governance import agenda_sources
 
@@ -405,6 +440,8 @@ def agenda_item(request, pk):
             # 0.48.0: why the record cannot be sent now (a budget that does
             # not balance, an owner credit that does not qualify).
             "blocked": agenda_sources.blocked_reason(item) if item.state in OPEN_STATES else "",
+            # 0.91.0 (D204): the record's own approval status (two-person steps).
+            "source_status": _source_status(item),
             "is_open": item.state in OPEN_STATES,
             "eligible": eligible,
             "excluded": excluded,
@@ -694,6 +731,9 @@ def meeting_agenda(request, pk):
         from governance import agenda_suggest
 
         keys = [k for k in request.POST.getlist("suggested") if k][:60]
+        if not all(agenda_suggest.well_formed(k) for k in keys):
+            # E-7 of the 0.91.0 review: a malformed key is a bad request, never a 500.
+            return HttpResponseBadRequest("A suggestion could not be read.")
         _ok(
             request,
             lambda: agenda_suggest.add(meeting, keys, actor=user, request=request) and None,

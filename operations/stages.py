@@ -23,7 +23,18 @@ def _reimbursement_state(claim) -> str:
 
 
 def _reimbursement_visited(claim) -> list[str]:
-    return ["awaiting", _reimbursement_state(claim)]
+    """The stages the claim went through, from its records: Approved once
+    its approvals were recorded (or its invoice made for payment), so a paid
+    claim never shows Approved as "Skipped: not needed" (0.91.0 walk fix)."""
+    from operations import reimbursements
+
+    st = reimbursements.state(claim)
+    out = ["awaiting"]
+    if st["status"] in ("approved", "paid") or (st["need"] and st["have"] >= st["need"]):
+        out.append("approved")
+    if st["status"] not in out:
+        out.append(st["status"])
+    return out
 
 
 REIMBURSEMENT = track(

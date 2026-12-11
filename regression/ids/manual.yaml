@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-901
+# highest issued: MAN-910
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -527,3 +527,12 @@ MAN-898: "live meeting 090: minutes reach owners"
 MAN-899: "board packet sections printed"
 MAN-900: "email box below the signature on paper"
 MAN-901: "live meeting 090: the chair marks a QR check-in Not present on a phone; the count and the minutes drop it"
+MAN-902: "bulk 091: check, confirm and send on a phone"
+MAN-903: "yearly summary 091: the PDF reads well printed and on a phone"
+MAN-904: "yearly summary 091: the emailed summary arrives as chosen"
+MAN-905: "record sources in the board packet"
+MAN-906: "insurance fields 091: read a real declarations page on the POC (AI key on, never committed) and compare every policy field, part, line and § 5312(d) term with the page before saving"
+MAN-907: "insurance fields 091: counsel confirms the § 5312 checks and the (c) letter against the official text, and whether § 5312 applies to this community"
+MAN-908: "insurance fields 091: a lapsed policy on the POC: the board's Notify all owners task opens the Paper mail draft to every owner; nothing is printed or sent until a person prepares it"
+MAN-909: "nightly walk flows: the Flows section reads well"
+MAN-910: "nightly walk flows: dark mode on a phone section"

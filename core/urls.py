@@ -10,6 +10,7 @@ from core import browser_ops_views as ops_views
 from core.approval_rules_views import approval_rules_page, server_approval_rules_page
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
+from core.bulk_views import bulk_confirm, bulk_result
 from core.decisions_views import decisions_page
 from core.error_report_views import error_reports, error_reports_export
 from core.followups import set_follow_up
@@ -56,6 +57,9 @@ def not_available(request, *args, **kwargs):
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("background/<int:pk>/", background_status, name="background_status"),
+    # D203: bulk actions for low-risk items (core/bulk.py); unregistered keys are 404.
+    path("bulk/run/<int:pk>/", bulk_result, name="bulk_result"),
+    path("bulk/<str:key>/", bulk_confirm, name="bulk_confirm"),
     path("", home, name="home"),
     path("role-map/", role_map_page, name="role_map"),
     path("who-can-do-what/", who_can_do_what, name="who_can_do_what"),

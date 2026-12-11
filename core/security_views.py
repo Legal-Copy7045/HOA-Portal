@@ -62,6 +62,15 @@ def security_level_page(request):
         return redirect("security_level")
     delayed.apply_due()
     level = security_level.current()
+    notices = delayed.recent()
+    # 0.91.0 (D204): a waiting notice can go on the board agenda.
+    from governance import record_sources
+
+    offers = record_sources.put_offers(
+        request.user, "approval_notice", [n.action for n in notices if n.is_open]
+    )
+    for n in notices:
+        n.put = offers.get(n.action.pk)
     return render(
         request,
         "core/security_level.html",
@@ -73,7 +82,7 @@ def security_level_page(request):
             "rules": approval_rules.summary(),
             "unchanged": security_level.UNCHANGED,
             "history": security_level.history(),
-            "notices": delayed.recent(),
+            "notices": notices,
             "can_change": policy.can(request.user, "security.change_level"),
             "can_cancel": policy.can(request.user, "delayed.cancel"),
             "fresh": fresh_mfa.is_fresh(request),

@@ -102,6 +102,9 @@ NOT_CONTROL_GROUPS = frozenset(
         "Document retention",
         "Dues",
         "Governance calendar",
+        # D205: what the Declaration requires, recorded with its citation;
+        # a check that flags gaps, not a control limit on anyone's action.
+        "Insurance requirements",
         "Interest on overdue balances",
         "Invitations",
         "Meetings",

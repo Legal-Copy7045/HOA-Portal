@@ -47,8 +47,61 @@ CONFIDENT = 70  # a value the model is less sure of than this is left blank
 MAX_CENTS = 100_000_000_000  # $1,000,000,000: no association policy is larger
 MAX_COVERAGES = 8
 MAX_INTERESTS = 5
-TEXT_LIMITS = {"carrier": 200, "policy_number": 60, "named_insured": 200, "agent": 200}
+TEXT_LIMITS = {
+    "carrier": 200,
+    "policy_number": 60,
+    "named_insured": 200,
+    "agent": 200,
+    # D205
+    "insurer_group": 200,
+    "named_insured_care_of": 200,
+    "additional_insureds_text": 300,
+    "waiver_of_subrogation_text": 300,
+    "coverage_reduced_note": 500,
+}
 KINDS = ("general_liability", "d_and_o", "fidelity", "property", "umbrella", "other")
+# D205: policy-level codes, each from its list only.
+POLICY_TYPES = ("package", *KINDS)
+CODES = {
+    "policy_type": POLICY_TYPES,
+    "new_or_renewal": ("new", "renewal"),
+    "billing": ("insurer", "agency"),
+    "terrorism": ("included", "excluded"),
+    "audit_type": ("none", "annual", "semi_annual", "quarterly", "monthly", "other"),
+}
+YES_NO = (
+    "additional_insureds",
+    "waiver_of_subrogation",
+    "coverage_reduced",
+    # 68 Pa.C.S. § 5312(d)(1)-(4): filled only where the page shows them.
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
+)
+# Checked with the same patterns as a person's typing (documents.insurance).
+PATTERNS = ("agency_phone", "agency_code", "am_best_rating")
+LINE_KINDS = (
+    "gl_occurrence",
+    "gl_aggregate",
+    "gl_products",
+    "gl_personal",
+    "gl_premises",
+    "gl_medical",
+    "do_claim",
+    "do_aggregate",
+    "fidelity",
+    "property_blanket",
+    "wind_hail",
+    "other",
+)
+BASES = ("occurrence", "aggregate", "item", "premises", "person", "claim")
+VALUATIONS = ("rc", "acv", "agreed")
+MAX_PARTS = 12
+MAX_LINES = 40
+MAX_MORTGAGEES = 5
+MAX_FORMS = 40
+_PERCENT = re.compile(r"(\d{1,3})\s?%?")
 # The form fields a reading can fill, in the form's order.
 FORM_FIELDS = (
     "kind",
@@ -60,6 +113,34 @@ FORM_FIELDS = (
     "premium_cents",
     "starts_on",
     "ends_on",
+)
+# D205: the details a reading can fill. Marked when not on the page, but
+# never blanked (on a next term they carry over from the earlier one).
+DETAIL_FORM_FIELDS = (
+    "insurer_group",
+    "issued_on",
+    "term_kind",
+    "named_insured",
+    "named_insured_care_of",
+    "agency_name",
+    "agency_phone",
+    "agency_code",
+    "billing",
+    "terrorism",
+    "additional_insureds",
+    "additional_insureds_text",
+    "waiver_of_subrogation",
+    "waiver_of_subrogation_text",
+    "mortgagees",
+    "forms_endorsements",
+    "coverage_reduced",
+    "coverage_reduced_note",
+    "owners_insured",
+    "waiver_against_owners",
+    "owner_acts_no_void",
+    "association_primary",
+    "audit_type",
+    "am_best_rating",
 )
 
 MESSAGES = {
@@ -114,6 +195,9 @@ def parse_cents(value) -> int | None:
     return cents if 0 < cents <= MAX_CENTS else None
 
 
+LOCATED_KINDS = frozenset({"property_blanket", "wind_hail"})
+
+
 def _text(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
@@ -166,6 +250,9 @@ def clean(raw) -> dict:
         out["premium_cents"] = cents
     elif value:
         unclear.append("premium_cents")
+    _clean_policy_level(raw, out, unclear)
+    _clean_parts(raw, out, unclear)
+    _clean_lines(raw, out, unclear)
     coverages = raw.get("coverages")
     for item in coverages[: MAX_COVERAGES * 2] if isinstance(coverages, list) else []:
         if len(out["coverages"]) >= MAX_COVERAGES:
@@ -196,17 +283,193 @@ def clean(raw) -> dict:
         text = _text(value, 200)
         if text and len(out["additional_interests"]) < MAX_INTERESTS:
             out["additional_interests"].append(text)
+    for key, most, limit in (
+        ("mortgagees", MAX_MORTGAGEES, 200),
+        ("forms_endorsements", MAX_FORMS, 120),
+    ):
+        items = raw.get(key)
+        kept = []
+        for value in items[: most * 2] if isinstance(items, list) else []:
+            text = _text(value, limit)
+            if text and len(kept) < most:
+                kept.append(text)
+        if kept:
+            out[key] = kept
     out["unclear"] = sorted(set(unclear))
+    return out
+
+
+def _clean_policy_level(raw: dict, out: dict, unclear: list) -> None:
+    """D205: the policy-level codes, yes/no answers, patterned values and
+    the issued date; anything else is dropped (and named as unclear)."""
+    from documents.insurance import AGENCY_CODE, AM_BEST, PHONE
+
+    for key, allowed in CODES.items():
+        value, sure = _scalar(raw, key)
+        code = value.strip().lower() if isinstance(value, str) else ""
+        if code in allowed and sure:
+            out[key] = code
+        elif value:
+            unclear.append(key)
+    for key in YES_NO:
+        value, sure = _scalar(raw, key)
+        answer = value.strip().lower() if isinstance(value, str) else ""
+        if answer in ("yes", "no") and sure:
+            out[key] = answer == "yes"
+        elif value:
+            unclear.append(key)
+    for key, pattern, limit in (
+        ("agency_phone", PHONE, 30),
+        ("agency_code", AGENCY_CODE, 40),
+        ("am_best_rating", AM_BEST, 12),
+    ):
+        value, sure = _scalar(raw, key)
+        text = _text(value, limit)
+        if text and sure and pattern.fullmatch(text):
+            out[key] = text
+        elif value:
+            unclear.append(key)
+    value, sure = _scalar(raw, "issued_on")
+    day = parse_date(value)
+    if day and sure:
+        out["issued_on"] = day.isoformat()
+    elif value:
+        unclear.append("issued_on")
+
+
+def _clean_parts(raw: dict, out: dict, unclear: list) -> None:
+    items = raw.get("parts")
+    kept = []
+    for item in items[: MAX_PARTS * 2] if isinstance(items, list) else []:
+        if len(kept) >= MAX_PARTS or not isinstance(item, dict):
+            continue
+        name = _text(item.get("name"), 120)
+        if not name or _confidence(item.get("confidence")) < CONFIDENT:
+            unclear.append("parts")
+            continue
+        part = {"name": name}
+        cents = parse_cents(item.get("premium"))
+        if cents is not None:
+            part["premium_cents"] = cents
+        elif item.get("premium"):
+            unclear.append("parts")
+        kept.append(part)
+    if kept:
+        out["parts"] = kept
+
+
+def _percent(value) -> int | None:
+    if not isinstance(value, str):
+        return None
+    match = _PERCENT.fullmatch(value.strip())
+    if match is None:
+        return None
+    number = int(match.group(1))
+    return number if number <= 100 else None
+
+
+def _clean_lines(raw: dict, out: dict, unclear: list) -> None:
+    """Each coverage line: a known kind (else Other), a single-line name, a
+    limit in strict cents or short printed words (never both), codes from
+    their lists, strict dates and a percent from 0 to 100. A named kind is
+    kept once."""
+    items = raw.get("lines")
+    kept, seen = [], set()
+    for item in items[: MAX_LINES * 2] if isinstance(items, list) else []:
+        if len(kept) >= MAX_LINES or not isinstance(item, dict):
+            continue
+        if _confidence(item.get("confidence")) < CONFIDENT:
+            unclear.append("lines")
+            continue
+        kind = item.get("kind") if item.get("kind") in LINE_KINDS else "other"
+        if kind != "other" and kind in seen:
+            unclear.append("lines")
+            continue
+        name = _text(item.get("name"), 120)
+        if not name and kind == "other":
+            unclear.append("lines")
+            continue
+        line: dict = {"kind": kind, "name": name}
+        limit = parse_cents(item.get("limit"))
+        words = _text(item.get("limit_text"), 40)
+        if limit is not None:
+            line["limit_cents"] = limit
+        elif words:
+            line["limit_text"] = words
+        elif item.get("limit") or item.get("limit_text"):
+            unclear.append("lines")
+        for key, name_out in (("deductible", "deductible_cents"), ("premium", "premium_cents")):
+            cents = parse_cents(item.get(key))
+            if cents is not None:
+                line[name_out] = cents
+            elif item.get(key):
+                unclear.append("lines")
+        if item.get("basis") in BASES:
+            line["limit_basis"] = item["basis"]
+        if item.get("valuation") in VALUATIONS:
+            line["valuation"] = item["valuation"]
+            if item["valuation"] == "agreed":
+                day = parse_date(item.get("agreed_expires_on"))
+                if day:
+                    line["agreed_value_expires_on"] = day.isoformat()
+        co = _percent(item.get("coinsurance"))
+        if co is not None:
+            line["coinsurance_percent"] = co
+        elif item.get("coinsurance"):
+            unclear.append("lines")
+        part = _text(item.get("part"), 120)
+        if part:
+            line["part"] = part
+        # A property's location only (E-5 of the 0.91.0 review): never on a
+        # liability, D&O, fidelity or other line, where an address could be a
+        # person's.
+        location = _text(item.get("location"), 300)
+        if location and kind in LOCATED_KINDS:
+            line["location"] = location
+        if len(line) <= 2:  # a name and nothing else: nothing to check against the page
+            continue
+        if kind != "other":
+            seen.add(kind)
+        kept.append(line)
+    if kept:
+        out["lines"] = kept
+
+
+def _names(names: list[str], limit: int) -> str:
+    """The names, comma-separated, within ``limit`` characters: cut at a
+    name, with "+N" for those left out (D205: many more fields)."""
+    out = ""
+    for i, name in enumerate(names):
+        candidate = f"{out},{name}" if out else name
+        rest = len(names) - i - 1
+        if len(candidate) + (len(f",+{rest}") if rest else 0) > limit:
+            left = len(names) - i
+            return (f"{out},+{left}" if out else f"+{left}")[:limit]
+        out = candidate
     return out
 
 
 def found_fields(proposal: dict) -> list[str]:
     """The names (never the values) of what the proposal holds."""
-    names = [k for k in (*TEXT_LIMITS, "starts_on", "ends_on", "premium_cents") if k in proposal]
-    if proposal.get("coverages"):
-        names.append("coverages")
-    if proposal.get("additional_interests"):
-        names.append("additional_interests")
+    names = [
+        k
+        for k in (
+            *TEXT_LIMITS,
+            *CODES,
+            *YES_NO,
+            *PATTERNS,
+            "starts_on",
+            "ends_on",
+            "issued_on",
+            "premium_cents",
+        )
+        if k in proposal
+    ]
+    for key in ("coverages", "additional_interests", "parts", "lines", "mortgagees"):
+        if proposal.get(key):
+            names.append(key)
+    if proposal.get("forms_endorsements"):
+        names.append("forms_endorsements")
     return names
 
 
@@ -262,7 +525,9 @@ def upload(uploaded, *, actor, request=None, reader=None) -> DeclarationsReading
         else:
             proposal = clean(raw)
             state, message = DeclarationsState.READ, ""
-    fields = ",".join(found_fields(proposal))[:300]
+    names = found_fields(proposal)
+    fields = _names(names, 300)
+    audit_fields = _names(names, 200)
     DeclarationsReading.objects.filter(pk=reading.pk).update(
         state=state, proposal=proposal, fields_found=fields, model_name=model, message=message
     )
@@ -272,7 +537,7 @@ def upload(uploaded, *, actor, request=None, reader=None) -> DeclarationsReading
         actor=actor,
         request=request,
         target=reading,
-        metadata={"state": state, "fields": fields, "model": model},
+        metadata={"state": state, "fields": audit_fields, "model": model},
     )
     log.info(
         "declarations page uploaded",
@@ -322,10 +587,14 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
     """What the form shows from a reading: ``initial`` (typed values),
     ``filled`` (fields from the page), ``missing`` (fields the page did not
     give clearly: blank with a note), ``others`` (the page's other coverages,
-    each recorded as its own policy) and ``notes_lines``. ``kind``: the
-    policy type when it is fixed (a renewal or a correction)."""
+    each recorded as its own policy), ``notes_lines`` and, D205,
+    ``coverage_rows`` (the page's coverage parts and lines for the coverage
+    form, or None) and ``detail_missing`` (details the page did not give:
+    marked, never blanked). ``kind``: the policy type when it is fixed (a
+    renewal or a correction)."""
     p = reading.proposal if reading.state == DeclarationsState.READ else {}
     coverages = p.get("coverages") or []
+    package = p.get("policy_type") == "package"
     chosen = None
     if kind:
         chosen = next((i for i, c in enumerate(coverages) if c["kind"] == kind), None)
@@ -350,36 +619,119 @@ def prefill(reading: DeclarationsReading, *, kind: str | None = None, coverage=N
         for key in ("coverage_cents", "aggregate_cents", "deductible_cents", "premium_cents"):
             if key in cov:
                 initial[key] = cov[key]
-    if "premium_cents" not in initial and "premium_cents" in p and len(coverages) <= 1:
+    if not kind and p.get("policy_type") in POLICY_TYPES and (package or chosen is None):
+        initial["kind"] = p["policy_type"]
+    if package:
+        # One policy with every coverage part: the main limit is general
+        # liability's each occurrence when the page has it; the premium is
+        # the total.
+        occurrence = next(
+            (
+                x
+                for x in p.get("lines") or []
+                if x["kind"] == "gl_occurrence" and "limit_cents" in x
+            ),
+            None,
+        )
+        if occurrence is not None:
+            initial["coverage_cents"] = occurrence["limit_cents"]
+        initial.pop("premium_cents", None)
+    if "premium_cents" not in initial and "premium_cents" in p and (len(coverages) <= 1 or package):
         initial["premium_cents"] = p["premium_cents"]
+    # D205: the policy-level details.
+    for key, field in (
+        ("insurer_group", "insurer_group"),
+        ("named_insured", "named_insured"),
+        ("named_insured_care_of", "named_insured_care_of"),
+        ("agent", "agency_name"),
+        ("agency_phone", "agency_phone"),
+        ("agency_code", "agency_code"),
+        ("billing", "billing"),
+        ("terrorism", "terrorism"),
+        ("additional_insureds", "additional_insureds"),
+        ("additional_insureds_text", "additional_insureds_text"),
+        ("waiver_of_subrogation", "waiver_of_subrogation"),
+        ("waiver_of_subrogation_text", "waiver_of_subrogation_text"),
+        ("coverage_reduced", "coverage_reduced"),
+        ("coverage_reduced_note", "coverage_reduced_note"),
+        ("owners_insured", "owners_insured"),
+        ("waiver_against_owners", "waiver_against_owners"),
+        ("owner_acts_no_void", "owner_acts_no_void"),
+        ("association_primary", "association_primary"),
+        ("audit_type", "audit_type"),
+        ("am_best_rating", "am_best_rating"),
+        ("new_or_renewal", "term_kind"),
+    ):
+        if key in p:
+            initial[field] = p[key]
+    if "issued_on" in p:
+        initial["issued_on"] = datetime.date.fromisoformat(p["issued_on"])
+    for key in ("mortgagees", "forms_endorsements"):
+        if p.get(key):
+            initial[key] = "\n".join(p[key])
     notes_lines = []
-    if p.get("named_insured"):
-        notes_lines.append(f"Named insured: {p['named_insured']}")
-    if p.get("agent"):
-        notes_lines.append(f"Agent or broker: {p['agent']}")
     if p.get("additional_interests"):
+        # A reading from before D205 (0.90.0): the names were not sorted into
+        # additional insureds and mortgagees.
         notes_lines.append(
             "Additional insureds or mortgagees: " + "; ".join(p["additional_interests"])
         )
     filled = set(initial)
     fixed = {"kind"} if kind else set()
-    missing = (
-        {f for f in FORM_FIELDS if f not in filled and f not in fixed}
-        if reading.state == DeclarationsState.READ
-        else set()
-    )
+    read = reading.state == DeclarationsState.READ
+    missing = {f for f in FORM_FIELDS if f not in filled and f not in fixed} if read else set()
+    detail_missing = {f for f in DETAIL_FORM_FIELDS if f not in filled} if read else set()
+    coverage_rows = None
+    if p.get("parts") or p.get("lines"):
+        coverage_rows = (
+            [
+                {"name": x["name"], "premium_cents": x.get("premium_cents")}
+                for x in p.get("parts") or []
+            ],
+            [
+                {
+                    "kind": x["kind"],
+                    "name": x.get("name", ""),
+                    "part": x.get("part", ""),
+                    "limit_cents": x.get("limit_cents"),
+                    "limit_text": x.get("limit_text", ""),
+                    "limit_basis": x.get("limit_basis", ""),
+                    "deductible_cents": x.get("deductible_cents"),
+                    "coinsurance_percent": x.get("coinsurance_percent"),
+                    "premium_cents": x.get("premium_cents"),
+                    "valuation": x.get("valuation", ""),
+                    "agreed_value_expires_on": (
+                        datetime.date.fromisoformat(x["agreed_value_expires_on"])
+                        if x.get("agreed_value_expires_on")
+                        else None
+                    ),
+                    "location": x.get("location", ""),
+                }
+                for x in p.get("lines") or []
+            ],
+        )
     from documents.models import PolicyKind
 
-    others = [
-        {"index": i, "label": PolicyKind(c["kind"]).label, "coverage_cents": c["coverage_cents"]}
-        for i, c in enumerate(coverages)
-        if i != chosen
-    ]
+    others = (
+        []
+        if package
+        else [
+            {
+                "index": i,
+                "label": PolicyKind(c["kind"]).label,
+                "coverage_cents": c["coverage_cents"],
+            }
+            for i, c in enumerate(coverages)
+            if i != chosen
+        ]
+    )
     return {
         "initial": initial,
         "filled": filled,
         "missing": missing,
+        "detail_missing": detail_missing,
         "others": others,
         "notes_lines": notes_lines,
-        "kind_not_found": bool(kind and coverages and chosen is None),
+        "coverage_rows": coverage_rows,
+        "kind_not_found": bool(kind and coverages and chosen is None and not package),
     }

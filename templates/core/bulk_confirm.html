@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ phrase }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D203: the confirm step of a bulk action for low-risk items: exactly what will happen, then one button. #}
+  <div class="crumbs"><a href="{{ back }}">Back to the list</a></div>
+  <div class="page-head"><div><h1 data-testid="bulk-phrase">{{ phrase }}?</h1>
+    <p class="subtitle" data-testid="bulk-what">{{ action.what }}</p></div></div>
+  <section class="card">
+    {% if hidden %}<p class="small" data-testid="bulk-hidden">{{ hidden }} of those checked {% if hidden == 1 %}is not one{% else %}are not ones{% endif %} you can act on here and will be skipped.</p>{% endif %}
+    {% if rows %}
+      <p>Each one is done separately, with the same checks as doing it on its own. One that cannot be done (your own matter, already done, no longer due) is skipped and listed with the reason.</p>
+      <ul class="list" data-testid="bulk-items">{% for pk, label in rows %}<li data-testid="bulk-item-{{ pk }}">{{ label }}</li>{% endfor %}</ul>
+      <form method="post" action="{% url 'bulk_confirm' action.key %}" class="form-actions">{% csrf_token %}
+        <input type="hidden" name="step" value="go"><input type="hidden" name="run_key" value="{{ run_key }}">
+        {% for pk in ids %}<input type="hidden" name="ids" value="{{ pk }}">{% endfor %}
+        <button type="submit" data-testid="bulk-go">{{ phrase }}</button>
+        <a class="btn secondary" href="{{ back }}">Cancel</a>
+      </form>
+    {% else %}
+      {% include "partials/empty.html" with icon="check-circle" title="Nothing to do" %}
+      <p><a class="btn secondary" href="{{ back }}">Back to the list</a></p>
+    {% endif %}
+  </section>
+{% endblock %}

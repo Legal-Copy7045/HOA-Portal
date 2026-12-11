@@ -4,6 +4,7 @@ python regression/page_setup.py reset-db <name>     # drop and create the databa
 python regression/page_setup.py sessions <out.json> # one signed-in session per role
 python regression/page_setup.py walk-sessions <out.json>  # every role, for the walkthrough
 python regression/page_setup.py snapshot-sessions <out.json>  # the six roles, no passkey tester
+python regression/page_setup.py flow-scene <out.json> [key,key]  # the nightly flows' people and scenes (D201)
 
 The page stage uses six roles (board, owner, manager, auditor, tenant, former
 owner) and a signed-out passkey tester. The walkthrough stage adds the
@@ -272,5 +273,12 @@ if __name__ == "__main__":
         sessions(arg, every_role=True)
     elif command == "snapshot-sessions":
         sessions(arg, passkey=False)
+    elif command == "flow-scene":
+        import django
+
+        django.setup()
+        from regression.flows import scene
+
+        scene.build(arg, set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None)
     else:
         {"reset-db": reset_db, "sessions": sessions, "totp": totp}[command](arg)

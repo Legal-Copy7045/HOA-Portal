@@ -178,6 +178,14 @@ GROUP_NOTES: dict[str, str] = {
         f"({ACT} § 5312). The Declaration often adds fidelity (crime) coverage and directors' "
         f"and officers' insurance. Reminder periods are a board decision."
     ),
+    # D205
+    "Insurance requirements": (
+        f"The Act's insurance requirements ({ACT} § 5312) are built into the check and shown on "
+        f"each policy. Record here only what the Declaration, the Bylaws, the board (by "
+        f"resolution, with its date) or a lender add, each with its source; many Declarations "
+        f"are silent, and None is then the answer. Counsel should confirm that § 5312 applies "
+        f"to this community, given when it was created."
+    ),
     "Document retention": (
         f"The association must keep financial and other records sufficiently detailed to "
         f"answer resale certificates and make them reasonably available to owners "
@@ -204,6 +212,60 @@ GUIDES: dict[str, Guide] = {
         f"Set by the board's adopted budget ({ACT} § 5302(a)), divided among lots by the "
         "Declaration's allocation (§ 5207). No statutory amount.",
         "$45.00 a month: Board resolution adopting the 2027 budget, under Declaration §6.",
+    ),
+    # D205: insurance requirements (no statutory amount: the documents say).
+    "insurance.req.gl_occurrence_cents": Guide(
+        DECLARATION,
+        f"The board sets the amount ({ACT} § 5312(a)(2)), not less than any amount in the "
+        "Declaration; the Act names no figure.",
+        "$1,000,000 per occurrence: Declaration §11.2.",
+    ),
+    "insurance.req.gl_aggregate_cents": Guide(
+        DECLARATION,
+        "No amount in the Act.",
+        "$2,000,000 aggregate: Declaration §11.2.",
+    ),
+    "insurance.req.d_and_o": Guide(
+        BYLAWS,
+        "Not required by the Act; many Declarations and Bylaws require it to protect "
+        "volunteer board members.",
+        "Required: Bylaws Article VIII, Section 4.",
+    ),
+    "insurance.req.d_and_o_cents": Guide(
+        BYLAWS,
+        "Not set by the Act.",
+        "$1,000,000 each claim: Bylaws Article VIII, Section 4.",
+    ),
+    "insurance.req.fidelity": Guide(
+        DECLARATION,
+        "Not required by the Act; Declarations often require fidelity (crime) coverage for "
+        "anyone who handles the association's money.",
+        "Required: Declaration §11.5.",
+    ),
+    "insurance.req.fidelity_cents": Guide(
+        DECLARATION,
+        "Not set by the Act.",
+        "$100,000: Declaration §11.5.",
+    ),
+    "insurance.req.fidelity_months": Guide(
+        DECLARATION,
+        "Not set by the Act. A common form is the reserve balance plus three months of "
+        "assessments (the most money the association holds at one time).",
+        "3: Declaration §11.5 (reserves plus three months of assessments).",
+    ),
+    "insurance.req.documents": Guide(
+        DECLARATION,
+        f"The Act's own insurance requirements ({ACT} § 5312) apply whatever the documents "
+        "say and are checked separately; this asks only whether the Declaration, the Bylaws "
+        "or the board add minimums.",
+        "None: the Declaration and Bylaws are silent on insurance.",
+    ),
+    "insurance.common_facilities_value_cents": Guide(
+        BOARD,
+        f"Used for the property check under {ACT} § 5312(a)(1); the Act names no figure, "
+        "so the value comes from an appraisal or the agent.",
+        "$40,000: Board resolution 2026-12-01 (agent's valuation of the entrance monument, "
+        "signs and lighting).",
     ),
     "dues.due_day": Guide(
         DECLARATION,

@@ -57,7 +57,8 @@ def workers(value: int | None) -> int:
 def plan(only: str, seed: int, n: int) -> list[tuple[str, list[str]]]:
     """(name, pytest arguments) of each run, in order."""
     spread = ["-n", str(n), "--dist", "worksteal"] if n > 1 else []
-    base = ["-p", "no:cacheprovider", "-q", "-rfE", *spread]
+    # -rs names every skip in the log: a skipped check is not a pass (0.90.0 lesson).
+    base = ["-p", "no:cacheprovider", "-q", "-rfEs", *spread]
     runs = []
     if only in ("", "shards"):
         for shard in SHARDS:

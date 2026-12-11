@@ -16,6 +16,13 @@ and writes into DIR:
     walkthrough.json     the same data, structured, for a future automated reviewer
     shots/<role>/<desktop|phone>/<slug>.jpg   the screenshots (JPEG; --png keeps PNG)
 
+The multi-person flows and the dark-mode phone pass (D201, owner 2026-12-10) come from
+out/walk-flows.json (regression/flows/run.js) and out/walk-dark.json (regression/flows/dark.js):
+report.html shows each flow (passed or failed, how long, the step that failed, its 1x
+screenshots under shots/flows/) and each page's color-contrast violations in dark mode at 390 px;
+a failed flow makes the night red. Their checks ("flow: ...", "dark phone: ...") are listed there,
+not under a role's pages.
+
 Checks are tied to a page by their wording (walkthrough.js: "<role> <width>: <page> <check>",
 "<role>: <page> <check>", "<role> <width>: Homeowner Mode <page> <check>"), so any new per-page
 check (the layout checks included) appears under its page without a change here; any other
@@ -119,6 +126,75 @@ def _load(out: Path) -> tuple[dict, list[dict]]:
     elif crawl.exists():
         checks = json.loads(crawl.read_text(encoding="utf-8"))
     return inventory, checks
+
+
+def _load_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+# Checks shown in their own sections (D201), not under a role's pages.
+OWN_SECTION = ("flow: ", "flows: ", "flows ran", "dark phone: ")
+
+
+def _flows(out: Path, dest: Path, png: bool, seen: dict) -> list[dict]:
+    """The night's flows from out/walk-flows.json: each with its steps and failure shots."""
+    flows = []
+    for flow in _load_json(out / "walk-flows.json").get("flows", []):
+        shots = [
+            {"who": s.get("who", ""), "src": _shot(s.get("file", ""), out, dest, png, seen)}
+            for s in flow.get("shots", [])
+        ]
+        flows.append(
+            {
+                "key": scrub(flow.get("key", "")),
+                "title": scrub(flow.get("title", "")),
+                "status": "pass" if flow.get("status") == "pass" else "fail",  # nosec B105
+                "seconds": int(flow.get("seconds") or 0),
+                "failed_step": int(flow.get("failed_step") or 0),
+                "detail": scrub(flow.get("detail", "")),
+                "people": {scrub(k): scrub(v) for k, v in (flow.get("people") or {}).items()},
+                "steps": [
+                    {
+                        "n": int(st.get("n") or 0),
+                        "who": scrub(st.get("who", "")),
+                        "what": scrub(st.get("what", "")),
+                        "status": st.get("status", ""),
+                        "detail": scrub(st.get("detail", "")),
+                        "seconds": st.get("seconds", 0),
+                    }
+                    for st in flow.get("steps", [])
+                ],
+                "shots": [s for s in shots if s["src"]],
+            }
+        )
+    return flows
+
+
+def _dark(out: Path) -> list[dict]:
+    """Every page of the dark-mode phone pass (the crawl's, then the flows')."""
+    pages = _load_json(out / "walk-dark.json").get("pages", [])
+    pages += _load_json(out / "walk-flows.json").get("dark", [])
+    return [
+        {
+            "who": scrub(p.get("who", "")),
+            "page": clean_url(p.get("key") or p.get("path") or ""),
+            "elements": int(p.get("nodes") or 0),
+            "error": scrub(p.get("error", "")),
+            "examples": [
+                {
+                    "text": scrub(n.get("text") or n.get("target") or "")[:80],
+                    "ratio": n.get("ratio", 0),
+                    "colors": scrub(f"{n.get('fg', '')} on {n.get('bg', '')}"),
+                }
+                for v in p.get("violations", [])
+                for n in v.get("nodes", [])
+            ][:6],
+        }
+        for p in pages
+    ]
 
 
 def _parse_check(item: dict, roles: set[str]) -> dict:
@@ -264,6 +340,8 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
         # run.py lists every known WALK- ID; those this run did not produce are not results.
         if item.get("status") == "skip" and str(item.get("detail", "")).startswith(NOT_RUN):
             continue
+        if str(item.get("check", "")).startswith(OWN_SECTION):
+            continue  # the flows and dark-mode sections show these
         where = _parse_check(item, roles)
         check = {
             "id": item.get("id", ""),
@@ -361,6 +439,28 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
     ]
     all_checks = [c for r in data_roles for p in r["pages"] for c in p["checks"]]
     all_checks += [c for r in data_roles for c in r["checks"]] + other
+    flows = _flows(out, dest, png, seen)
+    dark = _dark(out)
+    flow_checks = [
+        {"status": c.get("status", "")}
+        for c in raw_checks
+        if str(c.get("check", "")).startswith(("flows: ", "flows ran"))
+        and c.get("status") == "fail"
+    ]
+    failing += [
+        {
+            "role": "",
+            "persona": "",
+            "url": "",
+            "width": "both",
+            "check": f"flow: {f['title']}",
+            "detail": f["detail"],
+            "id": "",
+            "anchor": f"flow-{f['key']}",
+        }
+        for f in flows
+        if f["status"] == "fail"
+    ]
     finished = time.time()
     version_file = ROOT / "VERSION"
     data = {
@@ -382,10 +482,16 @@ def build(out: Path, dest: Path, *, commit="", ref="", started=None, png=False) 
             "passed": sum(c["status"] == "pass" for c in all_checks),
             "failed": sum(c["status"] == "fail" for c in all_checks),
             "pages_errored": len(errored),
+            "flows": len(flows),
+            "flows_failed": sum(f["status"] == "fail" for f in flows) + len(flow_checks),
+            "dark_pages": len(dark),
+            "dark_pages_with_violations": sum(1 for p in dark if p["elements"]),
         },
         "summary": {"failing_checks": failing, "errored_pages": errored},
         "roles": data_roles,
         "other_checks": other,
+        "flows": flows,
+        "dark_mode": dark,
     }
     (dest / "walkthrough.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
     (dest / "report.html").write_text(render(data), encoding="utf-8")
@@ -504,6 +610,8 @@ def render(data: dict) -> str:
         ("Checks passed", counts["passed"], False),
         ("Checks failed", counts["failed"], counts["failed"] > 0),
         ("Pages errored", counts["pages_errored"], counts["pages_errored"] > 0),
+        ("Flows failed", counts.get("flows_failed", 0), counts.get("flows_failed", 0) > 0),
+        ("Dark-mode pages with low contrast", counts.get("dark_pages_with_violations", 0), False),
     ]
     head += (
         '<div class="counts">'
@@ -543,6 +651,7 @@ def render(data: dict) -> str:
     else:
         summary += "<p>Every automated check passed.</p>"
 
+    summary += _render_flows(data.get("flows", [])) + _render_dark(data.get("dark_mode", []))
     index = "<h2 id=roles>Index by role</h2><table><tr><th>Role</th><th>Persona</th><th>Pages</th><th>Failing checks</th></tr>"
     for role in data["roles"]:
         fails = sum(c["status"] == "fail" for p in role["pages"] for c in p["checks"])
@@ -619,6 +728,75 @@ def render(data: dict) -> str:
     )
 
 
+def _render_flows(flows: list[dict]) -> str:
+    """The flows (D201): a table, then each flow's steps; a failed flow opens with its shots."""
+    if not flows:
+        return "<h2 id=flows>Flows</h2><p>No flow ran.</p>"
+    rows = "".join(
+        f'<tr><td><a href="#flow-{_e(f["key"])}">{_e(f["title"])}</a></td><td>{_status(f["status"])}</td>'
+        f"<td>{_duration(f['seconds'])}</td><td>{len(f['steps'])}</td>"
+        f"<td>{_e(f['detail']) if f['status'] == 'fail' else ''}</td></tr>"
+        for f in flows
+    )
+    failed = sum(f["status"] == "fail" for f in flows)
+    out = [
+        f"<h2 id=flows>Flows ({len(flows) - failed} of {len(flows)} passed)</h2>"
+        "<p>Each multi-person process end to end in a real browser, each person signed in as "
+        "themselves. A failed flow makes the night red.</p>"
+        "<table><tr><th>Flow</th><th>Result</th><th>Took</th><th>Steps</th><th>Failed at</th></tr>"
+        + rows
+        + "</table>"
+    ]
+    for f in flows:
+        people = ", ".join(f"{k}: {v}" for k, v in f["people"].items())
+        steps = "".join(
+            f"<li>{_status(st['status'])} {st['n']}. <b>{_e(st['who'])}</b> {_e(st['what'])} "
+            f'<span class="who">({st["seconds"]} s)</span>'
+            + (f'<div class="detail">{_e(st["detail"])}</div>' if st["detail"] else "")
+            + "</li>"
+            for st in f["steps"]
+        )
+        shots = "".join(_figure(_e(s["who"]), s["src"]) for s in f["shots"])
+        out.append(
+            f'<section class="page{" has-fail" if f["status"] == "fail" else ""}" id="flow-{_e(f["key"])}">'
+            f'<div class="page-head"><h3>{_e(f["title"])}</h3>{_status(f["status"])}'
+            f'<span class="who">{_duration(f["seconds"])}</span></div>'
+            + (f'<div class="who">People: {_e(people)}</div>' if people else "")
+            + (f'<p class="fail">{_e(f["detail"])}</p>' if f["status"] == "fail" else "")
+            + (f'<div class="menus">{shots}</div>' if shots else "")
+            + f"<details{' open' if f['status'] == 'fail' else ''}><summary>{len(f['steps'])} step(s)</summary>"
+            f"<ul class=checks>{steps}</ul></details></section>"
+        )
+    return "".join(out)
+
+
+def _render_dark(pages: list[dict]) -> str:
+    """The dark-mode phone pass (D201): every page with text below WCAG AA contrast."""
+    if not pages:
+        return "<h2 id=dark>Dark mode on a phone</h2><p>The pass did not run.</p>"
+    bad = [p for p in pages if p["elements"] or p["error"]]
+    head = (
+        f"<h2 id=dark>Dark mode on a phone ({len(pages) - len(bad)} of {len(pages)} pages clear)</h2>"
+        "<p>Every page the walk opened, in dark mode at 390 px wide, checked with axe-core's "
+        "color-contrast rule (WCAG 2 AA). Low contrast is a warning; it does not make the night red.</p>"
+    )
+    if not bad:
+        return head + "<p>No page has text below the contrast it needs.</p>"
+    rows = "".join(
+        f"<tr><td>{_e(p['who'])}</td><td><code>{_e(p['page'])}</code></td>"
+        f"<td>{_e(p['error']) or p['elements']}</td><td>"
+        + "; ".join(f'"{_e(x["text"])}" {x["ratio"]}:1 ({_e(x["colors"])})' for x in p["examples"])
+        + "</td></tr>"
+        for p in sorted(bad, key=lambda p: (-p["elements"], p["who"], p["page"]))
+    )
+    return (
+        head
+        + "<table><tr><th>Who</th><th>Page</th><th>Elements</th><th>Examples (ratio, text on background)</th></tr>"
+        + rows
+        + "</table>"
+    )
+
+
 # How long a night's report is kept: red ones longer, so a failure can still be opened on the
 # next nights, which show the same red for the same commit (0.89.0 security review, E-1).
 RETENTION_DAYS = {"green": 2, "red": 7}
@@ -632,13 +810,14 @@ def classify(report_dir: Path) -> str:
     try:
         counts = json.loads((report_dir / "walkthrough.json").read_text(encoding="utf-8"))["counts"]
         failed, errored = int(counts["failed"]), int(counts["pages_errored"])
+        flows = int(counts.get("flows_failed", 0))
     except (OSError, ValueError, KeyError, TypeError):
         print("No report data: the walk did not finish (see its log). The next night walks again.")
         return "red"
-    if failed or errored:
+    if failed or errored or flows:
         print(
-            f"{failed} check(s) failed and {errored} page(s) errored: open report.html in the "
-            "artifact. The report is attached."
+            f"{failed} check(s) failed, {errored} page(s) errored and {flows} flow(s) failed: "
+            "open report.html in the artifact. The report is attached."
         )
         return "red"
     print("All checks passed.")
@@ -702,10 +881,17 @@ def main(argv: list[str] | None = None) -> int:
         f"{c['roles']} roles, {c['pages']} pages, {c['screenshots']} screenshots; "
         f"{c['passed']} checks passed, {c['failed']} failed; {c['pages_errored']} pages errored; "
         f"took {_duration(data['seconds'])}.",
+        f"Flows: {c['flows'] - c['flows_failed']} of {c['flows']} passed; dark mode on a phone: "
+        f"{c['dark_pages_with_violations']} of {c['dark_pages']} pages with low contrast.",
         "",
         "Download the artifact, unzip it and open report.html.",
     ]
-    for f in data["summary"]["failing_checks"][:40]:
+    for f in data["flows"]:
+        lines.append(
+            f"- Flow {f['title']}: {'passed' if f['status'] == 'pass' else 'FAILED'} "
+            f"({_duration(f['seconds'])})" + (f": {f['detail']}" if f["status"] == "fail" else "")
+        )
+    for f in [f for f in data["summary"]["failing_checks"] if f["anchor"][:5] != "flow-"][:40]:
         who = role_label(f["role"]) if f["role"] else "Other"
         lines.append(f"- {who} {f['url'] or '(whole role)'} ({f['width']}): {f['check']}")
     if len(data["summary"]["failing_checks"]) > 40:

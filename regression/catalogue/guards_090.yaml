@@ -28,3 +28,11 @@
   since: "0.90.0"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_gate\\.py::"]
+- feature: "Conflict-marker guard (0.91.0 integration): no tracked text file keeps a merge-conflict marker line; files that legitimately show them are listed with a reason"
+  since: "0.91.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_conflict_markers_guard\\.py::"]
+- feature: "0.91.0 review fixes: the conflict-marker guard also finds a trailing-space separator and the diff3 base marker and fails without git in CI (C-6); the frozen label-reason list is pinned by sha256 with each entry's uses (C-3); catalogue files and manual.yaml load strictly: duplicate keys refused, a non-mapping entry named (C-7)"
+  since: "0.91.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_conflict_markers_guard\\.py::test_(the_guard_finds_trailing|a_missing_git)", "^unit:core/tests/test_scoping_inventory\\.py::test_(the_frozen_lists_contents|a_new_use_in_a_frozen)", "^unit:regression/tests/test_ids_files\\.py::test_(manual_yaml_loads|the_catalogue_check_names)"]

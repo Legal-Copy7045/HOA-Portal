@@ -356,11 +356,13 @@ def test_manager_prepares_contract_renewals_the_board_decides(w):
         what = "Ends"
         deadline = timezone.localdate() + datetime.timedelta(days=10)
         expired = False
+        due = True
         url = "/x/"
 
     import unittest.mock as mock
 
-    with mock.patch.object(renewals, "due", return_value=[Due()]):
+    # D205 (0.91.0): My items reads every tracked item and keeps the due ones.
+    with mock.patch.object(renewals, "tracked", return_value=[Due()]):
         board = renewals.my_items(w["board"])
         manager = renewals.my_items(w["manager"])
     assert board[0].detail.startswith("Decide: renew, cancel or let it end")

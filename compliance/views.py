@@ -12,6 +12,7 @@ from compliance.models import Violation, ViolationCategory
 from core import conflicts, policy
 from core.workflow import WorkflowError
 from documents import attachments
+from governance import record_sources
 
 
 class ReportForm(forms.Form):
@@ -125,6 +126,8 @@ def violation_detail(request, pk):
             if policy.can(request.user, "lot.view_all")
             else v.responses.filter(person_id=policy.roles_for(request.user).person_id),
             "photos": _photos(v),
+            # 0.91.0 (D204): put it on the board agenda, where the board decides it.
+            "put_agenda": record_sources.put_offer(request.user, "violation", v),
             "can_respond": any(
                 t.action == "respond" for t in services.VIOLATION.available(v, request.user)
             ),

@@ -1,0 +1,6 @@
+{% load portal %}{# D202: "Yearly summary" with a year picker defaulting to last year (years are newest first, starting with this year). Params: action, years, prefix (unique ids), note. #}
+<form method="get" action="{{ action }}" class="inline-form yearly-summary-picker" data-testid="yearly-summary-picker">
+  <label for="summary-{{ prefix }}-year">Yearly summary for</label> <select id="summary-{{ prefix }}-year" name="year">{% for y in years %}<option value="{{ y }}"{% if forloop.counter == 2 %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+  <button type="submit" class="secondary">{% icon "file" %} Open yearly summary</button>
+  {% if note %}<p class="small muted">{{ note }}</p>{% endif %}
+</form>

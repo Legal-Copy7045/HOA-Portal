@@ -1013,6 +1013,10 @@ details.list-filter > summary { width: max-content; }
 /* Sticky save bar for bulk editors (WT-032). */
 .save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
   background: var(--surface); border-top: 1px solid var(--line); padding: .6rem 0; margin-top: .5rem; }
+/* Room below a form with a sticky bar, the bar's height, so the bar never
+   covers the card after it (the Sysadmin nominations card, 0.91.0). */
+.save-bar { min-height: var(--save-bar-h, 3.5rem); box-sizing: border-box; }
+.has-save-bar { padding-bottom: var(--save-bar-h, 3.5rem); }
 /* Every sticky bottom bar sits above the phone tab bar (WT-022). */
 @media (max-width: 820px) { .shell:has(.tabbar) .save-bar, .shell:has(.tabbar) .setup-actions { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); } }
 
@@ -2418,6 +2422,10 @@ label.tap-choice input { flex: none; }
 .inbox-select input { width: 1.2rem; height: 1.2rem; }
 .inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
 .inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* D203: the bulk bar of low-risk items (partials/bulk_bar.html); boxes 44px tall to tap. */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
+.bulk-bar label, .bulk-pick { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; min-width: 44px; }
+@media (max-width: 480px) { .bulk-bar button { width: 100%; min-height: 44px; } }
 /* The Inbox's views, toolbar and rows (D200, 0.90.0): one row of views with
    a "More" menu, one toolbar, rows in columns; on a phone a View select,
    search over Sort and Show side by side, and rows as cards (no sideways
@@ -2721,7 +2729,10 @@ button.live-item { cursor: pointer; }
 .live-choices button { min-height: 52px; min-width: 9rem; font-size: 1.05rem; }
 .live-paused { margin: 0 0 .5rem; }
 .checkin-screen { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.checkin-code svg { width: 100%; max-width: 20rem; height: auto; display: block; background: #fff; }
+/* Minutes as text wrap on a phone, never covering "Approve these minutes" (0.91.0). */
+pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.checkin-code { max-width: 20rem; width: 100%; }
+.checkin-code svg { width: 100%; max-width: 20rem; height: auto; aspect-ratio: 1 / 1; display: block; background: #fff; overflow: visible; }
 @media (max-width: 1100px) { .live-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .checkin-screen { grid-template-columns: minmax(0, 1fr); }

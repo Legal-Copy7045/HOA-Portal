@@ -70,19 +70,30 @@ class Kind:
     func: Callable
     waiting_for: str = ""  # an outside service: "Stripe", "the bank", ...
     resumable: bool = True  # safe to run again after a restart
+    # D203: the worker queue and a lock shared by runs that must go one at a
+    # time (bulk emails go on the email queue, one batch after another).
+    queue: str = ""
+    lock: str = ""
 
 
 KINDS: dict[str, Kind] = {}
 
 
 def register(
-    name: str, *, label: str, permission: str, waiting_for: str = "", resumable: bool = True
+    name: str,
+    *,
+    label: str,
+    permission: str,
+    waiting_for: str = "",
+    resumable: bool = True,
+    queue: str = "",
+    lock: str = "",
 ):
     """Register ``func(run, progress)`` as the work for ``name``. It returns
     a plain message (or ``(message, result_url)``) when it finishes."""
 
     def wrap(func):
-        KINDS[name] = Kind(name, label, permission, func, waiting_for, resumable)
+        KINDS[name] = Kind(name, label, permission, func, waiting_for, resumable, queue, lock)
         return func
 
     return wrap
@@ -171,7 +182,14 @@ def _defer(run_id: int) -> None:
     from core.models import BackgroundRun
     from core.tasks import background_run
 
-    job_id = background_run.configure(queueing_lock=f"background-{run_id}").defer(run_id=run_id)
+    options = {"queueing_lock": f"background-{run_id}"}
+    run = BackgroundRun.objects.filter(pk=run_id).only("kind").first()
+    kind = KINDS.get(run.kind) if run is not None else None
+    if kind is not None and kind.queue:
+        options["queue"] = kind.queue
+    if kind is not None and kind.lock:
+        options["lock"] = kind.lock
+    job_id = background_run.configure(**options).defer(run_id=run_id)
     BackgroundRun.objects.filter(pk=run_id).update(job_id=job_id)
 
 

@@ -68,6 +68,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Who can do what / Role map | Help; Board and committees | core | everyone / board, manager, auditor, sysadmin | [security](security.md#who-can-do-what-d113) |
 | My home, account changes | HM → My home → My home | core | owners (contacts read) | [owners](owners.md#my-home) |
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
+| Yearly summary per home (0.91.0, D202): one year on screen or as a PDF, the owner's own time only; the whole year with each owner marked for the board | HM → My home → My account → Yearly summary; BM → Finance → Owner accounts → a home → Yearly summary | core | owners, household members, former owners (their own time); board, manager, auditor (whole year) | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, household members | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |

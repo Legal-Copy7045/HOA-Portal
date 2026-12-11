@@ -13,6 +13,7 @@
       {% if item.description %}{{ item.description|linebreaks }}{% else %}<p class="muted">No description.</p>{% endif %}
       {% if item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
       {% if source_url %}<p><a href="{{ source_url }}">{% icon "arrow-right" %} Open the {{ source_label|lower }}</a></p>{% endif %}
+      {% if source_status %}<p class="small" data-testid="item-source-status">{{ source_status }}</p>{% endif %}
       {% if documents %}<h3>Documents</h3><ul class="list">{% for d in documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
       {% if topic %}<h3>Asked by an owner</h3><p class="small">{{ topic.lot.label }}, {{ topic.created_at|date:"M j, Y" }}{% if topic.wants_to_speak %} · would like to speak to it at the meeting{% endif %}{% if topic.about_own_home %} · about their own home (private){% endif %} · {{ topic.get_state_display }}</p>
         {% if topic_files %}<ul class="list small">{% for a in topic_files %}<li><a href="{% url 'topic_request_file' topic.pk a.pk %}">{% icon "file" %} {{ a.original_filename }}</a></li>{% endfor %}</ul>{% endif %}{% endif %}

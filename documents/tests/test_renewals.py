@@ -219,14 +219,20 @@ def test_first_run_well_inside_the_window_sends_one_email(board):
     assert list(RenewalReminder.objects.values_list("threshold", flat=True)) == [7]
 
 
+def _insurance_check_item(item) -> bool:
+    return "#insurance-requirements" in item.url or "notice=insurance_lapse" in item.url
+
+
 def test_my_items_and_overdue_count(board, manager):
     policy(board, days(-2))
     Vendor.objects.create(name="Late Co (test)", insurance_expires_on=days(3))
     assert renewals.overdue_count(TODAY) == 1
-    items = renewals.my_items(board, TODAY)
+    # D205's insurance check adds its own items for the board (the Act's
+    # requirements, § 5312, and the lapse task); here only the renewals.
+    items = [i for i in renewals.my_items(board, TODAY) if not _insurance_check_item(i)]
     assert len(items) == 2 and {i.area for i in items} == {"Renewals"}
     assert items[0].tone == "danger" or items[1].tone == "danger"
-    assert len(renewals.my_items(manager, TODAY)) == 2
+    assert len(renewals.my_items(manager, TODAY)) == 2  # the manager gets no check items
     assert renewals.my_items(make_member(), TODAY) == []
     auditor = make_member(roles=[Role.AUDITOR])
     assert renewals.my_items(auditor, TODAY) == []  # read-only: no to-dos

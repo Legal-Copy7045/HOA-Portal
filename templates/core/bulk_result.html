@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ run_label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D203: a bulk action that sends email runs on the worker; this page shows its progress, then each skipped item with its reason. #}
+  <div class="crumbs"><a href="{{ back }}">Back to the list</a></div>
+  <div class="page-head"><div><h1>{{ run_label }}</h1></div></div>
+  {% if run.state == "done" %}
+    <section class="card" data-testid="bulk-result">
+      <p><span class="status tone-success">Finished</span> {{ run.message }}</p>
+      {% if skipped %}<h2>Skipped</h2>
+        <ul class="list" data-testid="bulk-skipped">{% for label, why in skipped %}<li><div class="grow"><div class="title">{{ label }}</div><div class="small muted">{{ why }}</div></div></li>{% endfor %}</ul>{% endif %}
+      <p><a class="btn secondary" href="{{ back }}">Back to the list</a></p>
+    </section>
+  {% else %}
+    {% include "core/_background_status.html" with page_url=request.path result_link="" result_here=True %}
+  {% endif %}
+{% endblock %}
