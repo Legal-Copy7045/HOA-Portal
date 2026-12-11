@@ -425,6 +425,13 @@ def set_meeting_status(meeting, status, *, actor, request=None):
         MeetingStatus.CANCELLED,
     ):
         raise GovernanceError("Only a scheduled meeting can be marked held or canceled.")
+    if status == MeetingStatus.CANCELLED:
+        from governance import statute_rules
+
+        try:
+            statute_rules.check_cancel(meeting, actor=actor)
+        except statute_rules.StatuteError as exc:
+            raise GovernanceError(str(exc)) from exc
     with transaction.atomic():
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(

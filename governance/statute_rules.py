@@ -400,6 +400,9 @@ def name_reviewer(vote: Vote, *, person, actor, request=None) -> AmendmentReview
     why = _not_independent(person)
     if why:
         raise StatuteError(why)
+    if person.pk not in {r["pk"] for r in reviewer_choices()}:
+        # 0.95.0 review EXP-002: only the current owners the page offers.
+        raise StatuteError("Choose a current owner who is neither on the board nor the manager.")
     try:
         with transaction.atomic():
             row = AmendmentReviewer.objects.create(vote=vote, person=person, named_by=actor)
@@ -420,11 +423,25 @@ def certify_absentee(
     row = reviewer(vote)
     if row is None:
         raise StatuteError("This vote has no independent reviewer.")
+    if certificate(vote) is not None:
+        raise StatuteError("The absentee count is already certified.")
     me = elections._person(actor)
     is_reviewer = me is not None and me.pk == row.person_id
+    # 0.95.0 review SEC-001/EXP-004: still independent when certifying.
+    why = _not_independent(row.person)
+    if why:
+        raise StatuteError(why)
     if on_paper or not is_reviewer:
         require(actor, "vote.manage")
         on_paper = True
+        login = row.person.user
+        if login is not None and login.is_active:
+            # 0.95.0 review EXP-003/BUG-003 (owner's choice pending, recommended):
+            # a board member records the paper certificate only for a reviewer
+            # who has no portal login; one who has certifies themselves.
+            raise StatuteError(
+                "The independent reviewer has a portal login: they certify the count themselves."
+            )
     if vote.closes_at is None or vote.closes_at > timezone.now():
         raise StatuteError("The absentee count is certified after online voting closes.")
     if absentee_ballots < 0:
@@ -537,10 +554,55 @@ def fallback(meeting: Meeting) -> dict:
         "failures": len(chain),
         "applies": applies,
         "elect": applies,
-        "notice": applies and days >= FALLBACK_DAYS and chain[0].notice_states_fallback,
+        # The notice "says so" only once it has gone out with the sentence.
+        "notice": applies
+        and days >= FALLBACK_DAYS
+        and chain[0].notice_states_fallback
+        and meeting.notice_sent_at is not None,
         "days": days,
         "citation": QUORUM_CITATION,
     }
+
+
+def _notice_drafted(meeting: Meeting) -> bool:
+    """A notice already drafted keeps the words it was drafted with, so the
+    § 5756(b)(2) sentence can't be promised for it (0.95.0 review BUG-001)."""
+    from governance.services import notice_status
+
+    return notice_status(meeting) is not None
+
+
+def check_cancel(meeting: Meeting, *, actor) -> None:
+    """Before a meeting is cancelled (0.95.0 review BUG-002, BUG-005): a
+    meet-the-candidates session is cancelled only by someone who may schedule
+    it and only before voting is set; a meeting holding an open Bylaws
+    amendment vote is not cancelled under it."""
+    from governance import elections
+    from governance.models import Vote, VoteStatus
+
+    with system_access("meeting cancel checks"):
+        session = (
+            CandidateSession.objects.filter(meeting=meeting).select_related("election").first()
+        )
+        amendment = Vote.objects.filter(
+            meeting=meeting, amends_bylaws=True, status=VoteStatus.OPEN
+        ).exists()
+    if session is not None:
+        election = session.election
+        if elections.is_candidate(actor, election):
+            raise StatuteError(
+                "A candidate in the election does not cancel the meet-the-candidates session."
+            )
+        if election.state != ElectionState.NOMINATIONS:
+            raise StatuteError(
+                "Voting is already set for this election, so the meet-the-candidates session "
+                f"it waits for can't be cancelled ({SESSION_CITATION})."
+            )
+    if amendment:
+        raise StatuteError(
+            "A Bylaws amendment vote is open for this meeting: close it before cancelling "
+            "the meeting."
+        )
 
 
 def notice_sentence(meeting: Meeting) -> str:
@@ -564,8 +626,14 @@ def record_no_quorum(
     from governance.elections import quorum_status
 
     require(actor, "meeting.manage")
+    # The board records it (D-STATUTE-0.95): it can turn on the quorum
+    # fallback, so it is not the manager's data entry (0.95.0 review EXP-001).
+    require(actor, "vote.manage")
     if meeting.kind not in OWNER_MEETING_KINDS or to_meeting.kind not in OWNER_MEETING_KINDS:
         raise StatuteError("Only owners' meetings are adjourned for lack of a quorum here.")
+    if meeting.status == MeetingStatus.CANCELLED:
+        # 0.95.0 review BUG-004: a cancelled meeting never counts as a failed quorum.
+        raise StatuteError("A cancelled meeting was not adjourned for lack of a quorum.")
     if meeting.starts_at > timezone.now():
         raise StatuteError("Record this once the meeting has started.")
     if to_meeting.pk == meeting.pk or to_meeting.starts_at <= meeting.starts_at:
@@ -581,6 +649,7 @@ def record_no_quorum(
         len(chain) + 1 >= FALLBACK_FAILURES
         and fallback_allowed()
         and to_meeting.notice_sent_at is None
+        and not _notice_drafted(to_meeting)
         and (to_meeting.starts_at - first).days >= FALLBACK_DAYS
     )
     try:

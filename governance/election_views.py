@@ -426,7 +426,7 @@ def _statute_extras(user, meeting) -> dict:
             .first()
         )
     targets = []
-    if manage and started and adjourned is None:
+    if manage and policy.can(user, "vote.manage") and started and adjourned is None:
         targets = list(
             Meeting.objects.filter(
                 kind__in=OWNER_MEETING_KINDS,

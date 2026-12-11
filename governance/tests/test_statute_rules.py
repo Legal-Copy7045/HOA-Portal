@@ -394,9 +394,16 @@ def test_the_board_records_a_paper_certificate(w):
     from governance.models import Vote
 
     vote = _amendment(w)
-    statute_rules.name_reviewer(vote, person=_person(w["owners"][3]), actor=w["board"])
+    reviewer = _person(w["owners"][3])
+    statute_rules.name_reviewer(vote, person=reviewer, actor=w["board"])
     Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - DAY)
     vote.refresh_from_db()
+    # 0.95.0 review EXP-003: a reviewer with a login certifies themselves.
+    with pytest.raises(statute_rules.StatuteError, match="themselves"):
+        statute_rules.certify_absentee(vote, absentee_ballots=2, actor=w["board"])
+    login = reviewer.user
+    login.is_active = False
+    login.save(update_fields=["is_active"])
     cert = statute_rules.certify_absentee(vote, absentee_ballots=2, actor=w["board"])
     assert cert.on_paper
 
@@ -438,10 +445,13 @@ def test_two_failed_meetings_open_the_fallback(w):
     row = statute_rules.record_no_quorum(second, to_meeting=third, actor=w["board"])
     assert row.notice_states_fallback  # 25 days since the first, notice not sent yet
     fb = statute_rules.fallback(third)
-    assert fb["applies"] and fb["elect"] and fb["notice"]
+    # The notice "says so" only once it has gone out (0.95.0 review BUG-001).
+    assert fb["applies"] and fb["elect"] and not fb["notice"]
     assert fb["failures"] == 2
     _subject, body, _facts = gov.meeting_notice_wording(third)
     assert "§ 5756(b)(2)" in body
+    _noticed(third, 10)
+    assert statute_rules.fallback(third)["notice"]
     assert _events("meeting.adjourned_no_quorum") == 2
     with pytest.raises(AppendOnlyError):
         QuorumAdjournment.objects.first().delete()
@@ -493,3 +503,69 @@ def test_recording_no_quorum_is_the_boards_and_checked(w):
     statute_rules.record_no_quorum(first, to_meeting=later, actor=w["board"])
     with pytest.raises(statute_rules.StatuteError, match="already"):
         statute_rules.record_no_quorum(first, to_meeting=later, actor=w["board"])
+
+
+def test_the_reviewer_must_still_be_independent_and_an_offered_owner(w):
+    """0.95.0 review SEC-001/EXP-002/EXP-004: only an owner the page offers is
+    named, and a reviewer who has since joined the board can't certify."""
+    from governance.models import Vote
+
+    vote = _amendment(w)
+    outsider = make_member()  # no home: not a current owner
+    with pytest.raises(statute_rules.StatuteError, match="current owner"):
+        statute_rules.name_reviewer(vote, person=_person(outsider), actor=w["board"])
+    reviewer = w["owners"][3]
+    statute_rules.name_reviewer(vote, person=_person(reviewer), actor=w["board"])
+    Vote.objects.filter(pk=vote.pk).update(closes_at=timezone.now() - DAY)
+    vote.refresh_from_db()
+    community.grant_role(person=_person(reviewer), role=Role.MANAGER, actor=w["board"])
+    with pytest.raises(statute_rules.StatuteError, match="manager"):
+        statute_rules.certify_absentee(vote, absentee_ballots=1, actor=reviewer)
+
+
+def test_only_the_board_records_no_quorum_and_never_for_a_cancelled_meeting(w):
+    """0.95.0 review EXP-001, BUG-004."""
+    first = _past_meeting(w, days_ago=2)
+    later = _owners_meeting(w, 5)
+    with pytest.raises(PermissionDenied):
+        statute_rules.record_no_quorum(first, to_meeting=later, actor=w["manager"])
+    gov.set_meeting_status(first, "cancelled", actor=w["board"])
+    with pytest.raises(statute_rules.StatuteError, match="cancelled"):
+        statute_rules.record_no_quorum(first, to_meeting=later, actor=w["board"])
+
+
+def test_a_drafted_notice_is_never_promised_the_fallback_sentence(w):
+    """0.95.0 review BUG-001: the notice keeps the words it was drafted with."""
+    first = _past_meeting(w, days_ago=20)
+    second = _past_meeting(w, days_ago=2)
+    third = _owners_meeting(w, 5)
+    statute_rules.record_no_quorum(first, to_meeting=second, actor=w["board"])
+    gov.draft_notice(third, actor=w["board"])
+    row = statute_rules.record_no_quorum(second, to_meeting=third, actor=w["board"])
+    assert not row.notice_states_fallback
+    assert not statute_rules.fallback(third)["notice"]
+
+
+def test_the_session_and_an_open_amendment_vote_hold_their_meetings(w):
+    """0.95.0 review BUG-002, BUG-005: a candidate doesn't cancel the session,
+    nor anyone once voting is set; a meeting with an open Bylaws amendment
+    vote isn't cancelled under it."""
+    a, b = w["owners"][:2]
+    cand_a, _ = _stand(w, a, b)
+    statute_rules.request_session(w["e"], cand_a, actor=a)
+    at = timezone.now() + DAY
+    statute_rules.schedule_session(w["e"], starts_at=at, location="Clubhouse", actor=w["board"])
+    session = statute_rules.current_session(w["e"])
+    opens = at + 7 * DAY
+    elections.open_voting(w["e"], actor=w["board"], opens_at=opens, closes_at=opens + 8 * DAY)
+    with pytest.raises(gov.GovernanceError, match="Voting is already set"):
+        gov.set_meeting_status(session.meeting, "cancelled", actor=w["board"])
+    vote = _amendment(w)
+    meeting = w["meeting"]
+    _noticed(meeting, 20)
+    statute_rules.name_reviewer(vote, person=_person(w["owners"][3]), actor=w["board"])
+    gov.open_vote(
+        vote, opens_at=timezone.now(), closes_at=meeting.starts_at - DAY, actor=w["board"]
+    )
+    with pytest.raises(gov.GovernanceError, match="amendment vote is open"):
+        gov.set_meeting_status(meeting, "cancelled", actor=w["board"])

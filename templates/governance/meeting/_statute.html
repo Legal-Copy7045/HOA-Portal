@@ -9,7 +9,7 @@
   {% if adjourned %}<p data-testid="adjourned-to">No quorum: {{ adjourned.represented }} home{{ adjourned.represented|pluralize }} represented, {{ adjourned.needed }} needed. Adjourned to <a href="{% url 'meeting_detail' adjourned.to_meeting_id %}">{{ adjourned.to_meeting.title }}</a>.{% if adjourned.notice_states_fallback %} Its notice says those who attend are a quorum for the matters in it.{% endif %}</p>
   {% elif adjourn_targets and not quorum.met %}<form method="post" action="{% url 'meeting_no_quorum' m.pk %}" class="form-grid" data-testid="no-quorum-form" data-confirm="Record that this meeting had no quorum and was adjourned? This can't be undone.">{% csrf_token %}
     <p><label for="adjourn-to">Adjourned to<span class="required-mark" aria-hidden="true">*</span></label><select id="adjourn-to" name="to_meeting" required>{% for t in adjourn_targets %}<option value="{{ t.pk }}">{{ t.title }} · {{ t.starts_at|date:"M j, Y" }}</option>{% endfor %}</select></p>
-    <p class="help">Schedule the adjourned meeting first. After a second meeting in a row without a quorum, the portal adds the § 5756(b)(2) sentence to the next meeting's notice if it hasn't gone out and the gap is at least 15 days.</p>
+    <p class="help">Schedule the adjourned meeting first. After a second meeting in a row without a quorum, the portal adds the § 5756(b)(2) sentence to the next meeting's notice if it hasn't been drafted yet and the gap is at least 15 days.</p>
     <div class="form-actions"><button type="submit" class="secondary">Record no quorum</button></div></form>{% endif %}
 </section>{% endif %}
 {% if recordings or recording_form %}<section class="card" id="recordings" data-testid="recordings"><h2>Recording</h2>

@@ -3335,3 +3335,4 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 
 **Counsel**: MAN-914 lists the readings to confirm.
 
+**Release review (0.95.0)**: only the board records a meeting adjourned for lack of a quorum (it can turn on the fallback); the § 5756(b)(2) sentence is promised only for a notice not yet drafted; a candidate never cancels the meet-the-candidates session, and nobody does once voting is set; a meeting with an open Bylaws amendment vote is not cancelled under it; the reviewer is a current owner, re-checked for independence when certifying; a board member records the reviewer's paper certificate only when the reviewer has no portal login (recommended to the owner 2026-12-11).
