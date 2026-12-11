@@ -117,6 +117,15 @@ Each card shows only when you may open the page it links to and the board has th
 - **Places to book**: the common areas you can book, with **Book** for those who may book.
 - **Community projects** and **Latest announcements**: the newest three each, with **See all**.
 
+## Owners' meetings, elections and Bylaws votes (0.95.0)
+
+Rules from the 2022 amendments to the Planned Community Act:
+
+- **Meet the candidates** (68 Pa.C.S. § 5308(d)): if you are standing in a board election, you can ask for a session where owners meet each candidate, from the election's page (**Ask for a meet-the-candidates session**). When there are more candidates than seats, the board schedules it as a special owners' meeting; each candidate gets equal time, and voting opens at least 7 days after it. If you withdraw, your request lapses.
+- **Recordings** (§ 5308(e)): when the board records an owners' meeting, the chair announces it at the start, and afterwards the meeting's page has a link to the recording. It stays available to owners for at least six months. Board meetings are not recorded this way.
+- **Votes that amend the Bylaws** (§ 5306(a)(6)(ii)): these are taken at an owners' meeting with at least 14 days' notice. Online voting counts as an absentee ballot and closes when the meeting starts, so vote before then. An independent owner (never a board member or the manager) certifies the absentee count.
+- **No quorum** (§ 5309(a)(2)): if two owners' meetings in a row can't start because too few homes attend, the next meeting's notice says that those who attend may count as a quorum for some business, as 15 Pa.C.S. § 5756(b) allows.
+
 ## Checking in at a meeting (0.90.0)
 
 At a board meeting or an owners' meeting, the screen shows a **check-in code**. Scan it with your phone's camera, sign in, and tap **I'm here**: your name and the time you arrived are recorded once, and the minutes list you as present (at an owners' meeting your home counts toward the quorum). You can check in in the room or while joining remotely. The code changes every minute and stops working when the meeting ends; if the page says the code is out of date, scan the screen again. Someone who can't scan can ask the chair to add them by hand. A committee meeting has a code only when its chair turns it on.

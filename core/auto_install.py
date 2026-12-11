@@ -81,9 +81,16 @@ def summary(user=None, status=None) -> dict | None:
     }
 
 
+RULE = "server.auto_install"  # its approval rule (D181, core.approval_rules; owner 2026-12-11)
+
+
+# approval-rule: server.auto_install — one sysadmin with a fresh passkey or
+# authenticator check to turn it on (owner 2026-12-11); the board is told.
+# Turning it off never asks.
 def set_auto_install(actor, on: bool, *, request=None) -> bool:
     """Switch automatic installs on or off. Returns the new value."""
     from audit.services import record_event
+    from core import approval_rules
     from core.models import UpdateStatus
 
     policy.require(actor, PERMISSION)
@@ -99,6 +106,14 @@ def set_auto_install(actor, on: bool, *, request=None) -> bool:
             "Automatic installs are for test systems only; the production site never "
             "installs by itself."
         )
+    if on:
+        approval_rules.require_fresh(RULE, request, error=AutoInstallRefused)
+        if approval_rules.alone(RULE, actor, request) != approval_rules.BASIS_RULE:
+            raise AutoInstallRefused(
+                approval_rules.refusal(
+                    RULE, "Confirm it's you again, then turn it on.", request=request
+                )
+            )
     with transaction.atomic():
         UpdateStatus.get()
         status = UpdateStatus.objects.select_for_update().get(pk=1)
@@ -116,4 +131,35 @@ def set_auto_install(actor, on: bool, *, request=None) -> bool:
             fields += ["state", "state_changed_at", "auto_requested", "message"]
         status.save(update_fields=fields)
     record_event("system.auto_install", actor=actor, request=request, metadata={"on": bool(on)})
+    if on:
+        approval_rules.record_alone(
+            RULE, actor, request, "auto_install_on", status, basis=approval_rules.BASIS_RULE
+        )
+        _tell_board(actor)
     return bool(on)
+
+
+def _tell_board(actor) -> None:
+    """The board is told when automatic installs are turned on (its approval rule)."""
+    import logging
+
+    from django.urls import reverse
+
+    from comms.notify import mail_board
+    from community.services import board_emails
+    from core.people import display_name
+
+    link = settings.PORTAL_BASE_URL + reverse("system_status")
+    body = (
+        f"{display_name(actor) or 'A sysadmin'} turned on Install new releases automatically "
+        "on this test system. From now on each new release installs here by itself within "
+        "about 15 minutes of being released, without anyone reading its notes first. The live "
+        "site never installs by itself.\n\n"
+        f"See it: {link}"
+    )
+    try:
+        mail_board(board_emails(), subject="Automatic installs turned on (test system)", body=body)
+    except Exception as exc:  # the switch stands; only the notice failed
+        logging.getLogger(__name__).warning(
+            "auto_install.board_not_told", extra={"exc_type": type(exc).__name__}
+        )

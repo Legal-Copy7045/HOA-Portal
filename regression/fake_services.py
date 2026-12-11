@@ -14,6 +14,13 @@ product code changes.
   INSTREAM with ``stream: OK``, or ``FOUND`` when the file holds the EICAR test string, so an
   upload is scanned clean (the declarations page is read only after a clean scan) and the EICAR
   file is refused as a real scanner would.
+* **Stripe** (``payments.stripe_api``, 0.98.0): a made-up restricted test key (``rk_test_``, split
+  so no scanner reads it as a secret) so the portal counts online payments as set up, and the
+  module's ``transport`` replaced, on the server's first request, by one that answers every
+  call with an error and never opens a connection. The board's switches (Online payments,
+  Automatic payments) stay off in the demo, so the crawl is unchanged; only the autopay flow's
+  scene switches them on (``regression/flows/scene_autopay.py``). Nothing is charged: the
+  flows' steps that matter (including special assessments, Pay now links) need no Stripe call.
 """
 
 from __future__ import annotations
@@ -141,10 +148,48 @@ def start_clamd() -> str:
 
 
 def install() -> dict:
-    """Install the Gemini opener; start the clamd. The settings to apply."""
+    """Install the Gemini opener and the Stripe stand-in; start the clamd. The settings to
+    apply."""
     urllib.request.install_opener(urllib.request.build_opener(GeminiHandler()))
+    _no_stripe_calls()
     return {
         "GEMINI_API_KEY": FAKE_KEY,
         "DOCUMENT_SCANNER": "clamd",
         "DOCUMENT_CLAMD_ADDRESS": start_clamd(),
+        "PAYMENTS_PROVIDER": "stripe",
+        "STRIPE_SECRET_KEY": FAKE_STRIPE_KEY,
     }
+
+
+# A made-up restricted test key, never a real one (split so no secret scanner matches it).
+FAKE_STRIPE_KEY = "rk_test_" + "Walk0Fake0Stripe0Key0Fictional"  # nosec B105
+STRIPE_REFUSAL = b'{"error": {"type": "api_error", "message": "the walk makes no Stripe calls"}}'
+
+
+def _refuse_stripe(method, url, data, headers):
+    """``payments.stripe_api.transport`` on the walk's server: no connection, an error back."""
+    return 503, STRIPE_REFUSAL
+
+
+def _no_stripe_calls() -> None:
+    """Swap Stripe's transport once the apps are loaded (the settings module is too early to
+    import ``payments``): on the server's first request, before any view runs."""
+    from django.core.signals import request_started
+
+    request_started.connect(_swap_stripe, weak=False, dispatch_uid="walk-no-stripe")
+
+
+def after_setup() -> None:
+    """In a command-line process of the walk (seeding, the flow scenes), right after
+    ``django.setup()``: the same no-connection Stripe as the server's, at once, not only
+    on a first request (0.98.0 review BUG-003 / EXP-001)."""
+    import os
+
+    if os.environ.get("REGRESSION_FAKE_SERVICES") == "1":
+        _swap_stripe()
+
+
+def _swap_stripe(**_kwargs) -> None:
+    from payments import stripe_api
+
+    stripe_api.transport = _refuse_stripe

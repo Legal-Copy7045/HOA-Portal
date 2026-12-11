@@ -523,6 +523,10 @@ SQL
   # Where this run's lines start in the log: its "REASON: <word>" line (0.80.0).
   LOG_START="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
   bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1 || UPDATE_RC=$?
+  # The release this install went for: the newest tag as update-portal.sh's own
+  # fetch left it, read before the check below fetches again (0.98.0 review
+  # BUG-006 / SEC-002: a tag made meanwhile is not marked tried unseen).
+  TRIED="$(g rev-parse --short "$(update_target)^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || TRIED=""
   UPDATE_REASON="$(tail -c +$(( ${LOG_START//[^0-9]/} + 1 )) "$LOG" 2>/dev/null \
     | grep -aoE '^REASON: [a-z-]{1,40}$' | tail -1 | cut -d' ' -f2 || true)"
   # Owner 2026-12-02: the version people know, with the commit beside it.
@@ -549,11 +553,13 @@ SQL
   check
   # D-AUTOINSTALL (0.97.0 review BUG-001): update-portal.sh fetched again and
   # went for the newest release tag at that moment, which may be newer than
-  # the one recorded when the run began: record that one as tried too, so a
-  # newer release that failed is not asked for again by itself.
-  psql_run >/dev/null 2>&1 <<'SQL' || true
-UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
+  # the one recorded when the run began: record that one (TRIED) as tried too,
+  # so a newer release that failed is not asked for again by itself.
+  if [ -n "$TRIED" ]; then
+    psql_run -v tried="$TRIED" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = :'tried' WHERE id = 1;
 SQL
+  fi
   psql_run -v result="$RESULT" -v message="$MESSAGE" >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = :'result', state_changed_at = now(), message = :'message'
  WHERE id = 1;

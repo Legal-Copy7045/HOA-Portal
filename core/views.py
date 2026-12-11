@@ -415,6 +415,15 @@ def _auto_install_action(request):
 
     demo_mode.refuse_switched(request)
     on = request.POST.get("on") == "yes"
+    if on and auto_install.offered():
+        from core import approval_rules, fresh_mfa
+
+        # Its approval rule (owner 2026-12-11): a fresh passkey or authenticator
+        # check to turn it on; back here afterwards to press it again.
+        if approval_rules.fresh_on(auto_install.RULE) and not approval_rules.is_fresh(
+            auto_install.RULE, request
+        ):
+            return fresh_mfa.ask(request)
     try:
         auto_install.set_auto_install(request.user, on, request=request)
     except auto_install.AutoInstallRefused as exc:

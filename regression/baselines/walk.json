@@ -1,0 +1,37 @@
+{
+ "version": "0.97.0",
+ "commit": "e412838b2",
+ "date": "2026-12-11 21:37",
+ "counts": {
+  "pass": 25447,
+  "skip": 4,
+  "warn": 1
+ },
+ "not_passing": [
+  {
+   "id": "WALK-10512",
+   "check": "board effort: Approve an invoice (phone) is done within its target",
+   "status": "skip"
+  },
+  {
+   "id": "WALK-10513",
+   "check": "board effort: Decide an ARC request (desktop) is done within its target",
+   "status": "skip"
+  },
+  {
+   "id": "WALK-10514",
+   "check": "board effort: Decide an ARC request (phone) is done within its target",
+   "status": "skip"
+  },
+  {
+   "id": "WALK-10516",
+   "check": "board effort: Approve two items in Decisions waiting for you (phone) is done within its target",
+   "status": "skip"
+  },
+  {
+   "id": "WALK-14514",
+   "check": "dark phone: owner /voting/ color contrast",
+   "status": "warn"
+  }
+ ]
+}

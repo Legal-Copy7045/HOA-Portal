@@ -42,6 +42,13 @@ ASKED = {
     "approval_rule",
     "inbox",
     "insurance_ai",
+    # 0.98.0 (owner 2026-12-11, "yes" to the coverage audit): the features of 0.92 to 0.95, and
+    # the board doing the manager's part when no manager serves.
+    "statute",
+    "base_calendar",
+    "autopay",
+    "lot_map",
+    "no_manager",
 }
 
 

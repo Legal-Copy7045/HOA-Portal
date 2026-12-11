@@ -156,6 +156,7 @@ def test_system_status_and_server_tasks_show_the_switch_on_a_test_system(client,
         assert "Automatic installs: off" in html
         assert 'data-testid="auto-install-toggle"' in html
         assert "Never on the production site." in html
+    _make_fresh(client)
     response = client.post(
         reverse("system_status"), {"action": "auto_install", "on": "yes", "next": "server_tasks"}
     )
@@ -163,6 +164,60 @@ def test_system_status_and_server_tasks_show_the_switch_on_a_test_system(client,
     assert UpdateStatus.objects.get(pk=1).auto_install is True
     html = client.get(reverse("system_status")).content.decode()
     assert "Automatic installs: on" in html and "Turn off automatic installs" in html
+
+
+def _make_fresh(client):
+    import time
+
+    from core import fresh_mfa
+
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = [
+        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+    ]
+    session.save()
+
+
+@pytest.mark.django_db
+def test_turning_it_on_asks_for_a_fresh_check_and_tells_the_board(client, poc, admin, mailoutbox):
+    """Its approval rule (owner 2026-12-11): a fresh passkey or authenticator
+    check to turn it on, the board emailed; turning it off never asks."""
+    from community.tests.factories import make_member as member
+    from core import approval_rules
+    from core.models import ApprovalRuleUse
+
+    member(board=True, email="board.one@example.org")
+    _status()
+    client.force_login(admin)
+    response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
+    assert response.status_code == 302 and "/accounts/2fa/reauthenticate/" in response.url
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+    _make_fresh(client)
+    client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
+    assert UpdateStatus.objects.get(pk=1).auto_install is True
+    assert ApprovalRuleUse.objects.filter(key=auto_install.RULE).count() == 1
+    told = [m for m in mailoutbox if "Automatic installs turned on" in m.subject]
+    assert told and "board.one@example.org" in told[0].recipients()
+    # Off never asks, even with the check gone stale.
+    session = client.session
+    session.pop("account_authentication_methods", None)
+    session.save()
+    client.post(reverse("system_status"), {"action": "auto_install", "on": "no"})
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+    assert approval_rules.fresh_on(auto_install.RULE)
+
+
+@pytest.mark.django_db
+def test_a_stale_check_is_refused_by_the_service_too(rf, poc, admin):
+    from django.contrib.sessions.backends.db import SessionStore
+
+    _status()
+    request = rf.post("/")
+    request.user = admin
+    request.session = SessionStore()
+    with pytest.raises(auto_install.AutoInstallRefused):
+        auto_install.set_auto_install(admin, True, request=request)
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
 
 
 @pytest.mark.django_db
@@ -493,8 +548,14 @@ def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
     """0.97.0 review BUG-001: update-portal.sh installs the newest tag when it
     runs; after the install's own check that release is recorded as tried."""
     block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
-    after_check = block.split("\n  check\n", 1)[1].split("\nfi\n", 1)[0]
-    assert "SET auto_install_commit = latest_commit" in after_check.split("SQL", 2)[1]
+    # Read right after update-portal.sh, before the check fetches again (0.98.0
+    # review BUG-006): a tag made meanwhile is not marked tried unseen.
+    install = block.index('infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}"')
+    tried = block.index('TRIED="$(g rev-parse --short "$(update_target)^{commit}"')
+    check = block.index("\n  check\n")
+    assert install < tried < check
+    after_check = block[check:].split("\nfi\n", 2)
+    assert "SET auto_install_commit = :'tried'" in "\n".join(after_check[:2])
 
 
 def test_switching_off_cancels_a_waiting_automatic_request():

@@ -524,6 +524,23 @@ _ENTRIES: tuple[Entry, ...] = (
         note="Never offered on the production site. Set to a second person, another sysadmin "
         "or a board member who did not ask approves it; the board is emailed either way.",
     ),
+    # D-AUTOINSTALL (0.98.0, owner 2026-12-11): turning on automatic installs on a
+    # test system asks for a fresh check; the board is told.
+    _entry(
+        "server.auto_install",
+        A_KEYS,
+        "Turn on automatic installs of new releases on a test system",
+        "Every later release installing on a test system with nobody reading its notes first.",
+        approvers=ONE,
+        fresh=True,
+        setup=None,
+        escalate=False,
+        allowed=(ONE,),
+        role="sysadmin",
+        decision="D-AUTOINSTALL",
+        note="Never offered on the production site. Turning it off never asks. The board is "
+        "emailed when a sysadmin turns it on.",
+    ),
     _entry(
         "server.backups_fewer",
         A_KEYS,
