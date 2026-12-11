@@ -964,6 +964,15 @@ def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
                 "Only monthly automatic payments can include special assessments. Switch to "
                 "monthly first, or pay them with Pay now."
             )
+        from payments import autopay_review
+
+        if autopay_review.waiting_for(account.pk) is not None:
+            # The waiting amount was worked out without (or with) them; a
+            # change now would stop the approved charge (0.92.0 review BUG-002).
+            raise AutopayError(
+                "A charge for this home is waiting for a board member's review. You can change "
+                "this once it has been decided."
+            )
         if bool(before.installments) == bool(include):
             raise AutopayError(
                 "Special assessments are already included."
@@ -1184,12 +1193,21 @@ def installment_amount(lot_id: int, account_id: int, period: str) -> tuple[list,
     from ledger.services import special_installments_not_posted
 
     end = _month_end(period)
+    today = _today()
     views = [
         v
         for v in allocation.open_charges(lot_id, account=account_id)
         if v.entry.kind == "special_assess" and not v.reversed and v.entry.posted_on <= end
     ]
-    return views, special_installments_not_posted(lot_id, account_id, end)
+    return views, special_installments_not_posted(lot_id, account_id, end, since=today)
+
+
+def includes_installments(lot_id: int, account_id: int, period: str) -> bool:
+    """Whether a monthly charge for ``period`` on an account that includes
+    installments pays any (for the statement description and the board's
+    review wording; 0.92.0 review BUG-003, BUG-004)."""
+    views, ahead = installment_amount(lot_id, account_id, period)
+    return bool(ahead or any(v.open_cents for v in views))
 
 
 def month_amount(
@@ -1401,9 +1419,8 @@ def intent_params(attempt: AutopayAttempt, event: AutopayEvent, lot_number: str)
         what = f"HOA assessments, {attempt.period_text}"
     else:
         what = f"HOA assessment {attempt.period}"
-        if (
-            checkout.base_cents > _monthly_cents(attempt.period)
-            and state(event.account_id).pays_installments
+        if state(event.account_id).pays_installments and includes_installments(
+            attempt.lot_id, attempt.account_id, attempt.period
         ):
             what += " and special assessment installments"
     params: dict = {

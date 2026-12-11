@@ -285,6 +285,33 @@ def test_above_the_review_limit_it_waits_for_the_board(client, aw):
     with system_access("t"):
         review = AutopayReview.objects.get()
     assert review.base_cents == MONTHLY + 50_000
+    # The board's item says the amount also pays installments (0.92.0 review BUG-003).
+    from payments import autopay_review
+
+    assert autopay_review.what_text(review).endswith("and special assessment installments")
+    # While it waits, the choice cannot change under it (0.92.0 review BUG-002).
+    with pytest.raises(autopay.AutopayError, match="waiting for a board member"):
+        autopay.set_installments(aw["owner"], aw["lot"], include=False)
+
+
+def test_an_installment_past_due_and_never_posted_is_not_paid_early(client, aw):
+    # 0.92.0 review BUG-001: an installment whose due day passed unposted (no
+    # owner that day, D175) is never posted, so it is never charged early.
+    from ledger.services import special_installments_not_posted
+
+    _enrol(client, aw, "card", funding="debit")
+    past = aw["due"] - datetime.timedelta(days=3)
+    _levy(aw, past)  # 10,000 for this home, due before today, not posted
+    account = _account(aw["lot"])
+    assert (
+        special_installments_not_posted(aw["lot"].pk, account.pk, aw["due"], since=past) == 10_000
+    )
+    assert (
+        special_installments_not_posted(aw["lot"].pk, account.pk, aw["due"], since=aw["due"]) == 0
+    )
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    _post_dues(aw)
+    assert autopay.next_charge(account)[1] == MONTHLY
 
 
 # --- What the owner sees -------------------------------------------------------------------

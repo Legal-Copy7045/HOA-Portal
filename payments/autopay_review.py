@@ -74,7 +74,15 @@ def what_text(review: AutopayReview) -> str:
         start = twelve_months_start(review)
         return term_text(f"the 12 months' {{terms}} from {start:%B %Y}")
     year, month = (int(x) for x in review.period.split("-"))
-    return term_text(f"the {datetime.date(year, month, 1):%B %Y} {{term}}")
+    text = term_text(f"the {datetime.date(year, month, 1):%B %Y} {{term}}")
+    from payments import autopay
+
+    if autopay.state(review.account_id).pays_installments and autopay.includes_installments(
+        review.lot_id, review.account_id, review.period
+    ):
+        # 0.92.0 review BUG-003: the amount also pays installments.
+        text += " and special assessment installments"
+    return text
 
 
 @internal("autopay review status")

@@ -363,18 +363,24 @@ def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
 
 
 @internal("ledger service")
-def special_installments_not_posted(lot_id: int, account_id, through: datetime.date) -> int:
+def special_installments_not_posted(
+    lot_id: int, account_id, through: datetime.date, *, since: datetime.date | None = None
+) -> int:
     """Cents of the home's special assessment installments not posted yet
-    that fall due on or before ``through``, on the ownership account
-    ``account_id`` (monthly automatic payments that include installments pay
-    them early, owner 2026-12-10)."""
+    that fall due from ``since`` (today) to ``through``, on the ownership
+    account ``account_id`` (monthly automatic payments that include
+    installments pay them early, owner 2026-12-10). One whose due day has
+    passed unposted is never posted (no owner that day, D175), so it is never
+    paid early (0.92.0 review BUG-001)."""
     from ledger import special_assessments
+
+    since = since or timezone.localdate()
 
     return sum(
         row["amount_cents"]
         for sa in special_assessments.for_lot(lot_id, account=account_id)
         for row in sa["installments"]
-        if row["status"] == "upcoming" and row["due_on"] <= through
+        if row["status"] == "upcoming" and since <= row["due_on"] <= through
     )
 
 

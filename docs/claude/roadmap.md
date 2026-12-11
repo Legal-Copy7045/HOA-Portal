@@ -93,6 +93,8 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-04)
 
+- From the 0.92.0 release review (regression/reviews/release-0920.md), for the next release: BUG-005 (low) autopay ignores a Pay now bank payment still processing, so the same charge can be paid twice; leave out charges a processing one-time payment covers (as `checkout.processing_cents` does for the typed limit). Also: the sign-in picture's hourly copy job retries a picture it cannot convert every hour (record failed tries, stop after N, show on System status).
+
 | Version | Content | Branches |
 |---|---|---|
 | 0.70.0 | Released 2026-12-04 (v0.70.0) | |
