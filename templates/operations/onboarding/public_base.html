@@ -11,7 +11,7 @@
 </head>
 <body>
   <main id="main" class="auth vendor-form{% if login_background_url %} has-bg{% endif %}">
-    {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}
+    {% if login_background_url %}{% include "partials/login_background.html" %}{% endif %}
     <div class="auth-card">
       <p class="auth-brand"><span>{% if association %}{{ association }}{% else %}{{ SITE_NAME }}{% endif %}</span></p>
       <p class="muted small">Vendor information form</p>

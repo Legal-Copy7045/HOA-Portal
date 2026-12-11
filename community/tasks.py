@@ -218,3 +218,14 @@ def send_queued_transfer_invitations(
     from community.transfer_flow import send_queued
 
     return send_queued(lot_id, person_ids, actor_id, attempt)
+
+
+@app.periodic(cron="41 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="login_background_renditions")
+def login_background_renditions(timestamp: int) -> int:
+    """Make the smaller AVIF and WebP copies of the sign-in background in use
+    when it has none (a picture uploaded before 0.90.x, or one whose copies
+    failed at upload). Nothing to do is two quick reads."""
+    from community import branding
+
+    return branding.make_missing_renditions()
