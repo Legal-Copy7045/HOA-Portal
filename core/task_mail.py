@@ -205,6 +205,15 @@ def update_finished(status) -> int:
         "",
         f"Result: {safe_summary(status.message) or '(no summary)'}",
         f"Took: {duration_text(status.run_started_at, status.state_changed_at)}",
+        *(
+            [
+                "Asked for by: automatic installs on this test system "
+                "(System status, Install new releases automatically)."
+                + (" A release that failed is not tried again by itself." if not ok else "")
+            ]
+            if getattr(status, "auto_requested", False)
+            else []
+        ),
         "",
         f"Details: {_url('system_status')}",
         "",

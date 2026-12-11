@@ -295,6 +295,12 @@ UPDATE core_updatestatus
                                  ELSE result_notified_at END
  WHERE id = 1 AND state = 'failed';
 SQL
+  # D-AUTOINSTALL: the release now running was not put on by the automatic
+  # install that failed. Apart, so a database without the column is no matter.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_requested = false
+ WHERE id = 1 AND state = 'succeeded' AND auto_requested AND message LIKE '%, the newest release.';
+SQL
 }
 
 # record_preview (D198): on a test system (never DEPLOYMENT_STAGE=production),
@@ -337,6 +343,53 @@ UPDATE core_updatestatus
 SQL
 }
 
+# auto_install_request (D-AUTOINSTALL): on a test system whose sysadmin
+# switched on "Install new releases automatically", a release the check just
+# found becomes an install request, installed by the next run like Install now
+# (the same update-portal.sh, result, email and timeline). Only where:
+#   * the server's own .env says DEPLOYMENT_STAGE=poc (auto_install_allowed;
+#     anywhere else the switch is turned off here, every run, below);
+#   * the checkout is on main itself, so only a v* release tag on main is
+#     ever installed (D90), never an ALLOW_BRANCH tip, and a preview (D198)
+#     or another branch someone put on by hand is left as it is;
+#   * the release is newer (behind > 0) and no install, by hand or automatic,
+#     has gone for this release commit yet (auto_install_commit), so a
+#     release that failed stays failed and visible until someone acts or the
+#     next release comes;
+#     (compared by prefix: the short hash can grow by a character as the
+#     repository grows);
+#   * nothing is requested or running (a scheduled install is brought forward,
+#     and whoever scheduled it still gets the result).
+# Tolerant of a database without the columns (an update pulls the agent
+# before it migrates).
+auto_install_request() {
+  auto_install_allowed "$(env_stage "$APP_DIR/.env")" || return 0
+  [ "$BRANCH" = main ] && [ "$TRACK" = main ] || return 0
+  local asked made
+  # Releases tagged less than 15 minutes apart install as one, the newest
+  # (owner 2026-12-11; 0.97.0 review BUG-003): a release is asked for only
+  # once it has been out for 15 minutes, so a newer one tagged meanwhile is
+  # the one installed. When its time can't be read, it isn't asked for yet.
+  made="$(g log -1 --format=%ct "$(update_target)" 2>/dev/null | head -1 | tr -cd '0-9' | cut -c1-12)" || made=""
+  release_settled "$made" "$(date +%s)" || return 0
+  asked="$(psql_run 2>/dev/null <<'SQL' || true
+UPDATE core_updatestatus
+   SET state = 'requested', state_changed_at = now(), scheduled_for = NULL,
+       requested_by_id = CASE WHEN state = 'scheduled' THEN requested_by_id END,
+       message = '', auto_requested = true
+ WHERE id = 1 AND auto_install AND behind > 0 AND latest_commit <> ''
+   AND latest_version <> ''
+   AND state IN ('idle', 'succeeded', 'failed', 'scheduled')
+   AND (coalesce(auto_install_commit, '') = ''
+        OR NOT (latest_commit LIKE auto_install_commit || '%'
+                OR auto_install_commit LIKE latest_commit || '%'))
+RETURNING latest_version;
+SQL
+)"
+  asked="$(printf '%s' "$asked" | head -1 | tr -cd '0-9.' | cut -c1-20)"
+  [ -z "$asked" ] || echo "=== $(date -u +%FT%TZ) release $asked found: installing it automatically (test system)" >>"$LOG"
+}
+
 # soak_refusal: the reason the release on offer must not install yet
 # (D132), or nothing. Only an explicit "Not installed" answer refuses: an
 # older portal without the check, or a web container that does not answer,
@@ -350,6 +403,32 @@ soak_refusal() {
   out="$(printf '%s' "$out" | LC_ALL=C tr -cd '\40-\176\n' | grep -m1 -o 'Not installed.*' | cut -c1-300)" || true
   printf '%s' "$out"
 }
+
+# D-AUTOINSTALL: never on the production stage, whatever the database says
+# (a switch carried over, or set by hand): turned off on every run that gets
+# here, and an automatic request still waiting (asked for while the server
+# was a test system, e.g. just before Make this the production site) is
+# cancelled, never installed.
+AUTO_ALLOWED=0
+auto_install_allowed "$(env_stage "$APP_DIR/.env")" && AUTO_ALLOWED=1
+if [ "$AUTO_ALLOWED" -eq 0 ]; then
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install = false WHERE id = 1 AND auto_install;
+UPDATE core_updatestatus
+   SET state = 'idle', state_changed_at = now(), auto_requested = false,
+       message = 'An automatic install was cancelled: this server is not a test system.'
+ WHERE id = 1 AND auto_requested AND state IN ('requested', 'scheduled');
+SQL
+else
+  # Switched off while an automatic request was still waiting (0.97.0 review
+  # BUG-002): it is cancelled, never installed.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET state = 'idle', state_changed_at = now(), auto_requested = false,
+       message = 'An automatic install was canceled: automatic installs were switched off.'
+ WHERE id = 1 AND auto_requested AND NOT auto_install AND state = 'requested';
+SQL
+fi
 
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
@@ -369,6 +448,15 @@ SELECT state,
   FROM core_updatestatus WHERE id = 1;
 SQL
 )"
+
+# D-AUTOINSTALL: the release commit this install goes for, whatever happens to
+# it below (installed, refused or failed), so an automatic install never asks
+# twice for the same release. Tolerant of a database without the column.
+if [ "$STATE" = "requested" ]; then
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
+SQL
+fi
 
 if [ "$STATE" = "running" ]; then
   # This run holds the agent's lock, so no update is in progress: an earlier
@@ -422,7 +510,7 @@ SQL
 UPDATE core_updatestatus SET run_started_at = now() WHERE id = 1;
 SQL
   {
-    echo "=== $(date -u +%FT%TZ) update requested from System status (now or scheduled)"
+    echo "=== $(date -u +%FT%TZ) update requested from System status (now, scheduled or automatic)"
   } >>"$LOG"
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
@@ -459,6 +547,13 @@ SQL
   # The database may still be starting after the update.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
   check
+  # D-AUTOINSTALL (0.97.0 review BUG-001): update-portal.sh fetched again and
+  # went for the newest release tag at that moment, which may be newer than
+  # the one recorded when the run began: record that one as tried too, so a
+  # newer release that failed is not asked for again by itself.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
+SQL
   psql_run -v result="$RESULT" -v message="$MESSAGE" >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = :'result', state_changed_at = now(), message = :'message'
  WHERE id = 1;
@@ -474,6 +569,7 @@ SQL
   record_host_tasks
 elif [ "$DUE" = "t" ]; then
   check
+  auto_install_request
   publish_offsite_points
 fi
 

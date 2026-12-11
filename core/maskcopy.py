@@ -744,6 +744,12 @@ class _Masker:
             "UPDATE core_updatestatus SET state = 'idle', scheduled_for = NULL "
             "WHERE state IN ('requested', 'running', 'scheduled')"
         )
+        # D-AUTOINSTALL: the test box starts with automatic installs off and no
+        # release counted as tried (production's own attempts never block it).
+        c.execute(
+            "UPDATE core_updatestatus SET auto_install = false, auto_install_commit = '', "
+            "auto_requested = false"
+        )
         c.execute("DELETE FROM core_testcopystate")
         from ledger.models import BankConnection
 
