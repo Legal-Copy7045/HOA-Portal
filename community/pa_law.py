@@ -1476,12 +1476,12 @@ for _key, (_source, _law) in _GOVCAL_LAW.items():
 
 
 # Base operational calendar (0.94.0): the Act sets the yearly owners' meeting
-# and its notice (§ 5308), a budget at least yearly (§ 5314(a)), the adopted
+# and its notice (§ 5308(a)), a budget at least yearly (§ 5314(a)), the adopted
 # budget to every owner promptly with a 30-day rejection window (§ 5303(b)) and
 # the annual financial statements (§ 5316(b)); the rest is the Bylaws'.
 GROUP_NOTES["Operational calendar"] = (
     f"The Act requires an owners' meeting at least once each year, noticed 10 to 60 days "
-    f"ahead ({ACT} § 5308), a budget adopted at least annually (§ 5314(a)), each budget the "
+    f"ahead ({ACT} § 5308(a)), a budget adopted at least annually (§ 5314(a)), each budget the "
     f"board approves delivered to every owner promptly, with owners able to reject it within "
     f"30 days (§ 5303(b)), and annual financial statements within 180 days after the fiscal "
     f"year (§ 5316(b), more than 12 units). How often the board meets, the annual meeting's "
@@ -1496,7 +1496,7 @@ GUIDES["opcal.board_meetings"] = Guide(
 )
 GUIDES["opcal.annual_meeting_month"] = Guide(
     BYLAWS,
-    f"The Bylaws must require an association meeting at least once each year ({ACT} § 5308); "
+    f"The Bylaws must require an association meeting at least once each year ({ACT} § 5308(a)); "
     "they usually name the month.",
     "4 (April): Bylaws §2.2 (annual meeting).",
 )

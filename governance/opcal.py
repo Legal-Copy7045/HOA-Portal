@@ -7,13 +7,13 @@ wizard's Meetings and voting step). For a fiscal year, ``plan`` proposes:
 - the budget adoption meeting for the next fiscal year: the last board
   meeting on or before ``opcal.budget_meeting_days`` before it starts (a
   budget is adopted at least annually, 68 Pa.C.S. § 5314(a));
-- the annual owners' meeting (§ 5308: at least once each year), in
+- the annual owners' meeting (§ 5308(a): at least once each year), in
   ``opcal.annual_meeting_month``;
 - the publications and deadlines around them: the proposed budget to owners
   (``opcal.proposed_budget_days``, owner 2026-12-11: on by default, 30 days;
   not required by the Act), the adopted budget to every owner promptly
   (§ 5303(b), ``opcal.adopted_budget_days``), the end of the owners' 30-day
-  window to reject it (§ 5303(b)), the annual meeting notice (§ 5308, 10 to
+  window to reject it (§ 5303(b)), the annual meeting notice (§ 5308(a), 10 to
   60 days ahead, ``meeting.owner_notice_days``) and the annual financial
   statements (§ 5316(b), 180 days after the fiscal year).
 
@@ -44,8 +44,8 @@ ACT = "68 Pa.C.S."
 CONFIRM = "Confirm with your governing documents."
 REJECTION_DAYS = 30  # § 5303(b): owners may reject a budget within 30 days of approval
 STATEMENT_DAYS = 180  # § 5316(b): annual financial statements within 180 days
-NOTICE_MAX_DAYS = 60  # § 5308: notice not more than 60 days before a meeting
-NOTICE_MIN_DAYS = 10  # § 5308: and not less than 10
+NOTICE_MAX_DAYS = 60  # § 5308(a): notice not more than 60 days before a meeting
+NOTICE_MIN_DAYS = 10  # § 5308(a): and not less than 10
 
 CADENCE_MONTHS = {"monthly": 1, "every_other_month": 2, "quarterly": 3}
 
@@ -326,7 +326,7 @@ def plan(
         )
     )
 
-    # The annual owners' meeting (§ 5308).
+    # The annual owners' meeting (§ 5308(a)).
     month, month_cite, month_doc = _cited("opcal.annual_meeting_month", "Bylaws (annual meeting)")
     if not month:
         month = _last_annual_month()
@@ -348,7 +348,7 @@ def plan(
                 kind="meeting",
                 title=f"Annual owners' meeting {day.year}",
                 on=day,
-                citation=f"{ACT} § 5308; {month_cite}",
+                citation=f"{ACT} § 5308(a); {month_cite}",
                 source="documents" if month_doc else "recorded",
                 note="The association meets at least once each year.",
                 meeting_kind=MeetingKind.ANNUAL,
@@ -361,13 +361,14 @@ def plan(
                 kind="publication",
                 title=f"Send every owner the notice of the annual meeting ({_when(day)})",
                 on=day - datetime.timedelta(days=notice),
-                citation=f"{ACT} § 5308"
+                citation=f"{ACT} § 5308(a)"
                 + (f"; {notice_cite}" if notice_cite and "5308" not in notice_cite else ""),
                 source="law",
                 note=(
                     f"Not less than {notice} nor more than {NOTICE_MAX_DAYS} days before the "
                     "meeting: the time, the place and the agenda, including any budget or "
-                    "assessment changes. Send it from the meeting's Notice step."
+                    "assessment changes; by mail, or electronically to owners who agreed in "
+                    "writing or where the Bylaws allow it. Send it from the meeting's Notice step."
                 ),
                 window_from=day - datetime.timedelta(days=NOTICE_MAX_DAYS),
             )
@@ -457,7 +458,7 @@ def check_overrides(
     fiscal_year: int, overrides: dict[str, datetime.datetime], today: datetime.date
 ) -> None:
     """Moved meetings must keep the Act's timing: the annual meeting late
-    enough to give the § 5308 notice, the budget meeting before the year."""
+    enough to give the § 5308(a) notice, the budget meeting before the year."""
     next_start, _end = fy_bounds(fiscal_year + 1)
     start, end = fy_bounds(fiscal_year)
     for key, when in overrides.items():
@@ -469,7 +470,7 @@ def check_overrides(
             if day - datetime.timedelta(days=notice) < today:
                 raise PlanError(
                     f"The annual meeting needs at least {notice} days' notice to every owner "
-                    f"({ACT} § 5308): choose a later day."
+                    f"({ACT} § 5308(a)): choose a later day."
                 )
             if not start <= day <= end:
                 raise PlanError("Keep the annual meeting inside the fiscal year you are planning.")
