@@ -183,9 +183,11 @@ g() { if [ "$REPO_OWNER" = "root" ]; then git -C "$APP_DIR" "$@"; else sudo -u "
 BRANCH="$(g rev-parse --abbrev-ref HEAD)"
 # A preview of the next release (D198) runs on the local branch "preview";
 # for updates it counts as main: the release check goes on, and Install now
-# goes back to the newest release (update-portal.sh switches to main).
-TRACK="$BRANCH"
-[ "$BRANCH" != "$PREVIEW_BRANCH" ] || TRACK=main
+# goes back to the newest release (update-portal.sh switches to main). So does
+# any branch other than main and ALLOW_BRANCH (0.91.2): a server left on a
+# pre-release branch, deleted on GitHub once it merged, stopped checking and
+# could not go back to the releases (lib.sh update_track).
+TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"
 
 # What an update would install (D90): on main, the newest release tag
 # (v<VERSION>, created when a version bump merges); on the one other branch
@@ -216,8 +218,22 @@ UPDATE core_updatestatus
 SQL
 }
 
+# The last check's failure for System status (0.91.2), cleared by the next
+# check that works: a failed fetch used to leave "Last checked" frozen with no
+# reason given. Tolerant of a database without the column (an update pulls
+# the agent before it migrates).
+record_check_error() {
+  psql_run -v err="${1:0:200}" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET check_error = :'err' WHERE id = 1;
+SQL
+}
+
 check() {
-  g fetch --quiet --tags origin "$TRACK" || return 0
+  if ! g fetch --quiet --tags origin "$TRACK"; then
+    record_check_error "Could not fetch ${TRACK:0:60} from GitHub, so the newest release shown may be out of date."
+    return 0
+  fi
+  record_check_error ""
   local running latest behind changes version TARGET
   TARGET="$(update_target)"
   [ -n "$TARGET" ] || TARGET=HEAD  # no release yet: nothing to offer
@@ -237,9 +253,10 @@ check() {
   # The release number of the newer code (D37): digits and dots only.
   version="$(g show "$TARGET:VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
   behind="$(g rev-list --count "$RUN_BASE..$TARGET")"
-  # On a preview (D198) the release is usually an ancestor (0 commits
-  # "behind"), yet installing it is how the server goes back: offered as 1.
-  if [ "$BRANCH" = "$PREVIEW_BRANCH" ] && [ "${behind:-0}" -eq 0 ] \
+  # On a preview (D198), or another branch that checks as main (0.91.2), the
+  # release is usually an ancestor (0 commits "behind"), yet installing it is
+  # how the server goes back: offered as 1.
+  if [ "$BRANCH" != "$TRACK" ] && [ "${behind:-0}" -eq 0 ] \
      && [ "$(g rev-parse "$RUN_BASE^{commit}")" != "$(g rev-parse "$TARGET^{commit}")" ]; then
     behind=1
   fi
@@ -252,8 +269,32 @@ UPDATE core_updatestatus
        behind = :'behind'::int, changes = :'changes', checked_at = now()
  WHERE id = 1;
 SQL
+  clear_failed_when_current
   record_release_notes "$version"
   record_preview
+}
+
+# clear_failed_when_current (0.91.2, D206): an update that failed is no longer
+# the news once the server runs the newest release anyway, e.g. after
+# update-portal.sh was run by hand on the server: the card then said "Needs
+# attention" forever. Only when the checkout is exactly the release commit
+# (never a commit ahead of it: a "diverged" or "newer than release" stop
+# stays, security review 0.91.2 SEC-001) and web really serves it; on any
+# branch, since a branch at the release commit runs the release. An update in
+# progress is "running", never touched here. A failure whose email has not gone
+# out yet keeps its email (the result, now succeeded, is sent); one already
+# emailed is not emailed again.
+clear_failed_when_current() {
+  [ "$RUN_BASE" = HEAD ] && [ "$TARGET" != HEAD ] || return 0
+  [ "$(g rev-parse HEAD^{commit})" = "$(g rev-parse "$TARGET^{commit}")" ] || return 0
+  running_is_current HEAD || return 0
+  psql_run -v message="Running $(running_label), the newest release." >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET state = 'succeeded', state_changed_at = now(), message = :'message',
+       result_notified_at = CASE WHEN result_notified_at >= state_changed_at THEN now()
+                                 ELSE result_notified_at END
+ WHERE id = 1 AND state = 'failed';
+SQL
 }
 
 # record_preview (D198): on a test system (never DEPLOYMENT_STAGE=production),
@@ -351,7 +392,9 @@ SQL
   record_host_tasks
 elif [ "$STATE" = "requested" ] && ! branch_allowed "$TRACK" "$(env_value ALLOW_BRANCH)"; then
   # Only main receives CI-tested, reviewed merges (D25, review R2-011). Another
-  # branch installs from here only when .env names it in ALLOW_BRANCH.
+  # branch installs from here only when .env names it in ALLOW_BRANCH. Since
+  # 0.91.2 (D206) TRACK is always main or ALLOW_BRANCH, so this no longer
+  # fires; kept as a guard should update_track ever change.
   echo "=== $(date -u +%FT%TZ) update refused: the checkout is on $BRANCH, not main" >>"$LOG"
   psql_run -v message="Not installed: the VM follows ${BRANCH:0:60}; updates install only from main (or ALLOW_BRANCH in .env)." >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'

@@ -245,6 +245,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "releases_url": K,
         # D198: a preview's tag, commit and draft notes (the repository's own text).
         "preview": K,
+        # 0.91.2 (D206): the agent's own words about a failed check; no personal data.
+        "check_error": K,
     },
     "core.HostTask": {
         "kind": K,

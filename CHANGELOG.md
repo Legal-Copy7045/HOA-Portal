@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.91.2 — 2026-12-11
+
+- Fix: a server left on a pre-release branch (for example one deleted on GitHub after it merged) now checks for releases as if it were on main, and Install now takes it back to the newest release; before, the check stopped silently and Install was refused (D206).
+- Fix: when the update check can't reach GitHub, System status and the Portal update card say so and read Needs attention, instead of leaving "Last checked" to go stale without a reason.
+- Fix: an old "Last update failed" clears once the server runs exactly the newest release, including after an update run on the server itself; a failure already emailed is not emailed again.
+- Fix: a server running code newer than the newest release says so ("Newer than the release") instead of offering the release as an update; installing it goes back, and the newer version's database changes stay, so take a backup first.
+- Fix: coming back from another branch, Install puts on exactly the release it shows, never an older unreleased build left on the server; the next release is then offered as usual, so the server can always be brought up to date.
+- Security review (0.91.2) fixes: a failed update is never cleared while the server runs a commit that is not the release (BUG-001, BUG-003, SEC-001, EXP-002); the older release is labelled as going back (BUG-002); System status no longer says "Up to date" beside a failed check (BUG-004); Install installs exactly the release it shows (EXP-001).
+
 ## 0.91.1 — 2026-12-10
 
 - Tooling: faster releases (D-SPEED). CI's full test run no longer repeats the tests that already passed in its own "Affected tests first" step on the same commit (about 15 minutes saved per run on Bruce); every test still runs once, and a skipped test never counts as passed.

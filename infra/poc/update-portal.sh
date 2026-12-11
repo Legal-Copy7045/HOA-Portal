@@ -163,6 +163,17 @@ if [ "$BRANCH" != "$WANT" ]; then
   echo "==> Switching the checkout from $BRANCH to $WANT"
   if g show-ref --verify --quiet "refs/heads/$WANT"; then
     g checkout --quiet "$WANT"
+    # 0.91.2 (D206, owner): coming back from another branch, Install puts on
+    # exactly the release it showed. A local main left ahead of it by an
+    # earlier deploy of main's tip (commits GitHub's main has) moves back to
+    # the release; the next release then comes as any update does. A commit
+    # GitHub's main lacks is never moved: the diverged check below stops.
+    if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
+       && g merge-base --is-ancestor "$TARGET" HEAD \
+       && g merge-base --is-ancestor HEAD "origin/$WANT"; then
+      echo "==> Local $WANT was ahead of $LABEL (an earlier deploy of its tip); moving it to the release"
+      g reset --quiet --keep "$TARGET"
+    fi
   else
     g checkout --quiet -b "$WANT" "$TARGET"
   fi

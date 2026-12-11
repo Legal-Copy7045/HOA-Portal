@@ -217,9 +217,12 @@ sudo bash /opt/hoa-portal/infra/poc/update-portal.sh
 
 The "Install update" button on System status installs only when the VM's
 checkout is on `main` (decision D25: main receives only CI-tested merges).
-On any other branch it refuses and says why; set `ALLOW_BRANCH=<branch>` in
-`.env` only for a deliberate test. Move an older VM to main once with
-`git -C /opt/hoa-portal checkout main` (as the hoa user), then update.
+Since 0.91.2 (D206) a checkout on any other branch (a preview, or a
+pre-release branch left behind and deleted on GitHub) is checked as `main`,
+and Install now goes back to the newest release; set `ALLOW_BRANCH=<branch>`
+in `.env` only for a deliberate test of that branch. An older VM stranded on
+another branch goes back with `sudo bash /opt/hoa-portal/infra/poc/update-portal.sh`
+(no options: it switches to `main` and installs the newest release).
 
 Migrations run automatically. If the POC was seeded before Milestone 2, add
 the demo data for the new modules once:
