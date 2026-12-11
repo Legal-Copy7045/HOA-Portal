@@ -93,6 +93,28 @@ def test_only_recorded_tests_are_deselected_and_reported_as_deselected(tmp_path,
     assert config.hook.gone == ["a.py::t2"]
 
 
+@pytest.mark.parametrize(
+    "shard,deselects", [("", True), ("0/1", True), ("0/4", False), ("3/4", False)]
+)
+def test_only_an_unsplit_run_records_or_deselects(tmp_path, ci, monkeypatch, shard, deselects):
+    """0.91.1 review BUG-002: --shard K/N picks by position, so the affected subset
+    and the whole suite put a test in different shards; split runs keep every test."""
+    path = tmp_path / "p.json"
+    passed_once.write(path, ["a.py::t1"])
+    monkeypatch.setenv(passed_once.ENV_IN, str(path))
+    monkeypatch.setenv(passed_once.ENV_OUT, str(tmp_path / "out.json"))
+    config = SimpleNamespace(hook=_Hook(), getoption=lambda name: shard)
+    items = _items("a.py::t1", "a.py::t2")
+    passed_once.deselect(config, items)
+    assert len(items) == (1 if deselects else 2)
+    registered = []
+    config.pluginmanager = SimpleNamespace(register=lambda *a: registered.append(a))
+    passed_once.configure(config)
+    assert bool(registered) == deselects
+    reporter = SimpleNamespace(stats={"passed": []})
+    assert bool(passed_once.summary_lines(config, reporter)) == deselects
+
+
 def test_without_the_variable_nothing_changes(monkeypatch):
     monkeypatch.delenv(passed_once.ENV_IN, raising=False)
     items = _items("a.py::t1")

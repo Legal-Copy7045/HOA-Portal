@@ -30,22 +30,35 @@ def untagged() -> bool:
                           capture_output=True).returncode != 0
 
 
-def pinned_since_main() -> bool:
-    """True when HEAD changes a file of the pins group (or a shared file) against
-    origin/main's merge base, or when that cannot be told."""
-    # --no-renames: a moved or deleted pinned file counts by its old path too (0.91.1 review).
-    diff = subprocess.run(["git", "diff", "--no-renames", "--name-only", "origin/main...HEAD"],
-                          capture_output=True, text=True)
+def changed(spec: str) -> list[str] | None:
+    """The paths `git diff` names for ``spec``, NUL-separated and unquoted (any name, 0.91.1
+    review EXP-002), a rename by both paths (--no-renames: a moved or deleted pinned file
+    counts by its old path too); None when git cannot tell."""
+    diff = subprocess.run(["git", "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", spec],
+                          capture_output=True)
     if diff.returncode != 0:
-        return True
-    pins = patterns.get("pins", [])
-    return any(any(p.search(f) for p in [*pins, *shared]) for f in diff.stdout.split()
-               if not any(p.search(f) for p in ignore))
+        return None
+    return [f for f in diff.stdout.decode("utf-8", "replace").split("\0") if f]
+
+
+def pinned_since_main() -> bool:
+    """True when HEAD changes a file of the pins group (or a shared file) since its merge
+    base with origin/main, or differs from origin/main itself in one (a branch behind a
+    pin bump on main, 0.91.1 review EXP-003), or when that cannot be told."""
+    pins = [*patterns.get("pins", []), *shared]
+    for spec in ("origin/main...HEAD", "origin/main"):
+        files = changed(spec)
+        if files is None:
+            return True
+        if any(any(p.search(f) for p in pins) for f in files if not any(p.search(f) for p in ignore)):
+            return True
+    return False
 
 
 if event == "pull_request":
-    files = subprocess.run(["git", "diff", "--no-renames", "--name-only", f"{os.environ['BASE']}...{os.environ['HEAD']}"],
-                           capture_output=True, text=True, check=True).stdout.split()
+    files = changed(f"{os.environ['BASE']}...{os.environ['HEAD']}")
+    if files is None:
+        sys.exit("changes.py: git could not compare the pull request with its base")
     for f in files:
         if any(p.search(f) for p in ignore):
             continue

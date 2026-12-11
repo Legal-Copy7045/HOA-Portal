@@ -11,6 +11,7 @@ adds an entry here.
 - Tooling: faster releases (D-SPEED). CI's full test run no longer repeats the tests that already passed in its own "Affected tests first" step on the same commit (about 15 minutes saved per run on Bruce); every test still runs once, and a skipped test never counts as passed.
 - Tooling: a manual CI run on a release branch now uses Bruce unless the branch changes a pinned dependency or workflow file; a new **readiness** choice runs the whole suite in a new shuffled order with every test database migrated from zero, replacing the 1.5-hour readiness run on the build machine.
 - Tooling: when tests must run on GitHub's runners they use four shards instead of two.
+- Tooling (release security review): the readiness run never leaves a test out of its shuffled order; the each-test-once rule applies only to unsplit runs on Bruce; a moved, renamed, unusually named or older pinned file keeps a manual run on GitHub's runners.
 - Tooling: `WALK_ROLES` limits a walkthrough to the roles a change touches, for a builder's walk before handback.
 - Process: releases run as small trains (up to three features, scope frozen at the start); each feature gets its own security review and walk before it merges; the full gate runs once on the final head.
 ## 0.91.0 — 2026-12-10

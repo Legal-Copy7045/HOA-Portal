@@ -14,6 +14,11 @@ again: on 0.90.0 that was 5,513 tests and 15 minutes run twice. Now:
   (pytest reports them as deselected, never as skipped) and a line says how
   many, on the terminal and in the job summary, with the total that passed
   across both steps. Every other test runs as before.
+* Only for an unsplit run (no ``--shard``, or ``--shard 0/1`` as on the owner's PC):
+  ``--shard K/N`` picks every Nth test of whatever was collected, so the affected
+  subset and the whole suite put a test in different shards and a record could not
+  be matched to this shard's tests (0.91.1 review BUG-002). Split runs on GitHub's
+  runners record nothing and deselect nothing: the affected tests run twice there.
 * The file names the repository and the commit (``GITHUB_SHA``, else
   ``git rev-parse HEAD``). A missing, unreadable, corrupt or foreign file (other
   format, repository or commit) deselects nothing: the whole suite runs.
@@ -124,15 +129,29 @@ class Recorder:
             print(f"passed-once: not recorded ({type(exc).__name__})")
 
 
+def unsplit(config) -> bool:
+    """True when this run is not one shard of several (``--shard`` absent or N = 1)."""
+    try:
+        value = (config.getoption("--shard") or "").strip()
+    except (ValueError, AttributeError):
+        return True
+    if not value:
+        return True
+    _, _, n = value.partition("/")
+    return n.strip() == "1"
+
+
 def configure(config) -> None:
     path = _path(ENV_OUT)
-    if path is None or getattr(config, "workerinput", None) is not None:
+    if path is None or getattr(config, "workerinput", None) is not None or not unsplit(config):
         return
     config.pluginmanager.register(Recorder(path), "hoa_passed_once_recorder")
 
 
 def deselect(config, items: list) -> None:
     """Drop the tests that passed in this job's affected step (after the shard)."""
+    if not unsplit(config):
+        return
     passed = read(_path(ENV_IN))
     if not passed:
         return
@@ -145,7 +164,7 @@ def deselect(config, items: list) -> None:
 
 def summary_lines(config, terminalreporter) -> list[str]:
     """For the controlling process: how many were not run again, and the total."""
-    if _path(ENV_IN) is None:
+    if _path(ENV_IN) is None or not unsplit(config):
         return []
     earlier = read(_path(ENV_IN))
     passed_here = len(terminalreporter.stats.get("passed", []))

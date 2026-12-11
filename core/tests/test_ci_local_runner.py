@@ -329,7 +329,12 @@ def test_a_change_to_the_test_database_script_runs_on_githubs_runners(tmp_path):
     assert out["pins"] == "true" and out["tests"] == "true"
 
 
-def _dispatch_pins(tmp_path, files: list[str], moves: dict[str, str] | None = None) -> str:
+def _dispatch_pins(
+    tmp_path,
+    files: list[str],
+    moves: dict[str, str] | None = None,
+    main_after: list[str] | None = None,
+) -> str:
     """changes.py for a manual run on a branch that changes ``files`` against main."""
     import os
     import shutil
@@ -370,6 +375,16 @@ def _dispatch_pins(tmp_path, files: list[str], moves: dict[str, str] | None = No
         path.write_text("changed\n")
     run("add", "-A")
     run("commit", "-q", "-m", "head")
+    if main_after:
+        work = tmp_path / "main-work"
+        run("clone", "-q", str(origin), str(work), cwd=tmp_path)
+        for name in main_after:
+            (work / name).parent.mkdir(parents=True, exist_ok=True)
+            (work / name).write_text("bumped==2.0\n")
+        run("add", "-A", cwd=work)
+        run("commit", "-q", "-m", "bump on main", cwd=work)
+        run("push", "-q", "origin", "main", cwd=work)
+        run("fetch", "-q", "origin")
     env = {**os.environ, "EVENT": "workflow_dispatch", "GITHUB_REF": "refs/heads/feature"}
     env.pop("GITHUB_OUTPUT", None)
     done = subprocess.run(  # noqa: S603  # nosec B603
@@ -395,6 +410,17 @@ def test_a_manual_run_on_a_release_branch_without_pins_says_so(tmp_path):
 )
 def test_a_manual_run_on_a_branch_changing_pins_says_so(tmp_path, path):
     assert _dispatch_pins(tmp_path, ["core/x.py", path]) == "true"
+
+
+def test_a_pinned_file_with_an_unusual_name_still_counts(tmp_path):
+    """0.91.1 review EXP-002: git quotes such names unless told not to."""
+    assert _dispatch_pins(tmp_path, ["core/x.py", "requirements/\u00e9 x/new.txt"]) == "true"
+
+
+def test_a_branch_behind_a_pin_bump_on_main_counts_as_pins(tmp_path):
+    """0.91.1 review EXP-003: main bumped a pin after the branch left it; the
+    branch's older pins differ from main's, so GitHub's runners."""
+    assert _dispatch_pins(tmp_path, ["core/x.py"], main_after=["requirements/base.txt"]) == "true"
 
 
 def test_a_pinned_file_moved_away_still_counts(tmp_path):
@@ -446,6 +472,9 @@ def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
     steps = {s.get("name"): s for s in _ci()["jobs"]["test-shard"]["steps"]}
     out = steps["Affected tests first"]["env"]["HOA_TEST_PASSED_OUT"]
     assert out == "${{ runner.temp }}/affected-passed.json"
-    assert steps["pytest"]["env"]["HOA_TEST_PASSED_IN"] == out
+    # Never for the readiness run: every test in its shuffled order (0.91.1 review BUG-001).
+    assert steps["pytest"]["env"]["HOA_TEST_PASSED_IN"] == (
+        "${{ !inputs.readiness && format('{0}/affected-passed.json', runner.temp) || '' }}"
+    )
     assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
     assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"
