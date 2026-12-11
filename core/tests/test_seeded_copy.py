@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import time
 
 import pytest
@@ -103,6 +104,11 @@ def test_the_files_a_seed_stored_are_put_back_and_what_was_there_returns():
 def test_under_xdist_the_worker_database_is_a_copy_of_the_template(request):
     if getattr(request.config, "workerinput", None) is None:
         pytest.skip("only under pytest -n (CI and run.py check run it so)")
+    if os.environ.get("HOA_TEST_DB_TEMPLATE", "1").strip() == "0":
+        # The readiness run migrates every worker from zero: no template, so no
+        # kept seed either; each module seeds its own (0.92.1 readiness finding).
+        assert template_db.ACTIVE is None and not seeded_copy.enabled()
+        return
     assert seeded_copy.enabled()
     assert template_db.ACTIVE["template"].endswith("_template")
     assert seeded_copy.seed_name(connection.settings_dict["NAME"]).startswith(
