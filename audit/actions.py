@@ -1383,6 +1383,16 @@ _SPECS = [
     _spec("document.downloaded", "Document downloaded", "version"),
     _spec("document.viewed", "Document page viewed"),
     _spec("meeting.created", "Meeting scheduled", "kind"),
+    # 0.94.0: the board confirmed lines of a year's base operational calendar
+    # (counts only).
+    _spec(
+        "base_calendar.confirmed",
+        "Base operational calendar confirmed",
+        "fiscal_year",
+        "meetings",
+        "deadlines",
+        "linked",
+    ),
     _spec("meeting.noticed", "Meeting notice sent", "emailed", "paper", "short_days"),
     # Paper mail (D55): counts only, never names or addresses.
     _spec(

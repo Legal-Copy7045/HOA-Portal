@@ -117,7 +117,10 @@ def test_board_sees_the_history_but_no_start_buttons(client, admin):
     client.force_login(make_member(board=True))
     page = client.get(URL).content.decode()
     assert "<h1>Server tasks</h1>" in page
-    assert "Backup 2026-11-26T1830Z, 5.3M, copied off-site" in page and admin.email in page
+    from core.people import display_name
+
+    assert "Backup 2026-11-26T1830Z, 5.3M, copied off-site" in page
+    assert display_name(admin) in page and admin.email not in page  # by name (0.91 follow-up)
     assert 'name="kind"' not in page and reverse("backup_now") not in page
     assert "Sysadmins start tasks; the board sees the history." in page
 

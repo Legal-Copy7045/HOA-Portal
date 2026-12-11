@@ -22,11 +22,10 @@ from pathlib import Path
 import pytest
 from django.apps import apps
 from django.core.management import CommandError, call_command
-from django.db import transaction
-from django.test import override_settings
 
 from community.demo.states import PERSONAS
 from core.scoping import system_access
+from core.tests import seeded_copy
 
 pytestmark = pytest.mark.django_db
 
@@ -35,17 +34,11 @@ GUIDE = Path(__file__).resolve().parents[2] / "docs" / "demo-test-guide.md"
 
 @pytest.fixture(scope="module")
 def seeded(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock():
-        atomic = transaction.atomic()
-        atomic.__enter__()
-        try:
-            out = io.StringIO()
-            with override_settings(SEED_DEMO_ALLOWED=True, VENDOR_DOCUMENT_KEY=""):
-                call_command("seed_demo", stdout=out)
-            yield out.getvalue()
-        finally:
-            transaction.set_rollback(True)
-            atomic.__exit__(None, None, None)
+    # The run's one seed, copied for this module (core/tests/seeded_copy.py), rolled back
+    # at its end: the same seed_demo with SEED_DEMO_ALLOWED and no vendor key.
+    out = io.StringIO()
+    with django_db_blocker.unblock(), seeded_copy.demo_module(out):
+        yield out.getvalue()
 
 
 # (model, field, values that must each appear at least once)

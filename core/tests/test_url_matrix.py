@@ -12,6 +12,7 @@ from datetime import timedelta
 from unittest import mock
 
 import pytest
+from django.db import transaction
 from django.urls import get_resolver, reverse
 from django.utils import timezone
 
@@ -653,6 +654,8 @@ PROTECTED = {
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
+    # 0.94.0: the base operational calendar, board and manager only; owners get 404.
+    "base_calendar": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
     "agenda_decisions": ("GET", None),
     # D134: every decision waiting on a board member, one page; board only.
@@ -1900,9 +1903,37 @@ def build_world():
     }
 
 
+@pytest.fixture(scope="module")
+def matrix_world(django_db_setup, django_db_blocker):
+    """The world, built once per worker for this module and rolled back at its end
+    (0.92.1, D-SPEED G: it was built for each of about 1,400 tests, a fifth of the
+    suite's time); each test runs in its own savepoint inside it, so it starts
+    from exactly the rows a fresh world has, as the sweeps already do."""
+    with django_db_blocker.unblock():
+        atomic = transaction.atomic()
+        atomic.__enter__()
+        try:
+            yield build_world()
+        finally:
+            transaction.set_rollback(True)
+            atomic.__exit__(None, None, None)
+
+
 @pytest.fixture
-def world():
-    return build_world()
+def world(matrix_world, db):
+    """A test's own view of the world: each login and home read afresh from the
+    database and the targets copied, so nothing a test changes in memory reaches
+    the next."""
+    from django.db import models
+
+    fresh = {}
+    for key, value in matrix_world.items():
+        if isinstance(value, models.Model):
+            value = type(value)._base_manager.get(pk=value.pk)
+        elif isinstance(value, dict):
+            value = dict(value)
+        fresh[key] = value
+    return fresh
 
 
 def _social_targets(board, owner_b, person_b) -> dict:
@@ -2454,7 +2485,10 @@ def test_sysadmin_requests_are_audited_and_shown_to_the_board(client, world):
     assert event.metadata["view"] == "system_status"
     client.force_login(world["board"])
     page = client.get(reverse("sysadmin_activity")).content.decode()
-    assert "sysadmin.request" in page and admin.email in page
+    from core.people import display_name
+
+    assert "sysadmin.request" in page and display_name(admin) in page
+    assert admin.email not in page  # by name, never the email (0.91 follow-up)
 
 
 def test_reset_code_is_shown_once_to_the_approver(client, world):

@@ -172,11 +172,12 @@ GROUP_NOTES: dict[str, str] = {
     ),
     # D72
     "Renewals": (
-        f"The Act requires the association to carry property insurance on the common "
-        f"facilities and commercial general liability insurance, to the extent reasonably "
-        f"available, and to tell owners promptly if it cannot be obtained or is canceled "
-        f"({ACT} § 5312). The Declaration often adds fidelity (crime) coverage and directors' "
-        f"and officers' insurance. Reminder periods are a board decision."
+        f"The Act requires the association to carry, to the extent reasonably available, "
+        f"property insurance on the common and controlled facilities and comprehensive general "
+        f"liability insurance including medical payments, and to tell every owner promptly, by "
+        f"hand delivery or prepaid U.S. mail, if that insurance is not maintained "
+        f"({ACT} § 5312(a), (c)). The Declaration often adds fidelity (crime) coverage and "
+        f"directors' and officers' insurance. Reminder periods are a board decision."
     ),
     # D205
     "Insurance requirements": (
@@ -262,8 +263,10 @@ GUIDES: dict[str, Guide] = {
     ),
     "insurance.common_facilities_value_cents": Guide(
         BOARD,
-        f"Used for the property check under {ACT} § 5312(a)(1); the Act names no figure, "
-        "so the value comes from an appraisal or the agent.",
+        f"Used for the property check under {ACT} § 5312(a)(1): the insurance, after "
+        "deductibles, must be at least 80% of the actual cash value of the insured property, "
+        "without land, excavations, foundations and other items normally excluded from "
+        "property policies. The value comes from an appraisal or the agent.",
         "$40,000: Board resolution 2026-12-01 (agent's valuation of the entrance monument, "
         "signs and lighting).",
     ),
@@ -1010,9 +1013,11 @@ GUIDES["recovery.shortened_wait_hours"] = Guide(
 # D72: renewals and records retention.
 GUIDES["renewals.insurance_reminder_days"] = Guide(
     BOARD,
-    f"The Act requires property insurance on the common facilities and general liability "
-    f"insurance to the extent reasonably available, and prompt notice to owners if coverage "
-    f"cannot be obtained or is canceled ({ACT} § 5312). It sets no reminder period.",
+    f"The Act requires property insurance on the common and controlled facilities and "
+    f"general liability insurance to the extent reasonably available, and prompt notice to "
+    f"every owner if that insurance is not maintained ({ACT} § 5312(a), (c)). The insurer "
+    f"may not cancel until 30 days after mailing notice of the proposed cancellation to the "
+    f"association and each owner (§ 5312(g)). It sets no reminder period.",
     "60 days: Board resolution 2027-02 (insurance renewals).",
 )
 
@@ -1162,10 +1167,16 @@ GROUP_NOTES["Capital projects"] = (
     f"vote above an amount, and a special assessment follows § 5302 and the Declaration."
 )
 GROUP_NOTES["Insurance claims"] = (
-    f"The association must carry the insurance § 5312 of the Act and the Declaration require, and "
-    f"insurance proceeds for damage to the common elements are used to repair it unless the "
-    f"Declaration provides otherwise ({ACT} § 5312). The policy sets the claim deadlines (notice, "
-    f"proof of loss, suit limitation); the board should read them with the agent or counsel."
+    f"The association must carry the insurance § 5312 of the Act and the Declaration require. "
+    f"A property loss is adjusted with the association and the proceeds are paid to it (or an "
+    f"insurance trustee), not to a mortgagee, and held in trust for the owners and lienholders "
+    f"({ACT} § 5312(e)). Damaged property the association must insure is repaired or replaced "
+    f"promptly unless the community is terminated, repair would be illegal, or 80% of the "
+    f"owners, including every owner whose home or limited common element will not be rebuilt, "
+    f"vote not to rebuild (§ 5312(h)). The part of a loss not covered because of a deductible, "
+    f"and any loss the association self-insures, is levied by the board under § 5314(c) "
+    f"(§ 5312(j)). The policy sets the claim deadlines (notice, proof of loss, suit "
+    f"limitation); the board should read them with the agent or counsel."
 )
 
 GUIDES["interest.annual_rate_bp"] = Guide(
@@ -1234,8 +1245,8 @@ GUIDES["capital.second_approval_cents"] = Guide(
 )
 GUIDES["insurance.second_approval_cents"] = Guide(
     BOARD,
-    f"Not covered by the Act; proceeds must still go to repair the common elements unless the "
-    f"Declaration says otherwise ({ACT} § 5312).",
+    f"Not covered by the Act; the proceeds still go first to repair or restore the damaged "
+    f"property, unless § 5312(h) says otherwise ({ACT} § 5312(e), (h)).",
     "Two approvals at $5,000 and over: Board resolution 2026-07 (spending controls).",
 )
 
@@ -1495,6 +1506,61 @@ for _key, (_source, _law) in _GOVCAL_LAW.items():
     GUIDES[f"govcal.{_key}_days"] = Guide(
         _source, _law, "60 days ahead: Board resolution on the governance calendar."
     )
+
+
+# Base operational calendar (0.94.0): the Act sets the yearly owners' meeting
+# and its notice (§ 5308(a)), a budget at least yearly (§ 5314(a)), the adopted
+# budget to every owner promptly with a 30-day rejection window (§ 5303(b)) and
+# the annual financial statements (§ 5316(b)); the rest is the Bylaws'.
+GROUP_NOTES["Operational calendar"] = (
+    f"The Act requires an owners' meeting at least once each year, noticed 10 to 60 days "
+    f"ahead ({ACT} § 5308(a)), a budget adopted at least annually (§ 5314(a)), each budget the "
+    f"board approves delivered to every owner promptly, with owners able to reject it within "
+    f"30 days (§ 5303(b)), and annual financial statements within 180 days after the fiscal "
+    f"year (§ 5316(b), more than 12 units). How often the board meets, the annual meeting's "
+    f"month and when owners see the proposed budget come from the Bylaws: confirm with your "
+    f"governing documents."
+)
+GUIDES["opcal.board_meetings"] = Guide(
+    BYLAWS,
+    f"The Act ({ACT} Chapter 53) does not say how often the executive board meets; the "
+    "Bylaws usually do.",
+    "every quarter: Bylaws §3.6 (regular meetings).",
+)
+GUIDES["opcal.annual_meeting_month"] = Guide(
+    BYLAWS,
+    f"The Bylaws must require an association meeting at least once each year ({ACT} § 5308(a)); "
+    "they usually name the month.",
+    "4 (April): Bylaws §2.2 (annual meeting).",
+)
+GUIDES["opcal.budget_meeting_days"] = Guide(
+    BYLAWS,
+    f"A budget is adopted at least annually ({ACT} § 5314(a), § 5302(a)(2)); the Act sets no "
+    "date, so the Bylaws or the board choose how far ahead of the fiscal year.",
+    "30 days: Bylaws §5.1 (annual budget).",
+)
+GUIDES["opcal.proposed_budget_days"] = Guide(
+    BYLAWS,
+    f"The Act requires the adopted budget to go to owners ({ACT} § 5303(b)) but not the "
+    "proposed one; many Bylaws or board policies send the proposal ahead of the meeting.",
+    "30 days: Bylaws §5.1 (proposed budget to owners).",
+)
+GUIDES["opcal.adopted_budget_days"] = Guide(
+    BOARD,
+    f"The board delivers each budget it approves to all owners promptly after approval; "
+    f"owners may reject it within 30 days by a majority, or a larger vote the Declaration "
+    f"sets ({ACT} § 5303(b)).",
+    "10 days: Board resolution 2027-01 (budget delivery).",
+)
+GUIDES["opcal.meeting_week"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting day.", "2 (second): Board choice."
+)
+GUIDES["opcal.meeting_weekday"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting day.", "tue: Board choice."
+)
+GUIDES["opcal.meeting_time"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting time.", "19:00: Board choice."
+)
 
 
 GROUP_NOTES["Vendor reviews"] = (

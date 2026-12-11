@@ -744,7 +744,7 @@ def arc_action(request, pk, action):
 def arc_decide(request, pk, kind):
     req = _get(request, pk)
     form = (AppealForm if kind == "appeal" else DecisionForm)(request.POST)
-    back = reverse("arc_detail", args=[req.pk]) + "#decide"
+    back = reverse("arc_detail", args=[req.pk]) + "#vote"
     if not form.is_valid():
         messages.error(request, "Check the decision form.")
         return redirect(back)
@@ -774,7 +774,9 @@ def arc_decide(request, pk, kind):
                 else "."
             ),
         )
-    return redirect(back)
+    # After a vote: the decision panel at the top (votes so far); a refused or
+    # invalid vote goes back to the form itself, under the description.
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#decide")
 
 
 @login_required

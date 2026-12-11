@@ -3,7 +3,7 @@
 {% block title %}Register imported · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Register imported</h1>
-    <p class="subtitle">Imported {{ record.imported_at|short_date }} by {{ record.imported_by.email }}.</p></div></div>
+    <p class="subtitle">Imported {{ record.imported_at|short_date }} by {{ record.imported_by|person_name }}.</p></div></div>
   <ol class="steps" aria-label="Importing the register"><li class="done">Upload<span class="sr-only"> (done)</span></li><li class="done">Check<span class="sr-only"> (done)</span></li><li class="done current" aria-current="step">Import</li></ol>
   <section class="card">
     <dl class="kv">

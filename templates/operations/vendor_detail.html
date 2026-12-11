@@ -6,14 +6,16 @@
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / {{ vendor.name }}</div>
   <div class="page-head"><div><h1>{{ vendor.name }}</h1><div class="meta">{% include "operations/onboarding/_vendor_link.html" %}{% if vendor.services %}<span>{{ vendor.services }}</span>{% endif %}{% if vendor.email %}<span>{% icon "mail" %}{{ vendor.email }}</span>{% endif %}{% if vendor.phone %}<span>{{ vendor.phone|phone }}</span>{% endif %}</div></div>
     <div class="actions"><a class="btn secondary" href="{% url 'vendor_statement' vendor.pk %}" data-testid="to-vendor-statement">{% icon "receipt" %} Statement</a></div></div>
-  <div class="split">
+  <div class="split split-flow">
     <div>
       <h2>Invoices</h2>
       <div class="table-card"><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Invoice</th><th>Date</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
         {% for i in invoices %}<tr><td class="cell-title"><a href="{% url 'invoice_detail' i.pk %}">{{ i.number }}</a></td><td data-label="Date">{{ i.invoice_date|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ i.amount_cents|cents }}</td><td data-label="Status">{% status i.state i.get_state_display %}</td></tr>{% empty %}<tr><td colspan="4" class="muted">No invoices.</td></tr>{% endfor %}
       </tbody></table></div></div>
     </div>
-    <aside>{% include "operations/onboarding/_vendor_card.html" %}{% feature_on "renewal_vendor" as renewals_on %}{% if renewals_on and user|can:"renewals.view" %}<section class="card"><h3>Insurance certificate</h3><p class="small">{% if vendor.insurance_expires_on %}Expires {{ vendor.insurance_expires_on|date:"M j, Y" }}.{% else %}None on file.{% endif %} <a href="{% url 'renewal_vendor' vendor.pk %}">Certificates and renewal</a></p></section>{% endif %}{% if can_manage %}<section class="card"><h3>Details</h3><form method="post">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form></section>{% endif %}</aside>
+    <aside>{% include "operations/onboarding/_vendor_card.html" %}{% feature_on "renewal_vendor" as renewals_on %}{% if renewals_on and user|can:"renewals.view" %}<section class="card"><h3>Insurance certificate</h3><p class="small">{% if vendor.insurance_expires_on %}Expires {{ vendor.insurance_expires_on|date:"M j, Y" }}.{% else %}None on file.{% endif %} <a href="{% url 'renewal_vendor' vendor.pk %}">Certificates and renewal</a></p></section>{% endif %}</aside>
+    {# The details form continues the wide column under the invoices (.split-flow, owner 2026-12-11). #}
+    <div class="split-after">{% if can_manage %}<section class="card"><h3>Details</h3><form method="post">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form></section>{% endif %}</div>
   </div>
   {% url "timeline_vendor" vendor.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="vendor" %}
   {% related_emails "vendor" vendor %}

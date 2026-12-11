@@ -1,0 +1,19 @@
+# No large empty gaps (owner 2026-12-11, the board agenda item screenshot): the layouts that
+# remove the holes and the walkthrough's check (docs/claude/ui-navigation.md). `match` runs over
+# "<stage>:<check>".
+- feature: "No large empty gaps: the agenda item's draft form, history and emails and the vendor's details continue the wide column beside a tall panel (.split-flow); site use puts its long table in the wide column; an odd profile card spans the row"
+  since: "0.93.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_empty_gaps_093\\.py::test_", "^unit:regression/tests/test_empty_gaps\\.py::test_(a_short|the_fixed)", "^manual:empty gaps: "]
+- feature: "Item pages (owner requests, ARC, notices, work orders, committee topics): when the conversation is short beside the status and details, the details move under the conversation on a wide screen (app.js, at load and on resize only)"
+  since: "0.93.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:regression/tests/test_empty_gaps\\.py::test_(item_pages|the_fixed)"]
+- feature: "ARC: the vote form sits under the description in the wide column; the decision panel at the top keeps the votes so far and who can vote and links to it; long voter names wrap instead of breaking letter by letter"
+  since: "0.93.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:arc/tests/test_decision_panel\\.py::test_reviewer_gets_one_panel_at_the_top", "^unit:core/tests/test_empty_gaps_093\\.py::test_voter_names", "^scenarios:scenarios: area_governance::test_b_arc_reviewer_gets_one_decision_panel"]
+- feature: "Walkthrough check: no large empty gap beside a short column (a column as wide as its neighbour ending 320 px or more above it with the page going on below; short sidebars, the end of the page and tile grids do not count)"
+  since: "0.93.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^walkthrough:.* has no large empty gap beside a short column", "^unit:regression/tests/test_empty_gaps\\.py::test_(a_short|the_walkthrough)"]

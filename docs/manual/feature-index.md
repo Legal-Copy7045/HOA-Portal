@@ -80,6 +80,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Announcements | HM → Votes and meetings → Announcements; BM → Publish and decide → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
 | Calendar, events, RSVPs | HM → Votes and meetings → Calendar; BM → Publish and decide → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
 | Meetings, packets, minutes | Calendar → a meeting | core | community read; board, manager | [board](board.md#meetings) |
+| Base operational calendar | Calendar → Base calendar | Calendar | board confirms; manager reads | [board](board.md#base-operational-calendar-a-year-of-required-meetings-and-publications-0940) |
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
 | Board agenda, Send for board approval (meeting picker) | BM → Publish and decide → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |

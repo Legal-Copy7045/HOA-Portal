@@ -44,13 +44,13 @@
   <section class="card"><h2>{% icon "clock" %} Imports</h2>
     {% if batches %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">When</th><th scope="col">Period</th><th scope="col" class="num">New</th><th scope="col" class="num">Already imported</th><th scope="col" class="num">Corrections</th><th scope="col" class="num">Not in this export</th><th scope="col">By</th></tr></thead>
       <tbody>{% for b in batches %}<tr><td class="cell-title"><a href="{% url 'historic_upload' b.upload_id %}">{{ b.committed_at|short_date }}</a></td><td data-label="Period">{{ b.period_start }} to {{ b.period_end }}</td>
-        <td class="num" data-label="New">{{ b.counts.new|default:0 }}</td><td class="num" data-label="Already imported">{{ b.counts.skipped|default:0 }}</td><td class="num" data-label="Corrections">{{ b.counts.changed|default:0 }}</td><td class="num" data-label="Not in this export">{{ b.counts.not_in_export|default:0 }}</td><td data-label="By">{{ b.committed_by.email|default:"System" }}</td></tr>{% endfor %}</tbody></table></div>
+        <td class="num" data-label="New">{{ b.counts.new|default:0 }}</td><td class="num" data-label="Already imported">{{ b.counts.skipped|default:0 }}</td><td class="num" data-label="Corrections">{{ b.counts.changed|default:0 }}</td><td class="num" data-label="Not in this export">{{ b.counts.not_in_export|default:0 }}</td><td data-label="By">{{ b.committed_by|person_name:"System" }}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing imported yet" %}{% endif %}
   </section>
 
   <section class="card"><h2>{% icon "file" %} Uploads</h2>
     {% if uploads %}<ul class="list">{% for u in uploads %}<li><div class="grow"><div class="title"><a href="{% url 'historic_upload' u.pk %}">{{ u.get_kind_display }}, {{ u.period_start }} to {{ u.period_end }}</a></div>
-      <div class="small muted">Uploaded {{ u.uploaded_at|short_date }}{% if u.uploaded_by %} by {{ u.uploaded_by.email }}{% endif %} · {% if u.batch %}imported{% else %}not imported{% endif %} · SHA-256 <code>{{ u.sha256|truncatechars:13 }}</code></div></div></li>{% endfor %}</ul>
+      <div class="small muted">Uploaded {{ u.uploaded_at|short_date }}{% if u.uploaded_by %} by {{ u.uploaded_by|person_name }}{% endif %} · {% if u.batch %}imported{% else %}not imported{% endif %} · SHA-256 <code>{{ u.sha256|truncatechars:13 }}</code></div></div></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing uploaded yet" %}{% endif %}
   </section>
 {% endblock %}

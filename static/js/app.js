@@ -1027,3 +1027,35 @@ portalButtonConfirm();
     });
   });
 })();
+
+// Item pages without empty holes (owner 2026-12-11): on a wide screen an item page
+// (.item-layout) shows the conversation (.item-main) in the wide column and the status and
+// actions (.item-top) with the details (.item-side) beside it. When the conversation is short
+// and that side column is long, the details move under the conversation instead
+// (.side-under-main), whichever arrangement leaves the smaller empty hole in the wide column.
+// Decided at load and on a resize only, never when a fold opens, so nothing jumps while
+// someone reads. Presentation only: the page's order (and a phone's) is unchanged.
+(function () {
+  "use strict";
+  var HOLE = 240;
+  var wide = window.matchMedia ? window.matchMedia("(min-width: 1101px)") : null;
+  function balance() {
+    Array.prototype.forEach.call(document.querySelectorAll(".item-layout"), function (box) {
+      var main = box.querySelector(":scope > .item-main");
+      var top = box.querySelector(":scope > .item-top");
+      var side = box.querySelector(":scope > .item-side");
+      box.classList.remove("side-under-main");
+      if (!wide || !wide.matches || !main || !top || !side) return;
+      var m = main.offsetHeight, t = top.offsetHeight, s = side.offsetHeight;
+      var besideHole = Math.max(0, t + s - m);
+      var underHole = Math.max(0, t - (m + s));
+      if (besideHole > HOLE && underHole < besideHole) box.classList.add("side-under-main");
+    });
+  }
+  balance();
+  var timer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(timer);
+    timer = setTimeout(balance, 150);
+  });
+})();

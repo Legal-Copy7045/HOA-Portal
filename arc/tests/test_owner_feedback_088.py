@@ -52,7 +52,12 @@ def _page(client, who, req, anchor=""):
 
 
 def _panel(page):
-    return page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    """The decision panel and, for a member who can vote, the vote form under the description
+    (owner 2026-12-11: the form moved to the wide column; the panel keeps the summary)."""
+    panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    if 'data-testid="arc-vote-form"' in page:
+        panel += page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    return panel
 
 
 def _short_committee(w, near=True):  # noqa: F811
@@ -171,6 +176,18 @@ def test_the_vote_form_posts_for_a_committee_member_on_a_referred_request(client
     )
     assert response.status_code == 302 and response["Location"].endswith("#decide")
     assert DecisionVote.objects.filter(request=req, voter=w["r1"]).exists()
+
+
+def test_an_invalid_vote_goes_back_to_the_vote_form(client, w):  # noqa: F811
+    """0.93.0 review BUG-002: the form sits at #vote under the description."""
+    req = _short_committee(w)
+    services.refer_if_short(req, REVIEW)
+    client.force_login(w["r1"])
+    response = client.post(
+        reverse("arc_decide", args=[req.pk, "decision"]), {"outcome": "nonsense"}
+    )
+    assert response.status_code == 302 and response["Location"].endswith("#vote")
+    assert not DecisionVote.objects.filter(request=req, voter=w["r1"]).exists()
 
 
 # --- 9. Short text and "How this works" -------------------------------------------------------

@@ -109,14 +109,21 @@ class PolicyForm(forms.Form):
     coverage_reduced = _yes_no("Coverage reduced at renewal")
     coverage_reduced_note = _text("What was reduced")
     # 68 Pa.C.S. § 5312(d)(1)-(4): the policy terms, as the policy shows them.
-    owners_insured = _yes_no("Each owner is an insured for liability as a member (§ 5312(d)(1))")
+    owners_insured = _yes_no(
+        "Each owner is an insured for liability arising from membership in the association "
+        "(§ 5312(d)(1))"
+    )
     waiver_against_owners = _yes_no(
         "Subrogation waived against owners and their households (§ 5312(d)(2))"
     )
     owner_acts_no_void = _yes_no(
-        "No owner's act outside their authority voids the policy (§ 5312(d)(3))"
+        "No owner's act or omission (unless acting for the association within their authority) "
+        "voids the policy or is a condition to recovery (§ 5312(d)(3))"
     )
-    association_primary = _yes_no("The association's policy is primary (§ 5312(d)(4))")
+    association_primary = _yes_no(
+        "The association's policy is primary, not contributing with an owner's own insurance "
+        "on the same risk (§ 5312(d)(4))"
+    )
     audit_type = forms.ChoiceField(choices=_choices(AuditType), required=False, label="Audit type")
     am_best_rating = forms.CharField(
         max_length=12, required=False, label="AM Best rating", help_text='e.g. "A+ XV".'

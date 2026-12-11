@@ -6,6 +6,36 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.94.0 — 2026-12-11
+
+- New: a base operational calendar for the board (D-BASECAL). The board sets its timing once (Settings → Governing rules, group Operational calendar, also on the setup wizard's Meetings and voting step): how often it meets and when, the annual meeting's month, how many days before the fiscal year the budget is adopted, when owners get the proposed budget (30 days by default; 0 turns it off) and how soon they get the adopted one. Calendar → Base calendar then proposes this fiscal year or the next: the regular board meetings, the budget adoption meeting, the annual owners' meeting, the proposed and adopted budget to owners (§ 5303(b)), the annual meeting notice in its 10 to 60 day window (§ 5308(a)), the end of the owners' 30-day window to reject the budget and last year's financial statements (§ 5316(b)). A board member ticks lines, may move a meeting and confirms: meetings go on the calendar, publications and deadlines become reminders on Tasks and deadlines, and nothing is sent to owners. Running it again adds only what is missing; a meeting or deadline already there is linked, not duplicated. Bylaws timings with no citation say "Confirm with your governing documents". The manager can read the plan; only the board confirms.
+- Each confirmed line is an append-only record (model, database trigger and grants); the audit records counts only.
+- Release review fixes (regression/reviews/release-0940.md): the meeting that adopts the budget stays before the deadline when moved; the notice and budget reminders follow the meeting actually scheduled; the notice window is held to 10 to 60 days; a moved meeting stays inside the fiscal year, never on the same day as another, in local time.
+- The history scan for leaked secrets no longer flags RFC 6238's published TOTP test key, written out in two 0.91.0 test commits (owner's choice: mark as safe; an exact value, never a pattern).
+- Action needed (board): on Settings → Governing rules → Operational calendar, check the timings against the Bylaws and add citations, then confirm the year on Calendar → Base calendar.
+- Action needed (owner): none on the server; installing the release runs one migration (governance 0041).
+
+## 0.93.0 — 2026-12-11
+
+Three changes, reviewed one by one and released together.
+
+- Changed: the insurance checks now follow the official text of 68 Pa.C.S. § 5312 (Act 189 of 2004), saved in the repository. Property insurance is measured after deductibles, against the actual cash value of the common and controlled facilities: Met when what is left after the largest recorded deductible reaches 80%, "Confirm with your agent" when only the limit does, Not met when the limit itself is short (replaces 0.91.0's "always confirm" rule). A percentage deductible, such as wind or hail, is not counted and the check says so. General liability is named "comprehensive (commercial) general liability"; the (d) conditions carry the Act's full wording; information lines cover (a), (f), (g) certificates and cancellation notices, and (j) deductibles under § 5314(c).
+- Changed: a required coverage with none in force now says § 5312(c) calls for notice to every owner. The lapse letter says the Act "calls for the association to notify every owner promptly" (owner's choice, until counsel confirms).
+- Fix: the Insurance claims law note and the second-approval guide said proceeds go to repair "unless the Declaration provides otherwise"; they now cite § 5312(e), (h) and (j).
+- Changed: no large empty gaps beside a short column. The board agenda item, vendor detail, site use, item pages (owner requests, ARC, notices, work orders, committee topics) and profile continue the wide column instead of leaving blank space; nothing moves while someone reads, and phone layouts are unchanged. The ARC reviewer's vote form now sits in the wide column under the description (owner's choice), with the decision panel linking to it; long voter names wrap. The walkthrough checks every page for large empty gaps.
+- Changed: pages show who did something by their community name, never their login email (imports, retention runs, recovery kit, sysadmin activity and its CSV, contributions, write-offs, payment plans, contracts, server tasks, key changes, books imports, reserve components, lot reversals, ARC paper-form checks, agenda comments, letter settings, report PDFs). A guard test stops new email labels. Who can see each page is unchanged.
+- Release review fixes (regression/reviews/release-0930.md): an unknown property check keeps its reason when a deductible is recorded; a liability-only package's deductible no longer counts against property; a refused vote and the vote reminder go straight to the vote form; the Issue checks form shows the two-signature rule's citation as plain text; tests confirm a recused reviewer and the manager get no ARC vote form.
+- For counsel and the board: whether § 5312 applies given the community's creation date; whether to send the (c) notice when required coverage was never bought (the Notify all owners task still opens only after a lapse); how § 5314(c) and the Declaration allocate a deductible (the portal levies nothing).
+- Owner action: none on the server; no migrations.
+
+## 0.92.1 — 2026-12-11
+
+Faster test runs (release speed-up G, D-SPEED); test code only, nothing in the portal changes and no test is skipped or weakened.
+
+- The URL matrix builds its test world once per module instead of once per test (about 18% of all test time); the demo community is seeded once per test run and copied to each module; the waiting-strip sweep runs one test per persona and mode; a pull request's test database restores main's kept template and migrates forward only the branch's new migrations. The readiness run still seeds and migrates from scratch.
+- Release review fixes (regression/reviews/release-0921.md): the kept seed is off when Postgres would cut a derived database name, its files live in the CI job's own temp folder (or a private one), and its clean-up quotes the names it drops.
+- Owner action: none.
+
 ## 0.92.0 — 2026-12-11
 
 Three features, built and reviewed one by one and released together (the first release under the faster release rules of 0.91.1).

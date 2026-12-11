@@ -8,6 +8,7 @@ the server."""
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -336,3 +337,175 @@ def test_every_committed_test_rolls_back_from_the_serialized_copy():
         if uses_fixture.search(text):
             missing.append(f"{path.relative_to(root)}: transactional_db")
     assert not missing, missing
+
+
+# --- 0.92.1 (D-SPEED G): a pull request restores main's template and migrates forward ----
+
+
+def _manifest(**over):
+    now = {
+        "format": template_db.FORMAT,
+        "environment": "env",
+        "migrations": {"a/migrations/0001_x.py": "1", "a/migrations/0002_y.py": "2"},
+        "imported": {},
+    }
+    return now | over
+
+
+def test_a_branch_extends_a_kept_template_only_by_adding_migrations(tmp_path):
+    now = _manifest()
+    base = _manifest(migrations={"a/migrations/0001_x.py": "1"})
+    assert template_db.extends(base, now)
+    assert template_db.extends(now, now)  # nothing new: a plain restore
+    edited = _manifest(migrations={"a/migrations/0001_x.py": "changed"})
+    assert not template_db.extends(edited, now)  # an applied migration was edited
+    removed = _manifest(migrations={**now["migrations"], "a/migrations/0003_z.py": "3"})
+    assert not template_db.extends(removed, now)  # the branch lacks one the base applied
+    assert not template_db.extends(_manifest(environment="other"), now)  # packages, server...
+    assert not template_db.extends(_manifest(format="hoa-test-template/0"), now)
+    assert not template_db.extends(_manifest(migrations={}), now)
+    # A project module a data migration imports must be unchanged.
+    real = Path(template_db.__file__)
+    path = str(real.relative_to(template_db.ROOT))
+    same = _manifest(migrations=base["migrations"], imported={path: template_db._sha(real)})
+    assert template_db.extends(same, now)
+    assert not template_db.extends(same | {"imported": {path: "old"}}, now)
+
+
+def test_the_manifest_lists_every_migration_and_what_they_import():
+    made = template_db.manifest("PostgreSQL 16.0 test")
+    assert len(made["migrations"]) == len(template_db._migration_files()) > 100
+    assert all(sha != "<missing>" for sha in made["migrations"].values())
+    assert "core/append_only.py" in made["imported"]
+    assert made["environment"] == template_db._environment_mark("PostgreSQL 16.0 test")
+    assert made["environment"] != template_db._environment_mark("PostgreSQL 17.0 test")
+    assert template_db.extends(made, made)
+
+
+def test_the_store_picks_the_kept_dump_with_the_most_migrations(tmp_path):
+    store = template_db.Store(tmp_path, connection)
+    now = _manifest(
+        migrations={f"a/migrations/000{i}_m.py": str(i) for i in range(1, 6)},
+    )
+
+    def keep(name, count, **over):
+        dump = tmp_path / f"{name}.dump"
+        dump.write_bytes(b"x")
+        migrations = {f"a/migrations/000{i}_m.py": str(i) for i in range(1, count + 1)}
+        manifest = _manifest(migrations=migrations) | over
+        store.manifest_path(dump).write_text(json.dumps(manifest))
+
+    keep("older", 2)
+    keep("newer", 4)
+    keep("other_server", 5, environment="other")
+    (tmp_path / "no_manifest.dump").write_bytes(b"x")  # kept before 0.92.1
+    best = store.best_base(now)
+    assert best == (tmp_path / "newer.dump", 4)
+    assert store.best_base(_manifest(environment="nothing")) is None
+
+
+def test_pruning_removes_a_dumps_manifest_with_it(tmp_path):
+    store = template_db.Store(tmp_path, connection)
+    for i in range(4):
+        dump = tmp_path / f"d{i}.dump"
+        dump.write_bytes(b"x")
+        store.manifest_path(dump).write_text("{}")
+        os.utime(dump, (1000 + i, 1000 + i))
+    store.prune(keep=tmp_path / "d3.dump")
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "d1.dump",
+        "d1.json",
+        "d2.dump",
+        "d2.json",
+        "d3.dump",
+        "d3.json",
+    ]
+
+
+def _unapply_a_leaf(name: str) -> str | None:
+    """Unapply one project migration that can be reversed on database ``name``;
+    return its file's path (relative), or None."""
+    from django.core.management import call_command
+    from django.db.migrations.loader import MigrationLoader
+
+    loader = MigrationLoader(None, ignore_no_migrations=True)
+    project = {p.parent.parent.name for p in template_db._migration_files()}
+    own = connection.settings_dict["NAME"]
+    for app, migration in sorted(loader.graph.leaf_nodes()):
+        if app not in project:
+            continue
+        node = loader.graph.node_map[(app, migration)]
+        parents = [p for p in node.parents if p.key[0] == app]
+        if len(parents) != 1:
+            continue
+        connection.close()
+        settings_name = connection.settings_dict
+        settings_name["NAME"] = name
+        try:
+            call_command("migrate", app, parents[0].key[1], verbosity=0, interactive=False)
+        except Exception:  # noqa: S112  # nosec B112 - an irreversible one: try the next app
+            continue
+        finally:
+            connection.close()
+            settings_name["NAME"] = own
+        module = loader.disk_migrations[(app, migration)].__module__
+        return module.replace(".", "/") + ".py"
+    return None
+
+
+def test_a_kept_template_is_restored_and_migrated_forward(
+    tmp_path, monkeypatch, django_db_setup, django_db_blocker
+):
+    """A dump that lacks this tree's newest migration is restored and migrated
+    forward to a fully migrated, protected template; one that this tree does not
+    extend is not used."""
+    with django_db_blocker.unblock():
+        store = _local_store(tmp_path)
+        own = connection.settings_dict["NAME"]
+        source = (template_db.ACTIVE or {}).get("template", own)
+        older = f"{own}_older"[:60]
+        target = f"{own}_forward"[:60]
+        quote = connection.ops.quote_name
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT version()")
+            version = cursor.fetchone()[0]
+        connection.close()
+        with connection.creation._nodb_cursor() as cursor:
+            try:
+                cursor.execute("SELECT pg_advisory_lock(%s)", [template_db.lock_key(source)])
+                try:
+                    cursor.execute(f"CREATE DATABASE {quote(older)} WITH TEMPLATE {quote(source)}")
+                finally:
+                    cursor.execute("SELECT pg_advisory_unlock(%s)", [template_db.lock_key(source)])
+                leaf = _unapply_a_leaf(older)
+                if leaf is None:
+                    pytest.fail("no reversible leaf migration to take back")
+                made_from = template_db.manifest(version)
+                assert leaf in made_from["migrations"]
+                del made_from["migrations"][leaf]
+                store.save(older, "hoa-test-template/3:older", made_from)
+                how = template_db._restore_and_migrate(
+                    connection, cursor, target, "hoa-test-template/3:forward", store, version
+                )
+                assert how.startswith("restored from older.dump and migrated 1 newer"), how
+                assert template_db._fully_migrated(connection, target)
+                assert template_db._protected(connection, target)
+                cursor.execute(
+                    "SELECT shobj_description(oid, 'pg_database') FROM pg_database"
+                    " WHERE datname = %s",
+                    [target],
+                )
+                assert cursor.fetchone()[0] == "hoa-test-template/3:forward"
+                # A tree that edited a migration the dump applied: not used.
+                edited = made_from | {
+                    "migrations": dict.fromkeys(made_from["migrations"], "edited")
+                }
+                monkeypatch.setattr(template_db, "manifest", lambda v: edited)
+                again = template_db._restore_and_migrate(
+                    connection, cursor, target, "x:y", store, version
+                )
+                assert again == ""
+            finally:
+                cursor.execute(f"DROP DATABASE IF EXISTS {quote(older)} WITH (FORCE)")
+                cursor.execute(f"DROP DATABASE IF EXISTS {quote(target)} WITH (FORCE)")
+        connection.ensure_connection()

@@ -2,26 +2,20 @@
 shows a count says, at the top, what that count is ("Waiting for you",
 core.waiting_strip), with the same number; no strip when the count is 0.
 
-The demo sweep signs in as every demo persona, in each mode they have, and
-opens every menu entry and hub tile that shows a count: the page's strip
-shows that number and lists exactly that many items. The demo is seeded once
-per worker for the module and rolled back at its end (as
-community/tests/test_demo_coverage.py), each test in its own savepoint.
+The demo sweep (every demo persona, in each mode, every menu entry and hub tile
+that shows a count) is core/tests/test_waiting_strip_sweep.py (0.92.1): its
+seeded demo stays open for its whole module, so these tests, which make their
+own homes, never run inside it.
 """
 
 from __future__ import annotations
 
-import io
 import re
 
 import pytest
-from django.core.management import call_command
-from django.db import transaction
-from django.test import override_settings
 from django.urls import reverse
 
-from community.demo.states import PERSONAS
-from community.tests.factories import LotFactory, enroll_totp, make_member
+from community.tests.factories import LotFactory, make_member
 from core import navigation, policy, waiting_strip
 from core.scoping import system_access
 
@@ -40,25 +34,28 @@ def _strip(html: str) -> tuple[int, int] | None:
     return int(found.group(1)), sum(int(n) for n in LINE.findall(body))
 
 
-def _modes(client, user):
-    """Each mode this login draws (D116): both for board and staff, else one."""
+def _modes(client, user, only=None):
+    """Each mode this login draws (D116): both for board and staff, else one;
+    ``only`` names one of the two (the sweep runs each mode as its own test)."""
     groups = policy.roles_for(user).groups
     if not navigation.has_toggle(groups):
         yield None
         return
     for mode in (navigation.HOME_MODE, navigation.BOARD_MODE):
+        if only is not None and mode != only:
+            continue
         client.post(reverse("ui_mode"), {"mode": mode, "next": "/"})
         yield mode
 
 
-def _counted_links(client, user):
+def _counted_links(client, user, only=None):
     """(mode, what, url, count) of every menu entry and hub tile drawn for
-    this login, in each of its modes, with the count it shows: a menu entry's
-    on the dashboard, a tile's on its hub page as drawn."""
+    this login, in each of its modes (or the one named), with the count it
+    shows: a menu entry's on the dashboard, a tile's on its hub page as drawn."""
     client.force_login(user)
     out = []
     groups = policy.roles_for(user).groups
-    for mode in _modes(client, user):
+    for mode in _modes(client, user, only):
         response = client.get(reverse("home"), follow=True)
         nav = (response.context or {}).get("nav") if response.context else None
         if not nav or "sections" not in nav:
@@ -84,9 +81,9 @@ def _counted_links(client, user):
     return out
 
 
-def _check(client, user, who):
+def _check(client, user, who, only=None):
     wrong, seen_positive, seen_zero = [], 0, 0
-    for mode, what, url, count in _counted_links(client, user):
+    for mode, what, url, count in _counted_links(client, user, only):
         if mode:
             client.post(reverse("ui_mode"), {"mode": mode, "next": "/"})
         path = url.partition("#")[0]
@@ -197,40 +194,3 @@ def test_every_subpage_that_can_carry_a_count_has_a_name():
     assert "access_review" in counted
     unnamed = sorted(n for n in counted if n not in waiting_strip._labels())
     assert not unnamed, unnamed
-
-
-# --- Demo sweep: every role, every counted menu entry and tile --------------------------------
-
-
-@pytest.fixture(scope="module")
-def seeded(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock():
-        atomic = transaction.atomic()
-        atomic.__enter__()
-        try:
-            with override_settings(SEED_DEMO_ALLOWED=True, VENDOR_DOCUMENT_KEY=""):
-                call_command("seed_demo", stdout=io.StringIO())
-            from community.tests.test_demo_coverage import _persona_users
-
-            with system_access("waiting strip sweep"):
-                users = _persona_users()
-            for user in users.values():
-                enroll_totp(user)
-            yield users
-        finally:
-            transaction.set_rollback(True)
-            atomic.__exit__(None, None, None)
-
-
-@pytest.mark.parametrize("key", [p.key for p in PERSONAS])
-def test_every_counted_menu_entry_and_tile_opens_a_page_that_says_the_same_number(
-    client, seeded, key
-):
-    wrong, positive, zero = _check(client, seeded[key], key)
-    assert not wrong, wrong
-    if not positive + zero:
-        # owner_late, joint_b, owner_arc: a sign-in reset waits in front of the portal.
-        assert key in ("owner_late", "joint_b", "owner_arc"), key
-        pytest.skip("a sign-in reset stands in front of the portal: no menu to check")
-    if key in ("president", "manager", "treasurer"):
-        assert positive, "the demo puts work on this role's menu (test_demo_coverage)"

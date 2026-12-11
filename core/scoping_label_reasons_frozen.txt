@@ -1396,4 +1396,3 @@ reports/registry.py :: ar_aging :: 1
 reports/registry.py :: arc_report :: 1
 reports/registry.py :: collections_report :: 1
 reports/registry.py :: owner_transfers :: 1
-reports/views.py :: _pdf :: 1

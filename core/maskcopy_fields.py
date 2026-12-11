@@ -1297,6 +1297,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # 0.95.0 (D-STATUTE-0.95): a recording's link may name a private host.
     "governance.MeetingRecording": {"url": CLEAR},
     "governance.GovernanceTopicCycle": {"topic": K},
+    # 0.94.0: generated titles and citations; no personal data.
+    "governance.BaseCalendarEntry": {"key": K, "kind": K, "title": K, "citation": K},
     "governance.MeetingMinutesNotes": {"private_notes": TEXT, "public_notes": TEXT},
     "governance.MeetingPublication": {"content": JSON_TEXT, "search_text": TEXT, "sha256": K},
     "governance.PresidentsLetter": {
