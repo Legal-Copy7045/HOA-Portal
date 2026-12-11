@@ -816,8 +816,16 @@ def _act(on, policies) -> list[Requirement]:
             elif found.cents >= needed:
                 req.status = UNKNOWN
                 req.found = f"{format_cents(found.cents)}, but {after}. {CONFIRM}"
+            elif req.status == UNKNOWN:
+                # Keep why it is unknown (a limit printed as text only, and
+                # its "confirm with your agent") and add the deductible
+                # (0.93.0 review).
+                req.found = f"{req.found} ({after})"
             else:
                 req.found = f"{format_cents(found.cents)}; {after}"
+            # A percentage deductible (wind or hail) cannot be recorded in
+            # dollars, so it is never taken off (0.93.0 review).
+            req.needed += "; a percentage deductible, such as wind or hail, is not counted"
         out.append(req)
     else:
         out.append(
@@ -1085,7 +1093,7 @@ def lapse_letter(lapsed: list[tuple[str, datetime.date]]) -> tuple[str, str]:
     subject = "Notice: the association's insurance is not in force"
     body = (
         f"The association's {what} {state}. Section 5312(c) of the "
-        "Pennsylvania Uniform Planned Community Act (68 Pa.C.S. § 5312(c)) requires the "
+        "Pennsylvania Uniform Planned Community Act (68 Pa.C.S. § 5312(c)) calls for the "
         "association to notify every owner promptly, by hand delivery or prepaid U.S. mail, "
         "when the insurance described in § 5312(a) is not maintained.\n\n"
         "The board is working to put coverage in place and will write again when it is. You "

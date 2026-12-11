@@ -85,11 +85,13 @@ def test_the_information_lines_follow_the_act():
 
 
 def test_the_lapse_letter_states_the_duty_as_the_act_does():
+    # "calls for", not "requires", until counsel confirms § 5312 applies to this
+    # community (owner, 0.93.0 review).
     day = datetime.date(2026, 6, 14)
     _subject, body = insurance.lapse_letter([("property", day)])
     assert "has not been in force since June 15, 2026" in body
     assert (
-        "requires the association to notify every owner promptly, by hand delivery or prepaid "
+        "calls for the association to notify every owner promptly, by hand delivery or prepaid "
         "U.S. mail, when the insurance described in § 5312(a) is not maintained" in body
     )
     _subject, both = insurance.lapse_letter([("property", day), ("liability", day)])

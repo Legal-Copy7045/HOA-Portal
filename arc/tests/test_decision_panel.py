@@ -68,5 +68,22 @@ def test_the_applicant_and_a_recused_neighbor_get_no_panel(client, w):  # noqa: 
     page = _page(client, w["owner"], req)
     assert 'data-testid="arc-decision-panel"' not in page
     assert 'data-testid="vote-tally"' not in page
+    # The vote form is its own section now (0.93.0): never on the applicant's page.
+    assert 'data-testid="arc-vote-form"' not in page
+    assert reverse("arc_decide", args=[req.pk, "decision"]) not in page
     # The applicant's messages are open for them.
     assert 'data-testid="fold-messages" open' in page
+
+
+def test_a_recused_neighbor_reviewer_and_the_manager_get_no_vote_form(client, w):  # noqa: F811
+    """0.93.0 review: the vote form moved out of the decision panel into its own
+    section; a reviewer whose home is affected and the manager never get it."""
+    from community.models import Role
+    from community.tests.factories import make_member
+
+    req = in_review(w)
+    decide = reverse("arc_decide", args=[req.pk, "decision"])
+    for who in (w["neighbor_reviewer"], make_member(roles=[Role.MANAGER])):
+        page = _page(client, who, req)
+        assert 'data-testid="arc-vote-form"' not in page, who
+        assert decide not in page, who

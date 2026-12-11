@@ -1268,3 +1268,23 @@ def test_requirements_are_not_a_control_guard():
 
     assert "Insurance requirements" in rule_guard.NOT_CONTROL_GROUPS
     assert SYSTEM  # the guard's own tests cover the classification
+
+
+def test_a1_keeps_why_it_is_unknown_when_a_deductible_is_recorded(board):
+    """0.93.0 review: a property limit printed as text only keeps its
+    "Confirm with your agent" when a deductible is also recorded, and the
+    measure says a percentage deductible is not counted."""
+    _package(board)  # property blanket $750,000, wind/hail deductible $10,000
+    _package(
+        board,
+        lines=[{"kind": "property_blanket", "limit_text": "Per schedule on file"}],
+        kind="property",
+        policy_number="PROP-02",
+    )
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "100000000", board, cite)  # 80% = $800,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.UNKNOWN
+    assert "a limit printed as text only" in a1.found and "Confirm with your agent" in a1.found
+    assert "after the largest recorded deductible ($10,000.00)" in a1.found
+    assert "percentage deductible" in a1.needed
