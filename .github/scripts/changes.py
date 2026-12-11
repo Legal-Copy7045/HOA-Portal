@@ -30,9 +30,35 @@ def untagged() -> bool:
                           capture_output=True).returncode != 0
 
 
+def changed(spec: str) -> list[str] | None:
+    """The paths `git diff` names for ``spec``, NUL-separated and unquoted (any name, 0.91.1
+    review EXP-002), a rename by both paths (--no-renames: a moved or deleted pinned file
+    counts by its old path too); None when git cannot tell."""
+    diff = subprocess.run(["git", "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", spec],
+                          capture_output=True)
+    if diff.returncode != 0:
+        return None
+    return [f for f in diff.stdout.decode("utf-8", "replace").split("\0") if f]
+
+
+def pinned_since_main() -> bool:
+    """True when HEAD changes a file of the pins group (or a shared file) since its merge
+    base with origin/main, or differs from origin/main itself in one (a branch behind a
+    pin bump on main, 0.91.1 review EXP-003), or when that cannot be told."""
+    pins = [*patterns.get("pins", []), *shared]
+    for spec in ("origin/main...HEAD", "origin/main"):
+        files = changed(spec)
+        if files is None:
+            return True
+        if any(any(p.search(f) for p in pins) for f in files if not any(p.search(f) for p in ignore)):
+            return True
+    return False
+
+
 if event == "pull_request":
-    files = subprocess.run(["git", "diff", "--name-only", f"{os.environ['BASE']}...{os.environ['HEAD']}"],
-                           capture_output=True, text=True, check=True).stdout.split()
+    files = changed(f"{os.environ['BASE']}...{os.environ['HEAD']}")
+    if files is None:
+        sys.exit("changes.py: git could not compare the pull request with its base")
     for f in files:
         if any(p.search(f) for p in ignore):
             continue
@@ -53,6 +79,12 @@ elif event == "push":
 else:  # schedule, workflow_dispatch
     out = {g: True for g in groups}
     full = True
+    if event == "workflow_dispatch" and os.environ.get("GITHUB_REF", "") != "refs/heads/main":
+        # A run started by hand on another branch (0.91.1, owner 2026-12-10): pins is
+        # whether the branch changes a pinned file against main, so a release branch
+        # that changes none runs on the owner's PC instead of GitHub's runners. When
+        # main cannot be compared, pins stays true (GitHub's runners, EXP-003).
+        out["pins"] = pinned_since_main()
     release = os.environ.get("RELEASE_INPUT") == "true" and os.environ.get("GITHUB_REF") == "refs/heads/main" and untagged()
 
 out.update(full=full, release=release)

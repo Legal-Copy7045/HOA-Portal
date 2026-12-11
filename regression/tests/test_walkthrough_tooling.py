@@ -80,6 +80,20 @@ def test_walkthrough_script_parses():
     assert proc.returncode == 0, proc.stderr
 
 
+def test_a_builder_can_walk_only_the_roles_it_touched():
+    """WALK_ROLES (0.91.1, release speed-up B): a subset of roles for a
+    builder's walk before handback; unset walks every role; an unknown role
+    stops the walk instead of passing quietly; the effort pass needs the
+    whole walk."""
+    text = (HERE / "walkthrough.js").read_text(encoding="utf-8")
+    assert "process.env.WALK_ROLES" in text
+    assert (
+        "const roles = ONLY.length ? allRoles.filter((r) => ONLY.includes(r)) : allRoles;" in text
+    )
+    assert "process.exit(2)" in text.split("const roles = ONLY.length")[0]
+    assert "process.env.WALK_EFFORT_SPEC && !ONLY.length" in text
+
+
 # --- The board effort pass (D133) ----------------------------------------------------------
 
 

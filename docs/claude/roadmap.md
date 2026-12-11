@@ -10,6 +10,19 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Opus only for one diff-scoped security review per release (record it in `regression/RUNS.md`, CI-014) and the merge decision. Squash-merge when `ci-result` is green; the tag follows.
 - Times for the owner in Eastern Time, plain US English.
 
+### Release trains (owner 2026-12-10, D-SPEED: "accelerate code drops from a whole day to a couple of hours")
+
+From 0.92.0. The steps that run one after another were the day: four to six hours of builders, merges each followed by the full gate, about 1.5 hours of readiness on the build machine, manual CI on GitHub's slower runners and then again on Bruce, a release security review whose fixes started only after integration, and a walkthrough that found bugs late.
+
+- **Small trains, scope frozen at the start (A).** A release takes up to three features, each sized to build in about 60 to 90 minutes. The scope is written down when builders start; anything asked for after that goes to the next train (no mid-build widening). A day with more work ships as two or more trains. This replaces "batch features into few releases" for this project: Bruce's runs cost no Actions minutes, and a release adds only GitHub's lint, page crawl and gate jobs (about 15 minutes).
+- **Review and walk per feature (B).** Each builder's branch gets its own diff-scoped security review and a walk of the roles it touches (`WALK_ROLES=...`) before handback (`docs/claude/development.md`, Builder gate). The release review covers only what the merge changed and how the features fit together.
+- **Quick checks per merge, full gate once (E).** Guards plus the branch's areas after each merge; the full gate once on the frozen head, alongside the readiness run.
+- **Readiness on Bruce (C).** The readiness run is a manual CI run with readiness ticked (shuffled, from scratch, whole suite), not a local run; manual runs on a release branch use Bruce unless it changes a pinned file. CI-and-workflow changes ship as their own small release, since they move that release's tests to GitHub's runners.
+- **Each test once per CI job (D).** CI's full run leaves out only the tests that passed in its own affected step (never skipped ones).
+- **Faster CI where GitHub must run it (F)**: four shards instead of two. **Slowest tests (G, queued for a 0.92 builder)**: the oak_creek demo is seeded (60 to 75 s) once per worker by each of the nine modules that seed it; seed it once into a kept template database (as the migrated template, by fingerprint) and copy it; split the waiting-strip sweep (`core/tests/test_waiting_strip.py`, up to 222 s per persona) per persona and mode so it no longer sets the run's tail. Measure on Bruce before and after; nothing dropped from the suite.
+- **A train's timeline**: scope frozen at 0:00; builders hand back gated, reviewed and walked by about 1:15; merged by 1:30; readiness on Bruce (about 45 minutes) beside the full gate and the release review; the PR's own CI run in CI's order (about 40 minutes); merge and tag. About 2.5 to 3 hours for three features, under 2 hours for one or two.
+- Unchanged: the whole suite on every release, shuffled and from scratch before the PR, a skipped test never counts as passed, `ci-result` the required check, the security review on every release.
+
 ### Credits (owner 2026-12-08: 21% of the week's credits in one day)
 
 - No new builders until 0.84.0 and 0.84.1 ship; the running ones finish. After that, a few more than four builders at a time at most, queued per release, and **only two releases in flight**.

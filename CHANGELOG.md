@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.91.1 — 2026-12-10
+
+- Tooling: faster releases (D-SPEED). CI's full test run no longer repeats the tests that already passed in its own "Affected tests first" step on the same commit (about 15 minutes saved per run on Bruce); every test still runs once, and a skipped test never counts as passed.
+- Tooling: a manual CI run on a release branch now uses Bruce unless the branch changes a pinned dependency or workflow file; a new **readiness** choice runs the whole suite in a new shuffled order with every test database migrated from zero, replacing the 1.5-hour readiness run on the build machine.
+- Tooling: when tests must run on GitHub's runners they use four shards instead of two.
+- Tooling (release security review): the readiness run never leaves a test out of its shuffled order; the each-test-once rule applies only to unsplit runs on Bruce; a moved, renamed, unusually named or older pinned file keeps a manual run on GitHub's runners.
+- Tooling: `WALK_ROLES` limits a walkthrough to the roles a change touches, for a builder's walk before handback.
+- Process: releases run as small trains (up to three features, scope frozen at the start); each feature gets its own security review and walk before it merges; the full gate runs once on the final head.
 ## 0.91.0 — 2026-12-10
 
 - Action needed (optional, after installing): if the board has adopted insurance minimums, record them in Community settings → Insurance requirements; otherwise answer None (the Declaration is silent). The board should also set its general liability amount (§ 5312(a)(2)) by resolution, and may enter the common facilities' insurable value (improvements only, not land) for the 80% check.

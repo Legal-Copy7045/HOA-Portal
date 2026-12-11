@@ -40,7 +40,17 @@ const [base, sessionsFile, inventoryFile, shotsDir, checksFile] = process.argv.s
 const sessions = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
 const ROLE_ORDER = ['owner', 'authorized', 'view_only', 'tenant', 'former_owner', 'board', 'officer',
   'manager', 'arc_reviewer', 'auditor', 'sysadmin'];
-const roles = [...ROLE_ORDER.filter((r) => sessions[r]), ...Object.keys(sessions).filter((r) => !ROLE_ORDER.includes(r))];
+const allRoles = [...ROLE_ORDER.filter((r) => sessions[r]), ...Object.keys(sessions).filter((r) => !ROLE_ORDER.includes(r))];
+// WALK_ROLES=owner,board (0.91.1, owner 2026-12-10, release speed-up B): a builder's walk of
+// the roles its change touches, before handback. Unset: every role, as the nightly and
+// full-check walks always run. A role name that is not signed in is an error, not a quiet skip.
+const ONLY = (process.env.WALK_ROLES || '').split(',').map((r) => r.trim()).filter(Boolean);
+const unknownRoles = ONLY.filter((r) => !allRoles.includes(r));
+if (unknownRoles.length) {
+  process.stderr.write(`WALK_ROLES names roles with no session: ${unknownRoles.join(', ')}\n`);
+  process.exit(2);
+}
+const roles = ONLY.length ? allRoles.filter((r) => ONLY.includes(r)) : allRoles;
 const WIDTHS = {
   desktop: { viewport: { width: 1280, height: 900 } },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
@@ -771,7 +781,8 @@ async function walkRole(browser, role) {
   // The board's effort pass (D133, regression/effort.js) changes demo data, so
   // it runs after the crawl, on its own contexts.
   let effort = null;
-  if (process.env.WALK_EFFORT_SPEC) {
+  // The board effort pass is part of the whole walk only (not a WALK_ROLES subset).
+  if (process.env.WALK_EFFORT_SPEC && !ONLY.length) {
     try {
       const secrets = process.env.WALK_EFFORT_SECRETS ? JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SECRETS, 'utf8')) : {};
       effort = await require('./effort.js').run({
