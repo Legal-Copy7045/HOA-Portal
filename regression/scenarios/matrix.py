@@ -2218,6 +2218,25 @@ FUNCTIONS += (
         ),
     ),
 )
+# 0.92.0: the lot map on the Neighbor directory (test_lot_map_092.py)
+FUNCTIONS += (
+    F(
+        "community.lot_map",
+        "Community",
+        "0.92.0: lot map on the Neighbor directory: every current owner named, email and phone "
+        "only as each owner opted in, former owners never",
+        ("lot_map.yaml",),
+        ("sole_owner", "president", "manager", "former_owner", "sysadmin", "anonymous"),
+    ),
+    F(
+        "community.lot_map_streets",
+        "Community",
+        "0.92.0: Settings, Lot map: a board member names the streets (audited by count)",
+        ("lot_map.yaml",),
+        ("president", "manager", "sysadmin", "sole_owner"),
+    ),
+)
+
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -5228,6 +5247,14 @@ DECISIONS["board.bulk_actions"] = D(
         ("grant", "collections.manage", "sole_owner"),
         ("revoke", "collections.manage", "president"),
     ),
+)
+
+
+DECISIONS["community.lot_map"] = D(
+    ("former_owner", "sysadmin", "anonymous"), _B087_NA, ("directory.view",)
+)
+DECISIONS["community.lot_map_streets"] = D(
+    ("manager", "sysadmin", "sole_owner"), _B087_NA, ("lot_map.manage",)
 )
 
 

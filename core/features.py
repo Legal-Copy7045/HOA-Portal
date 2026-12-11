@@ -81,6 +81,13 @@ FEATURES: list[Feature] = [
         {"directory"},
     ),
     _f(
+        "lot_map",
+        "Lot map",
+        "A map of the community's lots on the Neighbor directory: address, lot number and "
+        "owners' names; email and phone only for owners listed in the directory.",
+        {"lot_map_settings"},
+    ),
+    _f(
         "committees",
         "Committees",
         "Committee spaces with members, tasks and files.",

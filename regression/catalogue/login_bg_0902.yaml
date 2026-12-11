@@ -1,0 +1,6 @@
+# Sign-in background speed (0.92.0, owner 2026-12-10): smaller AVIF and WebP copies
+# at a few widths, srcset, a one-year immutable cache with an ETag, high fetch priority.
+- feature: "Sign-in background loads fast: AVIF and WebP copies at 720/1280/1920/2560 px (never enlarged) made from the cleaned JPEG on upload or by the hourly job; the page offers phone then desktop sources, AVIF then WebP, then the JPEG; one-year immutable cache with an ETag (304); only the current picture's copies are served and a lost copy falls back to the JPEG; copies kept by the stray-file clean-up and not carried to a test box"
+  since: "0.92.0"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_branding_renditions"]

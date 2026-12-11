@@ -362,6 +362,20 @@ def _dr_overview():
         return None
 
 
+def release_is_older(latest: str, running: str) -> bool:
+    """True when release ``latest`` (MAJOR.MINOR.PATCH) is older than the
+    ``running`` one; False when either is not such a number."""
+
+    def parse(v: str):
+        parts = (v or "").strip().split(".")
+        if len(parts) != 3 or not all(p.isdigit() for p in parts):
+            return None
+        return tuple(int(p) for p in parts)
+
+    a, b = parse(latest), parse(running)
+    return bool(a and b and a < b)
+
+
 # The check is out of date after a day, or while the agent is not answering.
 UPDATE_CHECK_STALE = datetime.timedelta(days=1)
 
@@ -384,10 +398,16 @@ def _update_summary(now=None):
     running = settings.APP_RELEASE
     checked = s.checked_at
     stale = not checked or checked < now - UPDATE_CHECK_STALE
-    out_of_date = stale or not agent_ok
+    check_error = (getattr(s, "check_error", "") or "").strip()
+    out_of_date = stale or not agent_ok or bool(check_error)
     latest = (s.latest_version or "").strip()
     plural = "s" if s.behind != 1 else ""
-    if latest and latest != running:
+    # 0.91.2 (D206, review BUG-002): a server on a branch ahead of the newest
+    # release is offered the release to go back to, not as an update.
+    older = bool(s.behind) and release_is_older(latest, running)
+    if older:
+        newest = f"Version {latest} (older than the one running)"
+    elif latest and latest != running:
         newest = f"Version {latest}"
     elif s.behind and latest:
         newest = f"Same release, {s.behind} newer change{plural}"
@@ -425,6 +445,8 @@ def _update_summary(now=None):
         tone, pill = ("warning" if failed_unrecorded else "danger"), "Needs attention"
     elif out_of_date:
         tone, pill = "warning", "Needs attention"
+    elif older:
+        tone, pill = "warning", "Newer than the release"
     elif s.behind or s.state in ("requested", "running", "scheduled"):
         tone, pill = "warning", "Update available"
     else:
@@ -433,8 +455,15 @@ def _update_summary(now=None):
         detail = "The last update did not finish."
     elif not agent_ok:
         detail = "The server's update agent is not answering, so this check is out of date."
+    elif check_error:
+        detail = f"The last check did not work: {check_error}"
     elif stale:
         detail = "The last check is out of date."
+    elif older:
+        detail = (
+            f"This server runs {running}, newer than the newest release. Installing goes back to "
+            f"{latest}; database changes made by the newer version stay, so take a backup first."
+        )
     elif s.behind and latest and latest != running:
         detail = f"Version {latest} is available."
     elif s.behind:
@@ -449,6 +478,8 @@ def _update_summary(now=None):
         "newest": newest,
         "checked": checked_text,
         "out_of_date": out_of_date,
+        "check_error": check_error,
+        "older": older,
         "agent_ok": agent_ok,
         "last": last,
         "tone": tone,

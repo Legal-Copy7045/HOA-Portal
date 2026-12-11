@@ -94,6 +94,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "role.manager.manage": frozenset({BOARD}),
     "community.manage_rules": frozenset({BOARD}),
     "directory.view": frozenset({OWNER, BOARD, MANAGER}),
+    # The lot map's street names (owner 2026-12-10): one board member, audited;
+    # not an elevated action.
+    "lot_map.manage": frozenset({BOARD}),
     # Sysadmin: two different board members to grant, one to revoke (D4)
     "role.sysadmin.nominate": frozenset({BOARD}),
     "role.sysadmin.approve": frozenset({BOARD}),

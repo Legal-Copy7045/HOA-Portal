@@ -64,7 +64,7 @@ def test_dashboard_next_payment_says_what_autopay_pays(client, aw):
     assert both.amount_cents == dues.amount_cents + 10_000
     assert both.autopay is False and both.autopay_cents == dues.amount_cents
     page = client.get(reverse("home")).content.decode()
-    assert "not the special assessment, so pay that part yourself" in page
+    assert "not the special assessment: pay that part with Pay now on My account" in page
 
 
 def test_marking_changes_nothing_autopay_charges(client, aw):

@@ -3275,6 +3275,28 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 
 **Trade-off**: a manual run on a release branch now runs that branch's code on the owner's PC, as its pull request already does (the boundary stays write access to the repository, docs/manual/sysadmin-setup.md); a branch that changes a pinned file still goes to GitHub. Four shards cost about 10 more Actions minutes per GitHub run (set-up repeated per shard), on the few runs that use GitHub.
 
+## D206. A server never stays stranded off the releases (owner, 0.91.2)
+
+**Owner's request**: the VM was left on a pre-release branch (`claude/integ-0890`); once that branch was merged and deleted on GitHub, the update check stopped without a word ("Last checked 8 hours ago"), Install was refused, and the update card kept saying the last update failed even after a manual update to the newest release. "If I install a pre-release, I need to be able to go back to full releases afterwards", and a successful update must clear the old message.
+
+**How**: every branch other than `main` and the one `ALLOW_BRANCH` names is checked and installed as `main` (`lib.sh` `update_track`), as a preview already was (D198): the newest release is offered and Install now switches the checkout to `main`. Installs still come only from release tags on `main` or the named test branch (R2-011 unchanged). A check that cannot fetch is recorded (`UpdateStatus.check_error`) and shown, and cleared by the next check that works. A failed update is recorded as succeeded once the checkout is exactly the newest release's commit and web serves it (never a commit ahead of it, so a "diverged" or "newer than release" stop stays, security review 0.91.2); a failure already emailed is not emailed again. A server on a branch ahead of the newest release is told so ("Newer than the release"; installing goes back to it and the newer version's database changes stay, so take a backup first), never shown the release as an update. From another branch, Install puts on exactly the release it showed, moving a local main left ahead of it by an earlier deploy of main's tip back to it (owner 2026-12-11: "you should always be able to come up to date": the next release is then offered and installed as any update); a commit GitHub's main lacks is never moved and the update stops as diverged.
+
+**Trade-off**: a server deliberately on an unnamed branch is now offered the release, and pressing Install now leaves that branch (its commits stay on the local branch; a commit on `main` itself still stops the update as diverged). Naming the branch in `ALLOW_BRANCH` keeps the old behaviour.
+## D207. Special assessments in monthly autopay, and a Pay now link (owner, 2026-12-10)
+
+**Owner's request**: the My account notice "installment 2 of 10 not paid by autopay (special assessment: autopay pays only the monthly charge, so pay this yourself)" leaves the reader without a how. "I want a pay now option, but also for them to 'include in monthly payment' option - if that changes a standing debit, or credit card authorization, then that's fine."
+
+**How**: every notice that says autopay does not pay an installment (Upcoming charges, the assessment card, the dashboard's next payment) links to **Pay now** (Make a payment's one-time option) and, on monthly auto-pay, to **include special assessments in your monthly autopay**. Monthly auto-pay gets **Include special assessments in my monthly payment**: the payer ticks an authorization naming what is charged (every installment due by the end of the month, those due later in the month early, credit first, the board's review above the limit, the card surcharge); recorded as an append-only `AutopayEvent` (kind `special`), audited, and undone with **Stop including special assessments**. The monthly charge on the due day then pays the month's assessment and those installments in one debit, after the month's assessment has posted.
+
+**Choices made (the owner may revisit)**:
+- *Timing*: an installment rides with the monthly charge of the month it falls due; one due after the due day is paid early with it (its money is a credit until the installment posts). The alternative, the next month's charge, would be up to a month late and could draw a late fee.
+- *Yearly auto-pay* pays the monthly charges only; switching to it takes the installments out (recorded), and switching back asks again.
+- *Same safeguards*: the review limit (`payments.autopay_review_cents`) applies to the whole charge, so a large installment waits for a board member, as any large automatic charge does. No new elevated action: the payer's own choice for their own home, like the schedule (D47, D168).
+- *Authorization*: the payer's tick in the portal is the new authorization; the bank mandate or card on file at Stripe is reused (multi-use), as for a schedule change.
+- *Open-item allocation is unchanged* (D30): money for an installment not yet posted first pays any older open charges on the account.
+
+**Release review fixes (0.92.0)**: only the person whose card or bank the automatic payment uses may include installments (another payer of the home can take them out, never add them to someone else's method; M2); a new payment method or a new set-up starts without them, since its authorization names the monthly charge only (M1); any yearly schedule, however set, clears them, so monthly asks again (L1); the charge's description on the bank or card statement adds "and special assessment installments" when it pays them (L3).
+
 ## D-STATUTE-0.95: Act 115 of 2022 meeting rules (0.95.0, proposed)
 
 **Asked** (owner 2026-12-11): "add them, if that's what the statute requires": the four meeting rules found in the current 68 Pa.C.S. Chapter 53 text while checking the base calendar (D-BASECAL). Build exactly what the statute says, cite the uploaded text, go no further.
@@ -3295,5 +3317,5 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 
 **Not built**: § 5306(a)(6)(i)'s 51% threshold for Bylaws amendments (the vote's own pass rule still applies; the owner did not ask for it); recording board meetings; media uploads.
 
-**Counsel**: MAN-913 lists the readings to confirm.
+**Counsel**: MAN-914 lists the readings to confirm.
 

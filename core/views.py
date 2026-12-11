@@ -117,8 +117,15 @@ def _update_status():
         and status.agent_seen_at > timezone.now() - __import__("datetime").timedelta(minutes=5)
     )
     host = _host_security(status.host_security)
+    from django.conf import settings as dj_settings
+
+    from core.server_task_views import release_is_older
+
     return {
         "s": status,
+        # 0.91.2 (D206): the release on offer is older than the running code.
+        "older": bool(status.behind)
+        and release_is_older((status.latest_version or "").strip(), dj_settings.APP_RELEASE),
         "agent_ok": agent_ok,
         "changes": status.changes.splitlines()[:10],
         "host": host,

@@ -1,0 +1,24 @@
+{% load portal %}{# The lot map (owner 2026-12-10): our own drawing of the site plan. Hover or focus a lot for a card; click, tap or Enter keeps it in the panel. Every lot's details are also in the list below the map, for screen readers and without script. #}
+<div class="lot-map" data-lot-map>
+  <div class="lot-map-canvas">
+    <div class="lot-map-scroll"><svg class="lot-map-svg" viewBox="{{ map.view_box }}" role="group" aria-label="Map of the community's lots" data-testid="lot-map-svg">
+      <g class="lot-map-streets" aria-hidden="true"><path class="lot-map-road" d="{{ map.roads }}"/>{% for s in map.streets %}<path id="lot-map-street-{{ s.key }}" class="lot-map-street-line" d="{{ s.path }}"/>{% endfor %}
+        {% for s in map.streets %}{% if s.name %}<text class="lot-map-street-name"><textPath href="#lot-map-street-{{ s.key }}" startOffset="{{ s.at }}" text-anchor="middle" dominant-baseline="central">{{ s.name }}</textPath></text>{% endif %}{% endfor %}</g>
+      <g class="lot-map-lots">{% for l in map.lots %}<g class="lot-map-lot{% if l.mine %} is-mine{% endif %}" tabindex="0" role="button" data-lot="{{ l.id }}" aria-label="{{ l.address }}, Lot {{ l.number }}{% if l.mine %}, your home{% endif %}" aria-describedby="lot-info-{{ l.id }}"><polygon points="{{ l.points }}"/><text x="{{ l.cx }}" y="{{ l.cy }}" text-anchor="middle" aria-hidden="true">{{ l.number }}</text></g>{% endfor %}</g>
+    </svg></div>
+    {% if map.mine %}<p class="small lot-map-key"><span class="lot-map-swatch" aria-hidden="true"></span> Your home</p>{% endif %}
+    <div class="lot-map-tip card" data-lot-tip hidden aria-hidden="true"></div>
+  </div>
+  <aside class="lot-map-panel" data-lot-panel aria-live="polite"><p class="muted small" data-lot-hint>Point at a lot, or tap it, to see the home and its owners.</p></aside>
+  <details class="lot-map-list">
+    <summary>Every home on the map</summary>
+    <ul class="list">{% for l in map.lots %}<li id="lot-info-{{ l.id }}" class="lot-info" data-lot-info="{{ l.id }}">
+      <div class="title">{{ l.address }}</div>
+      <div class="small muted"><span class="lot-ref">Lot {{ l.number }}</span>{% if l.mine %} · Your home{% endif %}</div>
+      {% for o in l.owners %}<div class="lot-owner"><span>{{ o.name }}</span>{% if o.email %}<span class="small">{% icon "mail" %} <a href="mailto:{{ o.email }}">{{ o.email }}</a></span>{% endif %}{% if o.phone %}<span class="small">{{ o.phone|phone }}</span>{% endif %}</div>
+      {% empty %}<div class="small muted">No owner recorded.</div>{% endfor %}
+    </li>{% endfor %}</ul>
+  </details>
+  {% if map.unplaced %}<p class="small muted">{{ map.unplaced }} home{{ map.unplaced|pluralize }} {{ map.unplaced|pluralize:"is,are" }} not on the drawing; see the list above.</p>{% endif %}
+  <p class="small muted">Names are shown for every current owner. Email and phone show only for owners who chose to be listed in the directory.</p>
+</div>

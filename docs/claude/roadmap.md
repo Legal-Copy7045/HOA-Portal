@@ -93,6 +93,8 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-04)
 
+- From the 0.92.0 release review (regression/reviews/release-0920.md), for the next release: BUG-005 (low) autopay ignores a Pay now bank payment still processing, so the same charge can be paid twice; leave out charges a processing one-time payment covers (as `checkout.processing_cents` does for the typed limit). Also: the sign-in picture's hourly copy job retries a picture it cannot convert every hour (record failed tries, stop after N, show on System status).
+
 | Version | Content | Branches |
 |---|---|---|
 | 0.95.0 (proposed) | Act 115 of 2022 meeting rules (D-STATUTE-0.95): § 5308(d) candidates' session, § 5308(e) recordings, § 5306(a)(6)(ii) Bylaws amendment votes, § 5309(a)(2) quorum fallback; migration 0041 to renumber after 0.94.0 | claude/project-thread-yu6i0s-statute |

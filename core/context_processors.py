@@ -111,25 +111,24 @@ def navigation(request):
 
 
 def login_background(request):
-    """The sign-in page picture, for pages shown before signing in."""
+    """The sign-in page picture, for pages shown before signing in: the
+    desktop and phone pictures' sources (``community.branding.background_sources``)."""
     if getattr(request, "user", None) is not None and request.user.is_authenticated:
         return {}
-    from django.urls import reverse
-
-    from community.branding import current_backgrounds
+    from community.branding import background_sources, current_backgrounds
 
     current = current_backgrounds()
     desktop, phone = current["desktop"], current["phone"]
     if desktop is None and phone is None:
         return {}
-
-    def url(image):
-        return reverse("login_background_image", args=[image.pk]) if image else ""
-
     # One picture serves both sizes when only one is set.
+    desktop_bg = background_sources(desktop or phone)
+    phone_bg = background_sources(phone or desktop)
     return {
-        "login_background_url": url(desktop or phone),
-        "login_background_phone_url": url(phone or desktop),
+        "login_background_url": desktop_bg["url"],
+        "login_background_phone_url": phone_bg["url"],
+        "login_bg": desktop_bg,
+        "login_bg_phone": phone_bg,
     }
 
 

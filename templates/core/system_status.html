@@ -99,16 +99,19 @@
   <div class="grid grid-4 stack-sm">
     {# WD-010: Incidents as a tile, beside the version and the checks. #}
     {% if user|can:"incident.view" %}<a class="stat {% if incidents %}tone-warning{% else %}tone-success{% endif %}" href="{% url 'incidents' %}" data-testid="incidents-tile"><div class="label">Incidents</div><div class="value small-value">{% if incidents %}{{ incidents|length }} open{% else %}None open{% endif %}</div><div class="hint">Declare one and follow it to its review</div></a>{% endif %}
-    <div class="stat {% if update and update.s.state == 'failed' and 'did not record its result' in update.s.message %}tone-warning{% elif update and update.s.state == 'failed' %}tone-danger{% elif update and update.s.behind %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="hint">Build {{ build }}</div>
+    <div class="stat {% if update and update.s.state == 'failed' and 'did not record its result' in update.s.message %}tone-warning{% elif update and update.s.state == 'failed' %}tone-danger{% elif update and update.s.behind or update and update.s.check_error %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="hint">Build {{ build }}</div>
       <div class="hint">{% if not update %}Update checks start once the server's update agent reports (it is installed with the portal; if it has stopped, see Repair).
         {% elif update.s.state == "scheduled" %}Update scheduled for {{ update.s.scheduled_for|date:"g:i A" }} on {{ update.s.scheduled_for|date:"M j" }}{% if update.s.latest_version %} (version {{ update.s.latest_version }} or newer){% endif %}.
         {% elif update.s.state == "requested" %}Update requested; starting within a minute.
         {% elif update.s.state == "running" %}Updating now… refresh in a few minutes.
         {% elif update.s.state == "failed" and "did not record its result" in update.s.message %}{{ update.s.message }}
         {% elif update.s.state == "failed" %}Last update failed{% if update.s.message %}: {{ update.s.message }}{% endif %}{% if update.s.message|slice:"-1:" != "." %}.{% endif %}{% if user|can:"system.view_tasks" %} <a href="{% url 'server_update_log' %}" data-testid="update-log-link">Show the last update log</a>{% endif %}
+        {% elif update.older %}This server runs {{ version }}, newer than the newest release. Installing goes back to {{ update.s.latest_version }}; database changes made by the newer version stay, so take a backup first.
         {% elif update.s.behind %}Update available: {% if update.s.latest_version and update.s.latest_version != version %}version {{ update.s.latest_version }}, {% endif %}{{ update.s.behind }} change{{ update.s.behind|pluralize }} (build {{ update.s.latest_commit }}).
+        {% elif update.s.check_error %}Not known: the last check did not work (below).
         {% else %}Up to date{% if update.s.state == "succeeded" %} (updated {{ update.s.state_changed_at|date:"M j, g:i A" }}){% endif %}.{% endif %}
         {% if update and update.s.checked_at %}<br>Checked {{ update.s.checked_at|timesince }} ago.{% endif %}
+        {% if update and update.s.check_error %}<br><strong data-testid="update-check-error">The last check did not work: {{ update.s.check_error }}</strong>{% endif %}
         {% if update and not update.agent_ok %}<br><strong>The update agent on the VM is not running.</strong>{% endif %}</div>
       {% include "core/partials/release_preview_box.html" %}
       {% if update and update.changes and update.s.behind %}<details class="hint"><summary>What's new</summary><ul>{% for c in update.changes %}<li>{{ c }}</li>{% endfor %}</ul><a href="{% url 'system_update_review' %}" data-testid="whats-new-review">Read the full release notes</a></details>{% endif %}

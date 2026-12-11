@@ -243,6 +243,16 @@ branch_allowed() {
   return 1
 }
 
+# update_track <branch> <ALLOW_BRANCH from .env>: the branch the update agent
+# checks and installs from (0.91.2). main, and the one branch ALLOW_BRANCH
+# names, as themselves; any other branch (a preview, D198, or a pre-release
+# branch checked out by hand, which GitHub may since have deleted) as main,
+# so the release check goes on and Install now goes back to the newest
+# release. Installs still come only from main or ALLOW_BRANCH (R2-011).
+update_track() {
+  if branch_allowed "$1" "$2"; then echo "$1"; else echo main; fi
+}
+
 # pick_release_tag  (stdin: tag names, one per line, e.g. `git tag --merged origin/main`)
 # Prints the newest release tag v<MAJOR>.<MINOR>.<PATCH> (D90: the VM installs
 # only released versions); pre-releases (v1.2.0-beta.1) and other names are
