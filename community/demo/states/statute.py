@@ -107,4 +107,3 @@ def seed(c) -> None:
     )
     statute_rules.record_no_quorum(first, to_meeting=second, actor=sec)
     statute_rules.record_no_quorum(second, to_meeting=nxt, actor=sec)
-

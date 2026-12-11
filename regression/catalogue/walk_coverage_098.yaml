@@ -1,0 +1,24 @@
+# 0.98.0 walk coverage (owner 2026-12-11: "yes" to the docs and walk coverage audit): the
+# features of 0.92 to 0.95 walked end to end, a records request with no manager serving, phone
+# steps in two older flows, the Stripe stand-in, the stored baseline and the demo states.
+# `match` runs over "<stage>:<check>".
+- feature: "Walk flows for the 0.92 to 0.95 features: the Act 115 meeting rules (a candidate asks for the meet-the-candidates session on a phone, a board member schedules it, a recording added and opened by an owner on a phone, the Bylaws vote's independent reviewer named by the board and never by the manager, a meeting recorded as adjourned for lack of a quorum), the base calendar (the manager reads, an owner is refused, a board member confirms on a phone, the manager finds the publication on Tasks and deadlines), special assessments in monthly autopay with Pay now (an owner on a phone includes and removes them; another owner is refused), and the lot map (hover on a desktop, tap on a phone, the map page, an owner refused the street names)"
+  since: "0.98.0"
+  docs: regression/README.md
+  match: ["^walkthrough:flow: (Act 115|Base calendar|Autopay|Lot map)", "^unit:regression/tests/test_walk_flows\\.py::test_every_flow_the_owner"]
+- feature: "Walk flow with no manager serving: a board member ends every manager's role on their person page, an owner asks for a record on a phone, the secretary has it on My items and acknowledges and fulfils it, and the role is granted back even when a step fails"
+  since: "0.98.0"
+  docs: regression/README.md
+  match: ["^walkthrough:flow: No manager serving"]
+- feature: "The walk's Stripe stand-in: a made-up restricted test key so online payments count as set up, every Stripe call answered with an error and no connection; the board's switches stay off in the demo so the crawl is unchanged"
+  since: "0.98.0"
+  docs: regression/README.md
+  match: ["^unit:regression/tests/test_fake_stripe\\.py::"]
+- feature: "The walk's stored baseline: regression/baselines/walk.json keeps the counts and every check that did not pass (no details); the walkthrough stage warns, never fails, on checks that passed there and not now; save after a whole walk"
+  since: "0.98.0"
+  docs: regression/README.md
+  match: ["^unit:regression/tests/test_walk_baseline\\.py::", "^walkthrough:baseline: "]
+- feature: "Demo states for the Act 115 rules (a contested election with a candidate's request and one with its session scheduled, a recorded owners' meeting, a draft Bylaws amendment vote with its reviewer, two meetings in a row without a quorum) and the lot map's street names"
+  since: "0.98.0"
+  docs: docs/demo-test-guide.md
+  match: ["^unit:community/tests/test_demo_coverage\\.py::test_special_cases_are_seeded\\[the Act 115"]

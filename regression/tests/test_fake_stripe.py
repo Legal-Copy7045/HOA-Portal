@@ -1,0 +1,35 @@
+"""The walk's Stripe stand-in (0.98.0, regression/fake_services.py): a made-up test key so the
+portal counts online payments as set up, and never a connection to Stripe."""
+
+from __future__ import annotations
+
+import pytest
+from django.core.signals import request_started
+
+from regression import fake_services
+
+
+def test_the_key_is_a_made_up_restricted_test_key():
+    assert fake_services.FAKE_STRIPE_KEY.startswith("rk_test_")
+    assert "Fake" in fake_services.FAKE_STRIPE_KEY
+
+
+def test_every_stripe_call_is_refused_without_a_connection(monkeypatch):
+    from payments import stripe_api
+
+    monkeypatch.setattr(stripe_api, "transport", stripe_api.transport)
+
+    def no_socket(*args, **kwargs):  # pragma: no cover - must never run
+        raise AssertionError("the stand-in opened a connection")
+
+    monkeypatch.setattr(stripe_api, "_get_opener", no_socket)
+    fake_services._no_stripe_calls()
+    try:
+        request_started.send(sender=None)
+        assert stripe_api.transport is fake_services._refuse_stripe
+        status, body = stripe_api.transport("GET", stripe_api.API_BASE + "/v1/balance", None, {})
+        assert status == 503
+        with pytest.raises(stripe_api.StripeError):
+            stripe_api._result(status, body, "walk")
+    finally:
+        request_started.disconnect(dispatch_uid="walk-no-stripe")

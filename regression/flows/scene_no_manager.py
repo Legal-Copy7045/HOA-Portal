@@ -14,7 +14,11 @@ def setup(scene) -> dict:
 
     # Every manager serving (the demo's, and the walk's own crawl login for the manager role).
     managers = sorted(
-        set(RoleAssignment.objects.active().filter(role=Role.MANAGER).values_list("person_id", flat=True))
+        set(
+            RoleAssignment.objects.active()
+            .filter(role=Role.MANAGER)
+            .values_list("person_id", flat=True)
+        )
     )
     if not managers:
         return {"skip": "the demo has no manager"}

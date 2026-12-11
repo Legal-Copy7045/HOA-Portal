@@ -1,4 +1,4 @@
-"""Scene for the autopay flow (autopay.flow.js, 0.98.0): an owner off the board with monthly
+"""Scene for the autopay flow (autopay.flow.js, 0.98.0): owner2 (an owner off the board) with monthly
 automatic payments by card and special assessment installments still to pay.
 
 A demo has no Stripe, so the scene turns on the board's two switches (Online payments,
@@ -22,14 +22,15 @@ def setup(scene) -> dict:
 
     for key in ("online_payments", "autopay"):
         features.set_feature(key, True, actor=scene.person("president").user)
-    for key in ("owner2", "owner3", "owner4", "owner"):
-        person = scene.person(key)
-        row = Ownership.objects.active().filter(person=person).select_related("lot").first()
-        account = row and Account.objects.filter(lot=row.lot, closed_on__isnull=True).first()
-        if account is None or not autopay.installments_owed(account):
-            continue
-        if autopay.state(account.pk).status != "off":
-            continue
+    person = scene.person("owner2")
+    row = Ownership.objects.active().filter(person=person).select_related("lot").first()
+    account = row and Account.objects.filter(lot=row.lot, closed_on__isnull=True).first()
+    if account is None or not autopay.installments_owed(account):
+        return {"skip": "owner2 owes no special assessment installment"}
+    status = autopay.state(account.pk)
+    if status.installments:
+        return {"skip": "owner2's autopay already includes special assessments"}
+    if status.status == "off":
         setup = AutopaySetup.objects.create(
             nonce=f"walk-autopay-{row.lot.pk}-{timezone.now().timestamp():.0f}",
             lot=row.lot,
@@ -52,6 +53,4 @@ def setup(scene) -> dict:
                 "last4": "4242",
             },
         )
-        other = "owner3" if key != "owner3" else "owner4"
-        return {"payer": key, "lot": row.lot.pk, "other": other}
-    return {"skip": "no owner off the board owes special assessment installments"}
+    return {"lot": row.lot.pk}

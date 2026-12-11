@@ -27,6 +27,7 @@ module.exports = {
       const owner = await t.as('owner', { width: 'phone' });
       await owner.go(election);
       if (await owner.page.locator('main [data-testid=session-request]').count()) fail('an owner who is not a candidate can ask for the session');
+      await owner.notSee('Schedule the session');
     });
     await t.step('manager', 'the manager sees the request but cannot schedule it', async () => {
       const mgr = await t.as('manager');

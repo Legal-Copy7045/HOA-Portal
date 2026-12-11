@@ -55,5 +55,11 @@ module.exports = {
       if (!(await owner.page.locator('main [data-testid=lot-map-svg]').count())) fail('?map=1 shows no map');
       await owner.see('Every home on the map');
     });
+    await t.step('owner', 'an owner cannot name the streets (the board\'s Settings page)', async () => {
+      const owner = t.persons.get('owner');
+      await owner.refused('/board/lot-map/');
+      await owner.go('/directory/');
+      await owner.notSee('Name the streets');
+    });
   },
 };
