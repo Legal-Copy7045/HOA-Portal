@@ -254,7 +254,7 @@ _RESET = {
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal
         LiveMinutes LiveMinutesApproval ActionItem
-        CommitteeSenderProposal CommitteeConversation
+        CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType

@@ -2218,6 +2218,17 @@ FUNCTIONS += (
         ),
     ),
 )
+# 0.94.0: the base operational calendar (test_base_calendar_094.py)
+FUNCTIONS += (
+    F(
+        "board.base_calendar",
+        "Board meetings",
+        "Base operational calendar: the board confirms a year of required meetings and owner "
+        "publication deadlines; the manager reads the plan; nothing is sent to owners",
+        ("base_calendar_094.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+)
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
@@ -5410,4 +5421,19 @@ DECISIONS.update(
             ),
         ),
     }
+)
+
+
+# 0.94.0: the base operational calendar.
+DECISIONS["board.base_calendar"] = D(
+    ("manager", "auditor", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same 404 as sole_owner (meeting.manage "
+    "is board and manager only); committees, the ARC reviewer and the sysadmin hold no "
+    "meeting.manage (access.permission_rules); no login of their own (sole_no_login, "
+    "paper_no_login, household_no_login, vendor, unenrolled)",
+    ("calendar.plan", "meeting.manage"),
+    targets=(
+        ("grant", "calendar.plan", "manager"),
+        ("revoke", "calendar.plan", "president"),
+    ),
 )

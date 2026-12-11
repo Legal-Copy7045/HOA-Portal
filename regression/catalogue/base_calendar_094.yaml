@@ -1,0 +1,14 @@
+# The base operational calendar (D-BASECAL, 0.94.0): a year of required
+# meetings and owner publications, proposed from the board's timing and the
+# Act, confirmed by a board member. `match` runs over "<stage>:<check>".
+- feature: "The plan: regular board meetings from the board's schedule (week, weekday, time), the budget adoption meeting (last board meeting on or before the cited days before the fiscal year, else its own), the annual owners' meeting in the Bylaws month (or the last annual meeting's), the proposed budget to owners (default on, 30 days before adoption, owner 2026-12-11; 0 off), the adopted budget to every owner (§ 5303(b)), the 30-day rejection window (§ 5303(b)), the annual meeting notice window 10 to 60 days (§ 5308), the financial statements 180 days after the year (§ 5316(b)); Bylaws matters without a citation marked Confirm with your governing documents; unset timing says what to set"
+  since: "0.94.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_(the_plan_proposes|bylaws_matters|unset_timing|the_annual_month)"]
+- feature: "Confirming: only the board (calendar.plan); meetings through create_meeting onto the calendar, publications and deadlines as one-time Tasks and deadlines items; nothing sent to owners; append-only entries once per fiscal year and line, so running it again adds only what is missing; an existing meeting or deadline is linked, not duplicated; past lines are not offered; a moved meeting keeps § 5308 notice and the budget deadline; meetings need a place or link; audited with counts"
+  since: "0.94.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_(confirming|a_meeting_already|lines_already|moved_meetings|meetings_need|only_the_board|the_entries_are)", "^unit:core/tests/test_append_only_coverage\\.py::"]
+- feature: "The Base operational calendar page: board and manager read it (the manager cannot confirm), everyone else 404; linked from the Calendar and the setup wizard's Meetings and voting step, where the timing is set; refused confirmations show the reason"
+  since: "0.94.0"
+  match: ["^unit:governance/tests/test_base_calendar\\.py::test_(the_page|the_board_reviews|the_calendar_links|the_timing_is)", "^unit:core/tests/test_url_matrix\\.py::test_.*base_calendar", "^scenarios:.*board\\.base_calendar", "^manual:base calendar"]

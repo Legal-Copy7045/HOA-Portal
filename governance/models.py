@@ -1408,3 +1408,9 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     PhoneVoteAnswer,
     PhoneVoteDisputeResolution,
 )
+
+# The base operational calendar (0.94.0): governance/models_opcal.py.
+from governance.models_opcal import (  # noqa: E402, F401
+    BaseCalendarEntry,
+    BaseCalendarLineKind,
+)

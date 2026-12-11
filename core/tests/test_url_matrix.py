@@ -643,6 +643,8 @@ PROTECTED = {
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
+    # 0.94.0: the base operational calendar, board and manager only; owners get 404.
+    "base_calendar": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
     "agenda_decisions": ("GET", None),
     # D134: every decision waiting on a board member, one page; board only.

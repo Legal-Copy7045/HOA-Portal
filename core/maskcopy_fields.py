@@ -1285,6 +1285,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.ConsentSignature": SIGN,
     "governance.FrozenVoteDocument": {"sha256": K, "title": TEXT},
     "governance.GovernanceTopicCycle": {"topic": K},
+    # 0.94.0: generated titles and citations; no personal data.
+    "governance.BaseCalendarEntry": {"key": K, "kind": K, "title": K, "citation": K},
     "governance.MeetingMinutesNotes": {"private_notes": TEXT, "public_notes": TEXT},
     "governance.MeetingPublication": {"content": JSON_TEXT, "search_text": TEXT, "sha256": K},
     "governance.PresidentsLetter": {

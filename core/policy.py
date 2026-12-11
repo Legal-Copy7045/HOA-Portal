@@ -133,6 +133,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Governance
     "meeting.view": COMMUNITY,
     "meeting.manage": frozenset({BOARD, MANAGER}),
+    # 0.94.0: confirming the year's base operational calendar (its meetings
+    # and publication deadlines) is the board's decision; the manager reads
+    # the proposed plan (meeting.manage) and never confirms it.
+    "calendar.plan": frozenset({BOARD}),
     # Executive sessions (their pages, minutes and packets): the board and the
     # manager; never the auditor (owner 2026-12-08), whom the board shares a
     # specific document with if an audit needs it.

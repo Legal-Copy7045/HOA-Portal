@@ -102,6 +102,9 @@ NOT_CONTROL_GROUPS = frozenset(
         "Document retention",
         "Dues",
         "Governance calendar",
+        # 0.94.0: the base operational calendar's timing proposes dates the
+        # board reviews and confirms; nothing is approved by it.
+        "Operational calendar",
         # D205: what the Declaration requires, recorded with its citation;
         # a check that flags gaps, not a control limit on anyone's action.
         "Insurance requirements",

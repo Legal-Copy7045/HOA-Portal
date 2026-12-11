@@ -2739,3 +2739,11 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
   .live-choices { flex-direction: column; }
   .live-choices button { width: 100%; }
 }
+
+/* Base operational calendar (0.94.0): each proposed line stacks its title,
+   date, citation and fields; layout only. */
+.plan-lines > li { align-items: flex-start; }
+.plan-line { flex: 1 1 auto; min-width: 0; display: grid; gap: .25rem; }
+.plan-line .plan-when { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .25rem; }
+.plan-line .plan-when label { display: grid; gap: .2rem; font-size: .875rem; }
+.plan-line .plan-when input { width: auto; }

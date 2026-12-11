@@ -2260,6 +2260,135 @@ REGISTRY.update(
     }
 )
 
+# --- Base operational calendar (0.94.0, owner 2026-12-11): the board's timing
+# for the year of required meetings and owner publications the portal proposes
+# (governance/opcal.py). Only what the Act does not settle is a setting here;
+# the Act's own periods (§ 5303(b), § 5308, § 5316(b)) are applied with their
+# citations. Bylaws matters are governing (cited); the weekday, week and time
+# the board likes to meet are operational choices (OPERATIONAL_KEYS).
+OPCAL_GROUP = "Operational calendar"
+WEEKDAYS: tuple[tuple[str, str], ...] = (
+    ("mon", "Monday"),
+    ("tue", "Tuesday"),
+    ("wed", "Wednesday"),
+    ("thu", "Thursday"),
+    ("fri", "Friday"),
+    ("sat", "Saturday"),
+    ("sun", "Sunday"),
+)
+MONTH_WEEKS: tuple[tuple[str, str], ...] = (
+    ("1", "First"),
+    ("2", "Second"),
+    ("3", "Third"),
+    ("4", "Fourth"),
+    ("last", "Last"),
+)
+BOARD_MEETING_CADENCES: tuple[tuple[str, str], ...] = (
+    ("monthly", "Every month"),
+    ("every_other_month", "Every other month"),
+    ("quarterly", "Every quarter"),
+    ("none", "No regular schedule (only the meetings below)"),
+)
+
+
+def _clock(h: int, m: int) -> str:
+    return f"{(h - 1) % 12 + 1}:{m:02d} {'AM' if h < 12 else 'PM'}"
+
+
+MEETING_TIMES: tuple[tuple[str, str], ...] = tuple(
+    (f"{h:02d}:{m:02d}", _clock(h, m)) for h in range(7, 22) for m in (0, 30)
+)
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "opcal.board_meetings",
+                "How often the board meets",
+                TEXT,
+                None,
+                OPCAL_GROUP,
+                "The regular board meetings the base calendar proposes for the year. The Act "
+                "leaves this to the Bylaws: confirm with your governing documents.",
+                choices=BOARD_MEETING_CADENCES,
+            ),
+            RuleSpec(
+                "opcal.annual_meeting_month",
+                "Month of the annual owners' meeting (1-12)",
+                INT,
+                None,
+                OPCAL_GROUP,
+                "The month the Bylaws set for the annual meeting (1 is January). Left empty, the "
+                "month of the last annual meeting is used.",
+                maximum=12,
+                minimum=1,
+                optional=True,
+            ),
+            RuleSpec(
+                "opcal.budget_meeting_days",
+                "Adopt the budget at least this many days before the fiscal year",
+                DAYS,
+                "30",
+                OPCAL_GROUP,
+                "The base calendar makes the last board meeting on or before this day the budget "
+                "adoption meeting (or adds one). Confirm with your governing documents.",
+                maximum=180,
+                minimum=1,
+            ),
+            RuleSpec(
+                "opcal.proposed_budget_days",
+                "Send owners the proposed budget this many days before adoption",
+                DAYS,
+                "30",
+                OPCAL_GROUP,
+                "A publication deadline before the budget adoption meeting. The Act does not "
+                "require it; confirm with your governing documents. 0 leaves it out.",
+                maximum=120,
+            ),
+            RuleSpec(
+                "opcal.adopted_budget_days",
+                "Send every owner the adopted budget within this many days",
+                DAYS,
+                "10",
+                OPCAL_GROUP,
+                "The Act says promptly after the board approves it (68 Pa.C.S. § 5303(b)): this "
+                "is the board's own deadline for promptly.",
+                maximum=60,
+                minimum=1,
+            ),
+            RuleSpec(
+                "opcal.meeting_week",
+                "Week of the month the board meets",
+                TEXT,
+                "2",
+                OPCAL_GROUP,
+                "With the weekday below: the second Tuesday, the last Thursday. The annual "
+                "meeting is proposed on the same weekday; you can change each date before "
+                "confirming.",
+                choices=MONTH_WEEKS,
+            ),
+            RuleSpec(
+                "opcal.meeting_weekday",
+                "Weekday the board meets",
+                TEXT,
+                "tue",
+                OPCAL_GROUP,
+                "The weekday of each proposed meeting.",
+                choices=WEEKDAYS,
+            ),
+            RuleSpec(
+                "opcal.meeting_time",
+                "Time meetings start",
+                TEXT,
+                "19:00",
+                OPCAL_GROUP,
+                "The start time of each proposed meeting, in the community's time zone.",
+                choices=MEETING_TIMES,
+            ),
+        ]
+    }
+)
+
 
 def choice_values(spec: RuleSpec, raw: str | None) -> list[str]:
     """The chosen keys of a choice rule's stored value, in the rule's order."""
@@ -2720,6 +2849,8 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
         "Go-live grace period",
         "Board decisions",
         "Board offices",
+        # 0.94.0: the base operational calendar's Bylaws timing.
+        "Operational calendar",
     }
 )
 OPERATIONAL_GROUPS: frozenset[str] = frozenset(
@@ -2791,5 +2922,9 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "interest.posting_day",
         # Board offices: how long an item waits for the chosen offices.
         "board.permission_fallback_days",
+        # Operational calendar: when the board likes to meet.
+        "opcal.meeting_week",
+        "opcal.meeting_weekday",
+        "opcal.meeting_time",
     }
 )
