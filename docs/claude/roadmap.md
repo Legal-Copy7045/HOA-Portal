@@ -180,6 +180,9 @@ Coordinator decisions for the owner to confirm: D199 named insured/agent in Note
 - Parked (coordinator to raise when a quiet release allows): split the largest services modules into packages that re-export the same names, one per release, no behavior change, starting with community/services.py.
 - Not doing: squashing migrations (small gain; append-only triggers and the record chain make it risky). If CI setup time matters, cache the migrated test template instead.
 
+## 0.91.0 released 2026-12-11 (PR #117, squash d9f615c5, tag v0.91.0)
+D201 walk flows, D202 yearly summary, D203 bulk, D204 agenda sources, D205 insurance + § 5312, D79 addendum (vendor referrer, owner-approved). Open: owner to supply official § 5312 text (docs/reference/pa-68-5312.txt); counsel: does § 5312 apply given the community's creation date; walk flows found 95 pre-existing crawl findings (tap targets 40, opens-a-page 19, off-screen 14) and 20 dark-mode contrast pages to triage; other pages still show approvers by email (register import, retention runs, recovery-kit note, sysadmin activity, capital contribution).
+
 ## 0.91.0 queue (owner 2026-12-09)
 - First commit on integ-0910: take docs/claude/development.md "Lean test passes" from claude/festive-carson-c60uuq (0.90.0 replaced its table with one that runs local CI shards; lessons added).
 - Agenda sources for violations, invoices, disbursements, approval-rule notices and resale (packet builder question, coordinator 2026-12-10).
