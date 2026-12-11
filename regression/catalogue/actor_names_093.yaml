@@ -1,0 +1,7 @@
+# Who did something is shown by name, never by email address (0.91.0 follow-up in
+# docs/claude/roadmap.md; the |person_name filter, docs/claude/ui-navigation.md).
+# `match` runs over "<stage>:<check>".
+- feature: "Who did something shows by community name, never the login's email: register and neighbor imports, retention runs, the recovery kit, sysadmin activity (rows, the Person filter and the CSV), capital contributions, write-offs, payment plans, contracts, server tasks, key changes, the historic books import, reserve components, agenda comments and report PDFs"
+  since: "0.93.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_actor_names_guard\\.py::test_"]

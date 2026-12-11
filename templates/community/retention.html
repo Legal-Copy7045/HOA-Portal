@@ -21,7 +21,7 @@
   <section class="card"><h2>Recent runs</h2>
     {% if runs %}<div class="table-wrap"><table class="stack-sm">
       <thead><tr><th>When</th><th>By</th><th class="num">Days</th><th class="num">People</th><th class="num">Profiles cleared</th><th class="num">Contact methods removed</th></tr></thead>
-      <tbody>{% for r in runs %}<tr><td class="cell-title nowrap">{{ r.ran_at|date:"M j, Y g:i A" }}</td><td data-label="By">{% if r.ran_by %}{{ r.ran_by.email }}{% else %}Nightly task{% endif %}</td><td class="num" data-label="Days">{{ r.days }}</td><td class="num" data-label="People">{{ r.people }}</td><td class="num" data-label="Profiles cleared">{{ r.profiles_cleared }}</td><td class="num" data-label="Contact methods removed">{{ r.methods_removed }}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for r in runs %}<tr><td class="cell-title nowrap">{{ r.ran_at|date:"M j, Y g:i A" }}</td><td data-label="By">{% if r.ran_by %}{{ r.ran_by|person_name }}{% else %}Nightly task{% endif %}</td><td class="num" data-label="Days">{{ r.days }}</td><td class="num" data-label="People">{{ r.people }}</td><td class="num" data-label="Profiles cleared">{{ r.profiles_cleared }}</td><td class="num" data-label="Contact methods removed">{{ r.methods_removed }}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% else %}{% include "partials/empty.html" with icon="clock" title="No runs yet" %}{% endif %}
   </section>

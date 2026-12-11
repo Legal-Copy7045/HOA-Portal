@@ -12,6 +12,7 @@ only: every policy, company and amount below is made up.
 from __future__ import annotations
 
 import datetime
+import html
 import importlib
 
 import pytest
@@ -361,7 +362,10 @@ def test_the_silent_declaration_raises_no_flags_and_setup_is_complete(client, bo
     assert 'data-testid="insurance-silent"' in body
     assert "The Declaration sets no extra insurance requirements" in body
     assert "Add a requirement" in body
-    assert insurance.COUNSEL_QUESTION in body and "30 days' notice" in body
+    text = html.unescape(body)
+    assert insurance.COUNSEL_QUESTION in text
+    for line in insurance.INFO_LINES:  # (a), (f), (g) twice, (j): as the Act words them
+        assert line in text
 
 
 def _no_deductible():
@@ -387,13 +391,83 @@ def test_a1_property_against_80_percent_of_the_facilities_value(board):
     assert _act()["act.a1"].status == insurance.MET
 
 
-def test_a1_asks_to_confirm_whenever_a_property_deductible_is_recorded(board):
-    """C-4 (0.91.0 review): met on the limit, but a deductible is recorded."""
-    _package(board)  # the blanket line carries a $5,000 deductible
+def test_a1_measures_the_insurance_after_deductibles(board):
+    """§ 5312(a)(1) (official text, 2026-12-11): the total amount of insurance
+    after any deductibles is at least 80% of the actual cash value. The
+    largest recorded property deductible ($10,000 wind/hail here) comes off
+    the $750,000 limit: $740,000."""
+    _package(board)
     cite = "Board resolution 2026-06-01 (test)"
+    # $40,000 value: 80% is $32,000, met even after the deductible.
     _rule("insurance.common_facilities_value_cents", "4000000", board, cite)
     a1 = _act()["act.a1"]
+    assert a1.status == insurance.MET
+    assert "$740,000.00 after the largest recorded deductible ($10,000.00)" in a1.found
+    assert "after deductibles" in a1.needed and "actual cash value" in a1.needed
+    assert "excavations and foundations" in a1.needed
+    # $930,000: 80% is $744,000. The limit reaches it, the limit less the
+    # deductible does not: which deductible applies is the agent's answer.
+    _rule("insurance.common_facilities_value_cents", "93000000", board, cite)
+    a1 = _act()["act.a1"]
     assert a1.status == insurance.UNKNOWN and "Confirm with your agent" in a1.found
+    assert "$750,000.00, but $740,000.00 after" in a1.found
+    # $1,000,000: 80% is $800,000, more than the limit itself.
+    _rule("insurance.common_facilities_value_cents", "100000000", board, cite)
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.NOT_MET and "$740,000.00 after" in a1.found
+
+
+def test_a1_counts_a_property_policys_own_deductible(board):
+    """A property policy with no lines: its own deductible is the one taken off."""
+    _package(
+        board,
+        lines=[],
+        kind="property",
+        policy_number="PROP-01",
+        coverage_cents=10_000_000,
+        deductible_cents=2_500_000,
+    )
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "10000000", board, cite)  # 80% = $80,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.UNKNOWN
+    assert "$75,000.00 after the largest recorded deductible ($25,000.00)" in a1.found
+    _rule("insurance.common_facilities_value_cents", "5000000", board, cite)  # 80% = $40,000
+    assert _act()["act.a1"].status == insurance.MET
+
+
+def test_a1_ignores_a_liability_only_packages_own_deductible(board):
+    """0.93.0 review BUG-001: a package carrying no property (a general
+    liability line only) keeps its own deductible off the property check."""
+    _package(
+        board,
+        lines=[],
+        kind="property",
+        policy_number="PROP-01",
+        coverage_cents=10_000_000,
+        deductible_cents=0,
+    )
+    _package(
+        board,
+        kind="package",
+        policy_number="PKG-GL",
+        deductible_cents=5_000_000,
+        lines=[{"kind": "gl_occurrence", "limit_cents": 100_000_000}],
+    )
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "10000000", board, cite)  # 80% = $80,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.MET and "deductible" not in a1.found
+
+
+def test_a1_and_a2_missing_name_the_owners_notice(board):
+    """§ 5312(c) asks for notice whenever the insurance is not maintained,
+    not only after a lapse: a missing required coverage says so."""
+    _package(board, lines=[{"kind": "do_claim", "limit_cents": 50_000_000}], kind="d_and_o")
+    act = _act()
+    for key in ("act.a1", "act.a2"):
+        assert act[key].status == insurance.NOT_MET
+        assert "hand delivery or prepaid U.S. mail (§ 5312(c))" in act[key].found
 
 
 def test_a1_80_percent_rounds_up_to_the_cent(board):
@@ -726,7 +800,10 @@ def test_a_lapse_asks_the_board_to_notify_every_owner_never_sends(client, board,
     assert page.status_code == 200
     body = page.content.decode()
     assert "Notice: the association&#x27;s insurance is not in force" in body
-    assert "property insurance on the common facilities is not in force since" in body
+    assert (
+        "property insurance on the common and controlled facilities has not been in force since"
+        in body
+    )
     assert "68 Pa.C.S. § 5312(c)" in body
     assert 'value="all" checked' in body or 'value="all"\n' in body or "checked" in body
     assert not Mailing.objects.unscoped("test: none prepared").exists()
@@ -1215,3 +1292,23 @@ def test_requirements_are_not_a_control_guard():
 
     assert "Insurance requirements" in rule_guard.NOT_CONTROL_GROUPS
     assert SYSTEM  # the guard's own tests cover the classification
+
+
+def test_a1_keeps_why_it_is_unknown_when_a_deductible_is_recorded(board):
+    """0.93.0 review: a property limit printed as text only keeps its
+    "Confirm with your agent" when a deductible is also recorded, and the
+    measure says a percentage deductible is not counted."""
+    _package(board)  # property blanket $750,000, wind/hail deductible $10,000
+    _package(
+        board,
+        lines=[{"kind": "property_blanket", "limit_text": "Per schedule on file"}],
+        kind="property",
+        policy_number="PROP-02",
+    )
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "100000000", board, cite)  # 80% = $800,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.UNKNOWN
+    assert "a limit printed as text only" in a1.found and "Confirm with your agent" in a1.found
+    assert "after the largest recorded deductible ($10,000.00)" in a1.found
+    assert "percentage deductible" in a1.needed

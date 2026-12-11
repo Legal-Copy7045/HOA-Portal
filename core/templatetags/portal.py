@@ -453,6 +453,21 @@ def step_label(event) -> str:
     return step.label if step else humanize_action(getattr(event, "action", ""))
 
 
+@register.filter
+def person_name(user, default: str = "") -> str:
+    """Who did something, by their community name (0.91 follow-up): the
+    Person's display name, never the login's email address. ``default`` when
+    there is no login ("the system", "the portal"). Read once per login per
+    page, so a list of rows by the same few people costs a query each."""
+    if user is None or not getattr(user, "pk", None):
+        return default
+    from core import request_cache
+    from core.people import display_name
+
+    name = request_cache.remember(f"person_name:{user.pk}", lambda: display_name(user))
+    return name or default
+
+
 @register.simple_tag(takes_context=True)
 def actor_label(context, actor) -> str:
     """Who took a workflow step, as an owner may see it (review A4).

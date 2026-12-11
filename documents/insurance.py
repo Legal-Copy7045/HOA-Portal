@@ -181,7 +181,7 @@ _LABELS = {
     "coverage_reduced_note": "What was reduced",
     "owners_insured": "Owners insured (§ 5312(d)(1))",
     "waiver_against_owners": "Waiver against owners (§ 5312(d)(2))",
-    "owner_acts_no_void": "Owner's act does not void (§ 5312(d)(3))",
+    "owner_acts_no_void": "Owner's act or omission does not void (§ 5312(d)(3))",
     "association_primary": "Association's policy primary (§ 5312(d)(4))",
     "audit_type": "Audit type",
     "am_best_rating": "AM Best rating",
@@ -502,8 +502,8 @@ def best(
 # resolution or a lender may add minimums, each optional and cited with its
 # source (governing rules, group "Insurance requirements"). Nothing is
 # assumed: with no recorded minimum the page says the Declaration sets none.
-# The statute is referred to by section only; its wording is never quoted
-# here (counsel confirms against the official text).
+# The wording follows the official text in docs/reference/pa-68-5312.txt
+# (checked 2026-12-11); counsel confirms the checks against it.
 
 MET, NOT_MET, UNKNOWN, TO_DO = "met", "not_met", "unknown", "to_do"
 STATUS_LABELS = {MET: "Met", NOT_MET: "Not met", UNKNOWN: "Unknown", TO_DO: "To do"}
@@ -528,14 +528,34 @@ SILENT = (
     "(§ 5312) are shown below."
 )
 COUNSEL_QUESTION = "Does § 5312 apply to this community, given when it was created?"
-# § 5312(g), shown as information on the policy page (no automation).
+# A required coverage the Act asks for with none in force: § 5312(c) asks for
+# notice to every owner whenever it is not maintained, lapsed or never bought.
+NOT_MAINTAINED = (
+    "none recorded in force. If the association does not carry it, every owner is to be "
+    "told promptly by hand delivery or prepaid U.S. mail (§ 5312(c))."
+)
+# Information lines on the policy page and Renewals (no automation), each
+# following the official text (docs/reference/pa-68-5312.txt).
 INFO_LINES = (
-    "§ 5312(g): certificates of insurance go to owners and mortgagees on request.",
-    "§ 5312(g): the policy needs 30 days' notice before it is canceled.",
+    "§ 5312(a): the association carries this insurance to the extent reasonably available, "
+    "from the first sale of a lot by the declarant to someone else.",
+    "§ 5312(f): each owner insures their own home, except as the association's insurance or "
+    "the Declaration provides.",
+    "§ 5312(g): the insurer issues certificates or memoranda of insurance to the association "
+    "and, on request, to any owner or mortgagee.",
+    "§ 5312(g): the insurer may not cancel the policy until 30 days after it mails notice of "
+    "the proposed cancellation to the association, each owner and each mortgagee it issued "
+    "a certificate to.",
+    "§ 5312(j): any part of a loss not covered because of a deductible, and any loss the "
+    "association self-insures, is levied by the board under § 5314(c).",
 )
 # § 5312(d)(1)-(4): the policy terms recorded on each policy.
 TERMS = (
-    ("owners_insured", "Each owner is an insured for liability as a member", "(d)(1)"),
+    (
+        "owners_insured",
+        "Each owner is an insured for liability arising from membership in the association",
+        "(d)(1)",
+    ),
     (
         "waiver_against_owners",
         "The insurer waives subrogation against owners and their households",
@@ -543,10 +563,16 @@ TERMS = (
     ),
     (
         "owner_acts_no_void",
-        "No owner's act outside their authority voids the policy",
+        "No owner's act or omission (unless acting for the association within their "
+        "authority) voids the policy or is a condition to recovery",
         "(d)(3)",
     ),
-    ("association_primary", "The association's policy is primary", "(d)(4)"),
+    (
+        "association_primary",
+        "The association's policy is primary, not contributing with an owner's own "
+        "insurance on the same risk",
+        "(d)(4)",
+    ),
 )
 
 
@@ -673,14 +699,27 @@ def _excluded(x) -> bool:
     return x.limit_cents is None and bool(x.limit_text) and not _printed_limit(x.limit_text)
 
 
-def _property_deductible(policies) -> bool:
-    """Whether a deductible is recorded on any property coverage line."""
-    return any(
+def _property_deductible(policies) -> int:
+    """The largest deductible recorded on the property coverage (a property
+    line, or a property or package policy's own deductible), 0 for none.
+    § 5312(a)(1) measures the insurance after deductibles."""
+    found = [
         x.deductible_cents
-        and (x.kind in (LineKind.PROPERTY_BLANKET, LineKind.WIND_HAIL) or x.location)
         for p in policies
         for x in p.coverage_lines.all()
-    )
+        if x.deductible_cents
+        and (x.kind in (LineKind.PROPERTY_BLANKET, LineKind.WIND_HAIL) or x.location)
+    ]
+    found += [
+        p.deductible_cents
+        for p in policies
+        if p.deductible_cents
+        and (
+            p.kind == PolicyKind.PROPERTY
+            or (p.kind == PolicyKind.PACKAGE and _covers(p, "property"))
+        )
+    ]
+    return max(found, default=0)
 
 
 def _property_found(policies) -> Found:
@@ -722,9 +761,11 @@ def _covers(p: InsurancePolicy, coverage: str) -> bool:
 
 def _act(on, policies) -> list[Requirement]:
     out: list[Requirement] = []
-    # (a)(1) property on the common and controlled facilities.
+    # (a)(1) property on the common and controlled facilities: after
+    # deductibles, at least 80% of their actual cash value, without land,
+    # excavations, foundations and other items normally excluded.
     cite = f"{ACT}(a)(1)"
-    label = "Property insurance on the common facilities"
+    label = "Property insurance on the common and controlled facilities"
     found = _property_found(policies)
     value, value_cite = _rule(FACILITIES_VALUE)
     if not found.any and any(package_without_lines(p) for p in policies):
@@ -748,7 +789,7 @@ def _act(on, policies) -> list[Requirement]:
                 cite,
                 NOT_MET,
                 "in force",
-                "none recorded in force",
+                NOT_MAINTAINED,
                 "The Act",
                 True,
             )
@@ -758,16 +799,37 @@ def _act(on, policies) -> list[Requirement]:
         needed = -(-int(value) * 80 // 100)
         req = _compare("act.a1", label, cite, needed, found)
         req.needed = (
-            f"at least {format_cents(needed)} (80% of the facilities' insurable value "
-            f"{format_cents(int(value))}{', ' + value_cite if value_cite else ''})"
+            f"at least {format_cents(needed)} after deductibles (80% of the facilities' "
+            f"actual cash value {format_cents(int(value))}, without land, excavations and "
+            f"foundations{', ' + value_cite if value_cite else ''})"
         )
         req.source, req.act = "The Act", True
-        if _property_deductible(policies) and CONFIRM not in req.found:
-            # C-4: a deductible on the property coverage may change what the
-            # limit pays; the agent confirms.
-            if req.status == MET:
+        deductible = _property_deductible(policies)
+        if deductible and found.cents is not None:
+            # The Act measures the insurance after deductibles. The largest
+            # recorded deductible is taken off the limit: met when what is
+            # left is still enough; when only the limit is enough, which
+            # deductible applies is the agent's answer (C-4).
+            net = max(found.cents - deductible, 0)
+            after = (
+                f"{format_cents(net)} after the largest recorded deductible "
+                f"({format_cents(deductible)})"
+            )
+            if net >= needed:
+                req.status, req.found = MET, f"{format_cents(found.cents)}; {after}"
+            elif found.cents >= needed:
                 req.status = UNKNOWN
-            req.found += ". A deductible is recorded. " + CONFIRM
+                req.found = f"{format_cents(found.cents)}, but {after}. {CONFIRM}"
+            elif req.status == UNKNOWN:
+                # Keep why it is unknown (a limit printed as text only, and
+                # its "confirm with your agent") and add the deductible
+                # (0.93.0 review).
+                req.found = f"{req.found} ({after})"
+            else:
+                req.found = f"{format_cents(found.cents)}; {after}"
+            # A percentage deductible (wind or hail) cannot be recorded in
+            # dollars, so it is never taken off (0.93.0 review).
+            req.needed += "; a percentage deductible, such as wind or hail, is not counted"
         out.append(req)
     else:
         out.append(
@@ -776,7 +838,8 @@ def _act(on, policies) -> list[Requirement]:
                 label,
                 cite,
                 UNKNOWN,
-                "at least 80% of the facilities' insurable value (not entered)",
+                "at least 80% of the facilities' actual cash value after deductibles "
+                "(value not entered)",
                 (format_cents(found.cents) if found.cents is not None else "in force")
                 + ". "
                 + CONFIRM,
@@ -784,7 +847,9 @@ def _act(on, policies) -> list[Requirement]:
                 True,
             )
         )
-    # (a)(2) commercial general liability, including medical payments.
+    # (a)(2) comprehensive general liability (today's policies call it
+    # commercial general liability), including medical payments, in the
+    # amount the board sets, not less than any amount in the Declaration.
     cite = f"{ACT}(a)(2)"
     gl = best(policies, (LineKind.GL_OCCURRENCE,), PolicyKind.GENERAL_LIABILITY)
     # C-4: medical payments counts only with an amount, or a printed limit that
@@ -795,7 +860,7 @@ def _act(on, policies) -> list[Requirement]:
         for p in policies
         for x in p.coverage_lines.all()
     )
-    label = "Commercial general liability, including medical payments"
+    label = "Comprehensive (commercial) general liability, including medical payments"
     if not gl.any:
         out.append(
             Requirement(
@@ -804,7 +869,7 @@ def _act(on, policies) -> list[Requirement]:
                 cite,
                 NOT_MET,
                 "in force",
-                "none recorded in force",
+                NOT_MAINTAINED,
                 "The Act",
                 True,
             )
@@ -975,10 +1040,15 @@ class Check:
     def all(self) -> list[Requirement]:
         return [*self.act, *self.recorded]
 
+    @property
+    def info(self) -> tuple[str, ...]:
+        """The information lines from the Act shown under the checks."""
+        return INFO_LINES
+
 
 LAPSE_WORDS = {
-    "property": "property insurance on the common facilities",
-    "liability": "commercial general liability insurance",
+    "property": "property insurance on the common and controlled facilities",
+    "liability": "general liability insurance",
 }
 
 
@@ -1015,20 +1085,21 @@ def any_requirement_recorded() -> bool:
 def lapse_letter(lapsed: list[tuple[str, datetime.date]]) -> tuple[str, str]:
     """The draft letter to every owner when required insurance is not
     maintained (§ 5312(c)): the subject and body for Paper mail, for the
-    board to check and change before anything is printed. No statute is
-    quoted; the section is named."""
+    board to check and change before anything is printed. The duty is
+    worded as in docs/reference/pa-68-5312.txt; the section is named."""
     what = " and ".join(LAPSE_WORDS[c] for c, _d in lapsed) or "insurance"
     since = max((d for _c, d in lapsed), default=None)
-    when = ""
+    one = len(lapsed) <= 1
+    state = "is not in force" if one else "are not in force"
     if since is not None:
         day = since + datetime.timedelta(days=1)
-        when = f" since {day:%B} {day.day}, {day.year}"
+        state = f"{'has' if one else 'have'} not been in force since {day:%B} {day.day}, {day.year}"
     subject = "Notice: the association's insurance is not in force"
     body = (
-        f"The association's {what} is not in force{when}. Section 5312(c) of the "
-        "Pennsylvania Uniform Planned Community Act (68 Pa.C.S. § 5312(c)) calls for every "
-        "owner to be told promptly, by hand delivery or prepaid U.S. mail, when the "
-        "insurance the association must carry is not maintained.\n\n"
+        f"The association's {what} {state}. Section 5312(c) of the "
+        "Pennsylvania Uniform Planned Community Act (68 Pa.C.S. § 5312(c)) calls for the "
+        "association to notify every owner promptly, by hand delivery or prepaid U.S. mail, "
+        "when the insurance described in § 5312(a) is not maintained.\n\n"
         "The board is working to put coverage in place and will write again when it is. You "
         "may wish to ask your own insurance agent whether this affects your policy.\n\n"
         "If you have questions, please contact the board."

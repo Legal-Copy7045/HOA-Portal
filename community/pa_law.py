@@ -172,11 +172,12 @@ GROUP_NOTES: dict[str, str] = {
     ),
     # D72
     "Renewals": (
-        f"The Act requires the association to carry property insurance on the common "
-        f"facilities and commercial general liability insurance, to the extent reasonably "
-        f"available, and to tell owners promptly if it cannot be obtained or is canceled "
-        f"({ACT} § 5312). The Declaration often adds fidelity (crime) coverage and directors' "
-        f"and officers' insurance. Reminder periods are a board decision."
+        f"The Act requires the association to carry, to the extent reasonably available, "
+        f"property insurance on the common and controlled facilities and comprehensive general "
+        f"liability insurance including medical payments, and to tell every owner promptly, by "
+        f"hand delivery or prepaid U.S. mail, if that insurance is not maintained "
+        f"({ACT} § 5312(a), (c)). The Declaration often adds fidelity (crime) coverage and "
+        f"directors' and officers' insurance. Reminder periods are a board decision."
     ),
     # D205
     "Insurance requirements": (
@@ -262,8 +263,10 @@ GUIDES: dict[str, Guide] = {
     ),
     "insurance.common_facilities_value_cents": Guide(
         BOARD,
-        f"Used for the property check under {ACT} § 5312(a)(1); the Act names no figure, "
-        "so the value comes from an appraisal or the agent.",
+        f"Used for the property check under {ACT} § 5312(a)(1): the insurance, after "
+        "deductibles, must be at least 80% of the actual cash value of the insured property, "
+        "without land, excavations, foundations and other items normally excluded from "
+        "property policies. The value comes from an appraisal or the agent.",
         "$40,000: Board resolution 2026-12-01 (agent's valuation of the entrance monument, "
         "signs and lighting).",
     ),
@@ -988,9 +991,11 @@ GUIDES["recovery.shortened_wait_hours"] = Guide(
 # D72: renewals and records retention.
 GUIDES["renewals.insurance_reminder_days"] = Guide(
     BOARD,
-    f"The Act requires property insurance on the common facilities and general liability "
-    f"insurance to the extent reasonably available, and prompt notice to owners if coverage "
-    f"cannot be obtained or is canceled ({ACT} § 5312). It sets no reminder period.",
+    f"The Act requires property insurance on the common and controlled facilities and "
+    f"general liability insurance to the extent reasonably available, and prompt notice to "
+    f"every owner if that insurance is not maintained ({ACT} § 5312(a), (c)). The insurer "
+    f"may not cancel until 30 days after mailing notice of the proposed cancellation to the "
+    f"association and each owner (§ 5312(g)). It sets no reminder period.",
     "60 days: Board resolution 2027-02 (insurance renewals).",
 )
 
@@ -1140,10 +1145,16 @@ GROUP_NOTES["Capital projects"] = (
     f"vote above an amount, and a special assessment follows § 5302 and the Declaration."
 )
 GROUP_NOTES["Insurance claims"] = (
-    f"The association must carry the insurance § 5312 of the Act and the Declaration require, and "
-    f"insurance proceeds for damage to the common elements are used to repair it unless the "
-    f"Declaration provides otherwise ({ACT} § 5312). The policy sets the claim deadlines (notice, "
-    f"proof of loss, suit limitation); the board should read them with the agent or counsel."
+    f"The association must carry the insurance § 5312 of the Act and the Declaration require. "
+    f"A property loss is adjusted with the association and the proceeds are paid to it (or an "
+    f"insurance trustee), not to a mortgagee, and held in trust for the owners and lienholders "
+    f"({ACT} § 5312(e)). Damaged property the association must insure is repaired or replaced "
+    f"promptly unless the community is terminated, repair would be illegal, or 80% of the "
+    f"owners, including every owner whose home or limited common element will not be rebuilt, "
+    f"vote not to rebuild (§ 5312(h)). The part of a loss not covered because of a deductible, "
+    f"and any loss the association self-insures, is levied by the board under § 5314(c) "
+    f"(§ 5312(j)). The policy sets the claim deadlines (notice, proof of loss, suit "
+    f"limitation); the board should read them with the agent or counsel."
 )
 
 GUIDES["interest.annual_rate_bp"] = Guide(
@@ -1212,8 +1223,8 @@ GUIDES["capital.second_approval_cents"] = Guide(
 )
 GUIDES["insurance.second_approval_cents"] = Guide(
     BOARD,
-    f"Not covered by the Act; proceeds must still go to repair the common elements unless the "
-    f"Declaration says otherwise ({ACT} § 5312).",
+    f"Not covered by the Act; the proceeds still go first to repair or restore the damaged "
+    f"property, unless § 5312(h) says otherwise ({ACT} § 5312(e), (h)).",
     "Two approvals at $5,000 and over: Board resolution 2026-07 (spending controls).",
 )
 

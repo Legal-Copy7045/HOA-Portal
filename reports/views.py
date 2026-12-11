@@ -24,18 +24,16 @@ from core.lists import safe_cell as _safe_cell  # noqa: E402
 
 def _pdf(request, rep, head, rows, params, today) -> bytes:
     from community import site_time
-    from community.models import CommunityProfile, Person
-    from core.scoping import system_access
+    from community.models import CommunityProfile
+    from core.people import display_name
     from reports import pdf as report_pdf
 
-    with system_access("report pdf header"):
-        person = Person.objects.filter(user=request.user).only("display_name").first()
     return report_pdf.build(
         rep,
         head,
         rows,
         params,
-        generated_by=person.display_name if person else request.user.email,
+        generated_by=display_name(request.user),  # never the login email (0.91 follow-up)
         # The community's day (D125), even if the request's zone were another.
         generated_on=timezone.localdate(timezone=site_time.zone()),
         org=CommunityProfile.get().legal_name,

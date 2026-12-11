@@ -42,7 +42,7 @@
         <dt>Approved by</dt><dd>{{ obj.citation }}</dd></dl>
         {% feature_on "renewal_contract" as renewals_on %}{% if renewals_on and user|can:"renewals.view" %}<p class="small"><a href="{% url 'renewal_contract' obj.pk %}">Renewal and notice deadline</a></p>{% endif %}</section>
       <section class="card"><h3>Board approvals <span class="muted small">({{ needed }} needed)</span></h3>
-        {% if approvals %}<ul class="list">{% for a in approvals %}<li>{% icon "check-circle" %}<div class="grow"><div>{{ a.approver.email }}</div><div class="small muted">{{ a.created_at|date:"M j" }}{% if a.note %} · {{ a.note }}{% endif %}</div></div></li>{% endfor %}</ul>
+        {% if approvals %}<ul class="list">{% for a in approvals %}<li>{% icon "check-circle" %}<div class="grow"><div>{{ a.approver|person_name }}</div><div class="small muted">{{ a.created_at|date:"M j" }}{% if a.note %} · {{ a.note }}{% endif %}</div></div></li>{% endfor %}</ul>
         {% else %}<p class="muted small">None yet.</p>{% endif %}</section>
       {% if can_manage and obj.state == "active" and not obj.ends_on %}<section class="card"><h3>End the contract</h3>
         <form method="post" class="inline-form" data-confirm="Set the last day this contract covers? This can't be changed afterwards.">{% csrf_token %}<input type="date" name="ends_on" required aria-label="Last day"><button type="submit" class="secondary small">Set end date</button></form></section>{% endif %}

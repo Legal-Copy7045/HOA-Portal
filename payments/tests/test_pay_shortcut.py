@@ -80,7 +80,10 @@ def test_query_values_are_never_trusted(client, w):
         ).content.decode(),
     ):
         assert "Choose how to pay $150.00" in page
-        assert f'value="{other_charge.pk}"' not in page
+        # The other home's charge is never offered or carried (named, so a year
+        # option such as value="2026" on the statements card can't collide).
+        assert f'name="charge" value="{other_charge.pk}"' not in page
+        assert f'-charge-{other_charge.pk}"' not in page
         assert 'name="amount"' not in page  # charges, not a typed amount
     # Nothing is started by opening the page.
     with system_access("t"):

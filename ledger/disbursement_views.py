@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
 from community.models import Account, home_sort_key
@@ -134,7 +135,7 @@ class IssueForm(forms.Form):
         if threshold is not None:
             self.fields["signer2"].help_text = (
                 f"Required for a check of {format_cents(threshold)} or more"
-                + (f" ({citation})" if citation else "")
+                + (f" ({escape(citation)})" if citation else "")
                 + "."
             )
 

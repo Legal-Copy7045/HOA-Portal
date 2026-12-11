@@ -1718,5 +1718,3 @@
   "arc_report": {uses: 1, reason: "report"}
   "collections_report": {uses: 1, reason: "report"}
   "owner_transfers": {uses: 1, reason: "report"}
-"reports/views.py":
-  "_pdf": {uses: 1, reason: "report pdf header"}

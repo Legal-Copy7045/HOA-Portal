@@ -1712,7 +1712,7 @@ def remind_voter(req: ArcRequest, voter_id: int, *, actor, request=None):
         VoteReminder.objects.create(
             request=locked, stage=stage, round=locked.review_round, voter=voter, sent_by=actor
         )
-        link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[locked.pk]) + "#decide"
+        link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[locked.pk]) + "#vote"
         what = "appeal" if stage == VoteStage.APPEAL else "request"
         at_meeting = needs_meeting_reference(locked, stage, voter)
         send_now(
