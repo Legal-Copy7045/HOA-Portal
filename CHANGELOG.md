@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.93.0 — 2026-12-11
+
+Three changes, reviewed one by one and released together.
+
+- Changed: the insurance checks now follow the official text of 68 Pa.C.S. § 5312 (Act 189 of 2004), saved in the repository. Property insurance is measured after deductibles, against the actual cash value of the common and controlled facilities: Met when what is left after the largest recorded deductible reaches 80%, "Confirm with your agent" when only the limit does, Not met when the limit itself is short (replaces 0.91.0's "always confirm" rule). A percentage deductible, such as wind or hail, is not counted and the check says so. General liability is named "comprehensive (commercial) general liability"; the (d) conditions carry the Act's full wording; information lines cover (a), (f), (g) certificates and cancellation notices, and (j) deductibles under § 5314(c).
+- Changed: a required coverage with none in force now says § 5312(c) calls for notice to every owner. The lapse letter says the Act "calls for the association to notify every owner promptly" (owner's choice, until counsel confirms).
+- Fix: the Insurance claims law note and the second-approval guide said proceeds go to repair "unless the Declaration provides otherwise"; they now cite § 5312(e), (h) and (j).
+- Changed: no large empty gaps beside a short column. The board agenda item, vendor detail, site use, item pages (owner requests, ARC, notices, work orders, committee topics) and profile continue the wide column instead of leaving blank space; nothing moves while someone reads, and phone layouts are unchanged. The ARC reviewer's vote form now sits in the wide column under the description (owner's choice), with the decision panel linking to it; long voter names wrap. The walkthrough checks every page for large empty gaps.
+- Changed: pages show who did something by their community name, never their login email (imports, retention runs, recovery kit, sysadmin activity and its CSV, contributions, write-offs, payment plans, contracts, server tasks, key changes, books imports, reserve components, lot reversals, ARC paper-form checks, agenda comments, letter settings, report PDFs). A guard test stops new email labels. Who can see each page is unchanged.
+- Release review fixes (regression/reviews/release-0930.md): an unknown property check keeps its reason when a deductible is recorded; tests confirm a recused reviewer and the manager get no ARC vote form.
+- For counsel and the board: whether § 5312 applies given the community's creation date; whether to send the (c) notice when required coverage was never bought (the Notify all owners task still opens only after a lapse); how § 5314(c) and the Declaration allocate a deductible (the portal levies nothing).
+- Owner action: none on the server; no migrations.
+
 ## 0.92.1 — 2026-12-11
 
 Faster test runs (release speed-up G, D-SPEED); test code only, nothing in the portal changes and no test is skipped or weakened.
