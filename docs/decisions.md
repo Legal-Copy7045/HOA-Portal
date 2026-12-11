@@ -3263,6 +3263,18 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 
 **Builder's choices (0.91.0; the owner may revisit)**: the fields live on `InsurancePolicy` in the documents app (its home), so the migration is documents 0018 rather than the operations slot. Fidelity with both a fixed amount and the formula entered needs the larger. Property counts a blanket line, a property policy, or any line with a location and a limit. A requirement's source is named by its citation's first words rather than a separate field. The official § 5312 text could not be fetched from the builder's container (the site refused the request), so nothing quotes it yet.
 
+## D-SPEED
+
+**Release trains and faster CI** (owner 2026-12-10, "accelerate code drops from a whole day to maybe a couple of hours"; options A to G chosen from a combined list).
+
+**Context**: 0.91.0 took about eleven hours: five builders (4 to 6 hours), merges each followed by the 17-minute full gate, readiness as three whole-suite passes on the 4-core build machine (about 1.5 hours), manual CI runs on GitHub's runners because any manual run on a branch went there (37 to 80 minutes), then the PR's run on Bruce (about 50 minutes, 15 of them the affected tests run before the full suite ran them again), a release security review whose findings were fixed only after integration, and a walkthrough that found bugs late.
+
+**Decision**: (A) small trains, up to three features, scope frozen at the start; (B) each branch's own security review and a walk of the roles it touches before handback (`WALK_ROLES`); (C) the readiness run is a manual CI run with readiness ticked (shuffled with a new printed seed, every worker migrated from zero, whole suite), and manual runs on a branch use the owner's PC unless the branch changes a pinned file against main (`changes.py` says yes when it cannot tell); (D) CI's full run deselects the tests that passed in the same job's affected step on the same commit (`core/tests/passed_once.py`), never skipped ones; (E) guards plus the branch's areas after each merge, the full gate once on the frozen head; (F) four shards on GitHub's runners; (G) the slowest tests slimmed.
+
+**What stays**: the whole suite on every release, in CI's order on the PR and shuffled from scratch before it; a skipped test never counts as passed; `ci-result` the only required check; a security review on every release; the nightly walk on main.
+
+**Trade-off**: a manual run on a release branch now runs that branch's code on the owner's PC, as its pull request already does (the boundary stays write access to the repository, docs/manual/sysadmin-setup.md); a branch that changes a pinned file still goes to GitHub. Four shards cost about 10 more Actions minutes per GitHub run (set-up repeated per shard), on the few runs that use GitHub.
+
 ## D206. A server never stays stranded off the releases (owner, 0.91.2)
 
 **Owner's request**: the VM was left on a pre-release branch (`claude/integ-0890`); once that branch was merged and deleted on GitHub, the update check stopped without a word ("Last checked 8 hours ago"), Install was refused, and the update card kept saying the last update failed even after a manual update to the newest release. "If I install a pre-release, I need to be able to go back to full releases afterwards", and a successful update must clear the old message.

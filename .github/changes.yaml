@@ -4,7 +4,7 @@
 ignore: ['^\.claude/', '^LICENSE$', '^README\.md$','^regression/(RUNS|WALKTHROUGHS|README)\.md$', '^docs/(?!claude/|glossary\.md|examples/)']
 shared: ['^\.github/workflows/', '^\.github/scripts/', '^\.github/changes\.yaml$']   # start every group
 groups:
-  # The whole pytest suite (two shards): code, templates, static files, settings and every file a test reads.
+  # The whole pytest suite (one job on the owner's PC, or four shards on GitHub's runners): code, templates, static files, settings and every file a test reads.
   tests: ['\.py$', '\.(html|txt|css|js|mjs|json|svg|csv|toml|cfg|ini|sh|ya?ml|webmanifest)$', '^VERSION$',
           '^CHANGELOG\.md$', '^CLAUDE\.md$', '^docs/', '^requirements/', '^docker/', '^infra/', '^Dockerfile$',
           '^\.dockerignore$', '^\.env\.example$', '^\.gitleaks\.toml$', '^\.github/',
