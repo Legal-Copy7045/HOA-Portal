@@ -6,7 +6,7 @@
   <ul class="list">{% for scan in paper_scans %}<li data-testid="paper-scan">
     <div class="grow">
       <div class="title">{% if scan.state == "received" %}{% status "pending" "Paper form received, check it" %}{% else %}{% status "done" scan.check_record.get_outcome_display %}{% endif %} <span class="small muted">{{ scan.created_at|short_date }} · reference found in the {% if scan.found_in == "qr" %}QR code{% else %}{{ scan.found_in }}{% endif %}</span></div>
-      {% if scan.check_record %}<div class="small muted">Checked by {{ scan.check_record.checked_by.get_full_name|default:scan.check_record.checked_by }} on {{ scan.check_record.created_at|short_date }}{% if scan.check_record.note %} · “{{ scan.check_record.note }}”{% endif %}</div>{% endif %}
+      {% if scan.check_record %}<div class="small muted">Checked by {{ scan.check_record.checked_by|person_name }} on {{ scan.check_record.created_at|short_date }}{% if scan.check_record.note %} · “{{ scan.check_record.note }}”{% endif %}</div>{% endif %}
       {% if scan.state == "received" %}
         {% if scan.files %}<p class="small">Open the scan: {% for f in scan.files %}<a href="{% url 'arc_paper_file' obj.pk scan.pk f.pk %}">{{ f.original_filename }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% else %}<p class="small">The scan is not available (it failed a later safety scan): return it to the Inbox.</p>{% endif %}
         {% if scan.own_email %}<p class="small" data-testid="paper-own-email">{% icon "alert" %} You emailed this form yourself, so another ARC reviewer or board member checks it.</p>{% else %}

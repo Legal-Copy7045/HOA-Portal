@@ -43,7 +43,7 @@
   {% endif %}
 
   {% if waiting %}<section class="card" data-testid="start-history-waiting"><h2>Waiting for a second board member</h2>
-    <p>Asked {{ waiting.requested_at|date:"M j, Y" }}{% if waiting.requested_by.email %} by {{ waiting.requested_by.email }}{% endif %}: the figures above are the ones asked for{% if plan.funds|length %}, split as shown{% endif %}. Everything is checked again when it is confirmed.</p>
+    <p>Asked {{ waiting.requested_at|date:"M j, Y" }}{% if waiting.requested_by.email %} by {{ waiting.requested_by|person_name }}{% endif %}: the figures above are the ones asked for{% if plan.funds|length %}, split as shown{% endif %}. Everything is checked again when it is confirmed.</p>
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ waiting.pk }}">
       <div><label for="sh-note">Note</label><input id="sh-note" name="note" maxlength="500"></div>
       {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="start-history-confirm">Confirm</button>{% endif %}

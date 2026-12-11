@@ -49,7 +49,7 @@
           <p><label>Letter <textarea name="body" rows="18" class="wording">{{ welcome_body }}</textarea></label></p>
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><a class="btn secondary" href="{% url 'welcome_letter_preview' %}" target="_blank" rel="noopener" data-testid="welcome-preview">{% icon "file" %} Preview as PDF</a><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if welcome_version %}<span class="small muted">Saved {{ welcome_version.saved_at|date:"M j, Y" }}</span>{% else %}<span class="small muted">Default wording</span>{% endif %}</div>
         </form>
-        {% if welcome_history %}<details class="small"><summary>Earlier versions ({{ welcome_history|length }})</summary><ul class="list small">{% for v in welcome_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by.get_full_name|default:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+        {% if welcome_history %}<details class="small"><summary>Earlier versions ({{ welcome_history|length }})</summary><ul class="list small">{% for v in welcome_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by|person_name:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
         </div>
         <aside class="letter-placeholders" data-testid="welcome-placeholders"><h3>Placeholders for the welcome letter</h3><dl class="kv small">{% for k, v in welcome_placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></aside></div>
       </section>
@@ -61,7 +61,7 @@
           <p><label>Letter <textarea name="body" rows="16" class="wording">{{ household_body }}</textarea></label></p>
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><a class="btn secondary" href="{% url 'welcome_letter_preview' %}?kind=household" target="_blank" rel="noopener" data-testid="welcome-household-preview">{% icon "file" %} Preview as PDF</a><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if household_version %}<span class="small muted">Saved {{ household_version.saved_at|date:"M j, Y" }}</span>{% else %}<span class="small muted">Default wording</span>{% endif %}</div>
         </form>
-        {% if household_history %}<details class="small"><summary>Earlier versions ({{ household_history|length }})</summary><ul class="list small">{% for v in household_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by.get_full_name|default:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+        {% if household_history %}<details class="small"><summary>Earlier versions ({{ household_history|length }})</summary><ul class="list small">{% for v in household_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by|person_name:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
         </div>
         <aside class="letter-placeholders"><h3>Placeholders</h3><p class="small muted">The same placeholders as the welcome letter above.</p></aside></div>
       </section>

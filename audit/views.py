@@ -81,12 +81,16 @@ def sysadmin_activity(request):
         occurred_at__lt=_bounds(end + datetime.timedelta(days=1)),
     )
     # Choices come from the whole log, so a filter never offers an empty pick.
-    people = dict(
-        everything.filter(actor__isnull=False)
-        .order_by()
-        .values_list("actor_id", "actor__email")
-        .distinct()
+    # Listed by community name, never the login's email (0.91 follow-up).
+    from django.contrib.auth import get_user_model
+
+    from core.people import display_name
+
+    User = get_user_model()
+    actor_ids = set(
+        everything.filter(actor__isnull=False).order_by().values_list("actor_id", flat=True)
     )
+    people = {u.pk: display_name(u) for u in User.objects.filter(pk__in=actor_ids).order_by("pk")}
     actions = sorted(set(everything.order_by().values_list("action", flat=True).distinct()))
     who = request.GET.get("who", "")
     action = request.GET.get("action", "")
@@ -110,7 +114,9 @@ def sysadmin_activity(request):
             (
                 [
                     timezone.localtime(e.occurred_at).strftime("%Y-%m-%d %H:%M"),
-                    e.actor.email if e.actor else e.get_actor_type_display(),
+                    people.get(e.actor_id) or display_name(e.actor)
+                    if e.actor_id
+                    else e.get_actor_type_display(),
                     e.get_channel_display(),
                     e.action,
                     " ".join(f"{k}={v}" for k, v in (e.metadata or {}).items()),
@@ -164,7 +170,7 @@ def sysadmin_activity(request):
             "end": end,
             "who": who,
             "action": action,
-            "people": sorted(people.items(), key=lambda p: p[1]),
+            "people": sorted(people.items(), key=lambda p: p[1].lower()),
             "actions": actions,
             "older_url": window(start - datetime.timedelta(days=1)),
             "newer_url": window(min(newer_end, today)) if end < today else "",

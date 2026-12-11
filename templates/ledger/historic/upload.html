@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'historic_import' %}">Historic data</a> / Preview</div>
   <div class="page-head"><div><h1>Historic data preview</h1>
-    <p class="subtitle">{{ record.get_kind_display }}, {{ record.period_start }} to {{ record.period_end }}{% if record.manifest.source %} · {{ record.manifest.source }}{% endif %} · format version {{ record.manifest.version|default:1 }}{% if view %}, {{ view.basis_label|lower }}{% endif %}. Uploaded {{ record.uploaded_at|short_date }}{% if record.uploaded_by %} by {{ record.uploaded_by.email }}{% endif %}.</p></div>
+    <p class="subtitle">{{ record.get_kind_display }}, {{ record.period_start }} to {{ record.period_end }}{% if record.manifest.source %} · {{ record.manifest.source }}{% endif %} · format version {{ record.manifest.version|default:1 }}{% if view %}, {{ view.basis_label|lower }}{% endif %}. Uploaded {{ record.uploaded_at|short_date }}{% if record.uploaded_by %} by {{ record.uploaded_by|person_name }}{% endif %}.</p></div>
     {% if scan_ok %}<div class="actions"><a class="btn secondary" href="{% url 'historic_upload_file' record.pk %}">{% icon "download" %} The file as uploaded</a></div>{% endif %}
   </div>
   <ol class="steps" aria-label="Importing historic data"><li>Upload</li><li{% if not view.batch %} class="current" aria-current="step"{% endif %}>Check and map</li><li{% if view.batch %} class="current" aria-current="step"{% endif %}>Import</li></ol>
@@ -17,7 +17,7 @@
   {% elif read_error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ read_error }}</span></div>
   {% else %}
 
-  {% if view.batch %}<div class="alert info">{% icon "check-circle" %}<span>Imported {{ view.batch.committed_at|short_date }}{% if view.batch.committed_by %} by {{ view.batch.committed_by.email }}{% endif %}: {{ view.batch.counts.new|default:0 }} new, {{ view.batch.counts.skipped|default:0 }} already imported, {{ view.batch.counts.changed|default:0 }} correction{{ view.batch.counts.changed|default:0|pluralize }}, {{ view.batch.counts.not_in_export|default:0 }} not in this export. The figures below are as the package gives them.</span></div>{% endif %}
+  {% if view.batch %}<div class="alert info">{% icon "check-circle" %}<span>Imported {{ view.batch.committed_at|short_date }}{% if view.batch.committed_by %} by {{ view.batch.committed_by|person_name }}{% endif %}: {{ view.batch.counts.new|default:0 }} new, {{ view.batch.counts.skipped|default:0 }} already imported, {{ view.batch.counts.changed|default:0 }} correction{{ view.batch.counts.changed|default:0|pluralize }}, {{ view.batch.counts.not_in_export|default:0 }} not in this export. The figures below are as the package gives them.</span></div>{% endif %}
   <div class="alert {% if summary.after and summary.after != summary.noted %}warning{% else %}info{% endif %}" id="difference-summary">{% icon "info" %}<span><strong>{{ summary.text }}.</strong> {{ view.basis_label }}{% if view.basis == "not_stated" %} (a version 1 package: no reconciling items, so every difference is unexplained){% endif %}. Each fund's month is counted once; <a href="#bank-h">bank against books</a> below.</span></div>
   {% if view.same_file_imported %}<div class="alert info">{% icon "info" %}<span>This exact file was imported before ({{ view.same_file_imported.committed_at|short_date }}). Importing it again adds nothing.</span></div>{% endif %}
 
@@ -78,7 +78,7 @@
         <td class="cell-title">{{ d.month|date:"M Y" }}</td><td data-label="Fund">{{ d.fund|capfirst }}</td>
         <td class="num" data-label="Before explanations">{{ d.before|cents }}</td>
         <td class="num" data-label="Reconciling items">{% if d.items %}{{ d.reconciling|cents }} ({{ d.items }} item{{ d.items|pluralize }}){% else %}–{% endif %}</td>
-        <td data-label="Bank against books">{% if d.status == "reconciled" %}<span class="status tone-success">reconciled</span>{% else %}<span class="status {% if d.status == "noted" %}tone-neutral{% else %}tone-warning{% endif %}">{{ d.label }}</span>{% if d.note %}<div class="small">Noted: {{ d.note.reason }} ({{ d.note.noted_at|short_date }}{% if d.note.noted_by %}, {{ d.note.noted_by.email }}{% endif %})</div>{% endif %}{% endif %}</td>
+        <td data-label="Bank against books">{% if d.status == "reconciled" %}<span class="status tone-success">reconciled</span>{% else %}<span class="status {% if d.status == "noted" %}tone-neutral{% else %}tone-warning{% endif %}">{{ d.label }}</span>{% if d.note %}<div class="small">Noted: {{ d.note.reason }} ({{ d.note.noted_at|short_date }}{% if d.note.noted_by %}, {{ d.note.noted_by|person_name }}{% endif %})</div>{% endif %}{% endif %}</td>
       </tr>{% endif %}{% endfor %}</tbody></table></div>
     {% if can_note and view.can_note %}
       <div class="field"><label for="note-reason">Reason for the months chosen</label><input type="text" id="note-reason" name="reason" maxlength="500" placeholder="rounding: the reserve page reports interest in whole dollars"><p class="help">One note is kept for each month chosen, with who and when. Leave personal data out.</p></div>
