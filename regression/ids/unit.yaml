@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22003
+# highest issued: UNIT-22005
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9557,6 +9557,8 @@ UNIT-22000: "core/tests/test_release_preview_agent.py::test_a_failed_update_stay
 UNIT-22001: "core/tests/test_release_preview_agent.py::test_a_failed_update_stays_unless_the_release_itself_runs[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-abc1234-True-v0.91.2]"
 UNIT-22002: "core/tests/test_release_preview_agent.py::test_a_failed_update_stays_unless_the_release_itself_runs[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-HEAD-True-HEAD]"
 UNIT-22003: "core/tests/test_release_preview_agent.py::test_the_check_clears_a_failure_after_recording_what_runs"
+UNIT-22004: "core/tests/test_release_preview_agent.py::test_install_from_another_branch_puts_on_exactly_the_release_then_the_next_one"
+UNIT-22005: "core/tests/test_release_preview_agent.py::test_a_server_commit_on_main_is_never_moved_back"
 UNIT-2201: "ledger/tests/test_fixmoney.py::test_late_fee_for_the_sellers_unpaid_dues_stays_on_the_sellers_account"
 UNIT-2202: "ledger/tests/test_fixmoney.py::test_reapplication_by_a_reversal_is_dated_by_the_reversal_after_the_correction"
 UNIT-2203: "ledger/tests/test_fixmoney.py::test_correction_leaves_live_history_alone"

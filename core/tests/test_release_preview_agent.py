@@ -730,3 +730,46 @@ def test_the_check_clears_a_failure_after_recording_what_runs():
     check = AGENT[AGENT.index("check() {") :]
     check = check[: check.index("\n}\n")]
     assert check.index("checked_at = now()") < check.index("  clear_failed_when_current\n")
+
+
+def _commit_app(app: Path, text: str, message: str) -> str:
+    """A commit of app.py only (the scripts under test stay untracked)."""
+    (app / "app.py").write_text(text)
+    _git(app, "add", "app.py")
+    _git(app, "commit", "-q", "-m", message)
+    return _git(app, "rev-parse", "HEAD")
+
+
+@needs_git
+def test_install_from_another_branch_puts_on_exactly_the_release_then_the_next_one(world):
+    """Owner 0.91.2 (D206): from another branch, Install puts on exactly the
+    release it showed, even when local main was left ahead of it by an earlier
+    deploy of main's tip; once a newer release is tagged, the plain update
+    brings the server up to date (review EXP-001)."""
+    app = world["app"]
+    newer = _commit_app(app, "v = 4\n", "merged after the release")
+    _git(app, "push", "-q", "origin", "main")
+    _strand_on_a_deleted_branch(world)
+    done = _update(world)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _reason(done) == "installed"
+    assert _head(world) == ("main", world["release"])
+    assert world["release"].startswith(_running(world))
+    # The next release is tagged on GitHub: the same plain update installs it.
+    _git(app, "tag", "v0.89.1", newer)
+    _git(app, "push", "-q", "origin", "v0.89.1")
+    done = _update(world)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _head(world) == ("main", newer)
+    assert newer.startswith(_running(world))
+
+
+@needs_git
+def test_a_server_commit_on_main_is_never_moved_back(world):
+    """A commit only the server has stays, and the update stops as diverged."""
+    app = world["app"]
+    local = _commit_app(app, "v = 5\n", "made on the server")
+    _strand_on_a_deleted_branch(world)
+    done = _update(world)
+    assert _reason(done) == "diverged", done.stdout + done.stderr
+    assert _git(app, "rev-parse", "main") == local
