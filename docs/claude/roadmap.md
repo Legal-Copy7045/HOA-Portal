@@ -101,6 +101,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.95.0 (proposed) | Act 115 of 2022 meeting rules (D-STATUTE-0.95): § 5308(d) candidates' session, § 5308(e) recordings, § 5306(a)(6)(ii) Bylaws amendment votes, § 5309(a)(2) quorum fallback; migration renumbered to governance 0042 at integration | claude/project-thread-yu6i0s-statute |
 | 0.70.0 | Released 2026-12-04 (v0.70.0) | |
 | 0.71.0 | Released 2026-12-04 (v0.71.0, PR #81) | |
 | 0.71.1 | Owner answered 2026-12-05 (see the Monday list, item 5); was waiting for the owner: (1) refuse saving an emailed address already known for the actor's own household onto another owner (inbox review, low); (2) optional publicsuffixlist dependency for the sender check; owner to confirm Hostinger "checked" after the connection test (MAN-375) | |

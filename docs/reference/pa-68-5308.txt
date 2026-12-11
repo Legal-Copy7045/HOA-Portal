@@ -1,7 +1,7 @@
 68 Pa.C.S. § 5308 (Pennsylvania Uniform Planned Community Act: meetings)
 Source: the current text of 68 Pa.C.S. Chapter 53 supplied by the owner on 2026-12-11
 (the official Pennsylvania Consolidated Statutes, with amendments through Act 115 of 2022).
-Used by the base operational calendar (governance/opcal.py, D-BASECAL); counsel confirms.
+Used by the base operational calendar (D-BASECAL) and the Act 115 meeting rules (governance/statute_rules.py, D-STATUTE-0.95); counsel confirms.
 
 § 5308.  Meetings.
 (a)  Timing and notice.--The bylaws shall require that meetings of the association be held at least once each year and shall provide for special meetings. The bylaws shall specify which of the association's officers, not less than ten nor more than 60 days in advance of any meeting, shall cause notice to be hand delivered or sent prepaid by United States mail to the mailing address of each unit or to any other mailing address designated in writing by the unit owner. The notice of a meeting may be delivered by electronic means if the unit owner has agreed in writing to accept the notice by electronic means or where the bylaws permit electronic notices. The notice of any meeting must state the time and place of the meeting and the items on the agenda, including the general nature of any proposed amendment to the declaration or bylaws; any budget or assessment changes; and, where the declaration or bylaws require approval of unit owners, any proposal to remove a director or officer.

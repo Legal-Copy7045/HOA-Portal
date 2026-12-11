@@ -2248,6 +2248,19 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
+FUNCTIONS += (
+    F(
+        "governance.meeting_statute",
+        "Governance",
+        "Act 115 of 2022 meeting rules: a candidate asks for a meet-the-candidates session and "
+        "the board schedules it (§ 5308(d)); owners' meeting recordings kept six months "
+        "(§ 5308(e)); the board names a Bylaws amendment vote's independent reviewer "
+        "(§ 5306(a)(6)(ii)); a meeting adjourned for lack of a quorum (§ 5309(a)(2))",
+        ("meeting_statute_095.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+)
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
@@ -5462,5 +5475,20 @@ DECISIONS["board.base_calendar"] = D(
     targets=(
         ("grant", "calendar.plan", "manager"),
         ("revoke", "calendar.plan", "president"),
+    ),
+)
+
+
+# 0.95.0: the Act 115 of 2022 meeting rules.
+DECISIONS["governance.meeting_statute"] = D(
+    ("manager", "auditor", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same 404 as sole_owner (meeting.manage "
+    "is board and manager only, vote.manage board only); committees, the ARC reviewer and the "
+    "sysadmin hold neither (access.permission_rules); no login of their own (sole_no_login, "
+    "paper_no_login, household_no_login, vendor, unenrolled)",
+    ("meeting.manage", "vote.manage"),
+    targets=(
+        ("grant", "vote.manage", "manager"),
+        ("revoke", "meeting.manage", "president"),
     ),
 )

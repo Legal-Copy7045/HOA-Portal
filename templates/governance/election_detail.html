@@ -63,7 +63,8 @@
           <form method="post" action="{% url 'election_action' e.pk 'withdraw' %}" data-confirm="Decline this nomination? You will not be on the ballot.">{% csrf_token %}<input type="hidden" name="candidate" value="{{ c.pk }}"><button type="submit" class="secondary small">Decline</button></form>{% else %}
           <form method="post" action="{% url 'election_action' e.pk 'withdraw' %}" data-confirm="Withdraw from this election? You leave the ballot.">{% csrf_token %}<input type="hidden" name="candidate" value="{{ c.pk }}"><button type="submit" class="secondary small">Withdraw</button></form>{% endif %}{% elif board_acts and not c.accepted and not c.withdrawn %}<form method="post" action="{% url 'election_action' e.pk 'accept' %}">{% csrf_token %}<input type="hidden" name="candidate" value="{{ c.pk }}"><button type="submit" class="secondary small">Record acceptance</button></form>{% if c.remind_ok %}<form method="post" action="{% url 'election_action' e.pk 'remind' %}">{% csrf_token %}<input type="hidden" name="candidate" value="{{ c.pk }}"><button type="submit" class="secondary small">Send a reminder</button></form>{% endif %}{% endif %}
       </li>{% endfor %}</ul>{% else %}<p class="muted small">No nominations yet.</p>{% endif %}
-    </section></div>
+    </section>
+    {% include "governance/_candidate_session.html" %}</div>
     {% if turnout_staff and turnout %}<aside>{% include "governance/_who_voted.html" %}</aside>{% endif %}
     {% if can_nominate %}<aside><section class="card"><h2>Nominate</h2><form method="post" action="{% url 'election_action' e.pk 'nominate' %}">{% csrf_token %}
       <p><label for="nominee">Who</label><select id="nominee" name="person"><option value="">Myself</option>{% for o in owners %}<option value="{{ o.pk }}">{{ o.label }}</option>{% endfor %}</select></p>
