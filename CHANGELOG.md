@@ -14,6 +14,7 @@ Docs, demo data and walkthrough coverage brought up to date (the docs, tests and
 - Demo data: a contested election with a candidate's session request, an election with its session scheduled, a recorded owners' meeting, a draft Bylaws amendment vote with its reviewer, two meetings in a row without a quorum and the adjourned meeting's fallback card, and the lot map's street names (fictional).
 - Walkthrough: five new multi-person flows (Act 115 meeting rules, base calendar, special assessments in autopay, lot map, a board with no manager), and the board vote's director and the first ARC reviewer now act on a phone. A Stripe stand-in that never connects. A stored walk baseline: the walk ends with "baseline: no new failures" (a warning, never a failure).
 - Full walk on this release (all 11 roles, desktop and phone, every flow, dark mode): 25,448 checks pass, 0 fail; against 0.95.0, 0 new failures and 92 fixed (the live meeting timeout and the old page findings fixed in 0.96.0).
+- Release review fixes (regression/reviews/release-0980.md): a demo reseed that keeps the board's settings no longer stops part-way where the Bylaws forbid recordings, and keeps the board's own lot map street names; the walk's Stripe stand-in also covers seeding and the flow scenes; the baseline reports a check that got worse; automatic installs record the release the install actually went for.
 - Action needed (owner): none; no migrations.
 
 ## 0.97.0 — 2026-12-11

@@ -82,6 +82,13 @@ def compare(results_path: Path = RESULTS, baseline: Path | None = None) -> dict:
     return compare_results(_results(results_path), baseline)
 
 
+ORDER = ("pass", "skip", "warn", "fail")  # better to worse
+
+
+def _rank(status: str) -> int:
+    return ORDER.index(status) if status in ORDER else len(ORDER) - 1
+
+
 def compare_results(results: list[dict], baseline: Path | None = None) -> dict:
     """The same, for results in memory (the walkthrough stage's own, before it writes them).
     Checks the stage did not produce are left out."""
@@ -90,14 +97,17 @@ def compare_results(results: list[dict], baseline: Path | None = None) -> dict:
         return {}
     base = json.loads(baseline.read_text(encoding="utf-8"))
     results = [r for r in results if r.get("check") and _kept(r)]
-    was = {r["check"] for r in base.get("not_passing", [])}
+    was = {r["check"]: r.get("status", "fail") for r in base.get("not_passing", [])}
     ran = {r["check"] for r in results}
-    now = {r["check"] for r in results if r["status"] != "pass"}
+    now = {r["check"]: r["status"] for r in results if r["status"] != "pass"}
+    # A check that got worse is new too: a stored skip or warning that now fails
+    # (0.98.0 review BUG-004). Ranked pass < skip < warn < fail.
+    worse = {c for c, st in now.items() if c not in was or _rank(st) > _rank(was[c])}
     return {
         "since": base.get("version", "?"),
-        "new": sorted(now - was),
+        "new": sorted(worse),
         # Only checks this walk ran can be called fixed (a subset walk skips the rest).
-        "fixed": sorted((was & ran) - now),
+        "fixed": sorted((set(was) & ran) - set(now)),
     }
 
 

@@ -493,8 +493,14 @@ def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
     """0.97.0 review BUG-001: update-portal.sh installs the newest tag when it
     runs; after the install's own check that release is recorded as tried."""
     block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
-    after_check = block.split("\n  check\n", 1)[1].split("\nfi\n", 1)[0]
-    assert "SET auto_install_commit = latest_commit" in after_check.split("SQL", 2)[1]
+    # Read right after update-portal.sh, before the check fetches again (0.98.0
+    # review BUG-006): a tag made meanwhile is not marked tried unseen.
+    install = block.index('infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}"')
+    tried = block.index('TRIED="$(g rev-parse --short "$(update_target)^{commit}"')
+    check = block.index("\n  check\n")
+    assert install < tried < check
+    after_check = block[check:].split("\nfi\n", 2)
+    assert "SET auto_install_commit = :'tried'" in "\n".join(after_check[:2])
 
 
 def test_switching_off_cancels_a_waiting_automatic_request():

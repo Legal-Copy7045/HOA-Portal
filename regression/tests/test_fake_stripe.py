@@ -36,3 +36,22 @@ def test_every_stripe_call_is_refused_without_a_connection(monkeypatch):
             stripe_api._result(status, body, "walk")
     finally:
         request_started.disconnect(dispatch_uid="walk-no-stripe")
+
+
+def test_a_command_line_walk_process_swaps_stripe_at_once(monkeypatch):
+    """0.98.0 review BUG-003 / EXP-001: seeding and the flow scenes get the fake key
+    too, so they get the refusing transport right after django.setup(), not only on
+    a server's first request."""
+    from pathlib import Path
+
+    from payments import stripe_api
+
+    monkeypatch.setattr(stripe_api, "transport", stripe_api.transport)
+    monkeypatch.delenv("REGRESSION_FAKE_SERVICES", raising=False)
+    fake_services.after_setup()
+    assert stripe_api.transport is not fake_services._refuse_stripe
+    monkeypatch.setenv("REGRESSION_FAKE_SERVICES", "1")
+    fake_services.after_setup()
+    assert stripe_api.transport is fake_services._refuse_stripe
+    setup = (Path(__file__).resolve().parents[1] / "page_setup.py").read_text()
+    assert setup.count("django.setup()") == setup.count("fake_services.after_setup()")

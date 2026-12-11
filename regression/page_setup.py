@@ -46,6 +46,9 @@ def sessions(out: str, *, every_role: bool = False, passkey: bool = True) -> Non
     import django
 
     django.setup()
+    from regression import fake_services
+
+    fake_services.after_setup()
     from allauth.mfa.models import Authenticator
     from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
     from django.contrib.sessions.backends.db import SessionStore
@@ -228,6 +231,9 @@ def totp(secret: str) -> None:
     import django
 
     django.setup()
+    from regression import fake_services
+
+    fake_services.after_setup()
     from accounts.tests.helpers import current_totp
 
     print(current_totp(secret))
@@ -277,6 +283,9 @@ if __name__ == "__main__":
         import django
 
         django.setup()
+        from regression import fake_services
+
+        fake_services.after_setup()
         from regression.flows import scene
 
         scene.build(arg, set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None)

@@ -65,7 +65,10 @@ def seed(c) -> None:
         actor=sec,
     )
     gov.set_meeting_status(held, "held", actor=sec)
-    statute_rules.add_recording(held, url=RECORDING_URL, announced=True, actor=sec)
+    # A reseed keeps the board's own settings (D-RESEED): where the Bylaws rule
+    # forbids recordings, the meeting is left without one (0.98.0 review BUG-001).
+    if statute_rules.may_record(held):
+        statute_rules.add_recording(held, url=RECORDING_URL, announced=True, actor=sec)
 
     # --- § 5306(a)(6)(ii) a vote that amends the Bylaws ------------------------------------
     annual = Meeting.objects.get(title="Annual owners' meeting (demo)")

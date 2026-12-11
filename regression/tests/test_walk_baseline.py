@@ -52,6 +52,19 @@ def test_compare_names_new_and_fixed_checks_only_among_those_run(tmp_path):
     assert diff["new"] == ["b"] and diff["fixed"] == ["a"]
 
 
+def test_a_stored_warning_that_now_fails_is_new(tmp_path):
+    """0.98.0 review BUG-004: a check that got worse counts as new; one that stayed
+    a warning, or got better, does not."""
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(
+        _write(tmp_path, _results(("c", "warn", ""), ("d", "warn", ""), ("e", "fail", ""))),
+        baseline,
+    )
+    now = _results(("c", "fail", ""), ("d", "warn", ""), ("e", "warn", ""))
+    diff = walk_baseline.compare_results(now, baseline)
+    assert diff["new"] == ["c"] and diff["fixed"] == []
+
+
 def test_no_baseline_means_no_comparison(tmp_path):
     assert walk_baseline.compare_results(_results(("a", "fail", "")), tmp_path / "none") == {}
 

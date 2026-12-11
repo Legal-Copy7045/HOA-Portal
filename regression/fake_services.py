@@ -179,6 +179,16 @@ def _no_stripe_calls() -> None:
     request_started.connect(_swap_stripe, weak=False, dispatch_uid="walk-no-stripe")
 
 
+def after_setup() -> None:
+    """In a command-line process of the walk (seeding, the flow scenes), right after
+    ``django.setup()``: the same no-connection Stripe as the server's, at once, not only
+    on a first request (0.98.0 review BUG-003 / EXP-001)."""
+    import os
+
+    if os.environ.get("REGRESSION_FAKE_SERVICES") == "1":
+        _swap_stripe()
+
+
 def _swap_stripe(**_kwargs) -> None:
     from payments import stripe_api
 
