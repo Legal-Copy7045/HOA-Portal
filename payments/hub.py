@@ -102,6 +102,8 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "saved_bank": saved_bank.for_payer(request.user, lot),
         # D-B076-COSTS: the HOA's processing cost under each Pay button.
         "show_costs": costs.shown(),
+        # Owner 2026-12-10: "include special assessments" opened from a notice.
+        "include": request.GET.get("include") == "1",
     }
     if option == PAY:
         out.update(_one_time(request, lot, due, **state))

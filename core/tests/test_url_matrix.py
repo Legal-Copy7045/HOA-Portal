@@ -45,6 +45,7 @@ PUBLIC = {
     "invite_code",
     "account_setup_expired",
     "login_background_image",
+    "login_background_rendition",
     "branding_logo",
     "branding_icon",
     # D182: the tab icon in a color scheme (colors only).
@@ -410,6 +411,8 @@ PROTECTED = {
     "owner_preview_start": ("POST", None),
     "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
+    # The lot map's street names (owner 2026-12-10): a board member.
+    "lot_map_settings": ("GET", None),
     # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
     "clarity_settings": ("GET", None),
     # D182: a sysadmin's site default color scheme.
@@ -866,6 +869,8 @@ PROTECTED = {
     "autopay_return": ("GET", "autopay_setup_b"),
     # D47: the payer's schedule change and the board's review decision.
     "autopay_schedule": ("POST", "lot_id_b"),
+    # Owner 2026-12-10: special assessments in the monthly payment.
+    "autopay_installments": ("POST", "lot_id_b"),
     "autopay_review": ("POST", "autopay_review_b"),
     # Disbursements (D52): board, manager and auditor pages only.
     "disbursements": ("GET", None),
@@ -2089,6 +2094,7 @@ def _url(name, key, targets):
             "autopay_start",
             "autopay_cancel",
             "autopay_schedule",
+            "autopay_installments",
         )
     ):
         kwargs = {"lot_id": targets["lot_id_b"]}

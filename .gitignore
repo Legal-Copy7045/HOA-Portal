@@ -22,3 +22,4 @@ regression/out/
 
 # The walkthrough's browser package (regression/package.json, npm ci).
 regression/node_modules/
+.venv

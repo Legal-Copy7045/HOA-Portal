@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.92.0 — 2026-12-11
+
+Three features, built and reviewed one by one and released together (the first release under the faster release rules of 0.91.1).
+
+- New: a lot map on the Neighbor directory (owner 2026-12-10). The **Lot map** button opens our own drawing of the community's site plan; point at a lot, or tap it, to see its address, lot number and current owners' names, with your own home outlined. Every current owner is named on the map (owner's decision); email and phone show only for owners listed in the directory, as they chose there; former owners never. On a phone the map scrolls sideways so each lot can be tapped. Optional feature Lot map, on by default; the directory page now says the map names every current owner.
+- New: Settings → Lot map (also on the setup wizard's Homes and owners step): a board member names the map's streets; each save is kept and audited. The page warns when the homes don't match the drawing one for one.
+- New: monthly auto-pay can include special assessments (D207). On Make a payment > Monthly auto-pay, **Include special assessments in my monthly payment** (tick the authorization) makes each monthly payment also pay the installments due by the end of that month, in one debit; an installment due later in the month is paid early and held as credit until it posts. **Stop including special assessments** takes them out. Only the person whose card or bank the auto-pay uses can include them; a new payment method, a new set-up or the yearly schedule asks again. Yearly auto-pay pays the monthly charges only. A payment above the review amount still waits for a board member.
+- Changed: where My account or the dashboard says an installment is not paid by autopay, it now says how: a **Pay now** link and, on monthly auto-pay, a link to include special assessments (was "so pay this yourself").
+- Faster sign-in page: the background picture now also comes as smaller AVIF and WebP copies at four widths (720 to 2560 px, never enlarged), so each browser downloads only what its screen needs; the JPEG stays for older browsers. Copies are made on upload, and within the hour for a picture uploaded before this release. Browsers keep the picture for a year (each upload has a new address) and check it with an ETag; a shared cache keeps it a day, so a removed picture stops being served there within a day.
+- Release review fixes (regression/reviews/release-0920.md): autopay installments only by the method's holder, never carried to a new method or through a yearly schedule, never paid early for an installment that will not post, unchangeable while a charge waits for the board's review, and named on the bank or card statement and the board's review item; renditions decode only the stored JPEG under the upload pixel cap; the lot map's settings preview follows the directory switch.
+- Action needed (board): on Settings → Lot map, type the five street names and check that each drawn lot shows the right home (the page warns if they don't line up).
+- Action needed (owner): none on the server; installing the release runs two migrations (payments 0009, community 0048 and 0049) and the hourly job makes the sign-in picture's copies.
+
 ## 0.91.2 — 2026-12-11
 
 - Fix: a server left on a pre-release branch (for example one deleted on GitHub after it merged) now checks for releases as if it were on main, and Install now takes it back to the newest release; before, the check stopped silently and Install was refused (D206).

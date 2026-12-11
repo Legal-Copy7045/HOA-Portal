@@ -365,7 +365,13 @@ FIELDS: dict[str, dict[str, str]] = {
         # 0.88.0: a person's photo is never copied to the test box.
         "photo": CLEAR,
     },
-    "community.LoginBackground": {"variant": K, "file": FILE, "content_type": K},
+    "community.LoginBackground": {
+        "variant": K,
+        "file": FILE,
+        "content_type": K,
+        # The AVIF/WebP copies are not copied: the test box serves the JPEG.
+        "renditions": CLEAR,
+    },
     "community.AccountContact": {"kind": K},
     "community.ContactMethod": {"kind": K, "label": TEXT, "value": CONTACT, "phone_type": K},
     "community.AccountChangeRequest": {
@@ -1130,6 +1136,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.ArcFileRemoval": {},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},
+    # The lot map (owner 2026-12-10): street names typed by the board.
+    "community.LotMapSettings": {"street_names": JSON_TEXT},
     "community.CommunityVendor": {
         "name": ORG,
         "phone": PHONE,

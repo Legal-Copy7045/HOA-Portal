@@ -321,6 +321,60 @@ def test_another_homes_automatic_payments_page_is_404(world, as_, effects, who):
     assert effects.nothing_changed(), effects.changes()
 
 
+def _includes_installments(world) -> bool:
+    from core.scoping import system_access
+    from payments import autopay
+
+    with system_access("persona autopay installments"):
+        lot = world.lots["autopay_owner"]
+        return autopay.state(autopay._current_account(lot.pk).pk).installments
+
+
+def _autopay_usable(world, effects, settings):
+    """Online payments and automatic payments on (the board's switches, and
+    the persona suite's fake test Stripe key, as the variants set it), so a
+    refusal is about the person, not a switched-off feature."""
+    from core import features
+    from regression.scenarios.variants import FAKE_TEST_KEY
+
+    settings.PAYMENTS_PROVIDER = "stripe"
+    settings.STRIPE_SECRET_KEY = FAKE_TEST_KEY
+    settings.DEPLOYMENT_STAGE = "poc"
+    for key in ("online_payments", "autopay"):
+        features.set_feature(key, True, actor=world.user("president"))
+    effects.mark()
+
+
+@pytest.mark.scenario("autopay.state", persona="autopay_owner")
+def test_the_payer_includes_special_assessments_in_monthly_autopay(world, as_, effects, settings):
+    """Owner 2026-12-10: "include in monthly payment", with the authorization
+    ticked; audited by ids only."""
+    _autopay_usable(world, effects, settings)
+    lot = world.lots["autopay_owner"]
+    url = reverse("autopay_installments", args=[lot.pk])
+    as_("autopay_owner").post(url, {"include": "1"})
+    assert not _includes_installments(world), "included without the authorization"
+    response = as_("autopay_owner").post(url, {"include": "1", "authorize": "1"})
+    assert response.status_code == 302
+    assert _includes_installments(world)
+    assert effects.audit("payments.autopay_installments_changed")
+
+
+@pytest.mark.scenario("autopay.state")
+@pytest.mark.parametrize(
+    "who", ["sole_owner", "tenant", "view_only", "former_owner", "manager", "sysadmin"]
+)
+def test_nobody_else_changes_what_a_homes_autopay_pays(world, as_, effects, settings, who):
+    _autopay_usable(world, effects, settings)
+    lot = world.lots["autopay_owner"]
+    response = as_(who).post(
+        reverse("autopay_installments", args=[lot.pk]), {"include": "1", "authorize": "1"}
+    )
+    assert response.status_code in (302, 403, 404), f"{who}: {response.status_code}"
+    assert not _includes_installments(world), f"{who} changed it"
+    assert effects.nothing_changed(), effects.changes()
+
+
 def _reversal_requests(entry) -> int:
     from core.scoping import system_access
     from ledger.models import ChargeReversalRequest

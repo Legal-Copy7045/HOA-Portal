@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Lot map · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Lot map</h1><p class="subtitle">The map of the community's lots on the Neighbor directory. The lot shapes are the portal's own drawing of the site plan; name the streets here.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'directory' %}?map=1">{% icon "map" %} See the map</a></div></div>
+  <section class="card">
+    <h2>Street names</h2>
+    <p class="small muted">Shown along each road on the map. Leave one blank to show the road without a name.</p>
+    <form method="post">{% csrf_token %}
+      {% for s in streets %}<p><label for="street__{{ s.key }}">{{ s.hint }}</label><input id="street__{{ s.key }}" name="street__{{ s.key }}" value="{{ s.name }}" maxlength="{{ max_name }}"></p>{% endfor %}
+      <div class="card-foot"><button class="btn" type="submit">Save street names</button></div>
+    </form>
+  </section>
+  {% if map %}<section class="card"><h2>Preview</h2>{% include "community/_lot_map.html" %}</section>{% endif %}
+  <section class="card">
+    <h2>Which home each lot shows</h2>
+    {% if problem %}<div class="alert warning" role="status" data-testid="lot-map-placement-problem">{% icon "alert" %}<span>{{ problem }}</span></div>{% endif %}
+    <p class="small muted">The drawing has {{ drawn }} lots, matched to the homes in lot-number order: the first drawn lot is the home with the lowest lot number. Homes are added and their addresses changed on Homes and owners.</p>
+    <table class="table stack-sm"><thead><tr><th scope="col">Drawn lot</th><th scope="col">Home</th></tr></thead><tbody>
+      {% for p in placement %}<tr><td data-label="Drawn lot">{{ p.position }}</td><td data-label="Home">{{ p.lot.label }} <span class="muted small lot-ref">(Lot {{ p.lot.number }})</span></td></tr>{% empty %}<tr><td colspan="2" class="muted">No homes are loaded yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  {% if history %}<section class="card"><h2>Changes</h2><ul class="list small">{% for h in history %}<li>{{ h.saved_at|date:"M j, Y g:i A" }}</li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}
+{% block extra_body %}{% if map %}{% load static %}<script src="{% static 'js/lot-map.js' %}"></script>{% endif %}{% endblock %}

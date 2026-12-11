@@ -1,0 +1,13 @@
+# The lot map on the Neighbor directory (owner 2026-12-10, "All owner names").
+- feature: "The Neighbor directory has a Lot map button that opens our own drawing of the site plan in a lightbox (?map=1 shows it as the page without script); hover or focus shows a lot's card, a click, tap or Enter keeps it in the panel; the viewer's own home is marked"
+  since: "0.92.0"
+  match: ["^unit:community/tests/test_lot_map.py::test_(the_directory_page_draws_the_map|the_drawing_has_44_lots)", "^manual:lot map: hover, tap and the lightbox"]
+- feature: "Each lot shows its address, lot number and every current owner's name to directory viewers; email and phone only for owners listed in the directory, each as they chose; former owners never; a buyer replaces the seller at once; viewers without directory.view are refused"
+  since: "0.92.0"
+  match: ["^unit:community/tests/test_lot_map.py::test_(every_current_owner_is_named|the_map_needs_the_directory_permission|a_new_owner_appears_after_a_transfer)"]
+- feature: "Optional feature Lot map (on by default): switched off, the map leaves the directory and its settings page answers 404"
+  since: "0.92.0"
+  match: ["^unit:community/tests/test_lot_map.py::test_switching_the_feature_off_hides_the_map"]
+- feature: "A board member names the map's streets on Settings, Lot map (also linked from the setup wizard's Homes step): names are trimmed, at most 60 characters, escaped, kept as a new row each save and audited by count only; the owner, manager and sysadmin are refused"
+  since: "0.92.0"
+  match: ["^unit:community/tests/test_lot_map.py::test_(a_board_member_names_the_streets|a_too_long_street_name_is_refused|only_the_board_names_the_streets)"]

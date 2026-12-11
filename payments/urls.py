@@ -49,6 +49,11 @@ urlpatterns = [
         name="autopay_schedule",
     ),
     path(
+        "my-account/<int:lot_id>/autopay/installments/",
+        views.autopay_installments,
+        name="autopay_installments",
+    ),
+    path(
         "finance/online-payments/autopay-reviews/<int:pk>/",
         views.autopay_review,
         name="autopay_review",
