@@ -314,14 +314,33 @@ def test_election_ballots_are_pooled_and_counted_at_close(board):
     assert votes == {cands[0].pk: 2, cands[1].pk: 1, cands[2].pk: 1}
 
 
-def test_election_choices_are_shuffled(board):
+class _RecordingRng:
+    """The seeded generator, remembering what its last shuffle produced."""
+
+    def __init__(self, rng):
+        self.rng, self.last = rng, None
+
+    def shuffle(self, items):
+        self.rng.shuffle(items)
+        self.last = list(items)
+
+
+def test_election_choices_are_shuffled(board, monkeypatch):
+    """The picks are written in the order of a shuffle made just before the
+    write. 0.91.2: this used to assert the written order differs from the
+    casting order, which with three candidates picked three times each is
+    true only 1,679 times in 1,680 (the pool's random sort keys come from the
+    operating system, so the input to the seeded shuffle varies); CI hit it."""
+    rec = _RecordingRng(mixing._rng)
+    monkeypatch.setattr(mixing, "_rng", rec)
     voters = _owners(9)
     picks = [[i % 3] for i in range(9)]
     election, cands = _election(board, voters, picks, seats=1)
     close_early(election, board)
     written = _physical("governance_electionchoice", "candidate_id", "election_id", election.pk)
     cast_order = [cands[p[0]].pk for p in picks]
-    assert sorted(written) == sorted(cast_order) and written != cast_order
+    assert sorted(written) == sorted(cast_order)
+    assert rec.last is not None and written == rec.last  # the shuffled order, as written
 
 
 @pytest.fixture
