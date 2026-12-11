@@ -1116,6 +1116,7 @@
   "amendment_context": {uses: 1, reason: "counts online ballots for the named reviewer or the board, never who voted"}
   "can_request": {uses: 1, reason: "the signed-in user's own candidacy in an election they can open"}
   "certificate": {uses: 1, reason: "the vote's absentee certificate, shown on a vote page the caller can open"}
+  "check_cancel": {uses: 1, reason: "whether the meeting being canceled holds a candidates session or an open Bylaws amendment vote; only a yes or no leaves the service"}
   "contested": {uses: 1, reason: "counts accepted candidates against seats; no names leave the service"}
   "current_session": {uses: 1, reason: "the session meeting of an election the caller can open"}
   "notice_sentence": {uses: 1, reason: "whether this meeting's notice carries the statutory quorum sentence"}

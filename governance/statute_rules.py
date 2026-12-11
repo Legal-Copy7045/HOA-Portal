@@ -436,7 +436,7 @@ def certify_absentee(
         on_paper = True
         login = row.person.user
         if login is not None and login.is_active:
-            # 0.95.0 review EXP-003/BUG-003 (owner's choice pending, recommended):
+            # 0.95.0 review EXP-003/BUG-003 (owner's choice 2026-12-11):
             # a board member records the paper certificate only for a reviewer
             # who has no portal login; one who has certifies themselves.
             raise StatuteError(
@@ -596,11 +596,11 @@ def check_cancel(meeting: Meeting, *, actor) -> None:
         if election.state != ElectionState.NOMINATIONS:
             raise StatuteError(
                 "Voting is already set for this election, so the meet-the-candidates session "
-                f"it waits for can't be cancelled ({SESSION_CITATION})."
+                f"it waits for can't be canceled ({SESSION_CITATION})."
             )
     if amendment:
         raise StatuteError(
-            "A Bylaws amendment vote is open for this meeting: close it before cancelling "
+            "A Bylaws amendment vote is open for this meeting: close it before canceling "
             "the meeting."
         )
 
@@ -633,7 +633,7 @@ def record_no_quorum(
         raise StatuteError("Only owners' meetings are adjourned for lack of a quorum here.")
     if meeting.status == MeetingStatus.CANCELLED:
         # 0.95.0 review BUG-004: a cancelled meeting never counts as a failed quorum.
-        raise StatuteError("A cancelled meeting was not adjourned for lack of a quorum.")
+        raise StatuteError("A canceled meeting was not adjourned for lack of a quorum.")
     if meeting.starts_at > timezone.now():
         raise StatuteError("Record this once the meeting has started.")
     if to_meeting.pk == meeting.pk or to_meeting.starts_at <= meeting.starts_at:

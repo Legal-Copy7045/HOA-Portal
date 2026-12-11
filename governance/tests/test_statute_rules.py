@@ -530,7 +530,7 @@ def test_only_the_board_records_no_quorum_and_never_for_a_cancelled_meeting(w):
     with pytest.raises(PermissionDenied):
         statute_rules.record_no_quorum(first, to_meeting=later, actor=w["manager"])
     gov.set_meeting_status(first, "cancelled", actor=w["board"])
-    with pytest.raises(statute_rules.StatuteError, match="cancelled"):
+    with pytest.raises(statute_rules.StatuteError, match="canceled"):
         statute_rules.record_no_quorum(first, to_meeting=later, actor=w["board"])
 
 
