@@ -9,7 +9,7 @@ module.exports = {
   key: 'autopay',
   title: 'Autopay: an owner includes special assessments on a phone, Pay now, and takes them out',
   order: 180,
-  people: ['owner2', 'owner3'],
+  people: ['owner2', 'owner'],
   async run(t, facts) {
     const account = `/my-account/?home=${facts.lot}`;
     await t.step('owner2', 'sees the installment is not paid by autopay, with a Pay now link', async () => {
@@ -35,8 +35,8 @@ module.exports = {
       await owner.see('paid by autopay');
       if (await owner.page.locator('main [data-testid=upcoming-not-autopay], main [data-testid=schedule-not-autopay]').count()) fail('an installment still says "not paid by autopay"');
     });
-    await t.step('owner3', 'another owner cannot open that home\'s automatic payments', async () => {
-      const other = await t.as('owner3');
+    await t.step('owner', 'an owner of another home cannot open that home\'s automatic payments', async () => {
+      const other = await t.as('owner');
       await other.refused(`/my-account/${facts.lot}/autopay/`);
     });
     await t.step('owner2', 'takes the special assessments out again', async () => {

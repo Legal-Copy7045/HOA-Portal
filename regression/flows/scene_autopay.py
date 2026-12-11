@@ -27,6 +27,9 @@ def setup(scene) -> dict:
     account = row and Account.objects.filter(lot=row.lot, closed_on__isnull=True).first()
     if account is None or not autopay.installments_owed(account):
         return {"skip": "owner2 owes no special assessment installment"}
+    # The flow's "another owner" must own another home (owner2's co-owner may pay for it).
+    if Ownership.objects.active().filter(person=scene.person("owner"), lot=row.lot).exists():
+        return {"skip": "owner shares owner2's home"}
     status = autopay.state(account.pk)
     if status.installments:
         return {"skip": "owner2's autopay already includes special assessments"}
