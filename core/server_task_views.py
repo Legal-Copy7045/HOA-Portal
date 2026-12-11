@@ -19,6 +19,7 @@ from django.utils.html import escape
 
 from community import demo
 from core import (
+    auto_install,
     backup_points,
     demo_reseed,
     environment,
@@ -104,6 +105,7 @@ def server_tasks(request):
             "update": _update_summary(),
             # D198: a preview running or on offer (never on the production stage).
             "release_preview": release_preview.summary(request.user),
+            "auto_install": auto_install.summary(request.user),
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
                 for g in browser_ops.GUARDED.values()
@@ -441,6 +443,14 @@ def _update_summary(now=None):
         last = f"Running now{f', since {stamp}' if stamp else ''}"
     else:
         last = "None recorded yet"
+    # D-AUTOINSTALL: the agent asked for it on a test system, not a person.
+    if getattr(s, "auto_requested", False) and s.state in (
+        "succeeded",
+        "failed",
+        "requested",
+        "running",
+    ):
+        last = f"{last.rstrip('.')} (automatic install, test system)."
     if s.state == "failed":
         tone, pill = ("warning" if failed_unrecorded else "danger"), "Needs attention"
     elif out_of_date:

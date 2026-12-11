@@ -218,7 +218,9 @@ STEPS: list[Step] = [
         "the server (System status, Server tasks). This step shows where things stand. "
         "After an update whose release notes say so, a sysadmin starts a new records "
         "integrity run there (Server tasks, Start a new records integrity run, with the "
-        "reason the notes give).",
+        "reason the notes give). On a test system (never the production site) a sysadmin "
+        "may have new releases install by themselves: System status, Install new releases "
+        "automatically.",
         kind=SERVER,
     ),
     Step(

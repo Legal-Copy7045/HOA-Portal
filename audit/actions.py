@@ -1251,6 +1251,10 @@ _SPECS = [
         "notes_confirmed",
     ),
     _spec("system.cancel_schedule", "Scheduled portal update canceled"),
+    # D-AUTOINSTALL: "Install new releases automatically" switched on or off
+    # on a test system ("on": true/false); refused anywhere else ("stage").
+    _spec("system.auto_install", "Automatic release installs switched", "on"),
+    _spec("system.auto_install_refused", "Automatic release installs refused", "stage"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),

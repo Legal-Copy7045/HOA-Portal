@@ -247,6 +247,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "preview": K,
         # 0.91.2 (D206): the agent's own words about a failed check; no personal data.
         "check_error": K,
+        # D-AUTOINSTALL: the release commit the last install went for (an identifier).
+        "auto_install_commit": K,
     },
     "core.HostTask": {
         "kind": K,

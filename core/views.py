@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from community import site_time
-from core import environment, policy, release_preview
+from core import auto_install, environment, policy, release_preview
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
@@ -357,6 +357,7 @@ def _update_action(request, action, review=None):
             messages.info(request, "The portal is already up to date.")
         elif action == "schedule_update":
             status.state = "scheduled"
+            status.auto_requested = False  # a person asked (D-AUTOINSTALL)
             status.scheduled_for = next_update_window()
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -368,6 +369,7 @@ def _update_action(request, action, review=None):
                     "state_changed_at",
                     "requested_by",
                     "message",
+                    "auto_requested",
                 ]
             )
             when = timezone.localtime(status.scheduled_for)
@@ -379,6 +381,7 @@ def _update_action(request, action, review=None):
             metadata["at"] = when.isoformat(timespec="minutes")
         else:
             status.state = "requested"
+            status.auto_requested = False  # a person asked (D-AUTOINSTALL)
             status.scheduled_for = None
             status.state_changed_at = timezone.now()
             status.requested_by = request.user
@@ -390,6 +393,7 @@ def _update_action(request, action, review=None):
                     "state_changed_at",
                     "requested_by",
                     "message",
+                    "auto_requested",
                 ]
             )
             messages.success(
@@ -399,6 +403,30 @@ def _update_action(request, action, review=None):
             )
     record_event(f"system.{action}", actor=request.user, request=request, metadata=metadata)
     # Server tasks' Portal update card comes back there (0.72.1).
+    return _update_back(request)
+
+
+def _auto_install_action(request):
+    """Install new releases automatically: on or off (D-AUTOINSTALL), test
+    systems only; ``core.auto_install`` decides and audits."""
+    from django.contrib import messages
+
+    from core import auto_install
+
+    on = request.POST.get("on") == "yes"
+    try:
+        auto_install.set_auto_install(request.user, on, request=request)
+    except auto_install.AutoInstallRefused as exc:
+        messages.error(request, str(exc))
+        return _update_back(request)
+    if on:
+        messages.success(
+            request,
+            "New releases will install automatically on this test system, within about 15 "
+            "minutes of being released (the one on offer now included).",
+        )
+    else:
+        messages.success(request, "Automatic installs are off. Releases install when you ask.")
     return _update_back(request)
 
 
@@ -633,6 +661,8 @@ def system_status(request):
         return _scan_waiting(request)
     if request.method == "POST" and request.POST.get("action") == "provider_checks":
         return _provider_checks_now(request)
+    if request.method == "POST" and request.POST.get("action") == "auto_install":
+        return _auto_install_action(request)
     if request.method == "POST" and request.POST.get("action") in (
         "check_updates",
         "install_update",
@@ -680,6 +710,8 @@ def system_status(request):
             "update": _update_status(),
             # D198: a preview running or on offer (never on the production stage).
             "release_preview": release_preview.summary(request.user),
+            # D-AUTOINSTALL: test systems only (None on the production stage).
+            "auto_install": auto_install.summary(request.user),
             "can_run_task": policy.can(request.user, "system.run_task"),
             "can_view_tasks": policy.can(request.user, "system.view_tasks"),
             "last_restart": _last_restart(),

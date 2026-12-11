@@ -1,0 +1,414 @@
+"""Install new releases automatically, test systems only (D-AUTOINSTALL,
+owner 2026-12-11: "install as soon as it sees a new main release as being
+available. Test only").
+
+* The portal: the switch is offered only on a POC install (the test box is
+  one), sysadmins only, audited; on the production stage it is hidden,
+  refused (audited) and a value left in the database counts as off.
+* The agent (infra/poc/portal-agent.sh): asks for the install only where the
+  server's own .env says DEPLOYMENT_STAGE=poc and the checkout is on main
+  itself; turns the switch off every run anywhere else; never asks twice for
+  the same release commit, so a failed release stays failed and visible; the
+  install it asks for is the ordinary Install now path (result, email,
+  timeline). The SQL runs here against the real table."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess  # nosec B404 - runs the repository's own scripts
+from pathlib import Path
+from unittest import mock
+
+import pytest
+from django.db import connection
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core import auto_install, task_mail
+from core.models import UpdateStatus
+from core.tests.script_env import script_env
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENT = (ROOT / "infra" / "poc" / "portal-agent.sh").read_text()
+BASH = shutil.which("bash") or "/bin/bash"
+
+
+def _status(**kw) -> UpdateStatus:
+    defaults = {
+        "agent_seen_at": timezone.now(),
+        "checked_at": timezone.now(),
+        "branch": "main",
+        "running_commit": "aaaaaaa",
+        "latest_commit": "bbbbbbb",
+        "latest_version": "0.97.0",
+        "behind": 3,
+        "state": "idle",
+    }
+    defaults.update(kw)
+    obj, _ = UpdateStatus.objects.update_or_create(pk=1, defaults=defaults)
+    return obj
+
+
+@pytest.fixture
+def poc(settings):
+    settings.DEPLOYMENT_STAGE = "poc"
+    return settings
+
+
+@pytest.fixture
+def production(settings):
+    settings.DEPLOYMENT_STAGE = "production"
+    return settings
+
+
+@pytest.fixture
+def admin():
+    return make_member(roles=[Role.SYSADMIN], email="auto.admin@example.org")
+
+
+# --- The portal: offered only on a test system -------------------------------------------------
+
+
+@pytest.mark.parametrize("stage,offered", [("poc", True), ("local", False), ("production", False)])
+def test_offered_only_on_a_poc_install(settings, stage, offered):
+    settings.DEPLOYMENT_STAGE = stage
+    assert auto_install.offered() is offered
+
+
+@pytest.mark.django_db
+def test_a_sysadmin_turns_it_on_and_off_audited(poc, admin):
+    _status()
+    assert auto_install.set_auto_install(admin, True) is True
+    assert UpdateStatus.objects.get(pk=1).auto_install is True
+    assert auto_install.is_on()
+    auto_install.set_auto_install(admin, False)
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+    events = list(
+        AuditEvent.objects.filter(action="system.auto_install")
+        .order_by("id")
+        .values_list("metadata", flat=True)
+    )
+    assert events == [{"on": True}, {"on": False}]
+
+
+@pytest.mark.django_db
+def test_the_production_stage_refuses_it_and_audits_the_refusal(production, admin):
+    _status()
+    with pytest.raises(auto_install.AutoInstallRefused, match="test systems only"):
+        auto_install.set_auto_install(admin, True)
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+    refused = AuditEvent.objects.get(action="system.auto_install_refused")
+    assert refused.outcome == "denied" and refused.metadata == {"stage": "production"}
+    # Turning it off is always allowed (a value carried over can be cleared).
+    assert auto_install.set_auto_install(admin, False) is False
+
+
+@pytest.mark.django_db
+def test_a_value_left_on_the_production_stage_counts_as_off(production, admin):
+    _status(auto_install=True)
+    assert auto_install.is_on() is False
+    assert auto_install.summary(admin) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("roles,board", [([Role.MANAGER], False), ([], True), ([], False)])
+def test_only_sysadmins_may_switch_it(client, poc, roles, board):
+    from django.core.exceptions import PermissionDenied
+
+    user = make_member(roles=roles, board=board, lots=[LotFactory()])
+    _status()
+    with pytest.raises(PermissionDenied):
+        auto_install.set_auto_install(user, True)
+    client.force_login(user)
+    response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
+    assert response.status_code in (403, 404)
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+
+
+@pytest.mark.django_db
+def test_system_status_and_server_tasks_show_the_switch_on_a_test_system(client, poc, admin):
+    _status()
+    client.force_login(admin)
+    for page in ("system_status", "server_tasks"):
+        html = client.get(reverse(page)).content.decode()
+        assert 'data-testid="auto-install-box"' in html, page
+        assert "Automatic installs: off" in html
+        assert 'data-testid="auto-install-toggle"' in html
+        assert "Never on the production site." in html
+    response = client.post(
+        reverse("system_status"), {"action": "auto_install", "on": "yes", "next": "server_tasks"}
+    )
+    assert response.status_code == 302 and response.url == reverse("server_tasks")
+    assert UpdateStatus.objects.get(pk=1).auto_install is True
+    html = client.get(reverse("system_status")).content.decode()
+    assert "Automatic installs: on" in html and "Turn off automatic installs" in html
+
+
+@pytest.mark.django_db
+def test_the_production_stage_shows_no_switch_and_the_post_is_refused(client, production, admin):
+    _status()
+    client.force_login(admin)
+    for page in ("system_status", "server_tasks"):
+        html = client.get(reverse(page)).content.decode()
+        assert 'data-testid="auto-install-box"' not in html, page
+        assert "auto_install" not in html
+    response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
+    assert response.status_code == 302
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+    assert AuditEvent.objects.filter(action="system.auto_install_refused").exists()
+
+
+@pytest.mark.django_db
+def test_a_failed_automatic_install_is_shown_and_not_retried(client, poc, admin):
+    _status(
+        auto_install=True,
+        auto_requested=True,
+        state="failed",
+        message="The rebuild stopped",
+        auto_install_commit="bbbbbbb",
+    )
+    client.force_login(admin)
+    html = client.get(reverse("system_status")).content.decode()
+    assert "Last update failed: The rebuild stopped" in html
+    assert 'data-testid="auto-install-waiting"' in html
+    tasks = client.get(reverse("server_tasks")).content.decode()
+    assert "(automatic install, test system)." in tasks and "Needs attention" in tasks
+
+
+@pytest.mark.django_db
+def test_installing_by_hand_marks_the_request_as_a_persons(client, poc, admin):
+    from core import update_notes
+
+    status = _status(auto_requested=True, state="succeeded")
+    client.force_login(admin)
+    review = update_notes.review(status)
+    with mock.patch("core.testcopy.soak_refusal", return_value=""):
+        response = client.post(
+            reverse("system_update_review"),
+            {
+                "action": "install_update",
+                "confirm_notes": "yes",
+                "latest_version": review.latest,
+            },
+        )
+    assert response.status_code == 302
+    status.refresh_from_db()
+    assert status.state == "requested" and status.auto_requested is False
+    assert status.requested_by_id == admin.pk
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("ok", [True, False])
+def test_the_result_email_says_it_was_automatic(poc, admin, ok):
+    status = _status(
+        auto_requested=True,
+        state="succeeded" if ok else "failed",
+        state_changed_at=timezone.now(),
+        run_started_at=timezone.now(),
+        message="Running v0.97.0 (bbbbbbb)" if ok else "The rebuild stopped",
+    )
+    with mock.patch("core.task_mail._send", return_value=1) as send:
+        task_mail.update_finished(status)
+    recipients, _subject, body = send.call_args.args
+    assert "auto.admin@example.org" in recipients
+    assert "automatic installs on this test system" in body
+    assert ("not tried again by itself" in body) is (not ok)
+
+
+# --- The agent ---------------------------------------------------------------------------------
+
+
+def _function(text: str, name: str) -> str:
+    start = text.index(f"{name}() {{")
+    return text[start : text.index("\n}\n", start) + 3]
+
+
+def _heredoc_after(text: str, marker: str) -> str:
+    """The first SQL heredoc after ``marker`` in the agent."""
+    start = text.index(marker)
+    body = text[text.index("<<'SQL'", start) :]
+    body = body[body.index("\n") + 1 :]
+    return body[: body.index("\nSQL\n")]
+
+
+REQUEST_SQL = _heredoc_after(_function(AGENT, "auto_install_request"), "asked=")
+OFF_SQL = _heredoc_after(AGENT, "if ! auto_install_allowed")
+COMMIT_SQL = _heredoc_after(AGENT, "# D-AUTOINSTALL: the release commit this install goes for")
+
+
+def _run_sql(sql: str):
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+        return cursor.fetchall() if cursor.description else None
+
+
+@pytest.mark.django_db
+def test_a_new_release_becomes_an_automatic_request():
+    _status(auto_install=True, requested_by=None, message="old", state="succeeded")
+    assert _run_sql(REQUEST_SQL) == [("0.97.0",)]
+    s = UpdateStatus.objects.get(pk=1)
+    assert s.state == "requested" and s.auto_requested is True
+    assert s.requested_by_id is None and s.message == "" and s.scheduled_for is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"auto_install": False},  # switched off
+        {"behind": 0},  # up to date
+        {"latest_commit": ""},  # never checked
+        {"latest_version": ""},  # no release on main yet
+        {"auto_install_commit": "bbbbbbb"},  # this release was tried already
+        {"state": "requested"},
+        {"state": "running"},
+    ],
+)
+def test_no_automatic_request(change):
+    _status(**{"auto_install": True, **change})
+    before = UpdateStatus.objects.get(pk=1).state
+    assert _run_sql(REQUEST_SQL) == []
+    s = UpdateStatus.objects.get(pk=1)
+    assert s.state == before and s.auto_requested is False
+
+
+@pytest.mark.django_db
+def test_a_tonights_install_is_brought_forward_and_a_newer_release_after_a_failure_tried():
+    _status(auto_install=True, state="scheduled", scheduled_for=timezone.now())
+    assert _run_sql(REQUEST_SQL) == [("0.97.0",)]
+    _status(
+        auto_install=True,
+        state="failed",
+        auto_install_commit="bbbbbbb",
+        latest_commit="ccccccc",
+        latest_version="0.97.1",
+    )
+    assert _run_sql(REQUEST_SQL) == [("0.97.1",)]
+
+
+@pytest.mark.django_db
+def test_every_install_records_its_release_so_it_is_never_asked_for_twice():
+    _status(auto_install=True, state="requested")
+    _run_sql(COMMIT_SQL)
+    s = UpdateStatus.objects.get(pk=1)
+    assert s.auto_install_commit == "bbbbbbb"
+    # Failed (or refused by the soak or branch rules): the next check asks nothing.
+    UpdateStatus.objects.filter(pk=1).update(state="failed")
+    assert _run_sql(REQUEST_SQL) == []
+
+
+@pytest.mark.django_db
+def test_the_off_statement_clears_the_switch():
+    _status(auto_install=True)
+    _run_sql(OFF_SQL)
+    assert UpdateStatus.objects.get(pk=1).auto_install is False
+
+
+def test_the_agent_wiring():
+    """Off every run off a test system, before anything is installed; the
+    commit recorded before the refusal branches; the request only right
+    after a check; the install path is the ordinary one."""
+    off = AGENT.index("if ! auto_install_allowed")
+    assert off < AGENT.index('if [ "$STATE" = "running" ]; then')
+    assert off < AGENT.index("UPDATED=0")
+    commit = AGENT.index("SET auto_install_commit = latest_commit")
+    assert commit < AGENT.index('elif [ "$STATE" = "requested" ] && ! branch_allowed')
+    assert commit < AGENT.index('elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]')
+    assert "  check\n  auto_install_request\n  publish_offsite_points\nfi" in AGENT
+    assert AGENT.count("auto_install_request() {") == 1
+    assert AGENT.count("  auto_install_request\n") == 1  # called once, after a check
+    fn = _function(AGENT, "auto_install_request")
+    assert 'auto_install_allowed "$(env_stage "$APP_DIR/.env")" || return 0' in fn
+    assert '[ "$BRANCH" = main ] && [ "$TRACK" = main ] || return 0' in fn
+
+
+def _lib(snippet: str) -> subprocess.CompletedProcess:
+    return subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", f"set -euo pipefail\nsource infra/poc/lib.sh\n{snippet}\n"],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+        cwd=ROOT,
+        env=script_env({"PATH": "/usr/bin:/bin"}),
+    )
+
+
+@pytest.mark.parametrize(
+    "stage,allowed",
+    [("poc", True), ("production", False), ("local", False), ("", False), ("POC", False)],
+)
+def test_auto_install_allowed_only_on_a_poc_install(stage, allowed):
+    assert (_lib(f'auto_install_allowed "{stage}"').returncode == 0) is allowed
+
+
+def _request(tmp_path: Path, env_text: str | None, branch: str, track: str) -> bool:
+    """Run the agent's auto_install_request with a fake psql; True when it
+    sent its UPDATE."""
+    app = tmp_path / "app"
+    app.mkdir(exist_ok=True)
+    if env_text is None:
+        (app / ".env").unlink(missing_ok=True)
+    else:
+        (app / ".env").write_text(env_text)
+    sent = tmp_path / "sent"
+    sent.write_text("")
+    script = f"""
+set -euo pipefail
+source "{ROOT}/infra/poc/lib.sh"
+APP_DIR="{app}"
+LOG="{tmp_path}/log"
+BRANCH="{branch}"; TRACK="{track}"
+psql_run() {{ cat >>"{sent}"; echo 0.97.0; }}
+{_function(AGENT, "auto_install_request")}
+auto_install_request
+"""
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+        env=script_env({"PATH": "/usr/bin:/bin"}),
+    )
+    assert done.returncode == 0, done.stderr
+    return "auto_requested = true" in sent.read_text()
+
+
+@pytest.mark.parametrize(
+    "env_text,asked",
+    [
+        ("DEPLOYMENT_STAGE=poc\n", True),
+        ('DEPLOYMENT_STAGE="poc" # the POC\n', True),
+        ("DEPLOYMENT_STAGE=production\n", False),
+        # Two lines: the scripts and docker compose could read different ones.
+        ("DEPLOYMENT_STAGE=poc\nDEPLOYMENT_STAGE=production\n", False),
+        ("DEPLOYMENT_STAGE=\n", False),
+        ("ENVIRONMENT=test\n", False),
+        (None, False),
+    ],
+)
+def test_the_agent_asks_only_where_the_servers_own_env_says_poc(tmp_path, env_text, asked):
+    assert _request(tmp_path, env_text, "main", "main") is asked
+
+
+@pytest.mark.parametrize(
+    "branch,track",
+    [
+        ("preview", "main"),
+        ("claude/integ-0970", "main"),
+        ("claude/integ-0970", "claude/integ-0970"),
+    ],
+)
+def test_a_preview_or_another_branch_is_left_alone(tmp_path, branch, track):
+    assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", branch, track) is False
+
+
+def test_the_automatic_request_is_logged(tmp_path):
+    assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main")
+    log = (tmp_path / "log").read_text()
+    assert re.search(r"release 0\.97\.0 found: installing it automatically \(test system\)", log)

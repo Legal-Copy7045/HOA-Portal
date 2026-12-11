@@ -1,0 +1,103 @@
+"""Install new releases automatically, on test systems only (D-AUTOINSTALL,
+owner 2026-12-11: "a test system only auto update feature that will install
+as soon as it sees a new main release as being available. Test only").
+
+* Where: a test system, which is a POC install (``DEPLOYMENT_STAGE`` exactly
+  ``poc``; the test box is one too), the same line Use preview (D198) draws.
+  Never the production stage: there the switch is not shown, this service
+  refuses to turn it on (audited), and the server's update agent, which
+  reads the stage from the server's own ``.env``, ignores the database value
+  and turns it off every minute (``infra/poc/portal-agent.sh``,
+  ``lib.sh auto_install_allowed``). Make this the production site (D178) is
+  one way, so a production site cannot become a test system again from the
+  portal.
+* What: when the agent's update check (every 15 minutes, or Check now) finds
+  a newer release tag ``v<VERSION>`` on main (D90: never an unreleased main
+  commit, never the ``ALLOW_BRANCH`` branch), it asks for the install
+  itself; the next minute installs it exactly like Install now (the same
+  script, result, email to the sysadmins and timeline entry). A server on a
+  preview or another branch is left alone.
+* Failure: a failed install is shown and emailed as any other. The agent
+  never asks twice for the same release (``UpdateStatus.auto_install_commit``
+  is the release commit the last install went for), so it waits for a
+  person or for the next release.
+* Who: a sysadmin (``system.run_task``), audited. No second person and no
+  fresh check: the switch only installs reviewed release tags, which the
+  same sysadmin may already install with Install now.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import transaction
+
+from core import policy
+
+PERMISSION = "system.run_task"
+
+
+class AutoInstallRefused(Exception):
+    """Not a test system: the switch cannot be turned on here."""
+
+
+def offered() -> bool:
+    """A test system: exactly the POC stage, as the agent requires."""
+    return getattr(settings, "DEPLOYMENT_STAGE", "production") == "poc"
+
+
+def is_on(status=None) -> bool:
+    """On only where offered: a value carried onto another stage counts as off."""
+    if not offered():
+        return False
+    if status is None:
+        from core.models import UpdateStatus
+
+        status = UpdateStatus.objects.filter(pk=1).first()
+    return bool(getattr(status, "auto_install", False))
+
+
+def summary(user=None, status=None) -> dict | None:
+    """What System status and Server tasks show; None off a test system."""
+    if not offered():
+        return None
+    if status is None:
+        from core.models import UpdateStatus
+
+        status = UpdateStatus.objects.filter(pk=1).first()
+    on = is_on(status)
+    last_auto = bool(status is not None and getattr(status, "auto_requested", False))
+    return {
+        "on": on,
+        "can_change": user is not None and policy.can(user, PERMISSION),
+        # The install in progress or last finished was asked for by the agent.
+        "last_auto": last_auto,
+        # A release that failed is not tried again by itself.
+        "waiting_after_failure": on and last_auto and getattr(status, "state", "") == "failed",
+    }
+
+
+def set_auto_install(actor, on: bool, *, request=None) -> bool:
+    """Switch automatic installs on or off. Returns the new value."""
+    from audit.services import record_event
+    from core.models import UpdateStatus
+
+    policy.require(actor, PERMISSION)
+    if on and not offered():
+        record_event(
+            "system.auto_install_refused",
+            actor=actor,
+            request=request,
+            outcome="denied",
+            metadata={"stage": str(getattr(settings, "DEPLOYMENT_STAGE", ""))[:20]},
+        )
+        raise AutoInstallRefused(
+            "Automatic installs are for test systems only; the production site never "
+            "installs by itself."
+        )
+    with transaction.atomic():
+        UpdateStatus.get()
+        status = UpdateStatus.objects.select_for_update().get(pk=1)
+        status.auto_install = bool(on)
+        status.save(update_fields=["auto_install"])
+    record_event("system.auto_install", actor=actor, request=request, metadata={"on": bool(on)})
+    return bool(on)

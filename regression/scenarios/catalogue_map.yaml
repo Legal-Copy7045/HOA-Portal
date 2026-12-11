@@ -115,6 +115,7 @@ not_persona:
   ui_043.yaml: layout_or_wording
   update_card_0721.yaml: layout_or_wording
   update_log_080.yaml: server_or_deployment
+  auto_install_097.yaml: server_or_deployment  # D-AUTOINSTALL: one sysadmin switch on test systems; sysadmin-only and refused for other roles in core/tests/test_auto_install.py
   update_notes_141.yaml: layout_or_wording
   us_english_063.yaml: layout_or_wording
   ux-finance.yaml: layout_or_wording

@@ -796,6 +796,14 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
+#### Install new releases automatically: test systems only (D-AUTOINSTALL)
+
+**Where:** on the POC or the test box only (never the production site: there the switch does not exist, and the server ignores it and turns it off), System status's Version tile or Server tasks' Portal update card → **Install new releases automatically**.
+
+With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included. It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System status. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System status afterwards and do any "Action needed" steps.
+
+If an automatic install fails, System status shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. **Turn off automatic installs** stops it. Refreshing the test box from a masked copy turns the switch off; turn it on again afterwards.
+
 #### Use preview: the next release on a test system (D198)
 
 **Where:** on the POC or the test box only (never the production site: there the button does not exist and the server refuses it too), System status's Version tile or Server tasks' Portal update card → **Use preview**, when a preview of the next release has been published. A preview is the next release's combined code, published while its full test suite still runs, so you can try it before it is released.
