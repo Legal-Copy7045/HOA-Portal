@@ -92,6 +92,16 @@ umask 077
   || { echo "Refusing: this box's own keys could not be set aside; nothing was changed." >&2; exit 1; }
 chmod 600 "$WORK/keys.sealed"
 
+# D-AUTOINSTALL (owner 2026-12-11: releases keep installing on the test box,
+# a refresh included): this box's own "Install new releases automatically"
+# and the release its last install went for, put back after the load (the
+# copy brings production's, always off). Tolerant of a database without the
+# columns; a value read here is reduced to t/f and hex before it is used.
+AUTO_ON="$(psql_owner -c "SELECT auto_install FROM core_updatestatus WHERE id = 1" 2>/dev/null \
+  | head -1 | tr -cd 'tf' | cut -c1)" || AUTO_ON=""
+AUTO_COMMIT="$(psql_owner -c "SELECT auto_install_commit FROM core_updatestatus WHERE id = 1" 2>/dev/null \
+  | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || AUTO_COMMIT=""
+
 echo "==> Stopping the portal"
 STOPPED=1
 "${COMPOSE[@]}" stop web worker >/dev/null 2>&1
@@ -104,6 +114,12 @@ PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
 echo "==> Bringing it up to the installed release and the runtime grants"
 "${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null
 "${COMPOSE[@]}" run --rm -T --no-deps migrate manage apply_db_grants >/dev/null
+if [ "$AUTO_ON" = t ]; then
+  echo "==> Keeping automatic installs on for this test box"
+  psql_owner -v commit="$AUTO_COMMIT" >/dev/null <<'SQL' || echo "Note: automatic installs could not be kept on; switch them on again on System status." >&2
+UPDATE core_updatestatus SET auto_install = true, auto_install_commit = :'commit' WHERE id = 1;
+SQL
+fi
 
 echo "==> Starting the portal"
 "${COMPOSE[@]}" start web worker >/dev/null

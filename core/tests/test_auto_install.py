@@ -471,3 +471,30 @@ def test_never_while_viewing_as_a_demo_persona(client, poc, admin):
         response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
     assert response.status_code == 403
     assert UpdateStatus.objects.get(pk=1).auto_install is False
+
+
+REFRESH = (ROOT / "infra" / "poc" / "refresh-test-copy.sh").read_text()
+
+
+@pytest.mark.django_db
+def test_after_a_refresh_the_test_boxs_switch_is_put_back():
+    """Owner 2026-12-11: "I don't want it to turn off". The copy arrives with
+    production's row (off, nothing tried); the refresh puts the box's own back."""
+    sql = REFRESH[REFRESH.index("UPDATE core_updatestatus SET auto_install = true") :]
+    sql = sql[: sql.index("\nSQL\n")].replace(":'commit'", "'bbbbbbb'")
+    _status(auto_install=False, auto_install_commit="")
+    _run_sql(sql)
+    s = UpdateStatus.objects.get(pk=1)
+    assert s.auto_install is True and s.auto_install_commit == "bbbbbbb"
+    # Release after release: an install leaves the switch on.
+    assert _run_sql(REQUEST_SQL) == []  # bbbbbbb already tried
+    UpdateStatus.objects.filter(pk=1).update(
+        state="succeeded", latest_commit="ccccccc", latest_version="0.97.1"
+    )
+    assert _run_sql(REQUEST_SQL) == [("0.97.1",)]
+    _run_sql(COMMIT_SQL)
+    UpdateStatus.objects.filter(pk=1).update(
+        state="succeeded", latest_commit="ddddddd", latest_version="0.97.2"
+    )
+    assert _run_sql(REQUEST_SQL) == [("0.97.2",)]
+    assert UpdateStatus.objects.get(pk=1).auto_install is True

@@ -21,6 +21,10 @@ as soon as it sees a new main release as being available. Test only").
   never asks twice for the same release (``UpdateStatus.auto_install_commit``
   is the release commit the last install went for), so it waits for a
   person or for the next release.
+* Stays on: release after release, a failure and a refresh of the test box
+  included (refresh-test-copy.sh keeps the box's own value), until a
+  sysadmin turns it off (owner 2026-12-11: "if you make 3 releases
+  overnight, I want the test system to take all 3").
 * Who: a sysadmin (``system.run_task``), audited. No second person and no
   fresh check: the switch only installs reviewed release tags, which the
   same sysadmin may already install with Install now.

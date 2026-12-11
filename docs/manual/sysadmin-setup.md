@@ -802,7 +802,7 @@ Both buttons first open **Review the release notes**: the installed and the new 
 
 With it on, each new release installs by itself within about 15 minutes of being released (the server's next update check; **Check now** makes it sooner), the one on offer when you switch it on included (unless it was already tried). It is the same install as **Install now**: the result is emailed to the sysadmins (saying it was automatic) and shown on System status. Only releases are installed, never unreleased code, and a server running a preview is left alone. The release notes are not shown first, so read them on System status afterwards and do any "Action needed" steps.
 
-If an automatic install fails, System status shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. **Turn off automatic installs** stops it. Refreshing the test box from a masked copy turns the switch off; turn it on again afterwards.
+If an automatic install fails, System status shows **Last update failed** with the reason, as for any update, and that release is not tried again by itself: install it with **Install now** once fixed, or the next release installs automatically. It stays on, release after release, until you press **Turn off automatic installs**; refreshing the test box from a masked copy keeps it on.
 
 #### Use preview: the next release on a test system (D198)
 
