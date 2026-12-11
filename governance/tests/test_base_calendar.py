@@ -294,3 +294,60 @@ def test_the_timing_is_on_the_setup_wizards_meetings_step(client, w):
     page = client.get(reverse("setup_step", args=["governance"])).content.decode()
     assert reverse("base_calendar") in page
     assert "How often the board meets" in page
+
+
+def test_the_budget_meeting_stays_before_the_deadline_when_moved(w, configured):
+    """0.94.0 review BUG-001: the regular meeting that adopts the budget is held
+    to the deadline, and moving it never hands the budget to another meeting."""
+    late = {"board-2027-11": datetime.datetime(2027, 12, 14, 19)}
+    with pytest.raises(opcal.PlanError, match="at least 30 days"):
+        opcal.confirm(FY, ["board-2027-11"], actor=w["board"], overrides=late, location="Hall")
+    earlier = {"board-2027-11": datetime.datetime(2027, 11, 2, 19)}
+    p = opcal.plan(FY, overrides=earlier)
+    lines = _lines(p)
+    assert p.budget_key == "board-2027-11"
+    assert lines["board-2027-11"].title == "Board meeting: adopt the FY2028 budget"
+    assert lines["adopted-budget"].on == datetime.date(2027, 11, 12)
+
+
+def test_moved_meetings_stay_in_the_year_and_take_local_times(w, configured):
+    """0.94.0 review EXP-001: a moved meeting stays inside the fiscal year
+    planned, two can't share a day, and a time zone offset is refused."""
+    far = {"board-2027-03": datetime.datetime(2031, 3, 9, 19)}
+    with pytest.raises(opcal.PlanError, match="inside the fiscal year"):
+        opcal.confirm(FY, ["board-2027-03"], actor=w["board"], overrides=far, location="Hall")
+    same = {
+        "board-2027-03": datetime.datetime(2027, 3, 16, 19),
+        "board-2027-04": datetime.datetime(2027, 3, 16, 19),
+    }
+    with pytest.raises(opcal.PlanError, match="same day"):
+        opcal.confirm(FY, list(same), actor=w["board"], overrides=same, location="Hall")
+    offset = datetime.timezone(datetime.timedelta(hours=5))
+    zoned = {"board-2027-03": datetime.datetime(2027, 3, 16, 19, tzinfo=offset)}
+    with pytest.raises(opcal.PlanError, match="time zone"):
+        opcal.confirm(FY, ["board-2027-03"], actor=w["board"], overrides=zoned, location="Hall")
+
+
+def test_publications_follow_an_annual_meeting_already_scheduled(w, configured):
+    """0.94.0 review BUG-002: the notice follows the annual meeting that is
+    actually scheduled, not the rule's month."""
+    gov.create_meeting(
+        title="Annual meeting",
+        kind=MeetingKind.ANNUAL,
+        starts_at=timezone.make_aware(datetime.datetime(2027, 3, 9, 19)),
+        location="Hall",
+        actor=w["board"],
+    )
+    lines = _lines(opcal.plan(FY))
+    assert lines["annual"].on == datetime.date(2027, 3, 9)
+    assert lines["annual"].status == "exists"
+    assert lines["annual-notice"].on == datetime.date(2027, 2, 27)
+
+
+def test_the_notice_window_is_held_to_sixty_days(w, configured):
+    """0.94.0 review BUG-003: § 5308(a) allows 10 to 60 days' notice."""
+    _rule("meeting.owner_notice_days", "75", "Bylaws (test)")
+    lines = _lines(opcal.plan(FY))
+    notice = lines["annual-notice"]
+    assert notice.on == lines["annual"].on - datetime.timedelta(days=60)
+    assert notice.window_from <= notice.on

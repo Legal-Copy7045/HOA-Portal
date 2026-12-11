@@ -93,6 +93,7 @@ class Plan:
     ends: datetime.date
     lines: list[Line] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    budget_key: str = ""  # the line that adopts the next year's budget
 
     @property
     def open_lines(self) -> list[Line]:
@@ -180,6 +181,42 @@ def _cited(key: str, fallback: str) -> tuple[object, str, bool]:
     return value, (citation or fallback), not citation
 
 
+def notice_days() -> int:
+    """The owners' notice before a meeting, held to § 5308(a)'s 10 to 60 days."""
+    return min(
+        max(int(rule("meeting.owner_notice_days") or NOTICE_MIN_DAYS), NOTICE_MIN_DAYS),
+        NOTICE_MAX_DAYS,
+    )
+
+
+def _held(fiscal_year: int, key: str, kind: str, p_start, p_end):
+    """When a meeting already stands for this line: the meeting a confirmed
+    entry made or linked, else (the annual meeting) one already scheduled in
+    the fiscal year. The publications follow its real date (0.94.0 review
+    BUG-002), never the rule's."""
+    from governance.models import BaseCalendarEntry, Meeting, MeetingKind, MeetingStatus
+
+    entry = (
+        BaseCalendarEntry.objects.filter(fiscal_year=fiscal_year, key=key)
+        .select_related("meeting")
+        .first()
+    )
+    meeting = entry.meeting if entry is not None else None
+    if meeting is None and kind == MeetingKind.ANNUAL:
+        meeting = (
+            Meeting.objects.filter(
+                kind=kind, starts_at__date__gte=p_start, starts_at__date__lte=p_end
+            )
+            .exclude(status=MeetingStatus.CANCELLED)
+            .order_by("starts_at")
+            .first()
+        )
+    if meeting is None or meeting.status == MeetingStatus.CANCELLED:
+        return None
+    local = timezone.localtime(meeting.starts_at)
+    return local.date(), local.time().replace(second=0, microsecond=0)
+
+
 def _when(day: datetime.date) -> str:
     return f"{day:%B} {day.day}, {day.year}"
 
@@ -214,6 +251,7 @@ def plan(
     # Regular board meetings (Bylaws).
     cadence, cadence_cite, cadence_doc = _cited("opcal.board_meetings", "Bylaws (regular meetings)")
     regular: list[Line] = []
+    proposed_on: dict[str, datetime.date] = {}
     step = CADENCE_MONTHS.get(str(cadence or ""))
     if cadence in (None, ""):
         out.notes.append(
@@ -225,6 +263,7 @@ def plan(
             y, m = _month_add(start, i)
             day = nth_weekday(y, m, week, weekday)
             key = f"board-{y:04d}-{m:02d}"
+            proposed_on[key] = day
             day, starts = moved(key, day, at)
             regular.append(
                 Line(
@@ -250,7 +289,14 @@ def plan(
     host = None
     if "budget" not in overrides:
         host = next(
-            (ln for ln in sorted(regular, key=lambda ln: ln.on, reverse=True) if ln.on <= deadline),
+            # By the proposed day, so moving a meeting never hands the budget to
+            # another one (0.94.0 review BUG-001; a moved host is held to the
+            # deadline by check_overrides).
+            (
+                ln
+                for ln in sorted(regular, key=lambda ln: proposed_on[ln.key], reverse=True)
+                if proposed_on[ln.key] <= deadline
+            ),
             None,
         )
     if host is not None:
@@ -275,7 +321,13 @@ def plan(
         )
         regular.append(budget_line)
     out.lines.extend(regular)
-    budget_day = budget_line.on
+    out.budget_key = budget_line.key
+    held = (
+        None
+        if budget_line.key in overrides
+        else _held(fiscal_year, budget_line.key, MeetingKind.BOARD, start, end)
+    )
+    budget_day = held[0] if held else budget_line.on
 
     # Publications around the budget meeting.
     proposed, proposed_cite, proposed_doc = _cited(
@@ -340,8 +392,15 @@ def plan(
         year = fiscal_year if int(month) >= start.month else fiscal_year + 1
         day = nth_weekday(year, int(month), week, weekday)
         day, starts = moved("annual", day, at)
-        notice, notice_cite = rule_with_citation("meeting.owner_notice_days")
-        notice = max(int(notice or NOTICE_MIN_DAYS), NOTICE_MIN_DAYS)
+        held = (
+            None
+            if "annual" in overrides
+            else _held(fiscal_year, "annual", MeetingKind.ANNUAL, start, end)
+        )
+        if held:
+            day, starts = held
+        _notice, notice_cite = rule_with_citation("meeting.owner_notice_days")
+        notice = notice_days()
         out.lines.append(
             Line(
                 key="annual",
@@ -461,12 +520,26 @@ def check_overrides(
     enough to give the § 5308(a) notice, the budget meeting before the year."""
     next_start, _end = fy_bounds(fiscal_year + 1)
     start, end = fy_bounds(fiscal_year)
+    # The line that adopts the budget: "budget", or the regular meeting hosting it.
+    budget_key = plan(fiscal_year, today=today).budget_key if overrides else ""
+    days_on = {}
     for key, when in overrides.items():
         day = when.date()
+        if when.tzinfo is not None:
+            raise PlanError("Enter the meeting's local time without a time zone.")
         if day < today:
             raise PlanError("A meeting can't be moved to a day that has passed.")
+        if not start <= day <= end:
+            # 0.94.0 review EXP-001: every moved meeting stays in the year planned.
+            raise PlanError(
+                f"Keep each meeting inside the fiscal year you are planning ({_when(start)} to "
+                f"{_when(end)})."
+            )
+        if day in days_on:
+            raise PlanError("Two meetings can't be moved to the same day.")
+        days_on[day] = key
         if key == "annual":
-            notice = max(int(rule("meeting.owner_notice_days") or NOTICE_MIN_DAYS), NOTICE_MIN_DAYS)
+            notice = notice_days()
             if day - datetime.timedelta(days=notice) < today:
                 raise PlanError(
                     f"The annual meeting needs at least {notice} days' notice to every owner "
@@ -475,7 +548,7 @@ def check_overrides(
             if not start <= day <= end:
                 raise PlanError("Keep the annual meeting inside the fiscal year you are planning.")
         days = int(rule("opcal.budget_meeting_days") or 30)
-        if key == "budget" and day > next_start - datetime.timedelta(days=days):
+        if key in ("budget", budget_key) and day > next_start - datetime.timedelta(days=days):
             raise PlanError(
                 f"The budget meeting must be at least {days} days before the fiscal year starts "
                 f"on {_when(next_start)}."
