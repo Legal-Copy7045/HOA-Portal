@@ -597,7 +597,8 @@ def _insurance(item, ctx):
             (
                 "normal",
                 "**Required insurance is not in force: every owner is to be told promptly "
-                "(\u00a7 5312(c)).** A draft letter is in Paper mail.",
+                "by hand delivery or prepaid U.S. mail (\u00a7 5312(c)).** A draft letter is "
+                "in Paper mail.",
             )
         )
     out.append(("small", f"Question for counsel: {insurance.COUNSEL_QUESTION}"))
