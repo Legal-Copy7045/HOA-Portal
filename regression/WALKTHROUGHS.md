@@ -11,8 +11,16 @@ From the standard (D90), `python3 regression/run.py log --walkthrough` (or
 below it keep their own format. `/walkthrough` skips itself when no UI file
 (`walkthrough.ui_paths` in `profile.yaml`) changed since the newest row.
 
+Not logged between 0.66.1 and 0.98.0 (found by the 2026-12-11 coverage audit): the
+nightly walk on Bruce (from 0.88.0) and the release walks ran, but no row was written and
+their results were not kept. A local re-run on 0.91.2 counted 73 crawl failures and 10 dark
+pages (their fixes are PR 123, for 0.96.0). From 0.98.0 a whole walk also saves
+`regression/baselines/walk.json` (`walk_baseline.py save`), so the next one can say what
+changed.
+
 | Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |
 |---|---|---|---|---|---|---|---|
+| 2026-12-11 19:09 | `2bd32b0` | 0.95.0 (0.98.0 branch) | 11 | 1158 | 75 | none (no reviewers: coverage run) | not published; baseline `regression/baselines/walk.json` |
 | 2026-12-03 16:02 | `d1c268e` | 0.66.1 | 11 | 1075 | 79 | 119 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
 | 2026-12-02 13:56 | `b5e9219` | 0.60.0 | 11 | 1055 | 44 | 37 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-11-30 22:18 | `9d4d356` | 0.55.0 | 11 | 952 | 25 | 43 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |

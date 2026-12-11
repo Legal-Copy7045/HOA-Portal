@@ -1,4 +1,4 @@
-// A board vote with a recusal (D201): a director asks the board, as an owner, about their own
+// A board vote with a recusal (D201; the director on a phone from 0.98.0): a director asks the board, as an owner, about their own
 // home (a private topic); the president sends it for written consent (no meeting); the director
 // is recused (their own matter, D65): no Approve or Object, not counted, not in their decisions
 // waiting; every other board member signs on their own device and the consent is adopted.
@@ -15,7 +15,7 @@ module.exports = {
     let url = '';
 
     await t.step('director', 'asks the board, as an owner, about their own home (private)', async () => {
-      const d = await t.as('director');
+      const d = await t.as('director', { width: 'phone' });
       await d.go('/topics/');
       // A walk on the same site before: its own topics still waiting are withdrawn first
       // (a home may have three waiting), through the page's Withdraw buttons.

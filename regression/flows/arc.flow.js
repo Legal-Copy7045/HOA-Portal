@@ -90,7 +90,7 @@ module.exports = {
     });
 
     await t.step('arc1', 'votes to approve (the first of two)', async () => {
-      const r = await t.as('arc1');
+      const r = await t.as('arc1', { width: 'phone' });
       await r.go('/my-items/');
       await r.see(title);
       await r.go(url);

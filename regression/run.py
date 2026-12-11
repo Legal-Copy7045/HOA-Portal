@@ -59,6 +59,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import standard  # vendored from the standards repository, never edited here)
+import walk_baseline
 import walk_progress
 
 HERE = Path(__file__).resolve().parent
@@ -853,9 +854,29 @@ def stage_walkthrough(st: Stage) -> None:
             )
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
         walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}")
+        baseline_check(st)
     finally:
         os.killpg(server.pid, signal.SIGTERM)
         (OUT / "flow-people.json").unlink(missing_ok=True)
+
+
+def baseline_check(st: Stage) -> None:
+    """0.98.0: this walk against the stored baseline (regression/baselines/walk.json,
+    walk_baseline.py). A warning, never a failure, when a check that passed there does not
+    pass now: a subset walk or another machine can differ. Save a new baseline after a whole
+    walk with `python3 regression/walk_baseline.py save`."""
+    diff = walk_baseline.compare_results(st.results)
+    if not diff:
+        st.add("baseline: no new failures", "skip", "no stored baseline")
+        return
+    print(f"since {diff['since']}: {len(diff['new'])} new, {len(diff['fixed'])} fixed", flush=True)
+    detail = "; ".join(diff["new"][:20]) + (" ..." if len(diff["new"]) > 20 else "")
+    st.add(
+        "baseline: no new failures",
+        "warn" if diff["new"] else "pass",
+        f"since {diff['since']}: {len(diff['new'])} new ({detail})" if diff["new"] else "",
+        "regression/baselines/walk.json",
+    )
 
 
 # The flows' people's sign-ins (regression/flows/scene.py): removed as soon as the flows end.

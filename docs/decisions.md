@@ -3325,7 +3325,7 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 
 **Owner's choice** (2026-12-11): sending owners the proposed budget is on by default, 30 days before the adoption meeting (`opcal.proposed_budget_days`; 0 leaves it out), marked "Confirm with your governing documents" until cited.
 
-## D-STATUTE-0.95: Act 115 of 2022 meeting rules (0.95.0, proposed)
+## D-STATUTE-0.95: Act 115 of 2022 meeting rules (owner, 2026-12-11; 0.95.0)
 
 **Asked** (owner 2026-12-11): "add them, if that's what the statute requires": the four meeting rules found in the current 68 Pa.C.S. Chapter 53 text while checking the base calendar (D-BASECAL). Build exactly what the statute says, cite the uploaded text, go no further.
 

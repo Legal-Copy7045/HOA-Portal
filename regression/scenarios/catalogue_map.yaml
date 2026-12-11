@@ -12,6 +12,7 @@
 #   production switch, sole board member, welcome invitation) are walked in
 #   test_walks_087.py, so BASELINE_MAX is 0 and nothing may be added.
 not_persona:
+  walk_coverage_098.yaml: tooling  # 0.98.0 walk flows, Stripe stand-in, baseline and demo states; the features' own role tests stay in their areas (test_meeting_statute_095.py, test_base_calendar_094.py, test_finance.py autopay, test_lot_map_092.py)
   login_bg_0902.yaml: layout_or_wording  # 0.92.0 faster sign-in picture: the same signed-out page for everyone, no role difference; served-copy rules (current picture only, cache, formats) in community/tests/test_branding_renditions.py
   guards_090.yaml: tooling  # whole-project guards and gate; the review fixes (C-7, scoped reads) are tested per role in accounts/tests/test_mfa_reset_contact_090.py and community/tests/test_scoped_reads_090.py
   test_quality_089.yaml: tooling  # the gate, shuffled order, readiness, fixed dates, budgets

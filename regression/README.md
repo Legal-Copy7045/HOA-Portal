@@ -215,7 +215,11 @@ pass (D201, `regression/flows/`): every process that takes more than one person
 vote from a meeting, upload retry, home transfer, statements by mail, records
 request, resale certificate, reimbursement to a check, vendor onboarding, an
 approval-rule two-person step, Inbox reply and assignment, insurance
-declarations with a fake AI answer, and more) end to end in Chromium, each demo
+declarations with a fake AI answer; from 0.98.0 the Act 115 meeting rules,
+the base calendar, special assessments in monthly autopay with Pay now, the
+lot map on a desktop and a phone, and a records request with no manager
+serving, which runs last and grants the manager role back) end to end in
+Chromium, each demo
 person signing in as themselves in their own browser context; then every page
 the crawl and the flows opened, in dark mode at 390 px, checked with axe-core's
 color-contrast rule.
@@ -230,7 +234,20 @@ color-contrast rule.
   with `t.step(who, what, fn)`, people with `t.as(key)`); its scene, if a page
   cannot make it, is `flows/scene_<key>.py` (`setup(scene) -> facts`). Run some:
   `WALK_FLOWS_ONLY=arc,inbox python3 regression/run.py --stage walkthrough`;
-  none: `WALK_FLOWS=off`.
+  none: `WALK_FLOWS=off`. Some steps run on a phone (`t.as(key, { width:
+  'phone' })`): the new flows' owners, the board vote's director and the first
+  ARC reviewer.
+- Outside services on the walk's server are stand-ins (`fake_services.py`,
+  `REGRESSION_FAKE_SERVICES=1`): Gemini, ClamAV and, from 0.98.0, Stripe (a
+  made-up `rk_test_` key; every call answered with an error, no connection).
+  The board's Online payments and Automatic payments switches stay off in the
+  demo, so the crawl is unchanged; only the autopay flow's scene turns them on.
+- Baseline (0.98.0, `walk_baseline.py`): `regression/baselines/walk.json` keeps
+  the last whole walk's counts and every check that did not pass (IDs and
+  names, never details). The stage ends with `baseline: no new failures`, a
+  warning listing checks that passed there and not now. After a whole walk on
+  a release, `python3 regression/walk_baseline.py save` and commit the file;
+  `compare` prints the differences.
 
 `/walkthrough` then has two fresh reviewers (desktop and phone) read the
 inventory and screenshots and write findings (merge, rename, move, remove,
