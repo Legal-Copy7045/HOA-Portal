@@ -3,4 +3,4 @@
 - feature: "Every page whose menu entry or hub tile shows a count shows a 'Waiting for you' strip with the same number, each item worded as on My items and linked, a subpage's items naming that page; no strip at 0"
   since: "0.89.0"
   docs: docs/claude/ui-navigation.md
-  match: ["^unit:core/tests/test_waiting_strip\\.py::test_", "^manual:menu counts: the strip explains the number"]
+  match: ["^unit:core/tests/test_waiting_strip(_sweep)?\\.py::test_", "^manual:menu counts: the strip explains the number"]
