@@ -589,6 +589,9 @@ class AutopayEventKind(models.TextChoices):
     PAUSED = "paused", "Paused"
     # D47: the payer changed the schedule (monthly / once a year, and month).
     SCHEDULE = "schedule", "Schedule changed"
+    # Owner 2026-12-10: the payer chose whether monthly automatic payments
+    # also pay special assessment installments (``installments`` on the row).
+    SPECIAL = "special", "Special assessments setting changed"
 
 
 class AutopayEvent(ScopedAppendOnlyModel):
@@ -626,6 +629,10 @@ class AutopayEvent(ScopedAppendOnlyModel):
     # on other kinds and on rows from before D47 (those mean monthly).
     schedule = models.CharField(max_length=8, choices=AutopaySchedule.choices, blank=True)
     annual_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Kind "special" (owner 2026-12-10): True when the payer included special
+    # assessment installments in the monthly automatic payment, False when
+    # they took them out. Empty on other kinds.
+    installments = models.BooleanField(null=True, blank=True)
     # Why: a Stripe decline or error code, or "owner", "ownership_ended"...
     code = models.CharField(max_length=60, blank=True)
     created_at = models.DateTimeField(default=timezone.now)

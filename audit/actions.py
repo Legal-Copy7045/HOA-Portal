@@ -2461,6 +2461,13 @@ _SPECS = [
         "month",
     ),
     _spec(
+        "payments.autopay_installments_changed",
+        "Automatic payments: special assessment installments included or taken out by the payer",
+        "lot_id",
+        "account_id",
+        "included",
+    ),
+    _spec(
         "payments.autopay_review_requested",
         "Automatic payment above the review limit: waiting for the board",
         "lot_id",

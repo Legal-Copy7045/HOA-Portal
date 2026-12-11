@@ -637,6 +637,39 @@ def autopay_schedule(request, lot_id):
 
 
 @login_required
+@_autopay_payer
+def autopay_installments(request, lot_id):
+    """POST: the payer includes special assessment installments in the
+    monthly automatic payment, or takes them out (owner 2026-12-10).
+    Including them needs the authorization ticked. Audited."""
+    from payments import autopay as auto
+
+    policy.require(request.user, "payments.pay")
+    lot = _autopay_lot(request, lot_id)
+    back = hub.option_url(lot.pk, hub.MONTHLY)
+    if request.method != "POST":
+        return redirect(back)
+    include = request.POST.get("include") == "1"
+    if include and not request.POST.get("authorize"):
+        messages.error(request, "Check the box to authorize including special assessments.")
+        return redirect(back)
+    try:
+        auto.set_installments(request.user, lot, include=include, request=request)
+    except auto.AutopayError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Special assessments are now included in your monthly automatic payment, from the "
+            "next charge."
+            if include
+            else "Special assessments are no longer included in your monthly automatic payment. "
+            "Pay them with Pay now.",
+        )
+    return redirect(back)
+
+
+@login_required
 @require_POST
 def autopay_review(request, pk):
     """The board approves or declines an automatic payment above the review

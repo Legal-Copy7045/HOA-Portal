@@ -866,6 +866,8 @@ PROTECTED = {
     "autopay_return": ("GET", "autopay_setup_b"),
     # D47: the payer's schedule change and the board's review decision.
     "autopay_schedule": ("POST", "lot_id_b"),
+    # Owner 2026-12-10: special assessments in the monthly payment.
+    "autopay_installments": ("POST", "lot_id_b"),
     "autopay_review": ("POST", "autopay_review_b"),
     # Disbursements (D52): board, manager and auditor pages only.
     "disbursements": ("GET", None),
@@ -2089,6 +2091,7 @@ def _url(name, key, targets):
             "autopay_start",
             "autopay_cancel",
             "autopay_schedule",
+            "autopay_installments",
         )
     ):
         kwargs = {"lot_id": targets["lot_id_b"]}

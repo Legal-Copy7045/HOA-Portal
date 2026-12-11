@@ -184,3 +184,7 @@ def test_the_levy_says_whether_autopay_pays_it_only_while_autopay_is_usable(worl
     usable = variant.on("feature:online_payments") and variant.on("feature:autopay")
     assert ('data-testid="upcoming-not-autopay"' in text) is usable, str(variant)
     assert ("autopay pays only the monthly charge" in text) is usable, str(variant)
+    # Owner 2026-12-10: the notice says how: Pay now, or include it in autopay.
+    assert ('data-testid="upcoming-pay-now"' in text) is usable, str(variant)
+    assert ('data-testid="upcoming-include"' in text) is usable, str(variant)
+    assert "pay this yourself" not in text

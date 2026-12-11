@@ -75,6 +75,7 @@
       {% for line in info.bridge_text %}<p data-testid="autopay-bridge">{{ line }}</p>{% endfor %}
       {% if info.waiting %}<p class="small">A bank account is waiting to be verified (Stripe emails you about small test deposits). It is used once verified.</p>{% endif %}
     </div>
+    {% include "payments/_autopay_installments.html" %}
     {% if mp.option == "annual" %}
     <details data-testid="autopay-month"><summary>Change the month</summary>
       <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
