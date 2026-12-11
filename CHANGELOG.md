@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.96.0 — 2026-12-11
+
+Walkthrough fixes and three small fixes queued from earlier reviews.
+
+- Fix (walkthrough findings, PR 123): on a phone, the Waiting for you strip's links, the Inbox subject and one-word buttons in their own small form are 44 px tap targets; My profile's Appearance choices and Print and mail service's test-mode note no longer spill out of their boxes; the setup step's Committees link and My requests' All requests link go straight where they land.
+- Fix (contrast, PR 123): later To do rows on the owner home are lighter by font weight instead of fading (owner's choice; the faded rows failed contrast in dark and light); Edit contact details keeps button colors; the letters logo preview shows the name in dark ink on white.
+- The walkthrough now knows exactly which pages ask for a fresh passkey or authenticator check when they open (routine server tasks ask only when submitted, D168), and a test keeps that list in step with the pages; opening the mail hold now must ask.
+- Fix: a login with no person record (one made on the server) is shown as "Account holder (no name on record)", never any part of its email address.
+- Fix (0.92.0 review BUG-005): a Pay now bank payment still on its way counts like credit, so monthly or yearly automatic payment doesn't charge the same charges again.
+- Fix: the live meeting page sends one refresh at a time from each screen; before, a slow server could get a growing queue of refreshes from every screen in the meeting.
+- Action needed (owner): none on the server; no migrations.
+
 ## 0.95.0 — 2026-12-11
 
 Four meeting rules from the current Uniform Planned Community Act (Act 115 of 2022) and 15 Pa.C.S. § 5756, built from the official text (D-STATUTE-0.95; owner: "add them, if that's what the statute requires").

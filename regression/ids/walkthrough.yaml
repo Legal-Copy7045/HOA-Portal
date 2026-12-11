@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-20388
+# highest issued: WALK-20389
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -11632,6 +11632,7 @@ WALK-20385: "dark phone: secretary (live_meeting) / color contrast"
 WALK-20386: "dark phone: director (live_meeting) / color contrast"
 WALK-20387: "dark phone: owner (live_meeting) /meetings/{id}/here/29949938.4aef2c3ee8b298b5db9d848bc78b202b7fdcec2e/ color contrast"
 WALK-20388: "dark phone: owner2 (live_meeting) /meetings/{id}/here/29949938.4aef2c3ee8b298b5db9d848bc78b202b7fdcec2e/ color contrast"
+WALK-20389: "setup: server port free"
 WALK-2039: "officer phone: /finance/invoices/ has no console or CSP errors"
 WALK-204: "owner desktop: /records-requests/ nothing runs off screen or out of its box"
 WALK-2040: "officer: /finance/invoices/ opens a page (HTTP 200, not only a redirect)"
