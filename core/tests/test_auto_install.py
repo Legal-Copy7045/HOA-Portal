@@ -236,7 +236,7 @@ def _heredoc_after(text: str, marker: str) -> str:
 
 
 REQUEST_SQL = _heredoc_after(_function(AGENT, "auto_install_request"), "asked=")
-OFF_SQL = _heredoc_after(AGENT, "if ! auto_install_allowed")
+OFF_SQL = _heredoc_after(AGENT, 'if [ "$AUTO_ALLOWED" -eq 0 ]; then')
 COMMIT_SQL = _heredoc_after(AGENT, "# D-AUTOINSTALL: the release commit this install goes for")
 
 
@@ -308,11 +308,59 @@ def test_the_off_statement_clears_the_switch():
     assert UpdateStatus.objects.get(pk=1).auto_install is False
 
 
+@pytest.mark.django_db
+def test_off_a_test_system_a_waiting_automatic_request_is_cancelled_never_installed():
+    """Review F1: asked for just before Make this the production site."""
+    _status(auto_install=True, auto_requested=True, state="requested")
+    _run_sql(OFF_SQL)
+    s = UpdateStatus.objects.get(pk=1)
+    assert s.state == "idle" and s.auto_requested is False and s.auto_install is False
+    assert "not a test system" in s.message
+
+
+@pytest.mark.django_db
+def test_off_a_test_system_a_persons_request_is_left_alone(admin):
+    _status(auto_install=True, auto_requested=False, state="requested", requested_by=admin)
+    _run_sql(OFF_SQL)
+    assert UpdateStatus.objects.get(pk=1).state == "requested"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("tried", ["bbbbbbb", "bbbbbb", "bbbbbbb1"])
+def test_a_tried_release_is_recognized_when_its_short_hash_grows(tried):
+    """Review F3: the agent records short hashes, which can gain a character."""
+    _status(auto_install=True, state="failed", auto_install_commit=tried)
+    assert _run_sql(REQUEST_SQL) == []
+
+
+@pytest.mark.django_db
+def test_bringing_a_scheduled_install_forward_keeps_who_scheduled_it(admin):
+    """Review F4: they still get the result email."""
+    _status(auto_install=True, state="scheduled", scheduled_for=timezone.now(), requested_by=admin)
+    assert _run_sql(REQUEST_SQL) == [("0.97.0",)]
+    assert UpdateStatus.objects.get(pk=1).requested_by_id == admin.pk
+
+
+@pytest.mark.django_db
+def test_the_masked_copy_resets_the_switch_on_the_test_box():
+    """Review F2: production's attempts never block the test box's install."""
+    from core import maskcopy
+
+    _status(auto_install=True, auto_install_commit="bbbbbbb", auto_requested=True)
+    masker = maskcopy._Masker.__new__(maskcopy._Masker)
+    with connection.cursor() as cursor:
+        masker.cursor = cursor
+        masker.unguarded = lambda table: __import__("contextlib").nullcontext()
+        masker.after()
+    s = UpdateStatus.objects.get(pk=1)
+    assert (s.auto_install, s.auto_install_commit, s.auto_requested) == (False, "", False)
+
+
 def test_the_agent_wiring():
     """Off every run off a test system, before anything is installed; the
     commit recorded before the refusal branches; the request only right
     after a check; the install path is the ordinary one."""
-    off = AGENT.index("if ! auto_install_allowed")
+    off = AGENT.index('if [ "$AUTO_ALLOWED" -eq 0 ]; then')
     assert off < AGENT.index('if [ "$STATE" = "running" ]; then')
     assert off < AGENT.index("UPDATED=0")
     commit = AGENT.index("SET auto_install_commit = latest_commit")
@@ -412,3 +460,14 @@ def test_the_automatic_request_is_logged(tmp_path):
     assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main")
     log = (tmp_path / "log").read_text()
     assert re.search(r"release 0\.97\.0 found: installing it automatically \(test system\)", log)
+
+
+@pytest.mark.django_db
+def test_never_while_viewing_as_a_demo_persona(client, poc, admin):
+    """Review F5: like Install now, refused outright while switched (D97)."""
+    _status()
+    client.force_login(admin)
+    with mock.patch("core.demo_mode.switched", return_value=True):
+        response = client.post(reverse("system_status"), {"action": "auto_install", "on": "yes"})
+    assert response.status_code == 403
+    assert UpdateStatus.objects.get(pk=1).auto_install is False

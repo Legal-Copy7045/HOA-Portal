@@ -411,8 +411,9 @@ def _auto_install_action(request):
     systems only; ``core.auto_install`` decides and audits."""
     from django.contrib import messages
 
-    from core import auto_install
+    from core import auto_install, demo_mode
 
+    demo_mode.refuse_switched(request)
     on = request.POST.get("on") == "yes"
     try:
         auto_install.set_auto_install(request.user, on, request=request)
@@ -423,7 +424,7 @@ def _auto_install_action(request):
         messages.success(
             request,
             "New releases will install automatically on this test system, within about 15 "
-            "minutes of being released (the one on offer now included).",
+            "minutes of being released (the one on offer now too, unless it was already tried).",
         )
     else:
         messages.success(request, "Automatic installs are off. Releases install when you ask.")

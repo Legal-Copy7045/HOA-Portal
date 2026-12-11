@@ -295,6 +295,12 @@ UPDATE core_updatestatus
                                  ELSE result_notified_at END
  WHERE id = 1 AND state = 'failed';
 SQL
+  # D-AUTOINSTALL: the release now running was not put on by the automatic
+  # install that failed. Apart, so a database without the column is no matter.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_requested = false
+ WHERE id = 1 AND state = 'succeeded' AND auto_requested AND message LIKE '%, the newest release.';
+SQL
 }
 
 # record_preview (D198): on a test system (never DEPLOYMENT_STAGE=production),
@@ -350,7 +356,10 @@ SQL
 #     has gone for this release commit yet (auto_install_commit), so a
 #     release that failed stays failed and visible until someone acts or the
 #     next release comes;
-#   * nothing is requested or running (a scheduled install is brought forward).
+#     (compared by prefix: the short hash can grow by a character as the
+#     repository grows);
+#   * nothing is requested or running (a scheduled install is brought forward,
+#     and whoever scheduled it still gets the result).
 # Tolerant of a database without the columns (an update pulls the agent
 # before it migrates).
 auto_install_request() {
@@ -360,11 +369,14 @@ auto_install_request() {
   asked="$(psql_run 2>/dev/null <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'requested', state_changed_at = now(), scheduled_for = NULL,
-       requested_by_id = NULL, message = '', auto_requested = true
+       requested_by_id = CASE WHEN state = 'scheduled' THEN requested_by_id END,
+       message = '', auto_requested = true
  WHERE id = 1 AND auto_install AND behind > 0 AND latest_commit <> ''
    AND latest_version <> ''
    AND state IN ('idle', 'succeeded', 'failed', 'scheduled')
-   AND auto_install_commit IS DISTINCT FROM latest_commit
+   AND (coalesce(auto_install_commit, '') = ''
+        OR NOT (latest_commit LIKE auto_install_commit || '%'
+                OR auto_install_commit LIKE latest_commit || '%'))
 RETURNING latest_version;
 SQL
 )"
@@ -387,10 +399,19 @@ soak_refusal() {
 }
 
 # D-AUTOINSTALL: never on the production stage, whatever the database says
-# (a switch carried over, or set by hand): turned off every run there.
-if ! auto_install_allowed "$(env_stage "$APP_DIR/.env")"; then
+# (a switch carried over, or set by hand): turned off on every run that gets
+# here, and an automatic request still waiting (asked for while the server
+# was a test system, e.g. just before Make this the production site) is
+# cancelled, never installed.
+AUTO_ALLOWED=0
+auto_install_allowed "$(env_stage "$APP_DIR/.env")" && AUTO_ALLOWED=1
+if [ "$AUTO_ALLOWED" -eq 0 ]; then
   psql_run >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET auto_install = false WHERE id = 1 AND auto_install;
+UPDATE core_updatestatus
+   SET state = 'idle', state_changed_at = now(), auto_requested = false,
+       message = 'An automatic install was cancelled: this server is not a test system.'
+ WHERE id = 1 AND auto_requested AND state IN ('requested', 'scheduled');
 SQL
 fi
 
