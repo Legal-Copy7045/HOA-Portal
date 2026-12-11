@@ -443,7 +443,7 @@ def _unapply_a_leaf(name: str) -> str | None:
         settings_name["NAME"] = name
         try:
             call_command("migrate", app, parents[0].key[1], verbosity=0, interactive=False)
-        except Exception:  # noqa: S112 - an irreversible one: try the next app
+        except Exception:  # noqa: S112  # nosec B112 - an irreversible one: try the next app
             continue
         finally:
             connection.close()
