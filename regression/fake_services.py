@@ -176,9 +176,10 @@ def _no_stripe_calls() -> None:
     import ``payments``): on the server's first request, before any view runs."""
     from django.core.signals import request_started
 
-    def swap(**_kwargs):
-        from payments import stripe_api
+    request_started.connect(_swap_stripe, weak=False, dispatch_uid="walk-no-stripe")
 
-        stripe_api.transport = _refuse_stripe
 
-    request_started.connect(swap, weak=False, dispatch_uid="walk-no-stripe")
+def _swap_stripe(**_kwargs) -> None:
+    from payments import stripe_api
+
+    stripe_api.transport = _refuse_stripe

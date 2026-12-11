@@ -25,7 +25,10 @@ def test_every_stripe_call_is_refused_without_a_connection(monkeypatch):
     monkeypatch.setattr(stripe_api, "_get_opener", no_socket)
     fake_services._no_stripe_calls()
     try:
-        request_started.send(sender=None)
+        # Connected for the server's first request (sending the signal itself would also run
+        # Django's own receivers, which open the database).
+        assert any(key[0] == "walk-no-stripe" for key, *_ in request_started.receivers)
+        fake_services._swap_stripe()
         assert stripe_api.transport is fake_services._refuse_stripe
         status, body = stripe_api.transport("GET", stripe_api.API_BASE + "/v1/balance", None, {})
         assert status == 503

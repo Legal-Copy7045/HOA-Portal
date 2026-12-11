@@ -84,7 +84,7 @@ OAK_CREEK_COUNTS = {
     "accounts.User": 20,
     "arc.ArcRequest": 19,  # incl. 2 pending a township permit (D119), 1 sent back
     "comms.Announcement": 4,
-    "comms.Event": 10,
+    "comms.Event": 15,  # incl. the calendar entries of the five 0.98.0 statute meetings
     "community.Account": 45,
     "community.AccountContact": 5,
     "community.BoardSeat": 5,
@@ -95,8 +95,10 @@ OAK_CREEK_COUNTS = {
     "community.RoleAssignment": 5,
     "compliance.Violation": 9,
     "documents.Document": 22,  # incl. 10 from documents/demo_renewals.py (D72), 3 governing (D103)
-    "governance.Meeting": 7,
-    "governance.Vote": 5,
+    # incl. 5 from community/demo/states/statute.py (0.98.0): the meet-the-candidates
+    # session, the recorded meeting and the three meetings of the no-quorum chain
+    "governance.Meeting": 12,
+    "governance.Vote": 6,  # incl. the Bylaws amendment vote (0.98.0)
     # incl. 5 from ledger/demo_finance_gaps.py (D75-D78), 3 from demo_anomalies (D106)
     "operations.Invoice": 18,
     # incl. 4 from documents/demo_renewals.py (D72), and the demo pond vendor

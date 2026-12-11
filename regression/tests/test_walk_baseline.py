@@ -31,7 +31,7 @@ def test_a_save_keeps_counts_and_only_what_did_not_pass_without_details(tmp_path
     )
     baseline = tmp_path / "walk.json"
     data = walk_baseline.save(_write(tmp_path, rows), baseline)
-    assert data["counts"] == {"fail": 1, "pass": 1, "warn": 1}
+    assert sorted(data["counts"].items()) == [("fail", 1), ("pass", 1), ("warn", 1)]
     assert [r["check"] for r in data["not_passing"]] == [
         "dark phone: owner /directory/ color contrast",
         "flow: Autopay",
