@@ -14,7 +14,7 @@
     <summary>Every home on the map</summary>
     <ul class="list">{% for l in map.lots %}<li id="lot-info-{{ l.id }}" class="lot-info" data-lot-info="{{ l.id }}">
       <div class="title">{{ l.address }}</div>
-      <div class="small muted">Lot {{ l.number }}{% if l.mine %} · Your home{% endif %}</div>
+      <div class="small muted"><span class="lot-ref">Lot {{ l.number }}</span>{% if l.mine %} · Your home{% endif %}</div>
       {% for o in l.owners %}<div class="lot-owner"><span>{{ o.name }}</span>{% if o.email %}<span class="small">{% icon "mail" %} <a href="mailto:{{ o.email }}">{{ o.email }}</a></span>{% endif %}{% if o.phone %}<span class="small">{{ o.phone|phone }}</span>{% endif %}</div>
       {% empty %}<div class="small muted">No owner recorded.</div>{% endfor %}
     </li>{% endfor %}</ul>

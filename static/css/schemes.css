@@ -84,7 +84,11 @@ html[data-theme="dark"] { --control-line: #6f7b74; --accent-line: var(--green-70
 :where(html[data-theme="dark"]) .inbox-more-menu a[aria-current="page"],
 :where(html[data-theme="dark"]) .not-this-person > summary,
 :where(html[data-theme="dark"]) .seg-opt:has(input:checked),
-:where(html[data-theme="dark"]) details.bring-change > summary { color: var(--accent-text); }
+:where(html[data-theme="dark"]) details.bring-change > summary,
+:where(html[data-theme="dark"]) .lot-map-lot polygon,
+:where(html[data-theme="dark"]) .lot-map-lot:hover polygon,
+:where(html[data-theme="dark"]) .lot-map-lot:focus-visible polygon,
+:where(html[data-theme="dark"]) .lot-map-lot.is-chosen polygon { color: var(--accent-text); }
 :where(html[data-theme="dark"]) a:hover, :where(html[data-theme="dark"]) button.link:hover { color: var(--accent-text-hover); }
 :where(html[data-theme="dark"]) :focus-visible { outline-color: var(--focus); }
 :where(html[data-theme="dark"]) :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]) { background: var(--surface); color: var(--ink); }
@@ -147,7 +151,11 @@ html[data-theme="dark"] { --control-line: #6f7b74; --accent-line: var(--green-70
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .inbox-more-menu a[aria-current="page"],
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .not-this-person > summary,
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) .seg-opt:has(input:checked),
-:where(html:not([data-theme="light"]):not([data-theme="dark"])) details.bring-change > summary { color: var(--accent-text); }
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) details.bring-change > summary,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .lot-map-lot polygon,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .lot-map-lot:hover polygon,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .lot-map-lot:focus-visible polygon,
+:where(html:not([data-theme="light"]):not([data-theme="dark"])) .lot-map-lot.is-chosen polygon { color: var(--accent-text); }
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) a:hover, :where(html:not([data-theme="light"]):not([data-theme="dark"])) button.link:hover { color: var(--accent-text-hover); }
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) :focus-visible { outline-color: var(--focus); }
 :where(html:not([data-theme="light"]):not([data-theme="dark"])) :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]) { background: var(--surface); color: var(--ink); }
