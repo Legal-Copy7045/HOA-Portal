@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.98.0 — 2026-12-11
+
+Docs, demo data and walkthrough coverage brought up to date (the docs, tests and persona walk coverage audit; owner said yes on 2026-12-11). No change to the portal's own code.
+
+- Docs: the release queue marks 0.91.0 to 0.97.0 released; the owners' guide covers the Act 115 meeting rules; the manager's guide covers the base calendar, recordings and what stays the board's; the demo test guide, `regression/README.md` and `development.md` cover the new demo states and walk features.
+- Demo data: a contested election with a candidate's session request, an election with its session scheduled, a recorded owners' meeting, a draft Bylaws amendment vote with its reviewer, two meetings in a row without a quorum and the adjourned meeting's fallback card, and the lot map's street names (fictional).
+- Walkthrough: five new multi-person flows (Act 115 meeting rules, base calendar, special assessments in autopay, lot map, a board with no manager), and the board vote's director and the first ARC reviewer now act on a phone. A Stripe stand-in that never connects. A stored walk baseline: the walk ends with "baseline: no new failures" (a warning, never a failure).
+- Full walk on this release (all 11 roles, desktop and phone, every flow, dark mode): 25,448 checks pass, 0 fail; against 0.95.0, 0 new failures and 92 fixed (the live meeting timeout and the old page findings fixed in 0.96.0).
+- Action needed (owner): none; no migrations.
+
 ## 0.97.0 — 2026-12-11
 
 Test systems can install each new release by themselves (D-AUTOINSTALL, owner's ask).

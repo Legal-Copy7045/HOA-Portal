@@ -102,9 +102,9 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
-| 0.98.0 (planned) | Owner 2026-12-11 ("yes" to the docs and walk coverage audit): documentation refresh (roadmap, decisions, owner and manager guides, demo test guide), demo data for the 0.92-0.95 features, walk flows for the Act 115 rules, autopay with Pay now and the base calendar, the walk opens the lot map, a stored walk baseline, phone and no-manager versions of two flows, RUNS and WALKTHROUGHS logs | claude/project-thread-b6zlgp |
-| 0.97.0 (planned) | Test-system-only automatic release installs (D-AUTOINSTALL, draft PR #130) | |
-| 0.96.0 (in release) | Walk layout and dark-contrast fixes (PR #123), "Account holder (no name on record)" for a login without a person, autopay leaves out charges a processing Pay now covers (0.92.0 BUG-005), live meeting refresh guard | |
+| 0.98.0 | Released 2026-12-11 (v0.98.0): owner 2026-12-11 ("yes" to the docs and walk coverage audit): documentation refresh (roadmap, decisions, owner and manager guides, demo test guide), demo data for the 0.92-0.95 features, walk flows for the Act 115 rules, autopay with Pay now and the base calendar, the walk opens the lot map, a stored walk baseline, phone and no-manager versions of two flows, RUNS and WALKTHROUGHS logs | claude/project-thread-b6zlgp |
+| 0.97.0 | Released 2026-12-11 (v0.97.0, PR #133): test-system-only automatic release installs (D-AUTOINSTALL, PR #130) with review fixes | |
+| 0.96.0 | Released 2026-12-11 (v0.96.0, PR #132):  Walk layout and dark-contrast fixes (PR #123), "Account holder (no name on record)" for a login without a person, autopay leaves out charges a processing Pay now covers (0.92.0 BUG-005), live meeting refresh guard | |
 | 0.93.0 | Released 2026-12-11 (v0.93.0, PR #127): § 5312 insurance checks from the official text (PR #118), no large empty gaps (PR #120), names not emails (PR #121) | |
 | 0.92.1 | Released 2026-12-11 (v0.92.1, PR #126): slowest tests (speed-up G, PR #124) | |
 | 0.92.0 | Released 2026-12-11 (v0.92.0, PR #122): lot map, special assessments in monthly autopay and Pay now (D207), sign-in picture copies (AVIF and WebP) | |
