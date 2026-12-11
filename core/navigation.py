@@ -318,7 +318,7 @@ CRUMB_TARGETS = {"finance_more": "finance_overview"}
 SUBPAGES = {
     # Meetings live on the Calendar (D49): a meeting page (/meetings/<pk>/)
     # marks Calendar current.
-    "calendar": ["meetings"],
+    "calendar": ["meetings", "base_calendar"],
     "arc_list?mine=1": ["signoffs_mine"],
     # 0.69.0 (owner 2026-12-03): Records requests has its own menu entry (the
     # board's Requests page still links it as its second tab).

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Base operational calendar · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# 0.94.0 (owner 2026-12-11): the board's timing once; the portal proposes a year of required meetings and owner publications; nothing is created and no notice is sent until a board member confirms. #}
+  <div class="crumbs">{% hub_crumb "publish_hub" %}<a href="{% url 'calendar' %}?manage=1">Calendar</a> /</div>
+  <div class="page-head"><div><h1>Base operational calendar</h1><p class="subtitle">Set the board's timing once. The portal proposes a year of the association's required meetings and what owners must receive around them. Nothing is created and no notice is sent until a board member confirms, and running it again only adds what is missing.</p></div></div>
+
+  <nav class="subnav" aria-label="Fiscal year">{% for y in years %}<a href="?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>FY{{ y }}</a>{% endfor %}</nav>
+  <p class="small muted">FY{{ year }} runs {{ plan.starts|date:"F j, Y" }} to {{ plan.ends|date:"F j, Y" }}.</p>
+
+  {% if error %}<div class="alert danger" role="alert" data-testid="plan-error">{{ error }}</div>{% endif %}
+  {% for note in plan.notes %}<div class="alert warning" data-testid="plan-note">{{ note }}</div>{% endfor %}
+
+  <div class="split">
+    <div>
+      <form method="post" data-testid="base-calendar-form">{% csrf_token %}<input type="hidden" name="year" value="{{ year }}">
+        <section class="card" data-testid="plan-meetings"><h2>Meetings</h2>
+          <ul class="list check-list plan-lines">{% for ln in plan.meetings %}
+            <li data-testid="plan-line" data-key="{{ ln.key }}" data-status="{{ ln.status }}"><div class="plan-line">
+              <label>{% if ln.selectable and can_plan %}<input type="checkbox" name="line" value="{{ ln.key }}"{% if ln.key in ticked %} checked{% endif %}> {% endif %}<strong>{{ ln.title }}</strong> {% include "governance/_base_calendar_status.html" %}</label>
+              <div class="small muted">{{ ln.on|date:"l, F j, Y" }}{% if ln.starts %} at {{ ln.starts|time:"g:i A" }}{% endif %}{% if ln.note %} · {{ ln.note }}{% endif %}</div>
+              <div class="small muted">{{ ln.citation }}{% if ln.confirm_with_documents %} · <span class="badge tone-warning">Confirm with your governing documents</span>{% endif %}</div>
+              {% if ln.selectable and can_plan and not ln.existing %}<div class="plan-when"><label>Date <input type="date" name="date_{{ ln.key }}" value="{{ ln.on|date:'Y-m-d' }}"></label><label>Starts <input type="time" name="time_{{ ln.key }}" value="{{ ln.starts|time:'H:i' }}"></label></div>{% endif %}
+            </div></li>{% empty %}<li class="muted">No meetings proposed for this year.</li>{% endfor %}
+          </ul>
+        </section>
+        <section class="card" data-testid="plan-publications"><h2>Publications and deadlines</h2>
+          <p class="help">These go on Tasks and deadlines, which reminds the board before each one. The portal sends nothing to owners by itself: the meeting notice goes from the meeting's Notice step, and the budget from the Budget page.</p>
+          <ul class="list check-list plan-lines">{% for ln in plan.others %}
+            <li data-testid="plan-line" data-key="{{ ln.key }}" data-status="{{ ln.status }}"><div class="plan-line">
+              <label>{% if ln.selectable and can_plan %}<input type="checkbox" name="line" value="{{ ln.key }}"{% if ln.key in ticked %} checked{% endif %}> {% endif %}<strong>{{ ln.title }}</strong> {% include "governance/_base_calendar_status.html" %}</label>
+              <div class="small muted">{% if ln.window_from %}Between {{ ln.window_from|date:"F j" }} and {{ ln.on|date:"F j, Y" }}{% else %}By {{ ln.on|date:"l, F j, Y" }}{% endif %} · {% if ln.kind == "publication" %}To owners{% else %}Deadline{% endif %}{% if ln.note %} · {{ ln.note }}{% endif %}</div>
+              <div class="small muted">{{ ln.citation }}{% if ln.confirm_with_documents %} · <span class="badge tone-warning">Confirm with your governing documents</span>{% endif %}</div>
+            </div></li>{% endfor %}
+          </ul>
+        </section>
+        {% if can_plan and plan.open_lines %}<section class="card" data-testid="plan-confirm"><h2>Confirm</h2>
+          <p class="help">New meetings go on the community calendar with this place or link. You can change any meeting afterwards on its own page.</p>
+          <div class="form-grid">
+            <div class="field"><label for="bc-location">Place</label><input id="bc-location" type="text" name="location" maxlength="200" value="{{ location }}" placeholder="The clubhouse"></div>
+            <div class="field"><label for="bc-join">Link to join online</label><input id="bc-join" type="url" name="join_url" maxlength="500" value="{{ join_url }}" placeholder="https://"><p class="help">Shown only to people who can open the meeting page, never in emails.</p></div>
+          </div>
+          <div class="form-actions"><button type="submit" data-testid="confirm-plan">Add the checked lines to the calendar</button></div>
+        </section>{% elif not can_plan %}<p class="small muted" data-testid="board-confirms">A board member reviews and confirms the plan.</p>{% endif %}
+      </form>
+    </div>
+    <aside>
+      <section class="card" data-testid="plan-timing"><h2>Your timing</h2>
+        <p class="help">The board sets these once. What the Act fixes (the 10 to 60 days' meeting notice, the adopted budget to every owner, the 30-day rejection window, the financial statements) is applied with its citation.</p>
+        <dl class="kv small">{% for t in timing %}
+          <dt>{{ t.label }}</dt><dd>{{ t.value }}{% if t.citation %}<div class="small muted">{{ t.citation }}</div>{% elif t.confirm %}<div><span class="badge tone-warning">Confirm with your governing documents</span></div>{% endif %}</dd>
+        {% endfor %}</dl>
+        {% if can_change_timing %}<p><a class="btn secondary small" href="{% url 'setup_step' 'governance' %}">Change the timing</a></p>{% endif %}
+      </section>
+    </aside>
+  </div>
+{% endblock %}

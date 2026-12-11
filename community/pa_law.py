@@ -1486,6 +1486,61 @@ for _key, (_source, _law) in _GOVCAL_LAW.items():
     )
 
 
+# Base operational calendar (0.94.0): the Act sets the yearly owners' meeting
+# and its notice (§ 5308(a)), a budget at least yearly (§ 5314(a)), the adopted
+# budget to every owner promptly with a 30-day rejection window (§ 5303(b)) and
+# the annual financial statements (§ 5316(b)); the rest is the Bylaws'.
+GROUP_NOTES["Operational calendar"] = (
+    f"The Act requires an owners' meeting at least once each year, noticed 10 to 60 days "
+    f"ahead ({ACT} § 5308(a)), a budget adopted at least annually (§ 5314(a)), each budget the "
+    f"board approves delivered to every owner promptly, with owners able to reject it within "
+    f"30 days (§ 5303(b)), and annual financial statements within 180 days after the fiscal "
+    f"year (§ 5316(b), more than 12 units). How often the board meets, the annual meeting's "
+    f"month and when owners see the proposed budget come from the Bylaws: confirm with your "
+    f"governing documents."
+)
+GUIDES["opcal.board_meetings"] = Guide(
+    BYLAWS,
+    f"The Act ({ACT} Chapter 53) does not say how often the executive board meets; the "
+    "Bylaws usually do.",
+    "every quarter: Bylaws §3.6 (regular meetings).",
+)
+GUIDES["opcal.annual_meeting_month"] = Guide(
+    BYLAWS,
+    f"The Bylaws must require an association meeting at least once each year ({ACT} § 5308(a)); "
+    "they usually name the month.",
+    "4 (April): Bylaws §2.2 (annual meeting).",
+)
+GUIDES["opcal.budget_meeting_days"] = Guide(
+    BYLAWS,
+    f"A budget is adopted at least annually ({ACT} § 5314(a), § 5302(a)(2)); the Act sets no "
+    "date, so the Bylaws or the board choose how far ahead of the fiscal year.",
+    "30 days: Bylaws §5.1 (annual budget).",
+)
+GUIDES["opcal.proposed_budget_days"] = Guide(
+    BYLAWS,
+    f"The Act requires the adopted budget to go to owners ({ACT} § 5303(b)) but not the "
+    "proposed one; many Bylaws or board policies send the proposal ahead of the meeting.",
+    "30 days: Bylaws §5.1 (proposed budget to owners).",
+)
+GUIDES["opcal.adopted_budget_days"] = Guide(
+    BOARD,
+    f"The board delivers each budget it approves to all owners promptly after approval; "
+    f"owners may reject it within 30 days by a majority, or a larger vote the Declaration "
+    f"sets ({ACT} § 5303(b)).",
+    "10 days: Board resolution 2027-01 (budget delivery).",
+)
+GUIDES["opcal.meeting_week"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting day.", "2 (second): Board choice."
+)
+GUIDES["opcal.meeting_weekday"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting day.", "tue: Board choice."
+)
+GUIDES["opcal.meeting_time"] = Guide(
+    BOARD, "Not set by the Act: the board's own choice of meeting time.", "19:00: Board choice."
+)
+
+
 GROUP_NOTES["Vendor reviews"] = (
     "Not regulated by the Act: residents' reviews of businesses they hired for their own homes "
     "are the board's own community service, checked by the board before they show. This is an "

@@ -84,6 +84,15 @@ ARC requests are decided by two matching votes of committee members not recused 
 5. **Minutes**: upload on the meeting page; **approve** them as a board decision (separate from attaching them). Minutes notes have a public part and a board-only part.
 6. **Publish** (board; meeting held, never an executive session): preview first; a PDF lands in the owners' "Board meeting agendas and minutes" folder with its fingerprint; republishing makes a new version. Published minutes list "Actions taken without a meeting since the last meeting".
 
+### Base operational calendar: a year of required meetings and publications (0.94.0)
+
+**Where:** Calendar → **Base calendar** (board and manager; the manager reads, a board member confirms). The timing is set once on Community setup → **Meetings and voting** (group *Operational calendar*).
+
+1. **Set the timing once**: how often the board meets, the week, weekday and time it meets, the annual meeting's month, how many days before the fiscal year the budget is adopted, how many days before that owners get the proposed budget (30 by default; 0 leaves it out) and how soon owners get the adopted budget. Record the Bylaws section or board resolution for each; until you do, the plan marks it **Confirm with your governing documents**.
+2. **Review the year**: pick this fiscal year or the next. The portal proposes the regular board meetings, the budget adoption meeting, the annual owners' meeting and what owners must receive around them: the proposed budget, the adopted budget (68 Pa.C.S. § 5303(b): promptly), the end of the owners' 30-day window to reject it (§ 5303(b)), the annual meeting notice (§ 5308(a): 10 to 60 days ahead) and last year's financial statements (§ 5316(b): within 180 days). Each line shows its date and citation.
+3. **Confirm**: check the lines, change any meeting's date or time, give a place or a join link, and choose **Add the checked lines to the calendar**. Meetings go on the calendar; publications and deadlines go on Tasks and deadlines, which reminds the board. **Nothing is sent to owners**: send the meeting notice from the meeting's Notice step and the budget from the Budget page. A moved annual meeting must leave the notice period; a moved budget meeting must stay before the deadline.
+4. **Run it again** any time (next year, or after a change): lines already added show **Added**, a meeting or deadline already there is linked rather than made twice, and past dates are not offered.
+
 ### Running the meeting live (0.90.0)
 
 **Where:** the meeting's page → step 4 Meeting → **Open the live meeting**. Start it from 30 minutes before its time; whoever starts it chairs (another board member can **Take the chair**). Each board member taps **I'm here** on their own phone or computer (one passkey or authenticator check covers their votes for the whole meeting on that device).
