@@ -170,3 +170,34 @@ def test_a_new_owner_appears_after_a_transfer(homes):
     lots = _lots(buyer)
     assert [o["name"] for o in lots[1]["owners"]] == [buyer.person.display_name]
     assert lots[1]["mine"]
+
+
+def test_a_former_owner_never_sees_the_map(client, homes):
+    # 0.92.0 review: a login whose only home was sold holds no directory.view.
+    _listed, _unlisted, sold = homes
+    with pytest.raises(PermissionDenied):
+        lot_map.map_for(sold)
+    client.force_login(sold)
+    response = client.get(reverse("directory") + "?map=1")
+    assert response.status_code in (403, 404)
+    assert "4 Alpha Way" not in response.content.decode()
+
+
+def test_the_settings_preview_follows_the_directory_switch(client, homes):
+    board = make_member(board=True, lots=[LotFactory(number=4)])
+    client.force_login(board)
+    page = client.get(reverse("lot_map_settings")).content.decode()
+    assert "4 Alpha Way" in page.split("Which home each lot shows")[0]
+    features.set_feature("directory", False, actor=board)
+    page = client.get(reverse("lot_map_settings")).content.decode()
+    assert "4 Alpha Way" not in page.split("Which home each lot shows")[0]
+
+
+def test_a_gap_in_lot_numbers_warns_the_board(client):
+    board = make_member(board=True, lots=[LotFactory(number=1)])
+    LotFactory(number=3)
+    client.force_login(board)
+    page = client.get(reverse("lot_map_settings")).content.decode()
+    assert 'data-testid="lot-map-placement-problem"' in page
+    assert "there are 2 homes" in page
+    assert lot_map.placement_problem()

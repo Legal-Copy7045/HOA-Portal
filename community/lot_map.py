@@ -192,3 +192,27 @@ def placement() -> list[dict]:
         lots = list(Lot.objects.order_by("number"))
     spots = layout()["lots"]
     return [{"position": s["position"], "lot": lot} for s, lot in zip(spots, lots, strict=False)]
+
+
+def placement_problem() -> str:
+    """A warning for the settings page when matching by position may put a
+    home on the wrong drawn lot (0.92.0 review): the homes' count differs from
+    the drawing's, or their lot numbers are not one unbroken run."""
+    from community.models import Lot
+
+    with system_access("lot map: is each home on its drawn lot"):
+        numbers = list(Lot.objects.order_by("number").values_list("number", flat=True))
+    drawn = len(layout()["lots"])
+    if not numbers:
+        return ""
+    if len(numbers) != drawn:
+        return (
+            f"The drawing has {drawn} lots but there are {len(numbers)} homes, so some lots "
+            "may show the wrong home. Check the table below before owners use the map."
+        )
+    if numbers[-1] - numbers[0] != len(numbers) - 1:
+        return (
+            "The lot numbers have a gap, so some lots may show the wrong home. Check the "
+            "table below before owners use the map."
+        )
+    return ""

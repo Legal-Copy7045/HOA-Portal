@@ -135,13 +135,67 @@ def test_refused_without_autopay_and_on_the_yearly_schedule(client, aw):
         autopay.set_installments(aw["owner"], lot, include=True)
 
 
-def test_a_new_payment_method_keeps_it_and_a_new_set_up_starts_without(client, aw):
+def test_a_new_payment_method_or_set_up_asks_again(client, aw):
+    # A new method's authorization names the monthly charge only, so the
+    # installments are not carried over to it (0.92.0 review M1).
     _enrol(client, aw, "card", funding="debit")
     autopay.set_installments(aw["owner"], aw["lot"], include=True)
     _enrol(client, aw, "card", funding="debit")  # replaces the method
-    assert _state(aw).installments
+    assert not _state(aw).installments
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
     autopay.cancel(aw["owner"], aw["lot"])
     _enrol(client, aw, "card", funding="debit")
+    assert not _state(aw).installments
+
+
+def test_only_the_method_holder_may_include_them_any_payer_may_take_them_out(client, aw):
+    # 0.92.0 review M2: another payer of the home cannot add installments to
+    # the card or bank someone else set up.
+    from payments.tests.test_autopay import _contact
+
+    _enrol(client, aw, "card", funding="debit")
+    authorized = _contact(aw["lot"], "authorized")
+    with pytest.raises(autopay.AutopayError, match="Only the person who set up"):
+        autopay.set_installments(authorized, aw["lot"], include=True)
+    response = _include(client, aw, user=authorized)
+    assert response.status_code == 302
+    assert not _state(aw).installments
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    autopay.set_installments(authorized, aw["lot"], include=False)
+    assert not _state(aw).installments
+
+
+def test_view_only_contacts_and_a_former_owner_are_refused(client, aw):
+    from community import services as community
+    from community.tests.factories import days_ago
+    from core.policy import SYSTEM
+    from payments.tests.test_autopay import _contact
+
+    _enrol(client, aw, "card", funding="debit")
+    for user in (_contact(aw["lot"], "view_only"), _contact(aw["lot"], "tenant")):
+        assert _include(client, aw, user=user).status_code in (403, 404)
+    buyer = community.record_person(display_name="Buyer", actor=SYSTEM)
+    community.transfer_lot(aw["lot"], new_owners=[buyer], transfer_date=days_ago(0), actor=SYSTEM)
+    assert _include(client, aw).status_code in (403, 404)
+    assert not AuditEvent.objects.filter(action="payments.autopay_installments_changed").exists()
+
+
+def test_a_get_changes_nothing(client, aw):
+    _enrol(client, aw, "card", funding="debit")
+    _fresh(client, aw["owner"])
+    client.get(
+        reverse("autopay_installments", args=[aw["lot"].pk]), {"include": "1", "authorize": "1"}
+    )
+    assert not _state(aw).installments
+
+
+def test_a_yearly_set_up_never_carries_them_back_to_monthly(client, aw):
+    # 0.92.0 review L1: a replacement set-up on the yearly schedule, then
+    # monthly again: installments are asked again.
+    _enrol(client, aw, "card", funding="debit")
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    autopay.change_schedule(aw["owner"], aw["lot"], schedule="annual", annual_month=aw["due"].month)
+    autopay.change_schedule(aw["owner"], aw["lot"], schedule="monthly", annual_month=None)
     assert not _state(aw).installments
 
 
@@ -159,6 +213,8 @@ def test_the_monthly_charge_pays_the_installment_due_with_it(client, aw):
     autopay.run()
     (call,) = _intent_posts(aw["fake"])
     assert call["body"]["amount"] == str(MONTHLY + 5_000)
+    # The bank or card statement says what was paid (0.92.0 review L3).
+    assert "and special assessment installments" in call["body"]["description"]
     with system_access("t"):
         attempt = AutopayAttempt.objects.get()
     assert attempt.checkout.charge_ids == [dues.pk, first.pk]

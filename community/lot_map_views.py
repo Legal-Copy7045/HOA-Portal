@@ -4,7 +4,7 @@ from django.shortcuts import redirect, render
 
 from community import lot_map
 from community.models import LotMapSettings
-from core import policy
+from core import features, policy
 
 
 @login_required
@@ -37,8 +37,10 @@ def lot_map_settings(request):
             "placement": lot_map.placement(),
             "drawn": len(lot_map.layout()["lots"]),
             "history": LotMapSettings.objects.select_related("saved_by")[:8],
+            "problem": lot_map.placement_problem(),
+            # The preview only while the directory itself is on (0.92.0 review).
             "map": lot_map.map_for(request.user)
-            if policy.can(request.user, "directory.view")
+            if policy.can(request.user, "directory.view") and features.enabled("directory")
             else None,
         },
     )

@@ -69,14 +69,15 @@ def test_copies_are_served_publicly_with_a_long_cache_and_etag(client, board):
     url = reverse("login_background_rendition", args=[image.pk, 1280, "avif"])
     response = client.get(url)
     assert response.status_code == 200 and response["Content-Type"] == "image/avif"
-    assert response["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert response["Cache-Control"] == "public, max-age=31536000, s-maxage=86400, immutable"
     assert response["X-Content-Type-Options"] == "nosniff"
     assert "sandbox" in response["Content-Security-Policy"]
     etag = response["ETag"]
     again = client.get(url, HTTP_IF_NONE_MATCH=etag)
     assert again.status_code == 304 and not again.content
     jpeg = client.get(reverse("login_background_image", args=[image.pk]))
-    assert jpeg["Cache-Control"] == "public, max-age=31536000, immutable" and jpeg["ETag"]
+    assert jpeg["Cache-Control"] == "public, max-age=31536000, s-maxage=86400, immutable"
+    assert jpeg["ETag"]
     assert (
         client.get(
             reverse("login_background_image", args=[image.pk]), HTTP_IF_NONE_MATCH=jpeg["ETag"]

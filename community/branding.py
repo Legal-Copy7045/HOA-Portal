@@ -198,7 +198,12 @@ def make_renditions(image: LoginBackground) -> bool:
         return False
     storage = image.file.storage
     try:
-        with image.file.open("rb") as fh, Image.open(fh) as src:
+        # Only the server's own cleaned JPEG, under the same pixel cap as an
+        # upload (0.92.0 review): never another format from the file store.
+        Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+        with image.file.open("rb") as fh, Image.open(fh, formats=["JPEG"]) as src:
+            if src.width * src.height > MAX_PIXELS:
+                raise ValueError("picture too large")
             src.load()
             src = src.convert("RGB")
             widths = rendition_widths(src.width)

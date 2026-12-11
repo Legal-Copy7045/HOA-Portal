@@ -15,6 +15,7 @@
   {% if map %}<section class="card"><h2>Preview</h2>{% include "community/_lot_map.html" %}</section>{% endif %}
   <section class="card">
     <h2>Which home each lot shows</h2>
+    {% if problem %}<div class="alert warning" role="status" data-testid="lot-map-placement-problem">{% icon "alert" %}<span>{{ problem }}</span></div>{% endif %}
     <p class="small muted">The drawing has {{ drawn }} lots, matched to the homes in lot-number order: the first drawn lot is the home with the lowest lot number. Homes are added and their addresses changed on Homes and owners.</p>
     <table class="table"><thead><tr><th>Drawn lot</th><th>Home</th></tr></thead><tbody>
       {% for p in placement %}<tr><td>{{ p.position }}</td><td>{{ p.lot.label }} <span class="muted small">(Lot {{ p.lot.number }})</span></td></tr>{% empty %}<tr><td colspan="2" class="muted">No homes are loaded yet.</td></tr>{% endfor %}

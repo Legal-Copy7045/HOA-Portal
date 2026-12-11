@@ -239,7 +239,10 @@ def state(account_id) -> State:
                 schedule=previous.schedule if previous.status != OFF else MONTHLY,
                 annual_month=previous.annual_month if previous.status != OFF else None,
                 schedule_since=previous.schedule_since or event.created_at,
-                installments=previous.installments if previous.status != OFF else False,
+                # A new payment method is a new authorization: its text names
+                # the monthly charge only, so installments are asked again
+                # (0.92.0 review M1).
+                installments=False,
             )
             _apply_schedule(current, event)
         elif event.kind == AutopayEventKind.SCHEDULE and current.status != OFF:
@@ -252,6 +255,10 @@ def state(account_id) -> State:
             current.status = PAUSED
         elif event.kind == AutopayEventKind.FAILED and current.status != OFF:
             current.last_failure = event
+        if current.schedule == ANNUAL:
+            # Once a year never pays installments; switching back to monthly
+            # asks again (D207; 0.92.0 review L1).
+            current.installments = False
     return current
 
 
@@ -945,6 +952,13 @@ def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
         before = state(account.pk)
         if before.status == OFF:
             raise AutopayError("Automatic payments are not set up for this home.")
+        if include and before.method is not None and before.method.user_id != user.pk:
+            # Only the person whose card or bank the automatic payment uses may
+            # add installments to it (0.92.0 review M2); any payer may take them out.
+            raise AutopayError(
+                "Only the person who set up this automatic payment can include special "
+                "assessments in it. You can pay them with Pay now."
+            )
         if include and before.schedule != MONTHLY:
             raise AutopayError(
                 "Only monthly automatic payments can include special assessments. Switch to "
@@ -1387,6 +1401,11 @@ def intent_params(attempt: AutopayAttempt, event: AutopayEvent, lot_number: str)
         what = f"HOA assessments, {attempt.period_text}"
     else:
         what = f"HOA assessment {attempt.period}"
+        if (
+            checkout.base_cents > _monthly_cents(attempt.period)
+            and state(event.account_id).pays_installments
+        ):
+            what += " and special assessment installments"
     params: dict = {
         "amount": checkout.total_cents,
         "currency": "usd",

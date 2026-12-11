@@ -77,8 +77,10 @@ def branding_settings(request):
 
 
 # Each upload gets a new address and a picture's bytes never change, so the
-# browser may keep them for a year without asking again (0.90.x).
-IMMUTABLE = "public, max-age=31536000, immutable"
+# browser may keep them for a year without asking again (0.92.0). A shared
+# cache (the tunnel's edge) keeps them a day only, so a picture the board
+# removes stops being served there within a day (0.92.0 review).
+IMMUTABLE = "public, max-age=31536000, s-maxage=86400, immutable"
 
 
 def _current_background(pk):
