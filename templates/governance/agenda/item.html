@@ -8,7 +8,9 @@
   {% workflow_stages item %}
   {% if own_note %}<div class="alert info">{% icon "info" %}<span>{{ own_note }} You abstain on it and are not counted.</span></div>{% endif %}
   {% if item.outcome_note %}<p class="small" data-testid="outcome-note">{{ item.outcome_note }}{% if item.resolution %} (<a href="{% url 'resolutions' %}?all=1">Resolution {{ item.resolution.number }}</a>){% endif %}</p>{% endif %}
-  <div class="split">
+  {% comment %}The draft form, history and emails continue the wide column under the item (.split-flow, owner
+    2026-12-11), so a tall Board actions panel leaves no empty hole beside a short item; on a phone they follow the actions.{% endcomment %}
+  <div class="split split-flow">
     <section class="card prose">
       {% if item.description %}{{ item.description|linebreaks }}{% else %}<p class="muted">No description.</p>{% endif %}
       {% if item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
@@ -72,13 +74,15 @@
         {% if can_send and item.state != "adopted" %}<form method="post" data-confirm="Withdraw this item? It stays in the records as withdrawn.">{% csrf_token %}<input type="hidden" name="action" value="withdraw"><button type="submit" class="danger small">Withdraw</button></form>{% endif %}
       </div></details>{% endif %}
     </aside>
+    <div class="split-after">
+      {% if can_prepare and editable %}<details class="panel" id="edit"><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
+        <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="edit">
+          {{ form.as_div }}
+          {% if documents_choices %}<div class="field"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5">{% for d in documents_choices %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+          {% if item.private_locked %}<p class="help">This item is about a named owner or home: it stays private.</p>{% endif %}
+          <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
+      {% if decisions %}<section class="card"><h2>History</h2><ul class="list small">{% for d in decisions %}<li><span class="grow">{{ d.get_path_display }}, sent {{ d.created_at|date:"M j, Y" }}{% if d.closes_at %}, open until {{ d.closes_at|date:"M j, Y" }}{% endif %}</span><span>{% if d.result %}{{ d.result.get_outcome_display }}{% else %}Open{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+      {% related_emails "agenda_item" item %}
+    </div>
   </div>
-  {% if can_prepare and editable %}<details class="panel" id="edit"><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
-    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="edit">
-      {{ form.as_div }}
-      {% if documents_choices %}<div class="field"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5">{% for d in documents_choices %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
-      {% if item.private_locked %}<p class="help">This item is about a named owner or home: it stays private.</p>{% endif %}
-      <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
-  {% if decisions %}<section class="card"><h2>History</h2><ul class="list small">{% for d in decisions %}<li><span class="grow">{{ d.get_path_display }}, sent {{ d.created_at|date:"M j, Y" }}{% if d.closes_at %}, open until {{ d.closes_at|date:"M j, Y" }}{% endif %}</span><span>{% if d.result %}{{ d.result.get_outcome_display }}{% else %}Open{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
-  {% related_emails "agenda_item" item %}
 {% endblock %}
