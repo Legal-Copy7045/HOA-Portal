@@ -15,6 +15,7 @@ not_persona:
   guards_090.yaml: tooling  # whole-project guards and gate; the review fixes (C-7, scoped reads) are tested per role in accounts/tests/test_mfa_reset_contact_090.py and community/tests/test_scoped_reads_090.py
   test_quality_089.yaml: tooling  # the gate, shuffled order, readiness, fixed dates, budgets
   release_speed_0911.yaml: tooling  # CI and release process (D-SPEED): each test once per job, manual runs on the PC, readiness input, four shards, WALK_ROLES
+  actor_names_093.yaml: layout_or_wording  # who did something is shown by name, not email, on staff pages; who can open each page is unchanged and tested in its own area; the guard is core/tests/test_actor_names_guard.py
   menu_counts_089.yaml: layout_or_wording  # the Waiting for you strip lists what the menu already counts (presentation only, no access or records); every demo persona's counted menu entries and tiles: core/tests/test_waiting_strip.py
   walk_findings_089.yaml: layout_or_wording  # links drawn only where the view's own check passes (access unchanged); chips, tap target, names, send row; every role's menu and links: core/tests/test_walk_findings_089.py
   nightly_walkthrough_088.yaml: tooling
