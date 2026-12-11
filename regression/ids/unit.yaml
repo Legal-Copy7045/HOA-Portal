@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22005
+# highest issued: UNIT-22006
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9559,6 +9559,7 @@ UNIT-22002: "core/tests/test_ci_local_runner.py::test_a_manual_run_that_cannot_c
 UNIT-22003: "core/tests/test_ci_local_runner.py::test_a_manual_run_can_ask_for_release_readiness"
 UNIT-22004: "core/tests/test_ci_local_runner.py::test_the_full_run_leaves_out_only_what_passed_in_the_affected_step"
 UNIT-22005: "regression/tests/test_walkthrough_tooling.py::test_a_builder_can_walk_only_the_roles_it_touched"
+UNIT-22006: "core/tests/test_ci_local_runner.py::test_a_pinned_file_moved_away_still_counts"
 UNIT-2201: "ledger/tests/test_fixmoney.py::test_late_fee_for_the_sellers_unpaid_dues_stays_on_the_sellers_account"
 UNIT-2202: "ledger/tests/test_fixmoney.py::test_reapplication_by_a_reversal_is_dated_by_the_reversal_after_the_correction"
 UNIT-2203: "ledger/tests/test_fixmoney.py::test_correction_leaves_live_history_alone"

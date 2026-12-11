@@ -329,7 +329,7 @@ def test_a_change_to_the_test_database_script_runs_on_githubs_runners(tmp_path):
     assert out["pins"] == "true" and out["tests"] == "true"
 
 
-def _dispatch_pins(tmp_path, files: list[str]) -> str:
+def _dispatch_pins(tmp_path, files: list[str], moves: dict[str, str] | None = None) -> str:
     """changes.py for a manual run on a branch that changes ``files`` against main."""
     import os
     import shutil
@@ -342,6 +342,9 @@ def _dispatch_pins(tmp_path, files: list[str]) -> str:
     shutil.copy(".github/scripts/changes.py", repo / ".github/scripts/changes.py")
     shutil.copy(".github/changes.yaml", repo / ".github/changes.yaml")
     (repo / "VERSION").write_text("0.0.0\n")
+    for old in moves or {}:
+        (repo / old).parent.mkdir(parents=True, exist_ok=True)
+        (repo / old).write_text("pinned==1.0\n" * 20)
 
     def run(*args, cwd=repo):
         return subprocess.run(  # noqa: S603  # nosec B603
@@ -358,6 +361,9 @@ def _dispatch_pins(tmp_path, files: list[str]) -> str:
     run("remote", "add", "origin", str(origin))
     run("fetch", "-q", "origin")
     run("checkout", "-q", "-b", "feature")
+    for old, new in (moves or {}).items():
+        (repo / new).parent.mkdir(parents=True, exist_ok=True)
+        run("mv", old, new)
     for name in files:
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -389,6 +395,13 @@ def test_a_manual_run_on_a_release_branch_without_pins_says_so(tmp_path):
 )
 def test_a_manual_run_on_a_branch_changing_pins_says_so(tmp_path, path):
     assert _dispatch_pins(tmp_path, ["core/x.py", path]) == "true"
+
+
+def test_a_pinned_file_moved_away_still_counts(tmp_path):
+    """0.91.1 review: a rename is read by both paths, so moving a pinned file
+    out of the group's paths still sends the run to GitHub's runners."""
+    moved = {"requirements/base.txt": "notes/base.txt"}
+    assert _dispatch_pins(tmp_path, ["core/x.py"], moves=moved) == "true"
 
 
 def test_a_manual_run_that_cannot_compare_with_main_counts_as_pins(tmp_path, monkeypatch):

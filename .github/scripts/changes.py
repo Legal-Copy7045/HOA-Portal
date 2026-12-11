@@ -33,7 +33,9 @@ def untagged() -> bool:
 def pinned_since_main() -> bool:
     """True when HEAD changes a file of the pins group (or a shared file) against
     origin/main's merge base, or when that cannot be told."""
-    diff = subprocess.run(["git", "diff", "--name-only", "origin/main...HEAD"], capture_output=True, text=True)
+    # --no-renames: a moved or deleted pinned file counts by its old path too (0.91.1 review).
+    diff = subprocess.run(["git", "diff", "--no-renames", "--name-only", "origin/main...HEAD"],
+                          capture_output=True, text=True)
     if diff.returncode != 0:
         return True
     pins = patterns.get("pins", [])
@@ -42,7 +44,7 @@ def pinned_since_main() -> bool:
 
 
 if event == "pull_request":
-    files = subprocess.run(["git", "diff", "--name-only", f"{os.environ['BASE']}...{os.environ['HEAD']}"],
+    files = subprocess.run(["git", "diff", "--no-renames", "--name-only", f"{os.environ['BASE']}...{os.environ['HEAD']}"],
                            capture_output=True, text=True, check=True).stdout.split()
     for f in files:
         if any(p.search(f) for p in ignore):
