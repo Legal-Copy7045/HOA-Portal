@@ -2245,6 +2245,9 @@ FUNCTIONS += (
         "Base operational calendar: the board confirms a year of required meetings and owner "
         "publication deadlines; the manager reads the plan; nothing is sent to owners",
         ("base_calendar_094.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -5472,6 +5475,10 @@ DECISIONS["board.base_calendar"] = D(
     targets=(
         ("grant", "calendar.plan", "manager"),
         ("revoke", "calendar.plan", "president"),
+    ),
+)
+
+
 # 0.95.0: the Act 115 of 2022 meeting rules.
 DECISIONS["governance.meeting_statute"] = D(
     ("manager", "auditor", "sole_owner", "anonymous"),

@@ -3312,6 +3312,7 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 **Found in the current text, not built here** (flagged to the owner 2026-12-11, in `docs/backlog.md`): § 5308(d) (since Act 115 of 2022): when there are more candidates than open board seats and a candidate asks, a special session for owners to meet the candidates at least seven days before the election; § 5308(e): a recorded association meeting stays available to owners for at least six months; § 5306(a)(6)(ii): a Bylaws amendment is voted only at a scheduled meeting noticed under § 5308 and advertised 14 days ahead, with absentee ballots to an independent reviewer by the start; § 5309(a)(2): after two meetings without a quorum, 15 Pa.C.S. § 5756(b) may be used unless the Declaration or Bylaws say otherwise.
 
 **Owner's choice** (2026-12-11): sending owners the proposed budget is on by default, 30 days before the adoption meeting (`opcal.proposed_budget_days`; 0 leaves it out), marked "Confirm with your governing documents" until cited.
+
 ## D-STATUTE-0.95: Act 115 of 2022 meeting rules (0.95.0, proposed)
 
 **Asked** (owner 2026-12-11): "add them, if that's what the statute requires": the four meeting rules found in the current 68 Pa.C.S. Chapter 53 text while checking the base calendar (D-BASECAL). Build exactly what the statute says, cite the uploaded text, go no further.
