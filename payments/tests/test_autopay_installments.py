@@ -362,10 +362,10 @@ def _at_high_security_level(high_security_level):
 
 def test_a_pay_now_bank_payment_still_processing_is_not_charged_again(client, aw):
     """0.92.0 review BUG-005 (in 0.96.0): money already on its way by a one-time
-    bank payment pays the open charges first, so the monthly charge leaves
-    out what it covers."""
+    bank payment to this month's charges is left out of the monthly charge.
+    A typed amount pays the oldest open charges first (here the fixture's
+    older charges), so it leaves the month alone (0.96.0 review BUG-001)."""
     from payments import checkout as flow
-    from payments.models import CheckoutState, PendingCheckout
 
     _enrol(client, aw, "card", funding="debit")
     _levy(aw, aw["due"], aw["due"] + datetime.timedelta(days=60))  # 5,000 each for this home
@@ -373,11 +373,59 @@ def test_a_pay_now_bank_payment_still_processing_is_not_charged_again(client, aw
     autopay.set_installments(aw["owner"], aw["lot"], include=True)
     _post_dues(aw)
     assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY + 5_000
-    assert flow.start(aw["owner"], aw["lot"], method="bank", amount_cents=5_000)
+    _processing_bank_payment(aw, amount_cents=5_000)
+    assert flow.processing_cents(aw["lot"].pk) == 5_000
+    assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY + 5_000
+    (installment,) = [
+        v.entry for v in allocation.open_charges(aw["lot"].pk) if v.entry.kind == "special_assess"
+    ]
+    _processing_bank_payment(aw, charge_ids=[installment.pk])
+    assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY
+
+
+def _processing_bank_payment(aw, **kw):
+    from payments import checkout as flow
+    from payments.models import CheckoutState, PendingCheckout
+
+    assert flow.start(aw["owner"], aw["lot"], method="bank", **kw)
     with system_access("t"):
         checkout = PendingCheckout.objects.unscoped("t").order_by("pk").last()
     PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
         state=CheckoutState.PROCESSING
     )
-    assert flow.processing_cents(aw["lot"].pk) == 5_000
+
+
+def _fine(aw, cents):
+    from core.policy import SYSTEM
+
+    return ledger.post_charge(
+        lot=aw["lot"],
+        kind="other_charge",
+        amount_cents=cents,
+        description="Fictional fine",
+        posted_on=aw["due"],
+        actor=SYSTEM,
+    )
+
+
+def test_a_bank_payment_chosen_for_a_fine_leaves_the_monthly_charge_alone(client, aw):
+    """0.96.0 review BUG-001: a one-time bank payment still processing that
+    the owner chose for another charge (a fine) pays that charge when it
+    clears, so autopay still charges the whole month."""
+    _enrol(client, aw, "card", funding="debit")
+    _post_dues(aw)
+    fine = _fine(aw, 5_000)
     assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY
+    _processing_bank_payment(aw, charge_ids=[fine.pk])
+    assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY
+    assert autopay.amount_for(aw["lot"].pk, _account(aw["lot"]).pk, aw["period"])[1] == MONTHLY
+
+
+def test_what_a_chosen_bank_payment_leaves_over_still_counts(client, aw):
+    """The part of a chosen payment beyond its charge pays the month by the
+    rule when it clears, so only that part is left out of the charge."""
+    _enrol(client, aw, "card", funding="debit")
+    dues = _post_dues(aw)
+    fine = _fine(aw, 5_000)
+    _processing_bank_payment(aw, charge_ids=[fine.pk, dues.pk])
+    assert autopay.next_charge(_account(aw["lot"]))[1] == 0

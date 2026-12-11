@@ -26,3 +26,11 @@ def display_name(user) -> str:
     name = name or NO_NAME
     user._display_name = name
     return name
+
+
+def known_name(user) -> str:
+    """The Person's display name, or "" for a login with no name on record:
+    for greetings and "<first name> from your household", which read better
+    without a name than with the neutral label (0.96.0 review BUG-003)."""
+    name = display_name(user)
+    return "" if name == NO_NAME else name

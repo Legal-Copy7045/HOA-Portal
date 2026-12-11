@@ -139,7 +139,12 @@
       function tick() {
         if (inFlight || doc.hidden || paused()) { return; }
         inFlight = true;
-        win.fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+        // A request that never answers (a phone waking, a half-open connection) is
+        // given up after 15 seconds, so refreshes never stop for good (0.96.0 review BUG-004).
+        var ctl = win.AbortController ? new win.AbortController() : null;
+        var timer = ctl ? win.setTimeout(function () { ctl.abort(); }, 15000) : null;
+        win.fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" },
+          signal: ctl ? ctl.signal : undefined })
           .then(function (r) { return r.ok ? r.text() : null; })
           .then(function (html) {
             if (html === null || paused()) { return; }
@@ -149,7 +154,7 @@
             swap(region, html, win);
           })
           .catch(function () {})
-          .then(function () { inFlight = false; });
+          .then(function () { if (timer) { win.clearTimeout(timer); } inFlight = false; });
       }
       win.setInterval(tick, Math.max(every, 2000));
     });

@@ -679,6 +679,35 @@ def unapplied_credit(lot_id: int, *, account=ALL) -> int:
     )
 
 
+@internal("allocation")
+def on_the_way_to(lot_id: int, payments: list, targets, *, account=ALL) -> int:
+    """How much of ``payments`` still on their way (a list of (cents, the
+    charge ids chosen)) will pay the charges ``targets`` or stay as credit,
+    posted as each would be (chosen charges first, then the rule): what
+    autopay may leave out of this charge. Money a payment aims at a fine or
+    an older month never counts (0.96.0 review BUG-001)."""
+    book = load_book(lot_id)
+    account = resolve(lot_id, account)
+    targets = set(targets or ())
+    before = {t: book.remaining(t) for t in targets if t in book.entries}
+    fake = []
+    for n, (cents, chosen) in enumerate(payments):
+        if cents <= 0:
+            continue
+        entry = _Entry(
+            -(n + 1),
+            "payment",
+            -cents,
+            timezone.localdate(),
+            None,
+            None if account == ALL else account,
+        )
+        book.post(entry, [int(c) for c in (chosen or [])])
+        fake.append(entry.id)
+    paid = sum(before[t] - book.remaining(t) for t in before)
+    return paid + sum(book.remaining(f) for f in fake)
+
+
 @dataclass
 class AsOf:
     """A lot's open items as they stood on a date."""

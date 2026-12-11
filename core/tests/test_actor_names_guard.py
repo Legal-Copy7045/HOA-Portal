@@ -86,6 +86,18 @@ def test_person_name_without_a_person_never_shows_the_whole_address():
 
 
 @pytest.mark.django_db
+def test_emails_greet_a_login_with_no_name_without_the_label():
+    """0.96.0 review BUG-003: "Hello <name>," and "<first name> from your
+    household" leave the name out rather than print the neutral label."""
+    from community.tests.factories import UserFactory
+    from core.people import known_name
+
+    login = UserFactory(email="lonely.login@example.com")
+    assert known_name(login) == ""
+    assert known_name(None) == ""
+
+
+@pytest.mark.django_db
 def test_retention_runs_show_who_ran_them_by_name(client):
     from community import retention
 

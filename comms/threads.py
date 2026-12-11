@@ -883,7 +883,7 @@ def notify_owner_side(
     # Owner 2026-12-08: a request's emails greet each person by name; the
     # raiser's household (when shared) gets them as followers.
     from accounts.models import User
-    from core.people import display_name
+    from core.people import known_name
 
     for user in User.objects.filter(email__in=list(emails), is_active=True):
         _send(
@@ -892,7 +892,7 @@ def notify_owner_side(
             {user.email},
             event=event,
             message=message,
-            greeting=display_name(user),
+            greeting=known_name(user),
             follower=user.pk != obj.requested_by_id,
         )
 

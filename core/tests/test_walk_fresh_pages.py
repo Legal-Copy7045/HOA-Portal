@@ -50,7 +50,7 @@ def _expected() -> list[re.Pattern]:
     js = WALK.read_text(encoding="utf-8")
     m = re.search(r"const REAUTH_EXPECTED = \[(.*?)\];", js, re.S)
     assert m, "REAUTH_EXPECTED not found in walkthrough.js"
-    sources = re.findall(r"/(\^[^,\]]*?)/(?=\s*[,\]]|\s*$)", m.group(1) + "]")
+    sources = re.findall(r"/(\^.*?)/(?=\s*,|\s*$)", m.group(1))
     assert sources, m.group(1)
     return [re.compile(s.replace("\\/", "/")) for s in sources]
 
@@ -91,6 +91,47 @@ def test_a_page_that_asks_on_opening_is_on_the_walks_list(client, admin, path):
         response.get("Location"),
     )
     assert _listed(path), f"{path} asks for a fresh check but the walk does not expect it"
+
+
+def _secret_kinds(fresh: bool) -> list[str]:
+    from core import browser_ops
+
+    return sorted(
+        kind
+        for kind, spec in browser_ops.GUARDED.items()
+        if browser_ops.page_for(kind) == "server_secret" and bool(spec.fresh) == fresh
+    )
+
+
+def test_every_server_secret_page_is_listed_exactly_when_it_asks():
+    """Built from the task registry's fresh flag (0.96.0 review SEC-001): a
+    server secret asks on opening, the extra tunnel connectors do not."""
+    asking, routine = _secret_kinds(True), _secret_kinds(False)
+    assert asking and "tunnel_orphans" in routine
+    for kind in asking:
+        assert _listed(f"/ops/tasks/secret/{kind}/"), kind
+    for kind in routine:
+        assert not _listed(f"/ops/tasks/secret/{kind}/"), kind
+
+
+def test_the_routine_secret_pages_open_without_a_fresh_check(client, admin):
+    for kind in _secret_kinds(False):
+        response = client.get(f"/ops/tasks/secret/{kind}/")
+        assert response.status_code == 200, (kind, response.status_code)
+
+
+def test_a_key_change_page_is_not_on_the_list_and_key_pages_are():
+    """A key change's page opens without a check; only the decision asks."""
+    assert not _listed("/ops/status/keys/change/7/")
+    assert _listed("/ops/status/keys/stripe/")
+    assert _listed("/ops/status/keys/bank-connections/")
+
+
+def test_make_production_and_preview_are_on_the_list():
+    # They ask on opening (core.fresh_mfa.REGISTRY, SEC-002); the stage decides whether
+    # the page is offered, so only the list is checked here.
+    assert _listed("/ops/tasks/make-production/")
+    assert _listed("/ops/tasks/preview/")
 
 
 def test_mail_hold_open_is_on_the_list():
