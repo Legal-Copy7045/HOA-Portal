@@ -598,6 +598,11 @@
   "HomeField.prepare_value": {uses: 1, reason: "home picker: show the chosen home"}
   "all_homes": {uses: 1, reason: "home picker: addresses are public (D96)"}
   "owner_names": {uses: 1, reason: "home picker: owners are public (D96)"}
+"community/lot_map.py":
+  "_homes": {uses: 1, reason: "every directory.view holder sees all current owners' names and addresses (owner decision 2026-12-10), contacts only as each owner opted in; former owners excluded by Ownership.active()"}
+  "map_for": {uses: 1, reason: "outlines the viewer's own homes: reads only the viewer's active ownerships, after require(directory.view)"}
+  "placement": {uses: 1, reason: "board-only settings page (lot_map.manage): lot numbers and addresses per drawn position, no owner data"}
+  "placement_problem": {uses: 1, reason: "board-only settings page: counts the lot numbers to warn of a mismatch with the drawing; returns no record"}
 "community/management/commands/bootstrap_first_officer.py":
   "Command.handle": {uses: 1, reason: "bootstrap checks"}
   "bootstrap_status": {uses: 1, reason: "bootstrap status"}
