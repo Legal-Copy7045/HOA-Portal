@@ -2476,7 +2476,10 @@ def test_sysadmin_requests_are_audited_and_shown_to_the_board(client, world):
     assert event.metadata["view"] == "system_status"
     client.force_login(world["board"])
     page = client.get(reverse("sysadmin_activity")).content.decode()
-    assert "sysadmin.request" in page and admin.email in page
+    from core.people import display_name
+
+    assert "sysadmin.request" in page and display_name(admin) in page
+    assert admin.email not in page  # by name, never the email (0.91 follow-up)
 
 
 def test_reset_code_is_shown_once_to_the_approver(client, world):

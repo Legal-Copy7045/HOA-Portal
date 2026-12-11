@@ -34,7 +34,7 @@
 
   <section class="card"><h2>{% icon "clock" %} Earlier uploads</h2>
     {% if history %}<ul class="list">{% for h in history %}<li><div class="grow"><div class="title"><a href="{% url 'arc_neighbor_import_detail' h.pk %}">{{ h.get_kind_display }} uploaded {{ h.uploaded_at|short_date }}</a></div>
-      <div class="small muted">By {{ h.uploaded_by.email }}{% if h.imported_at %} · imported {{ h.imported_at|short_date }}: neighbors set for {{ h.counts.homes_changed|default:0 }} home{{ h.counts.homes_changed|default:0|pluralize }}{% else %} · not imported{% endif %} · {% if h.has_file %}file kept{% else %}file deleted{% endif %}</div></div>
+      <div class="small muted">By {{ h.uploaded_by|person_name }}{% if h.imported_at %} · imported {{ h.imported_at|short_date }}: neighbors set for {{ h.counts.homes_changed|default:0 }} home{{ h.counts.homes_changed|default:0|pluralize }}{% else %} · not imported{% endif %} · {% if h.has_file %}file kept{% else %}file deleted{% endif %}</div></div>
       {% if h.has_file %}<form method="post" action="{% url 'arc_neighbor_import_remove' h.pk %}" data-confirm="Delete this file? The record of the import is kept.">{% csrf_token %}<input type="hidden" name="next" value="list"><button type="submit" class="secondary small">Delete file</button></form>{% endif %}</li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing uploaded yet" %}{% endif %}
   </section>

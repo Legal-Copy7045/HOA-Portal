@@ -902,7 +902,10 @@ def test_the_review_step_says_who_saved_the_kit(client, admin, rf, agent_key):
     _mfa(client, admin)
     client.post(reverse("recovery_kit_download", args=[task.pk]), {"format": "txt"})
     page = client.get(reverse("setup_step", args=["review"])).content.decode()
-    assert f"by {admin.email}" in page and "Recovery kit saved on" in page
+    from core.people import display_name
+
+    assert f"by {display_name(admin)}" in page and "Recovery kit saved on" in page
+    assert admin.email not in page  # by name, never the email (0.91 follow-up)
 
 
 # --- Repair, orphans, install command -----------------------------------------------
