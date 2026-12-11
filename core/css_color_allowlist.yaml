@@ -37,6 +37,7 @@
   ".finance-links .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".inbox-views a[aria-current=\"page\"] .badge-count { color }": {uses: 1, reason: "white count on the current view's filled accent chip (--green-700 stays a mid or dark fill in every scheme's dark form), the same in both modes"}
   ".logo-preview { background }": {uses: 1, reason: "white backing a logo preview or QR code needs to scan or show its real colors in both modes"}
+  ".logo-preview { color }": {uses: 1, reason: "the letters preview is white paper in both modes: the association name on it is dark ink, as printed"}
   ".mode-seg .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".mode-seg .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".mode-seg .badge-count.urgent { background }": {uses: 1, reason: "urgent count badge: fixed red with white text in both modes (5.8:1)"}

@@ -123,3 +123,32 @@ def test_my_requests_all_requests_opens_the_inbox_directly(client):
     page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert f'href="{reverse("inbox")}?view=owners">All requests' in page
     assert f'href="{reverse("requests")}">All requests' not in page
+
+
+# --- Dark-mode contrast (the 0.91.0 dark pass: owner home, My profile, Branding) -----------
+
+
+def test_a_summary_drawn_as_a_button_keeps_the_buttons_colors():
+    """Edit contact details (summary.btn) was accent text on the accent fill: unreadable
+    in light and dark. The folded-heading rule leaves .btn summaries alone, at no extra
+    specificity (:where), so other summary rules keep winning as before."""
+    assert "details:not(.panel) > summary:where(:not(.btn)) {" in CSS
+    assert not re.search(r"details:not\(\.panel\) > summary \{", CSS)
+    schemes = (Path(dj_settings.BASE_DIR) / "static" / "css" / "schemes.css").read_text()
+    assert "details:not(.panel) > summary:where(:not(.btn)) {" not in schemes  # a list entry
+    assert schemes.count("details:not(.panel) > summary:where(:not(.btn))") == 2
+    assert "details:not(.panel) > summary," not in schemes
+
+
+def test_the_owners_later_steps_are_lighter_by_weight_not_opacity():
+    rows = re.findall(r"([^{}]*owner-todo-row[^{}]*)\{([^{}]*)\}", CSS)
+    assert rows
+    assert all("opacity" not in body for _sel, body in rows)
+    assert (
+        ".owner-todo-rows > .owner-todo-row:nth-child(n+2) .step-title { font-weight: 500; }" in CSS
+    )
+
+
+def test_the_letters_logo_preview_is_dark_ink_on_white_in_both_modes():
+    m = re.search(r"\n\.logo-preview \{([^}]*)\}", CSS)
+    assert m and "background: #fff" in m.group(1) and "color: #1b2420" in m.group(1)
