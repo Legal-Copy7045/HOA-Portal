@@ -2113,3 +2113,7 @@
   check: "The Dark mode on a phone section lists the pages with low-contrast text, with the words, ratio and colors; opening two of them on a phone in dark mode shows the same faint text (owner's judgment) (0.91.0, D201)."
   steps: "Open report.html, Dark mode on a phone; on a phone set dark mode and open two listed pages as that role."
   last: "not done yet"
+- key: "empty gaps: the agenda item and an ARC request read well on a computer and a phone"
+  check: "On a computer, a board agenda item with Board actions open shows Edit the draft right under the item, beside the panel, with no blank area; an ARC request in review shows Vote on the decision under the description; on a phone both read top to bottom with the actions before the forms (owner's judgment) (0.93.0, owner 2026-12-11)."
+  steps: "Sign in as a board member; open Board agenda and an item still being proposed; open Edit the draft. Then, as an ARC reviewer, open a request in review. Repeat both on a phone."
+  last: "not done yet"

@@ -52,7 +52,12 @@ def _page(client, who, req, anchor=""):
 
 
 def _panel(page):
-    return page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    """The decision panel and, for a member who can vote, the vote form under the description
+    (owner 2026-12-11: the form moved to the wide column; the panel keeps the summary)."""
+    panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    if 'data-testid="arc-vote-form"' in page:
+        panel += page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    return panel
 
 
 def _short_committee(w, near=True):  # noqa: F811

@@ -18,6 +18,8 @@
 //   - (0.88.0, owner 2026-12-08) every 50%-radius circle is square, status chips and badges
 //     are one line, buttons on one line of an action row share top and height, event and
 //     calendar title links are not underlined at rest;
+//   - (owner 2026-12-11) no large empty gap: no column as wide as the one beside it ends 320 px
+//     or more above it while the page goes on below (walk_rules.js emptyGaps);
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
@@ -33,7 +35,10 @@ const fs = require('fs');
 // The report records the kind of error (err.name), never String(err): its text can carry a
 // server address, a path or a page's own words (0.89.0 security review, E-5).
 const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
-const { isReauthLanding, isDownloadError, isDownloadOk } = require('./walk_rules.js');
+const { isReauthLanding, isDownloadError, isDownloadOk, emptyGaps } = require('./walk_rules.js');
+// Large empty gaps (owner 2026-12-11): a column as wide as its neighbour ending this far above it,
+// with the page going on below, is a hole (walk_rules.js emptyGaps).
+const GAP_MIN = 320;
 const path = require('path');
 
 const [base, sessionsFile, inventoryFile, shotsDir, checksFile] = process.argv.slice(2);
@@ -420,6 +425,7 @@ async function visit(view, role, width, p) {
   try {
     info = await page.evaluate(readPage);
     layout = await page.evaluate(layoutChecks, { phone: width === 'phone', tap: TAP });
+    layout.gaps = await page.evaluate(emptyGaps, { min: GAP_MIN });
   } catch (e) { errors.push(errName(e)); }
   const key = pattern(p);
   const file = path.join(shotsDir, role, width, `${slug(key)}.png`);
@@ -643,6 +649,7 @@ async function walkRole(browser, role) {
       add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
+      add(`${role} ${width}: ${key} has no large empty gap beside a short column`, list('gaps').length === 0, list('gaps').slice(0, 6).join('; '), ev);
       if (width === 'phone') {
         add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
           `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);

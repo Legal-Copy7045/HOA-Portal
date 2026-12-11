@@ -3264,7 +3264,8 @@ def test_b_arc_reviewer_gets_one_decision_panel_with_the_votes_so_far(world, as_
     page = as_("arc_reviewer").get(reverse("arc_detail", args=[req.pk])).content.decode()
     panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
     assert 'data-testid="votes-so-far"' in panel and "you have not voted" in panel
-    assert reverse("arc_decide", args=[req.pk, "decision"]) in panel
+    vote = page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    assert reverse("arc_decide", args=[req.pk, "decision"]) in vote
 
 
 @pytest.mark.scenario("board.actions", persona="sole_owner")

@@ -1,7 +1,7 @@
 """WD-BOARD-010 / WP-BOARD-003 / WP-BOARD-004 (0.68.0): one decision panel
-under the step banner (your private opinion, the formal votes so far and the
-vote form); messages, history and neighbors fold away; the applicant sees no
-panel and no votes."""
+under the step banner (your private opinion and the formal votes so far; the
+vote form is under the description since 2026-12-11); messages, history and
+neighbors fold away; the applicant sees no panel and no votes."""
 
 import pytest
 from django.urls import reverse
@@ -25,9 +25,17 @@ def test_reviewer_gets_one_panel_at_the_top(client, w):  # noqa: F811
     assert "Your review" in panel
     assert 'data-testid="votes-so-far"' in panel and "0 of 2 matching votes" in panel
     assert "you have not voted" in panel
-    assert reverse("arc_decide", args=[req.pk, "decision"]) in panel
-    assert "Give a private opinion first (optional)" in panel
-    assert "It is not a vote and does not decide the request" in panel
+    # The vote itself is in the wide column under the description (owner 2026-12-11: no
+    # empty hole beside a tall panel); the panel links to it.
+    assert 'href="#vote"' in panel
+    assert reverse("arc_decide", args=[req.pk, "decision"]) not in panel
+    vote = page.split('data-testid="arc-vote-form"')[1].split("</section>")[0]
+    assert reverse("arc_decide", args=[req.pk, "decision"]) in vote
+    assert "Give a private opinion first (optional)" in vote
+    assert "It is not a vote and does not decide the request" in vote
+    main = page[page.index('class="item-main"') : page.index('class="item-side"')]
+    assert 'data-testid="arc-vote-form"' in main
+    assert main.index(req.description) < main.index('data-testid="arc-vote-form"')
     # The panel comes before the description and the folded sections (0.73.0:
     # in the page's top part, beside the conversation on a wide screen).
     assert page.index('data-testid="arc-decision-panel"') < page.index(req.description)
