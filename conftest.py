@@ -166,6 +166,11 @@ def pytest_configure(config):
     passed_once.configure(config)
     shuffle.configure(config)
     sequences.install()
+    if getattr(config, "workerinput", None) is None:
+        # The run's id (core/tests/seeded_copy.py: the demo seed kept for this run).
+        import uuid
+
+        config.hoa_test_run_id = uuid.uuid4().hex[:12]
     value = config.getoption("--now", default="")
     if config.getoption("--now-after-collection", default="") and not value:
         raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
@@ -192,6 +197,11 @@ def pytest_collection_finish(session):
 
 def pytest_unconfigure(config):
     global _session_clock
+    run_id = getattr(config, "hoa_test_run_id", "")
+    if run_id and getattr(config, "workerinput", None) is None:
+        from core.tests import seeded_copy
+
+        seeded_copy.drop_run_seeds(run_id)
     if _session_clock is not None:
         _session_clock.stop()
         _session_clock = None
@@ -203,6 +213,7 @@ def pytest_configure_node(node):
     from core.tests import shuffle
 
     shuffle.configure_node(node.config, node)
+    node.workerinput["hoa_test_run_id"] = getattr(node.config, "hoa_test_run_id", "")
 
 
 def pytest_report_header(config):

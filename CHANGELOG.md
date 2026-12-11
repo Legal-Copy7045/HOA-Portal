@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.92.1 — 2026-12-11
+
+Faster test runs (release speed-up G, D-SPEED); test code only, nothing in the portal changes and no test is skipped or weakened.
+
+- The URL matrix builds its test world once per module instead of once per test (about 18% of all test time); the demo community is seeded once per test run and copied to each module; the waiting-strip sweep runs one test per persona and mode; a pull request's test database restores main's kept template and migrates forward only the branch's new migrations. The readiness run still seeds and migrates from scratch.
+- Release review fixes (regression/reviews/release-0921.md): the kept seed is off when Postgres would cut a derived database name, its files live in the CI job's own temp folder (or a private one), and its clean-up quotes the names it drops.
+- Owner action: none.
+
 ## 0.92.0 — 2026-12-11
 
 Three features, built and reviewed one by one and released together (the first release under the faster release rules of 0.91.1).

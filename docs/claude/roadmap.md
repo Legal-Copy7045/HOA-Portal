@@ -19,7 +19,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 - **Quick checks per merge, full gate once (E).** Guards plus the branch's areas after each merge; the full gate once on the frozen head, alongside the readiness run.
 - **Readiness on Bruce (C).** The readiness run is a manual CI run with readiness ticked (shuffled, from scratch, whole suite), not a local run; manual runs on a release branch use Bruce unless it changes a pinned file. CI-and-workflow changes ship as their own small release, since they move that release's tests to GitHub's runners.
 - **Each test once per CI job (D).** CI's full run leaves out only the tests that passed in its own affected step (never skipped ones).
-- **Faster CI where GitHub must run it (F)**: four shards instead of two. **Slowest tests (G, queued for a 0.92 builder)**: the oak_creek demo is seeded (60 to 75 s) once per worker by each of the nine modules that seed it; seed it once into a kept template database (as the migrated template, by fingerprint) and copy it; split the waiting-strip sweep (`core/tests/test_waiting_strip.py`, up to 222 s per persona) per persona and mode so it no longer sets the run's tail. Measure on Bruce before and after; nothing dropped from the suite.
+- **Faster CI where GitHub must run it (F)**: four shards instead of two. **Slowest tests (G, built for 0.92.1)**: the URL matrix's world once per module, the demo seeded once per run and copied per module, the waiting-strip sweep per persona and mode, a pull request's template migrated forward from main's kept one (development.md, "The slowest set-ups shared"). Locally 50 to 41 minutes; measure on Bruce on its pull request.
 - **A train's timeline**: scope frozen at 0:00; builders hand back gated, reviewed and walked by about 1:15; merged by 1:30; readiness on Bruce (about 45 minutes) beside the full gate and the release review; the PR's own CI run in CI's order (about 40 minutes); merge and tag. About 2.5 to 3 hours for three features, under 2 hours for one or two.
 - Unchanged: the whole suite on every release, shuffled and from scratch before the PR, a skipped test never counts as passed, `ci-result` the required check, the security review on every release.
 
@@ -92,6 +92,8 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 - Put the whole scope in a builder's first brief; a follow-up that widens it may be refused.
 
 ## Release queue (as of 2026-12-04)
+
+- From the 0.92.1 review (regression/reviews/release-0921.md): EXP-001 (low) a branch's test code can write the kept template store on Bruce (copy main's dump into RUNNER_TEMP for pull requests, or keep each dump's sha256 where a PR cannot write it); with it SEC-001 (compare trigger bodies, not only names) and EXP-003 (manifest paths: relative .py inside the checkout only); BUG-004/005 (copy check compares counts not rows; seed date read before the lock; a reuse test reads the mark without the lock).
 
 - From the 0.92.0 release review (regression/reviews/release-0920.md), for the next release: BUG-005 (low) autopay ignores a Pay now bank payment still processing, so the same charge can be paid twice; leave out charges a processing one-time payment covers (as `checkout.processing_cents` does for the typed limit). Also: the sign-in picture's hourly copy job retries a picture it cannot convert every hour (record failed tries, stop after N, show on System status).
 
