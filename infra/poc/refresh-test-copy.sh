@@ -97,10 +97,21 @@ chmod 600 "$WORK/keys.sealed"
 # and the release its last install went for, put back after the load (the
 # copy brings production's, always off). Tolerant of a database without the
 # columns; a value read here is reduced to t/f and hex before it is used.
-AUTO_ON="$(psql_owner -c "SELECT auto_install FROM core_updatestatus WHERE id = 1" 2>/dev/null \
-  | head -1 | tr -cd 'tf' | cut -c1)" || AUTO_ON=""
-AUTO_COMMIT="$(psql_owner -c "SELECT auto_install_commit FROM core_updatestatus WHERE id = 1" 2>/dev/null \
-  | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || AUTO_COMMIT=""
+# Kept in a file until they are back (0.97.0 review BUG-004): a refresh that
+# stops after the load, and its re-run, would otherwise read the copy's "off".
+AUTO_KEEP=/root/.hoa-testcopy-auto-install
+if [ -f "$AUTO_KEEP" ]; then
+  echo "==> An earlier refresh stopped before it put automatic installs back: using what it saved"
+  read -r AUTO_ON AUTO_COMMIT _ <"$AUTO_KEEP" || true
+  AUTO_ON="$(printf '%s' "${AUTO_ON:-}" | tr -cd 'tf' | cut -c1)"
+  AUTO_COMMIT="$(printf '%s' "${AUTO_COMMIT:-}" | tr -cd '0-9a-f' | cut -c1-40)"
+else
+  AUTO_ON="$(psql_owner -c "SELECT auto_install FROM core_updatestatus WHERE id = 1" 2>/dev/null \
+    | head -1 | tr -cd 'tf' | cut -c1)" || AUTO_ON=""
+  AUTO_COMMIT="$(psql_owner -c "SELECT auto_install_commit FROM core_updatestatus WHERE id = 1" 2>/dev/null \
+    | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || AUTO_COMMIT=""
+  (umask 077; printf '%s %s\n' "${AUTO_ON:-f}" "$AUTO_COMMIT" >"$AUTO_KEEP")
+fi
 
 echo "==> Stopping the portal"
 STOPPED=1
@@ -116,9 +127,16 @@ echo "==> Bringing it up to the installed release and the runtime grants"
 "${COMPOSE[@]}" run --rm -T --no-deps migrate manage apply_db_grants >/dev/null
 if [ "$AUTO_ON" = t ]; then
   echo "==> Keeping automatic installs on for this test box"
-  psql_owner -v commit="$AUTO_COMMIT" >/dev/null <<'SQL' || echo "Note: automatic installs could not be kept on; switch them on again on System status." >&2
+  if ! psql_owner -v commit="$AUTO_COMMIT" >/dev/null <<'SQL'
 UPDATE core_updatestatus SET auto_install = true, auto_install_commit = :'commit' WHERE id = 1;
 SQL
+  then
+    echo "Note: automatic installs could not be kept on; switch them on again on System status." >&2
+  else
+    rm -f "$AUTO_KEEP"
+  fi
+else
+  rm -f "$AUTO_KEEP"
 fi
 
 echo "==> Starting the portal"

@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.97.0 — 2026-12-11
+
+Test systems can install each new release by themselves (D-AUTOINSTALL, owner's ask).
+
+- New (test systems only): **Install new releases automatically** on System status (Version) and Server tasks (Portal update), a sysadmin's switch, audited. When the update check finds a newer release on main, the test system installs it the same way as Install now: the same result, timeline entry and email to the sysadmins, which says it was automatic. The switch stays on until a sysadmin turns it off, through installs, failures and a refresh of the test box (owner: "if you make 3 releases overnight, I want the test system to take all 3").
+- Never on the live site: the switch isn't shown on the production stage and is refused there (audited); a value carried over counts as off; and the server's own agent turns it off and cancels any automatic install still waiting anywhere but a test system.
+- A release that fails, or that the test-box soak rule or branch rule refuses, is not tried again by itself. It stays visible until someone acts, and the next release is tried.
+- Release review fixes (regression/reviews/release-0970.md): a release is asked for only once it has been out for 15 minutes, so releases tagged closer together install as one, the newest; a newer release that the install went for and that failed is recorded as tried; switching the switch off cancels an automatic install still waiting; a test box refresh that stops part-way keeps the switch for its re-run.
+- Action needed (owner): on the test system, turn on Install new releases automatically on System status once 0.97.0 is installed. No other server steps; one migration (core 0046).
+
 ## 0.96.0 — 2026-12-11
 
 Walkthrough fixes and three small fixes queued from earlier reviews.

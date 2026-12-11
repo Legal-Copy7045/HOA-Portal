@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from core import policy
 
@@ -102,6 +103,17 @@ def set_auto_install(actor, on: bool, *, request=None) -> bool:
         UpdateStatus.get()
         status = UpdateStatus.objects.select_for_update().get(pk=1)
         status.auto_install = bool(on)
-        status.save(update_fields=["auto_install"])
+        fields = ["auto_install"]
+        if not on and status.auto_requested and status.state == "requested":
+            # 0.97.0 review BUG-002: an automatic install still waiting is
+            # cancelled with the switch, never installed a minute later.
+            status.state = "idle"
+            status.state_changed_at = timezone.now()
+            status.auto_requested = False
+            status.message = (
+                "An automatic install was canceled: automatic installs were switched off."
+            )
+            fields += ["state", "state_changed_at", "auto_requested", "message"]
+        status.save(update_fields=fields)
     record_event("system.auto_install", actor=actor, request=request, metadata={"on": bool(on)})
     return bool(on)

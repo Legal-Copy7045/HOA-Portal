@@ -96,6 +96,23 @@ def test_a_sysadmin_turns_it_on_and_off_audited(poc, admin):
 
 
 @pytest.mark.django_db
+def test_switching_off_cancels_an_automatic_install_still_waiting(poc, admin):
+    """0.97.0 review BUG-002: off means no install a minute later; a person's
+    own request is left alone."""
+    _status()
+    auto_install.set_auto_install(admin, True)
+    UpdateStatus.objects.filter(pk=1).update(state="requested", auto_requested=True)
+    auto_install.set_auto_install(admin, False)
+    row = UpdateStatus.objects.get(pk=1)
+    assert (row.state, row.auto_requested) == ("idle", False)
+    assert "canceled" in row.message
+    auto_install.set_auto_install(admin, True)
+    UpdateStatus.objects.filter(pk=1).update(state="requested", auto_requested=False)
+    auto_install.set_auto_install(admin, False)
+    assert UpdateStatus.objects.get(pk=1).state == "requested"
+
+
+@pytest.mark.django_db
 def test_the_production_stage_refuses_it_and_audits_the_refusal(production, admin):
     _status()
     with pytest.raises(auto_install.AutoInstallRefused, match="test systems only"):
@@ -394,7 +411,9 @@ def test_auto_install_allowed_only_on_a_poc_install(stage, allowed):
     assert (_lib(f'auto_install_allowed "{stage}"').returncode == 0) is allowed
 
 
-def _request(tmp_path: Path, env_text: str | None, branch: str, track: str) -> bool:
+def _request(
+    tmp_path: Path, env_text: str | None, branch: str, track: str, age: int | None = 3600
+) -> bool:
     """Run the agent's auto_install_request with a fake psql; True when it
     sent its UPDATE."""
     app = tmp_path / "app"
@@ -405,6 +424,8 @@ def _request(tmp_path: Path, env_text: str | None, branch: str, track: str) -> b
         (app / ".env").write_text(env_text)
     sent = tmp_path / "sent"
     sent.write_text("")
+    # The release tag's commit time, as `git log --format=%ct` gives it.
+    made = "return 1" if age is None else f"echo $(( $(date +%s) - {age} ))"
     script = f"""
 set -euo pipefail
 source "{ROOT}/infra/poc/lib.sh"
@@ -412,6 +433,8 @@ APP_DIR="{app}"
 LOG="{tmp_path}/log"
 BRANCH="{branch}"; TRACK="{track}"
 psql_run() {{ cat >>"{sent}"; echo 0.97.0; }}
+update_target() {{ echo v0.97.0; }}
+g() {{ {made}; }}
 {_function(AGENT, "auto_install_request")}
 auto_install_request
 """
@@ -456,6 +479,35 @@ def test_a_preview_or_another_branch_is_left_alone(tmp_path, branch, track):
     assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", branch, track) is False
 
 
+@pytest.mark.parametrize(
+    "age,asked", [(60, False), (14 * 60, False), (15 * 60, True), (None, False)]
+)
+def test_a_release_is_asked_for_only_after_fifteen_quiet_minutes(tmp_path, age, asked):
+    """0.97.0 review BUG-003 (owner: releases under 15 minutes apart install
+    as one, the newest): a release tagged less than 15 minutes ago, or whose
+    time can't be read, waits for a later check."""
+    assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main", age) is asked
+
+
+def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
+    """0.97.0 review BUG-001: update-portal.sh installs the newest tag when it
+    runs; after the install's own check that release is recorded as tried."""
+    block = AGENT.split('elif [ "$STATE" = "requested" ]; then\n  UPDATED=1', 1)[1]
+    after_check = block.split("\n  check\n", 1)[1].split("\nfi\n", 1)[0]
+    assert "SET auto_install_commit = latest_commit" in after_check.split("SQL", 2)[1]
+
+
+def test_switching_off_cancels_a_waiting_automatic_request():
+    """0.97.0 review BUG-002: on a test system, a waiting automatic request
+    whose switch is now off is cancelled by the agent before anything runs."""
+    gate = AGENT.split('if [ "$AUTO_ALLOWED" -eq 0 ]; then', 1)[1].split("\nUPDATED=0", 1)[0]
+    other = gate.split("\nelse\n", 1)[1]
+    assert "WHERE id = 1 AND auto_requested AND NOT auto_install AND state = 'requested'" in other
+    assert AGENT.index("NOT auto_install AND state = 'requested'") < AGENT.index(
+        "read -r STATE DUE"
+    )
+
+
 def test_the_automatic_request_is_logged(tmp_path):
     assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main")
     log = (tmp_path / "log").read_text()
@@ -498,3 +550,16 @@ def test_after_a_refresh_the_test_boxs_switch_is_put_back():
     )
     assert _run_sql(REQUEST_SQL) == [("0.97.2",)]
     assert UpdateStatus.objects.get(pk=1).auto_install is True
+
+
+def test_a_refresh_that_stops_keeps_the_switch_for_its_re_run():
+    """0.97.0 review BUG-004: the box's own values are saved in a root-only
+    file before the database is emptied, used by a re-run, and removed only
+    once they are back."""
+    keep = REFRESH.index("AUTO_KEEP=/root/.hoa-testcopy-auto-install")
+    assert keep < REFRESH.index("==> Emptying the database")
+    assert "(umask 077; printf" in REFRESH
+    reread = REFRESH[REFRESH.index('if [ -f "$AUTO_KEEP" ]; then') :]
+    assert reread.index("read -r AUTO_ON AUTO_COMMIT") < reread.index("SELECT auto_install FROM")
+    put_back = REFRESH[REFRESH.index("UPDATE core_updatestatus SET auto_install = true") :]
+    assert put_back.index('rm -f "$AUTO_KEEP"') < put_back.index("==> Starting the portal")

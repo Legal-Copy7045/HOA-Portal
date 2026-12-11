@@ -365,7 +365,13 @@ SQL
 auto_install_request() {
   auto_install_allowed "$(env_stage "$APP_DIR/.env")" || return 0
   [ "$BRANCH" = main ] && [ "$TRACK" = main ] || return 0
-  local asked
+  local asked made
+  # Releases tagged less than 15 minutes apart install as one, the newest
+  # (owner 2026-12-11; 0.97.0 review BUG-003): a release is asked for only
+  # once it has been out for 15 minutes, so a newer one tagged meanwhile is
+  # the one installed. When its time can't be read, it isn't asked for yet.
+  made="$(g log -1 --format=%ct "$(update_target)" 2>/dev/null | head -1 | tr -cd '0-9' | cut -c1-12)" || made=""
+  release_settled "$made" "$(date +%s)" || return 0
   asked="$(psql_run 2>/dev/null <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'requested', state_changed_at = now(), scheduled_for = NULL,
@@ -412,6 +418,15 @@ UPDATE core_updatestatus
    SET state = 'idle', state_changed_at = now(), auto_requested = false,
        message = 'An automatic install was cancelled: this server is not a test system.'
  WHERE id = 1 AND auto_requested AND state IN ('requested', 'scheduled');
+SQL
+else
+  # Switched off while an automatic request was still waiting (0.97.0 review
+  # BUG-002): it is cancelled, never installed.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET state = 'idle', state_changed_at = now(), auto_requested = false,
+       message = 'An automatic install was canceled: automatic installs were switched off.'
+ WHERE id = 1 AND auto_requested AND NOT auto_install AND state = 'requested';
 SQL
 fi
 
@@ -532,6 +547,13 @@ SQL
   # The database may still be starting after the update.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
   check
+  # D-AUTOINSTALL (0.97.0 review BUG-001): update-portal.sh fetched again and
+  # went for the newest release tag at that moment, which may be newer than
+  # the one recorded when the run began: record that one as tried too, so a
+  # newer release that failed is not asked for again by itself.
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET auto_install_commit = latest_commit WHERE id = 1;
+SQL
   psql_run -v result="$RESULT" -v message="$MESSAGE" >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = :'result', state_changed_at = now(), message = :'message'
  WHERE id = 1;
