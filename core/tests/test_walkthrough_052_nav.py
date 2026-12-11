@@ -132,8 +132,11 @@ def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
     walk = Path("regression/walkthrough.js").read_text()
     assert "const REAUTH_EXPECTED = [" in walk
     expected = walk.split("const REAUTH_EXPECTED = [", 1)[1].split("];", 1)[0]
-    for page in ("ops\\/tasks", "ops\\/status\\/keys", "ops\\/status\\/repair"):
+    # D168 (0.96.0): only the pages that ask on opening; repair and the other routine
+    # server tasks open without a check (core/tests/test_walk_fresh_pages.py, both ways).
+    for page in ("ops\\/tasks\\/secret", "ops\\/tasks\\/recovery-kit", "ops\\/status\\/keys"):
         assert page in expected, page
+    assert "ops\\/status\\/repair" not in expected
     assert "/accounts\\/2fa\\/reauthenticate" in walk
     # A listed page that opens with no prompt is a failure, not a pass.
     assert "} else if (expected && !landed && d.status === 200) {" in walk

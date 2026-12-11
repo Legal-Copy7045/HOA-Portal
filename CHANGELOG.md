@@ -14,8 +14,9 @@ Walkthrough fixes and three small fixes queued from earlier reviews.
 - Fix (contrast, PR 123): later To do rows on the owner home are lighter by font weight instead of fading (owner's choice; the faded rows failed contrast in dark and light); Edit contact details keeps button colors; the letters logo preview shows the name in dark ink on white.
 - The walkthrough now knows exactly which pages ask for a fresh passkey or authenticator check when they open (routine server tasks ask only when submitted, D168), and a test keeps that list in step with the pages; opening the mail hold now must ask.
 - Fix: a login with no person record (one made on the server) is shown as "Account holder (no name on record)", never any part of its email address.
-- Fix (0.92.0 review BUG-005): a Pay now bank payment still on its way counts like credit, so monthly or yearly automatic payment doesn't charge the same charges again.
-- Fix: the live meeting page sends one refresh at a time from each screen; before, a slow server could get a growing queue of refreshes from every screen in the meeting.
+- Fix (0.92.0 review BUG-005): a Pay now bank payment still on its way to the charges an automatic payment collects counts like credit, so monthly or yearly automatic payment doesn't charge them again. A payment the owner chose for a fine or an older charge doesn't lower the automatic payment (release review).
+- Fix: the live meeting page sends one refresh at a time from each screen, and gives up a refresh that gets no answer in 15 seconds; before, a slow server could get a growing queue of refreshes from every screen in the meeting.
+- Release review fixes (regression/reviews/release-0960.md): the above autopay and refresh limits; the walkthrough's fresh-check list leaves out a key change's page and the extra tunnel connectors and adds Make this the production site and Use preview, checked against the task list; emails to a login with no name on record leave the name out instead of printing the label.
 - Action needed (owner): none on the server; no migrations.
 
 ## 0.95.0 — 2026-12-11
