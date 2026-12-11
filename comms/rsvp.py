@@ -718,11 +718,11 @@ def _tell_changed(event: Event, actor, changed: list) -> None:
     if not changed:
         return
     from comms.notify import send_update
-    from core.people import display_name
+    from core.people import known_name
 
     link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk]) + "#rsvp"
     title = single_line(event.title)
-    full = display_name(actor)
+    full = known_name(actor)
     first = full.split(" ")[0] if full else ""
     who = f"{first} from your household" if first else "Someone in your household"
     for member, value in changed:

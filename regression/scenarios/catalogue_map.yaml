@@ -20,6 +20,7 @@ not_persona:
   empty_gaps_093.yaml: layout_or_wording  # 0.93.0 no large empty gaps: columns reflow beside a short column, the ARC vote form moves under the description; who may vote and who sees the form is unchanged (arc/tests/test_decision_panel.py incl. applicant, recused reviewer and manager); rule and layouts: regression/tests/test_empty_gaps.py, core/tests/test_empty_gaps_093.py
   actor_names_093.yaml: layout_or_wording  # who did something is shown by name, not email, on staff pages; who can open each page is unchanged and tested in its own area; the guard is core/tests/test_actor_names_guard.py
   walk_findings_089.yaml: layout_or_wording  # links drawn only where the view's own check passes (access unchanged); chips, tap target, names, send row; every role's menu and links: core/tests/test_walk_findings_089.py
+  walk_findings_096.yaml: layout_or_wording  # 0.96.0 walk layout and contrast fixes (PR 123): spacing, chips, dark-mode colors and links whose access is unchanged; the walk's fresh-check list is tooling (core/tests/test_walk_fresh_pages.py)
   nightly_walkthrough_088.yaml: tooling
   walk_flows_091.yaml: tooling  # the nightly walk itself runs the multi-person flows (D201)
   polish_088.yaml: layout_or_wording  # the bring list's visibility by role: governance/tests/test_social_committee.py

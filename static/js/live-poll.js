@@ -132,9 +132,19 @@
         note.hidden = !on;
         return on;
       }
+      // One request at a time (0.96.0): a refresh still on its way when the
+      // next is due is not doubled, so a slow server is never sent a growing
+      // queue of refreshes from every screen in the meeting.
+      var inFlight = false;
       function tick() {
-        if (doc.hidden || paused()) { return; }
-        win.fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+        if (inFlight || doc.hidden || paused()) { return; }
+        inFlight = true;
+        // A request that never answers (a phone waking, a half-open connection) is
+        // given up after 15 seconds, so refreshes never stop for good (0.96.0 review BUG-004).
+        var ctl = win.AbortController ? new win.AbortController() : null;
+        var timer = ctl ? win.setTimeout(function () { ctl.abort(); }, 15000) : null;
+        win.fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" },
+          signal: ctl ? ctl.signal : undefined })
           .then(function (r) { return r.ok ? r.text() : null; })
           .then(function (html) {
             if (html === null || paused()) { return; }
@@ -143,7 +153,8 @@
             last = h;
             swap(region, html, win);
           })
-          .catch(function () {});
+          .catch(function () {})
+          .then(function () { if (timer) { win.clearTimeout(timer); } inFlight = false; });
       }
       win.setInterval(tick, Math.max(every, 2000));
     });

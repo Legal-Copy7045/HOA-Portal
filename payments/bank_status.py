@@ -50,6 +50,21 @@ def one_time_processing_cents(lot_id: int) -> int:
     return sum(rows.exclude(pk__in=automatic).values_list("base_cents", flat=True))
 
 
+def one_time_processing(lot_id: int) -> list[tuple[int, list]]:
+    """The account's one-time bank payments still processing, oldest first,
+    as (base cents, the charge ids chosen): for autopay to see which charges
+    each will pay (0.96.0 review BUG-001). Never shown per payer."""
+    rows = _on_current_account(PendingCheckout.objects.unscoped("autopay on the way"), lot_id)
+    automatic = AutopayAttempt.objects.filter(checkout_id__in=rows.values("pk")).values(
+        "checkout_id"
+    )
+    return list(
+        rows.exclude(pk__in=automatic)
+        .order_by("created_at", "id")
+        .values_list("base_cents", "charge_ids")
+    )
+
+
 def processing(user, lot_id: int, since=None) -> list[dict]:
     """Bank payments still processing on this home's current account, for a
     person who sees the account (the caller checks that, as My account does:

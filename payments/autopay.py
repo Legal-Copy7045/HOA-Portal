@@ -1149,9 +1149,29 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
         if open_ > 0:
             views.append(view)
     need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
-    credit = allocation.unapplied_credit(lot_id, account=account_id)
+    credit = _credit_and_on_the_way(lot_id, account_id, views)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
-    return views, max(need - max(credit, 0), 0)
+    return views, max(need - credit, 0)
+
+
+def _credit_and_on_the_way(lot_id: int, account_id: int, targets=()) -> int:
+    """Credit not yet applied plus what one-time bank payments still
+    processing will pay of the charges ``targets`` (the ones this charge
+    collects) or leave as credit (0.92.0 review BUG-005, in 0.96.0): money on
+    its way to them is not charged a second time. A payment the owner chose
+    for a fine, an older month or an installment not in ``targets`` does not
+    count (0.96.0 review BUG-001)."""
+    from ledger import allocation
+    from payments import bank_status
+
+    credit = max(allocation.unapplied_credit(lot_id, account=account_id), 0)
+    pending = bank_status.one_time_processing(lot_id)
+    if not pending:
+        return credit
+    on_the_way = allocation.on_the_way_to(
+        lot_id, pending, [v.entry.pk for v in targets], account=account_id
+    )
+    return credit + max(on_the_way, 0)
 
 
 def _assessment(lot_id: int, account_id: int, period: str):
@@ -1168,13 +1188,11 @@ def _assessment(lot_id: int, account_id: int, period: str):
 def amount_for(lot_id: int, account_id: int, period: str) -> tuple[object, int]:
     """(the assessment's open-charge view or None, what autopay charges for
     it): its open amount less any credit not yet applied."""
-    from ledger import allocation
 
     view = _assessment(lot_id, account_id, period)
     if view is None:
         return None, 0
-    credit = allocation.unapplied_credit(lot_id, account=account_id)
-    return view, max(view.open_cents - max(credit, 0), 0)
+    return view, max(view.open_cents - _credit_and_on_the_way(lot_id, account_id, [view]), 0)
 
 
 def _month_end(period: str) -> datetime.date:
@@ -1218,7 +1236,6 @@ def month_amount(
     amount and, when the payer included them, the special assessment
     installments (``installment_amount``), less any credit not yet applied.
     Without installments this is ``amount_for``."""
-    from ledger import allocation
 
     view = _assessment(lot_id, account_id, period)
     views = [view] if view is not None else []
@@ -1227,8 +1244,7 @@ def month_amount(
         more, ahead = installment_amount(lot_id, account_id, period)
         views += more
         need += sum(v.open_cents for v in more) + ahead
-    credit = allocation.unapplied_credit(lot_id, account=account_id)
-    return views, max(need - max(credit, 0), 0)
+    return views, max(need - _credit_and_on_the_way(lot_id, account_id, views), 0)
 
 
 def _grown(account, review, total: int) -> None:
@@ -2024,12 +2040,12 @@ def _with_installments(account, period: str, unposted_dues: int) -> int:
     """The monthly charge for ``period`` with installments included: the
     month's {term} (open, or ``unposted_dues`` when not posted yet) and the
     installments ``installment_amount`` names, less credit."""
-    from ledger import allocation
 
     view = _assessment(account.lot_id, account.pk, period)
     dues = view.open_cents if view is not None else unposted_dues
     views, ahead = installment_amount(account.lot_id, account.pk, period)
-    credit = max(allocation.unapplied_credit(account.lot_id, account=account.pk), 0)
+    targets = views + ([view] if view is not None else [])
+    credit = _credit_and_on_the_way(account.lot_id, account.pk, targets)
     return max(dues + sum(v.open_cents for v in views) + ahead - credit, 0)
 
 
@@ -2106,10 +2122,8 @@ def _posted(account, period: str) -> bool:
 
 
 def _monthly_after_credit(account, monthly: int) -> int:
-    from ledger import allocation
 
-    credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
-    return max(monthly - max(credit, 0), 0)
+    return max(monthly - _credit_and_on_the_way(account.lot_id, account.pk), 0)
 
 
 def _retry_on(st: State) -> datetime.date | None:
