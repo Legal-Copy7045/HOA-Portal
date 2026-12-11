@@ -6,10 +6,13 @@ reports, which must not carry personal data. Pages use these helpers.
 
 from __future__ import annotations
 
+NO_NAME = "Account holder (no name on record)"
+
 
 def display_name(user) -> str:
-    """The community name of a login: the Person's display name, else the
-    part of the email before the @, never an id."""
+    """The community name of a login: the Person's display name, else a
+    neutral label (0.96.0, owner: a login with no person record, such as one
+    made on the server, never shows any part of its email), never an id."""
     if user is None or not getattr(user, "pk", None):
         return ""
     cached = getattr(user, "_display_name", None)
@@ -20,6 +23,6 @@ def display_name(user) -> str:
 
     with system_access("display name"):
         name = Person.objects.filter(user_id=user.pk).values_list("display_name", flat=True).first()
-    name = name or (user.email or "").split("@")[0] or "Account holder"
+    name = name or NO_NAME
     user._display_name = name
     return name

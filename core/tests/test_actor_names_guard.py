@@ -81,7 +81,8 @@ def test_person_name_without_a_person_never_shows_the_whole_address():
 
     login = UserFactory(email="lonely.login@example.com")
     out = Template("{% load portal %}{{ who|person_name }}").render(Context({"who": login}))
-    assert out == "lonely.login" and "@" not in out
+    # 0.96.0 (owner): a neutral label, never any part of the address.
+    assert out == "Account holder (no name on record)" and "lonely" not in out
 
 
 @pytest.mark.django_db

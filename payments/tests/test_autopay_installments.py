@@ -358,3 +358,26 @@ def test_yearly_payers_get_pay_now_but_no_include_link(client, aw):
 def _at_high_security_level(high_security_level):
     """The High security level's rules (D111), as in test_autopay.py: the
     $500 review limit."""
+
+
+def test_a_pay_now_bank_payment_still_processing_is_not_charged_again(client, aw):
+    """0.92.0 review BUG-005 (in 0.96.0): money already on its way by a one-time
+    bank payment pays the open charges first, so the monthly charge leaves
+    out what it covers."""
+    from payments import checkout as flow
+    from payments.models import CheckoutState, PendingCheckout
+
+    _enrol(client, aw, "card", funding="debit")
+    _levy(aw, aw["due"], aw["due"] + datetime.timedelta(days=60))  # 5,000 each for this home
+    sa_service.post_due(today=aw["due"])
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    _post_dues(aw)
+    assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY + 5_000
+    assert flow.start(aw["owner"], aw["lot"], method="bank", amount_cents=5_000)
+    with system_access("t"):
+        checkout = PendingCheckout.objects.unscoped("t").order_by("pk").last()
+    PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
+        state=CheckoutState.PROCESSING
+    )
+    assert flow.processing_cents(aw["lot"].pk) == 5_000
+    assert autopay.next_charge(_account(aw["lot"]))[1] == MONTHLY
