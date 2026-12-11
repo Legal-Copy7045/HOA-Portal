@@ -385,8 +385,17 @@ def current_policy(kind: str = PolicyKind.GENERAL_LIABILITY, on=None) -> Insuran
 
 def resale_insurance(profile) -> tuple[int | None, str]:
     """(liability coverage in cents, carrier) for the resale certificate
-    (68 Pa.C.S. § 5407): the current general liability policy when one is
-    recorded, else the amounts typed on Letters and certificates."""
+    (68 Pa.C.S. § 5407): the general liability each-occurrence line of a
+    policy in force (D205: a package policy's too), else the current general
+    liability policy's limit, else the amounts typed on Letters and
+    certificates."""
+    from documents import insurance
+    from documents.models import LineKind
+
+    for p in insurance.in_force():
+        for line in p.coverage_lines.all():
+            if line.kind == LineKind.GL_OCCURRENCE and line.limit_cents:
+                return line.limit_cents, p.carrier
     policy = current_policy()
     if policy is not None:
         return policy.coverage_cents, policy.carrier
@@ -403,11 +412,15 @@ def my_items(user, today=None) -> list:
 
     if not policy.can(user, "renewals.record"):
         return []
+    items = tracked(today)
+    # D205: the insurance check only once a policy is recorded (every policy
+    # chain ends in a tracked term), so a board page without one pays no query.
+    any_policy = any(r.kind == POLICY for r in items)
+    out = _insurance_gap_items(user, today) if any_policy else []
     # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
     # record renewals but never decide (the manager) prepare it for the board.
     decides = policy.can(user, "renewals.decide")
-    out = []
-    for r in due(today):
+    for r in (r for r in items if r.due):
         verb = {
             POLICY: "Renew the policy or record the next term",
             VENDOR: "Ask the vendor for a new certificate",
@@ -430,6 +443,105 @@ def my_items(user, today=None) -> list:
                 r.url,
                 tone,
                 r.deadline,
+                nav="renewals",
+                icon="shield",
+            )
+        )
+    return out
+
+
+def _insurance_gap_items(user, today=None) -> list:
+    """D205: for the board, each insurance requirement (the Act's, § 5312,
+    and any the Declaration, the Bylaws, the board or a lender add) the
+    policies in force do not meet, the fidelity formula against the current
+    reserve balance included; the general liability amount while the board
+    has not set it (§ 5312(a)(2)); and, when required coverage has lapsed,
+    the task to notify every owner (§ 5312(c)) with a draft letter in Paper
+    mail (never sent by itself). Nothing before the first policy is
+    recorded. Shown while each lasts."""
+    from core import policy
+    from core.my_items import Item
+    from documents import insurance
+
+    if not policy.can(user, "renewals.decide"):
+        return []
+    today = today or timezone.localdate()
+    chk = insurance.check(today)
+    if not chk.any_policy:
+        return []
+    page = reverse("renewals") + "#insurance-requirements"
+    out = []
+    for r in chk.all:
+        if r.gap:
+            out.append(
+                Item(
+                    "Renewals",
+                    f"Insurance below the requirement: {r.label}",
+                    f"Needs {r.needed}; in force: {r.found}"
+                    + (f" ({r.citation})" if r.citation else "")
+                    + ". Ask the agent for the coverage, or check the requirement.",
+                    page,
+                    "danger",
+                    today,
+                    nav="renewals",
+                    icon="shield",
+                )
+            )
+        elif r.to_do:
+            out.append(
+                Item(
+                    "Renewals",
+                    "Set the general liability amount (§ 5312(a)(2))",
+                    "The board hasn't set the amount. Adopt it by resolution and record it under "
+                    "Insurance requirements, with the resolution's date.",
+                    page,
+                    "info",
+                    today,
+                    nav="renewals",
+                    icon="shield",
+                )
+            )
+    step = insurance.lapse_step(chk, today) if policy.can(user, "mail.print") else None
+    words = " and ".join(insurance.LAPSE_WORDS[c] for c, _d in chk.lapsed)
+    if step is not None and step.notify:
+        # § 5312(c): open until the letter to every owner is marked mailed.
+        if step.waiting_mailing is not None:
+            detail = (
+                f"The letter to every owner is prepared in Paper mail (mailing "
+                f"#{step.waiting_mailing}): print it and mark it mailed. This task closes then."
+            )
+            url = reverse("paper_mail_detail", args=[step.waiting_mailing])
+        else:
+            detail = (
+                f"The association's {words} is not in force. Every owner is to be told "
+                "promptly by hand delivery or prepaid U.S. mail: a draft letter to every owner "
+                "is ready in Paper mail to check, change and print. Nothing is sent by itself."
+            )
+            url = reverse("paper_mail_new") + "?notice=insurance_lapse&everyone=1"
+        out.append(
+            Item(
+                "Renewals",
+                "Notify all owners (§ 5312(c))",
+                detail,
+                url,
+                "danger",
+                today,
+                nav="renewals",
+                icon="shield",
+            )
+        )
+    elif step is not None and step.still_missing:
+        out.append(
+            Item(
+                "Renewals",
+                "Coverage still missing",
+                f"Owners were told on {step.mailed_on:%B} {step.mailed_on.day}, "
+                f"{step.mailed_on.year} (mailing #{step.mailed_mailing}) and the association's "
+                f"{words} is still not in force. Record the new policy under Renewals; no new "
+                "letter is needed.",
+                page,
+                "danger",
+                today,
                 nav="renewals",
                 icon="shield",
             )
@@ -550,6 +662,28 @@ POLICY_FIELDS = (
 )
 
 
+def _details(fields: dict) -> dict:
+    """D205: the policy-level details among ``fields``, checked."""
+    from documents import insurance
+
+    try:
+        return insurance.clean_details(fields)
+    except insurance.InsuranceError as exc:
+        raise RenewalError(str(exc)) from exc
+
+
+def _coverage(parts, lines):
+    """D205: the coverage parts and lines, checked (None: not given)."""
+    from documents import insurance
+
+    if parts is None and lines is None:
+        return None
+    try:
+        return insurance.clean_coverage(parts or [], lines or [])
+    except insurance.InsuranceError as exc:
+        raise RenewalError(str(exc)) from exc
+
+
 def _check_policy(fields: dict) -> None:
     if fields["kind"] not in PolicyKind.values:
         raise RenewalError("Choose the type of policy.")
@@ -568,12 +702,19 @@ def record_policy(
     renews: InsurancePolicy | None = None,
     file=None,
     document=None,
+    parts: list | None = None,
+    lines: list | None = None,
     **fields,
 ) -> InsurancePolicy:
     """Record a policy term (or the next term of ``renews``). ``document``: a
     library document already holding this term's file (D199: a declarations
-    page that filled in an earlier policy), linked when no file is given."""
+    page that filled in an earlier policy), linked when no file is given.
+    D205: the declarations page's details among ``fields``, and its coverage
+    ``parts`` and ``lines`` (rows as ``documents.insurance.clean_coverage``
+    takes them)."""
     require(actor, "renewals.record")
+    details = _details(fields)
+    coverage = _coverage(parts, lines)
     fields = {k: fields.get(k) for k in POLICY_FIELDS}
     fields["carrier"] = (fields["carrier"] or "").strip()[:200]
     fields["policy_number"] = (fields["policy_number"] or "").strip()[:60]
@@ -600,7 +741,7 @@ def record_policy(
             request=request,
         )
         policy = InsurancePolicy.objects.create(
-            **fields, renews=renews, document=document, recorded_by=actor
+            **fields, **details, renews=renews, document=document, recorded_by=actor
         )
         record_event(
             "renewals.policy_recorded",
@@ -611,15 +752,34 @@ def record_policy(
                 "kind": policy.kind,
                 "ends_on": policy.ends_on.isoformat(),
                 "renews": renews.pk if renews else None,
+                # D205: how many of the declarations page's details (never a value).
+                "details": sum(1 for v in details.values() if v not in (None, "", "unknown")),
             },
         )
+        if coverage is not None:
+            from documents import insurance
+
+            insurance.save_coverage(
+                policy, parts=coverage[0], lines=coverage[1], actor=_actor(actor), request=request
+            )
     return policy
 
 
-def update_policy(policy: InsurancePolicy, *, actor, request=None, file=None, **fields):
+def update_policy(
+    policy: InsurancePolicy,
+    *,
+    actor,
+    request=None,
+    file=None,
+    parts: list | None = None,
+    lines: list | None = None,
+    **fields,
+):
     """Correct a recorded term (the change history keeps the old values), or
-    attach its document."""
+    attach its document. D205: its details and coverage too."""
     require(actor, "renewals.record")
+    details = _details(fields)
+    coverage = _coverage(parts, lines)
     fields = {k: fields[k] for k in POLICY_FIELDS if k in fields}
     with transaction.atomic():
         policy = InsurancePolicy.objects.select_for_update().get(pk=policy.pk)
@@ -631,8 +791,16 @@ def update_policy(policy: InsurancePolicy, *, actor, request=None, file=None, **
             merged["kind"] = policy.kind
         _check_policy(merged)
         changed = [k for k in POLICY_FIELDS if merged[k] != getattr(policy, k)]
+        changed += [k for k, v in details.items() if v != getattr(policy, k)]
         for k in changed:
-            setattr(policy, k, merged[k])
+            setattr(policy, k, {**merged, **details}[k])
+        if coverage is not None:
+            from documents import insurance
+
+            if insurance.save_coverage(
+                policy, parts=coverage[0], lines=coverage[1], actor=_actor(actor), request=request
+            ):
+                changed.append("coverage")
         if file is not None:
             policy.document = _attach(
                 existing_document=policy.document,
@@ -647,7 +815,8 @@ def update_policy(policy: InsurancePolicy, *, actor, request=None, file=None, **
             changed.append("document")
         if not changed:
             return policy
-        policy.save()
+        if changed != ["coverage"]:
+            policy.save()
         record_event(
             "renewals.policy_changed",
             actor=_actor(actor),

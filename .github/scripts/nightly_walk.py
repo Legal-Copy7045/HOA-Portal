@@ -44,6 +44,7 @@ SIGN_IN_FILES = frozenset(
         "walk-secrets.json",
         "passkey-user.json",
         "effort-spec.json",
+        "flow-people.json",  # the flows' sign-ins (regression/flows/scene.py, D201)
     }
 )
 TOP_FILES = frozenset({"report.html", "walkthrough.json"})

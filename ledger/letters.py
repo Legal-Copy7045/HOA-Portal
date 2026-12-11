@@ -937,6 +937,169 @@ def period_statement_paragraphs(
     return paras
 
 
+_SUMMARY_LIST = [(12, "<"), (pdf.FLEX, "<"), _M]
+_SUMMARY_TEXT = [(12, "<"), (pdf.FLEX, "<"), (24, "<")]
+
+
+def _summary_era_heading(summary, era) -> list:
+    """The era's heading: whose time and its dates; the board's copy names
+    the owners on the account and marks a sale in the year."""
+    if summary.board:
+        marks = []
+        if era.starts_in_year:
+            marks.append(f"bought {_short(era.opened_on)}")
+        if era.ends_in_year:
+            marks.append(f"sold {_short(era.closed_on)}")
+        what = f"Account {era.account.number}"
+        if era.owners:
+            what += f": {era.owners}"
+        if marks:
+            what += f" ({', '.join(marks)})"
+        return [("subheading", pdf.plain(f"{what}, {era.label}"))]
+    return [("subheading", pdf.plain(f"Your time as owner: {era.label}"))]
+
+
+def _summary_money(era) -> list:
+    paras = [
+        ("rowhead", _g(_TOTAL, "", "Amount")),
+        ("row", _g(_TOTAL, f"Balance on {_short(era.start)}", format_cents(era.opening_balance))),
+    ]
+    for label, cents in era.totals:
+        shown = format_cents(-cents) if cents < 0 else format_cents(cents)
+        label = f"{label} (taken off)" if cents < 0 else f"{label} (added)"
+        paras.append(("row", _g(_TOTAL, label, shown)))
+    paras.append(
+        ("rowhead", _g(_TOTAL, f"Balance on {_short(era.end)}", format_cents(era.closing_balance)))
+    )
+    if era.other_charges:
+        paras += [("gap", ""), ("rowhead", _g(_SUMMARY_LIST, "Date", "Other charge", "Amount"))]
+        for e in era.other_charges:
+            # The description carries the citation it was charged under.
+            paras += _rows(
+                "row",
+                _SUMMARY_LIST,
+                _short(e.posted_on),
+                _one_line(e.description),
+                format_cents(e.amount_cents),
+            )
+    if era.plans:
+        paras += [("gap", ""), ("rowhead", _g(_SUMMARY_LIST, "Since", "Payment plan", "Total"))]
+        for p in era.plans:
+            text = f"{p['status']}; {p['due_in_era']} installment(s) due in this time"
+            if p["citation"]:
+                text += f" ({p['citation']})"
+            paras += _rows(
+                "row",
+                _SUMMARY_LIST,
+                _short(p["plan"].start_on),
+                _one_line(text),
+                format_cents(p["total_cents"]),
+            )
+    return paras
+
+
+def _summary_records(summary) -> list:
+    paras: list = [("gap", ""), ("subheading", "Architectural requests")]
+    if summary.arc:
+        paras.append(("rowhead", _g(_SUMMARY_TEXT, "Submitted", "Request", "Now")))
+        for a in summary.arc:
+            paras += _rows(
+                "row",
+                _SUMMARY_TEXT,
+                _short(a["submitted"]) if a["submitted"] else "earlier",
+                _one_line(a["title"]),
+                a["state"],
+            )
+            for d in a["decisions"]:
+                what = ("Appeal: " if d["appeal"] else "Decision: ") + d["outcome"]
+                if d["citation"]:
+                    what += f" ({d['citation']})"
+                paras += _rows("row", _SUMMARY_TEXT, _short(d["on"]), _one_line(what), "")
+    else:
+        paras.append(("note", "None in this time."))
+    paras += [("gap", ""), ("subheading", "Violations opened or closed")]
+    if summary.violations:
+        paras.append(("rowhead", _g(_SUMMARY_TEXT, "Opened", "Violation", "Closed")))
+        for v in summary.violations:
+            paras += _rows(
+                "row",
+                _SUMMARY_TEXT,
+                _short(v["opened"]) if v["opened"] else "earlier",
+                _one_line(f"{v['category']}: {v['state']}"),
+                _short(v["closed"]) if v["closed"] else "",
+            )
+    else:
+        paras.append(("note", "None in this time."))
+    paras += [("gap", ""), ("subheading", "Documents for the home")]
+    if summary.documents:
+        paras.append(("rowhead", _g(_SUMMARY_TEXT, "Added", "Document", "")))
+        for d in summary.documents:
+            paras += _rows(
+                "row",
+                _SUMMARY_TEXT,
+                _short(d["added"]),
+                _one_line(d["title"]),
+                "Goes with the home" if d["goes_with_home"] else "",
+            )
+    else:
+        paras.append(("note", "None in this time."))
+    return paras
+
+
+def yearly_summary_paragraphs(summary, *, name: str = "") -> list:
+    """The yearly summary (D202) as laid-out paragraphs: the letterhead, then
+    for each era its balances, totals by kind, other charges with their
+    citations and payment plans; then the year's requests, violations and
+    documents. ``summary`` is a ``ledger.yearly_summary.Summary`` already
+    limited to what the reader may see."""
+    profile = CommunityProfile.get()
+    lot = summary.lot
+    paras: list = [*_statement_letterhead(profile), ("gap", "")]
+    paras.append(("title", f"Yearly summary for {summary.year}"))
+    if name:
+        paras.append(("normal", f"**{pdf.plain(name)}**"))
+    paras.append(("normal", f"Home **{pdf.plain(_one_line(lot.legal_label))}**"))
+    if summary.board:
+        paras.append(
+            (
+                "note",
+                "The whole year for the home, every ownership account marked with its owners "
+                "and dates. Each owner sees only their own time.",
+            )
+        )
+    else:
+        paras.append(("note", "Only your own time as owner in this year."))
+    if summary.empty:
+        paras += [("gap", ""), ("normal", "No ownership of this home in this year.")]
+        return paras
+    for era in summary.eras:
+        paras += [("gap", ""), *_summary_era_heading(summary, era), *_summary_money(era)]
+    paras.append(
+        (
+            "note",
+            "A balance below zero is a credit. Each other charge shows the rule it was "
+            "charged under, as recorded when it was charged.",
+        )
+    )
+    paras += _summary_records(summary)
+    paras += [
+        ("gap", ""),
+        (
+            "normal",
+            f"Questions? Sign in at {pdf.portal_address()} and use Ask the board.",
+        ),
+    ]
+    return paras
+
+
+def yearly_summary_pdf(summary, *, name: str = "") -> bytes:
+    return pdf.render(
+        yearly_summary_paragraphs(summary, name=name),
+        title=f"Yearly summary {summary.year} {summary.lot.legal_label}",
+        margin=STATEMENT_MARGIN,
+    )
+
+
 def notice_pdf(lot: Lot, kind: str) -> bytes:
     """A delinquency notice with the account statement attached (page 2)."""
     if kind not in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
@@ -1121,11 +1284,20 @@ def _known(answer: str | None, details: str, what: str) -> str:
     return _rb(details) if details else _unanswered(what)
 
 
+# D205: the coverage lines item 9 names first (the limits a buyer's lender
+# asks about); the rest are on Attachment D.
+ITEM9_LINES = ("gl_occurrence", "gl_aggregate", "do_claim", "fidelity", "property_blanket")
+
+
 def _policy_line(p: dict) -> str:
+    term = f"{_short(p['starts_on'])} to {_short(p['ends_on'])}"
+    named = [x for k in ITEM9_LINES for x in p.get("lines") or [] if x["kind"] == k and x["limit"]]
+    if named:
+        limits = ", ".join(f"{x['name']} {x['limit']}" for x in named)
+        return f"{p['kind']} with {p['carrier']}: {limits}, {term}"
     limits = f"{format_cents(p['coverage_cents'])} per occurrence"
     if p.get("aggregate_cents"):
         limits += f", {format_cents(p['aggregate_cents'])} aggregate"
-    term = f"{_short(p['starts_on'])} to {_short(p['ends_on'])}"
     return f"{p['kind']} with {p['carrier']}, {limits}, {term}"
 
 
@@ -1593,16 +1765,52 @@ def insurance_summary_paragraphs(f) -> list:
     if not f.insurance:
         return [("normal", "No policy in force is recorded under Renewals.")]
     for p in f.insurance:
-        out += [
-            ("subheading", p["kind"]),
-            ("row", _row("Carrier", p["carrier"])),
-            ("row", _row("Per occurrence", format_cents(p["coverage_cents"]))),
-        ]
-        if p.get("aggregate_cents"):
-            out.append(("row", _row("Aggregate", format_cents(p["aggregate_cents"]))))
-        if p.get("deductible_cents"):
-            out.append(("row", _row("Deductible", format_cents(p["deductible_cents"]))))
+        out += [("subheading", p["kind"]), ("row", _row("Carrier", p["carrier"]))]
+        # D205: the declarations page's fields, each only when recorded.
+        for label, key in (
+            ("Insurance group", "insurer_group"),
+            ("AM Best rating", "am_best_rating"),
+            ("Policy number", "policy_number"),
+            ("Named insured", "named_insured"),
+            ("Agent or broker", "agency"),
+            ("Agent's phone", "agency_phone"),
+        ):
+            if p.get(key):
+                out.append(("row", _row(label, p[key])))
         out.append(("row", _row("Term", f"{_short(p['starts_on'])} to {_short(p['ends_on'])}")))
+        lines = p.get("lines") or []
+        if lines:
+            for x in lines:
+                value = x["limit"] or "-"
+                extra = []
+                if x.get("deductible_cents"):
+                    extra.append(f"deductible {format_cents(x['deductible_cents'])}")
+                if x.get("coinsurance_percent") is not None:
+                    extra.append(f"coinsurance {x['coinsurance_percent']}%")
+                if x.get("valuation"):
+                    extra.append(x["valuation"].lower())
+                if extra:
+                    value += f" ({', '.join(extra)})"
+                out.append(("row", _row(x["name"], value)))
+                if x.get("location"):
+                    out.append(("small", f"Location: {pdf.plain(x['location'])}"))
+        else:
+            out.append(("row", _row("Per occurrence", format_cents(p["coverage_cents"]))))
+            if p.get("aggregate_cents"):
+                out.append(("row", _row("Aggregate", format_cents(p["aggregate_cents"]))))
+            if p.get("deductible_cents"):
+                out.append(("row", _row("Deductible", format_cents(p["deductible_cents"]))))
+        if p.get("terrorism"):
+            out.append(("row", _row("Terrorism coverage", p["terrorism"])))
+        for label, key in (
+            ("Blanket additional insureds", "additional_insureds"),
+            ("Waiver of subrogation", "waiver_of_subrogation"),
+        ):
+            if p.get(key) is not None:
+                out.append(("row", _row(label, "Yes" if p[key] else "No")))
+        if p.get("coverage_reduced"):
+            note = p.get("coverage_reduced_note") or "see the policy"
+            out.append(("normal", f"Coverage was reduced at renewal: {pdf.plain(note)}"))
     return out
 
 

@@ -16,6 +16,7 @@ from regression import nightly_report
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "nightly-walkthrough.yml"
+AXE_VERSION = "4.10.3"
 
 
 def _script():
@@ -181,9 +182,14 @@ def test_runs_in_the_playwright_image_pinned_by_digest_matching_the_repo_version
     # E7: the browser package from the committed lock file, the same version.
     package = json.loads((ROOT / "regression" / "package.json").read_text())
     lock = json.loads((ROOT / "regression" / "package-lock.json").read_text())
-    assert package["dependencies"] == {"playwright": version}
+    # D201: axe-core for the dark-mode phone pass, pinned exactly like Playwright.
+    assert package["dependencies"] == {"playwright": version, "axe-core": AXE_VERSION}
     assert lock["packages"]["node_modules/playwright"]["version"] == version
     assert lock["packages"]["node_modules/playwright"]["integrity"].startswith("sha512-")
+    assert lock["packages"]["node_modules/axe-core"]["version"] == AXE_VERSION
+    assert lock["packages"]["node_modules/axe-core"]["integrity"].startswith("sha512-")
+    upstreams = (ROOT / ".github" / "upstreams.yaml").read_text()
+    assert f'current: "{AXE_VERSION}", source: "npm:axe-core"' in upstreams
     npm = _step("npm ci")
     assert "--prefix regression" in npm["run"] and "--ignore-scripts" in npm["run"]
     assert "npm install" not in runs

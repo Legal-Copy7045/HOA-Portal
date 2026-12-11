@@ -53,6 +53,22 @@ class ApprovalSource:
     # False (0.90.0): items come onto the agenda only through their own
     # area (``propose`` or a referral), never through ``sync_sources``.
     synced: bool = True
+    # 0.91.0 (D204): the private topic for one record (a refund names an
+    # owner, a surplus distribution does not); None: ``private_topic``.
+    topic: Callable[[object], str] | None = None
+    # The outcomes the chair may set for the motion to record on the item's
+    # record ([(key, label)]); empty: the adoption needs no choice.
+    outcomes: Callable[[object], list] = field(default=lambda obj: [])
+    # Records waiting on the board now, for the suggested agenda and "Put on
+    # the board agenda" (a non-synced source); read for the board.
+    waiting: Callable[[], Iterable[object]] = field(default=lambda: [])
+    # The record's own approval status, shown on the item (two-person steps).
+    status: Callable[[object], str] = field(default=lambda obj: "")
+    # The record as this user may read it on its own page (None: not theirs).
+    visible: Callable[[object, int], object | None] | None = None
+
+    def topic_for(self, obj) -> str:
+        return self.topic(obj) if self.topic is not None else self.private_topic
 
 
 SOURCES: dict[str, ApprovalSource] = {}
@@ -519,6 +535,15 @@ def _arc_adopted(req, resolution, actor, request) -> str:
     return f"ARC decision recorded on request #{req.pk}"
 
 
+def _arc_outcomes(req) -> list:
+    from arc.models import ArcState
+    from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
+
+    labels = dict(ArcState.choices)
+    keys = list(dict.fromkeys([*OUTCOME_ACTIONS, *APPEAL_OUTCOMES]))
+    return [(k, labels.get(k, k.replace("_", " ").capitalize())) for k in keys]
+
+
 register(
     ApprovalSource(
         key="arc_referral",
@@ -532,6 +557,7 @@ register(
         on_adopted=_arc_adopted,
         private_topic="personnel",
         synced=False,
+        outcomes=_arc_outcomes,
     )
 )
 
@@ -571,3 +597,8 @@ register(
         synced=False,
     )
 )
+
+
+# 0.91.0 (D204): violations, invoices, disbursements, approval-rule notices
+# and resale certificates (governance/record_sources.py).
+from governance import record_sources  # noqa: E402,F401

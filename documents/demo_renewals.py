@@ -78,6 +78,46 @@ def seed() -> None:
         starts_on=t + 45 * day - 365 * day,
         ends_on=t + 45 * day,
         file=_pdf("general-liability-declarations-demo.pdf"),
+        # D205: the declarations page's fields and schedule (fictional).
+        insurer_group="Fictional Insurance Group (demo)",
+        term_kind="renewal",
+        named_insured="Oak Creek Farms Homeowners Association (demo)",
+        agency_name="Pretend Agency LLC (demo)",
+        agency_phone="555-0142",
+        agency_code="DEMO-17",
+        billing="agency",
+        terrorism="excluded",
+        additional_insureds=True,
+        additional_insureds_text="Additional insured: owners of units (demo form CG 00 00)",
+        audit_type="none",
+        am_best_rating="A XV",
+        parts=[{"name": "Commercial General Liability", "premium_cents": 185_000}],
+        lines=[
+            {
+                "kind": "gl_occurrence",
+                "part": "Commercial General Liability",
+                "limit_cents": 100_000_000,
+                "limit_basis": "occurrence",
+            },
+            {
+                "kind": "gl_aggregate",
+                "part": "Commercial General Liability",
+                "limit_cents": 200_000_000,
+                "limit_basis": "aggregate",
+            },
+            {
+                "kind": "gl_products",
+                "part": "Commercial General Liability",
+                "limit_text": "Included",
+                "limit_basis": "aggregate",
+            },
+            {
+                "kind": "gl_medical",
+                "part": "Commercial General Liability",
+                "limit_cents": 500_000,
+                "limit_basis": "person",
+            },
+        ],
     )
     renewals.record_policy(
         actor=b1,

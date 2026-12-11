@@ -280,6 +280,11 @@ NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
     "background_status": ("GET", "background_b"),
+    # D203: bulk actions for low-risk items. The confirm step needs the single
+    # action's permission (owners get 403 for the board's actions); the result
+    # of a batch that sends email is the requester's own (404 to anyone else).
+    "bulk_confirm": ("POST", None),
+    "bulk_result": ("GET", "bulk_run_b"),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -644,6 +649,8 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    # D204: put a violation (or another record source) on the board agenda.
+    "agenda_source_put": ("POST", "violation_b"),
     # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET
     # redirects there for the board and manager, owners still get 404.
     "meeting_agenda": ("GET", "packet_meeting"),
@@ -703,6 +710,9 @@ PROTECTED = {
     "invoice_action": ("POST", "invoice"),
     "invoice_file": ("GET", "invoice"),
     "my_statement_pdf": ("GET", "lot_id_b"),
+    # D202: the yearly summary, the reader's own eras only (another home: 404).
+    "my_yearly_summary": ("GET", "lot_id_b"),
+    "my_yearly_summary_pdf": ("GET", "lot_id_b"),
     "ledger_home": ("GET", None),
     "record_payments": ("GET", None),
     "lot_ledger": ("GET", "lot"),
@@ -714,6 +724,9 @@ PROTECTED = {
     "lot_statement_pdf": ("GET", "lot"),
     # Owner 2026-12-02: send one home's statement now (statements.send).
     "lot_statement_send": ("GET", "lot"),
+    # D202: the board's yearly summary (finance.view), every era marked.
+    "lot_yearly_summary": ("GET", "lot"),
+    "lot_yearly_summary_pdf": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     # The welcome letter sample (D157): letters.manage only.
@@ -1210,11 +1223,12 @@ def test_every_named_url_is_classified():
     assert unclassified == set(), f"Classify these URLs in {__name__}: {sorted(unclassified)}"
 
 
-def _background_run_for(user):
+def _background_run_for(user, kind="governance.meeting_notice"):
     from core.models import BackgroundRun
 
+    params = {"action": "collections.reminder", "ids": []} if kind == "core.bulk_email" else {}
     return BackgroundRun.objects.create(
-        kind="governance.meeting_notice", key="matrix:1", requested_by=user, params={}
+        kind=kind, key=f"matrix:{kind}", requested_by=user, params=params
     )
 
 
@@ -1828,6 +1842,7 @@ def build_world():
         # A background run's progress (owner 2026-12-04): only the person
         # who pressed or someone allowed to do the work reads it.
         "background_b": _background_run_for(board).pk,
+        "bulk_run_b": _background_run_for(board, kind="core.bulk_email").pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
         "task": task.pk,
@@ -2046,6 +2061,8 @@ def _url(name, key, targets):
         kwargs.update(kind="request", code_id=1)
     elif name == "thread_discard":
         kwargs.update(kind="request", message_id=1)
+    elif name == "agenda_source_put":
+        kwargs["key"] = "violation"
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":
@@ -2061,6 +2078,7 @@ def _url(name, key, targets):
     elif (
         name == "my_payment_slips"
         or name == "my_statement_pdf"
+        or name in ("my_yearly_summary", "my_yearly_summary_pdf")
         or name
         in (
             "pay_online",
@@ -2171,6 +2189,8 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "action_id": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
+    elif name == "bulk_confirm":
+        kwargs = {"key": "collections.reminder"}
     elif name in ("historic_budget", "budget_prepare_historic"):
         kwargs = {"fiscal_year": 2025}
     return reverse(name, kwargs=kwargs)

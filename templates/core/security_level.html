@@ -22,7 +22,8 @@
       {% if can_cancel and n.is_open %}<div class="actions">
         {% if n.state == "waiting_agreement" and n.action.proposed_by_id != user.pk or n.state == "waiting_agreement" and setup_mode.on %}<form method="post" action="{% url 'delayed_action' n.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Agree</button></form>{% endif %}
         <form method="post" action="{% url 'delayed_action' n.action.pk 'cancel' %}" class="inline" data-confirm="Cancel this? Nothing is changed.">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form>
-      </div>{% endif %}</li>{% endfor %}</ul>
+      </div>{% endif %}
+      {% if n.put.item %}<div class="small"><a href="{% url 'agenda_item' n.put.item.pk %}">On the board agenda</a></div>{% elif n.put %}<form method="post" action="{{ n.put.url }}" class="inline">{% csrf_token %}<button type="submit" class="small secondary" data-testid="put-on-agenda-button">Put on the board agenda</button></form>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
 
   <section class="card"><h2>What each level means</h2>

@@ -20,3 +20,7 @@
   since: "0.89.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_walk_findings_089\\.py::test_send_by_email_and_by_mail_share_one_row", "^manual:walk 089: send row on a phone"]
+- feature: "0.91.0 nightly-flow fixes: the check-in QR code has a viewBox and a four-module quiet zone and is drawn whole on a phone and a desktop; minutes as text wrap on a phone; a paid reimbursement shows Approved done (from its record) and names approvers, never email addresses; a topic request adopted by the board is answered and frees the three-request limit; the decisions form leaves room for its sticky Submit bar; Nominate as sysadmin is hidden for a sysadmin and refused on POST"
+  since: "0.91.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_walk_fixes_091\\.py::", "^unit:operations/tests/test_payouts\\.py::test_a_paid_claim_shows_its_real_approval", "^unit:governance/tests/test_board_agenda\\.py::test_a_topic_adopted_by_written_consent", "^unit:community/tests/test_sysadmin_nomination\\.py::test_nominate_is_never_offered"]

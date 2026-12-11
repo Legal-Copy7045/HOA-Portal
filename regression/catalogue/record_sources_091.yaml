@@ -1,0 +1,18 @@
+# Violations, invoices, disbursements, approval-rule notices and resale
+# certificates as agenda sources (0.91.0, D204). `match` runs over "<stage>:<check>".
+- feature: "Put on the board agenda from a violation, invoice, disbursement or resale certificate page (and an approval-rule notice on Security level): a board member or the manager, a meeting chosen by the board only; refused for owners and the auditor, for a record not waiting on the board and for one's own matter (audited); a violation, refund, notice and resale certificate private"
+  since: "0.91.0"
+  match: ["^unit:governance/tests/test_record_sources_091.py::test_(each_record_is_a_non_synced|put_on_the_board_agenda|who_may_put_it|a_record_not_waiting)", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[agenda_source_put\\]", "^scenarios:scenarios: record_sources_091::test_a_violation_goes_on_the_meeting"]
+- feature: "Packet sections for the record sources: a violation's rule and citation, history, notices, photos (clean scan) and the owner's response; an invoice's vendor, amount, budget line, approvals and documents; a disbursement's payee, amount and approvals; a notice's what waits and why; a resale certificate's request, status and what is missing; private ones only in the board packet's sealed section, never the owner packet or the auditor's copy; a board member's own matter hidden from their recused copy"
+  since: "0.91.0"
+  match: ["^unit:governance/tests/test_record_sources_091.py::test_(each_section_carries|a_violation_on_a_board_members_home)", "^manual:record sources in the board packet"]
+- feature: "Suggested agenda: records waiting on the board (violations answered or with a hearing set, invoices and disbursements waiting for approval, approval-rule notices, resale certificates missing an answer), never one's own matter; added to the meeting through their own source"
+  since: "0.91.0"
+  match: ["^unit:governance/tests/test_record_sources_091.py::test_waiting_records_are_suggested"]
+- feature: "The live meeting's adoption updates the record: a violation upheld, cured or withdrawn as the chair set; an invoice or disbursement approved only where a single approval completes the row (never the second of two, never by one who objected or entered it), else the outcome and the two-person status only; a notice and a resale certificate the outcome only; query budgets"
+  since: "0.91.0"
+  match: ["^unit:governance/tests/test_record_sources_091.py::test_(a_violation_adopted|an_invoice_needing|a_refund_follows|a_notice_and_a_resale|put_offers_reads)", "^scenarios:scenarios: record_sources_091::test_(the_boards_vote_upholds|an_invoice_keeps)"]
+- feature: "0.91.0 review fixes: a meeting never gives the second of two approvals, nor one from a member who objected or entered the record (Q1, B-5); a notice's proposer is recused (C-5); a refused meeting leaves no orphan item (E-2); a malformed or vanished suggestion is a 400 or a refusal, never a 500 (E-7)"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_record_sources_091\\.py::test_(the_meeting_never_gives|one_who_objected|the_notices_proposer|a_refused_meeting_leaves|a_malformed_suggestion_key|a_suggestion_gone)"]

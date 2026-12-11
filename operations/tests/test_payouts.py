@@ -425,3 +425,23 @@ def test_a_receipt_of_another_claim_or_out_of_scope_is_a_404(client, w):
     assert client.get(reverse("reimbursement_file", args=[other.pk, other_file])).status_code == 404
     assert client.get(reverse("reimbursement_file", args=[claim.pk, other_file])).status_code == 404
     assert not AuditEvent.objects.filter(action="attachment.downloaded").exists()
+
+
+def test_a_paid_claim_shows_its_real_approval_and_names_never_addresses(client, w):
+    """0.91.0 walk fix: a paid claim's Approved stage is done (from its
+    approval record), not "Skipped: not needed", and the page names the
+    approver, never their email address."""
+    from core.workflow import SKIPPED, strip
+
+    claim = _claim(w)
+    rb.approve(claim, actor=w["board2"])
+    rb.pay_by_transfer(claim, paid_on=TODAY, reference="TRF-78", actor=w["manager"])
+    stages = {s.label: s for s in strip(claim, w["board"]).items}
+    assert stages["Approved"].status == "done" and stages["Approved"].detail != SKIPPED
+    assert stages["Paid"].status == "current"
+    client.force_login(w["board"])
+    page = client.get(reverse("reimbursement_detail", args=[claim.pk])).content.decode()
+    assert w["board2"].email not in page and SKIPPED not in page
+    with system_access("t"):
+        name = Person.objects.get(user=w["board2"]).display_name
+    assert f"by {name}" in page

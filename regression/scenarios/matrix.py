@@ -1813,7 +1813,7 @@ FUNCTIONS += (
         "items, publishing, owners' topics",
         # review_fixes_0850.yaml: the 0.85.0 review fixes; its auditor case (M1) is
         # walked here (test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes).
-        ("board_agenda.yaml", "review_fixes_0850.yaml"),
+        ("board_agenda.yaml", "review_fixes_0850.yaml", "record_sources_091.yaml"),
         (*SIGNED_IN, "anonymous"),
     ),
     F(
@@ -2171,6 +2171,17 @@ FUNCTIONS += (
             "anonymous",
         ),
     ),
+    # 0.91.0 (D205): insurance policy fields, coverage lines and the requirements
+    # check (test_insurance_fields_091.py)
+    F(
+        "board.insurance_fields_091",
+        "Property and vendors",
+        "D205: a policy's declarations fields and coverage lines recorded by the board or "
+        "the manager; the Declaration's insurance requirements checked, gaps on the board's "
+        "My items",
+        ("insurance_fields_091.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
     # 0.90.0 (D198): Use preview of the next release (test_walks_090_preview.py)
     F(
         "server.release_preview",
@@ -2178,6 +2189,33 @@ FUNCTIONS += (
         "D198: Use preview: sysadmin, fresh check, a test system only; the board told",
         ("release_preview_198.yaml",),
         ("sysadmin", "president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+    # 0.91.0 (D203): bulk actions for low-risk items (test_bulk_091.py)
+    F(
+        "board.bulk_actions",
+        "Board",
+        "D203: several reminders, Inbox assignments or read marks at once; each item through "
+        "its single action (own matters skipped), never a decision",
+        ("bulk_actions_091.yaml",),
+        ("president", "manager", "auditor", "arc_reviewer", "sole_owner", "anonymous"),
+    ),
+    # 0.91.0 (D202): a home's yearly summary, era-scoped (test_yearly_summary_091.py)
+    F(
+        "ledger.yearly_summary",
+        "Finance",
+        "D202: Yearly summary per home: each side of a sale sees its own part; board, "
+        "manager and auditor the whole year with the eras marked",
+        ("yearly_summary_091.yaml",),
+        (
+            "buyer",
+            "former_owner",
+            "authorized",
+            "sole_owner",
+            "tenant",
+            "president",
+            "manager",
+            "auditor",
+        ),
     ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
@@ -5149,6 +5187,14 @@ DECISIONS.update(
     }
 )
 # 0.90.0 (D198)
+DECISIONS["board.insurance_fields_091"] = D(
+    ("auditor", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same refusal on the board side as "
+    "sole_owner (renewals.view is staff only); committees, the ARC reviewer and the sysadmin "
+    "hold no renewals permission (access.permission_rules); no login of their own "
+    "(sole_no_login, paper_no_login, household_no_login, vendor, unenrolled)",
+    ("renewals.view", "renewals.record", "renewals.decide"),
+)
 DECISIONS["server.release_preview"] = D(
     ("president", "treasurer", "manager", "auditor", "sole_owner", "anonymous"),
     _B087_NA,
@@ -5156,6 +5202,18 @@ DECISIONS["server.release_preview"] = D(
     targets=(
         ("grant", "system.run_task", "president"),
         ("revoke", "system.run_task", "sysadmin"),
+    ),
+)
+
+
+# 0.91.0 (D203)
+DECISIONS["board.bulk_actions"] = D(
+    ("auditor", "arc_reviewer", "sole_owner", "anonymous"),
+    _B087_NA,
+    ("collections.manage", "inbox.claim"),
+    targets=(
+        ("grant", "collections.manage", "sole_owner"),
+        ("revoke", "collections.manage", "president"),
     ),
 )
 
@@ -5325,3 +5383,31 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# 0.91.0 (D202): the yearly summary.
+DECISIONS.update(
+    {
+        "ledger.yearly_summary": Decision(
+            refused=("sole_owner", "tenant"),
+            na=_NOT_WALKED,
+            permissions=("ledger.view_own", "finance.view"),
+            targets=(
+                ("revoke", "ledger.view_own", "buyer"),
+                ("grant", "finance.view", "sole_owner"),
+                ("revoke", "finance.view", "auditor"),
+            ),
+            equivalent=(
+                (
+                    "grant:ledger.view_own:tenant",
+                    "the owner pages also need the home among the reader's own (account lots "
+                    "or former periods, yearly_summary_views._owner_lot): still refused (404)",
+                ),
+                (
+                    "grant:ledger.view_own:sole_owner",
+                    "they hold it already; the sold home is not theirs: 404 either way",
+                ),
+            ),
+        ),
+    }
+)

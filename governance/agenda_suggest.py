@@ -13,7 +13,12 @@ Suggestions, each with why it is suggested:
 * records past their retention period with no item yet: a new item;
 * owners' topic requests still waiting for the board: accepted onto the
   meeting (the owner is told the date, as on the item's page);
-* items tabled at the last board meeting (on it, never voted or noted).
+* items tabled at the last board meeting (on it, never voted or noted);
+* records waiting on the board (0.91.0, D204): a violation the owner
+  answered or with a hearing set, an invoice or disbursement waiting for
+  approval, an approval-rule notice, a resale certificate missing what only
+  the board can answer; a new item from the record (``agenda.propose``),
+  private where the record is.
 
 Only board meetings and executive sessions that have not started, only for
 people who may send items to a meeting (``agenda.send``: board members),
@@ -24,6 +29,7 @@ own services, with their checks and audit events; all or nothing.
 from __future__ import annotations
 
 import datetime
+import re
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -213,11 +219,45 @@ def _tabled(meeting, user) -> list[Suggestion]:
     return out
 
 
+RECORD_GROUPS = {
+    "violation": "Violations waiting on the board",
+    "invoice": "Invoices and disbursements waiting for approval",
+    "disbursement": "Invoices and disbursements waiting for approval",
+    "approval_notice": "Approval-rule notices",
+    "resale": "Resale certificates",
+}
+
+
+def _records(meeting, user) -> list[Suggestion]:
+    """Records waiting on the board with no open item yet (D204)."""
+    from governance import agenda_sources, record_sources
+
+    out = []
+    for key in record_sources.RECORD_KEYS:
+        source = agenda_sources.SOURCES[key]
+        rows = [o for o in source.waiting() if source.visible(user, o.pk) is not None]
+        offers = record_sources.put_offers(user, key, rows)
+        for obj in rows:
+            offer = offers.get(obj.pk)
+            if offer is None or "item" in offer:
+                continue  # on the agenda already, or the user's own matter
+            out.append(
+                Suggestion(
+                    f"src:{key}:{obj.pk}",
+                    RECORD_GROUPS[key],
+                    source.title(obj)[:200],
+                    source.status(obj) or "Waiting for the board's decision",
+                    private=offer["private"],
+                )
+            )
+    return out
+
+
 def suggestions(meeting, user) -> list[Suggestion]:
     if not available(meeting, user):
         return []
     out: list[Suggestion] = []
-    for find in (_arc, _waiting, _retention, _topics, _tabled):
+    for find in (_arc, _waiting, _retention, _topics, _tabled, _records):
         out += find(meeting, user)
     if meeting.kind == "executive":
         out = [s for s in out if s.private]
@@ -227,6 +267,15 @@ def suggestions(meeting, user) -> list[Suggestion]:
             seen.add(s.key)
             unique.append(s)
     return unique
+
+
+_KEY = re.compile(r"(?:src:[a-z_]{1,40}|[a-z_]{1,20}):[0-9]{1,9}")
+
+
+def well_formed(key: str) -> bool:
+    """A suggestion key as ``suggestions`` makes them: "kind:id" or
+    "src:source:id" (E-7 of the 0.91.0 review)."""
+    return bool(_KEY.fullmatch(str(key)))
 
 
 def add(meeting, keys, *, actor, request=None) -> int:
@@ -249,6 +298,21 @@ def add(meeting, keys, *, actor, request=None) -> int:
     with transaction.atomic():
         for key in keys:
             kind, _, raw = key.partition(":")
+            if kind == "src":
+                source_key, _, raw_pk = raw.partition(":")
+                from governance import record_sources
+
+                try:
+                    record_sources.put_on_agenda(
+                        source_key, int(raw_pk), meeting_id=meeting.pk, actor=actor, request=request
+                    )
+                except AgendaError:
+                    raise
+                except (LookupError, ValueError) as exc:
+                    raise AgendaError(
+                        "One of the checked suggestions is no longer waiting: reload the page."
+                    ) from exc
+                continue
             pk = int(raw)
             if kind == "arc":
                 _add_arc(meeting, pk, actor=actor, request=request)

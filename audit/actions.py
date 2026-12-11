@@ -1864,6 +1864,10 @@ _SPECS = [
         "reversal_id",
     ),
     _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id", "period"),
+    # D202: a home's yearly summary PDF (ids and the year only).
+    _spec(
+        "ledger.yearly_summary_downloaded", "Yearly summary downloaded", "lot_id", "year", "board"
+    ),
     # D42: one per account and month; counts only, never addresses.
     _spec(
         "ledger.statement_emailed",
@@ -2796,7 +2800,24 @@ _SPECS = [
     ),
     _spec("setup.rule_proposal_rejected", "Setting from the governing documents rejected", "key"),
     # Renewals and records retention (D72): ids, kinds, dates and counts only.
-    _spec("renewals.policy_recorded", "Insurance policy recorded", "kind", "ends_on", "renews"),
+    # D205: how many of the page's details were recorded (never their values).
+    _spec(
+        "renewals.policy_recorded",
+        "Insurance policy recorded",
+        "kind",
+        "ends_on",
+        "renews",
+        "details",
+    ),
+    # D205 (§ 5312(c)): the Paper mail mailing carrying the lapse notice.
+    _spec(
+        "renewals.lapse_notice_prepared",
+        "Insurance lapse notice prepared in Paper mail",
+        "mailing_id",
+        "coverages",
+    ),
+    # D205: how many coverage parts and lines (never their values).
+    _spec("renewals.coverage_saved", "Insurance coverage lines saved", "parts", "lines"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),
     # D199: field names and the model only, never a value from the page.
     _spec(
@@ -3124,6 +3145,25 @@ _SPECS = [
         "testcopy.operator_link",
         "One-time sysadmin sign-in link made for the test box operator",
         "person_id",
+    ),
+    # D203: bulk actions for low-risk items (core/bulk.py). One row per item
+    # and one per batch; ids and counts only, never a name or a reason.
+    _spec(
+        "bulk.item",
+        "One item of a bulk action (done or skipped)",
+        "action",
+        "batch",
+        "target_id",
+        "done",
+    ),
+    _spec(
+        "bulk.batch",
+        "A bulk action's batch",
+        "action",
+        "batch",
+        "chosen",
+        "done",
+        "skipped",
     ),
 ]
 

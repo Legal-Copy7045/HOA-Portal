@@ -17,6 +17,7 @@ Two halves:
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import hmac
 
@@ -78,12 +79,26 @@ LIMITS = {"open_ip": 30, "open_token": 10, "post_ip": 240, "post_round": 120}  #
 INVALID = "operations/onboarding/public_invalid.html"
 
 
-def _public(view):
+# Referrer policy of the public vendor pages (D79 addendum, owner 2026-12-10,
+# "Same-site referrer"): the form and its steps send the referrer to this site
+# only (same-origin, as every portal page does through SECURE_REFERRER_POLICY),
+# so a browser's form post carries the site's Origin and passes the CSRF
+# check, which stays fully on; with no-referrer browsers sent "Origin: null"
+# and every post was refused. The link that carries the token (``start``, a
+# redirect, never a post) keeps no-referrer, so the token's address is never
+# sent anywhere, not even to this site.
+FORM_REFERRER_POLICY = "same-origin"
+LINK_REFERRER_POLICY = "no-referrer"
+
+
+def _public(view, referrer_policy: str = FORM_REFERRER_POLICY):
     """Headers every public vendor page carries."""
 
     def wrapped(request, *args, **kwargs):
+        # The page's own <meta name="referrer"> says the same (public_base.html).
+        request.vendor_referrer_policy = referrer_policy
         response = view(request, *args, **kwargs)
-        response["Referrer-Policy"] = "no-referrer"
+        response["Referrer-Policy"] = referrer_policy
         response["X-Robots-Tag"] = "noindex, nofollow"
         response["Cache-Control"] = "no-store, private"
         return response
@@ -148,7 +163,7 @@ def _session_round(request):
     return link.round
 
 
-@_public
+@functools.partial(_public, referrer_policy=LINK_REFERRER_POLICY)
 @require_GET
 def start(request, token):
     """Swap the emailed token for a short session and leave the URL bar."""

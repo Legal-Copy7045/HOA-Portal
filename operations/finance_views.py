@@ -15,6 +15,7 @@ from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.services import DocumentError
+from governance import record_sources
 from operations import services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
@@ -619,6 +620,8 @@ def invoice_detail(request, pk):
             ),
             "history": services.INVOICE.history(inv),
             "action_url_name": "invoice_action",
+            # 0.91.0 (D204): put it on the board agenda, where the board decides it.
+            "put_agenda": record_sources.put_offer(user, "invoice", inv),
             "can_approve": (
                 inv.state == "pending_approval"
                 and policy.can(user, "invoice.approve")

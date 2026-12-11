@@ -75,5 +75,6 @@
       </section>
     </aside>
   </div>
+  {% include "partials/put_on_agenda.html" with put=put_agenda %}
   {% url "timeline_invoice" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="invoice" %}
 {% endblock %}

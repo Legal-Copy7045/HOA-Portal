@@ -1,0 +1,18 @@
+# A home's yearly summary (0.91.0, claude/b091-yearly-summary, D202). IDs issued at
+# integration; `match` runs over "<stage>:<check>".
+- feature: "Yearly summary per home: a page and a PDF with the letterhead for a chosen year (last year by default): balances, billing, other charges with citations, payments, credits, refunds, payment plans, ARC, violations and documents"
+  since: "0.91.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::", "^manual:yearly summary 091: "]
+- feature: "Yearly summary era scoping: a sale in the year splits it, a back-dated transfer gives the buyer their entries, a former owner sees only their own time; board, manager and auditor see every era marked; another home is 404"
+  since: "0.91.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(a_sale|a_back_dated|a_former|the_buyer|the_board_sees|another_homes|owners_cannot|the_auditor)", "^scenarios:scenarios: yearly_summary_091::"]
+- feature: "Yearly summary sent by the board through Send statement (s<year>): the current owners' part only, by each owner's chosen way, never one's own home"
+  since: "0.91.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(the_board_sends|a_year_before)", "^scenarios:scenarios: yearly_summary_091::"]
+- feature: "0.91.0 review fixes: the sent summary is scoped as the current owners' own pages (a seller's request decided or violation closed after the sale never in it, C-1); a violation's closed day is its first cure, dismissal or upholding, owners count from the notice (B-4); the bought mark on Jan 1, never on the first account (B-7)"
+  since: "0.91.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_yearly_summary_091\\.py::test_(a_sellers_record_finished|closed_is_the_first|the_bought_mark)"]

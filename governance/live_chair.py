@@ -180,12 +180,13 @@ def save_item(
                 work.notes = text
                 changed.append("notes")
         if record_outcome is not None and record_outcome != work.record_outcome:
-            if item.source_key != "arc_referral":
-                raise LiveMeetingError("Only an ARC request has an ARC outcome.")
-            from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
-
-            if record_outcome and record_outcome not in {*OUTCOME_ACTIONS, *APPEAL_OUTCOMES}:
-                raise LiveMeetingError("Choose the ARC outcome.")
+            # The outcome the motion records on the item's own record (an ARC
+            # request, a violation, D204): only one its source offers.
+            choices = {k for k, _label in outcome_choices(item)}
+            if not choices:
+                raise LiveMeetingError("This item has no outcome to record on its page.")
+            if record_outcome and record_outcome not in choices:
+                raise LiveMeetingError("Choose the outcome the motion decides.")
             work.record_outcome = record_outcome
             changed.append("record_outcome")
         if changed:
@@ -735,16 +736,19 @@ def extend_board(out: dict, meeting, user, request) -> dict:
         out["may_owner_vote"] = bool(
             out.get("is_chair") and current.needs_decision and not current.private
         )
-        if current.source_key == "arc_referral":
-            from arc.models import ArcState
-            from arc.services import APPEAL_OUTCOMES, OUTCOME_ACTIONS
-
-            labels = dict(ArcState.choices)
-            keys = list(dict.fromkeys([*OUTCOME_ACTIONS, *APPEAL_OUTCOMES]))
-            out["record_choices"] = [
-                (k, labels.get(k, k.replace("_", " ").capitalize())) for k in keys
-            ]
+        out["record_choices"] = outcome_choices(current)
     return out
+
+
+def outcome_choices(item) -> list:
+    """[(key, label)] the chair may set for the motion to record on the
+    item's own record (an ARC request's outcome, a violation's decision);
+    empty for any other item (D195, D204)."""
+    from governance import agenda_sources
+
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item) if source is not None else None
+    return list(source.outcomes(obj)) if obj is not None else []
 
 
 def _progress(rows) -> dict:

@@ -24,6 +24,7 @@ from community.models import (
     OfficeHolding,
     Ownership,
     Person,
+    Role,
     RoleAssignment,
     SysadminNomination,
 )
@@ -513,6 +514,12 @@ def person_detail(request, pk):
         {
             "person": person,
             "is_me": person.user_id == user.pk,
+            # Never offer "Nominate as sysadmin" for a sysadmin (0.91.0 walk fix;
+            # the service refuses it too).
+            "is_sysadmin": RoleAssignment.objects.for_user(user)
+            .filter(person=person, role=Role.SYSADMIN)
+            .active()
+            .exists(),
             # The person's Communication tab (0.70.0, feature "inbox").
             "inbox_on": _inbox_on(request),
             # View as this person (owner 2026-11-30): those who may preview,

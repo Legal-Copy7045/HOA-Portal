@@ -594,3 +594,46 @@ def send_standing_acknowledgements(seat) -> int:
             "esign.standing_failed", extra={"seat_id": getattr(seat, "pk", None)}
         )
         return 0
+
+
+def insurance_lapse_letter() -> dict | None:
+    """D205 (§ 5312(c)): the draft letter to every owner while required
+    insurance has lapsed, as Paper mail prefill ({"subject", "body"}), or
+    None when nothing has lapsed. The board checks and changes it before
+    anything is printed; nothing is sent by itself."""
+    from documents import insurance
+
+    chk = insurance.check()
+    if not chk.lapsed:
+        return None
+    subject, body = insurance.lapse_letter(chk.lapsed)
+    return {"subject": subject, "body": body}
+
+
+def record_insurance_lapse_mailing(mailing_id: int, *, actor, request=None) -> int:
+    """D205 (§ 5312(c)): the Paper mail mailing just prepared from the
+    lapse letter carries the notice for each coverage lapsed now; the task
+    closes once it is marked mailed. Returns the rows recorded."""
+    from documents import insurance
+    from documents.models import InsuranceLapseNotice
+
+    require(actor, "mail.print")
+    chk = insurance.check()
+    made = 0
+    with transaction.atomic():
+        for coverage, lapsed_on in chk.lapsed:
+            _row, created = InsuranceLapseNotice.objects.get_or_create(
+                coverage=coverage,
+                lapsed_on=lapsed_on,
+                mailing_id=mailing_id,
+                defaults={"recorded_by": actor},
+            )
+            made += int(created)
+        if made:
+            record_event(
+                "renewals.lapse_notice_prepared",
+                actor=actor,
+                request=request,
+                metadata={"mailing_id": mailing_id, "coverages": made},
+            )
+    return made

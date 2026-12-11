@@ -65,5 +65,6 @@
       <p class="small" data-testid="left-for-others">{% for r in left_for_others %}{{ r.refusal }}{% if not forloop.last %} {% endif %}{% endfor %}</p>
     </section>
   {% endif %}
+  {% include "partials/put_on_agenda.html" with put=put_agenda %}
   <p class="small muted">Checks uncashed after {{ stale_days }} days appear in My items. {{ unclaimed_note }}</p>
 {% endblock %}

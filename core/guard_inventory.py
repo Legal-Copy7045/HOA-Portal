@@ -238,6 +238,66 @@ def problems(found: dict, allowed: dict) -> list[str]:
     return out
 
 
+# 0.91.0 (security review C-6 of 0.90.0): a reason must say more than the
+# code's own label. The entries of 2026-12-10 whose reason only repeats the
+# label are frozen in this file (left alone, never added to); the list may
+# only shrink.
+LABEL_FROZEN_FILE = ROOT / "core" / "scoping_label_reasons_frozen.txt"
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+
+
+def label_only(reason: str, said: list[str]) -> bool:
+    """Whether ``reason`` only repeats the code's own labels (``said``): the
+    whole reason, or each of its ";"-separated parts, is one of the labels."""
+    labels = {_norm(s) for s in said if _norm(s)}
+    if not labels:
+        return False
+    parts = {_norm(p) for p in str(reason).split(";") if _norm(p)}
+    return bool(parts) and (parts <= labels or _norm(reason) == _norm("; ".join(said)))
+
+
+def label_repeats(found: dict, allowed: dict) -> set[str]:
+    """Every "file :: function" whose allowlist reason only repeats its label."""
+    out = set()
+    for path, entries in found.items():
+        for key, row in entries.items():
+            entry = allowed.get(path, {}).get(key) or {}
+            if label_only(entry.get("reason") or "", row["said"]):
+                out.add(f"{path} :: {key}")
+    return out
+
+
+def load_frozen_counts(path: Path = LABEL_FROZEN_FILE) -> dict[str, int]:
+    """{"file :: function": the uses it had when frozen} (C-3 of the 0.91.0
+    review: a new use in a frozen function is not frozen). A line is
+    "file :: function :: uses"."""
+    if not path.exists():
+        return {}
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _sep, uses = line.rpartition(" :: ")
+        out[key] = int(uses)
+    return out
+
+
+def load_frozen(path: Path = LABEL_FROZEN_FILE) -> set[str]:
+    return set(load_frozen_counts(path))
+
+
+def frozen_digest(path: Path = LABEL_FROZEN_FILE) -> str:
+    """sha256 of the frozen list's sorted lines (counts included)."""
+    import hashlib
+
+    rows = sorted(f"{k} :: {n}" for k, n in load_frozen_counts(path).items())
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
 def _quote(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 

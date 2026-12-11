@@ -18,7 +18,7 @@
       <form method="post" action="{% url 'reset_decide' o.target_id 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Cancel</button></form></div>
       {% else %}<a class="btn small" href="{% if o.action_url %}{{ o.action_url }}{% else %}{{ o.url }}{% endif %}">Open to decide</a>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
-  {% if rows or others %}<form method="post" action="{{ here }}" class="stack" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
+  {% if rows or others %}<form method="post" action="{{ here }}" class="stack has-save-bar" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
     {% if rows %}<h2 class="section-head">Written consents (board agenda)</h2>{% endif %}
     {% for r in rows %}<section class="card decision-row" data-testid="batch-consent"><div class="decision-facts"><h3>{{ r.item.title }}</h3>
       <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>

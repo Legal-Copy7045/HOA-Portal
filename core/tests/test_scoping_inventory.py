@@ -11,6 +11,8 @@ with reason TODO, which this test refuses). A read with a real actor uses
 
 from __future__ import annotations
 
+import pytest
+
 from core import guard_inventory as inv
 
 
@@ -80,3 +82,79 @@ def test_the_allowlist_written_back_is_the_same_list():
     allowed = inv.load(inv.SCOPING_FILE)
     text = inv.dump(found, allowed, inv.SCOPING_HEADER)
     assert yaml.safe_load(text) == allowed
+
+
+# --- C-6 (0.90.0 security review, 0.91.0): a reason says more than the label -------------
+# The 1,392 entries of 2026-12-10 whose reason only repeats the code's own label
+# are frozen in core/scoping_label_reasons_frozen.txt and left alone; the list may
+# only shrink. Any NEW entry must give a reason that is not just its label.
+FROZEN_COUNT = 1392
+# C-3 (0.91.0 review): the list's contents are pinned (sha256 of its sorted
+# "file :: function :: uses" lines), so swapping an entry for another fails.
+# When a line is removed, put the new digest here and lower FROZEN_COUNT.
+FROZEN_SHA256 = "727610745c70995379084573828ee7901a19ff67200f67bacb3fc54f1a294c4a"
+
+
+def test_the_frozen_lists_contents_are_pinned():
+    frozen = inv.load_frozen_counts()
+    assert len(frozen) == FROZEN_COUNT, (
+        f"the frozen list has {len(frozen)} entries; FROZEN_COUNT says {FROZEN_COUNT}"
+    )
+    digest = inv.frozen_digest()
+    assert digest == FROZEN_SHA256, (
+        "core/scoping_label_reasons_frozen.txt changed: it may only lose lines (and "
+        f"FROZEN_COUNT and FROZEN_SHA256 follow). New digest: {digest}"
+    )
+
+
+def test_a_new_use_in_a_frozen_function_is_not_frozen():
+    found = inv.scan_scoping()
+    grown = sorted(
+        f"{key} ({found[path][fn]['uses']} uses, frozen at {n})"
+        for key, n in inv.load_frozen_counts().items()
+        for path, _sep, fn in [key.partition(" :: ")]
+        if fn in found.get(path, {}) and found[path][fn]["uses"] > n
+    )
+    assert not grown, (
+        "A frozen function gained a system_access/unscoped/internal use: give its "
+        "allowlist entry a real reason and take it out of the frozen list:\n  "
+        + "\n  ".join(grown[:40])
+    )
+
+
+def test_a_new_entry_says_more_than_the_codes_own_label():
+    repeats = inv.label_repeats(inv.scan_scoping(), inv.load(inv.SCOPING_FILE))
+    frozen = inv.load_frozen()
+    new = sorted(repeats - frozen)
+    assert not new, (
+        "These core/scoping_allowlist.yaml reasons only repeat the code's own label: "
+        "say why the bypass is safe (who is served, what is read and why no actor "
+        "applies):\n  " + "\n  ".join(new[:40])
+    )
+
+
+def test_the_frozen_list_only_shrinks():
+    repeats = inv.label_repeats(inv.scan_scoping(), inv.load(inv.SCOPING_FILE))
+    frozen = inv.load_frozen()
+    assert len(frozen) <= FROZEN_COUNT, "the frozen list never grows"
+    gone = sorted(frozen - repeats)
+    assert not gone, (
+        "Improved or removed: take these lines out of "
+        "core/scoping_label_reasons_frozen.txt (and lower FROZEN_COUNT):\n  "
+        + "\n  ".join(gone[:40])
+    )
+
+
+@pytest.mark.parametrize(
+    ("reason", "said", "only"),
+    [
+        ("access review", ["access review"], True),
+        ("Access review.", ["access review"], True),
+        ("new sign-in method; new method", ["new sign-in method", "new method"], True),
+        ("keep_logins", ["keep_logins export"], False),
+        ("the board's list of every home; no single actor", ["access review"], False),
+        ("anything", [], False),
+    ],
+)
+def test_label_only_spots_a_reason_that_repeats_the_label(reason, said, only):
+    assert inv.label_only(reason, said) is only
