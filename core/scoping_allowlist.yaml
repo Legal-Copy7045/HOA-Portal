@@ -1168,6 +1168,7 @@
   "charge_status": {uses: 1, reason: "allocation"}
   "charges": {uses: 1, reason: "allocation"}
   "load_book": {uses: 1, reason: "allocation"}
+  "on_the_way_to": {uses: 1, reason: "allocation: autopay sees which charges a bank payment still processing will pay, in memory only"}
   "open_before": {uses: 1, reason: "allocation"}
   "post_moved": {uses: 1, reason: "allocation"}
   "state_as_of": {uses: 1, reason: "allocation"}
@@ -1679,6 +1680,7 @@
 "payments/bank_status.py":
   "email_failed": {uses: 1, reason: "bank payment emails"}
   "email_returned": {uses: 1, reason: "bank payment emails"}
+  "one_time_processing": {uses: 1, reason: "autopay on the way: the current account's processing one-time payments (amount and chosen charges), never shown"}
   "one_time_processing_cents": {uses: 1, reason: "year-ahead limit"}
 "payments/checkout.py":
   "_from_payment_intent": {uses: 1, reason: "checkout state"}
