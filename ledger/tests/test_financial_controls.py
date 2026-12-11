@@ -485,3 +485,13 @@ def test_every_duty_action_is_in_the_policy():
     for d in duties.DUTIES:
         for a in d.actions:
             assert a in policy.PERMISSIONS, a
+
+
+def test_the_check_form_shows_the_two_signature_citation_as_text(c):
+    """0.93.0 review SEC-001: the field template prints help text as HTML, so
+    the board's citation is escaped where the help text is built."""
+    from ledger.disbursement_views import IssueForm
+
+    _rule("checks.two_signatures_cents", "25000", '<a href="https://example.com">Resolution</a>')
+    html = str(IssueForm()["signer2"].help_text)
+    assert "<a " not in html and "&lt;a href=" in html

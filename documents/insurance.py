@@ -713,7 +713,11 @@ def _property_deductible(policies) -> int:
     found += [
         p.deductible_cents
         for p in policies
-        if p.deductible_cents and p.kind in (PolicyKind.PROPERTY, PolicyKind.PACKAGE)
+        if p.deductible_cents
+        and (
+            p.kind == PolicyKind.PROPERTY
+            or (p.kind == PolicyKind.PACKAGE and _covers(p, "property"))
+        )
     ]
     return max(found, default=0)
 

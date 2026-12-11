@@ -93,6 +93,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-04)
 
+- From the 0.93.0 review (regression/reviews/release-0930.md): EXP-001 (low) audit and approval pages name people by display name, which is not unique: add the role or a short login hint, test two logins with one name; with it EXP-002/BUG-003 (info) a login with no person record shows its email's local part: show the default instead.
 - From the 0.92.1 review (regression/reviews/release-0921.md): EXP-001 (low) a branch's test code can write the kept template store on Bruce (copy main's dump into RUNNER_TEMP for pull requests, or keep each dump's sha256 where a PR cannot write it); with it SEC-001 (compare trigger bodies, not only names) and EXP-003 (manifest paths: relative .py inside the checkout only); BUG-004/005 (copy check compares counts not rows; seed date read before the lock; a reuse test reads the mark without the lock).
 
 - From the 0.92.0 release review (regression/reviews/release-0920.md), for the next release: BUG-005 (low) autopay ignores a Pay now bank payment still processing, so the same charge can be paid twice; leave out charges a processing one-time payment covers (as `checkout.processing_cents` does for the typed limit). Also: the sign-in picture's hourly copy job retries a picture it cannot convert every hour (record failed tries, stop after N, show on System status).

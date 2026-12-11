@@ -436,6 +436,30 @@ def test_a1_counts_a_property_policys_own_deductible(board):
     assert _act()["act.a1"].status == insurance.MET
 
 
+def test_a1_ignores_a_liability_only_packages_own_deductible(board):
+    """0.93.0 review BUG-001: a package carrying no property (a general
+    liability line only) keeps its own deductible off the property check."""
+    _package(
+        board,
+        lines=[],
+        kind="property",
+        policy_number="PROP-01",
+        coverage_cents=10_000_000,
+        deductible_cents=0,
+    )
+    _package(
+        board,
+        kind="package",
+        policy_number="PKG-GL",
+        deductible_cents=5_000_000,
+        lines=[{"kind": "gl_occurrence", "limit_cents": 100_000_000}],
+    )
+    cite = "Board resolution 2026-06-01 (test)"
+    _rule("insurance.common_facilities_value_cents", "10000000", board, cite)  # 80% = $80,000
+    a1 = _act()["act.a1"]
+    assert a1.status == insurance.MET and "deductible" not in a1.found
+
+
 def test_a1_and_a2_missing_name_the_owners_notice(board):
     """§ 5312(c) asks for notice whenever the insurance is not maintained,
     not only after a lapse: a missing required coverage says so."""
