@@ -388,9 +388,12 @@ def test_agent_turns_a_due_schedule_into_a_request():
     from core.models import UpdateStatus
 
     text = Path("infra/poc/portal-agent.sh").read_text()
-    sql = re.search(r"(UPDATE core_updatestatus\s+SET state = 'requested'.*?;)", text, re.S).group(
-        1
-    )
+    # The "Install tonight" statement (D38), not the automatic install's
+    # request (D-AUTOINSTALL, 0.97.0), which comes earlier in the file.
+    tonight = text[text.index('"Install tonight" (D38)') :]
+    sql = re.search(
+        r"(UPDATE core_updatestatus\s+SET state = 'requested'.*?;)", tonight, re.S
+    ).group(1)
     past, future = (
         timezone.now() - datetime.timedelta(minutes=1),
         timezone.now() + datetime.timedelta(hours=1),
