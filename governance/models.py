@@ -349,6 +349,11 @@ class Vote(models.Model):
         related_name="+",
         help_text="The owners' meeting this vote belongs to, if any.",
     )
+    # 68 Pa.C.S. § 5306(a)(6)(ii) (Act 115 of 2022): a vote to amend the
+    # Bylaws is taken only at a scheduled meeting noticed 14 days ahead;
+    # absentee (online) ballots close when the meeting starts
+    # (governance/statute_rules.py).
+    amends_bylaws = models.BooleanField(default=False, db_default=False)
     # Formal votes: rule values and citations are frozen when the vote opens.
     quorum_percent = models.PositiveSmallIntegerField(null=True, blank=True)
     pass_percent = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -1407,4 +1412,12 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     MinutesMode,
     PhoneVoteAnswer,
     PhoneVoteDisputeResolution,
+)
+from governance.models_statute import (  # noqa: E402,F401
+    AmendmentReviewCertificate,
+    AmendmentReviewer,
+    CandidateSession,
+    CandidateSessionRequest,
+    MeetingRecording,
+    QuorumAdjournment,
 )

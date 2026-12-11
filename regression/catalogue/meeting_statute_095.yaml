@@ -1,0 +1,18 @@
+# The Act 115 of 2022 meeting rules (D-STATUTE-0.95, 0.95.0), built from the
+# current text in docs/reference/. `match` runs over "<stage>:<check>".
+- feature: "§ 5308(d) pre-election session: a candidate (or the board recording a written request) asks; when candidates outnumber seats the board schedules a special owners' meeting giving each candidate equal time, and voting cannot open until 7 days after it; a withdrawn candidate's request lapses; a cancelled session must be rescheduled; a standing board member does not schedule it"
+  since: "0.95.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_statute_rules\\.py::test_(a_contested|no_session|an_unasked|only_the_candidate|a_withdrawn|a_candidate_on|a_cancelled|election_page)", "^scenarios:.*governance\\.meeting_statute"]
+- feature: "§ 5308(e) recorded meetings: owners' meetings only, after they start, only after the presiding officer's announcement is confirmed, https links; kept for owners until at least six months after the meeting (append-only, never removed); off when the Bylaws forbid recording (rule meeting.recordings_allowed)"
+  since: "0.95.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_statute_rules\\.py::test_(a_recording|add_months|only_owners|bylaws_that|owners_see)", "^manual:meeting statute 095"]
+- feature: "§ 5306(a)(6)(ii) Bylaws amendment votes: tied to a scheduled owners' meeting whose notice went out at least 14 days ahead; online (absentee) ballots close by the meeting's start, also on extension; the board names an independent reviewer before voting opens (never a board member or the manager, owner 2026-12-11); the reviewer, or the board recording a signed certificate, certifies the absentee count once"
+  since: "0.95.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_statute_rules\\.py::test_(an_amendment|the_reviewer|an_ordinary|the_board_records|the_extension)"]
+- feature: "§ 5309(a)(2) quorum fallback (15 Pa.C.S. § 5756(b)): the board records an owners' meeting adjourned for lack of a quorum; after two in a row the next meeting shows that those who attend are a quorum for electing directors, and, with 15 days of adjournment, for the matters in a notice that says so (the portal adds the sentence to that notice); off when the documents say otherwise (rule meeting.quorum_fallback)"
+  since: "0.95.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_statute_rules\\.py::test_(two_failed|short_adjournments|documents_that|recording_no_quorum)", "^unit:core/tests/test_url_matrix\\.py::test_.*(meeting_recording_add|meeting_no_quorum|vote_reviewer|vote_certify)"]

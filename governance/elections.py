@@ -618,6 +618,12 @@ def open_voting(
         start = window.check_window(opens_at, closes_at, now=now)
     except window.WindowError as exc:
         raise ElectionError(str(exc)) from exc
+    from governance import statute_rules
+
+    try:  # § 5308(d): a requested pre-election session comes 7 days first
+        statute_rules.check_before_voting(election, start)
+    except statute_rules.StatuteError as exc:
+        raise ElectionError(str(exc)) from exc
     from community import owned_homes
 
     # D175: homes with no owner are not counted, fixed when voting opens.
@@ -1003,7 +1009,16 @@ def quorum_status(meeting: Meeting) -> dict:
         "needed": needed,
         "met": eligible > 0 and represented >= needed,
         "not_counted": not_counted,
+        # § 5309(a)(2): after two meetings without a quorum, 15 Pa.C.S.
+        # § 5756(b) may make those who attend a quorum (shown, never assumed).
+        "fallback": _quorum_fallback(meeting),
     }
+
+
+def _quorum_fallback(meeting: Meeting) -> dict:
+    from governance import statute_rules
+
+    return statute_rules.fallback(meeting)
 
 
 # --- Written consent ------------------------------------------------------------------------

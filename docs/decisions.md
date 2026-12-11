@@ -3274,3 +3274,26 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 **What stays**: the whole suite on every release, in CI's order on the PR and shuffled from scratch before it; a skipped test never counts as passed; `ci-result` the only required check; a security review on every release; the nightly walk on main.
 
 **Trade-off**: a manual run on a release branch now runs that branch's code on the owner's PC, as its pull request already does (the boundary stays write access to the repository, docs/manual/sysadmin-setup.md); a branch that changes a pinned file still goes to GitHub. Four shards cost about 10 more Actions minutes per GitHub run (set-up repeated per shard), on the few runs that use GitHub.
+
+## D-STATUTE-0.95: Act 115 of 2022 meeting rules (0.95.0, proposed)
+
+**Asked** (owner 2026-12-11): "add them, if that's what the statute requires": the four meeting rules found in the current 68 Pa.C.S. Chapter 53 text while checking the base calendar (D-BASECAL). Build exactly what the statute says, cite the uploaded text, go no further.
+
+**Law** (current text supplied by the owner 2026-12-11, saved in `docs/reference/pa-68-5306.txt`, `pa-68-5308.txt`, `pa-68-5309.txt`, and 15 Pa.C.S. § 5756 in `pa-15-5756.txt`):
+
+- § 5308(d): if candidates outnumber open board seats and a candidate asks, the association holds a special session at least seven days before the election for owners to meet each candidate, each with equal time.
+- § 5308(e): unless the Bylaws provide otherwise, the board may record meetings of the association after the presiding officer announces it at the start; a recording stays available to owners at least six months after the meeting.
+- § 5306(a)(6)(ii): a Bylaws amendment vote is taken only at a scheduled meeting after § 5308 notice advertised 14 days in advance; absentee ballots are allowed and must reach an independent reviewer by the start of the meeting.
+- § 5309(a)(2): after two subsequent meetings without a quorum, the association may use 15 Pa.C.S. § 5756(b) unless the Declaration or Bylaws say otherwise. § 5756(b)(1): those who attend an adjourned meeting are a quorum for electing directors; (b)(2): after adjournments adding up to at least 15 days, they are a quorum for the matters in the notice if the notice says so.
+
+**Decision** (`governance/statute_rules.py`):
+
+- (d) A standing candidate asks on the election page (or the board records a written request). The request counts while that candidate stands. When there are more accepted candidates than seats, voting cannot open until a scheduled session (a special owners' meeting, its agenda naming each candidate with equal time) is at least seven days earlier. "The election" is counted from the moment voting opens, the earliest reading. A board member standing in the election does not schedule it (D87).
+- (e) Owners' meetings only: § 5308(c) names meetings of the executive board and of the association separately. After the meeting starts, the board (or the manager, as data entry) adds an https link to the recording and must confirm the announcement. Owners open it from the meeting page; the row is append-only, so it is never removed, and the page shows "available until at least" six months after the meeting. Rule `meeting.recordings_allowed` (default on) turns it off when the Bylaws forbid recording. Uploading audio or video files is not built: the upload limit is 25 MB and no media types are allowed, and widening that is a security change for the owner to decide.
+- (6)(ii) A vote marked "amends the Bylaws" needs an owners' meeting, that meeting's notice sent at least 14 days before it, online voting closing no later than the meeting's start (also on extension), and an independent reviewer named before it opens. Owner decision 2026-12-11: the board names the reviewer per vote, never a board member or the manager. The reviewer (signed in) or the board (recording a signed certificate) certifies the absentee count once, after online voting closes.
+- (a)(2) The board records an owners' meeting that could not be organized for lack of a quorum and the meeting it was adjourned to. After two in a row, the next meeting's quorum card says those who attend are a quorum for electing directors, and for the matters in the notice when the adjournments add up to 15 days and the notice said so. The portal adds the § 5756(b)(2) sentence to that meeting's notice when the second failure is recorded before its notice goes out. Rule `meeting.quorum_fallback` (default on) turns it off when the documents say otherwise. The portal shows the fallback; it never changes the quorum count.
+
+**Not built**: § 5306(a)(6)(i)'s 51% threshold for Bylaws amendments (the vote's own pass rule still applies; the owner did not ask for it); recording board meetings; media uploads.
+
+**Counsel**: MAN-913 lists the readings to confirm.
+

@@ -2113,3 +2113,12 @@
   check: "The Dark mode on a phone section lists the pages with low-contrast text, with the words, ratio and colors; opening two of them on a phone in dark mode shows the same faint text (owner's judgment) (0.91.0, D201)."
   steps: "Open report.html, Dark mode on a phone; on a phone set dark mode and open two listed pages as that role."
   last: "not done yet"
+- key: "meeting statute 095: counsel confirms the four Act 115 readings"
+  check: "Counsel confirms against the current official text: § 5308(d) counted from the day voting opens; § 5308(e) covers owners' meetings only and a link the board keeps working for six months satisfies 'maintained and available'; § 5306(a)(6)(ii) online ballots are the absentee ballots and a board-named owner who is not on the board or the manager is an independent reviewer; § 5309(a)(2) 'two subsequent meetings' means two in a row, each adjourned to the next (0.95.0, D-STATUTE-0.95)."
+  steps: "Read docs/decisions.md D-STATUTE-0.95 with docs/reference/pa-68-5306.txt, pa-68-5308.txt, pa-68-5309.txt and pa-15-5756.txt."
+  last: "not done yet"
+- key: "meeting statute 095: the election, meeting and vote cards read right on a phone"
+  check: "On a phone and a desktop: the Meet the candidates card on an election, the Recording and Adjourned for lack of a quorum cards on an owners' meeting, and the Bylaws amendment card on a vote read clearly and their forms are easy to use (0.95.0, D-STATUTE-0.95)."
+  steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
+  last: "not done yet"
+

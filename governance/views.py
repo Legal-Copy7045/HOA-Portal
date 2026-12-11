@@ -893,6 +893,10 @@ def _render_vote(request, vote, *, window_form=None, extend_form=None, status=20
         else "",
     }
     context.update(window.page_context(vote, request.user))
+    if vote.amends_bylaws:  # § 5306(a)(6)(ii) (0.95.0, D-STATUTE-0.95)
+        from governance import statute_rules
+
+        context.update(statute_rules.amendment_context(vote, request.user))
     # WD-BOARD-020 (warn only): unfinished quorum or pass rules, board only.
     from governance import vote_rules
 

@@ -57,6 +57,7 @@
       {% if reads_only %}<section class="card" data-testid="reads-only"><p class="muted">Only the owners on the deed vote on this. You can read it but not vote.</p></section>{% endif %}
       {% if proxy_meetings %}<div class="small" data-testid="proxy-note"><p>A proxy is a board member or another owner you name to vote for your home at a meeting you can't attend.</p>{% for m in proxy_meetings %}<p>Owners vote at {{ m.title }}, {{ m.starts_at|date:"F j, Y" }}. <a href="{% url 'meeting_detail' m.pk %}#proxy">Give a proxy for this meeting</a></p>{% endfor %}</div>{% endif %}
       {% include "governance/_turnout.html" %}
+      {% include "governance/_amendment_vote.html" %}
       {% if results %}
         <section class="card"><h2>Results</h2>
           {% for r in results.rows %}<div class="bar-row"><div class="bar-label"><span>{{ r.option.label }}</span><span class="muted">{{ r.count }} · {{ r.percent }}%</span></div><meter class="bar" min="0" max="100" value="{{ r.percent }}">{{ r.percent }}%</meter></div>{% endfor %}

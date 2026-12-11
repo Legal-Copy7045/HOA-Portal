@@ -1003,6 +1003,7 @@
 "governance/election_views.py":
   "_owned_homes": {uses: 1, reason: "homes with owners"}
   "_owner_choices": {uses: 1, reason: "nomination choices"}
+  "_statute_extras": {uses: 1, reason: "board reads whether this owners meeting was adjourned for no quorum"}
   "consent_detail": {uses: 1, reason: "consent signers"}
   "election_action": {uses: 1, reason: "nominee"}
   "meeting_extras": {uses: 2, reason: "board names; my lots"}

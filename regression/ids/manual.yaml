@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-910
+# highest issued: MAN-914
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -536,3 +536,5 @@ MAN-907: "insurance fields 091: counsel confirms the § 5312 checks and the (c) 
 MAN-908: "insurance fields 091: a lapsed policy on the POC: the board's Notify all owners task opens the Paper mail draft to every owner; nothing is printed or sent until a person prepares it"
 MAN-909: "nightly walk flows: the Flows section reads well"
 MAN-910: "nightly walk flows: dark mode on a phone section"
+MAN-913: "meeting statute 095: counsel confirms the four Act 115 readings"
+MAN-914: "meeting statute 095: the election, meeting and vote cards read right on a phone"

@@ -84,6 +84,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board agenda, Send for board approval (meeting picker) | BM → Publish and decide → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
 | Votes and surveys (votes, elections, surveys) | HM → Votes and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| 2022 Act meeting rules (candidates' session, recordings, Bylaws amendment votes, quorum fallback) | an election's, an owners' meeting's or a vote's page | Votes, Elections and proxies | board; owners open recordings | [board](board.md#rules-from-the-2022-amendments-to-the-act-0950) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
 | Documents | HM → Documents → Documents; BM → Publish and decide → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |

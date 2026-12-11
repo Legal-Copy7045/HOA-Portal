@@ -7,6 +7,7 @@ from governance import letter_views as lv
 from governance import live_views as lmv
 from governance import packet_views as pv
 from governance import social_views as socv
+from governance import statute_views as stv
 from governance import survey_views as sv
 from governance import views
 from governance import vote_document_views as vdv
@@ -116,6 +117,8 @@ urlpatterns = [
     path("board/consents/<int:pk>/", ev.consent_detail, name="consent_detail"),
     path("meetings/", views.meetings, name="meetings"),
     path("meetings/<int:pk>/", views.meeting_detail, name="meeting_detail"),
+    path("meetings/<int:pk>/recording/", stv.meeting_recording_add, name="meeting_recording_add"),
+    path("meetings/<int:pk>/no-quorum/", stv.meeting_no_quorum, name="meeting_no_quorum"),
     path("meetings/<int:pk>/meeting.ics", views.meeting_ics, name="meeting_ics"),
     re_path(
         r"^meetings/(?P<pk>[0-9]+)/(?P<action>notice|held|cancelled|minutes|approve_minutes)/$",
@@ -206,6 +209,8 @@ urlpatterns = [
     path("votes/", vv.votes, name="votes"),
     path("ballot/<str:token>/", views.ballot_link, name="ballot_link"),
     path("votes/<int:pk>/", views.vote_detail, name="vote_detail"),
+    path("votes/<int:pk>/reviewer/", stv.vote_reviewer, name="vote_reviewer"),
+    path("votes/<int:pk>/absentee-count/", stv.vote_certify, name="vote_certify"),
     path("votes/<int:pk>/who-voted.csv", views.vote_who_voted_csv, name="vote_who_voted_csv"),
     re_path(
         r"^votes/(?P<pk>[0-9]+)/(?P<action>cast|open|close|extend)/$",

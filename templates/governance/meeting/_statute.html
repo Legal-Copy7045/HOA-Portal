@@ -1,0 +1,23 @@
+{% load portal %}{# 68 Pa.C.S. § 5308(e) recordings and § 5309(a)(2) quorum fallback (0.95.0, D-STATUTE-0.95). Owners' meetings only. #}
+{% if quorum.fallback.failures or adjourned or adjourn_targets %}<section class="card" id="quorum-fallback" data-testid="quorum-fallback"><h2>Adjourned for lack of a quorum</h2>
+  {% if quorum.fallback.failures %}<p>This meeting follows {{ quorum.fallback.failures }} meeting{{ quorum.fallback.failures|pluralize }} adjourned for lack of a quorum.</p>
+    {% if quorum.fallback.applies %}<div data-testid="fallback-applies"><p>{% icon "check-circle" %} Those who attend are a quorum for <strong>electing directors</strong> (15 Pa.C.S. § 5756(b)(1)).</p>
+      {% if quorum.fallback.notice %}<p>{% icon "check-circle" %} Those who attend are a quorum for <strong>the matters in this meeting's notice</strong>: the adjournments add up to {{ quorum.fallback.days }} days and the notice said so (15 Pa.C.S. § 5756(b)(2)).</p>{% else %}<p class="muted">Not for other matters: that needs adjournments adding up to at least 15 days and a notice that says those who attend are a quorum (§ 5756(b)(2)).</p>{% endif %}</div>
+      <p class="small muted">{{ quorum.fallback.citation }}. Counsel confirms before the board relies on it.</p>
+    {% elif quorum.fallback.failures < 2 %}<p class="small muted">The fallback in 68 Pa.C.S. § 5309(a)(2) applies after two meetings in a row without a quorum.</p>
+    {% else %}<p class="small muted">Your governing rules say the Declaration or Bylaws provide otherwise, so the § 5309(a)(2) fallback is off.</p>{% endif %}{% endif %}
+  {% if adjourned %}<p data-testid="adjourned-to">No quorum: {{ adjourned.represented }} home{{ adjourned.represented|pluralize }} represented, {{ adjourned.needed }} needed. Adjourned to <a href="{% url 'meeting_detail' adjourned.to_meeting_id %}">{{ adjourned.to_meeting.title }}</a>.{% if adjourned.notice_states_fallback %} Its notice says those who attend are a quorum for the matters in it.{% endif %}</p>
+  {% elif adjourn_targets and not quorum.met %}<form method="post" action="{% url 'meeting_no_quorum' m.pk %}" class="form-grid" data-testid="no-quorum-form" data-confirm="Record that this meeting had no quorum and was adjourned? This can't be undone.">{% csrf_token %}
+    <p><label for="adjourn-to">Adjourned to<span class="required-mark" aria-hidden="true">*</span></label><select id="adjourn-to" name="to_meeting" required>{% for t in adjourn_targets %}<option value="{{ t.pk }}">{{ t.title }} · {{ t.starts_at|date:"M j, Y" }}</option>{% endfor %}</select></p>
+    <p class="help">Schedule the adjourned meeting first. After a second meeting in a row without a quorum, the portal adds the § 5756(b)(2) sentence to the next meeting's notice if it hasn't gone out and the gap is at least 15 days.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Record no quorum</button></div></form>{% endif %}
+</section>{% endif %}
+{% if recordings or recording_form %}<section class="card" id="recordings" data-testid="recordings"><h2>Recording</h2>
+  {% if recordings %}<ul class="list">{% for r in recordings %}<li><a class="grow" href="{{ r.url }}" target="_blank" rel="noopener noreferrer" data-testid="recording-link">{% icon "camera" %} Open the recording</a><span class="small muted">Available to owners until at least {{ r.available_until|date:"F j, Y" }}</span></li>{% endfor %}</ul>
+  <p class="small muted">Kept for owners at least {{ recording_months }} months after the meeting (68 Pa.C.S. § 5308(e)).</p>{% endif %}
+  {% if recording_form %}<form method="post" action="{% url 'meeting_recording_add' m.pk %}" class="form-grid" data-testid="recording-form">{% csrf_token %}
+    <p><label for="rec-url">Link to the recording<span class="required-mark" aria-hidden="true">*</span></label><input id="rec-url" type="url" name="url" maxlength="500" placeholder="https://" required></p>
+    <p><label><input type="checkbox" name="announced" value="1" required> The presiding officer announced at the start that the meeting would be recorded.</label></p>
+    <p class="help">Owners can open it from this page for at least {{ recording_months }} months; it can't be taken down before then. Use a link that will keep working that long.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Add the recording</button></div></form>{% endif %}
+</section>{% endif %}

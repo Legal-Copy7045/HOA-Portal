@@ -166,6 +166,15 @@ class VoteForm(forms.Form):
         empty_label="(none)",
         help_text="The coming owners' meeting this vote belongs to, if any.",
     )
+    amends_bylaws = forms.BooleanField(
+        label="This vote amends the Bylaws",
+        required=False,
+        help_text=(
+            "68 Pa.C.S. § 5306(a)(6)(ii): taken only at the meeting chosen above, noticed at "
+            "least 14 days ahead; online ballots are absentee ballots and close when the "
+            "meeting starts; the board names an independent reviewer before voting opens."
+        ),
+    )
 
     def __init__(self, *args, user, **kwargs):
         from governance import window
