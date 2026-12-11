@@ -73,7 +73,12 @@ const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'applic
 // connections, Mail hold, the recovery kit): landing on /accounts/2fa/reauthenticate/ is
 // expected (WD-010), so it is a pass ("asks for a fresh check"), not a redirect
 // (walk_rules.js). A link that sends a file is a download pass, not HTTP 0 (0.89.0).
-const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
+// Exactly the pages that ask on opening (D168, owner 2026-12-01: routine server tasks such as Back
+// up now, the DR test, the schedule, the test box, testers, file storage, repair, and the Server
+// tasks and Keys and connections lists open without one and ask only when something is changed).
+// Kept in step with the views by core/tests/test_walk_fresh_pages.py, both ways.
+const REAUTH_EXPECTED = [/^\/ops\/tasks\/secret\//, /^\/ops\/tasks\/recovery-kit\//, /^\/ops\/tasks\/restore\//,
+  /^\/ops\/status\/keys\/.+/, /^\/board\/mail-hold\/open\//];
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 // High enough for every page type of the busiest roles (board, officer stopped at 200 in
 // the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).

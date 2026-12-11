@@ -8,7 +8,7 @@
     <div class="actions">{% if form and not open_form %}<a class="btn" href="?mine=1&amp;new=1#new-request" data-opens="new-request" data-testid="ask-the-board">{% icon "plus" %} Ask the board</a>{% endif %}
     {% if "arc" in combined.kinds %}<a class="btn secondary" href="{% url 'arc_list' %}?mine=1&amp;new=1#new-request" data-testid="new-arc-request">{% icon "pencil" %} Start a home change request (ARC)</a>{% endif %}
     {% if records is not None %}<a class="btn secondary" href="{% url 'records_requests' %}?mine=1&amp;new=1#new-request" data-testid="ask-for-records">{% icon "inbox" %} Ask for records</a>{% endif %}
-    {% if is_staff and user|can:"request.submit" %}{% if mine %}<a class="btn secondary" href="{% url 'requests' %}">All requests</a>{% else %}<a class="btn secondary" href="{% url 'requests' %}?mine=1">{% icon "home" %} My own requests</a>{% endif %}{% endif %}</div></div>
+    {% if is_staff and user|can:"request.submit" %}{% if mine %}<a class="btn secondary" href="{% url 'inbox' %}?view=owners">All requests</a>{% else %}<a class="btn secondary" href="{% url 'requests' %}?mine=1">{% icon "home" %} My own requests</a>{% endif %}{% endif %}</div></div>
   {# WP-HOME-007/008 (0.68.0): your requests come first; the one "Ask the board" button opens this form, which is shown only while open. #}
   {% if form %}<details class="panel" id="new-request"{% if open_form %} open{% else %} hidden data-hide-closed{% endif %}><summary>Ask the board</summary><div class="panel-body">
     <form method="post" action="{% url 'requests' %}?mine=1" enctype="multipart/form-data">{% csrf_token %}

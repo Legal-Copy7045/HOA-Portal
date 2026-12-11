@@ -1,0 +1,23 @@
+# Crawl findings of the 0.91.0 nightly walk and its dark-mode pass, fixed (0.96):
+# phone tap targets, content off its box, links through redirects, the walk's fresh-check
+# list (D168), and low contrast in dark (and light) mode. `match` runs over "<stage>:<check>".
+- feature: "Phone tap targets: the Waiting for you strip's links, the Inbox subject and a one-word button in its own small form (Remove) are 44 px on a phone"
+  since: "0.96.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_096\\.py::test_phone_tap_targets", "^unit:core/tests/test_walk_findings_096\\.py::test_the_waiting_strip", "^walkthrough:.* tap targets at least 40x40 px"]
+- feature: "Nothing spills out of its box: Appearance's modes share the card's width on a phone; Print and mail service's state is a short chip with the words after it"
+  since: "0.96.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_096\\.py::test_(appearance|print_and_mail)", "^walkthrough:.* nothing runs off screen or out of its box"]
+- feature: "Links go where they land: the setup step's Committees link and My requests' All requests open the page directly, never through an old address's redirect"
+  since: "0.96.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_096\\.py::test_(the_setup_steps|my_requests)", "^walkthrough:.* opens a page \\(HTTP 200, not only a redirect\\)"]
+- feature: "Walkthrough check: exactly the pages that ask for a fresh check on opening (server secrets, the recovery kit, restore, a key's page, opening the mail hold) must ask; D168's routine server-task pages must open"
+  since: "0.96.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_fresh_pages\\.py::test_"]
+- feature: "Contrast: a summary drawn as a button keeps the button's colors (Edit contact details); the owner's later steps are lighter by weight, not opacity; the letters logo preview is dark ink on white in both modes"
+  since: "0.96.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walk_findings_096\\.py::test_(a_summary|the_owners|the_letters)"]
