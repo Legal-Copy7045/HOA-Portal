@@ -3,7 +3,7 @@ shows a count says, at the top, what that count is ("Waiting for you",
 core.waiting_strip), with the same number; no strip when the count is 0.
 
 The demo sweep (every demo persona, in each mode, every menu entry and hub tile
-that shows a count) is core/tests/test_waiting_strip_sweep.py (0.93.0): its
+that shows a count) is core/tests/test_waiting_strip_sweep.py (0.92.1): its
 seeded demo stays open for its whole module, so these tests, which make their
 own homes, never run inside it.
 """

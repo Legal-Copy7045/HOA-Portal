@@ -5,7 +5,7 @@ The sweep signs in as every demo persona, in each mode they have, and opens ever
 menu entry and hub tile that shows a count: the page's strip shows that number and
 lists exactly that many items. The run's demo seed is copied for this module
 (core/tests/seeded_copy.py) and rolled back at its end, each test in its own
-savepoint. Its own module since 0.93.0 (D-SPEED G): a module-scoped seed stays open
+savepoint. Its own module since 0.92.1 (D-SPEED G): a module-scoped seed stays open
 for every later test of its module, and the unit tests make homes of their own.
 """
 
@@ -42,7 +42,7 @@ def seeded(django_db_setup, django_db_blocker):
 
 # The personas who switch between Homeowner and Board Mode (board members and ARC
 # reviewers who own a home): each mode is its own test, so one persona's sweep (up to
-# 222 s on CI as one test) no longer sets the end of the run (0.93.0, D-SPEED G). Each
+# 222 s on CI as one test) no longer sets the end of the run (0.92.1, D-SPEED G). Each
 # test checks the persona still has exactly the modes listed here, so none is skipped.
 TOGGLED = (
     "president",

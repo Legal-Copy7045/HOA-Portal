@@ -1,5 +1,5 @@
 """The demo seeded once per run and copied for each module (core/tests/seeded_copy.py,
-0.93.0, D-SPEED item G).
+0.92.1, D-SPEED item G).
 
 The copy must be the seed a module would have made for itself: the same rows in
 every table, the same printed summary, every stored file readable. Under xdist
@@ -221,3 +221,25 @@ def test_a_second_module_reuses_the_runs_seed(django_db_setup, django_db_blocker
             pass
         assert made() == first  # the same seed, copied again
         assert time.monotonic() - started < 30  # a copy, not a seed (seeding takes a minute)
+
+
+def test_a_name_postgres_would_cut_turns_the_kept_seed_off(monkeypatch):
+    # 0.92.1 review BUG-002: Postgres cuts names at 63 bytes, so a long database
+    # name could make a copy's DROP reach another database; the seed is not used.
+    monkeypatch.setattr(
+        template_db, "ACTIVE", {"template": "x", "worker": "gw1", "run": "0123456789abcdef"}
+    )
+    assert seeded_copy.names_fit("test_hoa_gw1")
+    assert not seeded_copy.names_fit("test_" + "x" * 55 + "_gw1")
+
+
+def test_the_seed_files_live_in_a_folder_of_this_users_own(tmp_path, monkeypatch):
+    # 0.92.1 review EXP-002, BUG-003: the CI job's temp folder, mode 0700, never
+    # a folder another account made.
+    import os
+
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    folder = seeded_copy._own_seed_dir()
+    assert folder.parent == tmp_path and folder.name == f"hoa-test-seed-{os.getuid()}"
+    assert folder.stat().st_mode & 0o777 == 0o700
+    assert seeded_copy._files_path("s").parent == folder

@@ -12,10 +12,10 @@
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_a_builder_can_walk_only"]
 - feature: "The demo seeded once per run (G): the first worker seeds it from the migrated template under a lock and keeps its summary and files; each module gets a copy holding the same rows in every table, the same summary and the same files as its own seed would, rolled back at its end; reused only in its run, on its date and while fresh; off without the template"
-  since: "0.93.0"
+  since: "0.92.1"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_seeded_copy\\.py::test_"]
 - feature: "A pull request's test template (G): main's kept dump that the branch only adds migrations to is restored and migrated forward, checked fully migrated with every append-only trigger, never stored; an edited or missing migration, a changed imported module or another environment builds from zero"
-  since: "0.93.0"
+  since: "0.92.1"
   docs: docs/claude/development.md
   match: ["^unit:core/tests/test_template_db\\.py::test_a_branch_extends", "^unit:core/tests/test_template_db\\.py::test_the_manifest_lists", "^unit:core/tests/test_template_db\\.py::test_the_store_picks", "^unit:core/tests/test_template_db\\.py::test_pruning_removes", "^unit:core/tests/test_template_db\\.py::test_a_kept_template_is_restored_and_migrated_forward"]

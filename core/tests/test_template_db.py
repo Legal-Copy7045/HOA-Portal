@@ -339,7 +339,7 @@ def test_every_committed_test_rolls_back_from_the_serialized_copy():
     assert not missing, missing
 
 
-# --- 0.93.0 (D-SPEED G): a pull request restores main's template and migrates forward ----
+# --- 0.92.1 (D-SPEED G): a pull request restores main's template and migrates forward ----
 
 
 def _manifest(**over):
@@ -398,7 +398,7 @@ def test_the_store_picks_the_kept_dump_with_the_most_migrations(tmp_path):
     keep("older", 2)
     keep("newer", 4)
     keep("other_server", 5, environment="other")
-    (tmp_path / "no_manifest.dump").write_bytes(b"x")  # kept before 0.93.0
+    (tmp_path / "no_manifest.dump").write_bytes(b"x")  # kept before 0.92.1
     best = store.best_base(now)
     assert best == (tmp_path / "newer.dump", 4)
     assert store.best_base(_manifest(environment="nothing")) is None

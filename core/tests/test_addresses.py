@@ -25,7 +25,7 @@ pytestmark = pytest.mark.django_db
 def world():
     """The cross-owner world (two homes and records on each), built for each test that
     asks: this module's other tests count homes, so it is not shared across the module
-    as the URL matrix's own is (0.93.0)."""
+    as the URL matrix's own is (0.92.1)."""
     return matrix.build_world()
 
 

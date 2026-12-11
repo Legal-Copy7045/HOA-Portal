@@ -1897,7 +1897,7 @@ def build_world():
 @pytest.fixture(scope="module")
 def matrix_world(django_db_setup, django_db_blocker):
     """The world, built once per worker for this module and rolled back at its end
-    (0.93.0, D-SPEED G: it was built for each of about 1,400 tests, a fifth of the
+    (0.92.1, D-SPEED G: it was built for each of about 1,400 tests, a fifth of the
     suite's time); each test runs in its own savepoint inside it, so it starts
     from exactly the rows a fresh world has, as the sweeps already do."""
     with django_db_blocker.unblock():

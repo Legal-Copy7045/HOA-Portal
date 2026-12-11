@@ -1,5 +1,5 @@
 """The oak_creek demo seeded once per run and copied for each module that uses it
-(D-SPEED item G, 0.93.0).
+(D-SPEED item G, 0.92.1).
 
 Before this, every module whose tests read the full demo community
 (``community/tests/test_demo_coverage.py``, ``core/tests/test_waiting_strip_sweep.py``)
@@ -57,7 +57,9 @@ def enabled() -> bool:
     """A kept seed is used: the run's migrated template is in use on this worker."""
     if os.environ.get("HOA_TEST_SEED_SNAPSHOT", "1").strip() == "0":
         return False
-    return template_db.ACTIVE is not None and bool(_run_id())
+    if template_db.ACTIVE is None or not _run_id():
+        return False
+    return names_fit(connections[ALIAS].settings_dict["NAME"])
 
 
 def max_age() -> float:
@@ -123,8 +125,34 @@ def _worker() -> str:
     return (template_db.ACTIVE or {}).get("worker", "")
 
 
+def _seed_dir() -> Path:
+    """The seeds' files: the CI job's own temp folder where there is one, else a
+    folder of this user's own in the system temp (0.92.1 review EXP-002,
+    BUG-003: never a shared folder another account made or can read)."""
+    root = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
+    return root / f"hoa-test-seed-{os.getuid()}"
+
+
+def _own_seed_dir() -> Path:
+    folder = _seed_dir()
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if folder.is_symlink() or folder.stat().st_uid != os.getuid():
+        raise RuntimeError(f"{folder} is not this user's own folder")
+    folder.chmod(0o700)
+    return folder
+
+
 def _files_path(seed: str) -> Path:
-    return Path(tempfile.gettempdir()) / "hoa-test-seed" / f"{seed}.json"
+    return _seed_dir() / f"{seed}.json"
+
+
+# Postgres cuts names at 63 bytes: a longer derived name could point at another
+# database (0.92.1 review BUG-002), so the kept seed is then not used.
+MAX_NAME = 63
+
+
+def names_fit(own: str) -> bool:
+    return len(seed_name(own).encode()) <= MAX_NAME and len(f"{own}_seed".encode()) <= MAX_NAME
 
 
 def _mark(day: str, made: float) -> str:
@@ -239,7 +267,7 @@ def _make_seed(connection, lock, own: str, seed: str, day: str) -> None:
     _point_at(connection, own)
     connection.close()
     path = _files_path(seed)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _own_seed_dir()
     tmp = path.with_suffix(".tmp")
     tmp.write_text(
         json.dumps(
@@ -327,7 +355,7 @@ def drop_run_seeds(run_id: str) -> None:
     run = "".join(c for c in run_id.lower() if c.isalnum())[:12]
     if not run:
         return
-    for path in (Path(tempfile.gettempdir()) / "hoa-test-seed").glob(f"*_seed_{run}.json"):
+    for path in _seed_dir().glob(f"*_seed_{run}.json"):
         path.unlink(missing_ok=True)
     import psycopg
 
@@ -348,7 +376,9 @@ def drop_run_seeds(run_id: str) -> None:
                     [f"%\\_seed\\_{run}"],
                 ).fetchall()
             ]
+            from psycopg import sql
+
             for name in names:
-                conn.execute(f'DROP DATABASE IF EXISTS "{name}"')  # nosec B608 - our own names
+                conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name)))
     except Exception:
         return

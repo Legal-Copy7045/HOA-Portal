@@ -36,7 +36,7 @@ machine's own pg_dump and pg_restore when they are the server's major version,
 else not at all. `HOA_TEST_DB_TEMPLATE=0` turns all of this off (each worker
 migrates its own).
 
-A pull request's run (0.93.0, D-SPEED G; the store is read-only there) with no
+A pull request's run (0.92.1, D-SPEED G; the store is read-only there) with no
 dump for its own fingerprint restores the kept dump its tree only adds
 migrations to and migrates it forward (`_restore_and_migrate`): every dump main's
 runs keep carries a manifest (`manifest()`, `<fingerprint>.json`) of the
@@ -354,7 +354,7 @@ def _restore_or_build(
             dump.unlink(missing_ok=True)
             store.manifest_path(dump).unlink(missing_ok=True)
         if not store.writable:
-            # A pull request's run (0.93.0, D-SPEED G): main's newest kept template
+            # A pull request's run (0.92.1, D-SPEED G): main's newest kept template
             # whose migrations this branch only adds to, plus the new ones. Never
             # stored, so every kept dump stays a build from zero.
             how = _restore_and_migrate(connection, lock, template, mark, store, server_version)
