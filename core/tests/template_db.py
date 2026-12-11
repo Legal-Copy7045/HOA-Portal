@@ -35,12 +35,22 @@ is always the fallback. The dump and restore run inside the container
 machine's own pg_dump and pg_restore when they are the server's major version,
 else not at all. `HOA_TEST_DB_TEMPLATE=0` turns all of this off (each worker
 migrates its own).
+
+A pull request's run (0.93.0, D-SPEED G; the store is read-only there) with no
+dump for its own fingerprint restores the kept dump its tree only adds
+migrations to and migrates it forward (`_restore_and_migrate`): every dump main's
+runs keep carries a manifest (`manifest()`, `<fingerprint>.json`) of the
+environment, every migration file and every project module they import; one is
+used only when the environment is the same and every migration it applied, and
+every module those import, is unchanged. The result is checked as a restored
+template is and never stored, so every kept dump is a build from zero.
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import os
 import shutil
 import subprocess  # nosec B404 - pg_dump and pg_restore of the throwaway test database
@@ -56,6 +66,9 @@ ROOT = Path(__file__).resolve().parents[2]
 FORMAT = "hoa-test-template/3"
 STORE_KEEP = 3
 TOOL_TIMEOUT = 3 * 3600  # no limit under 3 hours (docs/claude/development.md)
+# Set once this worker's database is a copy of the run's template: the template's
+# name and the worker (core/tests/seeded_copy.py copies the demo seed from it).
+ACTIVE: dict[str, str] | None = None
 
 
 def wanted(config, aliases, use_migrations: bool, keepdb: bool) -> bool:
@@ -85,7 +98,7 @@ def lock_key(name: str) -> int:
 def setup(config, verbosity: int, serialize: bool) -> str:
     """Make this worker's database from the run's template; return the name
     the database had before (for teardown)."""
-    global _CONFIG
+    global _CONFIG, ACTIVE
     _CONFIG = config
     connection = connections[ALIAS]
     creation = connection.creation
@@ -138,6 +151,11 @@ def setup(config, verbosity: int, serialize: bool) -> str:
     from core.db_roles import apply_runtime_grants
 
     apply_runtime_grants(using=ALIAS)
+    ACTIVE = {
+        "template": template,
+        "worker": worker,
+        "run": str(config.workerinput.get("hoa_test_run_id", "")),
+    }
     if serialize:
         connection._test_serialized_contents = creation.serialize_db_to_string()
     return old_name
@@ -258,6 +276,56 @@ def fingerprint(server_version: str) -> str:
     return f"{FORMAT}:{digest.hexdigest()[:40]}"
 
 
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "<missing>"
+
+
+def _environment_mark(server_version: str) -> str:
+    """Everything a template is made from except the project's own migrations and
+    the modules they import: this format, the roles script, the installed packages
+    (their migrations included), the server and its image, the runtime role."""
+    digest = hashlib.sha256(FORMAT.encode())
+    for part in (
+        _sha(ROOT / "docker" / "postgres" / "init-roles.sh"),
+        _packages(),
+        server_version,
+        os.environ.get("HOA_TEST_PG_IMAGE", ""),
+        str(getattr(settings, "DB_APP_ROLE", "") or ""),
+    ):
+        digest.update(b"\0" + part.encode())
+    return digest.hexdigest()[:40]
+
+
+def manifest(server_version: str) -> dict:
+    """What a kept dump was migrated from, file by file (``<fingerprint>.json`` beside
+    it): a later run whose migrations only add to these can restore it and apply
+    just the new ones (``_restore_and_migrate``)."""
+    migrations = _migration_files()
+    return {
+        "format": FORMAT,
+        "environment": _environment_mark(server_version),
+        "migrations": {str(p.relative_to(ROOT)): _sha(p) for p in migrations},
+        "imported": {
+            str(p.relative_to(ROOT)): _sha(p) for p in sorted(_imported_project_files(migrations))
+        },
+    }
+
+
+def extends(base: dict, now: dict) -> bool:
+    """``now`` only adds migrations to ``base``: the same environment, every migration
+    the base applied still on disk byte for byte, and every project module those
+    migrations import unchanged (a data migration reads them when it runs)."""
+    if base.get("format") != now["format"] or base.get("environment") != now["environment"]:
+        return False
+    old = base.get("migrations")
+    imported = base.get("imported")
+    if not isinstance(old, dict) or not isinstance(imported, dict) or not old:
+        return False
+    if any(now["migrations"].get(path) != sha for path, sha in old.items()):
+        return False
+    return all(_sha(ROOT / path) == sha for path, sha in imported.items())
+
+
 # --- Building, restoring and storing the template ------------------------------------------
 
 
@@ -284,13 +352,21 @@ def _restore_or_build(
                 reason = f"{type(exc).__name__}: {str(exc)[-300:]}"
             _say(f"stored template {dump.name} not used ({reason}); building afresh")
             dump.unlink(missing_ok=True)
+            store.manifest_path(dump).unlink(missing_ok=True)
+        if not store.writable:
+            # A pull request's run (0.93.0, D-SPEED G): main's newest kept template
+            # whose migrations this branch only adds to, plus the new ones. Never
+            # stored, so every kept dump stays a build from zero.
+            how = _restore_and_migrate(connection, lock, template, mark, store, server_version)
+            if how:
+                return how
     _build_template(connection, template, mark, verbosity)
     if store is None:
         return "migrated"
     if not store.writable:
         return "migrated (the store is read-only for this run)"
     try:
-        store.save(template, mark)
+        store.save(template, mark, manifest(server_version))
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
         _say(f"template not stored ({type(exc).__name__}: {str(exc)[-300:]})")
         return "migrated"
@@ -311,6 +387,52 @@ def _build_template(connection, template: str, mark: str, verbosity: int) -> Non
     connection.close()
     with connection.creation._nodb_cursor() as cursor:
         _mark(cursor, connection, template, mark)
+
+
+def _restore_and_migrate(
+    connection, lock, template: str, mark: str, store: Store, server_version: str
+) -> str:
+    """Restore the kept dump this tree extends with the most migrations, then
+    ``migrate`` it forward; checked like any restored template (fully migrated,
+    every append-only trigger). Returns how, or "" when there is none or it failed
+    (the caller builds from zero)."""
+    now = manifest(server_version)
+    best = store.best_base(now)
+    if best is None:
+        return ""
+    dump, applied = best
+    new = len(now["migrations"]) - applied
+    try:
+        _restore(connection, lock, template, store, dump)
+        _migrate_forward(connection, template)
+        if not _fully_migrated(connection, template):
+            reason = "not fully migrated"
+        elif not _protected(connection, template):
+            reason = "append-only triggers missing"
+        else:
+            _mark(lock, connection, template, mark)
+            return f"restored from {dump.name} and migrated {new} newer migration files"
+    except Exception as exc:  # any failure: build from zero
+        reason = f"{type(exc).__name__}: {str(exc)[-300:]}"
+    _say(f"stored template {dump.name} plus new migrations not used ({reason}); building afresh")
+    lock.execute(f"DROP DATABASE IF EXISTS {connection.ops.quote_name(template)}")
+    return ""
+
+
+def _migrate_forward(connection, template: str) -> None:
+    """``migrate`` on the restored template, as Django's test set-up runs it."""
+    from django.core.management import call_command
+
+    own = connection.settings_dict["NAME"]
+    connection.close()
+    settings.DATABASES[ALIAS]["NAME"] = template
+    connection.settings_dict["NAME"] = template
+    try:
+        call_command("migrate", verbosity=0, interactive=False, database=ALIAS, run_syncdb=True)
+    finally:
+        connection.close()
+        settings.DATABASES[ALIAS]["NAME"] = own
+        connection.settings_dict["NAME"] = own
 
 
 def _mark(cursor, connection, template: str, mark: str) -> None:
@@ -434,6 +556,26 @@ class Store:
     def path_for(self, mark: str) -> Path:
         return self.folder / f"{mark.split(':', 1)[1]}.dump"
 
+    @staticmethod
+    def manifest_path(dump: Path) -> Path:
+        return dump.with_suffix(".json")
+
+    def best_base(self, now: dict) -> tuple[Path, int] | None:
+        """The kept dump with a manifest that ``now`` extends, with the most
+        migrations (the fewest left to apply)."""
+        best: tuple[Path, int] | None = None
+        for dump in self.folder.glob("*.dump"):
+            try:
+                base = json.loads(self.manifest_path(dump).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(base, dict) or not extends(base, now):
+                continue
+            count = len(base["migrations"])
+            if best is None or count > best[1]:
+                best = (dump, count)
+        return best
+
     def _command(self, tool: str, args: list[str]) -> tuple[list[str], dict]:
         env = {**os.environ, "PGPASSWORD": self.password}
         if self.container:
@@ -456,7 +598,7 @@ class Store:
         if result.returncode != 0:
             raise RuntimeError(result.stderr.decode(errors="replace"))
 
-    def save(self, template: str, mark: str) -> None:
+    def save(self, template: str, mark: str, made_from: dict | None = None) -> None:
         if not self.writable:
             raise RuntimeError("the template store is read-only for this run")
         target = self.path_for(mark)
@@ -473,6 +615,10 @@ class Store:
             partial.replace(target)
         finally:
             partial.unlink(missing_ok=True)
+        if made_from is not None:
+            sidecar = self.manifest_path(target)
+            sidecar.write_text(json.dumps(made_from, sort_keys=True), encoding="utf-8")
+            sidecar.chmod(0o600)
         self.prune(keep=target)
 
     def prune(self, keep: Path) -> None:
@@ -480,8 +626,11 @@ class Store:
         dumps = sorted(self.folder.glob("*.dump"), key=lambda p: p.stat().st_mtime, reverse=True)
         for old in [d for d in dumps if d != keep][STORE_KEEP - 1 :]:
             old.unlink(missing_ok=True)
+            self.manifest_path(old).unlink(missing_ok=True)
 
 
 def teardown(old_name: str, verbosity: int) -> None:
     """Drop this worker's copy (the template stays until the next run replaces it)."""
+    global ACTIVE
+    ACTIVE = None
     connections[ALIAS].creation.destroy_test_db(old_name, verbosity=verbosity, keepdb=False)

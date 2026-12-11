@@ -20,7 +20,14 @@ from core.tests.pdftext import pdf_text
 
 pytestmark = pytest.mark.django_db
 
-world = matrix.world  # the cross-owner fixture: two homes and records on each
+
+@pytest.fixture
+def world():
+    """The cross-owner world (two homes and records on each), built for each test that
+    asks: this module's other tests count homes, so it is not shared across the module
+    as the URL matrix's own is (0.93.0)."""
+    return matrix.build_world()
+
 
 LOT_N = re.compile(r"\bLot\s+#?\d+")
 
