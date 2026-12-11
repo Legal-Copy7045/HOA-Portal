@@ -281,6 +281,18 @@ class UpdateStatus(models.Model):
     # and "running_tag" when the checkout runs one. Written by the agent's
     # check, only read here. Nullable for the agent's INSERT.
     preview = models.JSONField(null=True, blank=True)
+    # D-AUTOINSTALL: on a test system (DEPLOYMENT_STAGE=poc) a sysadmin may
+    # have the agent install each new release tag on main by itself, as soon
+    # as its check sees it (core/auto_install.py). Never on the production
+    # stage: web refuses to switch it on there and the agent, reading the
+    # server's .env, ignores it and switches it off. ``auto_install_commit``
+    # is the release commit the last install (any, by hand or automatic) went
+    # for, written by the agent, so a release that failed is never retried by
+    # itself: the next release is. ``auto_requested``: the agent, not a
+    # person, asked for the install in progress or last finished.
+    auto_install = models.BooleanField(default=False, db_default=False)
+    auto_install_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
+    auto_requested = models.BooleanField(default=False, db_default=False)
 
     def __str__(self) -> str:
         return f"update status ({self.state})"

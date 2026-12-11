@@ -81,3 +81,18 @@ def test_the_agent_checks_the_soak_rule_before_installing():
     check = AGENT.index("release_soak_check")
     assert check < AGENT.index('bash "$APP_DIR/infra/poc/update-portal.sh"')
     assert "MASKCOPY-HOOK" in AGENT
+
+
+def test_a_refresh_keeps_the_test_boxs_automatic_installs_on():
+    """D-AUTOINSTALL (owner 2026-12-11: "I don't want it to turn off"): the
+    box's own switch and last tried release are read before the database is
+    emptied and put back after the copy is loaded and migrated; only t/f and
+    hex are kept, and the value goes in as a psql variable."""
+    read = REFRESH.index("SELECT auto_install FROM core_updatestatus")
+    empty = REFRESH.index('<"$APP_DIR/infra/poc/empty-database.sql"')
+    grants = REFRESH.index("migrate manage apply_db_grants")
+    put = REFRESH.index("UPDATE core_updatestatus SET auto_install = true")
+    assert read < empty < grants < put
+    assert "tr -cd 'tf'" in REFRESH and "tr -cd '0-9a-f'" in REFRESH
+    assert "auto_install_commit = :'commit'" in REFRESH
+    assert 'if [ "$AUTO_ON" = t ]; then' in REFRESH

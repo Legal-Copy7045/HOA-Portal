@@ -37,6 +37,7 @@
       <p class="small"><span class="status tone-{{ update.tone }}" data-testid="update-pill">{{ update.pill }}</span> {{ update.detail }}</p>
       {% if update.check_error and update.check_error not in update.detail %}<p class="small" data-testid="update-check-error">The last check did not work: {{ update.check_error }}</p>{% endif %}
       {% include "core/partials/release_preview_box.html" with back=True %}
+      {% include "core/partials/auto_install_box.html" with back=True %}
       {% if can_run %}<div class="row-actions" data-testid="update-actions">
         <form method="post" action="{% url 'system_status' %}">{% csrf_token %}<input type="hidden" name="action" value="check_updates"><input type="hidden" name="next" value="server_tasks"><button type="submit" class="secondary small" data-testid="update-check-now">Check now</button></form>
         {% if update.behind and not update.busy %}<a class="btn small" href="{% url 'system_update_review' %}?next=server_tasks" data-testid="update-install-now">Install now</a>

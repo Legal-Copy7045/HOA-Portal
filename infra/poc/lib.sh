@@ -320,6 +320,16 @@ preview_allowed() {
   [ "${1:-}" = poc ]
 }
 
+# auto_install_allowed <stage from env_stage>: installing each new release by
+# itself (D-AUTOINSTALL) is for a test system only: a POC install, the test
+# box included. Exactly "poc", read from the server's own .env by env_stage;
+# an empty, unknown or ambiguous stage (two DEPLOYMENT_STAGE lines) is
+# refused, so the production site can never install by itself whatever the
+# portal's database says.
+auto_install_allowed() {
+  [ "${1:-}" = poc ]
+}
+
 # preview_tag_ok <tag>: the shape preview/<MAJOR>.<MINOR>.<PATCH>-<n> only.
 preview_tag_ok() {
   [[ "$1" =~ $PREVIEW_TAG_RE ]]
