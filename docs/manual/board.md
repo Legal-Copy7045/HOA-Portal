@@ -311,3 +311,19 @@ With **Features → Print and mail service** on and PostGrid's key on Keys and c
 
 
 **Welcome letter and board offices** (0.56). Settings → **Letters and certificates** → **Welcome letter**: write the letter once with placeholders such as {owner_names}, {home}, {dues} and {portal_address}; each save keeps the earlier version, and **Preview as PDF** shows a sample. Printed invitations print it with the sign-up code box below, and for an owner of record the emailed invitation *is* the letter, with a **Create your Account** button where {signup} goes (or before the last paragraph if your wording has no {signup}); household members and tenants get the **Welcome letter for household members** (its own section on the same page, no dues or paying), and people with no home get a short invitation instead. Every invitation ends with a "Not sure this email is real?" line. The email names the owner, their home and the dues, so check the address on their record first. To email it to new owners after a sale, switch on **Email the welcome letter to a new owner who already has a login** (Notices) in Community settings (off by default). Record what the Bylaws say each office does a sentence or two with the article, under **Board offices** on the Setup guide's **Records, resale and board offices** step or in Community settings (with the citation); Who can do what shows it and links board members to that step. Offices add no powers. On a test system, **View as this person** also shows the requests that person filed.
+
+## Settings from a workbook, and what needs a citation (0.103, D-RULESBOOK)
+
+Community settings > **Import from a workbook**: download every setting, type values and citations in the Value and Citation columns (the Needs column says what each row needs; rows that still need work come first), upload it, read the preview and Save. Nothing is saved until you confirm; a change that loosens a control waits for another board member or the notice period, as on Community settings. Type `(blank)` to record an empty value on purpose. Setup guide > **Settings that need attention** lists every setting still missing a value or citation on one page.
+
+A citation is asked for only where a document sets the rule. Settings the documents leave to the board are marked **Board's call**: no resolution is needed and they are never flagged; record once, in Board decisions, where the board's general powers are written (for example Bylaws § 3.2). Settings the law fixes cite the statute for you.
+
+## Votes by type (0.103, D-VOTETYPES)
+
+New vote > **Type of vote**: a general vote, or amending the Declaration or Bylaws, a capital improvement over the Declaration's limit, ending the community, removing a director or rejecting the budget. Each type has its own share and basis (of the ballots cast, or of all homes that can vote: a home that does not vote counts against), set in Community settings > Voting thresholds and fixed on the vote when it opens.
+
+## Itemized accounting (9 + 3) and the disbursement register (0.103)
+
+Financial statements > **Itemized accounting (9 + 3)**: before the year ends, nine months of actual figures and the last three from the budget, line by line; **Publish to every owner** files the PDF in Documents > Annual accounting. The base calendar reminds you 55 days before the fiscal year (D-ACCT93).
+
+Invoices > **Disbursement register**: every payment out in a month. The Treasurer signs it each month; while nobody holds that office, or when the register pays the Treasurer, another officer signs as acting Treasurer. A payment recorded after signing shows the register as changed, and it is signed again (D-REGISTER).

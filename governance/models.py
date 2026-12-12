@@ -357,6 +357,11 @@ class Vote(models.Model):
     # Formal votes: rule values and citations are frozen when the vote opens.
     quorum_percent = models.PositiveSmallIntegerField(null=True, blank=True)
     pass_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    # G-02 (owner 2026-12-12): the type of vote picks its threshold
+    # (governance/vote_types.py); the basis ("cast" or "all" homes) is frozen
+    # with the share when the vote opens.
+    vote_type = models.CharField(max_length=32, default="general", db_default="general")
+    threshold_basis = models.CharField(max_length=8, default="cast", db_default="cast")
     rules_citation = models.CharField(max_length=400, blank=True)
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
     # D175 (owner 2026-12-07): homes with no owner when the vote opened, left
@@ -376,6 +381,12 @@ class Vote(models.Model):
         return self.title
 
     @property
+    def type_label(self) -> str:
+        from governance.vote_types import LABELS
+
+        return LABELS.get(self.vote_type, "")
+
+    @property
     def rules_sentence(self) -> str:
         """The frozen quorum and pass rules in one plain sentence (b068,
         WD-HOME-008), worked out exactly as ``vote_results`` counts them:
@@ -388,7 +399,14 @@ class Vote(models.Model):
             # total * 100 >= quorum * eligible, so the smallest whole number.
             needed = -(-self.quorum_percent * self.eligible_lots // 100)
             quorum += f" ({needed} of {self.eligible_lots})"
-        if self.pass_percent == 50:
+        if self.threshold_basis == "all":
+            # G-02: measured against every home that can vote.
+            passing = f"at least {self.pass_percent}% of all homes that can vote"
+            if self.eligible_lots:
+                from governance.vote_types import needed as _needed
+
+                passing += f" ({_needed(self.pass_percent, self.eligible_lots)})"
+        elif self.pass_percent == 50:
             passing = "at least half of the ballots cast"
         elif self.pass_percent >= 100:
             passing = "every ballot cast"

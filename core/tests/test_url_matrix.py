@@ -623,6 +623,12 @@ PROTECTED = {
     "register_import_remove": ("POST", None),
     "register_import_file": ("GET", None),
     "community_rule_save": ("POST", None),
+    # D-RULESBOOK (0.103): the settings workbook, board only.
+    "rules_workbook": ("GET", None),
+    "rules_workbook_download": ("GET", None),
+    "rules_workbook_apply": ("POST", None),
+    # B1 (0.103): every setting that needs attention.
+    "setup_needs": ("GET", None),
     "dues_schedule_cancel": ("POST", "dues_rate"),
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
@@ -728,6 +734,8 @@ PROTECTED = {
     "work_order_send": ("POST", "work_order"),
     "work_order_pdf": ("GET", "work_order"),
     "invoices": ("GET", None),
+    # G-11 (0.103): the Treasurer's monthly disbursement register.
+    "treasurer_register": ("GET", None),
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
     "invoice_file": ("GET", "invoice"),
@@ -993,6 +1001,9 @@ PROTECTED = {
     "financial_statements": ("GET", None),
     "financial_statements_csv": ("GET", None),
     "financial_statements_pdf": ("GET", None),
+    # G-03 (0.103): the itemized accounting (9 + 3).
+    "itemized_accounting": ("GET", None),
+    "itemized_accounting_pdf": ("GET", None),
     "year_end_package": ("GET", None),
     # The official reporting basis (D138): statement readers see it, the board changes it.
     "books_basis": ("GET", None),

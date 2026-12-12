@@ -1362,8 +1362,8 @@ def items_for(user) -> list[Item]:
                     "Setup",
                     f"{missing} governing rule{' needs' if missing == 1 else 's need'}"
                     " a value or citation",
-                    "Community settings",
-                    reverse("community_settings"),
+                    "Settings that need attention",
+                    reverse("setup_needs"),
                     "warning",
                 )
             )

@@ -391,6 +391,16 @@ _SPECS = [
     # sysadmin visibility (D9)
     _spec("sysadmin.request", "Portal request by a sysadmin", "view", "method", "status"),
     _spec("community.rule_changed", "Governing rule changed", "key", "has_citation"),
+    # D-RULESBOOK (0.103.0): a settings workbook upload; each change is also its
+    # own community.rule_changed. Counts only.
+    _spec(
+        "community.rules_imported",
+        "Settings imported from a workbook",
+        "saved",
+        "waiting",
+        "left_out",
+        "unchanged",
+    ),
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).
     _spec("community.short_name_changed", "Community short name changed", "from", "to"),
@@ -1773,7 +1783,7 @@ _SPECS = [
         "object_id",
         "document_id",
     ),
-    _spec("vote.created", "Vote created", "kind", "options"),
+    _spec("vote.created", "Vote created", "kind", "options", "vote_type"),
     _spec("vote.opened", "Vote opened", "kind", "open_days"),
     _spec("vote.reviewer_named", "Independent reviewer named for a Bylaws amendment vote"),
     _spec("vote.absentee_certified", "Absentee count certified", "ballots", "on_paper"),
@@ -1874,6 +1884,15 @@ _SPECS = [
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
+    # G-11 (owner 2026-12-12): the Treasurer signs the monthly disbursement register.
+    _spec(
+        "finance.register_signed",
+        "Monthly disbursement register signed",
+        "month",
+        "payments",
+        "total_cents",
+        "capacity",
+    ),
     _spec(
         "ledger.assessments_posted",
         "Monthly assessments posted",

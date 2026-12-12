@@ -1032,3 +1032,68 @@ def _keep_filters(post) -> str:
     kept = {k: post.get(k) for k in ("unmatched", "min", "max", "since", "until", "source")}
     kept = {k: v for k, v in kept.items() if v}
     return "&" + urlencode(kept) if kept else ""
+
+
+# --- The itemized accounting, 9 months actual + 3 estimated (G-03) ---------------------------
+
+
+def _itemized_year(request) -> int:
+    raw = (request.GET.get("year") or request.POST.get("year") or "").strip()
+    try:
+        year = int(raw) if raw else periods.fiscal_year_of(timezone.localdate())
+        periods.year_bounds(year)
+    except (periods.PeriodError, ValueError) as exc:
+        raise Http404 from exc
+    if not 2000 <= year <= 2200:
+        raise Http404
+    return year
+
+
+@login_required
+def itemized_accounting(request):
+    """The itemized accounting for a fiscal year; the board publishes it."""
+    from ledger.books import itemized
+
+    policy.require(request.user, itemized.VIEW)
+    year = _itemized_year(request)
+    if request.method == "POST":
+        policy.require(request.user, itemized.PUBLISH)
+        try:
+            document = itemized.publish(year, actor=request.user, request=request)
+        except itemized.ItemizedError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Published to every owner in Documents: {document.title}.")
+        return redirect(f"{reverse('itemized_accounting')}?year={year}")
+    data = None if funds.books_start() is None else itemized.accounting(year, actor=request.user)
+    today = timezone.localdate()
+    first = funds.first_month()
+    return render(
+        request,
+        "ledger/books/itemized_accounting.html",
+        {
+            "a": data,
+            "year": year,
+            "title": itemized.title_for(year),
+            "published": itemized.published(year),
+            "can_publish": policy.can(request.user, itemized.PUBLISH),
+            "years": list(
+                range(periods.fiscal_year_of(today), periods.fiscal_year_of(first or today) - 1, -1)
+            ),
+        },
+    )
+
+
+@login_required
+def itemized_accounting_pdf(request):
+    from ledger.books import itemized
+
+    policy.require(request.user, itemized.VIEW)
+    year = _itemized_year(request)
+    if funds.books_start() is None:
+        raise Http404
+    data = itemized.pdf_bytes(itemized.accounting(year, actor=request.user))
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="itemized-accounting-fy{year}.pdf"'
+    response["Cache-Control"] = "no-store"
+    return response

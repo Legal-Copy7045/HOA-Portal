@@ -1223,6 +1223,9 @@
   "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
 "ledger/books/general_ledger.py":
   "_links": {uses: 1, reason: "general ledger: links"}
+"ledger/books/itemized.py":
+  "accounting": {uses: 1, reason: "association-wide totals for the yearly accounting; the view checks statements.view first"}
+  "published": {uses: 2, reason: "the association's own published accounting document; owners see it through the documents scoping"}
 "ledger/books/journal.py":
   "CashLocator.__init__": {uses: 1, reason: "books: cash locations"}
   "activity": {uses: 1, reason: "books: activity"}
@@ -1613,6 +1616,12 @@
 "operations/onboarding_views.py":
   "_render_review": {uses: 1, reason: "vendor conflict people"}
   "action": {uses: 1, reason: "vendor conflict link"}
+"operations/register.py":
+  "_pays_signer": {uses: 1, reason: "self-payment check on the month's payments; sign() requires register.sign first"}
+  "_pays_treasurer": {uses: 1, reason: "whether the Treasurer was paid this month, to name the acting signer; board-only service"}
+  "_person": {uses: 1, reason: "the signer's own person record, looked up by the signed-in user"}
+  "capacity_of": {uses: 1, reason: "the association's office holdings (public roles), to name the Treasurer"}
+  "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
 "operations/reimbursements.py":
   "_board_person_ids": {uses: 1, reason: "board people"}
   "approve": {uses: 1, reason: "claim lock"}

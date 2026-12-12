@@ -294,10 +294,12 @@ def test_merged_law_entry_keeps_citation_and_caveat():
     assert entry["meaning"]
 
 
-def test_setup_law_panel_is_closed_on_phones_open_on_computers(client, w):
+def test_setup_law_panel_is_folded_to_one_line(client, w):
+    # B2 (owner 2026-12-12) replaces WT-032's "open on computers": each step
+    # opens on its settings; the law is one line that opens on click.
     client.force_login(w["board"])
     html = client.get(reverse("setup_step", args=["charge"])).content.decode()
-    assert '<details class="card setup-law" open data-collapse-narrow' in html
+    assert '<details class="card setup-law" data-testid="setup-law">' in html
     assert "details[data-collapse-narrow]" in JS
 
 

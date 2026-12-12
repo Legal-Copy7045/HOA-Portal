@@ -433,6 +433,28 @@ def plan(
             )
         )
 
+    # G-03 (owner 2026-12-12): the itemized accounting, nine months actual and
+    # three from the budget, before the next fiscal year (Oak Creek Declaration § 8.8).
+    acc_days, acc_cite, acc_doc = _cited("opcal.accounting_days", "Declaration (annual accounting)")
+    if acc_days:
+        out.lines.append(
+            Line(
+                key="itemized-accounting",
+                kind="publication",
+                title=(
+                    f"Give owners the FY{fiscal_year} itemized accounting "
+                    "(9 months actual, 3 estimated)"
+                ),
+                on=next_start - datetime.timedelta(days=int(acc_days)),
+                citation=acc_cite,
+                source="documents" if acc_doc else "recorded",
+                note=(
+                    f"{int(acc_days)} days before the fiscal year starts on {_when(next_start)}. "
+                    "Publish it from Financial statements: Itemized accounting (9 + 3)."
+                ),
+            )
+        )
+
     # The annual financial statements for the year before (§ 5316(b)).
     _prev_start, prev_end = fy_bounds(fiscal_year - 1)
     out.lines.append(

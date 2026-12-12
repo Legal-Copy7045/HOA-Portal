@@ -54,6 +54,7 @@ HOUSE_STYLE = {
     "ledger/books/audit_export.py": "audit export summary",
     "ledger/books/package.py": "treasurer handover",
     "ledger/books/statements.py": "financial statements",
+    "ledger/books/itemized.py": "yearly itemized accounting (9 months actual + 3 budgeted)",
     "ledger/cashflow.py": "cash-flow forecast",
     "ledger/collection_policy.py": "referral packet for counsel",
     "ledger/disbursements.py": "check register",

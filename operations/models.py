@@ -675,3 +675,35 @@ from operations.declarations_models import (  # noqa: E402, F401
     DeclarationsReading,
     DeclarationsState,
 )
+
+# --- The Treasurer's monthly disbursement register (G-11, owner 2026-12-12) -------------
+
+
+class DisbursementRegisterSignature(AppendOnlyModel):
+    """The Treasurer signs a month's register of payments out (Oak Creek
+    Declaration § 8.6, draft Bylaws § 5.6(a): a signed memorandum for each
+    expense, or a monthly register the Treasurer signs). Never edited: a month
+    whose payments change after signing is signed again (a new row; the
+    ``digest`` of the payments shows which version was signed)."""
+
+    month = models.CharField(max_length=7)  # YYYY-MM
+    payments = models.PositiveIntegerField()
+    total_cents = models.BigIntegerField()
+    digest = models.CharField(max_length=64)
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # "treasurer", or "acting" when no Treasurer held office and another
+    # officer signed.
+    capacity = models.CharField(max_length=12, default="treasurer")
+    note = models.CharField(max_length=300, blank=True)
+    signed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-month", "-signed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["month", "digest"], name="register_signed_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Register {self.month} signature #{self.pk}"

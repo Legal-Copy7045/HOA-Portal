@@ -130,7 +130,8 @@ def test_confirming_creates_meetings_and_deadlines_once_and_sends_nothing(w, con
     mail.outbox.clear()
     keys = [ln.key for ln in opcal.plan(FY).open_lines]
     made = opcal.confirm(FY, keys, actor=w["board"], location="Clubhouse")
-    assert made == {"meetings": 13, "deadlines": 5, "linked": 0}
+    # Six deadlines: the 9+3 itemized accounting (G-03, opcal.accounting_days) joined in 0.103.
+    assert made == {"meetings": 13, "deadlines": 6, "linked": 0}
     assert Meeting.objects.filter(kind=MeetingKind.BOARD).count() == 12
     annual = Meeting.objects.get(kind=MeetingKind.ANNUAL)
     assert annual.calendar_event is not None  # on the community calendar
@@ -141,7 +142,7 @@ def test_confirming_creates_meetings_and_deadlines_once_and_sends_nothing(w, con
     item = ComplianceItem.objects.get(title__startswith="Send every owner the adopted")
     assert item.due_on == datetime.date(2027, 11, 19) and item.recurrence == "once"
     assert "§ 5303(b)" in item.citation
-    assert BaseCalendarEntry.objects.filter(fiscal_year=FY).count() == 18
+    assert BaseCalendarEntry.objects.filter(fiscal_year=FY).count() == 19
     assert mail.outbox == []  # no notice to owners
     event = AuditEvent.objects.get(action="base_calendar.confirmed")
     assert event.metadata["meetings"] == 13 and event.metadata["fiscal_year"] == FY

@@ -15,6 +15,7 @@ from community import (
     register_views,
     reservation_views,
     retention_views,
+    rules_workbook_views,
     setup_views,
     transfer_views,
     vendor_review_views,
@@ -118,6 +119,8 @@ urlpatterns = [
     # and Settings -> Export configuration.
     path("board/community-setup/import/", config_views.setup_import, name="setup_import"),
     path("settings/export-configuration/", config_views.config_export, name="config_export"),
+    # B1 (owner 2026-12-12): every setting still needing a value or citation.
+    path("board/community-setup/needs-attention/", setup_views.setup_needs, name="setup_needs"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
     path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
@@ -298,6 +301,17 @@ urlpatterns = [
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),
+    path("board/community/workbook/", rules_workbook_views.rules_workbook, name="rules_workbook"),
+    path(
+        "board/community/workbook/download/",
+        rules_workbook_views.rules_workbook_download,
+        name="rules_workbook_download",
+    ),
+    path(
+        "board/community/workbook/apply/",
+        rules_workbook_views.rules_workbook_apply,
+        name="rules_workbook_apply",
+    ),
     path(
         "board/community/dues-schedule/<int:pk>/cancel/",
         views.dues_schedule_cancel,

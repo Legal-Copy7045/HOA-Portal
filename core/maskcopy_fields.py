@@ -798,8 +798,16 @@ FIELDS: dict[str, dict[str, str]] = {
         "extension_reason": TEXT,
         "early_close_reason": TEXT,
         "rules_citation": K,
+        "vote_type": K,
+        "threshold_basis": K,
     },
     "governance.VoteOption": {"label": K},
+    "operations.DisbursementRegisterSignature": {
+        "month": K,
+        "digest": K,
+        "capacity": K,
+        "note": TEXT,
+    },
     "governance.Committee": {
         "name": K,
         "purpose": K,

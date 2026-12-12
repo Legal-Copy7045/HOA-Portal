@@ -198,6 +198,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "invoice.approve": frozenset({BOARD}),
     "invoice.record_payment": frozenset({BOARD, MANAGER}),
     "finance.view": frozenset({BOARD, AUDITOR, MANAGER}),
+    # G-11: the Treasurer signs the monthly disbursement register (the office is
+    # checked in operations/register.py).
+    "register.sign": frozenset({BOARD}),
     "ledger.view_own": ACCOUNT_VIEWERS,
     "history.view_own": frozenset({FORMER_OWNER}),
     "account.manage": frozenset({BOARD, MANAGER}),
