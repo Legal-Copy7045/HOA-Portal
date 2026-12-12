@@ -538,6 +538,9 @@ def items_for(user) -> list[Item]:
     from operations import spending
 
     out.extend(spending.my_items(user, today))
+    # A work order's estimate and a draft contract waiting for a board
+    # member's approval (2026-12-12 sweep).
+    out.extend(spending.approval_items(user))
 
     if can(user, "account.approve_change"):
         from community.models import AccountChangeRequest
@@ -1187,6 +1190,12 @@ def items_for(user) -> list[Item]:
         from ledger.charge_reversals import board_items as reversal_items
 
         out.extend(reversal_items(user))
+    # Bad-debt write-offs waiting for a board member other than the proposer
+    # (owner report 2026-12-12: a proposal reached nobody).
+    if can(user, "writeoff.approve"):
+        from ledger.writeoffs import board_items as writeoff_items
+
+        out.extend(writeoff_items(user))
     # Capital contribution exemptions waiting for a second board member (0.55.0).
     if can(user, "capital_contribution.decide"):
         from ledger.capital_contribution import board_items as contribution_items
@@ -1211,6 +1220,12 @@ def items_for(user) -> list[Item]:
         from ledger.books.close import board_items as books_items
 
         out.extend(books_items(user))
+    # A correction to a locked opening balance waiting for a second board
+    # member's agreement (2026-12-12 sweep).
+    if can(user, "books.difference_agree"):
+        from ledger.books.opening import board_items as opening_items
+
+        out.extend(opening_items(user))
     # The official reporting basis (D138): a change waiting for a second board member.
     if can(user, "books.basis_change"):
         from ledger.books.basis import board_items as basis_items

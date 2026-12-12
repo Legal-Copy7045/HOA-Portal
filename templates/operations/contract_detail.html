@@ -30,6 +30,11 @@
             <form method="post" action="{% url 'contract_action' obj.pk 'approve' %}" class="wf-action" data-confirm="Approve this contract? Once it has the approvals it needs, invoices within its cap are pre-approved, one per period.">{% csrf_token %}<label for="approve-note" class="wf-label">Minutes or resolution that approve it<span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><div class="wf-row"><input id="approve-note" name="note" required><button type="submit">{% icon "check" %} Approve</button></div></form>
           </div>
         </section>
+      {% elif contract_waiting %}
+        <section class="card" data-testid="contract-waiting-other">
+          <h2>Approval</h2>
+          <p><strong>Waiting for another board member.</strong> <span class="small muted">{{ contract_waiting }} {{ approvals|length }} of {{ needed }} approval{{ needed|pluralize }} recorded; it waits in the other board members' My items and dashboard.</span></p>
+        </section>
       {% endif %}
       {% include "partials/workflow.html" with obj=obj %}
     </div>

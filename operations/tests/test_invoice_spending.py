@@ -26,6 +26,7 @@ from operations.models import (
     ContractApproval,
     ExpenseCategory,
     Vendor,
+    WorkOrder,
     WorkOrderEstimate,
     WorkOrderEstimateApproval,
 )
@@ -481,3 +482,49 @@ def test_reject_from_the_box_still_needs_a_reason(w, client):
     client.post(reverse("invoice_action", args=[inv.pk, "reject"]), {"note": ""})
     inv.refresh_from_db()
     assert inv.state == "pending_approval"
+
+
+def _my_titles(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user)]
+
+
+def test_a_waiting_estimate_reaches_the_board_in_my_items(w):
+    """2026-12-12 sweep (owner report on write-offs): an estimate waiting for a
+    board member's approval was shown only on the work order."""
+    wo = _work_order(w)
+    entered = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
+    title = f"Approve an estimate of $500.00: {wo}"
+    assert title not in _my_titles(w["b1"])  # entered it
+    for member in ("b2", "b3"):
+        assert title in _my_titles(w[member])
+    for other in ("manager", "auditor", "owner"):
+        assert title not in _my_titles(w[other])
+    spending.approve_estimate(entered, actor=w["b2"])
+    assert all(title not in _my_titles(w[m]) for m in ("b1", "b2", "b3"))
+    # A revised quote waits again; a closed work order does not.
+    spending.record_estimate(wo, amount_cents=70000, quote=sample_pdf("q2.pdf"), actor=w["manager"])
+    assert f"Approve an estimate of $700.00: {wo}" in _my_titles(w["b1"])
+    WorkOrder.objects.filter(pk=wo.pk).update(state="cancelled")
+    assert f"Approve an estimate of $700.00: {wo}" not in _my_titles(w["b1"])
+
+
+def test_the_entrant_of_an_estimate_sees_waiting_not_a_button(w, client):
+    """Owner report 2026-12-12: "Waiting for another board member" instead
+    of an Approve button the service refuses; setup mode still allows it."""
+    from unittest import mock
+
+    from core import setup_mode
+
+    wo = _work_order(w)
+    estimate = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
+    assert spending.estimate_block_reason(estimate, w["b1"]).startswith(
+        "Waiting for another board member"
+    )
+    client.force_login(w["b1"])
+    page = client.get(reverse("work_order_detail", args=[wo.pk])).content.decode()
+    assert "Waiting for another board member" in page
+    assert "approve_estimate" not in page
+    with mock.patch.object(setup_mode, "on", return_value=True):
+        assert spending.estimate_block_reason(estimate, w["b1"]) is None

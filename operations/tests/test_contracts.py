@@ -278,3 +278,89 @@ def test_contract_pages_for_the_board(client, w):
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def _my_titles(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user)]
+
+
+def test_a_draft_contract_waits_in_each_board_members_my_items(w):
+    """2026-12-12 sweep (owner report on write-offs): a draft contract waiting
+    for approvals was shown nowhere but the contract's page."""
+    title = "Approve the contract: Mowing (Green Lawns (demo))"
+    for member in ("b1", "b2", "b3"):
+        assert title in _my_titles(w[member])
+    assert title not in _my_titles(w["manager"])  # the manager never decides
+    services.approve_contract(w["contract"], note="Minutes of Jan 12", actor=w["b1"])
+    assert title not in _my_titles(w["b1"])  # approved already
+    from core.my_items import items_for
+
+    item = next(i for i in items_for(w["b2"]) if i.title == title)
+    assert "1 of 2" in item.detail
+    assert item.url == reverse("contract_detail", args=[w["contract"].pk])
+    services.approve_contract(w["contract"], note="Minutes of Jan 12", actor=w["b2"])
+    assert all(title not in _my_titles(w[m]) for m in ("b1", "b2", "b3"))
+
+
+def test_a_contract_a_board_member_entered_waits_for_the_others(w):
+    mine = services.create_contract(
+        vendor=w["other_vendor"],
+        title="Pond care",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=30000,
+        starts_on=START,
+        citation="Board resolution 2026-03",
+        actor=w["b3"],
+    )
+    title = "Approve the contract: Pond care (Pond Pros (demo))"
+    assert title not in _my_titles(w["b3"])
+    assert title in _my_titles(w["b1"])
+    assert mine.state == "draft"
+
+
+def _entered_by_b3(w):
+    return services.create_contract(
+        vendor=w["other_vendor"],
+        title="Pond care",
+        category=w["cat"],
+        schedule="monthly",
+        amount_cap_cents=30000,
+        starts_on=START,
+        citation="Board resolution 2026-03",
+        actor=w["b3"],
+    )
+
+
+def test_the_entrant_sees_waiting_not_an_approve_button(client, w):
+    """Owner report 2026-12-12: never a button the service refuses."""
+    mine = _entered_by_b3(w)
+    client.force_login(w["b3"])
+    page = client.get(reverse("contract_detail", args=[mine.pk])).content.decode()
+    assert 'data-testid="contract-waiting-other"' in page
+    assert "Waiting for another board member." in page and "Your approval" not in page
+    client.force_login(w["b1"])
+    page = client.get(reverse("contract_detail", args=[mine.pk])).content.decode()
+    assert "Your approval" in page and "contract-waiting-other" not in page
+
+
+def test_one_who_approved_sees_waiting_for_the_second(client, w):
+    services.approve_contract(w["contract"], note="Minutes of Jan 12", actor=w["b1"])
+    client.force_login(w["b1"])
+    page = client.get(reverse("contract_detail", args=[w["contract"].pk])).content.decode()
+    assert 'data-testid="contract-waiting-other"' in page and "You approved this contract." in page
+    assert "Your approval" not in page
+
+
+def test_the_entrant_sees_approve_when_the_rules_let_them_finish_alone(client, w):
+    from unittest import mock
+
+    from core import setup_mode
+
+    mine = _entered_by_b3(w)
+    client.force_login(w["b3"])
+    with mock.patch.object(setup_mode, "on", return_value=True):
+        page = client.get(reverse("contract_detail", args=[mine.pk])).content.decode()
+    assert "Your approval" in page and "contract-waiting-other" not in page

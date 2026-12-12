@@ -2178,3 +2178,8 @@
   check: "On a desktop and a phone, as a board member and as the manager: open a resale request with nothing set. Each line under Before it can be issued has a Set it (or Answer it, Add it, Upload it) link that opens the page with the field in view and any folded panel opened; the manager sees who can set the board's items instead of a link. The certificate's answers start from the last certificate with the note saying so (D-NEEDS)."
   steps: "POC: a fresh community or one with a resale request and an issued certificate before it; sign in as a board member, then as the manager."
   last: "not done yet"
+
+- key: "Write-off reaches the other board members and the agenda"
+  check: "On a desktop and a phone: board member A proposes a write-off on a home that is not theirs. Board member B sees 'Approve or decline a $X write-off on <home>' in My items and on the dashboard, and A does not; on a scheduled board meeting's Agenda step the write-off is suggested under 'Write-offs waiting for approval', privately; the write-off page offers 'Put on the board agenda'; adopted at the meeting by B, the write-off is approved and leaves B's My items; on the write-off page A sees 'Waiting for another board member' and Withdraw, never Approve (owner report 2026-12-12)."
+  steps: "POC with fictional data; two board logins; a home with an old open charge; a board meeting scheduled ahead."
+  last: "not done yet"
