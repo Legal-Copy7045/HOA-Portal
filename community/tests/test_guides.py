@@ -171,6 +171,9 @@ def test_each_role_reads_only_its_own_guides(client, people, who):
     # Help's tile and the guides list name only the person's own guides.
     help_page = client.get(reverse("help")).content.decode()
     assert 'data-testid="help-tile-guides"' in help_page
+    # The tile always opens the guides list, which forwards a one-guide person to
+    # their guide (0.100.0 readiness PAGE-2288: the owner's crawl must reach it).
+    assert f'href="{reverse("guides")}" data-testid="help-tile-guides"' in help_page
     listing = client.get(reverse("guides"))
     if len(mine) == 1:
         assert listing.status_code == 302
