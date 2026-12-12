@@ -48,6 +48,7 @@ from core import policy
 PERMISSION = "community.manage_rules"
 MAX_BYTES = 2_000_000
 MAX_ROWS = 1000
+MAX_BLANK_RUN = 200  # empty rows in a row before the rest of a sheet is ignored
 MAX_COLUMNS = 40
 MAX_SHEETS = 20
 SIGN_SALT = "community.rules_workbook"
@@ -290,6 +291,7 @@ def read(data: bytes) -> tuple[str, list[dict]]:
             rows = []
             number = 1
             try:
+                blank = 0
                 for raw in it:
                     number += 1
                     cells = list(raw) + [None] * MAX_COLUMNS
@@ -299,7 +301,13 @@ def read(data: bytes) -> tuple[str, list[dict]]:
 
                     key = at(k)
                     if not key:
+                        # A sheet declaring a million rows is not walked to its
+                        # end (0.103.0 review EXP-004).
+                        blank += 1
+                        if blank > MAX_BLANK_RUN:
+                            break
                         continue
+                    blank = 0
                     rows.append(
                         {
                             "row": number,
@@ -482,6 +490,12 @@ def unsign(token: str, *, actor) -> tuple[str, list[dict]]:
 # --- Saving ---------------------------------------------------------------------------------
 
 
+def _recorded_notes(key: str) -> str:
+    from community.models import GoverningRule
+
+    return GoverningRule.objects.filter(key=key).values_list("notes", flat=True).first() or ""
+
+
 def apply(token: str, *, actor, request=None) -> dict:
     """Save the previewed changes, checked again first. Returns counts."""
     from community.models import GoverningRule
@@ -498,7 +512,9 @@ def apply(token: str, *, actor, request=None) -> dict:
                     key=row.key,
                     value=row.value,
                     citation=row.citation,
-                    notes=row.notes,
+                    # A blank Notes cell keeps the notes on record (the download
+                    # leaves the column empty; 0.103.0 review BUG-004).
+                    notes=row.notes or _recorded_notes(row.key),
                     actor=actor,
                     request=request,
                 )

@@ -163,9 +163,12 @@ def sign(month: str, *, actor, note: str = "", request=None):
             "Only the Treasurer signs the register (or another officer while nobody holds "
             "the Treasurer office). Record offices on Board offices."
         )
-    if capacity == "treasurer" and _pays_signer(reg["payments"], actor):
+    # D65, in every capacity (0.103.0 review BUG-002): an acting Treasurer
+    # whose own reimbursement is in the month does not sign it either.
+    if _pays_signer(reg["payments"], actor):
         raise RegisterError(
-            "The register includes a payment to you: another officer signs it as acting Treasurer."
+            "The register includes a payment to you: another officer who was not paid "
+            "this month signs it as acting Treasurer."
         )
     try:
         with transaction.atomic():

@@ -17,6 +17,7 @@ Governing settings with their citations, three Declaration duties and setup wiza
 - Change: 31 operational settings are the Board's call under its general powers and need no resolution; three law-based settings carry their statute citation (A1-A3).
 - New: Setup guide > Settings that need attention lists every setting still missing a value or citation, linked from My items and the setup home; the law panel and long intros fold; the save bar has a clear edge (B1, B2, B6).
 - Fix: the capital contribution fund's move to reserve in 0.101.0 now shows in the setting's change history with its date (0.102.0 review BUG-001).
+- Security review fixes (regression/reviews/release-01030.md): switching a vote type from all homes to ballots cast now waits like lowering its share; an acting Treasurer paid in a month cannot sign that month's register; the itemized accounting reaches owners only after its nine actual months; a workbook upload keeps notes when the Notes cell is blank; a sheet's long run of empty rows ends the read.
 - Checks: manual checks MAN-936 to MAN-940.
 - Action needed (owner): none. Migrations: governance 0044, operations 0026, community 0050 (run by the update).
 

@@ -31,6 +31,9 @@ from __future__ import annotations
 from core import policy
 
 UP, DOWN = "up", "down"
+# A choice rule (0.103.0 review BUG-001/SEC-002/EXP-001): its choices from the
+# tightest to the loosest in CHOICE_ORDER; a move towards the end loosens.
+CHOICE = "choice"
 KIND = "rules.loosen"
 RULE_KEY = "rules.loosen"  # its approval rule (D181)
 # Who sees their own household's private requests (D184 follow-up, 0.86.0):
@@ -58,6 +61,14 @@ GUARDED: dict[str, str] = {
     "vote.termination_percent": DOWN,
     "vote.director_removal_percent": DOWN,
     "vote.budget_rejection_percent": DOWN,
+    # ... and what each share is measured against: "cast" (the ballots cast)
+    # passes far more easily than "all" (every home that can vote).
+    "vote.declaration_amendment_basis": CHOICE,
+    "vote.bylaws_amendment_basis": CHOICE,
+    "vote.capital_improvement_basis": CHOICE,
+    "vote.termination_basis": CHOICE,
+    "vote.director_removal_basis": CHOICE,
+    "vote.budget_rejection_basis": CHOICE,
     "assessment.max_increase_bp": UP,
     "arc.approvals_required": DOWN,
     "arc.appeal_approvals_required": DOWN,
@@ -98,6 +109,10 @@ GUARDED: dict[str, str] = {
     "security.confirm_window_minutes": UP,
 }
 WINDOW_KEY = "security.confirm_window_minutes"
+VOTE_BASIS_ORDER = ("all", "cast")
+CHOICE_ORDER: dict[str, tuple[str, ...]] = {
+    key: VOTE_BASIS_ORDER for key, direction in GUARDED.items() if direction == CHOICE
+}
 
 # Numeric rules that are not control thresholds: groups wholly about dates,
 # amounts owners owe, notice periods or reminders ...
@@ -190,6 +205,10 @@ def _looseness(direction: str, value, key: str = ""):
     """Larger is looser; no value (no limit, no check) is the loosest."""
     if value is None or (key in OFF_AT_ZERO and not value):
         return float("inf")
+    if direction == CHOICE:
+        order = CHOICE_ORDER[key]
+        value = str(value).strip().lower()
+        return order.index(value) if value in order else float("inf")
     return value if direction == UP else -value
 
 

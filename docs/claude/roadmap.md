@@ -93,6 +93,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-12)
 
+- From the 0.103.0 review (regression/reviews/release-01030.md): EXP-003 (low) the settings workbook's preview token can be replayed for an hour and does not leave out rows changed since the preview (carry preview-time values, single-use token); SEC-003 (low) disbursement register signing is narrowed to the Treasurer outside the board matrix, so coverage warnings miss it; BUG-005 (info, owner decision) a formal matter created as a General vote sidesteps the per-type thresholds.
 - From the 0.101.0 review (regression/reviews/release-01010.md), info: SEC-001 `granted_for` lets a board member narrowed out of `mail.print` or `invoice.enter` (D170) still mail an ARC decision letter and enter its postage invoice through `arc.letter_mail`; accepted by design, document in security.md or refuse when narrowed if the owner prefers.
 - From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).
 - From the 0.94.0 review (regression/reviews/release-0940.md): BUG-004 (low) a required meeting whose proposed day has passed can't be moved on Base calendar (offer a later day); BUG-005 (low) changing the budget-days or cadence rule after confirming can offer a second budget meeting (link by kind and fiscal year).

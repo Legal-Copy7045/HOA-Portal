@@ -22,6 +22,7 @@ import datetime
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
+from django.utils import timezone
 
 from audit.services import record_event
 from core import pdf
@@ -42,6 +43,10 @@ class ItemizedError(ValueError):
 
 def title_for(fiscal_year: int) -> str:
     return f"Itemized accounting FY{fiscal_year} (9 months actual, 3 estimated)"
+
+
+def _today() -> datetime.date:
+    return timezone.localdate()
 
 
 def cutoff(fiscal_year: int) -> datetime.date:
@@ -204,6 +209,14 @@ def publish(fiscal_year: int, *, actor, request=None):
     a = accounting(fiscal_year, actor=actor)
     if a["budget"] is None:
         raise ItemizedError(f"FY{fiscal_year} has no adopted budget to measure against.")
+    # Owners get it only once its nine actual months are over (0.103.0 review
+    # BUG-003); the board can read the page and PDF before then.
+    through = cutoff(fiscal_year)
+    if _today() <= through:
+        raise ItemizedError(
+            f"The nine actual months end on {through:%B} {through.day}, {through.year}: "
+            "publish it to owners after that."
+        )
     upload = SimpleUploadedFile(
         f"itemized-accounting-fy{fiscal_year}.pdf", pdf_bytes(a), content_type="application/pdf"
     )

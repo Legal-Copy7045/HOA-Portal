@@ -77,6 +77,29 @@ def test_lowering_a_type_threshold_loosens_a_control():
     assert not rule_guard.loosens("vote.declaration_amendment_percent", "80")
 
 
+def test_measuring_against_ballots_cast_instead_of_all_homes_loosens_a_control():
+    """0.103.0 review BUG-001: one board member could switch a type's basis
+    from all homes to ballots cast at once."""
+    assert rule_guard.loosens("vote.declaration_amendment_basis", "cast")
+    assert rule_guard.loosens("vote.termination_basis", "cast")
+    assert not rule_guard.loosens("vote.declaration_amendment_basis", "all")
+    assert not rule_guard.loosens("vote.director_removal_basis", "all")  # default is cast
+
+
+def test_switching_a_basis_to_ballots_cast_waits_for_a_second_board_member(w):
+    from community.models import GoverningRule
+
+    waiting = community.set_rule(
+        key="vote.termination_basis",
+        value="cast",
+        citation="Declaration § 13.1",
+        actor=w["board"],
+    )
+    assert waiting is not None
+    assert rule("vote.termination_basis") == "all"
+    assert not GoverningRule.objects.filter(key="vote.termination_basis", value="cast").exists()
+
+
 def test_a_general_vote_keeps_the_pass_rule_of_ballots_cast(w):
     vote = _open(w, _vote(w, "general"))
     assert (vote.pass_percent, vote.threshold_basis, vote.vote_type) == (51, "cast", "general")

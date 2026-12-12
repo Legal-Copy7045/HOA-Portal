@@ -150,6 +150,16 @@ def test_nobody_signs_a_register_that_pays_themselves(w, monkeypatch):
     assert register.sign(MONTH, actor=w["president"]).capacity == "acting"
 
 
+def test_an_acting_treasurer_paid_in_the_month_does_not_sign_it(w, monkeypatch):
+    """0.103.0 review BUG-002: the refusal held only for the Treasurer."""
+    _pay(w, 12_500)
+    paid = {w["treasurer"].pk, w["president"].pk}
+    monkeypatch.setattr(register, "_pays_signer", lambda rows, user: user.pk in paid)
+    with pytest.raises(register.RegisterError, match="payment to you"):
+        register.sign(MONTH, actor=w["president"])
+    assert not DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
+
+
 def test_the_page(client, w):
     _pay(w, 12_500)
     url = reverse("treasurer_register") + f"?month={MONTH}"

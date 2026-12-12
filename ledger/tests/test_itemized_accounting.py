@@ -108,7 +108,22 @@ def test_only_the_board_publishes(w):
         itemized.publish(FY, actor=w["manager"])
 
 
-def test_publish_files_it_for_every_owner_and_again_as_a_version(w):
+def _after_cutoff(monkeypatch):
+    monkeypatch.setattr(
+        itemized, "_today", lambda: itemized.cutoff(FY) + datetime.timedelta(days=1)
+    )
+
+
+def test_it_is_not_published_before_the_nine_months_are_over(w, monkeypatch):
+    """0.103.0 review BUG-003: owners never get "actual" months still to come."""
+    monkeypatch.setattr(itemized, "_today", lambda: itemized.cutoff(FY))
+    with pytest.raises(itemized.ItemizedError, match="publish it to owners after that"):
+        itemized.publish(FY, actor=w["board"])
+    assert itemized.published(FY) is None
+
+
+def test_publish_files_it_for_every_owner_and_again_as_a_version(w, monkeypatch):
+    _after_cutoff(monkeypatch)
     document = itemized.publish(FY, actor=w["board"])
     assert document.visibility == "owners"
     assert document.folder.name == itemized.FOLDER
@@ -129,6 +144,7 @@ def test_the_page_for_board_manager_and_not_owners(client, w, monkeypatch):
     from ledger.books import funds
 
     monkeypatch.setattr(funds, "books_start", lambda: datetime.date(FY, 1, 1))
+    _after_cutoff(monkeypatch)
     url = reverse("itemized_accounting") + f"?year={FY}"
     client.force_login(w["owner"])
     assert client.get(url).status_code == 403

@@ -408,3 +408,35 @@ def test_settings_page_links_to_it_for_the_board_only(client, board):
         client.force_login(manager)
         resp = client.get(reverse("community_settings"))
         assert b'data-testid="rules-workbook-link"' not in resp.content
+
+
+def test_a_blank_notes_cell_keeps_the_notes_on_record(board):
+    """0.103.0 review BUG-004: the download leaves Notes empty, so an upload
+    erased every changed setting's notes."""
+    from community import services as community
+
+    community.set_rule(
+        key="vote.min_open_days",
+        value="8",
+        citation="Bylaws § 2.11(a)",
+        notes="Board resolution 2026-11",
+        actor=board,
+    )
+    rows = [{"row": 2, "key": "vote.min_open_days", "value": "10", "citation": "Bylaws § 2.11(a)"}]
+    rw.apply(rw.sign(rw.check_rows(rows), actor=board), actor=board)
+    saved = GoverningRule.objects.get(key="vote.min_open_days")
+    assert (saved.value, saved.notes) == ("10", "Board resolution 2026-11")
+
+
+def test_a_long_run_of_empty_rows_ends_the_sheet(board):
+    """0.103.0 review EXP-004: a sheet declaring a million rows is not walked."""
+    blanks = [("", "", "", "")] * (rw.MAX_BLANK_RUN + 1)
+    data = _book(
+        [
+            ("vote.min_open_days", "10", "Bylaws § 2.11(a)", ""),
+            *blanks,
+            ("payment_plan.default_days", "15", "Rules 5.7", ""),
+        ]
+    )
+    result = rw.check(data, actor=board)
+    assert [r.key for r in result.changes] == ["vote.min_open_days"]

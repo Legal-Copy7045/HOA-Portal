@@ -50,7 +50,16 @@ def test_every_numeric_rule_is_classified():
     assert set(rule_guard.GUARDED) <= set(REGISTRY)
     assert set(rule_guard.NOT_CONTROLS) <= set(REGISTRY)
     assert not set(rule_guard.GUARDED) & rule_guard.NOT_CONTROLS
-    assert set(rule_guard.GUARDED.values()) <= {rule_guard.UP, rule_guard.DOWN}
+    assert set(rule_guard.GUARDED.values()) <= {rule_guard.UP, rule_guard.DOWN, rule_guard.CHOICE}
+    # A guarded choice rule lists every one of its choices, tightest first.
+    for key, direction in rule_guard.GUARDED.items():
+        if direction == rule_guard.CHOICE:
+            assert set(rule_guard.CHOICE_ORDER[key]) == {v for v, _ in REGISTRY[key].choices}, key
+    # Every choice in the Voting thresholds group moves a vote's bar: guarded
+    # (0.103.0 review BUG-001: "all homes" to "ballots cast" loosens it).
+    for key, spec in REGISTRY.items():
+        if spec.group == "Voting thresholds":
+            assert key in rule_guard.GUARDED, key
     # A group holding a guarded rule is never waved through as a whole.
     guarded_groups = {REGISTRY[k].group for k in rule_guard.GUARDED}
     assert not guarded_groups & rule_guard.NOT_CONTROL_GROUPS
