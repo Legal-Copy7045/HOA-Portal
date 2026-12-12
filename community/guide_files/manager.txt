@@ -1,0 +1,45 @@
+title: Guide for the manager
+summary: What the manager does in the portal: owners' questions, data entry, invoices and payments, meetings and mail. The board decides.
+order: 3
+---
+## Your part
+
+### What the manager does
+The manager enters information and moves work along: owners' questions, requests, invoices, payments received, bank lines, paper mail, drafts of notices and agendas. The manager never approves or decides: approvals and decisions are the board's, and the ARC's for home change requests.
+
+### Your dashboard and My items
+The dashboard starts with what needs you, then what is waiting on someone else and [[Money at a glance]]. [[My items]] lists everything waiting for you; [[Record payments received]] is a quick action on the dashboard.
+
+![The manager's dashboard](manager-dashboard)
+
+## Owners' questions
+
+### Answer a question in the Inbox
+1. Open Inbox (under Association). Needs reply shows what is waiting.
+2. Open a question, write under [[Write a message]] and choose [[Send]]. The owner gets it by email.
+3. An [[Internal note (board, manager and reviewers only; never sent to the owner)]] stays inside the portal.
+4. [[Assign]] it to someone, and [[Mark as resolved]] when it is done. The owner can reopen it.
+
+![An owner's question: messages, status and who it is assigned to](manager-request)
+
+## Money in and out
+
+### Record payments received
+Choose Record payments received on the dashboard. On [[Record payments]], enter each check or other payment that came in outside the portal: the home, the amount, the check number and the date received. [[Add another row]] for more, then [[Record these payments]]. Each payment goes to the home's account, oldest charges first.
+
+![Recording payments received](manager-record-payments)
+
+### Enter an invoice
+[[Invoices]] (under Finance) lists every bill, by state: [[Draft]], [[Awaiting approval]], [[Approved]] and [[Paid]]. Enter a new invoice with its file; it then waits for the board's approval. The board, not the manager, approves it.
+
+![The invoices list](manager-invoices)
+
+## Meetings, notices and mail
+
+### Draft the agenda and notices
+The manager can prepare a meeting: add items to the [[Board agenda]], draft the notice and build the packet. A board member approves the notice before it goes out.
+
+![The board agenda](manager-agenda)
+
+### Paper mail
+Letters for owners who chose mail are queued for printing. My items tells you when there are letters to mail; mark them mailed once they are sent.

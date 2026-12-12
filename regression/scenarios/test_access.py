@@ -211,7 +211,15 @@ def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who
     )
     if who == "arc_reviewer":
         # Staff see the pre-launch mail hold banner (D173, 0.83.0).
-        allowed_prefixes += ("arc.", "document.", "violation.view", "inbox.", "mail_hold.view")
+        # D-GUIDES: the ARC reviewers' own guide in Help (reading only).
+        allowed_prefixes += (
+            "arc.",
+            "document.",
+            "violation.view",
+            "inbox.",
+            "mail_hold.view",
+            "guide.arc",
+        )
     assert sorted(a for a in extra if not a.startswith(allowed_prefixes)) == []
 
 

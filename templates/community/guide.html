@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ guide.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs no-print" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / <a href="{% url 'guides' %}">Guides</a> / {{ guide.title }}</nav>
+  <div class="page-head"><div><h1>{{ guide.title }}</h1>
+    <p class="subtitle">{{ guide.summary }}</p></div>
+    <div class="actions no-print"><button type="button" class="secondary" data-print data-testid="guide-print">{% icon "file" %} Print or save as PDF</button></div></div>
+
+  <div class="guide">
+    <nav class="card guide-contents" aria-labelledby="contents-h" data-testid="guide-contents">
+      <h2 id="contents-h">Contents</h2>
+      <ol>{% for c in guide.chapters %}<li><a href="#{{ c.anchor }}">{{ c.title }}</a>{% if c.tasks %}<ul>{% for t in c.tasks %}{% if t.title %}<li><a href="#{{ t.anchor }}">{{ t.title }}</a></li>{% endif %}{% endfor %}</ul>{% endif %}</li>{% endfor %}</ol>
+    </nav>
+
+    <article class="card prose guide-body" data-testid="guide-body">
+      {{ body }}
+    </article>
+  </div>
+
+  <p class="small muted" data-testid="guide-pictures-note">{% if pictures.release %}Pictures taken on release {{ pictures.release }}{% if pictures.taken %} ({{ pictures.taken }}){% endif %}, {% else %}Pictures are {% endif %}from the demo community: every name, address and amount in them is made up. Your own pages show your own details, and some buttons appear only when the board has switched a feature on.</p>
+
+  {% if others %}<section class="card no-print" aria-labelledby="other-guides-h">
+    <h2 id="other-guides-h">Other guides you can read</h2>
+    <ul class="list">{% for g in others %}<li><a class="title" href="{% url 'guide' g.slug %}">{% icon "book" %} {{ g.title }}</a></li>{% endfor %}</ul>
+  </section>{% endif %}
+
+  {% if can_ask %}<p class="no-print"><a class="btn secondary" href="{{ ask_url }}">{% icon "mail" %} Still stuck? Ask the board</a></p>{% endif %}
+{% endblock %}

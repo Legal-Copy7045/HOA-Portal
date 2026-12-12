@@ -1,0 +1,237 @@
+{
+ "release": "0.100.0",
+ "taken": "2026-12-12",
+ "note": "Fictional demo community. Retaken before every release: python3 regression/run.py guide-pictures",
+ "pictures": {
+  "arc-dashboard": {
+   "guide": "arc",
+   "width": 1280,
+   "height": 860
+  },
+  "arc-queue": {
+   "guide": "arc",
+   "width": 1280,
+   "height": 860
+  },
+  "arc-request": {
+   "guide": "arc",
+   "width": 1280,
+   "height": 860
+  },
+  "arc-vote": {
+   "guide": "arc",
+   "width": 1280,
+   "height": 860
+  },
+  "auditor-accounting": {
+   "guide": "auditor",
+   "width": 1280,
+   "height": 860
+  },
+  "auditor-dashboard": {
+   "guide": "auditor",
+   "width": 1280,
+   "height": 860
+  },
+  "auditor-reports": {
+   "guide": "auditor",
+   "width": 1280,
+   "height": 860
+  },
+  "board-agenda": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-approval-rules": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-base-calendar": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-dashboard": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-decisions": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-finance-overview": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-homes": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-inbox": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-invitations": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-invoice": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-meeting": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-my-items": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-new-vote": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "board-settings": {
+   "guide": "board",
+   "width": 1280,
+   "height": 860
+  },
+  "manager-agenda": {
+   "guide": "manager",
+   "width": 1280,
+   "height": 860
+  },
+  "manager-dashboard": {
+   "guide": "manager",
+   "width": 1280,
+   "height": 860
+  },
+  "manager-invoices": {
+   "guide": "manager",
+   "width": 1280,
+   "height": 860
+  },
+  "manager-record-payments": {
+   "guide": "manager",
+   "width": 1280,
+   "height": 860
+  },
+  "manager-request": {
+   "guide": "manager",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-appearance": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-arc-new": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-ask-board": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-autopay": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-ballot": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-dashboard": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-documents": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-help": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-menu-phone": {
+   "guide": "owners",
+   "width": 390,
+   "height": 780
+  },
+  "owners-my-account": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-my-home": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-pay-once": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-profile": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-rsvp-phone": {
+   "guide": "owners",
+   "width": 390,
+   "height": 780
+  },
+  "owners-statement": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "owners-votes": {
+   "guide": "owners",
+   "width": 1280,
+   "height": 860
+  },
+  "sysadmin-dashboard": {
+   "guide": "sysadmin",
+   "width": 1280,
+   "height": 860
+  },
+  "sysadmin-keys": {
+   "guide": "sysadmin",
+   "width": 1280,
+   "height": 860
+  },
+  "sysadmin-status": {
+   "guide": "sysadmin",
+   "width": 1280,
+   "height": 860
+  },
+  "sysadmin-tasks": {
+   "guide": "sysadmin",
+   "width": 1280,
+   "height": 860
+  }
+ }
+}

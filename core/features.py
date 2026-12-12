@@ -72,6 +72,10 @@ FEATURES: list[Feature] = [
             "getting_started_flow",
             "getting_started_step",
             "getting_started_go",
+            # The illustrated guides (0.100.0 review SEC-001): behind Help too.
+            "guides",
+            "guide",
+            "guide_picture",
         },
     ),
     _f(

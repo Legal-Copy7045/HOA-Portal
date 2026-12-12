@@ -1,0 +1,126 @@
+# The Help guides' pictures (owner 2026-12-12; community/guides.py, regression/guide_pictures.py).
+# Each picture: name (as the guide's ![caption](name)), guide, role (a walkthrough persona:
+# owner, tenant, authorized, view_only, board, officer, manager, arc_reviewer, auditor, sysadmin),
+# path, width (desktop | phone), optional steps (go, click, open, open_all, fill, check, select,
+# menu, wait), highlight (words to outline), scroll_to (words to scroll to), element (a selector
+# to picture instead of the screen). Fictional demo community only.
+features: [online_payments, autopay]
+pictures:
+  # --- Owners and residents (community/guide_files/owners.txt) ---
+  - {name: owners-dashboard, guide: owners, role: owner, path: /}
+  - {name: owners-menu-phone, guide: owners, role: owner, path: /, width: phone, steps: [{menu: true}]}
+  - {name: owners-help, guide: owners, role: owner, path: /help/, highlight: ['css=[data-testid=help-tile-guides]']}
+  - {name: owners-my-account, guide: owners, role: owner, path: /my-account/, highlight: [Make a one-time payment]}
+  - name: owners-pay-once
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{click: Make a one-time payment}, {open: Pay only some charges}]
+    scroll_to: Make a payment
+  - name: owners-autopay
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{click: Set up monthly auto-pay}]
+    scroll_to: Make a payment
+  - name: owners-statement
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{open: Statement for}]
+    scroll_to: Statement for
+  - name: owners-my-home
+    guide: owners
+    role: owner
+    path: /my-home/
+    steps: [{open: Ask to add someone}]
+    scroll_to: Household members
+  - name: owners-ask-board
+    guide: owners
+    role: owner
+    path: /requests/?mine=1
+    steps: [{open: Ask the board}]
+  - name: owners-arc-new
+    guide: owners
+    role: owner
+    path: /arc/?mine=1
+    steps: [{open: Start a home change request}]
+  - {name: owners-votes, guide: owners, role: owner, path: /voting/}
+  - name: owners-ballot
+    guide: owners
+    role: owner
+    path: /voting/
+    steps: [{click: Install speed humps (demo)}]
+    scroll_to: Your ballot
+  - name: owners-rsvp-phone
+    guide: owners
+    role: owner
+    path: /calendar/
+    width: phone
+    steps: [{click: Community picnic (demo)}]
+    scroll_to: RSVP
+  - {name: owners-documents, guide: owners, role: owner, path: /documents/}
+  - {name: owners-profile, guide: owners, role: owner, path: /account/profile/, scroll_to: How we reach you}
+  - {name: owners-appearance, guide: owners, role: owner, path: /account/profile/, scroll_to: Appearance}
+  # --- Board members (community/guide_files/board.txt) ---
+  - {name: board-dashboard, guide: board, role: board, path: /}
+  - {name: board-my-items, guide: board, role: board, path: /my-items/}
+  - {name: board-decisions, guide: board, role: board, path: /board/decisions/}
+  - {name: board-inbox, guide: board, role: board, path: /board/inbox/}
+  - {name: board-homes, guide: board, role: board, path: /lots/}
+  - {name: board-invitations, guide: board, role: board, path: /board/rollout/}
+  - name: board-meeting
+    guide: board
+    role: board
+    path: /calendar/?manage=1
+    steps: [{click: Board meeting (demo)}]
+    scroll_to: Run this meeting
+  - {name: board-agenda, guide: board, role: board, path: /board/agenda/}
+  - {name: board-base-calendar, guide: board, role: board, path: /board/base-calendar/}
+  - name: board-new-vote
+    guide: board
+    role: board
+    path: /voting/manage/
+    steps: [{open: New vote}]
+  - {name: board-finance-overview, guide: board, role: board, path: /finance/overview/, scroll_to: Finance overview}
+  - name: board-invoice
+    guide: board
+    role: board
+    path: /finance/invoices/?state=pending_approval
+    steps: [{click: PP-103}]
+    scroll_to: Progress
+  - {name: board-settings, guide: board, role: board, path: /board/setup/, scroll_to: Settings}
+  - {name: board-approval-rules, guide: board, role: board, path: /settings/approval-rules/}
+  # --- The manager (community/guide_files/manager.txt) ---
+  - {name: manager-dashboard, guide: manager, role: manager, path: /}
+  - name: manager-request
+    guide: manager
+    role: manager
+    path: /board/inbox/
+    steps: [{click: Loose paver by the mailbox (demo)}]
+  - {name: manager-record-payments, guide: manager, role: manager, path: /finance/ledger/record-payments/}
+  - {name: manager-invoices, guide: manager, role: manager, path: /finance/invoices/}
+  - {name: manager-agenda, guide: manager, role: manager, path: /board/agenda/}
+  # --- ARC reviewers (community/guide_files/arc.txt) ---
+  - {name: arc-dashboard, guide: arc, role: arc_reviewer, path: /}
+  - {name: arc-queue, guide: arc, role: arc_reviewer, path: /arc/}
+  - name: arc-request
+    guide: arc
+    role: arc_reviewer
+    path: /arc/
+    steps: [{click: Split-rail fence (demo)}]
+  - name: arc-vote
+    guide: arc
+    role: arc_reviewer
+    path: /arc/
+    steps: [{click: Split-rail fence (demo)}]
+    scroll_to: css=#vote
+  # --- The auditor (community/guide_files/auditor.txt) ---
+  - {name: auditor-dashboard, guide: auditor, role: auditor, path: /}
+  - {name: auditor-accounting, guide: auditor, role: auditor, path: /finance/accounting/}
+  - {name: auditor-reports, guide: auditor, role: auditor, path: /reports/}
+  # --- The system administrator (community/guide_files/sysadmin.txt) ---
+  - {name: sysadmin-dashboard, guide: sysadmin, role: sysadmin, path: /}
+  - {name: sysadmin-status, guide: sysadmin, role: sysadmin, path: /ops/status/}
+  - {name: sysadmin-tasks, guide: sysadmin, role: sysadmin, path: /ops/tasks/}
+  - {name: sysadmin-keys, guide: sysadmin, role: sysadmin, path: /ops/status/keys/}

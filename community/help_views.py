@@ -33,6 +33,12 @@ def _topic_cards(request) -> list[dict]:
     return out
 
 
+def _guides_for(user) -> list:
+    from community import guides
+
+    return guides.for_user(user)
+
+
 def _ask_context(request, topic=None) -> dict:
     return {
         "ask_url": helpdocs.ask_url(topic),
@@ -48,6 +54,7 @@ def help_index(request):
         "community/help.html",
         {
             "topics": _topic_cards(request),
+            "guides": _guides_for(request.user),
             "faq_on": features.enabled("faq", request),
             "checklist": checklist.for_user(request.user, request),
             "clarity_on": bool(clarity.active_project_id()),
@@ -410,3 +417,70 @@ def getting_started_go(request, key):
     elif step.action == "open_board":
         checklist.act(request.user, "open_board", request)
     return redirect(checklist.with_next(target, back))
+
+
+# --- Illustrated guides (owner 2026-12-12: "Portal Help, by role, printable") ---------------
+
+
+def _guide_or_refuse(request, slug):
+    from community import guides
+
+    guide = guides.get(slug)
+    if guide is None:
+        raise Http404
+    policy.require(request.user, guide.action)
+    return guide
+
+
+@login_required
+def guides_index(request):
+    """Guides: the illustrated guides of the person's roles (a list even with one: the
+    guide's breadcrumb leads here, and a forward would read as a broken page)."""
+    from community import guides
+
+    policy.require(request.user, "help.view")
+    found = guides.for_user(request.user)
+    if not found:
+        raise PermissionDenied
+    return render(
+        request,
+        "community/guides.html",
+        {"guides": found, "pictures": guides.manifest()},
+    )
+
+
+@login_required
+def guide(request, slug):
+    from community import guides
+
+    found = _guide_or_refuse(request, slug)
+    body = guides.render(found, lambda name: reverse("guide_picture", args=[found.slug, name]))
+    return render(
+        request,
+        "community/guide.html",
+        {
+            "guide": found,
+            "body": body,
+            "pictures": guides.manifest(),
+            "others": [g for g in guides.for_user(request.user) if g.slug != found.slug],
+            **_ask_context(request),
+        },
+    )
+
+
+@login_required
+def guide_picture(request, slug, name):
+    """One of a guide's pictures (fictional demo data), only for someone who may read the
+    guide: streamed after the check, never a static file anyone could open."""
+    from django.http import FileResponse
+
+    from community import guides
+
+    found = _guide_or_refuse(request, slug)
+    path = guides.picture(found.slug, name)
+    if path is None:
+        raise Http404
+    response = FileResponse(path.open("rb"), content_type="image/png")
+    response["Cache-Control"] = "private, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

@@ -1345,6 +1345,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
 .mode-seg.active.mode-seg-board { background: var(--board); color: #fff; }
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
+/* Longer words (an ARC member's "Committee work" / "My home") wrap inside their segment instead of
+   running over the other one at the sidebar's width (0.100.0, found by the illustrated manual). */
+.mode-switch:not(.mode-switch-compact) .mode-seg { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; }
 .mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
 .mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
 /* Phone: the compact pill in the top bar, and the full pill stays in the slide-out menu too
@@ -2815,3 +2818,34 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .plan-line .plan-when { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .25rem; }
 .plan-line .plan-when label { display: grid; gap: .2rem; font-size: .875rem; }
 .plan-line .plan-when input { width: auto; }
+
+/* Illustrated guides in Help (owner 2026-12-12, community/guides.py). */
+.guide { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .guide { grid-template-columns: 15rem minmax(0, 1fr); align-items: start; } .guide-contents { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; } }
+.guide-contents h2 { font-size: 1rem; margin-top: 0; }
+.guide-contents ol, .guide-contents ul { padding-left: 1.1rem; margin: .2rem 0; }
+.guide-contents li { margin: .2rem 0; font-size: .9rem; }
+.guide-body.prose { max-width: 52rem; }
+.guide-body h2 { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.guide-body h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.guide-body h3 { margin-top: 1.4rem; }
+.guide-body ol, .guide-body ul { padding-left: 1.4rem; margin-bottom: .9rem; }
+.guide-body li { margin: .25rem 0; }
+.guide-body .ui-label { font-weight: 600; }
+.guide-note { border-left: 4px solid var(--accent-line); background: var(--surface-2); padding: .6rem .8rem; border-radius: var(--radius-sm); }
+.guide-figure { margin: 1rem 0 1.4rem; }
+.guide-figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.guide-figure-phone img { max-width: 20rem; }
+.guide-figure figcaption { font-size: .85rem; color: var(--muted); margin-top: .35rem; }
+@media print {
+  .guide { display: block; }
+  .guide-contents { break-after: page; }
+  .guide-body h2 { break-before: page; border-top: 0; }
+  .guide-body h2:first-child { break-before: auto; }
+  .guide-figure { break-inside: avoid; }
+  .guide-figure img { max-height: 15cm; width: auto; max-width: 100%; }
+  .guide-figure-phone img { max-height: 11cm; }
+  .guide-contents { columns: 2; column-gap: 2rem; }
+  .guide-contents li { margin: 0; font-size: .85rem; break-inside: avoid; }
+  .guide-contents a { text-decoration: none; }
+}

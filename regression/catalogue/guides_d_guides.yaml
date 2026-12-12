@@ -1,0 +1,20 @@
+# Illustrated guides in Help, by role, retaken every release (D-GUIDES, owner 2026-12-12).
+# `match` runs over "<stage>:<check>".
+- feature: "Six illustrated guides in Help (owners and residents, board, manager, ARC reviewers, auditor, sysadmin): each role reads only its own guide, the board every guide; a Help tile, a Guides list (one guide opens directly), contents, Print or save as PDF"
+  since: D-GUIDES
+  match: ["^unit:community/tests/test_guides.py::test_(each_role_reads_only|someone_with_no_role|an_unknown_guide|every_guide_has)", "^unit:core/tests/test_url_matrix.py::test_.*\\[guide"]
+- feature: "A guide's pictures are streamed only after the guide's check (private cache, PNG only, no path from the request); anonymous visitors are sent to sign in"
+  since: D-GUIDES
+  match: ["^unit:community/tests/test_guides.py::test_(a_picture_name_never|anonymous_visitors|each_role_reads_only)"]
+- feature: "The guides' words are escaped (no raw HTML, no javascript links); [[labels]] mark words on the screen"
+  since: D-GUIDES
+  match: ["^unit:community/tests/test_guides.py::test_the_words_are_escaped"]
+- feature: "Every release retakes the pictures with the walkthrough's demo personas and stamps the manifest with VERSION; every picture a guide shows is in the capture list and none is left over"
+  since: D-GUIDES
+  match: ["^unit:community/tests/test_guides.py::test_(the_pictures_were_retaken|every_picture_is_taken)", "^walkthrough:guide picture "]
+- feature: "The words of each guide task still match the portal: its [[labels]] are on its pictured pages (walkthrough check mode, and run.py guide-pictures)"
+  since: D-GUIDES
+  match: ["^walkthrough:guide .*matches the portal"]
+- feature: "A printed guide reads well on paper (contents, page breaks, pictures sized for a page)"
+  since: D-GUIDES
+  match: ["^manual:print a Help guide"]

@@ -3,6 +3,8 @@
 # Every piece must be escaped or built by our own code. New entry: python3 -m
 # core.guard_inventory --write, then replace TODO.
 
+"community/guides.py":
+  "render": {uses: 1, reason: "Help guides: escaped first (help._inline), fixed tags only; picture names and sizes from our own manifest"}
 "community/help.py":
   "render_text": {uses: 1, reason: "owner help: built from escaped text with fixed tags only"}
 "governance/letter_draft.py":

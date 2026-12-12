@@ -5,6 +5,7 @@ python regression/page_setup.py sessions <out.json> # one signed-in session per 
 python regression/page_setup.py walk-sessions <out.json>  # every role, for the walkthrough
 python regression/page_setup.py snapshot-sessions <out.json>  # the six roles, no passkey tester
 python regression/page_setup.py flow-scene <out.json> [key,key]  # the nightly flows' people and scenes (D201)
+python regression/page_setup.py guide-scene <spec.yaml>   # the Help guides' pictures: switches on (owner 2026-12-12)
 
 The page stage uses six roles (board, owner, manager, auditor, tenant, former
 owner) and a signed-out passkey tester. The walkthrough stage adds the
@@ -149,7 +150,7 @@ def sessions(out: str, *, every_role: bool = False, passkey: bool = True) -> Non
                 },
             },
         }
-        Path(out).with_name("walk-secrets.json").write_text(json.dumps(by_role), encoding="utf-8")
+        Path(out).with_name(secrets_name(out)).write_text(json.dumps(by_role), encoding="utf-8")
         return
     if not passkey:
         # The simulation's snapshot crawl (run.py crawl_snapshot) runs beside
@@ -227,6 +228,42 @@ def _more_roles(login, staff) -> dict[str, str]:
     return out
 
 
+def secrets_name(sessions_out: str) -> str:
+    """The walk's secrets file beside its sessions, or ``<stem>-secrets.json`` for another
+    run (the guide pictures), so one never overwrites the other's (0.100.0 review BUG-002)."""
+    stem = Path(sessions_out).stem
+    return "walk-secrets.json" if stem == "walk-sessions" else f"{stem}-secrets.json"
+
+
+def guide_scene(spec: str) -> None:
+    """The Help guides' pictures show optional features the demo leaves off (owner
+    2026-12-12): the spec's ``features`` are switched on, as a board member, on this
+    throwaway demo database only. Online payments use the walk's Stripe stand-in
+    (regression/fake_services.py: a made-up test key, no Stripe call)."""
+    import django
+    import yaml
+
+    django.setup()
+    from regression import fake_services
+
+    fake_services.after_setup()
+    from django.conf import settings
+
+    from community.models import Person
+    from core import features
+    from core.scoping import system_access
+
+    # Only on a regression demo database (0.100.0 review EXP-003).
+    name = settings.DATABASES["default"]["NAME"]
+    if not str(name).startswith("hoa_reg"):
+        raise SystemExit(f"guide-scene runs only on a regression database (hoa_reg...), not {name}")
+    wanted = yaml.safe_load(Path(spec).read_text(encoding="utf-8")).get("features", [])
+    with system_access("guide pictures scene"):
+        board = Person.objects.filter(board_seats__isnull=False, user__isnull=False).first()
+    for key in wanted:
+        features.set_feature(key, True, actor=board.user)
+
+
 def totp(secret: str) -> None:
     import django
 
@@ -279,6 +316,8 @@ if __name__ == "__main__":
         sessions(arg, every_role=True)
     elif command == "snapshot-sessions":
         sessions(arg, passkey=False)
+    elif command == "guide-scene":
+        guide_scene(arg)
     elif command == "flow-scene":
         import django
 
