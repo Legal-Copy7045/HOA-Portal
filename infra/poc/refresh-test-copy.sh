@@ -99,9 +99,15 @@ chmod 600 "$WORK/keys.sealed"
 # columns; a value read here is reduced to t/f and hex before it is used.
 # Kept in a file until they are back (0.97.0 review BUG-004): a refresh that
 # stops after the load, and its re-run, would otherwise read the copy's "off".
-AUTO_KEEP=/root/.hoa-testcopy-auto-install
+AUTO_KEEP="${AUTO_KEEP_FILE:-/root/.hoa-testcopy-auto-install}"
+# A saved file more than a week old is from a refresh long past, not the one
+# being re-run: it is not used (0.98.0 review, info), and its age is shown.
+if [ -f "$AUTO_KEEP" ] && [ -n "$(find "$AUTO_KEEP" -maxdepth 0 -mmin +10080 2>/dev/null)" ]; then
+  echo "==> Ignoring automatic-install settings saved by a refresh more than a week ago ($(date -r "$AUTO_KEEP" '+%Y-%m-%d %H:%M'))"
+  rm -f "$AUTO_KEEP"
+fi
 if [ -f "$AUTO_KEEP" ]; then
-  echo "==> An earlier refresh stopped before it put automatic installs back: using what it saved"
+  echo "==> An earlier refresh stopped before it put automatic installs back: using what it saved on $(date -r "$AUTO_KEEP" '+%Y-%m-%d %H:%M')"
   read -r AUTO_ON AUTO_COMMIT _ <"$AUTO_KEEP" || true
   AUTO_ON="$(printf '%s' "${AUTO_ON:-}" | tr -cd 'tf' | cut -c1)"
   AUTO_COMMIT="$(printf '%s' "${AUTO_COMMIT:-}" | tr -cd '0-9a-f' | cut -c1-40)"

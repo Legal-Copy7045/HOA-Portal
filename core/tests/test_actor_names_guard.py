@@ -124,3 +124,64 @@ def test_sysadmin_activity_lists_people_by_name(client):
     assert "the.sysadmin@example.com" not in page
     csv = client.get(reverse("sysadmin_activity"), {"export": "csv"}).content.decode()
     assert "the.sysadmin@example.com" not in csv
+
+
+def _same_name(*logins, name="Pat Example"):
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("t"):
+        Person.objects.filter(user__in=logins).update(display_name=name)
+    for login in logins:
+        for attr in ("_display_name", "_audit_name"):
+            login.__dict__.pop(attr, None)
+
+
+@pytest.mark.django_db
+def test_audit_pages_tell_apart_two_logins_with_one_name(client):
+    """0.93.0 review EXP-001 (owner 2026-12-12): two people with the same
+    name are told apart on audit pages by the login's email; a name nobody
+    else has stays as it is."""
+    from audit.services import record_event
+
+    first = make_member(roles=[Role.SYSADMIN], email="first.pat@example.com")
+    second = make_member(roles=[Role.SYSADMIN], email="second.pat@example.com")
+    alone = make_member(roles=[Role.SYSADMIN], email="only.one@example.com")
+    _same_name(first, second)
+    for who in (first, second, alone):
+        record_event("role.sysadmin_nominated", actor=who, metadata={"person_id": 1})
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    page = client.get(reverse("sysadmin_activity")).content.decode()
+    assert "Pat Example (first.pat@example.com)" in page
+    assert "Pat Example (second.pat@example.com)" in page
+    assert display_name(alone) in page and "only.one@example.com" not in page
+    csv = client.get(reverse("sysadmin_activity"), {"export": "csv"}).content.decode()
+    assert "Pat Example (first.pat@example.com)" in csv
+    assert "Pat Example (second.pat@example.com)" in csv
+
+
+@pytest.mark.django_db
+def test_audit_pages_number_logins_with_no_name_never_their_email(client):
+    """0.96.0 review BUG-003: logins with no person record (made on the
+    server) each show their login number beside the neutral label, never
+    any part of the email (0.96.0, owner)."""
+    from audit.services import record_event
+    from community.tests.factories import UserFactory
+    from core.people import audit_name
+
+    one = UserFactory(email="lonely.one@example.com")
+    two = UserFactory(email="lonely.two@example.com")
+    assert audit_name(one) != audit_name(two)
+    assert audit_name(one) == f"Account holder (no name on record) (login #{one.pk})"
+    for who in (one, two):
+        record_event("role.sysadmin_nominated", actor=who, metadata={"person_id": 1})
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    page = client.get(reverse("sysadmin_activity")).content.decode()
+    csv = client.get(reverse("sysadmin_activity"), {"export": "csv"}).content.decode()
+    for text in (page, csv):
+        assert f"(login #{one.pk})" in text and f"(login #{two.pk})" in text
+        assert "lonely" not in text
+    out = Template("{% load portal %}{{ who|audit_name }}").render(Context({"who": two}))
+    assert out == f"Account holder (no name on record) (login #{two.pk})"

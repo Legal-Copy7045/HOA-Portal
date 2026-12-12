@@ -2764,9 +2764,9 @@ def _name(user) -> str:
     if not getattr(user, "pk", None):
         return "The server operator"
     try:
-        from core.people import display_name
+        from core.people import audit_name
 
-        return display_name(user)
+        return audit_name(user)
     except Exception:  # a name is only a courtesy here
         return "A sysadmin"
 

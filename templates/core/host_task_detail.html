@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / {{ spec.label }}</div>
   <div class="page-head"><div><h1>{{ spec.label }}</h1>
-    <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by|person_name }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
+    <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by|audit_name }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
   <section class="card"><h2>What it does</h2><p>{{ spec.effect }}</p>
     {% if task.state == "sealing" %}<p class="small muted" role="status">The background worker is handing the saved token to the server, sealed for the server's own key (the web server cannot open it). Refresh this page in a minute.</p>{% endif %}
     {% if task.progress and task.state == "running" %}<p class="small" data-testid="progress">Now: {{ task.progress }}</p>{% endif %}
@@ -24,7 +24,7 @@
     {% if restore_problem %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ restore_problem }}</span></div>{% endif %}
   </section>{% endif %}
   <section class="card"><h2>Decisions</h2>
-    <ul class="list">{% for d in decisions %}<li><div class="grow">{{ d.get_decision_display }} by {{ d.by|person_name }}{% if d.alone %} (alone: nobody else could approve it, or setup mode){% endif %}</div><span class="small muted">{{ d.at|date:"M j, Y g:i A" }}</span></li>{% empty %}<li class="muted">None yet.</li>{% endfor %}</ul>
+    <ul class="list">{% for d in decisions %}<li><div class="grow">{{ d.get_decision_display }} by {{ d.by|audit_name }}{% if d.alone %} (alone: nobody else could approve it, or setup mode){% endif %}</div><span class="small muted">{{ d.at|date:"M j, Y g:i A" }}</span></li>{% empty %}<li class="muted">None yet.</li>{% endfor %}</ul>
     {% if can_decide or can_cancel %}
       {% if can_decide and spec.fresh and not fresh %}<p class="small"><a class="btn secondary small" href="{{ reveal_url }}">Confirm it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %}</a> to decide.</p>{% endif %}
       <form method="post">{% csrf_token %}<div class="inline-form">

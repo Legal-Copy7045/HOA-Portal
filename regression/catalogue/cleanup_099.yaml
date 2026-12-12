@@ -1,0 +1,19 @@
+# 0.99.0 cleanup release (owner 2026-12-12): autopay after a late bank failure, telling people
+# apart on audit pages, a "(1)" on System status for a release to install, and the info notes
+# from the 0.98.0 review. `match` runs over "<stage>:<check>".
+- feature: "Autopay charges a month whose one-time bank payment (counted for it) failed after the week's charge window, within a week of the failure, once (0.96.0 review BUG-002)"
+  since: "0.99.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_autopay_late_bank_failure\\.py::test_"]
+- feature: "Audit and approval pages tell people apart: a name two logins share adds the login's email; a login with no name on record adds its login number, never its email (0.93.0 EXP-001, 0.96.0 BUG-003)"
+  since: "0.99.0"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_actor_names_guard\\.py::test_audit_pages_"]
+- feature: "System status shows a count (1) when a newer release is ready to install, for sysadmins, with a My items entry; none while an install is on its way or for an older release"
+  since: "0.99.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_count\\.py::test_"]
+- feature: "Automatic installs (test system): the 15 quiet minutes count from when the agent first saw the release, not the commit's own time; a refresh ignores settings saved more than a week ago"
+  since: "0.99.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_auto_install\\.py::test_the_quiet_minutes", "^unit:core/tests/test_auto_install\\.py::test_a_refresh_ignores"]

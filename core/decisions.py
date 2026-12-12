@@ -123,7 +123,7 @@ def _name_resets(rows, viewer) -> None:
         return
     from accounts.models import MfaReset
     from community.models import Ownership
-    from core.people import display_name
+    from core.people import audit_name, display_name
     from core.scoping import system_access
 
     with system_access("decisions: sign-in resets"):
@@ -147,7 +147,7 @@ def _name_resets(rows, viewer) -> None:
         homes = "; ".join(lots.get(reset.subject_id, [])) or "no current home"
         row["title"] = f"Sign-in reset for {display_name(reset.subject)}"
         row["detail"] = (
-            f"{reset.subject.email} · {homes} · Started by {display_name(reset.started_by)} on "
+            f"{reset.subject.email} · {homes} · Started by {audit_name(reset.started_by)} on "
             f"{reset.started_at:%b %-d} · identity checked: "
             f"{reset.get_verification_method_display().lower()}"
         )

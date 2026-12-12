@@ -9,7 +9,7 @@ module.exports = {
   key: 'autopay',
   title: 'Autopay: an owner includes special assessments on a phone, Pay now, and takes them out',
   order: 180,
-  people: ['owner2', 'owner'],
+  people: ['owner2', 'owner', 'president'],
   async run(t, facts) {
     const account = `/my-account/?home=${facts.lot}`;
     await t.step('owner2', 'sees the installment is not paid by autopay, with a Pay now link', async () => {
@@ -47,5 +47,23 @@ module.exports = {
       await owner.go(account);
       await owner.see('not paid by autopay');
     });
+    // 0.98.0 review (info): the board switches back off what the scene switched on, so the
+    // later flows and the dark pass see the demo as it was.
+    const off = (facts.switch_off || []).slice().reverse(); // autopay before online payments
+    if (off.length) {
+      await t.step('president', 'switches back off what the scene switched on', async () => {
+        const pres = t.persons.get('president') || (await t.as('president'));
+        await pres.go('/board/features/');
+        for (const key of off) {
+          const status = await pres.page.evaluate(async (feature) => {
+            const token = document.querySelector('input[name=csrfmiddlewaretoken]');
+            const body = new URLSearchParams({ csrfmiddlewaretoken: token ? token.value : '', feature });
+            const r = await fetch('/board/features/', { method: 'POST', body, credentials: 'same-origin', redirect: 'manual' });
+            return r.type === 'opaqueredirect' ? 302 : r.status;
+          }, key);
+          if (status !== 302) fail(`switching ${key} off answered ${status}`);
+        }
+      });
+    }
   },
 };

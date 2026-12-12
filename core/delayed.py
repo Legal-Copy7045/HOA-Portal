@@ -227,9 +227,9 @@ def name(user) -> str:
     if user is None or user is policy.SYSTEM:
         return "The system"
     try:
-        from core.people import display_name
+        from core.people import audit_name
 
-        return display_name(user)
+        return audit_name(user)
     except Exception:  # a name is only a courtesy here
         return "A board member"
 

@@ -340,6 +340,25 @@ release_settled() {
   [ $(( now - made )) -ge "$quiet" ]
 }
 
+# first_seen <commit> <now> <file>: when this machine first saw the release
+# commit (unix seconds), kept in <file> as "<commit> <seconds>". A new commit
+# starts its clock now. The quiet period counts from here, not from the
+# commit's own time, which its author sets (0.98.0 review, info). Prints
+# nothing when the commit or the time can't be read.
+first_seen() {
+  local commit="${1:-}" now="${2:-}" file="${3:-}" seen_commit="" seen_at=""
+  [[ "$commit" =~ ^[0-9a-f]{7,40}$ && "$now" =~ ^[0-9]{1,12}$ && -n "$file" ]] || return 0
+  if [ -f "$file" ]; then
+    read -r seen_commit seen_at _ <"$file" || true
+  fi
+  if [ "$seen_commit" = "$commit" ] && [[ "$seen_at" =~ ^[0-9]{1,12}$ ]] && [ "$seen_at" -le "$now" ]; then
+    printf '%s\n' "$seen_at"
+    return 0
+  fi
+  (umask 077; printf '%s %s\n' "$commit" "$now" >"$file") 2>/dev/null || return 0
+  printf '%s\n' "$now"
+}
+
 # preview_tag_ok <tag>: the shape preview/<MAJOR>.<MINOR>.<PATCH>-<n> only.
 preview_tag_ok() {
   [[ "$1" =~ $PREVIEW_TAG_RE ]]
