@@ -51,10 +51,12 @@ def test_each_persona_reads_exactly_its_own_guides(world, as_, effects, who):
     listing = client.get(reverse("guides"))
     if not MINE[who]:
         assert listing.status_code == 403
-    elif len(MINE[who]) == 1:
-        assert listing["Location"] == reverse("guide", args=[next(iter(MINE[who]))])
     else:
+        # A list even with one guide (0.100.0: a forward read as a broken page).
         assert listing.status_code == 200
+        body = listing.content.decode()
+        for slug in guides.SLUGS:
+            assert (reverse("guide", args=[slug]) in body) == (slug in MINE[who]), (who, slug)
     assert effects.nothing_changed(), effects.changes()
 
 
