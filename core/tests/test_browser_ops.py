@@ -958,3 +958,18 @@ def test_audit_hash_key_rotation_is_not_offered():
 
     row = next(r for r in SERVER_ONLY if r[0] == "AUDIT_HASH_KEY")
     assert row[3] is None and "never rotated" in row[2]
+
+
+def test_the_requester_sees_waiting_not_an_approve_button(client, admin, board2):
+    """Owner report 2026-12-12: the one who asked sees "Waiting for another
+    board member" (and Cancel), never Approve; another board member sees
+    Approve and no waiting note."""
+    _mfa(client, admin)
+    client.post(reverse("server_secret", args=["rotate_kek"]), {"confirm": "ROTATE"})
+    task = HostTask.objects.get()
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert 'data-testid="host-task-waiting-other"' in page
+    assert 'value="approve"' not in page and 'value="cancel"' in page
+    _mfa(client, board2)
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert 'value="approve"' in page and "host-task-waiting-other" not in page

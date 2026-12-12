@@ -41,6 +41,7 @@ PERMISSIONS = (
     "capital_project.approve",
     "resolution.record",
     "letter.approve",
+    "writeoff.approve",
 )
 
 # Filters: an old list page sends its bookmarks here with its kinds chosen.
@@ -75,6 +76,7 @@ ORDER = (
     "vendor_activation",
     "capital_project",
     "presidents_letter",
+    "write_off",
 )
 
 

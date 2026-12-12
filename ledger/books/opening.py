@@ -337,3 +337,34 @@ def waiting_for(user) -> list[OpeningCorrection]:
         .exclude(recorded_by_id=getattr(user, "pk", None))
         .select_related("connection")
     )
+
+
+def board_items(user) -> list:
+    """My items (and so the dashboard): corrections waiting for this board
+    member's agreement (2026-12-12 sweep: they waited unseen)."""
+    from django.urls import reverse as url
+
+    from core.money import format_cents
+    from core.my_items import Item
+    from core.policy import can
+    from core.scoping import system_access
+
+    if not can(user, "books.difference_agree"):
+        return []
+    with system_access("my items: opening corrections"):
+        rows = waiting_for(user)
+    link = url("books_accounts")
+    return [
+        Item(
+            "Finance overview",
+            f"Agree an opening balance correction of {format_cents(c.amount_cents)}",
+            f"{c.connection.display_name}: recorded by another board member; it counts in the "
+            "books once a different board member agrees.",
+            link,
+            "warning",
+            nav="ledger_home",
+            action_label="Review",
+            action_url=link,
+        )
+        for c in rows
+    ]
