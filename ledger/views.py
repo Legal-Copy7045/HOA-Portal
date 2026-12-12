@@ -1442,8 +1442,8 @@ def historic_budget(request, fiscal_year):
         {
             "fiscal_year": fiscal_year,
             "report": report,
-            "grid": budget_grid.lines(report, timezone.localdate()),
-            "balgrid": budget_grid.balance(report["summary"], report["months"]),
+            "grid": (grid := budget_grid.lines(report, timezone.localdate())),
+            "balgrid": budget_grid.balance(report["summary"], report["months"], align=grid),
             "bal": report["summary"],
             "portal_budget": Budget.objects.filter(fiscal_year=fiscal_year).first(),
             "unaudited": UNAUDITED,
@@ -1551,8 +1551,8 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "budget": budget,
         "report": report,
         "historic_also": budget.fiscal_year in _historic_budget_years(request),
-        "grid": budget_grid.lines(report, timezone.localdate()),
-        "balgrid": budget_grid.balance(extra["bal"], report["months"]),
+        "grid": (grid := budget_grid.lines(report, timezone.localdate())),
+        "balgrid": budget_grid.balance(extra["bal"], report["months"], align=grid),
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
@@ -1600,6 +1600,7 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
         **_budget_dues(budget),
+        **_budget_split(request, budget),
         **_budget_cap(request, budget),
         "can_change_dues": policy.can(request.user, "community.manage_rules"),
     }
@@ -1621,6 +1622,23 @@ def _budget_dues(budget) -> dict:
     return {
         "dues_preview": None,
         "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
+    }
+
+
+def _budget_split(request, budget) -> dict:
+    """Owner 2026-12-12: where each home's monthly amount goes (one source,
+    ``budget_prep.assessment_split``), the board's keep-today's-amount box on
+    a draft, and the too-low-spending warning."""
+    from ledger import budget_prep
+
+    split = budget_prep.assessment_split(budget)
+    draft = budget.status == "draft"
+    return {
+        "split": split,
+        "keep_form": draft
+        and (split["can_keep"] or not budget.keep_current_assessment)
+        and policy.can(request.user, "budget.adopt"),
+        "spending": budget_prep.spending_check(budget, split) if draft else None,
     }
 
 
@@ -1852,6 +1870,8 @@ def owner_budget(request):
             "past": past,
             "unaudited": _unaudited(),
             "money_stands": money_stands,
+            # Owner 2026-12-12: where each home's monthly amount goes.
+            "owner_split": None if past else _owner_split(request),
         }
     )
     if features.enabled("owner_finance_dashboard", request):
@@ -1928,6 +1948,35 @@ def owner_budget(request):
         }
     )
     return render(request, "ledger/budget_and_money.html", _basis_once(ctx))
+
+
+def _owner_split(request):
+    """Where each home's monthly amount goes, for owners (owner 2026-12-12),
+    from the budget owners see (adopted, or proposed and sent out): the same
+    figures as the budget page and the notices. Shown only while it matches
+    the amount actually charged for the budget's year (an amount the board
+    changed on Community settings since would make it wrong), so it is never
+    a figure owners do not pay."""
+    from core import features
+    from ledger import budget_prep, dues
+
+    if not (
+        features.enabled("owner_budget", request)
+        or features.enabled("owner_finance_dashboard", request)
+    ):
+        return None
+    budget = services.owner_visible_budget()
+    if budget is None:
+        return None
+    split = budget_prep.assessment_split(budget)
+    if not split["homes"] or not split["monthly_cents"]:
+        return None
+    if budget.status == BudgetStatus.ADOPTED:
+        year, first = services.fiscal_months(budget.fiscal_year)[0]
+        month = max(datetime.date(year, first, 1), timezone.localdate().replace(day=1))
+        if dues.amount_for(month.year, month.month) != split["monthly_cents"]:
+            return None
+    return {"split": split, "budget": budget}
 
 
 def _basis_once(ctx: dict) -> dict:
