@@ -2159,3 +2159,8 @@
   check: "A Help guide printed or saved as PDF from a phone and a computer reads well on paper: the contents fit the first page, each chapter starts a new page, no picture is cut across pages, and the pictures are big enough to read (D-GUIDES)."
   steps: "POC: Help → Guide for owners and residents → Print or save as PDF; then as a board member Help → Guides → Guide for board members."
   last: "not done yet"
+
+- key: "letters mail 2026-12-12: an ARC reviewer mails a decision letter through the service on the test system"
+  check: "As an ARC reviewer who is not on the board, approve a request; in About this approval press Send by mail: the page says it went to the print-and-mail service in test mode (nothing mailed), the reviewer stays on the request and never sees a mailing address or Paper mail; the letter PDF (Letter) fits one page and names no reviewer; as the board, the same section shows Send by mail too (D-LETTERS-MAIL)."
+  steps: "POC with PostGrid's test key on Keys and connections and Print and mail service chosen; sign in as ARC Reviewer 1; then as a board member."
+  last: "not done yet"

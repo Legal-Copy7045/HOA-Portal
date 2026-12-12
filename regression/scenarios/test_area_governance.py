@@ -1275,10 +1275,10 @@ def test_a_one_reviewer_vote_waits_and_a_second_matching_vote_decides(
         world.user("arc_reviewer").pk,
         world.user("committee_chair").pk,
     ]
-    # The letter names who agreed; the applicant downloads it.
+    # The letter never names who decided (owner 2026-12-12); the applicant downloads it.
     letter = owner.get(reverse("arc_letter", args=[a_review.pk, decision.pk]))
     assert letter.status_code == 200 and letter["Content-Type"] == "application/pdf"
-    assert "Decided by:" in pdf_text(letter.content)
+    assert "Decided by" not in pdf_text(letter.content)
     # The worker's email to the applicant (a job, no page: called directly).
     effects.mark()
     assert notify.send_decision_email(decision.pk) == 1
