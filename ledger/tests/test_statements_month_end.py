@@ -161,3 +161,35 @@ def test_the_task_files_the_month(w):  # noqa: F811
     _close_october(w)
     assert file_month_statements(period=OCT) == 1
     assert filing.filed_document(OCT) is not None
+
+
+def test_the_full_demo_books_have_owner_checks_and_the_budgets_spending():
+    """The full demo's books (``seed_demo_books``, activity on): owners' checks
+    deposited each month and matched, the budget's spending paid from
+    operating, so the statements show a year of real figures."""
+    import time_machine
+
+    from community.tests.factories import LONG_AGO, make_member, owned_lot
+    from ledger.demo_books import seed
+    from ledger.models import BankTransaction, DepositBatch
+
+    lots = [owned_lot(street_address=f"{n} Fictional Meadow Lane") for n in range(1, 11)]
+    make_member(board=True, since=LONG_AGO, lots=[lots[0]])
+    from community import services as community
+
+    community.set_rule(key="dues.monthly_cents", value="30000", citation="Decl. 6.1", actor=SYSTEM)
+    with time_machine.travel(datetime.datetime(2026, 11, 20, 12), tick=False):
+        for month in range(1, 11):
+            ledger.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+        result = seed(today=datetime.date(2026, 11, 20), activity=True)
+        assert result["closed_months"] >= 12
+        assert DepositBatch.objects.count() == 10
+        assert BankTransaction.objects.filter(description__contains="LAWN CARE").count() == 7
+        s = statements.statement_set(statements.period_for(month=OCT))
+    op = s["month_end"]["cash_flow"]["funds"][Fund.OPERATING]
+    rows = dict(op["rows"])
+    assert rows[month_end.FLOW_LABELS[month_end.OPERATING_IN]] > 0
+    assert rows[month_end.FLOW_LABELS[month_end.OPERATING_OUT]] < 0
+    assert op["adds_up"] and op["closing"] > 0
+    spent = {r["account"] for r in s["income"]["expense_rows"]}
+    assert {"5200 Landscaping", "5500 Management", "5600 Utilities"} <= spent

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22181
+# highest issued: UNIT-22182
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9754,6 +9754,7 @@ UNIT-22179: "governance/tests/test_live_qr_presence.py::test_a_member_on_the_pho
 UNIT-2218: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ACH ID 1234 5678 9012-ACH ID \\u2022\\u2022\\u2022\\u20229012]"
 UNIT-22180: "governance/tests/test_live_qr_presence.py::test_a_closed_item_shows_its_result_and_hides_the_motion_box_and_buttons"
 UNIT-22181: "governance/tests/test_live_qr_presence.py::test_a_qr_check_in_lands_on_the_live_page_or_the_meeting"
+UNIT-22182: "ledger/tests/test_statements_month_end.py::test_the_full_demo_books_have_owner_checks_and_the_budgets_spending"
 UNIT-2219: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[REF 123456-REF \\u2022\\u2022\\u2022\\u20223456]"
 UNIT-222: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_ownership-auditor]"
 UNIT-2220: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[CHECK 10234-CHECK 10234]"

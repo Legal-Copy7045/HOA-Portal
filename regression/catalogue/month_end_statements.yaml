@@ -13,3 +13,6 @@
 - feature: "Each closed month's statements PDF is filed by the worker in Documents > Financial statements (board), board, manager and auditor only, a new version when the month closes again; the statements page links to it"
   since: "0.101.0"
   match: ["^unit:ledger/tests/test_statements_month_end.py::test_closing_a_month", "^unit:ledger/tests/test_statements_month_end.py::test_closed_month_is_filed", "^unit:ledger/tests/test_statements_month_end.py::test_the_task_files", "^manual:month end statements: "]
+- feature: "The full demo community has books (they skipped themselves before 2026-12-12): opening balances, monthly assessments paid by check and deposited, the budget's spending, insurance, reserve transfers and closed months"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::test_the_full_demo_books", "^unit:ledger/tests/test_books.py::test_demo_books_seed"]
