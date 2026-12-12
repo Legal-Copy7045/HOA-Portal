@@ -1829,7 +1829,7 @@ FUNCTIONS += (
         "Board meetings",
         "The chair's live meeting (0.90.0): notes, owner votes, QR check-in, minutes approved "
         "on each device and sent to owners, action items",
-        ("live_meeting_090.yaml",),
+        ("live_meeting_090.yaml", "live_bring_forward.yaml"),
         (*_BOARD, "manager", "sole_owner", "joint_a"),
     ),
     F(

@@ -138,7 +138,7 @@ def _vote_line(decision, result) -> list[str]:
 def _item_block(n, item, work, meeting, live_row) -> list[str]:
     from governance import live_chair
 
-    lines = [f"{n}. {item.title}" + (" (added at the meeting)" if item.added_at_meeting else "")]
+    lines = [f"{n}. {item.title}" + agenda.added_mark(item)]
     results = list(
         BoardDecisionResult.objects.filter(
             decision__item=item,

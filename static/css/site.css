@@ -2748,7 +2748,7 @@ td .status, td .badge { align-self: flex-start; }
 .live-agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
 .live-agenda form { margin: 0; }
 .live-item { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 44px; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: left; font: inherit; }
-button.live-item { cursor: pointer; }
+button.live-item { cursor: pointer; white-space: normal; justify-content: space-between; text-align: left; font-weight: inherit; }
 .live-agenda li.is-current .live-item { border: 2px solid var(--accent, currentColor); font-weight: 600; }
 .eyebrow { margin: 0; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--info); }
 .live-ask { border-width: 2px; }
@@ -2815,3 +2815,15 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .plan-line .plan-when { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .25rem; }
 .plan-line .plan-when label { display: grid; gap: .2rem; font-size: .875rem; }
 .plan-line .plan-when input { width: auto; }
+/* The live meeting's branded band (owner 2026-12-12): the site's scheme behind white
+   text (--band-bg from schemes.css), logo and name left, the meeting right. */
+.live-forward { display: flex; flex-direction: column; gap: .15rem; margin: .5rem 0 0; }
+.live-forward a { font-weight: 600; }
+.meeting-band { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; margin: 0 0 1.25rem; padding: .9rem 1.25rem; border-radius: var(--radius); background: var(--band-bg, #12392b); color: #ffffff; border-bottom: 4px solid var(--band-line, #2a6f53); }
+.meeting-band-org { display: inline-flex; align-items: center; gap: .75rem; min-width: 0; }
+.meeting-band-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.meeting-band-name { font-weight: 700; font-size: 1.15rem; letter-spacing: .01em; overflow-wrap: anywhere; }
+.meeting-band-meeting { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0; }
+.meeting-band-title { font-weight: 700; font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; }
+.meeting-band-when { font-size: .95rem; }
+@media (max-width: 640px) { .meeting-band-meeting { align-items: flex-start; text-align: left; } }

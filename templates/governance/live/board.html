@@ -3,8 +3,9 @@
 {% block title %}Live: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'meeting_detail' m.pk %}?step=meeting#ws-meeting">{{ m.title }}</a> / Live meeting</div>
-  <div class="page-head"><div><h1>{{ m.title }}: live</h1>
-    <div class="meta">{% if m.kind == "executive" %}<span class="badge tone-warning">Executive session (board only)</span>{% endif %}<span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y g:i A" }}</span></div></div>
+  {% include "governance/live/_brand_band.html" %}
+  <div class="page-head"><div><h1>Live meeting</h1>
+    <div class="meta">{% if m.kind == "executive" %}<span class="badge tone-warning">Executive session (board only)</span>{% endif %}</div></div>
     <div class="actions"><a class="btn secondary" href="{% url 'meeting_present' m.pk %}" target="_blank" rel="noopener" data-testid="open-present">{% icon "eye" %} Screen-share window</a></div>
   </div>
   <div id="live" data-live-url="{% url 'meeting_live' m.pk %}?part=1" data-live-every="3" data-testid="live-region">{% include "governance/live/_board.html" %}</div>
