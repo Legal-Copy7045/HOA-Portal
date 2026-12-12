@@ -313,3 +313,29 @@ def test_evidence_is_served_to_books_readers_only(client, w):
         ).status_code
         == 403
     )
+
+
+def _titles(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user)]
+
+
+def test_a_waiting_correction_reaches_the_other_board_members_my_items(w):
+    """2026-12-12 sweep (owner report on write-offs): a correction waiting for
+    a second board member's agreement was shown nowhere but the accounts page."""
+    _locked(w)
+    fix = opening.propose_correction(
+        w["op"], amount_cents=2500, reason="September statement shows $1,025.00", actor=w["board"]
+    )
+    title = "Agree an opening balance correction of $25.00"
+    assert title in _titles(w["board2"])
+    from core.my_items import items_for
+
+    item = next(i for i in items_for(w["board2"]) if i.title == title)
+    assert item.url == reverse("books_accounts") and "Operating" in item.detail
+    assert title not in _titles(w["board"])  # the one who recorded it
+    for other in (w["manager"], w["auditor"], w["owner"]):
+        assert title not in _titles(other)
+    opening.agree(fix, actor=w["board2"])
+    assert title not in _titles(w["board2"])

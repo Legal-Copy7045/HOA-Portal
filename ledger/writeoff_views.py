@@ -124,7 +124,9 @@ def writeoff_new(request, pk):
             form.add_error(None, str(exc))
         else:
             messages.success(
-                request, "Proposed. Another board member is asked to approve the write-off."
+                request,
+                "Proposed. It waits in the other board members' My items for one of them to "
+                "approve it; you can also put it on the board agenda.",
             )
             return redirect("writeoff_detail", pk=wo.pk)
     return render(
@@ -154,6 +156,8 @@ def writeoff_detail(request, pk):
     own = conflicts.page_context(request.user, wo)
     user = request.user
     approved = info["status"] == writeoffs.APPROVED
+    from governance import record_sources
+
     return render(
         request,
         "ledger/writeoff_detail.html",
@@ -164,6 +168,8 @@ def writeoff_detail(request, pk):
             and policy.can(user, "writeoff.approve")
             and not own["own_matter"],
             "proposer": wo.proposed_by_id == user.pk,
+            # Owner report 2026-12-12: "Put on the board agenda" (D204).
+            "put_agenda": record_sources.put_offer(user, "writeoff", wo),
             "can_recover": approved
             and info["unrecovered_cents"] > 0
             and policy.can(user, "writeoff.recover")

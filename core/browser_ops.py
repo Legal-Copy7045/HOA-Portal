@@ -612,8 +612,10 @@ def _tell_board(task, subject: str, body: str) -> None:
 
 
 def board_items(user) -> list:
-    """My items: guarded requests this board member may decide on."""
-    if not policy.can(user, "system.approve_keys"):
+    """My items: guarded requests this board member may decide on, and a
+    preview install another sysadmin may approve (D198; 2026-12-12 sweep:
+    only board members saw it)."""
+    if not (policy.can(user, "system.approve_keys") or policy.can(user, "system.run_task")):
         return []
     from django.urls import reverse
 

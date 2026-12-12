@@ -496,3 +496,61 @@ def test_a_recovery_dated_before_the_write_off_is_refused(w):
             reference="2009",
             actor=w["manager"],
         )
+
+
+# --- Waiting on the board (owner report 2026-12-12) -------------------------------------------
+
+
+def _waiting_titles(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user) if "write-off" in i.title]
+
+
+def test_a_proposal_reaches_every_other_board_members_my_items(w):
+    """Owner report 2026-12-12: "I proposed a write-off as a board member, but
+    it doesn't appear ... in other Board Members' Dashboard or My items"."""
+    wo = _propose(w)
+    title = f"Approve or decline a $150.00 write-off on {w['lot'].label}"
+    assert _waiting_titles(w["board2"]) == [title]
+    assert _waiting_titles(w["board_owner"]) == [title]
+    assert _waiting_titles(w["board"]) == []  # the proposer
+    for other in ("manager", "auditor", "owner", "other_owner"):
+        assert _waiting_titles(w[other]) == []  # never decides, or an owner
+    from core.my_items import items_for
+
+    item = next(i for i in items_for(w["board2"]) if i.title == title)
+    assert item.url == reverse("writeoff_detail", args=[wo.pk])
+    assert item.area == "Collections" and item.side == "board" and not item.decision
+    writeoffs.approve(wo, actor=w["board2"])
+    assert _waiting_titles(w["board_owner"]) == []
+
+
+def test_the_manager_proposes_and_every_board_member_is_asked(w):
+    wo = _propose(w, actor=w["manager"])
+    for member in ("board", "board2", "board_owner"):
+        assert len(_waiting_titles(w[member])) == 1
+    writeoffs.decline(wo, note="Collect it", actor=w["board"])
+    assert _waiting_titles(w["board2"]) == []
+
+
+def test_a_proposal_on_a_board_members_own_home_skips_them(w):
+    services.post_charge(
+        lot=w["own_lot"], kind="other_charge", amount_cents=900, description="Gate fee",
+        posted_on=TODAY - datetime.timedelta(days=90), actor=SYSTEM,
+    )  # fmt: skip
+    with system_access("t"):
+        charge = LedgerEntry.objects.filter(lot=w["own_lot"]).first()
+    _propose(w, lot=w["own_lot"], charges=[charge.pk], actor=w["board"])
+    assert _waiting_titles(w["board_owner"]) == []  # their own home (D65)
+    assert len(_waiting_titles(w["board2"])) == 1
+
+
+def test_the_proposal_shows_on_the_other_board_members_dashboard(w, client):
+    _propose(w)
+    client.force_login(w["board2"])
+    page = client.get(reverse("home")).content.decode()
+    assert "write-off on" in page
+    client.force_login(w["board"])
+    page = client.get(reverse("home")).content.decode()
+    assert "Approve or decline a $150.00 write-off" not in page

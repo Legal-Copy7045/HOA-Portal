@@ -17,7 +17,8 @@ Suggestions, each with why it is suggested:
 * records waiting on the board (0.91.0, D204): a violation the owner
   answered or with a hearing set, an invoice or disbursement waiting for
   approval, an approval-rule notice, a resale certificate missing what only
-  the board can answer; a new item from the record (``agenda.propose``),
+  the board can answer, a bad-debt write-off waiting for approval (owner
+  report 2026-12-12); a new item from the record (``agenda.propose``),
   private where the record is.
 
 Only board meetings and executive sessions that have not started, only for
@@ -225,6 +226,7 @@ RECORD_GROUPS = {
     "disbursement": "Invoices and disbursements waiting for approval",
     "approval_notice": "Approval-rule notices",
     "resale": "Resale certificates",
+    "writeoff": "Write-offs waiting for approval",
 }
 
 

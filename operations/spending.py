@@ -493,3 +493,86 @@ def my_items(user, today: datetime.date | None = None) -> list:
                 )
             )  # fmt: skip
     return out
+
+
+# --- Waiting for a board member's approval (2026-12-12 sweep) ---------------------------------
+
+
+def waiting_estimates() -> list:
+    """Open work orders whose newest estimate no board member has approved."""
+    from operations.models import WorkOrder, WorkOrderEstimate
+
+    open_ids = WorkOrder.objects.exclude(state__in=("closed", "cancelled")).values_list(
+        "pk", flat=True
+    )
+    newest = (
+        WorkOrderEstimate.objects.filter(work_order_id__in=open_ids)
+        .values("work_order_id")
+        .annotate(last=Max("pk"))
+        .values_list("last", flat=True)
+    )
+    return list(
+        WorkOrderEstimate.objects.filter(pk__in=newest, approvals__isnull=True)
+        .select_related("work_order")
+        .order_by("created_at", "pk")[:100]
+    )
+
+
+def approval_items(user) -> list:
+    """My items (and so the dashboard): a work order's estimate and a draft
+    contract waiting for this board member's approval. Both waited unseen on
+    their own pages before (2026-12-12 sweep, owner report on write-offs)."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+    from operations import services as ops
+    from operations.models import Contract
+
+    if not policy.can(user, "invoice.approve", second=True):
+        return []
+    out = []
+    first_ok = policy.can(user, "invoice.approve")
+    for est in waiting_estimates():
+        if not first_ok:
+            continue  # D170: the first approval is the narrowed one
+        reason = estimate_block_reason(est, user)
+        if reason is not None:
+            continue
+        link = reverse("work_order_detail", args=[est.work_order_id])
+        detail = "Approve the estimate on the work order (a board member other than the one who "
+        detail += "entered it)."
+        if not has_clean_quote(est.work_order):
+            detail = "Waiting for the quote file's malware scan, then approve it on the work order."
+        out.append(
+            Item(
+                "Work orders",
+                f"Approve an estimate of {format_cents(est.amount_cents)}: {est.work_order}",
+                detail,
+                link,
+                "warning",
+                action_label="Review",
+                action_url=link,
+            )
+        )
+    for contract in Contract.objects.filter(state="draft").select_related("vendor"):
+        approvers = ops.contract_approvers(contract)
+        if user.pk in approvers or not policy.can(user, "invoice.approve", second=bool(approvers)):
+            continue
+        if ops._not_contract_entrant(contract, user) or conflicts.own_matter(user, contract):
+            continue
+        need = ops.contract_approvals_required(contract)
+        link = reverse("contract_detail", args=[contract.pk])
+        out.append(
+            Item(
+                "Invoices",
+                f"Approve the contract: {contract.title} ({contract.vendor.name})",
+                f"Approvals: {len(approvers)} of {need}. Board members approve it on the "
+                "contract page, with the minutes or resolution that approve it.",
+                link,
+                "warning",
+                action_label="Review",
+                action_url=link,
+            )
+        )
+    return out

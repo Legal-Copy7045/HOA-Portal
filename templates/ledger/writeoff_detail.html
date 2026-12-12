@@ -16,11 +16,12 @@
     {% if decision %}<li><span class="grow">{{ decision.get_kind_display }} by {{ decision.by|person_name }}{% if decision.note %}: {{ decision.note }}{% endif %}</span><span class="muted">{{ decision.created_at|short_date }}</span></li>{% endif %}
   </ul>
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
-  {% if proposer and status == "proposed" %}<p class="small muted">You proposed this write-off; another board member approves it.</p>{% endif %}
+  {% if proposer and status == "proposed" %}<p class="small muted" data-testid="writeoff-proposer-note">You proposed this write-off; another board member approves it. It waits in the other board members' My items and dashboard, and you can put it on the board agenda.</p>{% endif %}
   {% if can_decide %}<div class="actions decide-row">
     <form method="post" action="{% url 'writeoff_action' write_off.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve this write-off? What is still open on these charges is written off to bad debt; collections on them stop. The charges stay on the record." %}">{% csrf_token %}<button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>
     <form method="post" action="{% url 'writeoff_action' write_off.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this write-off? The charges stay open." %}">{% csrf_token %}<div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="500" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
   </div>{% endif %}</section>
+  {% include "partials/put_on_agenda.html" with put=put_agenda %}
   <h2>Charges</h2>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Charge</th><th scope="col">Fund</th><th scope="col" class="num">Open when proposed</th><th scope="col" class="num">Written off</th></tr></thead>

@@ -1,5 +1,6 @@
 """Records as agenda sources (0.91.0, D204): violations, vendor invoices,
-disbursements, approval-rule notices and resale certificates.
+disbursements, approval-rule notices, resale certificates and bad-debt
+write-offs (owner report 2026-12-12).
 
 Each one is put on the board agenda from its own page ("Put on the board
 agenda", ``governance.agenda_views.put_source_on_agenda``), suggested in the
@@ -588,7 +589,94 @@ register(
     )
 )
 
-RECORD_KEYS = ("violation", "invoice", "disbursement", "approval_notice", "resale")
+# --- Bad-debt write-offs (Approval rules: ledger.writeoff; owner report 2026-12-12) ----------
+
+
+def _writeoff_get(pk):
+    from ledger.models import WriteOff
+
+    with system_access("agenda: write-off source"):
+        return WriteOff.objects.filter(pk=pk).select_related("lot", "proposed_by").first()
+
+
+def _writeoff_visible(user, pk):
+    from ledger.models import WriteOff
+
+    if not can(user, "finance.view"):
+        return None
+    return WriteOff.objects.for_user(user).filter(pk=pk).select_related("lot").first()
+
+
+def _writeoff_waiting():
+    from ledger import writeoffs
+
+    return writeoffs.waiting()
+
+
+def writeoff_status(wo) -> str:
+    from ledger import writeoffs
+
+    st = writeoffs.status(wo)
+    if st != writeoffs.PROPOSED:
+        return f"Write-off: {writeoffs.STATUS_LABELS[st].lower()}"
+    return "Waiting for a board member other than the proposer to approve it on the write-off page"
+
+
+def _writeoff_adopted(wo, resolution, actor, request) -> str:
+    """As an invoice (Q1): one approval by a board member other than the
+    proposer completes a write-off, so the person applying the adoption
+    records it through ``ledger.writeoffs.approve`` (its own checks), never
+    the proposer, a manager or one who objected to the motion; otherwise the
+    outcome only."""
+    from ledger import writeoffs
+
+    at = _board_words("writeoff", wo.pk, resolution)
+    st = writeoffs.status(wo)
+    if st != writeoffs.PROPOSED:
+        return f"{at}: recorded; the write-off is already {writeoffs.STATUS_LABELS[st].lower()}"
+    if (
+        not can(actor, "writeoff.approve")
+        or wo.proposed_by_id == actor.pk
+        or _voted_against("writeoff", wo.pk, actor)
+    ):
+        return (
+            f"{at}: recorded. The board adopted it; a board member other than the proposer "
+            "approves it on the write-off page."
+        )
+    try:
+        writeoffs.approve(wo, note=f"Approved by the board ({at})", actor=actor, request=request)
+    except writeoffs.WriteOffError as exc:
+        raise ValueError(str(exc)) from exc
+    return f"{at}: approved; the charges are written off"
+
+
+register(
+    ApprovalSource(
+        key="writeoff",
+        kind="other",
+        label="Write-off",
+        pending=lambda: [],
+        get=_writeoff_get,
+        # Never the address: the item is private (a named owner's debt).
+        title=lambda wo: f"Write-off #{wo.pk}: {format_cents(wo.total_cents)} of bad debt",
+        motion=lambda wo: (
+            f"Resolved, that the board approves write-off #{wo.pk}, "
+            f"{format_cents(wo.total_cents)} of uncollectible charges "
+            f"({wo.get_reason_display().lower()}; {wo.citation})."
+        ),
+        url=lambda wo: reverse("writeoff_detail", args=[wo.pk]),
+        on_adopted=_writeoff_adopted,
+        # Its home's owners and anyone on the deed of its account are recused (D65, D87).
+        subject=lambda wo: wo,
+        private_topic="collections",
+        synced=False,
+        waiting=_writeoff_waiting,
+        status=writeoff_status,
+        visible=_writeoff_visible,
+    )
+)
+
+RECORD_KEYS = ("violation", "invoice", "disbursement", "approval_notice", "resale", "writeoff")
 
 
 # --- "Put on the board agenda" from the record's own page ---------------------------------------
