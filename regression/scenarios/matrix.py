@@ -2275,6 +2275,19 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# 0.103.0: settings workbook, Needs page, itemized accounting, disbursement register
+# (test_citations_0103.py)
+FUNCTIONS += (
+    F(
+        "settings.citations_0103",
+        "Setup",
+        "Settings workbook and Settings that need attention (board only); itemized accounting "
+        "9 + 3 (staff read, the board publishes); the disbursement register (staff read, only "
+        "an officer signs)",
+        ("citations_0103.yaml",),
+        (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
+    ),
+)
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role (test_guides_d_guides.py)
 FUNCTIONS += (
     F(
@@ -5533,6 +5546,16 @@ DECISIONS["board.base_calendar"] = D(
     ),
 )
 
+
+DECISIONS["settings.citations_0103"] = D(
+    ("manager", "auditor", "sole_owner", "anonymous"),
+    "The other owners, household and tenants get the same refusal as sole_owner "
+    "(community.manage_rules, budget.adopt and register.sign are board only, statements.view "
+    "and finance.view board and staff); committees, the ARC reviewer and the sysadmin hold "
+    "none of them (access.permission_rules); no login of their own (sole_no_login, "
+    "paper_no_login, household_no_login, vendor, unenrolled)",
+    ("community.manage_rules", "budget.adopt", "register.sign"),
+)
 
 # 0.95.0: the Act 115 of 2022 meeting rules.
 DECISIONS["governance.meeting_statute"] = D(
