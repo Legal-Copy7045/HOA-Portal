@@ -1,7 +1,7 @@
 """One menu place per page (owner 2026-12-02: "don't duplicate items on the
 menu in different sections"). A page has one entry in one section of the
 sidebar, and an overview never offers a page that another section of the
-sidebar already lists (Vendors stays under Property and vendors, not also on
+sidebar already lists (Vendors stays under Property & vendors, not also on
 the Finance overview)."""
 
 from __future__ import annotations
@@ -42,5 +42,5 @@ def test_the_finance_overview_offers_only_finance_pages():
 
 
 def test_vendors_is_under_property_and_vendors_only():
-    assert _menu_sections()["vendors"] == "Property and vendors"
+    assert _menu_sections()["vendors"] == "Property & vendors"
     assert all(card.url_name != "vendors" for card in finance_overview.CARDS)

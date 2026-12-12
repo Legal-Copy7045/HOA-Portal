@@ -56,7 +56,7 @@ def test_no_role_has_the_old_entries_or_a_duplicate_label(client, board):
 def test_menu_lengths(client, board):
     """The owner's sidebar is 12 entries (14 before D-MENUS merged My ARC
     requests and My violations into My requests), a board member's 28
-    without Publish and decide and the overviews, now the section headings'
+    without Publish & decide and the overviews, now the section headings'
     links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
     # 0.81.0: 15 (Our community joined the owners' Community group).

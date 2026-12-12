@@ -51,7 +51,7 @@ def test_manager_and_auditor_have_no_tail(client):
 
 
 def test_no_two_sidebar_entries_share_a_label_in_any_role_or_mode(client):
-    """0.84.0: with "Manage " dropped from Publish and decide, a menu that
+    """0.84.0: with "Manage " dropped from Publish & decide, a menu that
     draws a work entry and its Community twin must still list each page once."""
     from collections import Counter
 
@@ -77,8 +77,8 @@ def test_no_two_sidebar_entries_share_a_label_in_any_role_or_mode(client):
 def test_publish_and_decide_has_no_manage_prefix(client):
     board = make_member(board=True)
     tree = _tree(_nav(client, board))
-    assert not [x for x in tree["Publish and decide"] if x.startswith("Manage ")]
-    assert tree["Publish and decide"][-5:] == [
+    assert not [x for x in tree["Publish & decide"] if x.startswith("Manage ")]
+    assert tree["Publish & decide"][-5:] == [
         "Votes and surveys",
         "Announcements",
         "Calendar",

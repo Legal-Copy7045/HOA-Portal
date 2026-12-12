@@ -248,14 +248,14 @@ def test_presidents_letter_left_finance_for_board_tools(client, board):
     response = client.get(reverse("presidents_letters"))
     assert response.status_code == 200
     html = response.content.decode()
-    # Once a year: on the Publish and decide overview (D145), which is current.
+    # Once a year: on the Publish & decide overview (D145), which is current.
     current = [
         (s["title"], i["label"])
         for s in response.context["nav"]["sections"]
         for i in navigation.entries(s)
         if i["current"]
     ]
-    assert current == [("Publish and decide", "Publish and decide overview")]
+    assert current == [("Publish & decide", "Publish & decide overview")]
     hub = client.get(reverse("publish_hub"))
     assert "Annual Board Letter" in [link["label"] for link in hub.context["links"]]
     assert "<h1>Annual Board Letter</h1>" in html
@@ -403,9 +403,9 @@ def test_my_requests_is_in_my_home_and_votes_and_meetings_is_plural(client):
     }
     assert "My requests" in sections["My home"]
     assert "Pay and account" not in sections  # owner 2026-11-30: My account is under My home
-    assert "Votes and meetings" in sections and "Vote and meetings" not in sections
+    assert "Votes & meetings" in sections and "Vote and meetings" not in sections
     doc = (ROOT / "docs/claude/ui-navigation.md").read_text()
-    assert "Votes and meetings" in doc and "Vote and meetings" not in doc
+    assert "Votes & meetings" in doc and "Vote and meetings" not in doc
 
 
 # --- 3e. Pay now on the dashboard ------------------------------------------------------
@@ -504,7 +504,7 @@ def test_finance_heading_never_reads_less_than_the_overview(client, board, monke
     # D-MENUS: the Finance overview is the section heading's link.
     overview = finance["hub"]
     assert overview["name"] == "finance_overview"
-    # The cards' sum (D89); Vendors is under Property and vendors since 0.63.0.
+    # The cards' sum (D89); Vendors is under Property & vendors since 0.63.0.
     assert overview["count"] == 3
     assert finance["count"] == overview["count"]
     for s in nav["sections"]:

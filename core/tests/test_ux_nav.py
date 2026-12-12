@@ -1,6 +1,7 @@
 """Navigation, dashboard, accessibility and wording (UX review 2026-11-25)."""
 
 import datetime
+import html
 import re
 from pathlib import Path
 from unittest import mock
@@ -158,7 +159,7 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     assert section(mine, "Community")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
-    assert section(owner, "My home")["open"] and section(owner, "Votes and meetings")["open"]
+    assert section(owner, "My home")["open"] and section(owner, "Votes & meetings")["open"]
     client.force_login(w["board"])
     html = response.content.decode()
     assert '<details class="nav-section nav-group" data-nav-group="association"' in html
@@ -213,7 +214,8 @@ def test_permissions_unchanged_owner_still_refused_board_pages(client, w):
 def _h1(client, url) -> str | None:
     page = client.get(url, follow=True).content.decode()
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else None
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else None
+    return html.unescape(text) if text else text
 
 
 # Pages other streamlining builders rename in parallel (2026-11-26); their

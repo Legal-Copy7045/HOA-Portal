@@ -64,7 +64,7 @@ A meeting's page walks you through five steps: [[Notice]], [[Agenda]], [[Packet]
 ![The base operational calendar for a year](board-base-calendar)
 
 ### Votes, elections and surveys
-[[Votes and surveys]] (under Publish and decide) has [[New vote]], [[New election]] and [[New survey]]. A new vote is saved as a draft until you open it. Results show once voting closes.
+[[Votes and surveys]] (under Publish & decide) has [[New vote]], [[New election]] and [[New survey]]. A new vote is saved as a draft until you open it. Results show once voting closes.
 
 ![Starting a new vote](board-new-vote)
 

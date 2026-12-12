@@ -74,13 +74,13 @@ def _draw(client, user, url=None):
 
 def menu(client, user, url=None) -> dict[str, list[str]]:
     """The sidebar as the login's modes draw it together (Homeowner Mode's
-    sections, then Board Mode's work sections), without Publish and decide
+    sections, then Board Mode's work sections), without Publish & decide
     (D145, was Board tools), which repeats Community pages for creating
     (their own test below)."""
     merged: dict[str, list[str]] = {}
     for _mode, response in _draw(client, user, url):
         for s in response.context["nav"]["sections"]:
-            if s["title"] != "Publish and decide":
+            if s["title"] != "Publish & decide":
                 merged.setdefault(s["title"], [i["label"] for i in s["items"]])
     return merged
 
@@ -127,7 +127,7 @@ CONTACT_HOME = ["My home", "My account", "My requests", "Violation notices"]
 
 def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
-    the login has: My home (with My account), Votes and meetings, Documents,
+    the login has: My home (with My account), Votes & meetings, Documents,
     Community (collapsed; "More" before D-MENUS)."""
     mine = [
         i
@@ -142,7 +142,7 @@ def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     ]
     return {
         "My home": mine,
-        "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
+        "Votes & meetings": ["Votes and surveys", "Calendar", "Announcements"],
         "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
         "Community": ["Our community"],
     }
@@ -166,7 +166,7 @@ FINANCE = [
     "Accounting",
     "Reports",
 ]
-# D145: Renewals (D72) is on the Property and vendors overview.
+# D145: Renewals (D72) is on the Property & vendors overview.
 # D-MENUS: each overview is its section heading's link, not a row.
 MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
@@ -209,7 +209,7 @@ MENUS = {
         # 0.78.0: Committees (setup) joins Association; the Sysadmin
         # activity log is on the Association overview, beside What happened.
         "Association": [*ASSOCIATION, "Committees"],
-        "Property and vendors": MAINTENANCE,
+        "Property & vendors": MAINTENANCE,
         "Finance": FINANCE,
         # 0.78.0: Settings is the heading's own link, no rows (was Admin).
         "Settings": [],
@@ -220,7 +220,7 @@ MENUS = {
         # Calendar and Documents are drawn once, as their Board tools entries.
         "Community": [c for c in READ_ONLY if c not in ("Announcements", "Calendar", "Documents")],
         "Association": MANAGER_ASSOCIATION,
-        "Property and vendors": MAINTENANCE,
+        "Property & vendors": MAINTENANCE,
         "Finance": FINANCE,
         # Paper mail settings opens from Paper mail, so Settings has one page
         # and the menu links straight to it (WT-009). 0.78.0: under Settings.
@@ -239,7 +239,7 @@ MENUS = {
             "Violations",
             "Homes and owners",
         ],
-        "Property and vendors": MAINTENANCE,
+        "Property & vendors": MAINTENANCE,
         "Finance": FINANCE,
         # 0.78.0: the Sysadmin activity log is on the Association overview.
         "Settings": ["Community settings"],
@@ -277,11 +277,11 @@ def test_sections_are_renamed(client, board):
     assert list(sections) == [
         "",
         "My home",
-        "Votes and meetings",
+        "Votes & meetings",
         "Documents",
         "Community",
         "Association",
-        "Property and vendors",
+        "Property & vendors",
         "Finance",
         "Settings",
     ]
@@ -300,7 +300,7 @@ def test_sidebar_for_every_role(client, board):
 def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     sections = menu(client, board)
     assert sections["Association"] == [*ASSOCIATION, "Committees"]
-    assert sections["Property and vendors"] == MAINTENANCE
+    assert sections["Property & vendors"] == MAINTENANCE
     assert sections["Finance"] == FINANCE
     assert sections["Settings"] == []  # 0.78.0: the heading is the link
     everything = [label for labels in sections.values() for label in labels]

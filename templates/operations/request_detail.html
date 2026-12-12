@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
 {% block title %}{{ obj.subject }} · Request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
-{% block content_class %}wide{% endblock %}
 {% block content %}
   <div class="crumbs">{% if crumb == "mine" %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% elif crumb == "inbox" %}<a href="{% url 'inbox' %}?view=owners">Inbox</a>{% else %}Requests{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
   <div class="page-head"><div><h1>{{ obj.subject }}</h1>

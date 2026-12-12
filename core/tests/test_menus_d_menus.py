@@ -79,7 +79,7 @@ def test_the_board_manages_votes_and_surveys(client, board):
     html = _get(client, board, reverse("voting_manage")).content.decode()
     assert _h1(html) == "Votes and surveys"
     assert "Votes and surveys ·" in _title(html)
-    # The Publish and decide overview's tiles say the same; its Surveys tile
+    # The Publish & decide overview's tiles say the same; its Surveys tile
     # (the list filtered to surveys) keeps its own heading.
     tiles = {
         t["name"]: t["label"]
@@ -146,8 +146,8 @@ def test_section_headings_link_to_their_overview(client, board):
     titles = {s["title"]: s for s in nav["work_sections"]}
     for title, hub in (
         ("Association", "association_hub"),
-        ("Publish and decide", "publish_hub"),
-        ("Property and vendors", "property_hub"),
+        ("Publish & decide", "publish_hub"),
+        ("Property & vendors", "property_hub"),
         ("Finance", "finance_overview"),
     ):
         section = titles[title]

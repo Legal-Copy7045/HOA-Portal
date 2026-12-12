@@ -6,6 +6,7 @@ import re
 
 import pytest
 from django.urls import reverse
+from django.utils.html import escape
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -71,8 +72,8 @@ def test_the_board_sidebar_groups(client, board):
     heads = {s["title"]: (s["hub"] or {}).get("name") for s in drawn}
     assert heads == {
         "Association": "association_hub",
-        "Publish and decide": "publish_hub",
-        "Property and vendors": "property_hub",
+        "Publish & decide": "publish_hub",
+        "Property & vendors": "property_hub",
         "Finance": "finance_overview",
         # 0.78.0: Settings is its heading's own link (was Admin).
         "Settings": "settings_hub",
@@ -90,7 +91,7 @@ def test_the_board_sidebar_groups(client, board):
             "Committees",
         ],
         # 0.78.0: the board's side of a shared page reads "Manage …".
-        "Publish and decide": [
+        "Publish & decide": [
             "Board agenda",
             "Votes and surveys",
             "Announcements",
@@ -98,7 +99,7 @@ def test_the_board_sidebar_groups(client, board):
             "Documents",
             "Resolutions and policies",
         ],
-        "Property and vendors": [
+        "Property & vendors": [
             "Work orders",
             "Vendors",
             "Contracts",
@@ -191,8 +192,8 @@ def test_rare_pages_mark_their_overview_current(client, board):
     _board_mode(client, board)
     for name, hub in (
         ("paper_mail", "Association overview"),
-        ("presidents_letters", "Publish and decide overview"),
-        ("renewals", "Property and vendors overview"),
+        ("presidents_letters", "Publish & decide overview"),
+        ("renewals", "Property & vendors overview"),
     ):
         nav = client.get(reverse(name)).context["nav"]
         current = [
@@ -213,7 +214,7 @@ def test_headings_match_the_new_labels(client, board):
     assert "<h1>Surveys</h1>" in surveys
     for hub in navigation.SECTION_HUBS:
         page = client.get(reverse(hub)).content.decode()
-        assert f"<h1>{navigation.SECTION_HUBS[hub][0]} overview</h1>" in page
+        assert f"<h1>{escape(navigation.SECTION_HUBS[hub][0])} overview</h1>" in page
 
 
 def test_the_manager_follows_the_groups_without_decide_entries(client):
@@ -223,8 +224,8 @@ def test_the_manager_follows_the_groups_without_decide_entries(client):
     titles = [s["title"] for s in nav["work_sections"]]
     assert titles == [
         "Association",
-        "Publish and decide",
-        "Property and vendors",
+        "Publish & decide",
+        "Property & vendors",
         "Finance",
         "Settings",
     ]

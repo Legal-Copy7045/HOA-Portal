@@ -48,7 +48,8 @@ def test_every_thread_page_uses_the_item_layout(path):
     assert "{% thread_panel" in text
     assert 'class="item-layout"' in text and 'class="item-main"' in text
     assert 'class="item-side"' in text
-    assert "{% block content_class %}wide{% endblock %}" in text
+    # One page width everywhere (0.102.0): the item pages no longer set their own width.
+    assert "{% block content_class %}wide{% endblock %}" not in text
     # The conversation sits in the main column, before the side column opens.
     main = text[text.index('class="item-main"') : text.index('class="item-side"')]
     assert "{% thread_panel" in main
@@ -93,7 +94,8 @@ def _media(query: str) -> str:
 
 
 def test_wide_screen_two_columns_and_a_wider_page():
-    assert "max-width: 1440px" in _rule(".content.wide")
+    # Every page is up to 1440 px since 0.102.0 (core/tests/test_page_width.py).
+    assert "max-width: 1440px" in _rule(".content")
     rule = _rule(".item-layout")
     assert "grid-template-columns: minmax(0, 1fr) clamp(" in rule
 

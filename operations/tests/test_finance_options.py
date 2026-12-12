@@ -224,7 +224,7 @@ def test_capital_pages_for_board_manager_auditor(client, w):
     assert client.get(reverse("capital_projects")).status_code == 200
     assert client.post(reverse("capital_projects"), {"title": "x"}).status_code == 403
     client.force_login(w["board"])
-    # D145: Capital projects is a rare page, on the Property and vendors overview
+    # D145: Capital projects is a rare page, on the Property & vendors overview
     # rather than in the sidebar; Insurance claims (feature off) is not offered.
     hub = client.get(reverse("property_hub")).content.decode()
     assert reverse("capital_projects") in hub and reverse("insurance_claims") not in hub

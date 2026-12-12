@@ -16,11 +16,11 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Tasks and deadlines | Association → Tasks and deadlines | Create and close tasks; recurring deadlines | — |
 | Homes and owners | Association → Homes and owners | Read; add account contacts | Ownership, seats, roles, invitations |
 | Paper mail | Association → Paper mail | Prepare, print, combine mailings into one envelope per home, mark as mailed | Paper mail settings |
-| Board agenda | Publish and decide → Board agenda | Add and prepare items | Send for approval, decide, publish |
-| Announcements, calendar, documents | Publish and decide → Announcements, Calendar, Documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
+| Board agenda | Publish & decide → Board agenda | Add and prepare items | Send for approval, decide, publish |
+| Announcements, calendar, documents | Publish & decide → Announcements, Calendar, Documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
 | Owner notices (0.83.0) | A meeting's notice step, the budget page, a special assessment, Announcements ("Also mail this to paper homes"); Paper mail → Owner notices | Draft the notice; print and mail its paper letters once approved, mark them mailed | Approve it (a board member other than the drafter): only then do the emails and letters go out |
-| Work orders, vendors, contracts | Property and vendors | Create and manage; record quotes (estimates); invite vendors to onboarding and review their submissions | Approve vendors, contracts and estimates |
-| Renewals, capital projects, insurance claims | Property and vendors | Record | Decide |
+| Work orders, vendors, contracts | Property & vendors | Create and manage; record quotes (estimates); invite vendors to onboarding and review their submissions | Approve vendors, contracts and estimates |
+| Renewals, capital projects, insurance claims | Property & vendors | Record | Decide |
 | Invoices | Finance → Invoices | Enter, submit, record payment | Approve |
 | Owner accounts | Finance → Owner accounts | Record payments, charges and credits | Late fees, moves, waivers |
 | Collections | Finance → Collections | Send reminders and letters; prepare a payment plan | Refer to counsel, approve plans |
@@ -32,7 +32,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Historic data | Finance overview → Historic data | Upload and preview | Map, import, decide |
 | Anomaly checks | Finance overview → Anomaly checks | Read and run | Decide each finding |
 | Reports and statements | Finance → Reports | Read and export | — |
-| Vendor reviews | Publish and decide → Review moderation | Read the queue | Approve, decline, merge |
+| Vendor reviews | Publish & decide → Review moderation | Read the queue | Approve, decline, merge |
 | Preview as owner / View as a person | a home's page; People → the person (test systems only) | See the portal as that home's owner sees it (read-only); on a test system, also as any owner, contact, tenant or former owner, sees it: all their homes, read-only, never their board or staff powers; your profile, ballots and messages stay yours | — |
 
 Links you cannot open are not shown (0.89.0): the Security page names Approval rules without a link (the board and the sysadmin open it), a deed file on an account change shows its name only (the board opens it), and a request's breadcrumb leads to the Inbox's Owners filter. On a meeting's page, Prepare paper notices shows only for a notice sent before 0.83.0; since then the paper letters go out with the approved notice.

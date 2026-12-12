@@ -966,7 +966,7 @@
   steps: "Test site (POC), fictional data, the SimpleFIN demo bridge only; a demo board member for the bank pages and a demo sysadmin with a passkey for Keys and connections; the worker running (System status)."
   last: ""
 - key: menus d-menus on a phone
-  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Votes and surveys' under Publish and decide; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
+  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish & decide, Property & vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Votes and surveys' under Publish & decide; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
   steps: "POC or local demo data; sign in as a board member (Board Mode), an owner and an authorized contact on a phone and a desktop; tab through the menu with a keyboard and once with VoiceOver or TalkBack."
   last: "not done yet"
 - key: first-time homeowner five tasks
@@ -1113,7 +1113,7 @@
   last: "not done yet"
 - key: binding vote rule warning points to the rule (0.69.0)
   check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
-  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Publish and decide -> Votes and surveys -> a draft formal vote."
+  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Publish & decide -> Votes and surveys -> a draft formal vote."
   last: "not done yet"
 - key: one dashboard per mode on desktop and phone
   check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."
@@ -1462,7 +1462,7 @@
   steps: "Demo site after a few people have clicked around; board login; Settings, Site use; change dates, role and device; choose a page under Where people go next; download the CSV."
   last: "not done yet"
 - key: admin menu board and sysadmin on a real phone
-  check: "On a real phone (about 390 px), the board's drawer shows Association (with Committees), Publish and decide (Manage … names), Property and vendors, Finance and SETTINGS as one link with no chevron; the sysadmin's shows SERVER with System status, Server tasks, Keys and connections, Incidents and Site settings; nothing reads Admin (MAN-580)."
+  check: "On a real phone (about 390 px), the board's drawer shows Association (with Committees), Publish & decide (Manage … names), Property & vendors, Finance and SETTINGS as one link with no chevron; the sysadmin's shows SERVER with System status, Server tasks, Keys and connections, Incidents and Site settings; nothing reads Admin (MAN-580)."
   steps: "Sign in as a board member, open Menu, scroll to the end; tap Settings. Sign in as the sysadmin, open Menu."
   last: "not done yet"
 - key: admin menu a sysadmin on the board
@@ -1510,7 +1510,7 @@
   steps: "On the test box, fetch the log; 8 days later (or after moving the server clock on a throwaway copy) open Server tasks > Show the last update log."
   last: "not done yet"
 - key: menu fills the left side on an iPad
-  check: "On an iPad in Safari, landscape, in Board mode on System status: the green menu reaches the bottom of the screen at the top of the page, while scrolling and at the very bottom; the Server heading's arrow lines up under the Finance and Property and vendors arrows (MAN-613)."
+  check: "On an iPad in Safari, landscape, in Board mode on System status: the green menu reaches the bottom of the screen at the top of the page, while scrolling and at the very bottom; the Server heading's arrow lines up under the Finance and Property & vendors arrows (MAN-613)."
   steps: "Board login on an iPad: Server > System status; scroll slowly to the bottom and back; compare the arrows down the menu."
   last: "not done yet"
 - key: permit sometimes needed wording
@@ -1579,7 +1579,7 @@
   last: "not done yet"
 - key: one approval for an owner communication with paper reminders
   check: "A meeting notice written by one board member cannot be approved by its writer; another board member approves it; email homes get the email and paper homes' letters are queued with the same facts; if the letters are not marked mailed, the board gets reminders on day 3, then every 3 days (at most 3) and it stays in My items; a mailed announcement's email carries the full text and a link, and the portal offers Download as PDF (MAN-630, 0.83.0)."
-  steps: "POC with fictional data: two board member logins; Publish and decide > a meeting notice; an announcement with Also mail this to paper homes; Paper mail."
+  steps: "POC with fictional data: two board member logins; Publish & decide > a meeting notice; an announcement with Also mail this to paper homes; Paper mail."
   last: "not done yet"
 - key: fill in missing emails by uploading the register again
   check: "Re-uploading a register for homes that already have owners, with emails added for two owners and one home's owner name changed, shows '2 emails to add' and one conflict telling the board to record a sale as a transfer; importing adds the two emails and changes nothing on the sold home (MAN-631, 0.83.0)."
@@ -1603,7 +1603,7 @@
   last: "not done yet"
 - key: household member wording
   check: "Adding a person to a home's account offers Household member, View-only contact and Tenant with the help line about someone who lives at the home but isn't on the deed; People shows the 'Household member' chip and the filter 'Household members, contacts and tenants'; the Annual Board Letter appears under that name in the menu and pages (MAN-636, 0.83.0)."
-  steps: "POC, board member login, desktop and phone: a home's account; Association > People; Publish and decide."
+  steps: "POC, board member login, desktop and phone: a home's account; Association > People; Publish & decide."
   last: "not done yet"
 - key: scanner loads signature updates without a restart
   check: "On the VM, after the virus scanner downloads new signatures, the scanner reports the new daily signature number within about 10 minutes without a restart, and its log shows the databases reloaded (MAN-637, 0.83.0)."
@@ -2146,6 +2146,10 @@
 - key: "button spacing: buttons never sit on the next section"
   check: "On a computer and a phone, an ARC reviewer's vote form shows a clear gap between Record decision and Give a private opinion first; the ARC Decisions card shows Letter and Send by email side by side at the same height and size, with the note about the chosen way under them; a pending booking's Confirm booking sits apart from the decline form; on Finance insights, Year over year's year columns line up from Spending through the income sections (owner's judgment) (owner 2026-12-12)."
   steps: "Sign in as an ARC reviewer; open a request in review. Then open a decided request's Decisions card, and as a board member a pending booking. Repeat on a phone."
+  last: "not done yet"
+- key: "wide layout: every page is the same width and the menu never wraps"
+  check: "On a wide screen (1920 px), My account, an ARC request, the ARC review queue, Finance and Settings all fill the same width, with no page narrower than the others; no menu item or heading wraps, even with a count; long paragraphs stay readable; on a phone nothing changes (owner's judgment) (0.102.0, owner 2026-12-12)."
+  steps: "Sign in as a board member on a wide screen; open the pages named and the menu's sections. Repeat on a phone."
   last: "not done yet"
 - key: "base calendar 094: the proposed year reads right on a phone and desktop"
   check: "As a board member on a phone and on a desktop, open Calendar → Base calendar for next year: the meetings, publications and deadlines read clearly, each with its date and citation, the Confirm with your governing documents marks are visible, and the date and time fields are easy to change (0.94.0, D-BASECAL)."

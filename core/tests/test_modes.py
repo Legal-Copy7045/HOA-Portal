@@ -5,6 +5,7 @@ menu that follow it, and never any change to what anyone may do."""
 from __future__ import annotations
 
 import re
+from html import unescape
 
 import pytest
 from django.urls import reverse
@@ -22,7 +23,7 @@ def nav_labels(response) -> list[str]:
     """Menu entries (links in the sidebar) as drawn."""
     html = response.content.decode()
     sidebar = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
-    return re.findall(r"<span>([^<]+)</span>", sidebar)
+    return [unescape(x) for x in re.findall(r"<span>([^<]+)</span>", sidebar)]
 
 
 def sidebar(response) -> str:
@@ -88,7 +89,7 @@ def test_staff_start_in_board_mode_with_the_work_sections_only(client, board):
     html = page.content.decode()
     assert 'data-ui-mode="board"' in html and 'data-testid="mode-bar"' in html
     labels = nav_labels(page)
-    for entry in ("Association", "Publish and decide", "Finance", "Votes and surveys"):
+    for entry in ("Association", "Publish & decide", "Finance", "Votes and surveys"):
         assert entry in labels
     assert "My home" not in labels and "Community" not in labels
     assert "<title>Board · Dashboard" in html
@@ -99,11 +100,11 @@ def test_homeowner_mode_is_what_an_owner_sees(client, board):
     page = client.get(reverse("home"))
     labels = nav_labels(page)
     # The owner's groups (D144).
-    for entry in ("My home", "Votes and meetings", "Votes and surveys"):
+    for entry in ("My home", "Votes & meetings", "Votes and surveys"):
         assert entry in labels
     for entry in (
         "Association",
-        "Publish and decide",
+        "Publish & decide",
         "Finance",
         "Server tasks",
     ):
@@ -245,7 +246,7 @@ def test_owners_still_get_403_on_board_pages_in_every_way(client):
     session.save()
     for name in ("voting_manage", "people", "server_tasks"):
         assert client.get(reverse(name)).status_code in (403, 404), name
-    assert "Publish and decide" not in nav_labels(client.get(reverse("home")))
+    assert "Publish & decide" not in nav_labels(client.get(reverse("home")))
 
 
 def test_the_manager_still_cannot_decide_in_board_mode(client):
@@ -481,7 +482,7 @@ def test_the_board_agenda_is_a_board_tool(client, board):
     Mode."""
     nav = client.get(reverse("home")).context["nav"]
     by_title = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
-    assert "Board agenda" in by_title["Publish and decide"]
+    assert "Board agenda" in by_title["Publish & decide"]
     assert "Board agenda" not in by_title.get("Association", [])
     assert "decisions" in navigation.SUBPAGES["my_items"]  # D134
     switch(client, "home")

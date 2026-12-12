@@ -592,7 +592,7 @@ CARDS: tuple[Card, ...] = (
         _disbursements,
         ("disbursements",),
     ),
-    # Vendors is under Property and vendors, not here too (owner 2026-12-02: one
+    # Vendors is under Property & vendors, not here too (owner 2026-12-02: one
     # menu place per page).
     # How the year is going
     Card(YEAR, "Budgets", "budgets", "chart", "finance.view", _budgets, ("budgets",)),

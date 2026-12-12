@@ -16,7 +16,7 @@
 - feature: "Phone header: the full site name fits at 390 px beside the Homeowner or Board chip, never an ellipsis (WP-012)"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_phone_header_fits"]
-- feature: "Owner menu: My requests in My home, Votes and meetings (WD-004); What you owe has a primary Pay now to My account's Make a payment panel (WP-014)"
+- feature: "Owner menu: My requests in My home, Votes & meetings (WD-004); What you owe has a primary Pay now to My account's Make a payment panel (WP-014)"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_my_requests_is_in_my_home", "^unit:core/tests/test_fixes_054_fo\\.py::test_what_you_owe_has_a_pay_now", "^unit:core/tests/test_fixes_054_fo\\.py::test_pay_now_needs"]
 - feature: "No two entries of one role's menu share an icon (WD-015); a section heading counts each waiting item once and never reads less than an entry's bubble, the Finance overview's included (WD-014)"

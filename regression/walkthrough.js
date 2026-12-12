@@ -24,6 +24,8 @@
 //     (walk_rules.js tightBelow);
 //   - (owner 2026-12-12) tables in one card with the same columns line them up (walk_rules.js
 //     splitColumns);
+//   - (owner 2026-12-12) on a desktop, every menu item and section heading, with its count, is one
+//     line (walk_rules.js navWraps);
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
@@ -39,7 +41,7 @@ const fs = require('fs');
 // The report records the kind of error (err.name), never String(err): its text can carry a
 // server address, a path or a page's own words (0.89.0 security review, E-5).
 const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
-const { isReauthLanding, isDownloadError, isDownloadOk, emptyGaps, tightBelow, splitColumns } = require('./walk_rules.js');
+const { isReauthLanding, isDownloadError, isDownloadOk, emptyGaps, tightBelow, splitColumns, navWraps } = require('./walk_rules.js');
 // Large empty gaps (owner 2026-12-11): a column as wide as its neighbour ending this far above it,
 // with the page going on below, is a hole (walk_rules.js emptyGaps).
 const GAP_MIN = 320;
@@ -453,6 +455,7 @@ async function visit(view, role, width, p) {
     layout.gaps = await page.evaluate(emptyGaps, { min: GAP_MIN });
     layout.tight = await page.evaluate(tightBelow, { min: TIGHT_MIN });
     layout.columns = await page.evaluate(splitColumns);
+    if (width === 'desktop') layout.navwrap = await page.evaluate(navWraps);
   } catch (e) { errors.push(errName(e)); }
   const key = pattern(p);
   const file = path.join(shotsDir, role, width, `${slug(key)}.png`);
@@ -679,6 +682,7 @@ async function walkRole(browser, role) {
       add(`${role} ${width}: ${key} has no large empty gap beside a short column`, list('gaps').length === 0, list('gaps').slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} buttons keep a gap above the next section`, list('tight').length === 0, list('tight').slice(0, 6).join('; '), ev);
       add(`${role} ${width}: ${key} tables compared side by side line up their columns`, list('columns').length === 0, list('columns').slice(0, 6).join('; '), ev);
+      if (width === 'desktop') add(`${role} desktop: ${key} menu items stay on one line`, list('navwrap').length === 0, list('navwrap').slice(0, 6).join('; '), ev);
       if (width === 'phone') {
         add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
           `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);

@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.102.0 — 2026-12-12
+
+One page width everywhere (owner approved the screenshots, 2026-12-12).
+
+- Change: every signed-in page uses one width, up to 1440 px, so the frame no longer jumps between pages; the five item pages lose their own wide setting. Long running text stops at about 90 characters a line; tables, forms and grids use the full width. Phones are unchanged.
+- Change: the desktop menu is 290 px wide and its section headings read Publish & decide, Property & vendors and Votes & meetings; no menu item or heading wraps on a desktop.
+- Checks: guard test `core/tests/test_page_width.py`; the walkthrough fails a menu item or heading that wraps (`walk_rules.js` `navWraps`); manual check MAN-924.
+- Action needed (owner): none. No migrations. The Help guides' menu pictures pick up the new headings at the next weekly refresh.
+
 ## 0.101.0 — 2026-12-12
 
 Tonight's fixes and asks (owner, 2026-12-12), in one release.
