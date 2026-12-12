@@ -21,6 +21,16 @@ SPECS = [
     ),
     _spec("budget.line_removed", "Budget line removed", "line_id"),
     _spec("budget.balanced", "Budget balanced to zero", "how", "amount_cents"),
+    # Owner 2026-12-12: today's monthly amount kept, the difference to the reserve.
+    _spec(
+        "budget.reserve_synced",
+        "Budget assessment line and the rest of it as reserve contribution set",
+        "monthly_cents",
+        "assessment_cents",
+        "reserve_rest_cents",
+        "kept",
+    ),
+    _spec("budget.keep_assessment_set", "Keep today's monthly amount box changed", "keep"),
     _spec(
         "budget.restated",
         "Budget restated by board resolution",

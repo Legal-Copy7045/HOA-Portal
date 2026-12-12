@@ -202,6 +202,11 @@ class Budget(models.Model):
     # the adopted budget with the new dues afterwards.
     proposed_notice_sent_at = models.DateTimeField(null=True, blank=True)
     adopted_notice_sent_at = models.DateTimeField(null=True, blank=True)
+    # Owner 2026-12-12: when a draft needs less than today's monthly amount,
+    # the board chooses; ticked by default, today's amount is kept and the
+    # difference goes into the reserve contribution at adoption
+    # (``ledger.budget_prep.assessment_split``).
+    keep_current_assessment = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["-fiscal_year"]
@@ -224,6 +229,10 @@ class IncomeSource(models.TextChoices):
     OTHER = "other", "Other income"
     # D115: a special assessment line raised to balance the operating budget.
     SPECIAL = "special", "Special assessment"
+    # Owner 2026-12-12: the capital contribution buyers pay on a sale. Its
+    # fund is rule ``resale.capital_contribution_fund``: in the reserve fund
+    # (the default) it never lowers the operating {term}.
+    CAPITAL = "capital", "Capital contributions"
 
 
 class LineRole(models.TextChoices):

@@ -149,7 +149,7 @@ def test_page_renders_one_row_per_line_cards_and_unchanged_totals(client, w, mon
     # Quarters (Q1 of Lawn Care: 3 x 416.66) and the phone cards are in the page.
     assert 'title="Planned $1,249.98, actual $370.35"' in html
     # The phone cards: the project's stack-sm rows, labelled, with By month.
-    assert html.count('<table class="stack-sm dense bg-table">') == 2
+    assert html.count('<table class="stack-sm dense bg-table bg-aligned">') == 2
     assert html.count('data-testid="budget-line-by-month"') == 2 and "By month" in html
     for label in ("Budget", "Actual", "Variance", "Year"):
         assert f'data-label="{label}"' in html

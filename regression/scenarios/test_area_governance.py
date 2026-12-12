@@ -3481,6 +3481,9 @@ def _b_budget(world):
         income_source="assessments",
         actor=treasurer,
     )
+    # Owner 2026-12-12: the board sets the amount from this budget rather
+    # than keep today's (the box is ticked by default).
+    budget_versions.set_keep_current(budget, False, actor=treasurer)
     budget_versions.ensure_balanced(budget, actor=treasurer)
     return budget
 
