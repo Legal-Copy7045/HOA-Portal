@@ -35,3 +35,7 @@
   since: "0.90.0"
   docs: docs/decisions.md
   match: ["^manual:live meeting 090: "]
+- feature: "QR check-in counts as present at a live board meeting (owner 2026-12-12): a serving member who checked in by QR code or was added by the chair is in Who's here (Checked in by QR code / Added by the chair), the quorum, the vote's present-not-voting and the minutes; voting still needs I'm here on the device; Not present takes them out again; owners who arrive are listed below as Also here. A member who checked in themselves (I'm here or QR) is never present by phone and the chair cannot record or change their vote. A closed item shows its result read-only, without the motion box and item buttons. After I'm here by QR the board and manager land on the live page, everyone else on the meeting page. Names in Who's here never wrap letter by letter"
+  since: "0.100.x"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_live_qr_presence.py::", "^manual:live meeting qr presence: "]

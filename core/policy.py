@@ -20,6 +20,7 @@ applied in ``can`` / ``require`` with a fallback so nothing is stranded.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import datetime
 from dataclasses import dataclass, field
 
@@ -163,6 +164,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # 0.71.0: confirming what an emailed paper form shows before it counts
     # (an acknowledgement is a governance record); never the manager.
     "arc.paper_confirm": frozenset({BOARD, ARC_REVIEWER}),
+    # Owner 2026-12-12: whoever decides ARC requests may also mail the
+    # decision letter through the print-and-mail service, ARC letters only.
+    # A reviewer never opens Paper mail or sees the address: the letter goes
+    # straight to the service (comms.document_send, ``granted_for``).
+    "arc.letter_mail": frozenset({BOARD, ARC_REVIEWER, MANAGER}),
     # Compliance
     "violation.view_all": frozenset({BOARD, MANAGER, AUDITOR}),
     "violation.manage": frozenset({BOARD, MANAGER}),
@@ -1100,6 +1106,45 @@ def refused_while_switched(action: str) -> bool:
     return action.startswith("system.") or PERMISSIONS[action] <= {SYSADMIN}
 
 
+# A narrow grant for one step (owner 2026-12-12): inside ``granted_for`` one
+# login may do the listed actions, and only those, whatever its roles. Used
+# only by code paths that checked their own, narrower permission first
+# (an ARC reviewer mailing an ARC decision letter: comms.document_send).
+GRANTABLE = frozenset({"mail.print", "invoice.enter", "vendor.manage"})
+_GRANT: contextvars.ContextVar[tuple[int, frozenset[str]] | None] = contextvars.ContextVar(
+    "policy_grant", default=None
+)
+
+
+@contextlib.contextmanager
+def granted_for(user, actions, *, because: str):
+    """Let ``user`` do ``actions`` (a subset of ``GRANTABLE``) for the
+    duration of the block. ``because`` names the step (for readers); the
+    step's own audit names the person."""
+    actions = frozenset(actions)
+    if not actions or not actions <= GRANTABLE or not because:
+        raise ValueError("Grant only GRANTABLE actions, with a reason.")
+    if user is SYSTEM or getattr(user, "pk", None) is None:
+        raise ValueError("A grant is for one signed-in login.")
+    if _GRANT.get() is not None:
+        raise ValueError("Grants do not nest.")
+    token = _GRANT.set((user.pk, actions))
+    try:
+        yield
+    finally:
+        _GRANT.reset(token)
+
+
+def _granted(user, action) -> bool:
+    grant = _GRANT.get()
+    return (
+        grant is not None
+        and action in grant[1]
+        and user is not SYSTEM
+        and getattr(user, "pk", None) == grant[0]
+    )
+
+
 def _check(user, action, on=None, *, matter=None, since=None, second=None):
     """(allowed, board permissions fallback reason or "", narrowed refusal)."""
     if action not in PERMISSIONS:
@@ -1111,6 +1156,8 @@ def _check(user, action, on=None, *, matter=None, since=None, second=None):
 
         if demo_mode.current() is not None:
             return False, "", False
+    if _granted(user, action):
+        return True, "", False
     roles = roles_for(user, on)
     through = PERMISSIONS[action] & roles.groups
     if not through:

@@ -61,7 +61,7 @@
       </section>
       <section class="card" id="login" data-testid="person-login"><h3>Login</h3>
         {% if person.user_id %}
-          <p class="small">Has a login. MFA {% if has_mfa %}enrolled{% else %}<strong>not enrolled</strong>{% endif %}.</p>
+          <p class="small" data-testid="person-last-seen">Has a login. {% if person.user.last_login %}Last seen: <span title="{{ person.user.last_login|date:"M j, Y, g:i A" }}">{{ person.user.last_login|last_seen }}</span>.{% else %}Not signed in yet.{% endif %} MFA {% if has_mfa %}enrolled{% else %}<strong>not enrolled</strong>{% endif %}.</p>
           {% if login_card %}{% include "accounts/partials/login_card.html" with card=login_card %}{% endif %}
           {% if setup_again and not setup_again.refusal and not is_me %}<p class="small muted">They signed in but never added a passkey or app, so they can't get back in. A new setup link goes to {{ person.email }}.</p><form method="post" action="{% url 'invite_person' person.pk %}" data-confirm="Email a new setup link? They choose a password again and add a passkey or app; any earlier link stops working.">{% csrf_token %}<div class="form-actions"><button type="submit">{% icon "mail" %} Send a new setup link</button></div></form>{% elif setup_again.refusal %}<p class="small muted">{{ setup_again.refusal }}</p>{% endif %}
           {% if not is_me %}<details class="panel"><summary>Start a sign-in reset</summary><div class="panel-body">

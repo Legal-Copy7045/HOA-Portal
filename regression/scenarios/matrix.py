@@ -288,6 +288,22 @@ FUNCTIONS: tuple[Function, ...] = (
         ),
     ),
     F(
+        "arc.letter_mail",
+        "ARC",
+        "ARC decision letter by mail: reviewers, board and manager send it through the print-and-mail service; the applicant and others cannot",
+        ("letters_mail_service.yaml",),
+        (
+            "arc_reviewer",
+            "president",
+            "manager",
+            "two_lots",
+            "tenant",
+            "committee_member",
+            "sysadmin",
+            "sole_owner",
+        ),
+    ),
+    F(
         "owner_request.submit",
         "Requests",
         "Owner request: owners, contacts and tenants file; board told; others 404",
@@ -691,7 +707,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "arc.permit_advice",
         "ARC",
         "0.81.0: a Sometimes-needed permit is advice, never blocks approval",
-        ("arc_township_permits_073.yaml", "permit_sometimes_081.yaml"),
+        ("arc_permit_vote_box.yaml", "arc_township_permits_073.yaml", "permit_sometimes_081.yaml"),
         ("arc_reviewer", "president"),
     ),
     F(
@@ -939,7 +955,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "paper.service_send",
         "Paper mail",
         "Send through the print-and-mail service on the worker, followed on the page, once; board and manager only; never one's own home",
-        ("send_progress_071.yaml",),
+        (
+            "combined_mailings.yaml",
+            "send_progress_071.yaml",
+        ),
         (*_WITH_MFA, "anonymous", "paper_no_login", "sole_no_login"),
     ),
     F(
@@ -1062,7 +1081,9 @@ FUNCTIONS += (
         "flow.resale",
         "Finance",
         "Resale certificate end to end: request, prepare, issue, the owner told and downloading it",
-        (*_FLOW_FILES, "resale_pdf_089.yaml"),  # 0.89.0: Issue needs every § 5407(a) answer
+        # 0.89.0: Issue needs every § 5407(a) answer; D-NEEDS: each missing one links to its
+        # field, and the day's answers are given on the certificate (the flow answers them).
+        (*_FLOW_FILES, "resale_pdf_089.yaml", "needs_links_d_needs.yaml"),
         ("sole_owner",),
     ),
     F(
@@ -1612,7 +1633,7 @@ FUNCTIONS += (
         "books.pages",
         "Books",
         "Books and finance pages: board/manager/auditor as the policy says; everyone else refused",
-        ("books.yaml", "financial_controls_055.yaml"),
+        ("books.yaml", "financial_controls_055.yaml", "month_end_statements.yaml"),
         _BOOKS_WALKED,
     ),
     F(
@@ -1668,7 +1689,10 @@ FUNCTIONS += (
         "books.writeoff",
         "Books",
         "Write-off: board/manager propose, another board member approves, case closed; never own home",
-        ("writeoffs_payables_055.yaml",),
+        (
+            "board_waiting_surfaced.yaml",
+            "writeoffs_payables_055.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(
@@ -1724,7 +1748,10 @@ FUNCTIONS += (
         "finance.budgets",
         "Finance",
         "Budget: manager drafts, balance to zero, only the board adopts",
-        ("finance_049.yaml",),
+        (
+            "assessment_split_0101.yaml",
+            "finance_049.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(
@@ -1829,7 +1856,7 @@ FUNCTIONS += (
         "Board meetings",
         "The chair's live meeting (0.90.0): notes, owner votes, QR check-in, minutes approved "
         "on each device and sent to owners, action items",
-        ("live_meeting_090.yaml",),
+        ("live_meeting_090.yaml", "live_bring_forward.yaml"),
         (*_BOARD, "manager", "sole_owner", "joint_a"),
     ),
     F(
@@ -3065,6 +3092,12 @@ DECISIONS: dict[str, Decision] = {
                 "A formal ballot is per home owned (ballot_choices_for reads owned homes); a tenant owns none, refused either way (asserted)",
             ),
         ),
+    ),
+    "arc.letter_mail": D(
+        ("two_lots", "tenant", "committee_member", "sysadmin", "sole_owner"),
+        _NOT_WALKED,
+        ("arc.letter_mail",),
+        targets=(("revoke", "arc.letter_mail", "arc_reviewer"),),
     ),
     "arc.request": D(
         (

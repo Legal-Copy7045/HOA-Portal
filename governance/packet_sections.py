@@ -195,33 +195,16 @@ def _budget(item, ctx):
                 format_cents(summary[key] - prior) if prior is not None else "",
             )
         )
-    # The assessment effect: the monthly amount per home this budget means,
-    # against the amount charged now.
-    from community.models import Lot
-    from ledger import reserves
+    # The assessment effect (owner 2026-12-12): the monthly amount per home
+    # adoption charges and where it goes, from the one source the budget
+    # page, the owners' page and the notices use (budget_prep.assessment_split).
+    from ledger import budget_prep
 
-    with system_access("packet: number of homes"):
-        homes = Lot.objects.count()
+    with system_access("packet: assessment split"):
+        split = budget_prep.assessment_split(budget)
+        spending = budget_prep.spending_check(budget, split)
     out.append(("normal", ""))
-    out.append(("normal", "**Assessment effect**"))
-    income = summary["income"]
-    if homes:
-        per_home = reserves.per_lot_monthly(income, homes)
-        now = ledger.monthly_assessment_cents(ctx.as_of)
-        out.append(_row("Homes sharing the budget", str(homes)))
-        out.append(_row("Income per home, per month", format_cents(per_home)))
-        if now:
-            out.append(_row("Monthly assessment now", format_cents(now)))
-            out.append(_row("Change per home, per month", format_cents(per_home - now)))
-        out.append(
-            (
-                "small",
-                "The income spread evenly over the homes and twelve months; the Declaration's "
-                "allocation applies when the board sets the amount.",
-            )
-        )
-    else:
-        out.append(("normal", "No homes are recorded yet."))
+    out += assessment_effect_rows(split, spending=spending)
     # The draft owner notice.
     out.append(("normal", ""))
     out.append(("normal", "**Draft owner notice**"))
@@ -798,3 +781,88 @@ __all__ = [
 # 0.91.0 (D204): the record sources' sections (violations, invoices,
 # disbursements, approval-rule notices, resale certificates).
 from governance import record_sections  # noqa: E402,F401
+
+
+def assessment_effect_rows(split: dict, *, spending: dict | None = None) -> list:
+    """The pack's "Assessment effect": the amount per home, today's, the
+    change, and the split into operating costs, reserve contribution and
+    reserve contribution, the rest (they add up to the amount), with the capital contributions,
+    the reserve plan and the warnings, as the budget page shows them."""
+    out = [("normal", "**Assessment effect**")]
+    if not split["homes"]:
+        return [*out, ("normal", "No homes are recorded yet.")]
+    out.append(_row("Homes sharing the budget", str(split["homes"])))
+    out.append(_row("Monthly assessment per home", format_cents(split["monthly_cents"])))
+    if split["current_cents"] is not None:
+        out.append(_row("Monthly assessment now", format_cents(split["current_cents"])))
+        out.append(_row("Change per home, per month", format_cents(split["change_cents"])))
+    out.append(("normal", "**Where each home's monthly assessment goes**"))
+    out.append(_row("", "Per home, a month", "All homes, a year"))
+    out.append(
+        _row(
+            "Operating costs",
+            format_cents(split["operating_month_cents"]),
+            format_cents(split["operating_year_cents"]),
+        )
+    )
+    out.append(
+        _row(
+            "Reserve contribution",
+            format_cents(split["reserve_month_cents"]),
+            format_cents(split["reserve_year_cents"]),
+        )
+    )
+    out.append(
+        _row(
+            "Monthly assessment",
+            format_cents(split["monthly_cents"]),
+            format_cents(split["monthly_year_cents"]),
+        )
+    )
+    notes = [
+        f"Operating costs are {format_cents(split['operating_expense_cents'])} a year"
+        + (
+            f", less {format_cents(split['other_income_cents'])} of other income"
+            if split["other_income_cents"]
+            else ""
+        )
+        + f", shared equally by the {split['homes']} homes over twelve months and rounded up "
+        "to the cent; the reserve contribution is the rest of the assessment."
+    ]
+    if split["kept"]:
+        notes.append(
+            f"The budget needs {format_cents(split['needed_monthly_cents'])} a month per home; "
+            f"the board keeps today's {format_cents(split['monthly_cents'])}, and the "
+            f"{format_cents(split['kept_year_cents'])} a year difference is in the reserve "
+            "contribution; the budget balances to zero."
+        )
+    if split["capital_cents"]:
+        notes.append(
+            f"Capital contributions from home sales ({format_cents(split['capital_cents'])} "
+            "expected) go straight to the reserve fund and do not lower the assessment."
+        )
+    if split["reserve_plan_cents"] is not None:
+        plan_year = format_cents(split["reserve_plan_cents"])
+        plan = f"The adopted reserve plan calls for {plan_year} a year"
+        notes.append(
+            plan
+            + (
+                f"; this budget puts {format_cents(split['reserve_short_cents'])} less in."
+                if split["reserve_short_cents"]
+                else "; this budget meets it."
+            )
+        )
+    if split["needs_sync"] or split["unassigned_cents"]:
+        notes.append(
+            "The draft does not balance to zero yet: Balance to Zero sets the assessment line "
+            "and puts the rest into the reserve contribution. The figures above are what the "
+            "monthly amount collects."
+        )
+    if spending:
+        notes.append(
+            f"Operating expenses look too low: {format_cents(spending['budgeted_cents'])} "
+            f"budgeted against {format_cents(spending['actual_cents'])} actually spent in "
+            f"FY{spending['year']}."
+        )
+    out += [("small", pdf.plain(n)) for n in notes]
+    return out

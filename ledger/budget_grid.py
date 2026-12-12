@@ -93,13 +93,36 @@ def lines(report: dict, today: datetime.date) -> dict:
     reached = [(y, m) <= (today.year, today.month) for y, m in months]
     q_reached = [reached[q * 3] for q in range(4)]
     rows, texts, budget_texts, variance_texts = [], [], [], []
-    for r in report["rows"]:
+    # Owner 2026-12-12: income first, then the expenses, the reserve
+    # contribution last (the order the budget is read in).
+    ordered = sorted(
+        report["rows"],
+        key=lambda r: (
+            getattr(r["line"], "kind", "") != "income",
+            bool(getattr(r["line"], "role", "")),
+        ),
+    )
+
+    def group(r):
+        line = r["line"]
+        if getattr(line, "kind", "") == "income":
+            return "income"
+        return "reserve" if getattr(line, "role", "") else "expense"
+
+    previous = None
+    for r in ordered:
         planned, actual = r["planned"], r["actual"]
+        # A line between the income, the expenses and the reserve contribution.
+        this_group = group(r)
+        group_start = previous is not None and this_group != previous
+        previous = this_group
         cells = [_cell(planned[i], actual[i], reached[i]) for i in range(12)]
         qp, qa = quarter_sums(planned), quarter_sums(actual)
         rows.append(
             {
                 "line": r["line"],
+                "group": this_group,
+                "group_start": group_start,
                 "months": cells,
                 "quarters": [_cell(qp[q], qa[q], q_reached[q]) for q in range(4)],
                 "by_month": [{"label": _month_label(*months[i]), **cells[i]} for i in range(12)],
@@ -127,15 +150,26 @@ BALANCE_ROWS = (
     ("income", "income_total", "Operating income", ""),
     ("expense", "expense_total", "Operating expenses", ""),
     ("reserve", "reserve_total", "Reserve contribution (equity, to the reserve account)", ""),
+    (
+        "reserve_income",
+        "reserve_income_total",
+        "Capital contributions (reserve fund income, apart)",
+        "budget-capital-reserve",
+    ),
     ("net", "net_total", "Left over (zero when balanced)", "budget-net"),
     ("month_totals", None, "Total per month (all lines)", ""),
 )
 
 
-def balance(bal: dict, months: list[tuple[int, int]]) -> dict:
-    """The operating budget by month and by quarter (D115), one row per figure."""
+def balance(bal: dict, months: list[tuple[int, int]], align: dict | None = None) -> dict:
+    """The operating budget by month and by quarter (D115), one row per figure.
+    ``align``: the line grid above (``lines``), whose months-or-quarters
+    choice and Variance column this one follows so the columns line up
+    (owner 2026-12-12)."""
     rows, texts, total_texts = [], [], []
     for key, total_key, label, testid in BALANCE_ROWS:
+        if key == "reserve_income" and not bal.get(total_key):
+            continue  # only when the budget has reserve-bound capital contributions
         values = bal[key]
         cells = [_cell(values[i], None, False) for i in range(12)]
         total = bal[total_key] if total_key else None
@@ -159,5 +193,6 @@ def balance(bal: dict, months: list[tuple[int, int]]) -> dict:
         "month_labels": [_month_label(y, m) for y, m in months],
         "quarter_labels": [_quarter_label(months, q) for q in range(4)],
         "rows": rows,
-        "need": need_class(texts, [total_texts]),
+        "need": align["need"] if align else need_class(texts, [total_texts]),
+        "started": bool(align and align.get("started")),
     }

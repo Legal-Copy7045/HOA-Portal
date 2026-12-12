@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The illustrated guides' pictures and word check (owner 2026-12-12: the manual is updated
-after every release; community/guides.py).
+"""The illustrated guides' pictures and word check (owner 2026-12-12: pictures refreshed once a
+week, picking up every change since; the words are checked every release; community/guides.py).
 
     python3 regression/run.py guide-pictures            # retake every picture, save, check words
     python3 regression/run.py guide-pictures --check    # take and check only; save nothing
@@ -36,7 +36,7 @@ SPEC = HERE / "guide_shots.yaml"
 PICTURES = ROOT / "community" / "guide_files" / "pictures"
 MANIFEST = PICTURES / "manifest.json"
 # A picture is replaced only when more than this share of its pixels changed (a date or a
-# count moving is not a new picture; keeps the repository from growing every release).
+# count moving is not a new picture; keeps the repository from growing with every refresh).
 CHANGED = 0.004
 
 
@@ -109,6 +109,17 @@ def word_checks(found: dict) -> list[tuple[str, str, str]]:
                     if x.get("ok")
                 )
                 missing = [label for label in task.labels if _norm(label) not in text]
+                if missing and not task.pictures:
+                    # A task with no picture of its own speaks of the role's pages in general
+                    # ("pages also show Switch to Homeowner Mode when you open board work"):
+                    # any page this guide pictures may show it (0.101.0 walk: whether the
+                    # chapter's dashboard showed the switch depended on the demo's data).
+                    every_text = " | ".join(
+                        _norm(" | ".join(x.get("items", []))) + " | " + _norm(x.get("text", ""))
+                        for x in every
+                        if x.get("ok")
+                    )
+                    missing = [label for label in missing if _norm(label) not in every_text]
                 name = f"guide {guide.slug}: {chapter.title}{' / ' + task.title if task.title else ''} matches the portal"
                 if not pages:
                     checks.append((name, "warn", "no picture of this part was taken"))
@@ -183,7 +194,7 @@ def save(found: dict, version: str) -> dict:
     data = {
         "release": version,
         "taken": datetime.now(UTC).strftime("%Y-%m-%d"),
-        "note": "Fictional demo community. Retaken before every release: python3 regression/run.py guide-pictures",
+        "note": "Fictional demo community. Retaken weekly (the first release more than 7 days after 'taken'): python3 regression/run.py guide-pictures",
         "pictures": dict(sorted(pictures.items())),
     }
     MANIFEST.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")

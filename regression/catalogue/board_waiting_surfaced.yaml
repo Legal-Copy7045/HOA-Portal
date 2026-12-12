@@ -1,0 +1,16 @@
+# Owner report 2026-12-12: a proposed write-off reached no other board member, and the sweep of every Approval rules row.
+- feature: "A bad-debt write-off waiting for approval is in every other board member's My items and dashboard (Collections, 'Approve or decline a $X write-off on <home>'), never the proposer's, the manager's, an owner's or a board member's on their own home or account; gone once decided"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_writeoffs.py::test_(a_proposal_reaches_every_other|the_manager_proposes_and_every|a_proposal_on_a_board_members_own|the_proposal_shows_on_the_other)", "^manual:Write-off reaches the other board members and the agenda"]
+- feature: "A write-off waiting for approval is a board agenda record source (D204): suggested privately (executive session, collections) for the next board meeting, 'Put on the board agenda' on its page, its own board-only packet section (reason, citation, lien, charges, status); adopted at the meeting it is approved by the board member applying it, never the proposer or one who objected"
+  since: "0.101.0"
+  match: ["^unit:governance/tests/test_writeoff_agenda.py::", "^unit:governance/tests/test_record_sources_091.py::test_each_record_is_a_non_synced_source"]
+- feature: "Other steps waiting for another person reach them in My items (2026-12-12 sweep): an opening balance correction waiting for a second board member's agreement, a draft contract waiting for its approvals, a work order's estimate waiting for a board member, a release preview install waiting for another sysadmin"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_opening_balances.py::test_a_waiting_correction_reaches", "^unit:operations/tests/test_contracts.py::test_(a_draft_contract_waits|a_contract_a_board_member_entered)", "^unit:operations/tests/test_invoice_spending.py::test_a_waiting_estimate_reaches", "^unit:core/tests/test_release_preview.py::test_a_waiting_preview_reaches"]
+- feature: "Guard: every Approval rules row either names the function that puts its waiting step in My items (called from core/my_items.py) or says why nothing waits; a new row fails until classified"
+  since: "0.101.0"
+  match: ["^unit:core/tests/test_waiting_reaches_my_items.py::"]
+- feature: "The one who started a two-person step sees 'Waiting for another board member' on its page instead of an Approve button the service refuses (write-off proposer, who may still withdraw it; contract entrant or a board member who already approved; estimate entrant; opening correction recorder; server task requester), unless the Approval rules let them finish alone (the row after its notice, setup mode, sole board member, escalation)"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_writeoffs.py::test_(the_proposer_sees|another_board_member_still_sees)", "^unit:operations/tests/test_contracts.py::test_(the_entrant_sees|one_who_approved_sees)", "^unit:operations/tests/test_invoice_spending.py::test_the_entrant_of_an_estimate_sees", "^unit:ledger/tests/test_opening_balances.py::test_the_recorder_sees", "^unit:core/tests/test_browser_ops.py::test_the_requester_sees", "^unit:core/tests/test_approval_rules.py::test_starter_could_finish", "^manual:Write-off reaches the other board members and the agenda"]

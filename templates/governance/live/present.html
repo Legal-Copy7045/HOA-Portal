@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>{{ m.title }}</title>
+  <link rel="stylesheet" href="{% static 'css/schemes.css' %}">
   <link rel="stylesheet" href="{% static 'css/present.css' %}">
 </head>
 <body class="present">
-  <main class="present-frame" data-live-url="{% url 'meeting_present' m.pk %}?part=1" data-live-every="3" data-testid="present-region">{% include "governance/live/_present.html" %}</main>
+  <div class="present-frame">
+  {% include "governance/live/_brand_band.html" with band_no_title=True %}
+  <main class="present-main" data-live-url="{% url 'meeting_present' m.pk %}?part=1" data-live-every="3" data-testid="present-region">{% include "governance/live/_present.html" %}</main>
+  </div>
   <script src="{% static 'js/live-poll.js' %}"></script>
 </body>
 </html>

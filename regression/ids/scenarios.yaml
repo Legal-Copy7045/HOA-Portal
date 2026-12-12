@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6553
+# highest issued: SCN-6555
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -6210,6 +6210,8 @@ SCN-6550: "scenarios: finance::test_nobody_else_changes_what_a_homes_autopay_pay
 SCN-6551: "scenarios: finance::test_nobody_else_changes_what_a_homes_autopay_pays[former_owner]"
 SCN-6552: "scenarios: finance::test_nobody_else_changes_what_a_homes_autopay_pays[manager]"
 SCN-6553: "scenarios: finance::test_nobody_else_changes_what_a_homes_autopay_pays[sysadmin]"
+SCN-6554: "scenarios: area_governance::test_a_the_owner_acknowledges_first_and_appeals_only_conditions[approved]"
+SCN-6555: "scenarios: area_governance::test_a_the_owner_acknowledges_first_and_appeals_only_conditions[approved_with_conditions]"
 SCN-656: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[phone_only]"
 SCN-657: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[president]"
 SCN-658: "scenarios: notices_people::test_a_password_alone_never_signs_a_persona_in[secretary]"

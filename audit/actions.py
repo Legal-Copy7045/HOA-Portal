@@ -907,6 +907,14 @@ _SPECS = [
     ),
     _spec("agenda.moved_to_meeting", "Board agenda item put on a meeting", "item_id", "meeting_id"),
     _spec(
+        "agenda.item_brought_forward",
+        "Board agenda item brought forward to a meeting under way",
+        "item_id",
+        "meeting_id",
+        "from_meeting_id",
+        "private",
+    ),
+    _spec(
         "agenda.vote_signed",
         "Board member signed a written consent",
         "decision_id",
@@ -1414,7 +1422,21 @@ _SPECS = [
         "certified",
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
-    _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes", "combined"),
+    # Combined mailings (D-COMBINE, owner 2026-12-12): ids and counts only.
+    _spec(
+        "mailing.combined",
+        "Paper mailings combined into one envelope per home",
+        "mailings",
+        "letters_alone",
+        "envelopes",
+        "estimated_saved_cents",
+    ),
+    _spec(
+        "mailing.combined_released",
+        "Combined mailing not sent: its mailings can go alone",
+        "mailings",
+    ),
     # Owner communications (owner 2026-12-07, comms/owner_comms.py): one
     # record, one approval, email and paper. Ids and counts only.
     _spec(
@@ -1639,6 +1661,13 @@ _SPECS = [
     _spec("meeting.item_tabled", "Live meeting: item tabled", "meeting_id", "item_id"),
     _spec("meeting.item_no_action", "Live meeting: no action needed", "meeting_id", "item_id"),
     _spec("meeting.item_from_floor", "Live meeting: item from the floor", "meeting_id", "item_id"),
+    _spec(
+        "meeting.item_brought_forward",
+        "Live meeting: item brought forward from the floor",
+        "meeting_id",
+        "item_id",
+        "from_meeting_id",
+    ),
     _spec(
         "meeting.owner_vote_asked",
         "Live meeting: board asked to send a question to an owner vote",

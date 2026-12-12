@@ -55,6 +55,11 @@ urlpatterns = [
         name="rollout_letters_mail",
     ),
     path(
+        "board/rollout/email-letters/mail/",
+        rollout_views.rollout_email_requests_mail,
+        name="rollout_email_requests_mail",
+    ),
+    path(
         "board/rollout/letters/mailed/",
         rollout_views.rollout_letters_mailed,
         name="rollout_letters_mailed",

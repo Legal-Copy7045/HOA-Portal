@@ -15,5 +15,5 @@ class Command(BaseCommand):
             raise CommandError("Refusing: set SEED_DEMO_ALLOWED=true (never in production).")
         from ledger.demo_books import seed
 
-        result = seed()
+        result = seed(activity=True)
         self.stdout.write(f"Demo books: {result}")

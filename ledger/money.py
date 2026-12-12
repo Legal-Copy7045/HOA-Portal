@@ -191,7 +191,7 @@ def latest_closed_statements(on: datetime.date | None = None) -> dict | None:
     keys = sorted(k for k in periods.standing_closes() if periods.month_bounds(k)[1] <= on)
     if not keys:
         return None
-    return statements.statement_set(statements.period_for(month=keys[-1]))
+    return statements.statement_set(statements.period_for(month=keys[-1]), month_end=False)
 
 
 def statement_paragraphs(s: dict, *, letterhead: bool = False) -> list[tuple[str, str]]:

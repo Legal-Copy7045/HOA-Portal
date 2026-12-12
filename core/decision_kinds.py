@@ -26,7 +26,9 @@ or link and never recorded by ``record_all``:
 * ``agenda_reply``: an owner's topic closed with a reply, which a second
   board member must agree on its agenda item;
 * ``presidents_letter``: an Annual Board Letter another board member sent for
-  approval (D128), approved or sent back on its page after reading it.
+  approval (D128), approved or sent back on its page after reading it;
+* ``write_off``: a bad-debt write-off another board member or the manager
+  proposed (owner report 2026-12-12), approved or declined on its page.
 """
 
 from __future__ import annotations
@@ -132,3 +134,6 @@ batch_decisions.register("agenda_reply", None, label="Replies to owners' topics"
 batch_decisions.register(
     "presidents_letter", None, label="Annual Board Letters to approve", batch=False
 )
+# Owner report 2026-12-12: a proposed write-off waited unseen; decided on its
+# own page (never in a batch: D203 keeps write-offs one at a time).
+batch_decisions.register("write_off", None, label="Write-offs to approve", batch=False)

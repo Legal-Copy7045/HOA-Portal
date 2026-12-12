@@ -1,0 +1,6 @@
+# Bring forward an agenda item in a live meeting (D-FORWARD, owner 2026-12-12).
+# `match` runs over "<stage>:<check>".
+- feature: "Live meeting: the chair brings forward an existing agenda item (waiting, on a later meeting, left over) or a suggested one; it leaves the later meeting (whose Agenda step says where it went), keeps its privacy, may be voted on, and the screen and minutes say it was brought forward from the floor and not in the posted notice; only the chair, never their own matter, never an item out for written consent; owners get 404"
+  since: "0.101.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_live_bring_forward\\.py::", "^unit:core/tests/test_url_matrix\\.py::test_.*meeting_live_forward", "^scenarios:.*test_live_meeting_090\\.py::test_(the_chair_brings_forward|only_the_chair_brings)", "^manual:live bring forward"]

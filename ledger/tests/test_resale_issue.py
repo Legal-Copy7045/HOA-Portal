@@ -44,12 +44,9 @@ pytestmark = pytest.mark.django_db
 LEGAL = "Oak Creek Farms Homeowners Association (test)"
 ANSWERS = {
     "resale.cert.voting": "neither",
-    "resale.cert.termination": "none",
     "resale.cert.master": "no",
     "resale.cert.timeshare": "none",
     "resale.cert.merger": "not_retained",
-    "resale.cert.gov_requirements": "none_known",
-    "resale.cert.hazardous": "none_known",
     "resale.cert.officer_authority": "Bylaws Article V, Section 3 (test)",
     "resale.cert.management_agreement_date": "2025-01-15",
 }
@@ -91,7 +88,7 @@ def _answer_all(board, skip=()):
     # Item 5's figure (Letters and certificates, before the books start).
     profile = CommunityProfile.get()
     profile.resale_reserves_cents = 2_500_000
-    # C-8: items 1, 3, 5, 8 and 12 answered explicitly ("None" is an answer).
+    # C-8: items 1 and 12 answered explicitly ("None" is an answer).
     for field_name, _n, _w in resale.EXPLICIT_ITEMS:
         if not (getattr(profile, field_name) or "").strip():
             setattr(profile, field_name, "None")
@@ -168,9 +165,18 @@ def ready(w):
     _insurance(w["board"])
     _governing(w["board"])
     obj = services.request_resale(lot=w["lot"], requester_name="Pat Buyer (test)", actor=w["owner"])
-    services.save_disclosures(obj, "", actor=w["treasurer"], unit_answer="none_known")
-    obj.refresh_from_db()
+    _answer_certificate(obj, w["treasurer"])
     return {**w, "obj": obj}
+
+
+def _answer_certificate(obj, who, **changes):
+    """Item 11 for the home and the certificate's own answers (D-NEEDS)."""
+    from ledger.demo_resale import CERT_ANSWERS
+
+    services.save_disclosures(
+        obj, "", actor=who, unit_answer="none_known", answers={**CERT_ANSWERS, **changes}
+    )
+    obj.refresh_from_db()
 
 
 def _text(data: bytes) -> str:
@@ -279,7 +285,7 @@ def test_an_unanswered_item_refuses_issue_and_names_it(w, key):
     _insurance(w["board"])
     _governing(w["board"])
     obj = services.request_resale(lot=w["lot"], requester_name="Pat (test)", actor=w["owner"])
-    services.save_disclosures(obj, "", actor=w["treasurer"], unit_answer="none_known")
+    _answer_certificate(obj, w["treasurer"])
     obj.refresh_from_db()
     label = resale._label(key)
     assert any(label in p for p in resale.issue_problems(obj, w["treasurer"]))
@@ -292,12 +298,9 @@ def test_an_unanswered_item_refuses_issue_and_names_it(w, key):
 
 
 def test_a_stated_answer_needs_its_details(ready):
-    board = ready["board"]
-    community.set_rule(
-        key="resale.cert.hazardous", value="stated", citation="Board (test)", actor=board
-    )
+    _answer_certificate(ready["obj"], ready["treasurer"], hazardous_answer="stated")
     assert any(
-        resale._label("resale.cert.hazardous_details") in p
+        p.startswith("Item 11 (hazardous conditions") and "describe what is known" in p
         for p in resale.issue_problems(ready["obj"], ready["treasurer"])
     )
 
@@ -316,7 +319,7 @@ def test_no_insurance_policy_needs_an_explicit_answer(w):
     _answer_all(w["board"])
     _governing(w["board"])
     obj = services.request_resale(lot=w["lot"], requester_name="Pat (test)", actor=w["owner"])
-    services.save_disclosures(obj, "", actor=w["treasurer"], unit_answer="none_known")
+    _answer_certificate(obj, w["treasurer"])
     obj.refresh_from_db()
     assert resale.RENEWALS_FIRST in resale.issue_problems(obj, w["treasurer"])
     # "None" is a valid answer when it is true, but only an explicit one.
@@ -356,7 +359,7 @@ def test_a_missing_governing_document_refuses_issue_naming_it(w, missing):
     _insurance(w["board"])
     _governing(w["board"], kinds=[k for k in ("declaration", "bylaws", "rules") if k != missing])
     obj = services.request_resale(lot=w["lot"], requester_name="Pat (test)", actor=w["owner"])
-    services.save_disclosures(obj, "", actor=w["treasurer"], unit_answer="none_known")
+    _answer_certificate(obj, w["treasurer"])
     obj.refresh_from_db()
     name = dict(resale.ACCOMPANYING)[missing].split(" (")[0]
     assert any(name in p and "not listed" in p for p in resale.issue_problems(obj, w["treasurer"]))
@@ -367,7 +370,7 @@ def test_a_governing_document_without_its_amendment_date_refuses_issue(w):
     _insurance(w["board"])
     _governing(w["board"], details=False)
     obj = services.request_resale(lot=w["lot"], requester_name="Pat (test)", actor=w["owner"])
-    services.save_disclosures(obj, "", actor=w["treasurer"], unit_answer="none_known")
+    _answer_certificate(obj, w["treasurer"])
     obj.refresh_from_db()
     problems = resale.issue_problems(obj, w["treasurer"])
     assert sum("amended through" in p and "recording reference" in p for p in problems) == 3
@@ -678,4 +681,4 @@ def test_the_page_lists_what_issue_needs(client, w):
     client.force_login(w["treasurer"])
     page = client.get(reverse("resale_detail", args=[obj.pk])).content.decode()
     assert 'data-testid="resale-issue-needs"' in page
-    assert "Add the insurance under Renewals, or record that the Association has none" in page
+    assert "Item 9 needs the insurance: add the policy under Renewals" in page

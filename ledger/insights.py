@@ -1319,9 +1319,19 @@ def board_view(today: datetime.date | None = None, *, fiscal_year: int | None = 
             yoy["one_off" if account in one_off else "income"][account][year] += v
     year_list = [y["fiscal_year"] for y in ctx["years"]]
     ctx["year_list"] = year_list
+    ctx["yoy_sections"] = [
+        ("expense", "Spending"),
+        ("income", "Regular income"),
+        ("one_off", "One-off income"),
+    ]
     ctx["yoy"] = {
         kind: [
-            {"label": a, "values": [rows[a].get(y, 0) for y in year_list]}
+            {
+                "label": a,
+                "values": [rows[a].get(y, 0) for y in year_list],
+                # (year, amount): the phone layout labels each amount with its year.
+                "cells": [(y, rows[a].get(y, 0)) for y in year_list],
+            }
             for a in sorted(rows, key=lambda a: -sum(rows[a].values()))
         ]
         for kind, rows in yoy.items()

@@ -308,6 +308,17 @@ def budget_action(request, pk):
                 messages.error(request, str(exc))
             else:
                 messages.success(request, "The owners' vote approving the increase is linked.")
+        elif action == "keep_current":
+            # Owner 2026-12-12: the board keeps today's monthly amount (the
+            # difference to the reserve) or lowers it to what the budget needs.
+            keep = request.POST.get("keep") == "1"
+            budget_versions.set_keep_current(budget, keep, actor=request.user, request=request)
+            messages.success(
+                request,
+                "Today's monthly amount is kept; the difference goes into the reserve."
+                if keep
+                else "The monthly amount follows what the budget needs.",
+            )
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,

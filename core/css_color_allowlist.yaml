@@ -4,6 +4,8 @@
 # of a new entry. New entry: python3 -m core.guard_inventory --write, then replace TODO.
 
 "static/css/present.css":
+  ".meeting-band { color }": {uses: 1, reason: "white text on the live meeting band, whose --band-bg is each scheme's darkest accent in both modes (12.8:1 or more, tested)"}
+  ".meeting-band-logo { box-shadow }": {uses: 1, reason: "faint white ring around the logo on the dark band, as on the sidebar, in both modes"}
   ".present-qr { background }": {uses: 1, reason: "a QR code scans only dark on white: the code's panel is white with dark text in both modes"}
   ".present-qr { color }": {uses: 1, reason: "a QR code scans only dark on white: the code's panel is white with dark text in both modes"}
   ".present-qr-note { color }": {uses: 1, reason: "a QR code scans only dark on white: the code's panel is white with dark text in both modes"}
@@ -41,6 +43,8 @@
   ".lot-map-dialog::backdrop { background }": {uses: 1, reason: "dimmed page behind the lot map lightbox: a translucent black overlay reads the same in both modes"}
   ".lot-map-lot.is-chosen text { fill }": {uses: 1, reason: "white lot number on the chosen lot's --green-700 fill, which stays a mid or dark fill in every scheme's dark form"}
   ".lot-map-lot:hover text, .lot-map-lot:focus-visible text { fill }": {uses: 1, reason: "white lot number on the hovered or focused lot's accent fill, a mid or dark fill in both modes"}
+  ".meeting-band { color }": {uses: 1, reason: "white text on the live meeting band, whose --band-bg is each scheme's darkest accent in both modes (12.8:1 or more, tested)"}
+  ".meeting-band-logo { box-shadow }": {uses: 1, reason: "faint white ring around the logo on the dark band, as on the sidebar, in both modes"}
   ".mode-seg .badge-count { background }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".mode-seg .badge-count { color }": {uses: 1, reason: "count badge: fixed yellow with its dark ink, the same pair in both modes (about 9:1)"}
   ".mode-seg .badge-count.urgent { background }": {uses: 1, reason: "urgent count badge: fixed red with white text in both modes (5.8:1)"}

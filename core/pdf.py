@@ -78,6 +78,41 @@ _SHAPES = {
 }  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 
+# One page (owner 2026-12-12: "make it fit one page"). A letter that must
+# fit on one sheet is laid out again in a tighter house style when the usual
+# one runs over: body text 10 pt then 9.5 pt (never below ``BODY_MIN``),
+# small print one step smaller (never below ``SMALL_MIN``), lines and the
+# space after paragraphs closer. Only the styles a letter uses change;
+# statements, forms and tables keep their own sizes.
+_TIGHT_STEPS = (
+    {"size": 10.0, "lead": 12.5, "small": 8.0, "small_lead": 10.0, "space": 4},
+    {"size": BODY_MIN, "lead": 11.75, "small": SMALL_MIN, "small_lead": 9.5, "space": 3},
+)
+_TIGHT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("pdf_tight", default=None)
+
+
+def _style(style: str) -> tuple[str, float, float]:
+    """(font, size, leading) of a text style, tighter inside ``fit_one_page``."""
+    font, size, lead = _TEXT[style]
+    step = _TIGHT.get()
+    if step is None:
+        return font, size, lead
+    if style in ("normal", "para", "subject"):
+        return font, step["size"], step["lead"]
+    if style == "heading":
+        return font, step["size"] + 3, step["lead"] + 2
+    if style == "small":
+        return font, step["small"], step["small_lead"]
+    return font, size, lead
+
+
+def _shape(style: str) -> float:
+    step = _TIGHT.get()
+    if step is not None and style == "space":
+        return step["space"]
+    return _SHAPES[style]
+
+
 # --- Tables on one grid (D180, owner 2026-12-08: "make the [...] tables space out so
 # they align properly") -----------------------------------------------------------------
 #
@@ -963,6 +998,8 @@ POST_ONLY_KINDS = {
     "never mailed",
     "work_order": "work orders go to vendors",
     "check": "checks on pre-printed stock",
+    "combined": "a combined envelope (D-COMBINE) carries its parts' own letters, each "
+    "with its own box where that letter has one; the envelope adds none of its own",
 }
 PREFER_EMAIL_PAD = 6
 PREFER_EMAIL_GAP = 12  # space above the box
@@ -1257,12 +1294,12 @@ def _resources(blocks: list[Letterhead]) -> tuple[list[LogoBlock], set[tuple[flo
 
 def _wrap_chars(style: str, width: float) -> int:
     if style in _FIXED:  # Courier: every character the same width (D180 grid)
-        return int(width / (_TEXT[style][1] * 0.6) + 1e-6)
+        return int(width / (_style(style)[1] * 0.6) + 1e-6)
     if style == "mono":
         return int(MONO_CHARS * width / (PAGE_W - 2 * MARGIN))
     if style in ("normal", "small", "heading"):
         return int(CHARS_PER_LINE * width / (PAGE_W - 2 * MARGIN))
-    _font, size, _lead = _TEXT[style]
+    _font, size, _lead = _style(style)
     if style in _FIXED:
         return int(width / (size * 0.6))  # Courier
     return int(width / (size * (0.56 if style in ("title", "subheading", "big") else 0.47)))
@@ -1309,7 +1346,7 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
         if style in _MEASURED:
             if not isinstance(text, str):
                 raise TypeError("Paragraph text must be a string.")
-            size = _TEXT[style][1]
+            size = _style(style)[1]
             for raw in text.splitlines() or [""]:
                 lines = _wrap_measured(
                     raw, size, width, _MEASURED[style], balance=style in _BOLD_MARKERS
@@ -1331,7 +1368,7 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
             out.append(("normal" if style in ("normal", "heading", "small", "mono") else style, ""))
             continue
         chars = _wrap_chars(style, width)
-        font, size, _lead = _TEXT[style]
+        font, size, _lead = _style(style)
         for raw in text.splitlines() or [""]:
             if style in _FIXED:  # tables: never re-wrapped, cut at the page edge
                 out.append((style, raw[:chars]))
@@ -1372,8 +1409,8 @@ def _height(style: str, payload, width: float) -> float:
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
     if style in _SHAPES:
-        return _SHAPES[style]
-    return _TEXT[style][2]
+        return _shape(style)
+    return _style(style)[2]
 
 
 def _num(x: float) -> str:
@@ -1381,7 +1418,7 @@ def _num(x: float) -> str:
 
 
 def _text_ops(style: str, text: str, x: float, y: float) -> list[str]:
-    font, size, _lead = _TEXT[style]
+    font, size, _lead = _style(style)
     ops = ["BT", f"{_num(x)} {_num(y)} Td"]
     if style in _BOLD_MARKERS:
         # Each segment in its own font; Tj advances along the line.
@@ -1563,6 +1600,39 @@ def render(
         ops, open_box = _page_ops(page_lines, margin, open_box, names)
         streams.append(ops + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
+
+
+def fit_one_page(
+    paragraphs: list,
+    *,
+    title: str = "Letter",
+    margin: float = HOUSE_MARGIN,
+    drop_last: int = 0,
+) -> bytes:
+    """``render`` for a letter that must fit on one sheet (owner 2026-12-12):
+    as it is when it fits; otherwise laid out again in the tighter house
+    style (``_TIGHT_STEPS``: 10 pt, then 9.5 pt body text). If even the
+    tightest step runs over and ``drop_last`` is given, the last
+    ``drop_last`` paragraphs (an optional box such as the prefer-email box)
+    are left out before trying again. What still does not fit is rendered
+    in the tightest style on as many pages as it takes: words are never cut."""
+    paragraphs = list(paragraphs)
+    attempts = [paragraphs]
+    if drop_last and len(paragraphs) > drop_last:
+        attempts.append(paragraphs[:-drop_last])
+    for attempt in attempts:
+        for step in (None, *_TIGHT_STEPS):
+            token = _TIGHT.set(step)
+            try:
+                if page_count(attempt, margin=margin) <= 1:
+                    return render(attempt, title=title, margin=margin)
+            finally:
+                _TIGHT.reset(token)
+    token = _TIGHT.set(_TIGHT_STEPS[-1])
+    try:
+        return render(attempts[-1], title=title, margin=margin)
+    finally:
+        _TIGHT.reset(token)
 
 
 def _footers(pages: list) -> list:

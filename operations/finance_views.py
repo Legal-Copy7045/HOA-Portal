@@ -809,14 +809,41 @@ def contract_detail(request, pk):
             "can_manage": policy.can(request.user, "contract.manage"),
             "approvals": contract.approvals.select_related("approver"),
             "needed": services.contract_approvals_required(contract),
-            "can_approve": (
-                contract.state == "draft"
-                and policy.can(request.user, "invoice.approve")
-                and contract.entered_by_id != request.user.pk
-                and request.user.pk not in services.contract_approvers(contract)
-            ),
+            **_contract_approve_context(request.user, contract),
         },
     )
+
+
+def _contract_approve_context(user, contract) -> dict:
+    """Approve for a board member who may approve now; for the one who
+    entered it (unless the approval rules let them finish alone) or one who
+    has approved, "Waiting for another board member" instead of a button the
+    service refuses (owner report 2026-12-12)."""
+    from core import approval_rules
+
+    board = contract.state == "draft" and policy.can(user, "invoice.approve")
+    approved = board and user.pk in services.contract_approvers(contract)
+    entrant = contract.entered_by_id == user.pk
+    entrant_alone = (
+        board
+        and entrant
+        and approval_rules.starter_could_finish(
+            services.CONTRACT_RULE,
+            user,
+            started_at=contract.created_at,
+            amount_cents=contract.amount_cap_cents,
+        )
+    )
+    return {
+        "can_approve": board and not approved and (not entrant or entrant_alone),
+        "contract_waiting": (
+            "You approved this contract."
+            if approved
+            else "You entered this contract, so a board member other than you approves it."
+            if board and entrant and not entrant_alone
+            else ""
+        ),
+    }
 
 
 @login_required

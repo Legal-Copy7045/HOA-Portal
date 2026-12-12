@@ -6,6 +6,28 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.101.0 — 2026-12-12
+
+Tonight's fixes and asks (owner, 2026-12-12), in one release.
+
+- New: every letter the portal makes can go through the print-and-mail service, not only download (D-LETTERS-MAIL, guarded by a test). The ARC decision letter fits one page and names no approver; ARC reviewers can mail ARC decision letters, straight to the service, without seeing owners' addresses.
+- New: Paper mail can combine ticked mailings into one envelope per home, with the postage saving shown first (D-COMBINE). Certified, collection and delinquency mail is never combined.
+- Fix: approving an ARC request pending a township permit has its own box for the permits; the Decisions card no longer says "not sent yet" for owners who chose paper.
+- Change: the owner's ARC acknowledgment comes first on the request page, the button reads "Acknowledge Approval", and only a denial or an approval with conditions can be appealed (D-ARC-APPEAL).
+- Fix: Possible double payments shows one card per home and month with payment chips, names each repeated amount, and no longer counts paying off an old balance as paying twice.
+- New: every "missing" item (resale certificate, print and mail, System status, warnings) links to the exact place it is set; resale items 3, 5, 8, 11 and 14 are answered on each certificate (D-NEEDS).
+- Fix: approvals waiting on a second person reach the board: proposed write-offs (My items, Decisions, board agenda), opening balance corrections, draft contracts, work order estimates and release previews. The person who started one sees "Waiting for another board member". A guard checks every Approval rules row.
+- Fix: buttons keep a gap above the next section on every page; the ARC Decisions card, Year over year, Budget and Approval rules columns line up.
+- New: Financial statements add cash flow, variance, owner balances by home, vendor payables and commitments, and roll-forwards; each closed month's statements are filed in Documents (board).
+- Change: People shows when each login was last seen (Today, Yesterday, N days ago, then the date) instead of "Active".
+- Fix: the budget page, board pack, owner page and notices agree on the monthly assessment, split into operating costs and reserve contribution, with a "Keep today's amount" box (checked by default) and capital contributions going to the reserve. Budget grids switch to quarters on narrow screens again (a stray CSS line had disabled it).
+- Fix: live meetings: a QR check-in counts as present, the chair cannot vote for members who checked themselves in, closed votes are read-only, and the QR code lands on the meeting.
+- New: the chair can bring forward an item not on the agenda (waiting, on a later meeting, or suggested) during a live board meeting (D-FORWARD); the live page and screen-share window carry the community's band.
+- Release review fixes (regression/reviews/release-01010.md): the budget's Keep today's amount box works outside a test transaction; an ARC reviewer's Send by mail never shows the service's reason (it can quote a mailing address), needs a service that carries the letter, and is one locked step so a double press mails once; the letter asking for an email address is not mailed to the same owner twice in 30 days.
+- Fix: no large empty gaps on Budgets (a lone last year tile spans the row) and on ARC requests for reviewers (the details move under a short conversation again once the plans and photos have loaded).
+- Release step (owner's change): the Help guides' pictures are retaken once a week, not every release; the walkthrough still checks the guides' words every release.
+- Action needed (owner): none. Migrations (ledger 0071, 0072; comms 0051; documents 0019; governance 0043) run with the install.
+
 ## 0.100.0 — 2026-12-12
 
 Illustrated guides in Help (owner's ask). 1.0.0 stays for go-live with real owners (D37).

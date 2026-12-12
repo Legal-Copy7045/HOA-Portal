@@ -21,7 +21,7 @@
       <form method="get" class="inline-form"><div><label for="sd">Statement closing date</label><input id="sd" type="date" name="date" value="{{ as_of|date:'Y-m-d' }}" required></div><button type="submit" class="secondary">Show</button></form>
     </section>
     <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="reconcile-accounts">
-      <thead><tr><th scope="col">Bank account</th><th scope="col" class="num">Books</th><th scope="col" class="num">Bank</th><th scope="col" class="num">Difference</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+      <thead><tr><th scope="col">Bank account</th><th scope="col" class="num">Books</th><th scope="col" class="num">Bank</th><th scope="col" class="num">Difference</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
       <tbody>{% for r in rows %}<tr>
         <td class="cell-title">{{ r.setup.connection.label }}</td>
         <td class="num" data-label="Books">{{ r.rec.book_cents|cents }}</td>

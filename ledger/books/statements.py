@@ -299,19 +299,33 @@ def aging_totals(as_of: datetime.date) -> dict:
 
     totals = dict.fromkeys(BUCKETS, 0)
     homes = 0
+    per_home = []
     with system_access("books: aging"):
-        lot_ids = list(Lot.objects.values_list("pk", flat=True))
-    for lot_id in lot_ids:
-        a = aging(lot_id, as_of)
+        lots = list(Lot.objects.only("pk", "number", "street_address"))
+    for lot in lots:
+        a = aging(lot.pk, as_of)
         if any(a[k] for k in BUCKETS):
             homes += 1
+            # The board's open balances by home (owner 2026-12-12), by address.
+            per_home.append(
+                {
+                    "home": lot.label,
+                    "cells": [a[k] for k in BUCKETS],
+                    "labelled": [(BUCKET_LABELS[k], a[k]) for k in BUCKETS],
+                    "total": sum(a[k] for k in BUCKETS),
+                    "oldest": next((BUCKET_LABELS[k] for k in reversed(BUCKETS) if a[k]), ""),
+                }
+            )
         for k in BUCKETS:
             totals[k] += a[k]
+    per_home.sort(key=lambda r: ([-c for c in reversed(r["cells"])], r["home"]))
     return {
         "as_of": as_of,
         "rows": [(BUCKET_LABELS[k], totals[k]) for k in BUCKETS],
+        "labels": [BUCKET_LABELS[k] for k in BUCKETS],
         "total": sum(totals.values()),
         "homes": homes,
+        "homes_rows": per_home,
     }
 
 
@@ -442,16 +456,18 @@ def period_for(*, month: str = "", year: int | None = None) -> dict:
 
 
 @internal("books: statement_set")
-def statement_set(period: dict, basis: str | None = None) -> dict:
+def statement_set(period: dict, basis: str | None = None, *, month_end: bool = True) -> dict:
     """One set of statements on ``basis`` (default: the fiscal year's
-    official basis, D138)."""
+    official basis, D138). ``month_end`` adds the board's month-end sections
+    (``ledger.books.month_end``: cash flow, variance, payables and
+    commitments, roll-forwards); the owners' summaries leave them out."""
     fy = period["fiscal_year"]
     fy_start, _fy_end = periods.year_bounds(fy)
     end = period["end"]
     official = basis_mod.official_basis(fy)
     basis = basis_mod.clean(basis) or official
     year = period["kind"] == PeriodKind.YEAR
-    return {
+    out = {
         "period": period,
         "basis": basis_mod.statement_text(basis, official),
         "basis_key": basis,
@@ -469,7 +485,13 @@ def statement_set(period: dict, basis: str | None = None) -> dict:
         "reconciling": accrual_to_bank(end) if basis == ACCRUAL else None,
         "annual": annual_accounting(fy, basis) if year else None,
         "tax": tax_worksheet(fy, basis) if year else None,
+        "month_end": None,
     }
+    if month_end:
+        from ledger.books import month_end as month_end_mod
+
+        out["month_end"] = month_end_mod.sections(period, basis, out)
+    return out
 
 
 def _loans(as_of: datetime.date) -> list[str]:
@@ -633,6 +655,10 @@ def csv_rows(s: dict) -> list[list[str]]:
             [t["note"]],
             [t["basis_note"]],
         ]
+    if s.get("month_end"):
+        from ledger.books import month_end
+
+        rows += month_end.csv_rows(s)
     return rows
 
 
@@ -784,6 +810,10 @@ def pdf_paragraphs(
         out.append(
             ("row", _row(f"Homes with a balance due: {ag['homes']}", format_cents(ag["total"])))
         )
+        if s.get("month_end"):
+            from ledger.books import month_end
+
+            out += month_end.pdf_paragraphs(s)
     if s["annual"]:
         a = s["annual"]
         out += [

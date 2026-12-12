@@ -35,7 +35,8 @@ from django.utils import timezone
 
 from community.models import CommunityProfile
 from community.rules import REGISTRY, rule
-from core import pdf
+from core import needs, pdf
+from core.needs import Need
 from core.policy import SYSTEM
 from core.scoping import internal, system_access
 
@@ -44,31 +45,145 @@ from core.scoping import internal, system_access
 # (choice rule, the answers that need the details rule, the details rule)
 CHOICE_RULES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
     ("resale.cert.voting", (), None),
-    ("resale.cert.termination", ("outstanding",), "resale.cert.termination_details"),
     ("resale.cert.master", ("is_master", "part_of", "could"), "resale.cert.master_details"),
     ("resale.cert.timeshare", ("some",), "resale.cert.timeshare_units"),
     ("resale.cert.merger", ("retained",), "resale.cert.merger_details"),
-    ("resale.cert.gov_requirements", ("stated",), "resale.cert.gov_requirements_details"),
-    ("resale.cert.hazardous", ("stated",), "resale.cert.hazardous_details"),
 )
 NO_INSURANCE = "resale.cert.no_insurance"
 OFFICER_AUTHORITY = "resale.cert.officer_authority"
 MANAGEMENT_AGREEMENT = "resale.cert.management_agreement_date"
 
-RENEWALS_FIRST = (
-    "Add the insurance under Renewals, or record that the Association has none (Governing "
-    "rules, Resale)."
+RENEWALS_FIRST = Need(
+    "Item 9 needs the insurance: add the policy under Renewals, or, when the Association has "
+    "none, say so on Community settings.",
+    "renewals",
+    action="Add it",
 )
 ALTERATIONS = ("unapproved", "structure")  # item 10: alterations and improvements
 CHANGED_HANDS = "The home has changed hands; a new owner must request their own certificate"
-RESERVE_FIRST = (
+RESERVE_FIRST = Need(
     "Item 5 needs the reserve balance: start the books, or record the reserve's starting "
-    "balance on the reserve plan."
+    "balance in the reserve plan's settings.",
+    "reserve_plan",
+    anchor="plan-settings",
 )
 UNIT_ANSWER = (
     "Item 11 for this home: say whether the board knows of any violation of governmental "
     "requirements or hazardous condition on the home or its limited common elements."
 )
+
+# --- Answered on each certificate (D-NEEDS, owner 2026-12-12) -------------------------------
+# What the board knows on the certificate's date is answered on the certificate itself,
+# prefilled from the last one issued (``prefill``), not kept as a standing setting.
+
+# (request field, item, what it states): typed text; "None" is an answer (C-8).
+PER_CERT_TEXT = (
+    ("other_fees", 3, "other fees payable by unit owners"),
+    ("reserve_designations", 5, "reserves designated for specified projects"),
+    ("judgments", 8, "judgments against the association and pending suits"),
+)
+# (answer field, details field, the answer that needs details, item, what it states).
+PER_CERT_CHOICES = (
+    (
+        "area_gov_answer",
+        "area_gov",
+        "stated",
+        11,
+        "violations of governmental requirements elsewhere in the community",
+    ),
+    ("hazardous_answer", "hazardous", "stated", 11, "hazardous conditions in the community"),
+    ("termination_answer", "termination", "outstanding", 14, "an agreement to terminate"),
+)
+PER_CERT_FIELDS = tuple(f for f, _n, _w in PER_CERT_TEXT) + tuple(
+    x for a, d, *_ in PER_CERT_CHOICES for x in (a, d)
+)
+# Where a community had these as standing settings before D-NEEDS: the first
+# certificate's prefill (never printed unless the board saves it).
+_LEGACY_PROFILE = {
+    "other_fees": "resale_other_fees",
+    "reserve_designations": "resale_reserve_designations",
+    "judgments": "resale_judgments",
+}
+_LEGACY_RULES = {
+    "area_gov_answer": "resale.cert.gov_requirements",
+    "area_gov": "resale.cert.gov_requirements_details",
+    "hazardous_answer": "resale.cert.hazardous",
+    "hazardous": "resale.cert.hazardous_details",
+    "termination_answer": "resale.cert.termination",
+    "termination": "resale.cert.termination_details",
+}
+
+
+def answered(obj) -> bool:
+    """Whether any of this certificate's own answers has been saved."""
+    return any((getattr(obj, f) or "").strip() for f in PER_CERT_FIELDS)
+
+
+@internal("resale certificate: prefill")
+def prefill(obj) -> tuple[dict[str, str], str]:
+    """The answers the form starts from when this certificate has none
+    saved: the last issued certificate's, else (the first certificate after
+    D-NEEDS) the community's old standing settings. Returns the values and
+    where they came from, in words ("" when there is nothing to start from).
+    The board still saves them: nothing prefilled is printed unsaved."""
+    from community.models import GoverningRule
+    from ledger.models import ResaleRequest
+
+    with system_access("resale: prefill from the last certificate"):
+        last = (
+            ResaleRequest.objects.filter(state="issued", issued_at__isnull=False)
+            .exclude(pk=obj.pk)
+            .order_by("-issued_at", "-pk")
+            .first()
+        )
+    if last is not None and answered(last):
+        return (
+            {f: getattr(last, f) for f in PER_CERT_FIELDS},
+            f"certificate #{last.pk}, issued {_local_day(last.issued_at)}",
+        )
+    profile = CommunityProfile.get()
+    values = {f: getattr(profile, name) or "" for f, name in _LEGACY_PROFILE.items()}
+    if profile.resale_code_notices.strip():
+        values["area_gov"] = profile.resale_code_notices
+    with system_access("resale: prefill from the old settings"):
+        rows = dict(
+            GoverningRule.objects.filter(key__in=_LEGACY_RULES.values()).values_list("key", "value")
+        )
+    for f, key in _LEGACY_RULES.items():
+        if rows.get(key):
+            values[f] = rows[key]
+    values = {f: values.get(f, "") for f in PER_CERT_FIELDS}
+    if any(v.strip() for v in values.values()):
+        return values, "the answers the board kept as settings before each certificate had its own"
+    return values, ""
+
+
+def _cert_need(obj, field_name: str, text: str) -> Need:
+    return Need(text, "resale", args=(obj.pk,), anchor=f"cert-{field_name}", action="Answer it")
+
+
+def per_certificate_problems(obj) -> list[Need]:
+    """Each of the certificate's own answers still missing (items 3, 5, 8, 11, 14)."""
+    out = []
+    for field_name, number, what in PER_CERT_TEXT:
+        if _explicit(getattr(obj, field_name)) is None:
+            out.append(
+                _cert_need(
+                    obj,
+                    field_name,
+                    f"Item {number} ({what}): answer it on this certificate; type \u201cNone\u201d "
+                    "when there is nothing to state.",
+                )
+            )
+    for answer, details, needs_details, number, what in PER_CERT_CHOICES:
+        value = getattr(obj, answer)
+        if not value:
+            out.append(
+                _cert_need(obj, answer, f"Item {number} ({what}): answer it on this certificate.")
+            )
+        elif value == needs_details and not (getattr(obj, details) or "").strip():
+            out.append(_cert_need(obj, details, f"Item {number} ({what}): describe what is known."))
+    return out
 
 
 def _label(key: str) -> str:
@@ -145,8 +260,11 @@ def signatory(user, on: datetime.date | None = None) -> Signatory:
                 cap.line,
                 cap.kind,
                 "",
-                "The manager cannot issue until the date of the management agreement is "
-                f"recorded ({_label(MANAGEMENT_AGREEMENT)}).",
+                needs.rule(
+                    "The manager cannot issue until the date of the management agreement is "
+                    f"recorded ({_label(MANAGEMENT_AGREEMENT)}).",
+                    MANAGEMENT_AGREEMENT,
+                ),
             )
         return Signatory(
             name,
@@ -157,8 +275,8 @@ def signatory(user, on: datetime.date | None = None) -> Signatory:
     return Signatory(name, "", "", "", "Only an officer, a director or the manager issues.")
 
 
-def _missing(key: str) -> str:
-    return f"Answer “{_label(key)}” under Governing rules (Resale) first."
+def _missing(key: str) -> Need:
+    return needs.rule(f"Answer “{_label(key)}” under Governing rules (Resale) first.", key)
 
 
 # --- The facts --------------------------------------------------------------------------------
@@ -234,12 +352,11 @@ def _explicit(value) -> str | None:
     return "None" if text.lower() in NONE_WORDS else text
 
 
-# C-8: the items answered on Letters and certificates, each needing an answer.
+# C-8: the items answered on Letters and certificates, each needing an answer (the
+# Declaration's standing facts; what changes from day to day is on each certificate,
+# PER_CERT_TEXT, D-NEEDS).
 EXPLICIT_ITEMS = (
     ("resale_restraints", 1, "restraints on the sale (right of first refusal)"),
-    ("resale_other_fees", 3, "other fees payable by unit owners"),
-    ("resale_reserve_designations", 5, "reserves designated for specified projects"),
-    ("resale_judgments", 8, "judgments and pending suits"),
     ("resale_leaseholds", 12, "leasehold estates"),
 )
 
@@ -314,11 +431,11 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
     pos = money.position(today)
     plan_typed = pos.from_books or _typed_reserve_known()
     designations: list | None = None
-    if _explicit(profile.resale_reserve_designations) == "None":
+    if _explicit(obj.reserve_designations) == "None":
         designations = []
-    elif _explicit(profile.resale_reserve_designations):
+    elif _explicit(obj.reserve_designations):
         designations = []
-        for line in profile.resale_reserve_designations.splitlines():
+        for line in obj.reserve_designations.splitlines():
             amount, _, project = line.partition("|")
             if amount.strip() or project.strip():
                 designations.append((amount.strip(), project.strip()))
@@ -337,7 +454,7 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         other_due=other_due,
         surplus_cents=surplus,
         other_credit_cents=max(credit - surplus, 0),
-        other_fees=_explicit(profile.resale_other_fees),
+        other_fees=_explicit(obj.other_fees),
         capital_contribution=capital_contribution.terms(),
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
@@ -347,23 +464,21 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         statements_label=statements["period"]["label"] if statements else None,
         cash_as_of=pos.as_of,
         budget=money.current_budget(today),
-        judgments=_explicit(profile.resale_judgments),
+        judgments=_explicit(obj.judgments),
         insurance=current_insurance(today),
         no_insurance=_answer(NO_INSURANCE) == "none",
         alterations=alterations,
         other_notices=other_notices,
         unit_conditions_answer=obj.unit_conditions_answer,
         unit_conditions=_text(obj.unit_conditions),
-        gov_requirements=_answer("resale.cert.gov_requirements"),
-        gov_requirements_details=_text(
-            _answer("resale.cert.gov_requirements_details") or profile.resale_code_notices
-        ),
-        hazardous=_answer("resale.cert.hazardous"),
-        hazardous_details=_text(_answer("resale.cert.hazardous_details")),
+        gov_requirements=obj.area_gov_answer or None,
+        gov_requirements_details=_text(obj.area_gov),
+        hazardous=obj.hazardous_answer or None,
+        hazardous_details=_text(obj.hazardous),
         leaseholds=_explicit(profile.resale_leaseholds),
         voting=_answer("resale.cert.voting"),
-        termination=_answer("resale.cert.termination"),
-        termination_details=_text(_answer("resale.cert.termination_details")),
+        termination=obj.termination_answer or None,
+        termination_details=_text(obj.termination),
         master=_answer("resale.cert.master"),
         master_details=_text(_answer("resale.cert.master_details")),
         timeshare=_answer("resale.cert.timeshare"),
@@ -598,35 +713,60 @@ def _cleared(doc) -> bool:
     )
 
 
-def _document_problems() -> list[str]:
+def _document_problems() -> list[str | Need]:
     from documents import services as documents
 
     found = {label: doc for label, doc, _ in governing_documents()}
-    problems = []
+    problems: list[str | Need] = []
     for _kind, label in ACCOMPANYING:
         doc = found.get(label)
         if doc is None:
             problems.append(
-                f"The {label.split(' (')[0]} is not listed under Governing documents (Community "
-                "setup): it accompanies every certificate."
+                Need(
+                    f"The {label.split(' (')[0]} is not listed under Governing documents "
+                    "(Community setup): it accompanies every certificate.",
+                    "setup_documents",
+                    anchor="governing-documents",
+                    action="Add it",
+                )
             )
             continue
         short = label.split(" (")[0]
         if not doc.amended_through or not doc.recording_reference.strip():
             problems.append(
-                f"The {short} needs its \u201camended through\u201d date and recording reference "
-                "(its page in the document library)."
+                Need(
+                    f"The {short} needs its \u201camended through\u201d date and recording "
+                    "reference (its page in the document library).",
+                    "document",
+                    args=(doc.pk,),
+                    anchor="governing-details",
+                )
             )
         version = doc.current_version
         if version is None or version.content_type != "application/pdf":
-            problems.append(f"The {label.split(' (')[0]} must be a PDF in the document library.")
+            problems.append(
+                Need(
+                    f"The {short} must be a PDF in the document library.",
+                    "document",
+                    args=(doc.pk,),
+                    anchor="new-version",
+                    action="Upload it",
+                )
+            )
         elif not documents.downloadable(version):
-            problems.append(f"The {label.split(' (')[0]} has not passed its malware scan yet.")
+            # Nothing to set: the scan runs by itself (System status shows the scanner).
+            problems.append(f"The {short} has not passed its malware scan yet.")
     for label, doc, _through in governing_documents():
         if label == "Amendment" and not _cleared(doc):
             problems.append(
-                f"The amendment \u201c{_text(doc.title)}\u201d must be a PDF that passed its "
-                "malware scan."
+                Need(
+                    f"The amendment \u201c{_text(doc.title)}\u201d must be a PDF that passed its "
+                    "malware scan.",
+                    "document",
+                    args=(doc.pk,),
+                    anchor="new-version",
+                    action="Upload it",
+                )
             )
     return problems
 
@@ -635,7 +775,7 @@ def _document_problems() -> list[str]:
 
 
 @internal("resale certificate: what issue needs")
-def issue_problems(obj, actor=None) -> list[str]:
+def issue_problems(obj, actor=None) -> list[str | Need]:
     """Each thing that stops Issue, in plain words (empty: ready). Never a
     silent default: an unanswered item is named, not printed as "None"."""
     from ledger.accounts import current_account_id
@@ -657,13 +797,23 @@ def issue_problems(obj, actor=None) -> list[str]:
     for field_name, number, what in EXPLICIT_ITEMS:
         if _explicit(getattr(profile, field_name)) is None:
             out.append(
-                f"Item {number} ({what}): answer it on Letters and certificates; type "
-                "\u201cNone\u201d when there is nothing to state."
+                Need(
+                    f"Item {number} ({what}): answer it on Letters and certificates; type "
+                    "\u201cNone\u201d when there is nothing to state.",
+                    "letters",
+                    anchor=f"field-{field_name}",
+                    action="Answer it",
+                )
             )
+    out += per_certificate_problems(obj)
     if not obj.unit_conditions_answer:
-        out.append(UNIT_ANSWER)
+        out.append(_cert_need(obj, "unit_conditions_answer", UNIT_ANSWER))
     elif obj.unit_conditions_answer == "stated" and not obj.unit_conditions.strip():
-        out.append("Item 11 for this home: describe what the board knows.")
+        out.append(
+            _cert_need(
+                obj, "unit_conditions", "Item 11 for this home: describe what the board knows."
+            )
+        )
     if not current_insurance(timezone.localdate()) and _answer(NO_INSURANCE) != "none":
         out.append(RENEWALS_FIRST)
     if not _reserve_known():

@@ -66,9 +66,7 @@ def w(monkeypatch):
     profile.letter_contact = "Example Management Co. (test) at 555-0100"
     profile.resale_insurance_company = "Example Mutual Insurance (test)"
     profile.resale_insurance_cents = 100_000_000
-    profile.resale_other_fees = "Resale certificate fee of $150.00 (test)"
     profile.resale_capital_expenditures = "Pool resurfacing in fiscal year 2027 (test)"
-    profile.resale_reserve_designations = "$20,000.00|Pool resurfacing (test)"
     profile.save()
     lot = LotFactory()
     owner = make_member(lots=[lot])
@@ -91,8 +89,21 @@ def w(monkeypatch):
     }
 
 
-def _request(w, name="Pat Buyer (test)"):
-    return services.request_resale(lot=w["lot"], requester_name=name, actor=w["board"])
+def _request(w, name="Pat Buyer (test)", **answers):
+    obj = services.request_resale(lot=w["lot"], requester_name=name, actor=w["board"])
+    # D-NEEDS: items 3 and 5 are answered on each certificate.
+    services.save_disclosures(
+        obj,
+        "",
+        actor=w["board"],
+        answers={
+            "other_fees": "Resale certificate fee of $150.00 (test)",
+            "reserve_designations": "$20,000.00|Pool resurfacing (test)",
+            **answers,
+        },
+    )
+    obj.refresh_from_db()
+    return obj
 
 
 def _pages(data: bytes) -> list[str]:
@@ -135,9 +146,8 @@ def test_long_typed_text_flows_onto_the_next_page_with_the_signature_kept_whole(
         for n in range(1, 16)
     )
     profile.resale_restraints = long
-    profile.resale_judgments = long
     profile.save()
-    data = services.resale_certificate(_request(w))
+    data = services.resale_certificate(_request(w, judgments=long))
     pages = _certificate_pages(data)
     assert len(pages) >= 2
     assert pages[0].startswith(LEGAL)

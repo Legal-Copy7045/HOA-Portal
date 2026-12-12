@@ -1151,9 +1151,14 @@ def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> Period
         raise BooksError("A month can close only after it has ended.")
     if not ev.passed:
         raise BooksError(f"{ev.blocking} exception(s) must be resolved before {ev.label} closes.")
-    return periods.close_period(
+    close = periods.close_period(
         kind=PeriodKind.MONTH, key=key, summary=ev.summary(), how=how, actor=actor, request=request
     )
+    # Owner 2026-12-12: each closed month's statements go into Documents.
+    from ledger.books import filing
+
+    filing.after_close(key)
+    return close
 
 
 def close_year(fiscal_year: int, *, actor, how=CloseHow.MANUAL, request=None) -> PeriodClose:

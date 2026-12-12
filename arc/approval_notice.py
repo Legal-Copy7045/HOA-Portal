@@ -63,6 +63,17 @@ DEFAULT_TEXT = (
 )
 HEADING = "About this approval"
 CHECKBOX = "I have read and understand this"
+# Owner 2026-12-12: the page's button and the emails' link button.
+ACK_BUTTON = "Acknowledge Approval"
+
+
+def _ack_link(req) -> str:
+    from django.conf import settings
+    from django.urls import reverse
+
+    return settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
+
+
 MAX_LENGTH = 4000
 PLACEHOLDERS = {"association": "The association's legal name"}
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
@@ -727,7 +738,6 @@ def board_item_due(req, decision, today: datetime.date | None = None) -> bool:
 
 def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]:
     from django.conf import settings
-    from django.urls import reverse
 
     from core.site_name import short_name
     from core.text import single_line
@@ -737,7 +747,7 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
     day = timezone.localtime(decision.decided_at)
     home = req.lot.street_address if req.lot.street_address else ""
     at = f" at {home}" if home else ""
-    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
+    link = _ack_link(req)
     subject = f"[{short_name()}] Reminder: please acknowledge the approval of “{short_title}”"
     letter = (
         "The decision letter is attached (PDF)."
@@ -747,8 +757,9 @@ def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"
-        "What to do: sign in, read “About this approval” on the request's page, check "
-        f"“{CHECKBOX}” and press Acknowledge:\n{link}\n\n"
+        "What to do: acknowledge the approval. Once you acknowledge, you may start the work "
+        "as the approval allows. Sign in, read “About this approval” on the request's page, "
+        f"check “{CHECKBOX}” and press {ACK_BUTTON}:\n{link}\n\n"
         f"{HEADING}\n\n{notice.text}\n\n"
         f"{letter} We will keep reminding you until someone from your home acknowledges "
         f"it.\n\n-- \n{settings.SITE_NAME}"
@@ -779,6 +790,8 @@ def send_reminder(w: Waiting) -> int:
             data = letters.for_person(pid)
             subject, body = _reminder_email(req, decision, w.notice, attached=data is not None)
             message = EmailMessage(subject, body, None, [address], connection=connection)
+            # Owner 2026-12-12: the button reads Acknowledge Approval.
+            message.portal_buttons = {_ack_link(req): ACK_BUTTON}
             if data is not None:
                 message.attach(letter_filename(req, decision), data, "application/pdf")
             try:

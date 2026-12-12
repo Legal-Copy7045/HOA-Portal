@@ -223,6 +223,29 @@ def test_one_off_income_is_shown_apart(w):
     assert insights.one_off_accounts() == set()
 
 
+def test_year_over_year_is_one_table_so_the_year_columns_line_up(client, w):
+    """Owner 2026-12-12: Spending, Regular income and One-off income were separate tables, so the
+    year columns sat at different places in each. One table, one header row, a group per section;
+    on a phone each amount is labelled with its year."""
+    insights.set_one_off("4500 Interest income", True, actor=w["board"])
+    client.force_login(w["board"])
+    page = client.get(reverse("finance_insights")).content.decode()
+    start = page.index('data-testid="yoy-table"')
+    table = page[start : page.index("</table>", start)]
+    assert table.count("<thead>") == 1
+    for kind, title in (
+        ("expense", "Spending"),
+        ("income", "Regular income"),
+        ("one_off", "One-off income"),
+    ):
+        assert f'data-testid="yoy-{kind}"' in table and f">{title}</th>" in table
+    ctx = insights.board_view(TODAY)
+    year = ctx["year_list"][0]
+    assert f'data-label="{year}"' in table and 'data-label="1"' not in table
+    assert 'id="yoy-h"' in page and page.count('<table class="dense stack-sm yoy-table"') == 1
+    insights.set_one_off("4500 Interest income", False, actor=w["board"])
+
+
 def test_owner_page_shows_totals_only(client, w):
     client.force_login(w["owner"])
     response = client.get(reverse("owner_budget"))

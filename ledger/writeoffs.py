@@ -57,7 +57,7 @@ from django.utils import timezone
 from audit.services import record_event
 from core import conflicts
 from core.locks import lock
-from core.policy import SYSTEM, require
+from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
 from ledger import writeoff_audit  # noqa: F401  (registers the audit actions)
 from ledger.models import (
@@ -393,6 +393,66 @@ class JournalRoles:
         return self._find(e, self.recoveries) or (WriteOffFund.OPERATING, RecoveryMethod.INCOME)
 
 
+# --- Waiting on the board (My items, the board agenda) -------------------------------------
+
+
+def waiting() -> list[WriteOff]:
+    """Proposals still waiting for a board member's decision, oldest first
+    (the board agenda's record source, ``governance.record_sources``)."""
+    with system_access("write-offs waiting for the board"):
+        decided = WriteOffDecision.objects.values_list("write_off_id", flat=True)
+        return list(
+            WriteOff.objects.exclude(pk__in=decided)
+            .select_related("lot", "proposed_by")
+            .order_by("created_at", "pk")[:100]
+        )
+
+
+def may_decide(user, wo: WriteOff) -> bool:
+    """Whether ``user`` is asked to decide this proposal: a board member
+    (``writeoff.approve``) other than the proposer, never on their own home
+    or an account they are or were on the deed of (D65, D87)."""
+    return (
+        can(user, "writeoff.approve")
+        and wo.proposed_by_id != user.pk
+        and not conflicts.is_own(user, wo)  # its home and its account (D65, D87)
+    )
+
+
+def board_items(user) -> list:
+    """My items (and so the dashboard): write-offs waiting for this board
+    member's decision. Owner report 2026-12-12: a proposal reached nobody."""
+    from django.urls import reverse
+
+    from core.money import format_cents
+    from core.my_items import Item
+    from core.people import display_name
+
+    if not can(user, "writeoff.approve"):
+        return []
+    out = []
+    for wo in waiting():
+        if not may_decide(user, wo):
+            continue
+        link = reverse("writeoff_detail", args=[wo.pk])
+        out.append(
+            Item(
+                "Collections",
+                f"Approve or decline a {format_cents(wo.total_cents)} write-off on {wo.lot.label}",
+                f"{wo.get_reason_display()}. Proposed by {display_name(wo.proposed_by)}; a board "
+                "member other than the proposer decides.",
+                link,
+                "warning",
+                # Decisions waiting for you (D134): listed with its own page,
+                # never decided in a batch.
+                decision=("write_off", wo.pk),
+                action_label="Review",
+                action_url=link,
+            )
+        )
+    return out
+
+
 # --- Propose, approve, decline ------------------------------------------------------------
 
 
@@ -483,6 +543,16 @@ def propose(
                 "reason": reason,
             },
         )
+    from core import approval_rules
+
+    # Under "one board member + notice" the board is told (nothing by default:
+    # another board member approves, asked in their My items).
+    approval_rules.announce_notice(
+        RULE,
+        _user(actor),
+        what=f"write off an owner's charges (write-off #{wo.pk})",
+        started_at=wo.created_at,
+    )
     return wo
 
 

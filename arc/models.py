@@ -47,6 +47,11 @@ OPEN_STATES = (
 
 
 DECIDED = {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED}
+# Owner 2026-12-12 (D-ARC-APPEAL): only a decision that imposes something on
+# the owner may be appealed: a denial, or an approval with conditions. A plain
+# approval (deemed or after the permit included) has nothing to appeal; an
+# approval pending the permit is not final yet (the permit check decides).
+APPEALABLE = {ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED}
 
 
 class ArcRequestQuerySet(ScopedQuerySet):
@@ -110,6 +115,16 @@ class ArcRequest(ScopedModel):
     reviewer_short_since = models.DateTimeField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
     appeal_due_on = models.DateField(null=True, blank=True)
+
+    @property
+    def appeal_by(self):
+        """The appeal deadline to show: only while the decision may be (or is
+        being) appealed. A plain approval decided before D-ARC-APPEAL kept a
+        date; it is no longer shown."""
+        if self.state in APPEALABLE or self.state == ArcState.APPEAL:
+            return self.appeal_due_on
+        return None
+
     # Owner 2026-12-01: decisions need matching votes (DecisionVote); a send
     # back opens a new review round, so earlier votes no longer count.
     review_round = models.PositiveIntegerField(default=1)

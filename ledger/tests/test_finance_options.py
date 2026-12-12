@@ -641,7 +641,10 @@ def test_budget_vs_actual_counts_only_finished_months(w):
     months = timezone.localdate().month - 1  # fiscal year starts in January by default
     assert bva.closed_months == months
     line = next(x for x in bva.lines if x.name == "Assessments")
-    assert line.budget_ytd == 10000 * months
+    # Owner 2026-12-12: today's $45 is kept and the rest is the reserve
+    # contribution, so the assessment line is what today's amount collects.
+    annual = budget.lines.get(income_source="assessments").annual_cents
+    assert line.budget_ytd == annual // 12 * months
     today = timezone.localdate()
     billed = [m for m in (_month(3), _month(2)) if m.year == today.year]
     assert line.actual_ytd == 4500 * 3 * len(billed)  # three homes billed

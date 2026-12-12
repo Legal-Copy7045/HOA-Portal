@@ -8,6 +8,7 @@
         <div class="stat"><div class="label">Expenses</div><div class="value">{{ summary.expense|cents }}</div></div>
         {% if not past %}<div class="stat"><div class="label">Monthly {% term "term" %} per home</div><div class="value">{% if dues.0 %}{{ dues.0|cents }}{% else %}-{% endif %}</div>{% if dues.1 %}<div class="hint">{{ dues.1 }}</div>{% endif %}{% if dues_change %}<div class="hint" data-testid="dues-change">From {{ dues_change.month|date:"F Y" }}: {{ dues_change.amount_cents|cents }}{% if dues_change.citation %} ({{ dues_change.citation }}){% endif %}</div>{% endif %}</div>{% endif %}
       </div>
+      {% if owner_split %}{% include "ledger/_assessment_split.html" with split=owner_split.split budget=owner_split.budget audience="owner" %}{% endif %}
       {% if progress %}{% include "ledger/_owner_budget_progress.html" with p=progress %}{% endif %}
       {% if not progress or progress.fiscal_year != budget.fiscal_year %}{% if not historic_summary %}<div class="table-card"><div class="table-wrap"><table class="stack-sm">
         <thead><tr><th>Line</th><th>Type</th><th class="num">For the year</th></tr></thead>

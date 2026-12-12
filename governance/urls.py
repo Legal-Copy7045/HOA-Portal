@@ -135,6 +135,8 @@ urlpatterns = [
         lmv.meeting_live_action,
         name="meeting_live_action",
     ),
+    # Bring forward an item from the floor (owner 2026-12-12, D-FORWARD).
+    path("meetings/<int:pk>/bring-forward/", lmv.meeting_live_forward, name="meeting_live_forward"),
     path("meetings/<int:pk>/watch/", lmv.meeting_live_status, name="meeting_live_status"),
     path("meetings/<int:pk>/present/", lmv.meeting_present, name="meeting_present"),
     path("meetings/phone-votes/", lmv.phone_votes, name="phone_votes"),

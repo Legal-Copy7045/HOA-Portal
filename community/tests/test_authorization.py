@@ -402,6 +402,8 @@ MEMBER_READS = {
             | {"inbox.view", "inbox.act", "inbox.follow_up", "inbox.saved_reply_use"}
             # 0.71.0: confirming what an emailed paper form shows.
             | {"arc.paper_confirm"}
+            # Owner 2026-12-12: mailing ARC decision letters (through the service).
+            | {"arc.letter_mail"}
             # D173: the pre-launch mail hold's page (read only).
             | {"mail_hold.view"}
             # D-GUIDES: the ARC reviewers' guide.

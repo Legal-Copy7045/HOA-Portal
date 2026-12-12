@@ -19,7 +19,7 @@
     <section class="card prose" data-testid="meeting-agenda"><h2>Agenda</h2>
       {# One numbered list (WD-BOARD-022): the typed agenda's lines, then the public items; private business only as one line. #}
       {% if structured_agenda.intro %}{{ structured_agenda.intro|linebreaks }}{% endif %}
-      {% if structured_agenda.lines or structured_agenda.items %}<ol data-testid="agenda-list">{% for line in structured_agenda.lines %}<li>{{ line }}</li>{% endfor %}{% for i in structured_agenda.items %}<li>{{ i.title }}{% if i.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}</li>{% endfor %}</ol>{% elif not structured_agenda.intro %}<p>No agenda yet.</p>{% endif %}
+      {% if structured_agenda.lines or structured_agenda.items %}<ol data-testid="agenda-list">{% for line in structured_agenda.lines %}<li>{{ line }}</li>{% endfor %}{% for i in structured_agenda.items %}<li>{{ i.title }}{% if i.brought_forward %} <span class="small muted">(brought forward from the floor; not in the posted notice)</span>{% elif i.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}</li>{% endfor %}</ol>{% elif not structured_agenda.intro %}<p>No agenda yet.</p>{% endif %}
       {% if structured_agenda.executive %}<p>{{ structured_agenda.executive_line }}</p>{% endif %}</section>
     <aside>
       {% if packets %}<section class="card" id="packet"><h3>Meeting packet</h3>

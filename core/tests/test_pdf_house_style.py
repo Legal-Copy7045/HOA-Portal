@@ -80,6 +80,10 @@ EXEMPT = {
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
+    "ledger/books/filing.py": "ledger/books/statements.py's pdf_paragraphs (its letterhead), "
+    "filed in Documents on each month close",
+    "comms/combine.py": "a combined envelope is its parts' own letters (comms/papermail.py), "
+    "with their letterhead; an empty page only when nothing is left to print",
     "ledger/opening_statements.py": "ledger/letters.py statement paragraphs, with its letterhead",
     "community/demo/fresh_start.py": "fictional placeholder documents for the demo",
     "community/demo/governing.py": "fictional placeholder documents for the demo",

@@ -480,6 +480,7 @@ PROTECTED = {
     "rollout_letters": ("POST", None),
     "rollout_letters_mailed": ("POST", None),
     "rollout_letters_mail": ("POST", None),
+    "rollout_email_requests_mail": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),
@@ -648,6 +649,8 @@ PROTECTED = {
     "meeting_live_action": ("POST", "executive_meeting"),
     "meeting_live_status": ("GET", "executive_meeting"),
     "meeting_present": ("GET", "executive_meeting"),
+    # D-FORWARD (owner 2026-12-12): the chair's "Bring forward an item" page.
+    "meeting_live_forward": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
@@ -933,6 +936,8 @@ PROTECTED = {
     "print_mail_choice": ("POST", None),
     "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
+    # D-COMBINE: board and manager combine prepared mailings (preview and prepare).
+    "paper_mail_combine": ("POST", None),
     "paper_mail_detail": ("GET", "mailing"),
     "paper_mail_letters": ("GET", "mailing"),
     "paper_mail_envelopes": ("GET", "mailing"),

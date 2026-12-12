@@ -560,4 +560,23 @@ def render_css(site_css: str | None = None) -> str:
             f"--sw-accent: {p.light['--green-700']}; "
             f"--sw-dbg: {p.dark['--bg']}; --sw-daccent: {p.dark['--accent-text']}; }}"
         )
+    out.append(
+        "/* D-FORWARD: the live meeting's branded band (the site's scheme, white text; "
+        "the content below keeps its own high-contrast colors). */"
+    )
+    for p in PALETTES:
+        band = f'.meeting-band[data-band-scheme="{p.key}"]'
+        out.append(f"{band} {{ {_decls(band_tokens(p, 'light'))} }}")
+        out.append(f'html[data-theme="dark"] {band} {{ {_decls(band_tokens(p, "dark"))} }}')
+        sel = f'html:not([data-theme="light"]):not([data-theme="dark"]) {band}'
+        dark = _decls(band_tokens(p, "dark"))
+        out.append(f"@media (prefers-color-scheme: dark) {{ {sel} {{ {dark} }} }}")
     return "\n".join(out) + "\n"
+
+
+def band_tokens(p: Palette, mode: str) -> dict[str, str]:
+    """The live meeting's band (D-FORWARD, owner 2026-12-12): the scheme's
+    darkest accent behind white text (the sidebar's pair) and a lighter
+    accent line under it."""
+    tokens = p.light if mode == "light" else p.dark
+    return {"--band-bg": tokens["--green-900"], "--band-line": tokens["--green-600"]}

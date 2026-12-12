@@ -610,8 +610,18 @@ def financial_statements(request):
             "official_basis": official,
             "bases": [(b, basis_mod.LABELS[b]) for b in basis_mod.BASES],
             "supplementary_words": basis_mod.SUPPLEMENTARY,
+            "filed": _filed(period),
         },
     )
+
+
+def _filed(period: dict):
+    """The closed month's statements filed in Documents (owner 2026-12-12)."""
+    from ledger.books import filing
+
+    if period["kind"] != PeriodKind.MONTH or not period["closed"]:
+        return None
+    return filing.filed_document(period["key"])
 
 
 def _statement_download(request, fmt: str):

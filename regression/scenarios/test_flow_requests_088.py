@@ -135,6 +135,13 @@ def test_flow_a_resale_certificate_from_request_to_the_owners_download(
     assert req.state == "in_progress"
     F.handed_to(world, as_, url, staff, step="started")
 
+    # D-NEEDS: what Issue still needs links to where it is set; the certificate's own
+    # answers are this page's fields, for whoever prepares it.
+    page = as_(preparer).get(url).content.decode()
+    if 'data-testid="resale-issue-needs"' in page:
+        assert 'class="need-link"' in page
+        assert 'href="#cert-' in page or 'data-testid="resale-answers"' in page
+
     # 3. Issued: off everyone's list; the owner and the update address are told.
     # 0.89.0 (D192): the § 5407(a) answers, a policy and the documents first.
     from ledger import demo_resale

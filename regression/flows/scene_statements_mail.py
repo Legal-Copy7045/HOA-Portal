@@ -31,7 +31,30 @@ def setup(scene) -> dict:
 
     home = Ownership.objects.active().filter(person=scene.person("owner")).select_related("lot")
     lot = home.order_by("lot__number").first().lot
+    _owes(lot)
     return {**worker_env(), "address": (lot.street_address or "").splitlines()[0]}
+
+
+def _owes(lot) -> None:
+    """The batch holds only homes with a balance owed (owner 2026-12-07); the
+    demo books pay most homes' assessments by check since 0.101.0, so give
+    this home a small fictional charge when it owes nothing."""
+    from django.utils import timezone
+
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+    from ledger.models import EntryKind
+
+    if ledger.homes_owing({lot.pk}):
+        return
+    ledger.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=2500,
+        description="Walk: paper statements flow (fictional demo charge)",
+        posted_on=timezone.localdate(),
+        actor=SYSTEM,
+    )
 
 
 def send(mailing_id: int) -> dict:

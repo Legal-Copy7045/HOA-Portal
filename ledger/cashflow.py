@@ -336,18 +336,14 @@ def _interest_income(today: datetime.date) -> int:
     return total // 3
 
 
-def _operating_out(months: list[datetime.date]) -> list[int]:
-    from operations.models import Contract, Invoice
+def contract_payments(months: list[datetime.date]) -> list[tuple[int, object, int]]:
+    """(month index, contract, cents): each active contract's amount in the
+    months its schedule falls due (monthly, quarterly, annual from its start).
+    Also the financial statements' commitments (``ledger.books.month_end``)."""
+    from operations.models import Contract
 
-    out = [0] * len(months)
-    first, end = months[0], add_months(months[-1], 1)
-    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval"]):
-        due = inv.due_date or inv.invoice_date
-        if due >= end:
-            continue
-        i = 0 if due < first else (due.year - first.year) * 12 + due.month - first.month
-        out[i] += inv.amount_cents
-    for contract in Contract.objects.filter(state="active"):
+    out = []
+    for contract in Contract.objects.filter(state="active").select_related("vendor"):
         step = {"monthly": 1, "quarterly": 3, "annual": 12}.get(contract.schedule, 1)
         for i, month in enumerate(months):
             last_day = add_months(month, 1) - datetime.timedelta(days=1)
@@ -357,7 +353,23 @@ def _operating_out(months: list[datetime.date]) -> list[int]:
                 month.month - contract.starts_on.month
             )
             if offset % step == 0:
-                out[i] += contract.amount_cap_cents
+                out.append((i, contract, contract.amount_cap_cents))
+    return out
+
+
+def _operating_out(months: list[datetime.date]) -> list[int]:
+    from operations.models import Invoice
+
+    out = [0] * len(months)
+    first, end = months[0], add_months(months[-1], 1)
+    for inv in Invoice.objects.filter(state__in=["approved", "pending_approval"]):
+        due = inv.due_date or inv.invoice_date
+        if due >= end:
+            continue
+        i = 0 if due < first else (due.year - first.year) * 12 + due.month - first.month
+        out[i] += inv.amount_cents
+    for i, _contract, cents in contract_payments(months):
+        out[i] += cents
     # D115: the adopted budget's operating expense for each month is the
     # floor (snow removal in winter, not spread over the year).
     from ledger.budget_versions import monthly_operating_expense

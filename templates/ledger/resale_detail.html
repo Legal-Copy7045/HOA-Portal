@@ -16,18 +16,37 @@
   {% endif %}
   {% if can_manage and obj.state != "issued" and obj.state != "cancelled" %}
     {% if issue_needs %}
-      <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before it can be issued</strong><ul>{% for need in issue_needs %}<li>{{ need }}</li>{% endfor %}</ul></div></div>
+      <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before it can be issued</strong><ul>{% for need in issue_needs %}<li>{% need need %}</li>{% endfor %}</ul></div></div>
     {% endif %}
     {% if signs_as and not signs_as.problem %}
-      <p class="small" data-testid="resale-signs-as">Issuing signs the certificate as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, Document seal).{% endif %}</p>
+      <p class="small" data-testid="resale-signs-as">Issuing signs the certificate as you: {{ signs_as.name }}, {{ signs_as.capacity }}. Authority: {{ signs_as.authority }}. {% if seal_ready %}It is sealed with the association's document seal.{% else %}No document seal is set up, so it is issued unsealed (Keys and connections, {% place "keys_service" "esign_seal" text="Document seal" %}).{% endif %}</p>
     {% endif %}
     <p class="small muted">Counsel confirms the certificate against the official text of 68 Pa.C.S. § 5407 before the association relies on it.</p>
-    <section class="card"><form method="post">{% csrf_token %}
-      <fieldset><legend>Item 11 for this home</legend><p class="help">Does the board know of any violation of governmental requirements, or of any hazardous condition (68 Pa.C.S. § 5402(a)(27)), on this home or its limited common elements?</p>
+    <section class="card" id="cert-answers" data-testid="resale-answers"><h2>This certificate's answers</h2>
+      <p class="help">What the board knows on the certificate's date (68 Pa.C.S. § 5407(a)). The Declaration's standing facts are on <a href="{% url 'letters_settings' %}">Letters and certificates</a> and Community settings.</p>
+      {% if cert_prefilled_from %}<div class="alert info" role="status" data-testid="resale-prefilled">{% icon "info" %}<span>Filled in from {{ cert_prefilled_from }}. Check each answer is still true today, change what isn't, then save: nothing here is printed until it is saved.</span></div>{% endif %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="section" value="answers">
+      <label for="cert-other_fees">Item 3: other fees payable by unit owners</label><p class="help">Type “None” when there is nothing to state.</p><textarea id="cert-other_fees" name="other_fees" rows="2">{{ cert_answers.other_fees }}</textarea>
+      <label for="cert-reserve_designations">Item 5: reserves designated for specified projects</label><p class="help">One per line as “amount | project”, or “None”.</p><textarea id="cert-reserve_designations" name="reserve_designations" rows="2">{{ cert_answers.reserve_designations }}</textarea>
+      <label for="cert-judgments">Item 8: judgments against the association and pending suits</label><p class="help">Each judgment, and each suit with its status, or “None”.</p><textarea id="cert-judgments" name="judgments" rows="2">{{ cert_answers.judgments }}</textarea>
+      <label for="d">Item 10: other disclosures</label><p class="help">Alterations or improvements that violate the Declaration and are not already open violations.</p><textarea id="d" name="other_disclosures" rows="3">{{ obj.other_disclosures }}</textarea>
+      <fieldset id="cert-unit_conditions_answer"><legend>Item 11 for this home</legend><p class="help">Does the board know of any violation of governmental requirements, or of any hazardous condition (68 Pa.C.S. § 5402(a)(27)), on this home or its limited common elements?</p>
         <label><input type="radio" name="unit_conditions_answer" value="none_known"{% if obj.unit_conditions_answer == "none_known" %} checked{% endif %}> None known</label>
         <label><input type="radio" name="unit_conditions_answer" value="stated"{% if obj.unit_conditions_answer == "stated" %} checked{% endif %}> Known: described below</label>
-        <textarea id="u" name="unit_conditions" rows="3" aria-label="What the board knows">{{ obj.unit_conditions }}</textarea></fieldset>
-      <label for="d">Other disclosures (item 10)</label><p class="help">Alterations or improvements that violate the Declaration and are not already open violations.</p><textarea id="d" name="other_disclosures" rows="5">{{ obj.other_disclosures }}</textarea><div class="form-actions"><button type="submit">Save</button></div></form></section>
+        <textarea id="cert-unit_conditions" name="unit_conditions" rows="3" aria-label="What the board knows about this home">{{ obj.unit_conditions }}</textarea></fieldset>
+      <fieldset id="cert-area_gov_answer"><legend>Item 11 for the rest of the community: governmental requirements</legend><p class="help">Does the board know of any violation of applicable governmental requirements on any other portion of the community?</p>
+        <label><input type="radio" name="area_gov_answer" value="none_known"{% if cert_answers.area_gov_answer == "none_known" %} checked{% endif %}> None known</label>
+        <label><input type="radio" name="area_gov_answer" value="stated"{% if cert_answers.area_gov_answer == "stated" %} checked{% endif %}> Known: described below</label>
+        <textarea id="cert-area_gov" name="area_gov" rows="2" aria-label="The governmental violations known">{{ cert_answers.area_gov }}</textarea></fieldset>
+      <fieldset id="cert-hazardous_answer"><legend>Item 11 for the rest of the community: hazardous conditions</legend><p class="help">Contamination, underground storage tanks, any investigation, and any finding or recommended action and what was done (§ 5402(a)(27)).</p>
+        <label><input type="radio" name="hazardous_answer" value="none_known"{% if cert_answers.hazardous_answer == "none_known" %} checked{% endif %}> None known</label>
+        <label><input type="radio" name="hazardous_answer" value="stated"{% if cert_answers.hazardous_answer == "stated" %} checked{% endif %}> Known: described below</label>
+        <textarea id="cert-hazardous" name="hazardous" rows="2" aria-label="The hazardous conditions known">{{ cert_answers.hazardous }}</textarea></fieldset>
+      <fieldset id="cert-termination_answer"><legend>Item 14: an agreement to terminate the community</legend><p class="help">Has an agreement to terminate the planned community been submitted to the owners for approval, and does it remain outstanding?</p>
+        <label><input type="radio" name="termination_answer" value="none"{% if cert_answers.termination_answer == "none" %} checked{% endif %}> None submitted and outstanding</label>
+        <label><input type="radio" name="termination_answer" value="outstanding"{% if cert_answers.termination_answer == "outstanding" %} checked{% endif %}> One was submitted and remains outstanding</label>
+        <textarea id="cert-termination" name="termination" rows="2" aria-label="What was submitted and when">{{ cert_answers.termination }}</textarea></fieldset>
+      <div class="form-actions"><button type="submit">Save answers</button></div></form></section>
   {% endif %}
   {% include "partials/put_on_agenda.html" with put=put_agenda %}
   {% include "partials/workflow.html" with obj=obj %}

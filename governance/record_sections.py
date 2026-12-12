@@ -381,3 +381,53 @@ def _resale(item, ctx):
         out.append(("normal", "Nothing: the certificate is ready to issue."))
     out.append(("small", _portal(_url("resale_detail", req.pk))))
     return "The request \u00b7 status \u00b7 what is missing", out
+
+
+# --- Bad-debt write-off (owner report 2026-12-12) ----------------------------------------------
+
+
+@details("writeoff")
+def _writeoff(item, ctx):
+    from core.people import display_name
+    from ledger import writeoffs
+
+    wo = _source_obj(item)
+    if wo is None or ctx.owner:
+        return _nothing()
+    info = writeoffs.overview(wo)
+    with system_access("packet: the write-off's home"):
+        home = wo.lot.street_address.splitlines()[0]
+    out = [("normal", "**The proposal**")]
+    out.append(("normal", pdf.plain(f"Write-off #{wo.pk}, {home}")))
+    out.append(_row("Amount", format_cents(wo.total_cents)))
+    out.append(_line("Why", wo.get_reason_display()))
+    out.append(_line("Citation", wo.citation))
+    out.append(_line("Lien", wo.get_lien_display()))
+    if wo.note:
+        out.append(("normal", pdf.plain(wo.note[:1500])))
+    out += [("normal", ""), ("normal", "**Charges**")]
+    rows = info["rows"]
+    for r in rows[:MAX_ROWS]:
+        out.append(_row(pdf.plain(r["title"])[:60], format_cents(r["proposed_cents"])))
+    out += _more(rows)
+    out += [("normal", ""), ("normal", "**Status**")]
+    out.append(
+        (
+            "normal",
+            pdf.plain(
+                f"Proposed by {display_name(wo.proposed_by)} on {_local(wo.created_at)}; "
+                f"{info['status_label'].lower()}."
+            ),
+        )
+    )
+    if info["status"] == writeoffs.PROPOSED:
+        out.append(
+            (
+                "small",
+                "A board member other than the proposer approves it (Approval rules). Adopted "
+                "at the meeting, the board member recording the outcome approves it, unless "
+                "they proposed it or voted against it.",
+            )
+        )
+    out.append(("small", _portal(_url("writeoff_detail", wo.pk))))
+    return "The proposal · charges · status", out

@@ -942,6 +942,16 @@ FIELDS: dict[str, dict[str, str]] = {
         # (TEXT, like SIGN's signing_as); the hashes as documents.SignedDocument.
         "unit_conditions_answer": K,
         "unit_conditions": TEXT,
+        # D-NEEDS: the answers given on each certificate (items 3, 5, 8, 11, 14).
+        "other_fees": TEXT,
+        "reserve_designations": TEXT,
+        "judgments": TEXT,
+        "area_gov_answer": K,
+        "area_gov": TEXT,
+        "hazardous_answer": K,
+        "hazardous": TEXT,
+        "termination_answer": K,
+        "termination": TEXT,
         "issuer_name": NAME,
         "issuer_capacity": TEXT,
         "issuer_capacity_kind": K,

@@ -434,3 +434,17 @@ def test_the_board_sees_the_running_preview_but_no_buttons(client, poc):
         html = response.content.decode()
         assert 'data-testid="use-preview"' not in html
         assert 'data-testid="preview-back-to-release"' not in html
+
+
+def test_a_waiting_preview_reaches_the_other_sysadmins_my_items(poc, admin, admin2, monkeypatch):
+    """2026-12-12 sweep (owner report on write-offs): the other sysadmin may
+    approve it but only board members were told in My items."""
+    from core.my_items import items_for
+
+    _second_person(monkeypatch)
+    task, _told = _ask(admin)
+    assert task.state == State.APPROVAL
+    url = reverse("host_task_detail", args=[task.pk])
+    mine = [i for i in items_for(admin2) if i.url == url]
+    assert len(mine) == 1 and mine[0].area == "Server tasks"
+    assert not [i for i in items_for(admin) if i.url == url]  # the one who asked

@@ -6,8 +6,9 @@ pay (or the old company's draft) and the portal, or the same amount twice.
 During the first 60 days after the books start, an account is flagged for a
 month when
 
-- its payments in that month exceed the month's charges by roughly one
-  monthly charge (at least 90% of the monthly amount in effect, D149), and
+- its payments in that month exceed the month's charges, plus anything
+  still owed from before the month, by roughly one monthly charge (at least
+  90% of the monthly amount in effect, D149), and
 - it has both a payment from outside the portal (bank feed deposit, bill pay,
   check...) and a portal payment (Stripe), or two payments of the same amount.
 
@@ -52,10 +53,22 @@ class Flag:
     monthly_cents: int = 0
     reasons: list = field(default_factory=list)
     credit_cents: int = 0
+    owed_before_cents: int = 0  # still owed from before the month (never a credit)
 
     @property
     def excess_cents(self) -> int:
-        return self.paid_cents - self.charges_cents
+        return self.paid_cents - self.charges_cents - self.owed_before_cents
+
+    @property
+    def payment_rows(self) -> list[tuple[datetime.date, int, str]]:
+        """(day, amount paid as a positive number, "portal" | "outside")."""
+        return [(e.posted_on, -e.amount_cents, how) for e, how in self.payments]
+
+    @property
+    def paid_by(self) -> str:
+        """ "portal" or "outside" when every payment came the same way, else ""."""
+        kinds = {how for _e, how in self.payments}
+        return kinds.pop() if len(kinds) == 1 else ""
 
     @property
     def month_label(self) -> str:
@@ -77,6 +90,11 @@ def window() -> tuple[datetime.date, datetime.date] | None:
 def _month_end(d: datetime.date) -> datetime.date:
     nxt = datetime.date(d.year + (d.month == 12), d.month % 12 + 1, 1)
     return nxt - datetime.timedelta(days=1)
+
+
+def _month_first(month: str) -> datetime.date:
+    y, m = (int(x) for x in month.split("-"))
+    return datetime.date(y, m, 1)
 
 
 def _month_key(d: datetime.date) -> str:
@@ -157,8 +175,27 @@ def flags() -> list[Flag]:
             )
         )
         balances = {}
-        from django.db.models import Sum
+        from django.db.models import Q, Sum
 
+        # What each account owed before each flagged month (owner report
+        # 2026-12-12: paying off an old balance in the first month is not a double payment).
+        months = sorted({m for _a, m in groups})
+        before: dict[tuple[int, str], int] = {}
+        for row in (
+            LedgerEntry.objects.filter(
+                account_id__in=accounts, posted_on__lt=_month_first(months[-1])
+            )
+            .order_by()
+            .values("account_id")
+            .annotate(
+                **{
+                    f"m{i}": Sum("amount_cents", filter=Q(posted_on__lt=_month_first(m)))
+                    for i, m in enumerate(months)
+                }
+            )
+        ):
+            for i, m in enumerate(months):
+                before[(row["account_id"], m)] = max(0, row[f"m{i}"] or 0)
         for account_id, total in (
             LedgerEntry.objects.filter(account_id__in=accounts)
             .values_list("account_id")
@@ -174,10 +211,12 @@ def flags() -> list[Flag]:
         y, m = (int(x) for x in month.split("-"))
         paid = sum(-e.amount_cents for e in entries)
         owed = charges.get((account_id, month), 0)
+        owed_before = before.get((account_id, month), 0)
+        excess = paid - owed - owed_before
         monthly = dues.amount_for(y, m) or min(-e.amount_cents for e in entries)
-        if 10 * (paid - owed) < SHARE_TENTHS * monthly:
+        if 10 * excess < SHARE_TENTHS * monthly:
             continue
-        refund = _refund_for(refunds.get(account_id, []), entries, paid - owed, used)
+        refund = _refund_for(refunds.get(account_id, []), entries, excess, used)
         if refund is not None:
             used.add(refund)
             continue  # refunded: that month's excess went back to the owner
@@ -185,9 +224,7 @@ def flags() -> list[Flag]:
         reasons = []
         if "portal" in kinds and "outside" in kinds:
             reasons.append("Paid through the portal and from outside it")
-        amounts = [-e.amount_cents for e in entries]
-        if len(set(amounts)) < len(amounts):
-            reasons.append("Two payments of the same amount")
+        reasons.extend(_same_amount_reasons([-e.amount_cents for e in entries]))
         if not reasons:
             continue
         out.append(
@@ -201,10 +238,23 @@ def flags() -> list[Flag]:
                 monthly_cents=monthly,
                 reasons=reasons,
                 credit_cents=max(0, -balances.get(account_id, 0)),
+                owed_before_cents=owed_before,
             )
         )
     out.sort(key=lambda f: (f.lot.sort_key, f.month))
     return out
+
+
+def _same_amount_reasons(amounts: list[int]) -> list[str]:
+    """ "2 payments of $40.00" for each amount paid more than once in the month,
+    the most frequent first."""
+    from collections import Counter
+
+    from core.money import format_cents
+
+    repeated = [(n, a) for a, n in Counter(amounts).items() if n > 1]
+    repeated.sort(key=lambda na: (-na[0], -na[1]))
+    return [f"{n} payments of {format_cents(a)}" for n, a in repeated]
 
 
 def _refund_for(refunds: list, entries: list, excess: int, used: set[int]) -> int | None:

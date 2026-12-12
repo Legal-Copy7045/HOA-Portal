@@ -1331,6 +1331,36 @@ def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> st
     return fallback(key, actor, request, started_at=started_at)
 
 
+def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None) -> bool:
+    """For a page: whether the one who started this step could complete it
+    alone now, so it offers them the button (a fresh check, when needed, is
+    asked on the click). False shows "Waiting for another board member"
+    instead of a button the service would refuse (owner report 2026-12-12)."""
+    from core import setup_mode
+
+    if actor is None or actor is policy.SYSTEM or not getattr(actor, "pk", None):
+        return False
+    if starter_may_approve(key, amount_cents) and not notice_waiting(key, started_at, amount_cents):
+        return True
+    e = REGISTRY[key]
+    if not _board(actor):
+        return False
+    if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():
+        return True
+    if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
+        try:
+            from core import sole_board
+        except ImportError:  # pragma: no cover - before D177
+            sole_board = None
+        if sole_board is not None and sole_board.applies(actor):
+            return True
+    if ESCALATE in e.settings and started_at is not None:
+        days = value(key, ESCALATE)
+        if days and timezone.now() - started_at >= datetime.timedelta(days=int(days)):
+            return True
+    return False
+
+
 def starter_alone(
     key: str,
     actor,

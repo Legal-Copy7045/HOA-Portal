@@ -69,7 +69,7 @@ def _store_version(
             content_type=kind.content_type,
             size=uploaded.size,
             sha256=digest.hexdigest(),
-            uploaded_by=actor,
+            uploaded_by=None if _is_system(actor) else actor,
             note=note[:200],
         )
         version.file.save("upload", uploaded, save=False)
@@ -88,7 +88,7 @@ def _store_version(
         )
         record_event(
             "document.version_uploaded",
-            actor=actor,
+            actor=None if _is_system(actor) else actor,
             request=request,
             target=document,
             metadata={"version": number, "scan": result},
@@ -134,12 +134,12 @@ def create_document(
             committee=committee,
             description=description,
             dated_on=dated_on,
-            created_by=actor,
+            created_by=None if _is_system(actor) else actor,
         )
         _store_version(document, file, actor=actor, request=request)
         record_event(
             "document.created",
-            actor=actor,
+            actor=None if _is_system(actor) else actor,
             request=request,
             target=document,
             metadata={"visibility": visibility, "category": category},

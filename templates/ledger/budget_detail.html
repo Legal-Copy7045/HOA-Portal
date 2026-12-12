@@ -16,7 +16,8 @@
   {% for stage, n in notices.items %}{% if n %}<p class="small" data-testid="budget-notice-{{ stage }}">The {{ stage }} budget notice is {{ n.words }}{% if n.mailing_id %}; paper letters {{ n.paper_words }}{% endif %}: <a href="{{ n.url }}">open the notice</a>.</p>{% endif %}{% endfor %}
   {% workflow_stages budget %}
   {% if historic_also %}<div class="alert info" data-testid="historic-also">{% icon "info" %}<span>Historic figures for this year are also available: <a href="{% url 'historic_budget' budget.fiscal_year %}">Historic budget FY{{ budget.fiscal_year }}</a> (from imported history, unaudited). This portal budget is the one that counts.</span></div>{% endif %}
-  {% if dues_preview %}<div class="alert info" data-testid="dues-preview-budget">{% icon "info" %}<span>Adopting this budget schedules the monthly {% term "term" %} at <strong>{{ dues_preview.amount_cents|cents }} a month from {{ dues_preview.month|date:"F Y" }}</strong>{% if dues_preview.current_cents %} (now {{ dues_preview.current_cents|cents }}){% endif %}. The board can cancel it on Community settings before it starts.</span></div>{% endif %}
+  {% if dues_preview %}<div class="alert info" data-testid="dues-preview-budget">{% icon "info" %}<span>Adopting this budget schedules the monthly {% term "term" %} at <strong>{{ dues_preview.amount_cents|cents }} a month from {{ dues_preview.month|date:"F Y" }}</strong>{% if dues_preview.current_cents %} (now {{ dues_preview.current_cents|cents }}){% endif %}: see where it goes below. The board can cancel it on Community settings before it starts.</span></div>{% elif budget.status == "draft" and split.kept %}<div class="alert info" data-testid="dues-preview-budget">{% icon "info" %}<span>Adopting this budget keeps the monthly {% term "term" %} at <strong>{{ split.monthly_cents|cents }}</strong>; the budget needs {{ split.needed_monthly_cents|cents }}, and the difference goes into the reserve (see below).</span></div>{% endif %}
+  {% include "ledger/_assessment_split.html" with audience="board" %}
   {% for d in dues_rates %}<div class="alert info" data-testid="dues-scheduled-budget">{% icon "info" %}<span>{% if d.cancelled %}Canceled: {% else %}Scheduled: {% endif %}<strong>{{ d.rate.amount_cents|cents }} a month from {{ d.rate.effective_month|date:"F Y" }}</strong>{% if d.rate.citation %} ({{ d.rate.citation }}){% endif %}.{% if not d.cancelled and can_change_dues %} <a href="{% url 'community_settings' %}#rule-dues.monthly_cents">See or cancel on Community settings</a>{% endif %}</span></div>{% endfor %}
   {% if paper_homes %}<div class="alert info" data-testid="paper-notices">{% icon "mail" %}<span>{{ paper_homes }} home{{ paper_homes|pluralize }} need{{ paper_homes|pluralize:"s," }} a paper copy of the notice. <a href="{% url 'paper_mail_new' %}?budget={{ budget.pk }}&amp;stage={% if budget.status == 'adopted' %}adopted{% else %}proposed{% endif %}">Prepare paper notices</a></span></div>{% endif %}
   {# 0.55.0: the Declaration's cap on a yearly increase of the monthly charge (ledger/dues_cap.py). #}
@@ -33,14 +34,18 @@
   {% include "ledger/_budget_lines_grid.html" %}
 
   {# D115: the operating budget balances to zero; the reserve contribution is shown apart. #}
-  <section class="card" data-testid="budget-balance"><h2>Operating budget</h2>
+  {# Owner 2026-12-12: the summary sits in the same kind of box as the lines above, columns lined up (.bg-aligned). #}
+  <section class="budget-balance" data-testid="budget-balance"><h2>Operating budget</h2>
     {% include "ledger/_budget_balance_grid.html" %}
-    {% if bal.balanced %}<p class="small"><span class="status tone-success">Balances to zero</span></p>
+    <div class="card budget-balance-state">
+    {% if bal.balanced and not split.needs_sync %}<p class="small"><span class="status tone-success">Balances to zero</span></p>
     {% elif can_draft and budget.status == "draft" %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="inline-form" data-testid="balance-to-zero">{% csrf_token %}<input type="hidden" name="action" value="balance">
-      {% if bal.net_total > 0 %}<p class="small grow">Income is {{ bal.net_total|cents }} more than expenses: Balance to Zero records it as the reserve contribution.</p>
+      {% if split.needs_sync %}<p class="small grow">Today's {{ split.monthly_cents|cents }} a month is kept: Balance to Zero sets the {% term "term" %} income line to {{ split.monthly_year_cents|cents }} a year and puts the rest into the reserve contribution.</p>
+      {% elif bal.net_total > 0 %}<p class="small grow">Income is {{ bal.net_total|cents }} more than expenses: Balance to Zero records it as the reserve contribution.</p>
       {% else %}<div><label for="sf">Expenses are {{ bal.net_total|cents }} short. Raise it by</label><select id="sf" name="shortfall"><option value="assessment">raising the assessment</option><option value="special">a special assessment line</option></select></div>{% endif %}
       <button type="submit">Balance to Zero</button></form>
     {% else %}<div class="alert warning">{% icon "alert" %}<span>The operating budget does not balance to zero ({{ bal.net_total|cents }} left over).</span></div>{% endif %}
+    </div>
   </section>
   {% if can_draft and budget.status == "draft" and line_forms %}<details class="panel" id="edit-lines"{% if lines_open %} open{% endif %}><summary>Edit lines (by year or month by month)</summary><div class="panel-body">
     {% for f in line_forms %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="form-grid budget-line-edit" data-testid="edit-line" data-budget-line>{% csrf_token %}<input type="hidden" name="line" value="{{ f.line.pk }}">

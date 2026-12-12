@@ -1,0 +1,134 @@
+# D-NEEDS (owner 2026-12-12): sentences that name where something is set but are not a
+# core.needs.Need, as they stood when the guard was added. This list may only shrink
+# (core/tests/test_needs.py). They are, by kind:
+# - refusals and flash messages: shown through partials/messages.html, whose
+#   |place_links links the place they name for a viewer who may open it;
+# - System status and Server tasks check lines: linked the same way (|place_links);
+# - emails and printed letters (a link there is not this page's to give), audit labels,
+#   and help text describing a page or a feature (the page is where they stand).
+# A new sentence telling someone where to set something is a Need with the field's anchor.
+audit/actions.py | Service key or setting saved on Keys and connections
+comms/bounces.py | ). A sysadmin tests the mailbox on System status, Keys and connections
+comms/bounces.py | Bounce tracking is switched on but no bounce mailbox is set up: a sysa
+comms/bounces.py | Not set up: a sysadmin enters the bounce mailbox's login on System sta
+comms/click2mail.py | Click2Mail refused the user name or password (wrong, or for the other 
+comms/click2mail.py | no Click2Mail login is set: a sysadmin enters it on System status, Key
+comms/click2mail.py | the saved Click2Mail user name does not look like one: enter it again 
+comms/delivery.py | ). A sysadmin can test the key on System status, Keys and connections
+comms/delivery.py | Email goes through the SMTP server on Keys and connections. To use SMT
+comms/docupost.py | DocuPost refused the API token (wrong or regenerated): copy the token 
+comms/docupost.py | no DocuPost API token is set: a sysadmin enters it on System status, K
+comms/docupost.py | the saved token does not look like a DocuPost API token: enter it agai
+comms/inbox_reader.py | ), so genuine replies may also show Not checked: a sysadmin should ent
+comms/inbox_reader.py | . Mail to these addresses is not arriving (the mailbox's catch-all or 
+comms/inbox_reader.py | The association inbox is switched on but not connected: a sysadmin ent
+comms/inbox_reader.py | re-enter the password on Keys and connections (Association inbox)
+comms/inbox_reader.py | test the connection again on Keys and connections (Association inbox)
+comms/inbox_tags.py | ” is archived: unarchive it in Community settings.
+comms/papermail_views.py | Chosen on Print and mail service.
+comms/postgrid.py | PostGrid refused the API key (wrong or revoked): make a new key in Pos
+comms/postgrid.py | no PostGrid API key is set: a sysadmin enters it on System status, Key
+comms/postgrid.py | the saved key does not look like a PostGrid API key (test_sk_... or li
+comms/print_mail.py | : add the town, state and ZIP for the homes in Community settings, or 
+comms/print_mail_providers.py | , is not set up yet: letters cannot be sent through it until its sign-
+comms/ses.py | Amazon SES is the email provider but its keys are not all set: a sysad
+comms/ses.py | SES does not know the configuration set named on Keys and connections 
+comms/ses.py | SES refused the sender: verify the sender's domain in SES (Identities)
+comms/ses.py | the access key ID does not look like an AWS access key (AKIA...): ente
+comms/ses.py | the secret access key does not look like an AWS secret key (40 charact
+comms/smtp2go.py | SMTP2Go is the email provider but no API key is set: a sysadmin enters
+comms/smtp2go.py | SMTP2Go refused the API key (wrong, revoked, or without the permission
+comms/smtp2go.py | SMTP2Go refused the sender address: verify the sender domain in SMTP2G
+comms/smtp2go.py | the saved key does not look like an SMTP2Go API key (api-...): enter i
+comms/usage.py | %). Nothing has been stopped or delayed: the portal keeps sending. If 
+comms/usage.py | . Nothing is stopped; the board was told. Check the email provider's p
+comms/usps_tracking.py | ); switched off in Features
+comms/usps_tracking.py | Not set up: a sysadmin enters the association's USPS Business Customer
+comms/usps_tracking.py | USPS refused the sign-in: a sysadmin enters the login again on Keys an
+comms/usps_tracking.py | USPS turned down our sign-in to Informed Visibility, so we can't see w
+community/config_views.py | (statement files only: set up any bank connection on Keys and connecti
+community/config_views.py | Not saved, because their test failed or could not run (enter them by h
+community/config_views.py | Not taken from the file (enter them on Keys and connections):
+community/config_views.py | Service keys saved on Keys and connections:
+community/docread.py | : this value loosens a control, so it can't be confirmed here. Change 
+community/docread.py | Reading the documents needs the Gemini key: a sysadmin enters it on Sy
+community/rules.py | 0 (the default) switches this off. Above 0, Install update on producti
+community/rules.py | Only when no policy is recorded under Renewals: say so explicitly.
+community/rules.py | The portal counts the email it sends each day (each recipient counts) 
+community/setup.py | Connect the association's own email inbox so every email conversation 
+community/setup.py | How strict the portal's two-person rules are: High, Medium (the defaul
+community/setup.py | Outgoing email and its provider (SMTP server, SMTP2Go or Amazon SES), 
+community/setup.py | The logo (a default leaf is used until you upload one) and the picture
+community/setup.py | Whether owners can pay online (Stripe's hosted page) and set up automa
+community/setup_views.py | Otherwise it is filed in Governing documents, which every owner can re
+community/us_law.py | No specific law sets how many board members approve each step; these a
+core/agent_seal.py | The background worker cannot read the server agent's key from the serv
+core/agent_seal.py | The background worker was asked to hand a saved key to the server's ag
+core/agent_seal.py | The server's agent has not published its key yet, so nothing typed her
+core/ai.py | ): check it on Keys and connections (AI).
+core/ai.py | ” isn't available (it may have been retired). Choose a current model o
+core/approval_rules.py | . It is recorded and audited. The rule can be tightened on Approval ru
+core/approval_rules.py | The rule "Board members and staff see their own household's private re
+core/credential_checks.py | Object lock is off: turn it on below where the provider allows it, or 
+core/credential_checks.py | The provider does not report object lock through this API (Cloudflare 
+core/credential_checks.py | test email(s) sent to the reply address and the topic addresses: the A
+core/credentials.py | The web server's key-encryption keys are missing, so no key can be sav
+core/error_words.py | Check File store on System status.
+core/error_words.py | Check Outgoing email on System status.
+core/error_words.py | Check Outgoing email on System status. No action if it stops by itself
+core/error_words.py | Check Server memory on System status.
+core/features.py | Homeowners, their account contacts and anyone else without a board sea
+core/features.py | Marks addresses that do not accept mail and asks for a paper copy when
+core/features.py | New vendors fill in an emailed form (W-9, insurance, licenses, conflic
+core/features.py | Owners pay by bank account, debit card or credit card on Stripe's host
+core/features.py | Paper mail can be sent through PostGrid, DocuPost or Click2Mail (the b
+core/features.py | Reads USPS scans of barcoded paper mail a few times a day and flags le
+core/features.py | Reads the association's email inbox every 2 minutes: replies to portal
+core/file_store.py | Save the R2 bucket and its keys on Keys and connections first (File st
+core/fresh_mfa.py | Any step whose approval rule asks for a fresh check (propose a looser 
+core/growth.py | . Run Free disk space on Server tasks, or move uploads to R2, before t
+core/guarded_tasks.py | Every stored file is copied to the R2 bucket saved on Keys and connect
+core/guarded_tasks.py | The Ubuntu Pro token saved on Keys and connections is handed to the se
+core/guarded_tasks.py | The server installs the newest preview of the next release that the co
+core/guarded_tasks.py | The server is detached from Ubuntu Pro: Livepatch stops and kernel fix
+core/health.py | minutes. Check the Malware scanner line above, then use Scan waiting f
+core/host_tasks.py | First a safety backup of the portal as it is now is taken (kept, not r
+core/host_tasks.py | Kept: real logins (yours and other non-demo logins) with their sign-in
+core/host_tasks.py | No Ubuntu Pro token is saved on Keys and connections now.
+core/kek_rotation.py | saved value(s) in use cannot be opened with the current key, so nothin
+core/keys_views.py | . With Cloudflare R2, add a bucket lock rule on backups/ (90 days) in 
+core/make_production.py | After the switch, enter the live restricted key on Keys and connection
+core/management/commands/testcopy_seal.py | No test box public key on Keys and connections.
+core/record_chain.py | Nothing was repaired automatically. Follow the incident response proce
+core/role_map.py | every key and connection change on Keys and connections (pins and swit
+core/testcopy_tasks.py | Paste the test box's public key on Keys and connections first.
+core/testcopy_tasks.py | Set production's copy-signing key first (on Keys and connections).
+core/views.py | Check the email settings on Keys and connections (see Outgoing email b
+documents/renewal_views.py | Filed in the document library (Insurance, board only).
+documents/renewals.py | is still not in force. Record the new policy under Renewals; no new le
+documents/retention.py | past the retention period in the document library. Nothing has been re
+governance/live_chair.py | Set the quorum and pass rules (with citations) in Community settings b
+governance/packet_sections.py | No policy in force is recorded under Renewals.
+governance/services.py | Set the quorum and pass rules (with citations) in Community settings b
+ledger/bankfeeds/connections.py | . Its key is entered next on Keys and connections and takes effect onl
+ledger/bankfeeds/feed.py | is not set up on Keys and connections
+ledger/bankfeeds/imports.py | Reading a PDF statement needs the Gemini key: a sysadmin adds it on Sy
+ledger/bankfeeds/simplefin.py | SimpleFIN refused the access (revoked or expired): enter a new Setup T
+ledger/bankfeeds/stripe_fa.py | Stripe refused the key (wrong or revoked): enter a new key on Keys and
+ledger/dues.py | That amount has started already: set a new amount on Community setting
+ledger/interest.py | Record the yearly interest rate from the Declaration in Community sett
+ledger/legal.py | Record in Community settings, with its citation, that the Declaration 
+ledger/letters.py | No policy in force is recorded under Renewals.
+ledger/letters.py | None is listed yet under Governing documents.
+ledger/letters.py | no current policy is recorded under Renewals
+ledger/models.py | No monthly amount is set in Community settings
+ledger/services.py | Set the late fee amount (with its citation) in Community settings firs
+ledger/services.py | Set the monthly {term} amount (with its citation) in Community setting
+ledger/services.py | The document seal could not be applied; nothing was issued. Check the 
+operations/declarations.py | The declarations page is attached. AI reading is off (no AI key on Key
+operations/finance_views.py | The server's vendor document key is not set up, so the form can't be s
+operations/vendor_crypto.py | This document can't be opened with the server's document key. The key 
+operations/vendor_crypto.py | Vendor documents can't be stored or opened: the server's document key 
+payments/autopay.py | the board approved. Check the account and the monthly amount in Commun
+payments/failure_alerts.py | ), so payments are not being checked or recorded. A sysadmin tests the
+payments/providers.py | STRIPE_SECRET_KEY is a full secret key (sk_...), which is refused. Onl

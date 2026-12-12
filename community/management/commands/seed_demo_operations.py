@@ -649,7 +649,10 @@ class Command(BaseCommand):
         from ledger.bankfeeds import services as bank_feed
 
         bank = bank_feed.add_file_account(
-            display_name="Operating checking (demo)",
+            # Not "Operating checking (demo)": that is the books' own account
+            # (ledger/demo_books.py), which skipped itself while this one had
+            # its name, so the full demo had no books (2026-12-12).
+            display_name="Statement file account (demo)",
             institution_name="Demo Community Bank",
             last_four_digits="0000",
             actor=b1,

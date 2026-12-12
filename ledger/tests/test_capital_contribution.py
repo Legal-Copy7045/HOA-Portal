@@ -105,9 +105,8 @@ def test_months_of_assessments_and_fund(w):
     community.set_rule(key="resale.capital_contribution_cents", value="", citation="", actor=SYSTEM)
     _rule("dues.monthly_cents", "15000", "Budget 2026")
     _rule("resale.capital_contribution_months", "2")
-    _rule("resale.capital_contribution_fund", "operating")
     t = cc.terms()
-    assert t.amount_cents == 30000 and t.fund == "operating"
+    assert t.amount_cents == 30000 and t.fund == "reserve"
     assert "2 months of the $150.00" in t.basis
     assert t.citation == "Declaration §8.12 (test)"
 
@@ -495,3 +494,17 @@ def test_the_portal_still_records_a_charged_contribution_with_no_recorder(w):
         lot=w["lot"], account=account, transfer_date=days_ago(1), actor=SYSTEM
     )
     assert c is not None and c.recorded_by_id is None and c.method == "charge"
+
+
+def test_capital_contributions_always_go_to_the_reserve_fund(w):
+    # Owner 2026-12-12 (D-CAPRES): "Capital contributions should never hit the
+    # P+L, they should go straight to Reserve". The operating choice is gone,
+    # and a value saved before then is ignored.
+    from community.models import GoverningRule
+
+    with pytest.raises(community.CommunityError):
+        _rule("resale.capital_contribution_fund", "operating")
+    GoverningRule.objects.update_or_create(
+        key="resale.capital_contribution_fund", defaults={"value": "operating"}
+    )
+    assert cc.terms().fund == "reserve"

@@ -423,7 +423,7 @@ def test_owner_budget_page_shows_actual_so_far_and_the_selector(client, w):
     assert 'data-testid="progress-total-expense"' in page
     # Where the figures come from, once for the page (owner, 2026-12-02).
     assert 'data-testid="page-sources"' in page and 'data-testid="progress-unaudited"' not in page
-    assert 'class="stack-sm" data-testid="progress-expense"' in page
+    assert 'class="stack-sm cols-aligned" data-testid="progress-expense"' in page
     page = client.get(reverse("owner_budget") + "?fy=2025").content.decode()
     assert "FY2025 budget from the imported history" in page
     assert "Through December 2025 (the whole year)." in page

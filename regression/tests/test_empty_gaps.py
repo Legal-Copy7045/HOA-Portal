@@ -130,3 +130,6 @@ def test_item_pages_choose_the_layout_with_the_smaller_hole():
     assert 'classList.add("side-under-main")' in block
     # Decided at load and on resize only: never when a fold opens (nothing jumps while reading).
     assert '"resize"' in block and '"toggle"' not in block
+    # Again once pictures have loaded: thumbnails make the details column taller after the
+    # first decision (0.101.0 walk, the ARC reviewer's request page).
+    assert 'addEventListener("load", balance)' in block

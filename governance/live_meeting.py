@@ -151,9 +151,9 @@ def _on_own_device(meeting, person, live) -> bool:
     ).exists()
 
 
-def present_ids(meeting) -> set[int]:
-    """Members present: checked in on a device or marked present by phone
-    since the meeting started."""
+def _checkin_ids(meeting) -> set[int]:
+    """Members checked in on a device or marked present by phone since the
+    meeting started (the check-ins that can carry a vote)."""
     live = live_of(meeting)
     if live is None:
         return set()
@@ -164,15 +164,69 @@ def present_ids(meeting) -> set[int]:
     )
 
 
-def phone_ids(meeting) -> set[int]:
+def _arrival_ids(meeting) -> set[int]:
+    """People who checked in with the meeting's QR code or were added by
+    the chair (D196), less any marked "Not present" (E-3)."""
+    from governance import checkin
+
+    if not checkin.applies(meeting):
+        return set()
+    return checkin.arrived_person_ids(meeting)
+
+
+def present_ids(meeting) -> set[int]:
+    """Members present: checked in on a device, marked present by phone,
+    or (0.100.x, owner 2026-12-12: "If I checked in my QR code, I should be
+    marked as present") checked in with the QR code or added by the chair.
+    A QR arrival counts for the quorum and the attendance; voting on one's
+    own device still needs "I'm here" (D-LIVE), so an arrival who does not
+    vote is "present, did not vote"."""
     live = live_of(meeting)
     if live is None:
         return set()
+    return _checkin_ids(meeting) | _arrival_ids(meeting)
+
+
+def _qr_ids(meeting) -> set[int]:
+    """People who checked in with the QR code on their own device (not
+    walk-ins added by the chair), less any marked "Not present"."""
+    from governance import checkin
+    from governance.models import ArrivalHow
+
+    if not checkin.applies(meeting):
+        return set()
     return set(
+        checkin._counted(meeting).filter(how=ArrivalHow.QR).values_list("person_id", flat=True)
+    )
+
+
+def _device_ids(meeting, live) -> set[int]:
+    return set(
+        MeetingCheckIn.objects.filter(
+            meeting=meeting, how=CheckInHow.DEVICE, checked_in_at__gte=live.started_at
+        ).values_list("person_id", flat=True)
+    )
+
+
+def _uses_portal(meeting, person, live) -> bool:
+    """The member checked in themselves, on their own device: "I'm here" or
+    the QR code (owner 2026-12-12). They vote there; the chair never
+    records or changes their vote and never marks them present by phone."""
+    return person.pk in _device_ids(meeting, live) or person.pk in _qr_ids(meeting)
+
+
+def phone_ids(meeting) -> set[int]:
+    """Members present by phone whose vote the chair may record: never one
+    who checked in themselves (owner 2026-12-12)."""
+    live = live_of(meeting)
+    if live is None:
+        return set()
+    phoned = set(
         MeetingCheckIn.objects.filter(
             meeting=meeting, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
         ).values_list("person_id", flat=True)
     )
+    return phoned - _device_ids(meeting, live) - _qr_ids(meeting)
 
 
 def quorum(meeting, eligible_ids=None) -> dict:
@@ -428,7 +482,7 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             meeting=meeting, person=person, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
         ).exists():
             raise LiveMeetingError("Already marked present by phone.")
-        if _on_own_device(meeting, person, live):
+        if _uses_portal(meeting, person, live):
             raise LiveMeetingError("This member checked in on their own device: they vote there.")
         checkin = MeetingCheckIn.objects.create(
             meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
@@ -650,7 +704,7 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
             raise LiveMeetingError("This member is recused: it is their own matter.")
         if person.pk not in decision.eligible:
             raise LiveMeetingError("Only the board members asked can vote.")
-        if _on_own_device(meeting, person, live):
+        if _on_own_device(meeting, person, live) or _uses_portal(meeting, person, live):
             raise LiveMeetingError("This member checked in on their own device: they vote there.")
         if person.pk not in phone_ids(meeting):
             raise LiveMeetingError(
@@ -976,25 +1030,50 @@ def attendance(meeting) -> list[dict]:
     live = live_of(meeting)
     if live is None:
         return []
+    from governance import checkin
+
     serving = agenda.serving_people()
+    serving_ids = {p.pk for p in serving}
     rows = {}
     for c in MeetingCheckIn.objects.filter(
         meeting=meeting, checked_in_at__gte=live.started_at
     ).order_by("checked_in_at", "pk"):
-        rows.setdefault(c.person_id, c)
-    ids = {p.pk for p in serving} | set(rows)
+        # A member's own check-in wins over a "present by phone" mark.
+        if c.person_id not in rows or (
+            c.how == CheckInHow.DEVICE and rows[c.person_id].how != CheckInHow.DEVICE
+        ):
+            rows[c.person_id] = c
+    # 0.100.x (owner 2026-12-12): a serving member who checked in with the
+    # QR code (or was added by the chair) is present, even before "I'm here".
+    arrived = {}
+    if checkin.applies(meeting):
+        arrived = {r["person_id"]: r for r in checkin.arrivals(meeting)}
+    ids = serving_ids | set(rows) | (set(arrived) & serving_ids)
     names = _names(ids)
     out = []
     for pk in sorted(ids, key=lambda i: names.get(i, "")):
         c = rows.get(pk)
+        a = arrived.get(pk)
+        if c is not None and c.how == CheckInHow.PHONE and a is not None and not a["walk_in"]:
+            c = None  # checked in with the QR code themselves: not "by phone"
+        if c is not None:
+            how, at = c.get_how_display(), c.checked_in_at
+            mode = "phone" if c.how == CheckInHow.PHONE else "device"
+        elif a is not None:
+            walk_in = a["walk_in"]
+            how = "Added by the chair" if walk_in else "Checked in by QR code"
+            mode, at = ("walk_in" if walk_in else "qr"), a["at"]
+        else:
+            how, mode, at = "Absent", "", None
         out.append(
             {
                 "person_id": pk,
                 "name": names.get(pk, ""),
-                "present": c is not None,
-                "how": c.get_how_display() if c else "Absent",
-                "by_phone": bool(c and c.how == CheckInHow.PHONE),
-                "at": c.checked_in_at if c else None,
+                "present": bool(mode),
+                "how": how,
+                "mode": mode,
+                "by_phone": mode == "phone",
+                "at": at,
             }
         )
     return out
@@ -1020,6 +1099,7 @@ def _result_row(result, *, names: bool) -> dict:
     decision = result.decision
     row = {
         "title": decision.item.title,
+        "motion": decision.text,
         "outcome": result.get_outcome_display(),
         "adopted": result.outcome == DecisionOutcome.ADOPTED,
         "approvals": result.approvals,
@@ -1155,7 +1235,10 @@ def board_view(meeting, user, request) -> dict:
     out["results"] = [_result_row(r, names=True) for r in _closed_here(meeting, live)]
     checkin = _my_device_checkin(meeting, me, request)
     out["checkin"] = checkin
-    present = present_ids(meeting)
+    # Present by phone is offered to members not yet present (a member the
+    # chair added by hand may have no device; one who scanned the QR code
+    # has one and votes there).
+    present = _checkin_ids(meeting) | _qr_ids(meeting)
     phone = phone_ids(meeting)
     names = _names(serving_ids)
     out["phone_people"] = [

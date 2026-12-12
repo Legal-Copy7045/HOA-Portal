@@ -258,10 +258,47 @@ def guide_scene(spec: str) -> None:
     if not str(name).startswith("hoa_reg"):
         raise SystemExit(f"guide-scene runs only on a regression database (hoa_reg...), not {name}")
     wanted = yaml.safe_load(Path(spec).read_text(encoding="utf-8")).get("features", [])
-    with system_access("guide pictures scene"):
-        board = Person.objects.filter(board_seats__isnull=False, user__isnull=False).first()
+    # As the system, not a board member: the walk's flows may have changed who sits
+    # on the board before the pictures (0.101.0 walk).
+    from core.policy import SYSTEM
+
     for key in wanted:
-        features.set_feature(key, True, actor=board.user)
+        features.set_feature(key, True, actor=SYSTEM)
+    _owner_has_charges_to_choose(Person, system_access)
+
+
+def _owner_has_charges_to_choose(Person, system_access) -> None:
+    """The owners' guide pictures "Pay only some charges", which shows when the
+    owner has more than one charge open; the demo books pay most homes' past
+    months by check since 0.101.0 (some ahead, as a credit), so add a small fictional
+    charge if needed."""
+    from django.utils import timezone
+
+    from community.models import Ownership
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+    from ledger.allocation import open_charges
+    from ledger.models import EntryKind
+
+    with system_access("guide pictures scene: the owner's charges"):
+        person = Person.objects.filter(user__email="reg-owner@example.com").first()
+        home = Ownership.objects.active().filter(person=person).order_by("lot__number").first()
+    if person is None or home is None:
+        return
+    for n in range(2):
+        if len(open_charges(home.lot_id)) >= 2:
+            return
+        # A credit on the account (the demo's prepaid homes) pays a new charge at once, so
+        # the first charge also covers it and stays open in part.
+        credit = max(0, -ledger.balance(home.lot_id))
+        ledger.post_charge(
+            lot=home.lot,
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=credit + 1500 + 500 * n,
+            description="Guide pictures: a fictional demo charge",
+            posted_on=timezone.localdate(),
+            actor=SYSTEM,
+        )
 
 
 def totp(secret: str) -> None:

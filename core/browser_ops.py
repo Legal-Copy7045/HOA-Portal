@@ -612,9 +612,25 @@ def _tell_board(task, subject: str, body: str) -> None:
 
 
 def board_items(user) -> list:
-    """My items: guarded requests this board member may decide on."""
+    """My items: guarded requests this board member may decide on, and a
+    preview install another sysadmin may approve (D198; 2026-12-12 sweep:
+    only board members saw it)."""
     if not policy.can(user, "system.approve_keys"):
-        return []
+        from core import approval_rules, release_preview
+
+        # A sysadmin off the board: only a preview install can wait for them,
+        # and only while its rule asks for a second person. The cheap state
+        # first (their roles are on the login, then whether anything waits):
+        # the operations permission is asked only when there is something to
+        # show, so ordinary pages never check one (D97; 0.101.0 integration).
+        if policy.SYSADMIN not in policy.roles_for(user).groups:
+            return []
+        if not approval_rules.needs_second(release_preview.RULE):
+            return []
+        if not pending().filter(state=State.APPROVAL).exists():
+            return []
+        if not policy.can(user, "system.run_task"):
+            return []
     from django.urls import reverse
 
     from core.my_items import Item

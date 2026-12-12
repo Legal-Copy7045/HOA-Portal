@@ -1,4 +1,4 @@
-# Illustrated guides in Help, by role, retaken every release (D-GUIDES, owner 2026-12-12).
+# Illustrated guides in Help, by role, pictures retaken weekly (D-GUIDES, owner 2026-12-12).
 # `match` runs over "<stage>:<check>".
 - feature: "Six illustrated guides in Help (owners and residents, board, manager, ARC reviewers, auditor, sysadmin): each role reads only its own guide, the board every guide; a Help tile, a Guides list (one guide opens directly), contents, Print or save as PDF"
   since: D-GUIDES

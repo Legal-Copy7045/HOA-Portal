@@ -1,7 +1,8 @@
 // ARC request to decision (D201): the applicant files and sends the request to the neighbors,
 // each neighbor acknowledges it on their own sign-off page, the request goes to the committee by
 // itself, the manager confirms it is complete, both ARC reviewers vote (two matching votes
-// decide), and the applicant reads the decision. Another owner never reaches the request.
+// decide), and the applicant reads the decision and acknowledges the approval at the top of the
+// page, with no appeal offered for a plain approval. Another owner never reaches the request.
 module.exports = {
   key: 'arc',
   title: 'ARC request to decision (neighbor sign-off and the committee vote)',
@@ -129,6 +130,20 @@ module.exports = {
       await o.notSee('Vote on the decision');
       await o.go('/arc/?mine=1');
       await o.see(title);
+    });
+
+    // Owner 2026-12-12 (D-ARC-APPEAL): the acknowledgment is at the top of the page, and a
+    // plain approval offers no appeal.
+    await t.step('arc_applicant', 'acknowledges the approval, front and centre (phone); no appeal is offered', async () => {
+      const o = await t.as('arc_applicant', { width: 'phone' });
+      await o.go(url);
+      await o.see('About this approval', { within: '[data-testid="item-main"]' });
+      await o.notSee('Appeal to the board');
+      await o.notSee('Appeal by');
+      await o.submit({ read: true }, { form: 'main form[data-testid="approval-ack-form"]', button: 'Acknowledge Approval' });
+      await o.go(url);
+      await o.see(/Acknowledged by/);
+      await o.notSee('Appeal to the board');
     });
 
     await t.step('arc_other_owner', 'never reaches the request', async () => {

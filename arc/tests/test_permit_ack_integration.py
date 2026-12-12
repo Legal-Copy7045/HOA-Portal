@@ -8,7 +8,9 @@ the approval wording and acknowledgment (D-ARC-ACK).
 - A deemed approval with a required permit missing stands pending the
   permit, and gets the wording, the email and the reminders like any other.
 - On the request page the card that is the viewer's next step sits in the
-  item-top; otherwise it is with the details beside the conversation."""
+  item-top; otherwise it is with the details beside the conversation. An
+  acknowledgment to do (and the steps after it) sits in the main column after
+  the description (owner 2026-12-12, D-ARC-APPEAL)."""
 
 from datetime import timedelta
 
@@ -141,16 +143,21 @@ def test_a_deemed_approval_with_the_permit_missing_is_pending_and_gets_the_notic
     assert an.acknowledgement_for(final) is not None
 
 
-def test_the_owners_next_steps_sit_in_the_item_top(w, kinds, client):  # noqa: F811
+def test_the_owners_next_steps_sit_front_and_centre(w, kinds, client):  # noqa: F811
+    """Owner 2026-12-12 (D-ARC-APPEAL): while the acknowledgment is to do, it
+    and the permit upload sit in the main column after the description."""
     req, _ = _pending(w)
     client.force_login(w["owner"])
     parts = _sections(client.get(reverse("arc_detail", args=[req.pk])).content.decode())
     # Acknowledge, and upload the permit: both the owner's to do.
-    assert 'data-testid="approval-ack-form"' in parts["top"]
-    assert 'data-testid="arc-permit-section"' in parts["top"]
-    assert "approval-notice" not in parts["side"] and "arc-permit-section" not in parts["side"]
-    # In reading order: the acknowledgment before the permit upload.
-    assert parts["top"].index("approval-notice") < parts["top"].index("arc-permit-section")
+    assert 'data-testid="approval-ack-form"' in parts["main"]
+    assert 'data-testid="arc-permit-section"' in parts["main"]
+    assert "approval-notice" not in parts["top"] + parts["side"]
+    assert "arc-permit-section" not in parts["top"] + parts["side"]
+    # In reading order: the description, the acknowledgment, the permit upload.
+    main = parts["main"]
+    assert main.index('class="card prose"') < main.index("approval-notice")
+    assert main.index("approval-notice") < main.index("arc-permit-section")
 
 
 def test_after_acknowledging_the_wording_moves_to_the_details(w, kinds, client):  # noqa: F811

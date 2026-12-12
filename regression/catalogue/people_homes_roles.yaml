@@ -17,3 +17,7 @@
   since: "0.83.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_household_member_wording.py::"]
+- feature: "People list Last seen column (owner 2026-12-12): replaces Login's Active with when the login last signed in (Today, Yesterday, N days ago under two weeks, then the date, the exact time on hover); never signed in or no login stays Not yet; a switched-off login stays Switched off; the person page's Login card says the same; still board only"
+  since: "0.101"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_people_last_seen.py::"]

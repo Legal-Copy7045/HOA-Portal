@@ -6,7 +6,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 
 - The coordinating conversation only plans, writes builder briefs and talks with the owner. Few, large steps; no status polling (subscribe to the PR; one safety check-in).
 - Builders: one cloud session per part, on its own `claude/b0NN-<part>` branch, never opening a PR or touching VERSION/CHANGELOG/CLAUDE.md. Model by work (owner 2026-12-03): Haiku lookups; Sonnet wording, layout, phone, menus; Opus security, money, permissions, votes, mail.
-- Integration: one fresh Sonnet session per release merges the branches from `origin/main`, resolves conflicts, issues manual IDs (`regression/ids/manual.yaml`, bump "highest issued"), VERSION and CHANGELOG, retakes the Help guides' pictures (`run.py guide-pictures`, D-GUIDES; owner 2026-12-12: the manual is updated after every release), runs ruff, `run.py --stage ci` and changed-area tests with `--reuse-db`. Never the full suite: CI on Bruce runs it.
+- Integration: one fresh Sonnet session per release merges the branches from `origin/main`, resolves conflicts, issues manual IDs (`regression/ids/manual.yaml`, bump "highest issued"), VERSION and CHANGELOG, retakes the Help guides' pictures when they are more than a week older than the release (`run.py guide-pictures`, D-GUIDES; owner 2026-12-12: once a week, picking up every change since), runs ruff, `run.py --stage ci` and changed-area tests with `--reuse-db`. Never the full suite: CI on Bruce runs it.
 - Opus only for one diff-scoped security review per release (record it in `regression/RUNS.md`, CI-014) and the merge decision. Squash-merge when `ci-result` is green; the tag follows.
 - Times for the owner in Eastern Time, plain US English.
 
@@ -93,6 +93,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-12)
 
+- From the 0.101.0 review (regression/reviews/release-01010.md), info: SEC-001 `granted_for` lets a board member narrowed out of `mail.print` or `invoice.enter` (D170) still mail an ARC decision letter and enter its postage invoice through `arc.letter_mail`; accepted by design, document in security.md or refuse when narrowed if the owner prefers.
 - From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).
 - From the 0.94.0 review (regression/reviews/release-0940.md): BUG-004 (low) a required meeting whose proposed day has passed can't be moved on Base calendar (offer a later day); BUG-005 (low) changing the budget-days or cadence rule after confirming can offer a second budget meeting (link by kind and fiscal year).
 - From the 0.92.1 review (regression/reviews/release-0921.md): EXP-001 (low) a branch's test code can write the kept template store on Bruce (copy main's dump into RUNNER_TEMP for pull requests, or keep each dump's sha256 where a PR cannot write it); with it SEC-001 (compare trigger bodies, not only names) and EXP-003 (manifest paths: relative .py inside the checkout only); BUG-004/005 (copy check compares counts not rows; seed date read before the lock; a reuse test reads the mark without the lock).
@@ -101,6 +102,9 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.102.0 | Planned: the wider page layout on its own (owner approved the mockup 2026-12-12). | the spacing thread's layout PR |
+| 0.101.0 | Owner asks of 2026-12-12: letters by mail (D-LETTERS-MAIL), combined mailings (D-COMBINE), ARC permit box and decision email status, ARC acknowledgment first and appeal only denials and conditions (D-ARC-APPEAL), Possible double payments, setting links and resale answers per certificate (D-NEEDS), waiting approvals reach the board, button spacing and aligned tables, month-end financial statements filed in Documents, People "Last seen", budget assessment split, live meeting QR fixes, bring forward an item (D-FORWARD); guide pictures weekly. | PRs 138-142, 144-151 |
+| 0.100.0 | Released 2026-12-12 (v0.100.0): illustrated guides in Help by role (D-GUIDES), ARC menu switch wrap. | PR 136 |
 | 0.99.0 | Released 2026-12-12 (v0.99.0): owner 2026-12-12 ("do that"): autopay after a late bank failure (0.96.0 BUG-002), audit pages tell people apart (0.93.0 EXP-001, 0.96.0 BUG-003), the 0.98.0 review's info notes, and a (1) on System status for a release to install ("add a (1) to the system status or server tasks when there's a new version to install") | |
 | 0.98.0 | Released 2026-12-11 (v0.98.0): owner 2026-12-11 ("yes" to the docs and walk coverage audit): documentation refresh (roadmap, decisions, owner and manager guides, demo test guide), demo data for the 0.92-0.95 features, walk flows for the Act 115 rules, autopay with Pay now and the base calendar, the walk opens the lot map, a stored walk baseline, phone and no-manager versions of two flows, RUNS and WALKTHROUGHS logs | claude/project-thread-b6zlgp |
 | 0.97.0 | Released 2026-12-11 (v0.97.0, PR #133): test-system-only automatic release installs (D-AUTOINSTALL, PR #130) with review fixes | |

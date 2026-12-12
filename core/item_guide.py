@@ -101,6 +101,7 @@ DECISIONS: dict[str, Guide] = {
     "sysadmin_nomination": Guide(3, "giving system access needs a second board member."),
     "vendor_activation": Guide(2, "a vendor cannot be paid until the board approves them."),
     "vendor_review": Guide(2, "a reported vendor review waits for the board's decision."),
+    "write_off": Guide(3, "a write-off needs a board member other than the one who proposed it."),
 }
 
 # By the homeowner-side item kind (Item.kind).

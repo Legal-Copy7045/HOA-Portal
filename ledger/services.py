@@ -2576,10 +2576,13 @@ def save_disclosures(
     request=None,
     unit_answer: str | None = None,
     unit_text: str | None = None,
+    answers: dict | None = None,
 ) -> None:
     """The board's statements for this certificate: other disclosures (item
     10) and, when given, item 11 for this home (``unit_answer``: none_known
-    or stated, with ``unit_text``)."""
+    or stated, with ``unit_text``) and the certificate's own answers
+    (``answers``: ``ledger.resale.PER_CERT_FIELDS``, D-NEEDS: items 3, 5, 8,
+    11 for the community and 14, what the board knows on the day)."""
     require(actor, "resale.manage")
     conflicts.refuse(
         actor, obj, area="resale", action="disclosures", request=request, error=LedgerError
@@ -2590,6 +2593,22 @@ def save_disclosures(
             raise LedgerError("Choose an answer for item 11.")
         fields["unit_conditions_answer"] = unit_answer
         fields["unit_conditions"] = (unit_text or "")[:5000] if unit_answer == "stated" else ""
+    if answers is not None:
+        from ledger import resale
+
+        for field_name, _n, _w in resale.PER_CERT_TEXT:
+            if field_name in answers:
+                fields[field_name] = (answers[field_name] or "").strip()[:5000]
+        for answer, details, needs_details, number, _what in resale.PER_CERT_CHOICES:
+            if answer not in answers:
+                continue
+            value = (answers[answer] or "").strip()
+            allowed = {c for c, _label in ResaleRequest._meta.get_field(answer).choices}
+            if value and value not in allowed:
+                raise LedgerError(f"Choose an answer for item {number}.")
+            fields[answer] = value
+            text = (answers.get(details) or "").strip()[:5000]
+            fields[details] = text if value == needs_details else ""
     with transaction.atomic():
         locked = ResaleRequest.objects.select_for_update().get(pk=obj.pk)
         if locked.state not in ("submitted", "in_progress"):
@@ -2917,6 +2936,21 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
     summary = budget_summary(budget)
     dues, cite, start = _budget_dues(budget)
     term = charge_term().variants()
+    # Owner 2026-12-12: where each home's monthly amount goes, from the one
+    # source the budget page and the board pack use; said only when it is
+    # the amount charged.
+    from ledger import budget_prep
+
+    split = budget_prep.assessment_split(budget)
+    where = ""
+    if split["homes"] and split["monthly_cents"] and split["monthly_cents"] == dues:
+        where = (
+            f"Where each home's {format_cents(split['monthly_cents'])} a month goes: "
+            f"{format_cents(split['operating_month_cents'])} pays for running the community "
+            f"and {format_cents(split['reserve_month_cents'])} goes into the reserve fund for "
+            "future repairs and replacements"
+            + f" ({format_cents(split['reserve_year_cents'])} a year to the reserve in all)."
+        )
     values = {
         "budget": str(budget),
         "budget_income": format_cents(summary["income"]),
@@ -2927,6 +2961,7 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
             else ""
         ),
         "budget_link": settings.PORTAL_BASE_URL + reverse("owner_budget"),
+        "where_it_goes": where,
         "adopted_on": (
             f"{budget.adopted_on:%B} {budget.adopted_on.day}, {budget.adopted_on.year}"
             if budget.adopted_on
@@ -2937,7 +2972,13 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         subject = "Proposed budget for {budget}"
         body = (
             "The board has proposed the {budget}: income {budget_income}, expenses "
-            "{budget_expense}.\n\nYou can read the details online (sign in first): "
+            "{budget_expense}.\n\n"
+            + (
+                f"Monthly {term['term']}: {{monthly_amount}}\n\n{{where_it_goes}}\n\n"
+                if where
+                else ""
+            )
+            + "You can read the details online (sign in first): "
             "{budget_link}\n\nIf you have questions, please contact {contact}."
         )
     else:
@@ -2945,6 +2986,7 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         body = (
             "The board adopted the {budget} on {adopted_on}.\n\n"
             + (f"Monthly {term['term']}: {{monthly_amount}}\n\n" if dues else "")
+            + ("{where_it_goes}\n\n" if where else "")
             + "You can read the details online (sign in first): {budget_link}\n\n"
             "If you have questions, please contact {contact}."
         )

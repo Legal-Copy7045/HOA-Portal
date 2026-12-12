@@ -1,0 +1,23 @@
+# Buttons on the next section (owner 2026-12-12, the ARC vote form and Decisions card screenshots):
+# the shared spacing after a form's buttons and the walkthrough's check (docs/claude/ui-navigation.md).
+# `match` runs over "<stage>:<check>".
+- feature: "Buttons keep a gap above the next section: a form that ends in its buttons keeps 1rem before what follows (the ARC vote form's private-opinion panel, Confirm booking and the decline form, Approve and the reason for declining, Withdraw this request, the vendor approval forms); nothing extra at the end of a card"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:regression/tests/test_tight_below\\.py::test_(the_vote_form|a_form_at_the_end|the_shared_style)", "^manual:button spacing: "]
+- feature: "ARC Decisions card (and the approval's letter row): the icon, text and buttons line up at the top; Letter and Send by email are one row of buttons of one size, with the chosen-way note under them"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:regression/tests/test_tight_below\\.py::test_the_decision_row", "^manual:button spacing: "]
+- feature: "Walkthrough check: a button or action row keeps at least 8 px above the next section (a box, form, fold, table row, heading or field); a caption under its own button and a stack of buttons do not count"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^walkthrough:.* buttons keep a gap above the next section", "^unit:regression/tests/test_tight_below\\.py::test_the_(rule|walkthrough)"]
+- feature: "Finance insights, Year over year: one table with a group each for Spending, Regular income and One-off income, so every year column lines up; on a phone each amount is labelled with its year"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:ledger/tests/test_finance_insights\\.py::test_year_over_year_is_one_table", "^manual:button spacing: "]
+- feature: "Walkthrough check: tables in one card whose header rows name the same columns line those columns up (within 2 px)"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^walkthrough:.* tables compared side by side line up their columns", "^unit:regression/tests/test_tight_below\\.py::test_(tables_in_one_card|the_walkthrough_runs_the_column)"]

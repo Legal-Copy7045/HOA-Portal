@@ -1,0 +1,10 @@
+# What is missing links to where it is set (D-NEEDS, owner 2026-12-12), and the resale
+# certificate's answers of the day on each certificate. `match` runs over "<stage>:<check>".
+- feature: "Every item a blocker list names (the resale certificate's Before it can be issued, a mailing's problems) links to the exact field where it is set for a viewer who may set it there, and says who can for others; flash messages and System status / Server tasks lines link the places they name; guards keep new blocker lists and new 'set it on X' sentences from shipping without a link"
+  since: "0.101.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_needs\\.py::test_", "^unit:ledger/tests/test_resale_needs\\.py::test_(with_nothing_set|the_board_sees|the_manager_is_told|the_owner_sees|another_owner)"]
+- feature: "Resale certificate: what the board knows on the day (items 3, 5's designated reserves, 8, 11 for the community, 14) is answered on each certificate, prefilled from the last issued one (the first from the old settings), never printed until saved; the standing rules for 11 and 14 retired; Issue refused until answered"
+  since: "0.101.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_resale_needs\\.py::test_(the_day_to_day|issue_is_refused|the_answers_print|saving_is_audited|details_are_dropped|the_next_certificate|the_first_certificate|answers_only_while_open)", "^unit:ledger/tests/test_one_money\\.py::test_resale_item_11_is_answered_on_the_certificate"]

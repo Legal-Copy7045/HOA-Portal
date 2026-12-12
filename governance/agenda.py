@@ -1366,6 +1366,177 @@ def remove_from_meeting(item, *, actor, request=None):
     return item
 
 
+# --- Brought forward from the floor (owner 2026-12-12, D-FORWARD) -------------------------------
+
+# Items the chair may bring forward to a running meeting: open, not out for
+# written consent (SENT with no meeting) and not being voted on.
+FORWARD_STATES = (AgendaState.PROPOSED, AgendaState.SENT, AgendaState.FAILED, AgendaState.LAPSED)
+
+# Shown where an item is brought forward and in the minutes (owner's
+# choice 2026-12-12: the board may vote, and the record says so).
+FORWARD_NOTE = (
+    "Brought forward from the floor: it was not in the posted notice of this meeting. The board "
+    "may discuss it and vote on it; the minutes record that it was brought forward. The Act's "
+    "rule that a notice lists the agenda (68 Pa.C.S. § 5308(a)) covers owners' meetings, "
+    "and this is a board meeting."
+)
+
+
+FORWARD_MARK = "brought forward from the floor; not in the posted notice"
+
+
+def added_mark(item_or_row) -> str:
+    """ " (brought forward ...)", " (added at the meeting)" or "": the
+    agenda's and the minutes' mark, for an item or a published row."""
+    get = (
+        item_or_row.get
+        if isinstance(item_or_row, dict)
+        else lambda k, d=False: getattr(item_or_row, k, d)
+    )
+    if get("brought_forward", False):
+        return f" ({FORWARD_MARK})"
+    if get("added_at_meeting", False):
+        return " (added at the meeting)"
+    return ""
+
+
+def _forward_refusal(item, meeting) -> str:
+    """Why ``item`` can't be brought forward to ``meeting`` ("" when it can)."""
+    if item.meeting_id == meeting.pk:
+        return "It is already on this meeting's agenda."
+    if item.state not in FORWARD_STATES or (
+        item.state == AgendaState.SENT and item.meeting_id is None
+    ):
+        return "It has been decided, or is out for written consent or being voted on."
+    other = item.meeting
+    if (
+        other is not None
+        and other.status == MeetingStatus.SCHEDULED
+        and other.starts_at <= timezone.now()
+    ):
+        return "It is on another meeting that is under way."
+    try:
+        refuse_public_on_executive(item.private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+    except AgendaError as exc:
+        return str(exc)
+    return ""
+
+
+def _check_forward_meeting(meeting) -> None:
+    if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Items are brought forward to a board meeting.")
+    if meeting.status != MeetingStatus.SCHEDULED or timezone.now() < meeting.starts_at:
+        raise AgendaError("Items are brought forward while the meeting is under way.")
+
+
+def forward_where(item) -> str:
+    """Where the item was before it was brought forward, in plain words."""
+    other = item.meeting
+    if other is None:
+        return "Waiting for a meeting"
+    when = _day(timezone.localdate(other.starts_at))
+    if other.status == MeetingStatus.SCHEDULED:
+        return f"On the agenda for {when}"
+    if item.state in (AgendaState.FAILED, AgendaState.LAPSED):
+        return f"Not adopted at the meeting of {when}"
+    return f"Left over from the meeting of {when}"
+
+
+def forward_choices(meeting, user) -> list[dict]:
+    """Existing items the chair may bring forward to this running meeting:
+    waiting for a meeting, on a later meeting, or left over from an earlier
+    one. Never the user's own matter (D65); private items stay private."""
+    if not can(user, "agenda.send"):
+        return []
+    rows = (
+        AgendaItem.objects.for_user(user)
+        .filter(state__in=FORWARD_STATES)
+        .exclude(meeting=meeting)
+        .select_related("meeting")
+        .order_by("meeting__starts_at", "due_on", "pk")[:200]
+    )
+    out = []
+    for item in rows:
+        if _forward_refusal(item, meeting) or is_own_item(user, item):
+            continue
+        out.append({"item": item, "where": forward_where(item)})
+    return out
+
+
+def bring_forward(item, meeting, *, actor, request=None) -> AgendaItem:
+    """The chair brings an existing item forward to the meeting under way
+    (raised from the floor). It leaves the meeting it was on (that
+    meeting's workspace says where it went), keeps its privacy, and is
+    marked "brought forward" for the minutes. Board only (``agenda.send``),
+    never on one's own matter. Its source's figures are captured as
+    ``send`` captures them, so adoption applies exactly those."""
+    require(actor, "agenda.send")
+    _check_forward_meeting(meeting)
+    reason = _forward_refusal(item, meeting)
+    if reason:
+        raise AgendaError(f"“{item.title}” can't be brought forward: {reason}")
+    _refuse_own(actor, item, "bring_forward", request)
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    mark = item.source_fingerprint
+    if source is not None and obj is not None:
+        blocked = source.blocked(obj)
+        if blocked:
+            raise AgendaError(f"“{item.title}”: {blocked}")
+        mark = source.fingerprint(obj)[:64]
+    earlier = item.meeting
+    when = _day(timezone.localdate(meeting.starts_at))
+    note = f"Brought forward from the floor at the meeting of {when}"
+    if earlier is not None:
+        note += f"; it was on the meeting of {_day(timezone.localdate(earlier.starts_at))}"
+    with transaction.atomic():
+        _items().filter(pk=item.pk).update(
+            meeting=meeting,
+            position=_next_position(meeting),
+            added_at_meeting=True,
+            brought_forward=True,
+            brought_forward_from=earlier,
+            source_fingerprint=mark,
+        )
+        item.meeting, item.added_at_meeting = meeting, True
+        item.brought_forward, item.brought_forward_from = True, earlier
+        _set_state(
+            item,
+            AgendaState.SENT if item.needs_decision else AgendaState.PROPOSED,
+            note,
+        )
+        _end_offline(item)
+        _topic_follows(item, actor, meeting=meeting)
+        record_event(
+            "agenda.item_brought_forward",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={
+                "item_id": item.pk,
+                "meeting_id": meeting.pk,
+                "from_meeting_id": earlier.pk if earlier else None,
+                "private": item.private,
+            },
+        )
+    return item
+
+
+def brought_forward_away(meeting, user) -> list[AgendaItem]:
+    """Items that were on this meeting and were brought forward to another
+    one (the workspace's Agenda step says where they went)."""
+    if not can(user, "agenda.view"):
+        return []
+    return list(
+        AgendaItem.objects.for_user(user)
+        .filter(brought_forward_from=meeting)
+        .exclude(meeting=meeting)
+        .select_related("meeting")
+        .order_by("pk")
+    )
+
+
 # --- Written consent ---------------------------------------------------------------------------
 
 
@@ -2124,6 +2295,7 @@ def publication_content(meeting) -> dict:
                 "title": item.title,
                 "description": item.description,
                 "added_at_meeting": item.added_at_meeting,
+                "brought_forward": item.brought_forward,
                 "tags": item.tag_list,
                 "decision": decision,
             }
@@ -2226,7 +2398,7 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
         return pdf.render(p, title=f"Executive session minutes: {m['title']}")
     p += [("normal", ""), ("heading", "Agenda")]
     for row in content["items"]:
-        mark = " (added at the meeting)" if row["added_at_meeting"] else ""
+        mark = added_mark(row)
         p.append(("normal", f"{row['position']}. {pdf.plain(row['title'])}{mark}"))
     if content["executive_session"]:
         p.append(("normal", content["executive_line"]))

@@ -712,6 +712,9 @@ class MailingKind(models.TextChoices):
     TEMPLATE = "template", "Letter from Letters and certificates"
     STATEMENT = "statement", "Paper statements"
     VOTING = "voting", "Voting notice"
+    # Several prepared mailings in one envelope per home (owner 2026-12-12,
+    # D-COMBINE, comms/combine.py).
+    COMBINED = "combined", "Combined mailing"
 
 
 class MailingAudience(models.TextChoices):
@@ -779,6 +782,11 @@ class MailingEvent(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     recorded_at = models.DateTimeField(default=timezone.now)
+    # D-COMBINE: closed together with this combined mailing (its envelopes
+    # carried this mailing's letters).
+    combined = models.ForeignKey(
+        Mailing, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["recorded_at", "id"]
@@ -792,6 +800,32 @@ class MailingEvent(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Mailing event #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class CombinedPart(ScopedAppendOnlyModel):
+    """A prepared mailing carried in a combined mailing's envelopes (owner
+    2026-12-12, D-COMBINE): one row per mailing, in envelope order. While the
+    combined mailing is open or mailed, the part is sent, printed and marked
+    only through it; a combined mailing marked not sent by hand lets its
+    parts go again (comms/combine.py)."""
+
+    combined = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
+    part = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
+    position = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["combined", "position"]
+        constraints = [
+            models.UniqueConstraint(fields=["combined", "part"], name="combined_part_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"Combined part #{self.pk}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):

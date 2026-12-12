@@ -228,7 +228,19 @@ class DecisionForm(forms.Form):
             (services.SEND_BACK, "Send back for changes"),
         ]
     )
-    conditions = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    conditions = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Needed to approve with conditions: the owner reads them in the letter.",
+    )
+    # Owner 2026-12-12: the permits an approval pending the township permit
+    # asks for have their own box, shown only with that choice (it was the
+    # unlabelled "Conditions" box before). Stored as the decision's conditions.
+    permits_needed = forms.CharField(
+        required=False,
+        label="Township permit(s) the owner must still upload",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
     reasons = forms.CharField(
         required=False,
         label="Reasons or comments",
@@ -252,9 +264,46 @@ class DecisionForm(forms.Form):
         help_text="You are voting at the board meeting this request was referred to.",
     )
 
-    def __init__(self, *args, needs_minutes: bool = False, **kwargs):
+    def __init__(self, *args, needs_minutes: bool = False, permit_state=None, **kwargs):
         super().__init__(*args, **kwargs)
         _minutes_field(self, needs_minutes)
+        self.fields["permits_needed"].help_text = _permits_help(permit_state)
+
+    def clean(self):
+        data = super().clean()
+        # One stored field: the permits named are the decision's conditions.
+        permits_needed = data.pop("permits_needed", "")
+        outcome = data.get("outcome")
+        if outcome == ArcState.APPROVED_PENDING_PERMIT:
+            data["conditions"] = permits_needed
+        elif outcome != ArcState.APPROVED_WITH_CONDITIONS:
+            # A box hidden with its outcome never carries text into another vote.
+            data["conditions"] = ""
+        return data
+
+
+def _permits_help(permit_state) -> str:
+    """What the permits box says, from the request's permit status (D172)."""
+    base = "The owner reads this in the conditional approval letter."
+    if not permit_state:
+        return base
+    names = ", ".join(permit_state["names"])
+    files = ", ".join(f.original_filename for f in permit_state["files"] if f.counts)
+    if permit_state["missing"]:
+        text = (
+            "Leave blank to ask for the permit the board's rules require: "
+            + ", ".join(permit_state["missing"])
+            + "."
+        )
+        if files:
+            text += f" Already on file: {files}."
+        return f"{text} {base}"
+    if permit_state["required"]:
+        return (
+            f"The permit the board requires for {names} is already on file ({files}), so "
+            "you can choose Approve instead. Use this only to ask for another permit."
+        )
+    return f"The board's rules do not require a permit for this project: name it here. {base}"
 
 
 def _minutes_field(form, needs_minutes: bool) -> None:
@@ -621,6 +670,9 @@ def arc_detail(request, pk):
     # viewer's next step (acknowledging an approval, stopping reminders the
     # board was told about; uploading the permit after an approval pending
     # it, or checking it), otherwise with the details beside the conversation.
+    # Owner 2026-12-12 (D-ARC-APPEAL): an acknowledgment to do goes front and
+    # centre instead (main column, after the description), and the next steps
+    # and the permit card follow it there (templates/arc/detail.html).
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
         can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
@@ -642,6 +694,7 @@ def arc_detail(request, pk):
             "decisions": req.decisions.all(),
             "decision_notices": approval_notice.decision_notices(req),
             "decision_delivery": arc_notify.delivery_for(req, user),
+            "decision_unsent": arc_notify.unsent_for(req, user),
             "files": files,
             "revisions": req.revisions.all(),
             "can_attach": can_attach,
@@ -676,7 +729,8 @@ def arc_detail(request, pk):
             "decision_form": DecisionForm(
                 needs_minutes=bool(
                     can_decide and services.needs_meeting_reference(req, stage, user)
-                )
+                ),
+                permit_state=permit_state,
             ),
             "voters": services.voters(req, stage, viewer=user) if vote_tally is not None else [],
             "may_remind": vote_tally is not None and services.may_send_reminders(user, req),
@@ -974,14 +1028,18 @@ def arc_letter(request, pk, decision_id):
     if decision is None:
         raise Http404
     record_event("arc.letter_downloaded", request=request, actor=request.user, target=req)
-    return attachments.pdf_response(
-        services.decision_letter(
+    from core import pdf
+
+    # The download is laid out like the print-and-mail service's copy (D180
+    # PLAIN; owner 2026-12-12: "the letter that goes through PostGrid is
+    # fine"): the recipient under the letterhead, no envelope-window gap.
+    with pdf.plain_layout():
+        data = services.decision_letter(
             req,
             decision,
             private_address=services.letter_shows_mailing_address(request.user, req),
-        ),
-        f"arc-decision-{req.pk}-{decision.pk}.pdf",
-    )
+        )
+    return attachments.pdf_response(data, f"arc-decision-{req.pk}-{decision.pk}.pdf")
 
 
 @login_required

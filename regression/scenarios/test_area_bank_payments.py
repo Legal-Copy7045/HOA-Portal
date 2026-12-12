@@ -342,6 +342,9 @@ def draft_budget(world):
         category=category,
         actor=manager,
     )
+    # Owner 2026-12-12: a draft needing less than today's amount keeps it
+    # unless the board unticks the box; this scene is about a new amount.
+    bv.set_keep_current(budget, False, actor=world.user("president"))
     bv.ensure_balanced(budget, actor=manager)
     return budget
 

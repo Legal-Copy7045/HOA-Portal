@@ -21,14 +21,21 @@ from core.scoping import system_access
 
 ANSWERS = {
     "resale.cert.voting": "neither",
-    "resale.cert.termination": "none",
     "resale.cert.master": "no",
     "resale.cert.timeshare": "none",
     "resale.cert.merger": "not_retained",
-    "resale.cert.gov_requirements": "none_known",
-    "resale.cert.hazardous": "none_known",
     "resale.cert.officer_authority": "Bylaws Article V, Section 3 (demo)",
     "resale.cert.management_agreement_date": "2025-01-15",
+}
+
+# The answers given on each certificate (D-NEEDS), for a demo or test request.
+CERT_ANSWERS = {
+    "other_fees": "None",
+    "reserve_designations": "None",
+    "judgments": "None",
+    "area_gov_answer": "none_known",
+    "hazardous_answer": "none_known",
+    "termination_answer": "none",
 }
 
 
@@ -45,7 +52,7 @@ def ready(board, obj=None, *, preparer=None) -> None:
     profile = CommunityProfile.get()
     from ledger import resale
 
-    # C-8: items 1, 3, 5, 8 and 12 need an answer; "None" is one.
+    # C-8: items 1 and 12 need an answer; "None" is one.
     blank = [f for f, _n, _w in resale.EXPLICIT_ITEMS if not (getattr(profile, f) or "").strip()]
     for field_name in blank:
         setattr(profile, field_name, "None")
@@ -57,11 +64,17 @@ def ready(board, obj=None, *, preparer=None) -> None:
         profile.save(update_fields=["resale_reserves_cents"])
     _insurance(board)
     _documents(board)
-    if obj is not None and not obj.unit_conditions_answer:
+    if obj is not None and (not obj.unit_conditions_answer or not resale.answered(obj)):
         from ledger import services
 
         services.save_disclosures(
-            obj, obj.other_disclosures, actor=preparer or board, unit_answer="none_known"
+            obj,
+            obj.other_disclosures,
+            actor=preparer or board,
+            unit_answer=obj.unit_conditions_answer or "none_known",
+            unit_text=obj.unit_conditions,
+            # D-NEEDS: the certificate's own answers (items 3, 5, 8, 11, 14).
+            answers=None if resale.answered(obj) else CERT_ANSWERS,
         )
         obj.refresh_from_db()
 

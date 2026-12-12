@@ -7,7 +7,9 @@ walkthrough's capture list and was taken on this release (`run.py guide-pictures
 
 from __future__ import annotations
 
+import datetime
 import json
+import re
 from pathlib import Path
 from unittest import mock
 
@@ -57,16 +59,33 @@ def test_every_picture_is_taken_by_the_walkthrough_and_none_is_left_over():
     assert len(every) == len(set(every))
 
 
-def test_the_pictures_were_retaken_on_this_release():
-    """The release step (owner 2026-12-12: update the manual after every release): a release
-    that bumps VERSION runs `python3 regression/run.py guide-pictures` and commits the result,
-    or this fails."""
-    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+REFRESH_DAYS = 7
+
+
+def _newest_release_date():
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    found = re.search(r"^## \d+\.\d+\.\d+ \u2014 (\d{4}-\d{2}-\d{2})", text, re.M)
+    assert found, "CHANGELOG.md has no dated release section"
+    return datetime.date.fromisoformat(found.group(1))
+
+
+def test_the_pictures_are_at_most_a_week_older_than_the_newest_release():
+    """The weekly picture refresh (owner 2026-12-12: once a week, picking up every change since,
+    not every release): the first release more than a week after the pictures were taken runs
+    `python3 regression/run.py guide-pictures` and commits the result, or this fails. Releases in
+    between keep the pictures; the walkthrough still checks the guides' words on every release."""
     data = json.loads(guides.MANIFEST.read_text(encoding="utf-8"))
-    assert data["release"] == version, (
-        f"The guides' pictures were taken on {data['release'] or 'no release'}, not {version}: "
-        "run `python3 regression/run.py guide-pictures` and commit community/guide_files/pictures/"
+    taken = datetime.date.fromisoformat(data["taken"])
+    newest = _newest_release_date()
+    assert (newest - taken).days <= REFRESH_DAYS, (
+        f"The guides' pictures were taken on {taken}, more than {REFRESH_DAYS} days before the "
+        f"release of {newest}: run `python3 regression/run.py guide-pictures` and commit "
+        "community/guide_files/pictures/"
     )
+
+
+def test_the_picture_files_match_the_manifest():
+    data = json.loads(guides.MANIFEST.read_text(encoding="utf-8"))
     spec = _spec()
     assert set(data["pictures"]) == set(spec)
     for name, entry in data["pictures"].items():
@@ -234,3 +253,32 @@ def test_the_word_check_needs_no_database(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     mod = importlib.import_module("guide_pictures")
     assert mod.guides().all_guides()
+
+
+def test_a_task_without_its_own_picture_may_find_its_words_on_any_page_of_the_guide(monkeypatch):
+    """0.101.0 walk: the board guide's "Board Mode and Homeowner Mode" has no picture of its
+    own; "Switch to Homeowner Mode" shows on board work pages (Inbox), not always on the
+    chapter's dashboard. A word on no pictured page still fails."""
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(Path(settings.BASE_DIR) / "regression"))
+    mod = importlib.import_module("guide_pictures")
+    board = next(g for g in mod.guides().all_guides() if g.slug == "board")
+    chapter = next(
+        c
+        for c in board.chapters
+        if any(t.title == "Board Mode and Homeowner Mode" for t in c.tasks)
+    )
+    task = next(t for t in chapter.tasks if t.title == "Board Mode and Homeowner Mode")
+    assert not task.pictures and "Switch to Homeowner Mode" in task.labels
+    others = [p for p in board.pictures if p not in {q for t in chapter.tasks for q in t.pictures}]
+    found = {p: {"ok": True, "text": "nothing", "items": []} for p in board.pictures}
+    name = f"guide board: {chapter.title} / {task.title} matches the portal"
+
+    def status():
+        return next(st for check, st, _ in mod.word_checks(found) if check == name)
+
+    assert status() == "fail"
+    found[others[0]]["text"] = "Board Mode Switch to Homeowner Mode"
+    assert status() == "pass"

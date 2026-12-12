@@ -191,6 +191,8 @@ def arc_decision(key: str, user, *, final: bool = False) -> Document | None:
         # To the applicant: their own mailing address (SEC-002 allows it for them).
         render=lambda final=False: services.decision_letter(req, decision, private_address=True),
         extra_check=_not_recused(req),
+        # Owner 2026-12-12: ARC reviewers mail it too (through the service only).
+        mail_permission="arc.letter_mail",
     )
 
 
@@ -362,6 +364,41 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
     )
 
 
+# --- Letter asking an owner without email for one (accounts) ----------------------------------
+
+
+def email_request(key: str, user, *, final: bool = False) -> Document | None:
+    """The letter asking an owner with no email on record for one (``key`` the
+    Person's id; owner 2026-12-12: every generated letter can go through the
+    print-and-mail service). Prepared by the invitations page's Send by mail
+    only (accounts.services.mail_email_requests), for current owners still
+    without an email or a login; mail only, First-Class."""
+    if user is not None:
+        return None
+    from accounts import services as accounts
+
+    row = accounts.email_request_row(_int(key))
+    if row is None:
+        return None
+    person, lot = row["person"], row["lot"]
+    return Document(
+        kind="email_request",
+        key=str(person.pk),
+        title="Letter asking for an email address",
+        filename="portal-letter.pdf",
+        lot=lot,
+        people=[person.pk],
+        matter=person,
+        area="invitation",
+        permission="invite.send",
+        page_url=reverse("rollout"),
+        source_url="invitations",
+        render=lambda final=False: accounts.email_request_letters_pdf([row]),
+        email_ok=False,
+        classes=(FIRST_CLASS,),
+    )
+
+
 KINDS = {
     "violation_notice": violation_notice,
     "collection_notice": collection_notice,
@@ -370,4 +407,5 @@ KINDS = {
     "resale_certificate": resale_certificate,
     "payment_plan": payment_plan,
     "invitation": invitation,
+    "email_request": email_request,
 }

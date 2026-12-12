@@ -52,12 +52,10 @@
   </section>
 
   <section class="card" aria-labelledby="yoy-h"><h2 id="yoy-h">Year over year</h2>
-    {% if year_list %}<div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Spending</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for r in yoy.expense %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-      <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Regular income</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for r in yoy.income %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-      {% if yoy.one_off %}<div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">One-off income</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
-      <tbody>{% for r in yoy.one_off %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+    {# One table (owner 2026-12-12): every year column lines up across Spending, Regular income and One-off income. #}
+    {% if year_list %}<div class="table-wrap"><table class="dense stack-sm yoy-table" data-testid="yoy-table"><thead><tr><th scope="col"><span class="sr-only">Category</span></th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
+      {% for kind, title in yoy_sections %}{% with rows=yoy|get_item:kind %}{% if rows or kind != "one_off" %}<tbody data-testid="yoy-{{ kind }}"><tr class="group-start"><th scope="rowgroup" colspan="{{ year_list|length|add:1 }}" class="cell-title">{{ title }}</th></tr>
+      {% for r in rows %}<tr><td class="cell-title">{{ r.label }}</td>{% for y, v in r.cells %}<td class="num" data-label="{{ y }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody>{% endif %}{% endwith %}{% endfor %}</table></div>
       <p class="small muted" id="yoy-basis">Basis by year: {% for y in years %}{{ y.fiscal_year }} {{ y.basis }}{% if y.mixed_basis %} (bases differ within the year){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
       <h3>Cost per home per month</h3>
       <ul>{% for c in cost_per_home %}<li>{{ c.fiscal_year }}: {% if c.per_home_month is not None %}{{ c.per_home_month|cents }}{% else %}–{% endif %} ({{ c.months }} month{{ c.months|pluralize }}, {{ homes }} homes)</li>{% endfor %}</ul>
