@@ -2,8 +2,8 @@ from django.urls import path, re_path
 
 from operations import finance_views as fv
 from operations import onboarding_views as ov
+from operations import register_views, views
 from operations import request_views as rv
-from operations import views
 
 urlpatterns = [
     path("board/tasks/", views.tasks, name="tasks"),
@@ -79,6 +79,12 @@ urlpatterns = [
         name="contract_action",
     ),
     path("finance/invoices/", fv.invoices, name="invoices"),
+    # G-11: the Treasurer's monthly disbursement register.
+    path(
+        "finance/disbursement-register/",
+        register_views.disbursement_register,
+        name="disbursement_register",
+    ),
     path("finance/invoices/<int:pk>/", fv.invoice_detail, name="invoice_detail"),
     re_path(
         r"^finance/invoices/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",

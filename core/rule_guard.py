@@ -51,6 +51,13 @@ GUARDED: dict[str, str] = {
     "checks.two_signatures_cents": UP,
     "special_assessment.vote_required_cents": UP,
     "special_assessment.vote_percent": DOWN,
+    # G-02: each type of formal vote's threshold (a lower share passes more easily).
+    "vote.declaration_amendment_percent": DOWN,
+    "vote.bylaws_amendment_percent": DOWN,
+    "vote.capital_improvement_percent": DOWN,
+    "vote.termination_percent": DOWN,
+    "vote.director_removal_percent": DOWN,
+    "vote.budget_rejection_percent": DOWN,
     "assessment.max_increase_bp": UP,
     "arc.approvals_required": DOWN,
     "arc.appeal_approvals_required": DOWN,

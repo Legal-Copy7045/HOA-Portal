@@ -756,6 +756,151 @@ REGISTRY: dict[str, RuleSpec] = {
             "Off: owners see only whether their own home has voted and the deadline. On: they "
             "also see how many homes have voted. Choices are never shown while voting is open.",
         ),
+        # G-02 (owner 2026-12-12): each type of formal vote has its own threshold
+        # and basis; a general vote keeps vote.pass_percent, of the ballots cast.
+        RuleSpec(
+            "vote.declaration_amendment_percent",
+            "Votes needed to amend the Declaration (%)",
+            PERCENT,
+            "75",
+            "Voting thresholds",
+            "The Act's floor is 67% of the votes in the association (68 Pa.C.S. § 5219); a "
+            "Declaration may ask for more. The default, three-quarters of all homes, is Oak "
+            "Creek's (Declaration § 13.1).",
+        ),
+        RuleSpec(
+            "vote.declaration_amendment_basis",
+            "What the share to amend the Declaration is measured against",
+            TEXT,
+            "all",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
+        RuleSpec(
+            "vote.bylaws_amendment_percent",
+            "Votes needed to amend the Bylaws (%)",
+            PERCENT,
+            "51",
+            "Voting thresholds",
+            "Set by the Bylaws. The vote is taken at a noticed owners' meeting (68 Pa.C.S. § "
+            "5306(a)(6)(ii)). The default, 51% of all votes, is Oak Creek's draft Bylaws (§ "
+            "10.1).",
+        ),
+        RuleSpec(
+            "vote.bylaws_amendment_basis",
+            "What the share to amend the Bylaws is measured against",
+            TEXT,
+            "all",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
+        RuleSpec(
+            "vote.capital_improvement_percent",
+            "Votes needed to approve a capital improvement over the Declaration's limit (%)",
+            PERCENT,
+            "67",
+            "Voting thresholds",
+            "Set by the Declaration. The default, two-thirds of all homes for an improvement "
+            "costing more than 25% of the year's budget, is Oak Creek's (Declaration § 8.6); 67% "
+            "is the nearest whole percent (with 44 homes both need 30).",
+        ),
+        RuleSpec(
+            "vote.capital_improvement_basis",
+            "What the share for a capital improvement over the limit is measured against",
+            TEXT,
+            "all",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
+        RuleSpec(
+            "vote.termination_percent",
+            "Votes needed to end (terminate) the planned community (%)",
+            PERCENT,
+            "80",
+            "Voting thresholds",
+            "The Act needs at least 80% of the votes in the association, or more if the "
+            "Declaration says so (68 Pa.C.S. § 5220). A Declaration that says less (Oak Creek's "
+            "says three-quarters) cannot go below the Act: check with counsel.",
+        ),
+        RuleSpec(
+            "vote.termination_basis",
+            "What the share to end (terminate) the planned community is measured against",
+            TEXT,
+            "all",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
+        RuleSpec(
+            "vote.director_removal_percent",
+            "Votes needed to remove a director (%)",
+            PERCENT,
+            "67",
+            "Voting thresholds",
+            "Owners at a meeting with a quorum may remove a director by two-thirds of those "
+            "present and entitled to vote (68 Pa.C.S. § 5303; Oak Creek's draft Bylaws § 3.6 add "
+            "10 days' notice to the director). Ballots cast counts the ballots of that meeting.",
+        ),
+        RuleSpec(
+            "vote.director_removal_basis",
+            "What the share to remove a director is measured against",
+            TEXT,
+            "cast",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
+        RuleSpec(
+            "vote.budget_rejection_percent",
+            "Votes needed to reject the budget the board adopted (%)",
+            PERCENT,
+            "51",
+            "Voting thresholds",
+            "The adopted budget stands unless a majority of all the votes in the association "
+            "reject it (68 Pa.C.S. § 5303(b)). 51% of all homes is a majority with 44 homes (23).",
+        ),
+        RuleSpec(
+            "vote.budget_rejection_basis",
+            "What the share to reject the budget the board adopted is measured against",
+            TEXT,
+            "all",
+            "Voting thresholds",
+            "Ballots cast: the share of the homes that voted. All homes: the share of every "
+            "home that can vote (homes with no owner are not counted, D175), so a home that "
+            "does not vote counts against.",
+            choices=(
+                ("cast", "Share of the ballots cast"),
+                ("all", "Share of all homes that can vote"),
+            ),
+        ),
         RuleSpec(
             "ledger.assessments_before_fees",
             "Apply payments to {terms} before late fees and other charges",
@@ -2326,6 +2471,21 @@ REGISTRY.update(
                 maximum=60,
                 minimum=1,
             ),
+            # G-03 (owner 2026-12-12): "Build G-03 as a 9+3 to meet the requirement
+            # while we try and change it" (Oak Creek Declaration § 8.8: an itemized
+            # accounting of the year to owners 55 days before the next fiscal year).
+            RuleSpec(
+                "opcal.accounting_days",
+                "Give owners the itemized accounting (9 + 3) this many days before the fiscal year",
+                DAYS,
+                "55",
+                OPCAL_GROUP,
+                "The year is not over yet, so the accounting shows nine months of actual "
+                "income and expenses and the last three months from the budget, line by line. "
+                "The default follows Oak Creek's Declaration (§ 8.8). 0 leaves it out of the "
+                "base calendar.",
+                maximum=120,
+            ),
             RuleSpec(
                 "opcal.meeting_week",
                 "Week of the month the board meets",
@@ -2812,6 +2972,7 @@ GOVERNING_GROUPS: frozenset[str] = frozenset(
         "Records",
         "Resale",
         "Voting",
+        "Voting thresholds",
         "Online payments",
         "Notices",
         "Disbursements",

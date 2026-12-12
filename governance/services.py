@@ -1175,12 +1175,25 @@ def create_vote(
     closes_at=None,
     meeting=None,
     amends_bylaws=False,
+    vote_type="general",
     actor,
     request=None,
 ) -> Vote:
     """A draft formal vote. Its window (opens_at, closes_at) may be set now
-    and is required when it opens (D61)."""
+    and is required when it opens (D61). ``vote_type`` picks the threshold
+    (G-02, governance/vote_types.py); a vote that amends the Bylaws is of the
+    Bylaws type and the other way round."""
+    from governance import vote_types
+
     require(actor, "vote.manage")
+    vote_type = vote_type or vote_types.GENERAL
+    if vote_type not in vote_types.LABELS:
+        raise GovernanceError("Choose the type of vote.")
+    if amends_bylaws and vote_type == vote_types.GENERAL:
+        vote_type = vote_types.BYLAWS
+    if amends_bylaws and vote_type != vote_types.BYLAWS:
+        raise GovernanceError("A vote that amends the Bylaws is of the type Amend the Bylaws.")
+    amends_bylaws = vote_type == vote_types.BYLAWS
     options = [o.strip() for o in options if o and o.strip()]
     if kind == VoteKind.INFORMAL:
         # Owner decision 2026-11-26: informal polls are one-question surveys.
@@ -1212,6 +1225,7 @@ def create_vote(
             closes_at=closes_at,
             meeting=meeting,
             amends_bylaws=bool(amends_bylaws),
+            vote_type=vote_type,
             created_by=actor,
         )
         for i, label in enumerate(options):
@@ -1221,7 +1235,7 @@ def create_vote(
             actor=actor,
             request=request,
             target=vote,
-            metadata={"kind": kind, "options": len(options)},
+            metadata={"kind": kind, "options": len(options), "vote_type": vote_type},
         )
     return vote
 
@@ -1252,8 +1266,11 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
     except statute_rules.StatuteError as exc:
         raise GovernanceError(str(exc)) from exc
     if vote.kind == VoteKind.FORMAL:
+        from governance import vote_types
+
         quorum, q_cite = rule_with_citation("vote.quorum_percent")
-        passing, p_cite = rule_with_citation("vote.pass_percent")
+        # G-02: the share and its basis for this type of vote.
+        passing, basis, p_cite = vote_types.threshold(vote.vote_type)
         if quorum is None or passing is None:
             raise GovernanceError(
                 "Set the quorum and pass rules (with citations) in "
@@ -1267,6 +1284,7 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         fields.update(
             quorum_percent=quorum,
             pass_percent=passing,
+            threshold_basis=basis,
             eligible_lots=eligible,
             homes_not_counted=owned_homes.uncounted_homes(),
             rules_citation=f"Quorum: {q_cite or 'no citation'}; pass: {p_cite or 'no citation'}",
@@ -1583,11 +1601,13 @@ def results(vote: Vote) -> dict:
         leaders = [r for r in rows if r["count"] == top and top > 0]
         # A tie has no leading option and passes nothing.
         leader = leaders[0] if len(leaders) == 1 else None
+        # G-02: the share is of the ballots cast, or of every home that can vote.
+        base = vote.eligible_lots if vote.threshold_basis == "all" else total
         passed = bool(
             quorum_met
             and leader
             and vote.pass_percent is not None
-            and leader["count"] * 100 >= vote.pass_percent * total
+            and leader["count"] * 100 >= vote.pass_percent * base
         )
         outcome = {
             "turnout": turnout,

@@ -1,0 +1,170 @@
+"""Thresholds per type of vote (G-02, owner 2026-12-12): each type has its own
+share and basis (ballots cast or all homes), defaults matching the
+Declaration, Bylaws and the Act; both are frozen when the vote opens with
+their citation, the tally measures against the right base, a Bylaws
+amendment is always of the Bylaws type. Fictional data only."""
+
+import pytest
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+
+from community import services as community
+from community.rules import REGISTRY, rule
+from community.tests.factories import LotFactory, make_member
+from core import rule_guard
+from governance import services, vote_types
+from governance.models import Vote, VoteKind
+from governance.tests.helpers import window_kw
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True, lots=[LotFactory()])
+    lots = [LotFactory() for _ in range(3)]
+    owners = [(make_member(lots=[lot]), lot) for lot in lots]
+    community.set_rule(key="vote.quorum_percent", value="20", citation="Bylaws § 2.6", actor=board)
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws § 2.8", actor=board)
+    return {"board": board, "owners": owners}
+
+
+def _vote(w, vote_type, **kw):
+    vote = services.create_vote(
+        title="A question",
+        kind=VoteKind.FORMAL,
+        options=["Yes", "No"],
+        vote_type=vote_type,
+        actor=w["board"],
+        **kw,
+    )
+    return vote
+
+
+def _open(w, vote):
+    services.open_vote(vote, actor=w["board"], **window_kw())
+    vote.refresh_from_db()
+    return vote
+
+
+def _yes(vote, owner):
+    user, lot = owner
+    yes = vote.options.get(label="Yes")
+    services.cast_ballot(vote, option_id=yes.pk, lot_id=lot.pk, actor=user)
+
+
+def test_defaults_match_the_documents_and_the_act():
+    assert rule("vote.declaration_amendment_percent") == 75
+    assert rule("vote.declaration_amendment_basis") == "all"
+    assert rule("vote.bylaws_amendment_percent") == 51
+    assert rule("vote.capital_improvement_percent") == 67
+    assert rule("vote.termination_percent") == 80  # the Act's floor (68 Pa.C.S. § 5220)
+    assert rule("vote.director_removal_basis") == "cast"
+    assert rule("vote.budget_rejection_basis") == "all"
+
+
+def test_every_type_has_its_rules_and_they_are_governing():
+    for key, _label in vote_types.TYPES:
+        percent_key, basis_key = vote_types.rule_keys(key)
+        assert REGISTRY[percent_key].cited
+        if basis_key:
+            assert REGISTRY[basis_key].cited
+            assert REGISTRY[basis_key].choices
+
+
+def test_lowering_a_type_threshold_loosens_a_control():
+    assert rule_guard.loosens("vote.declaration_amendment_percent", "60")
+    assert not rule_guard.loosens("vote.declaration_amendment_percent", "80")
+
+
+def test_a_general_vote_keeps_the_pass_rule_of_ballots_cast(w):
+    vote = _open(w, _vote(w, "general"))
+    assert (vote.pass_percent, vote.threshold_basis, vote.vote_type) == (51, "cast", "general")
+    assert "Bylaws § 2.8" in vote.rules_citation
+
+
+def test_the_type_threshold_and_basis_are_frozen_with_the_citation(w):
+    community.set_rule(
+        key="vote.declaration_amendment_percent",
+        value="75",
+        citation="Declaration § 13.1",
+        actor=w["board"],
+    )
+    vote = _open(w, _vote(w, "declaration_amendment"))
+    assert (vote.pass_percent, vote.threshold_basis) == (75, "all")
+    assert "Declaration § 13.1" in vote.rules_citation
+    assert "of all homes that can vote" in vote.rules_sentence
+    # A later change of the rule does not move an open vote ...
+    community.set_rule(
+        key="vote.declaration_amendment_percent", value="90", citation="D", actor=w["board"]
+    )
+    vote.refresh_from_db()
+    assert vote.pass_percent == 75
+    # ... and the database refuses to change it.
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Vote.objects.filter(pk=vote.pk).update(threshold_basis="cast")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Vote.objects.filter(pk=vote.pk).update(vote_type="general")
+
+
+def test_all_homes_basis_counts_homes_that_did_not_vote(w):
+    # 4 homes; 75% of all homes needs 3 yes. Two yes of two cast is 100% of
+    # the ballots, but only 50% of the homes: not passed.
+    vote = _open(w, _vote(w, "declaration_amendment"))
+    assert vote.eligible_lots == 4
+    for owner in w["owners"][:2]:
+        _yes(vote, owner)
+    out = services.results(vote)["outcome"]
+    assert out["quorum_met"] and not out["meets_threshold"]
+    _yes(vote, w["owners"][2])
+    assert services.results(vote)["outcome"]["meets_threshold"]
+
+
+def test_cast_basis_counts_only_ballots(w):
+    vote = _open(w, _vote(w, "director_removal"))
+    for owner in w["owners"][:2]:
+        _yes(vote, owner)
+    assert services.results(vote)["outcome"]["meets_threshold"]
+
+
+def test_a_bylaws_amendment_is_the_bylaws_type(w):
+    import datetime
+
+    from django.utils import timezone
+
+    meeting = services.create_meeting(
+        title="Annual meeting",
+        kind="annual",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=20),
+        actor=w["board"],
+    )
+    vote = _vote(w, "general", amends_bylaws=True, meeting=meeting)
+    assert (vote.vote_type, vote.amends_bylaws) == ("bylaws_amendment", True)
+    vote = _vote(w, "bylaws_amendment", meeting=meeting)
+    assert vote.amends_bylaws
+    with pytest.raises(services.GovernanceError):
+        _vote(w, "termination", amends_bylaws=True, meeting=meeting)
+    with pytest.raises(services.GovernanceError, match="scheduled owners' meeting"):
+        _vote(w, "bylaws_amendment")
+
+
+def test_an_unknown_type_is_refused(w):
+    with pytest.raises(services.GovernanceError):
+        _vote(w, "make_me_king")
+
+
+def test_the_new_vote_form_offers_each_type_with_its_share(client, w):
+    client.force_login(w["board"])
+    page = client.get(reverse("voting_manage") + "?type=votes&new=vote")
+    body = page.content.decode()
+    assert 'name="vote_type"' in body
+    assert "Amend the Declaration (75% of all homes that can vote)" in body
+
+
+def test_the_vote_page_names_the_type(client, w):
+    vote = _open(w, _vote(w, "capital_improvement"))
+    client.force_login(w["board"])
+    body = client.get(reverse("vote_detail", args=[vote.pk])).content.decode()
+    assert 'data-testid="vote-type"' in body
+    assert "Capital improvement" in body

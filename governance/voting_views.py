@@ -137,6 +137,17 @@ class ExtendForm(forms.Form):
         super().__init__(*args, **kwargs)
 
 
+def _type_label(key: str, label: str) -> str:
+    """The type with the share it needs now, e.g. "Amend the Declaration (75% of
+    all homes that can vote)"."""
+    from governance import vote_types
+
+    percent, basis, _cite = vote_types.threshold(key)
+    if percent is None:
+        return label
+    return f"{label} ({percent}% of {vote_types.BASES[basis]})"
+
+
 class VoteForm(forms.Form):
     """Formal (binding) votes only. Informal polls are surveys now."""
 
@@ -166,6 +177,15 @@ class VoteForm(forms.Form):
         empty_label="(none)",
         help_text="The coming owners' meeting this vote belongs to, if any.",
     )
+    vote_type = forms.ChoiceField(
+        label="Type of vote",
+        choices=(),
+        initial="general",
+        help_text=(
+            "Picks the share needed to pass, set per type in Community settings (Voting "
+            "thresholds): of the ballots cast, or of all homes that can vote."
+        ),
+    )
     amends_bylaws = forms.BooleanField(
         label="This vote amends the Bylaws",
         required=False,
@@ -184,6 +204,11 @@ class VoteForm(forms.Form):
             kwargs["initial"] = WindowForm.initial_for()
         super().__init__(*args, **kwargs)
         self.fields["meeting"].queryset = _coming_owner_meetings(user)
+        from governance import vote_types
+
+        self.fields["vote_type"].choices = [
+            (key, _type_label(key, label)) for key, label in vote_types.TYPES
+        ]
         days = window.min_open_days()
         self.fields["closes_at"].help_text = (
             f"At least {days} day{'s' if days != 1 else ''} after it opens. "

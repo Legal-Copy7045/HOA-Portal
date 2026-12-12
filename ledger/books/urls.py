@@ -47,6 +47,17 @@ urlpatterns = [
         name="financial_statements_pdf",
     ),
     path("finance/statements/basis/", views.books_basis, name="books_basis"),
+    # G-03: the itemized accounting, 9 months actual + 3 estimated.
+    path(
+        "finance/statements/itemized-accounting/",
+        views.itemized_accounting,
+        name="itemized_accounting",
+    ),
+    path(
+        "finance/statements/itemized-accounting/accounting.pdf",
+        views.itemized_accounting_pdf,
+        name="itemized_accounting_pdf",
+    ),
     path("finance/statements/package/", views.year_end_package, name="year_end_package"),
     path("finance/tax/", views.tax_worksheet, name="tax_worksheet"),
     path("finance/tax/download/", views.tax_download, name="tax_download"),

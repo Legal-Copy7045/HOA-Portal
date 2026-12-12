@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Itemized accounting · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'financial_statements' %}">Financial statements</a> / Itemized accounting</div>
+  <div class="page-head"><div><h1>Itemized accounting (9 + 3)</h1><p class="page-purpose"><strong>What this page is for:</strong> the accounting owners receive before the next fiscal year starts, while the year is still running: nine months of actual income and expenses from the books and the last three months from the adopted budget, line by line.</p>
+    <p class="subtitle">{{ title }}. Nothing per home is shown. The base calendar reminds the board when it is due (Community settings, Operational calendar).</p></div>
+    {% if a %}<div class="actions"><a class="btn secondary" href="{% url 'itemized_accounting_pdf' %}?year={{ year }}" data-testid="itemized-pdf">{% icon "download" %} PDF</a></div>{% endif %}</div>
+  <form method="get" class="inline-form"><div><label for="iy">Fiscal year</label><select id="iy" name="year">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show year</button></form>
+  {% if not a %}<section class="card"><p class="muted">The books have not started yet, so there is nothing to account for.</p></section>
+  {% else %}
+  {% if not a.budget %}<div class="alert warning" role="status" data-testid="itemized-no-budget">{% icon "alert" %}<span>FY{{ year }} has no adopted budget, so there is no estimate for the last three months and nothing to compare with. Adopt the budget first.</span></div>{% endif %}
+  <section class="card" data-testid="itemized-table"><p class="small muted">Actual through {{ a.through|date:"F j, Y" }}, {{ a.basis|cut:"_"|lower }} basis. The year column is an estimate.</p>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Line</th><th class="num">Budget</th><th class="num">9 months (actual)</th><th class="num">3 months (budget)</th><th class="num">Year (estimate)</th><th class="num">Difference</th></tr></thead><tbody>
+    <tr><th colspan="6">Income</th></tr>
+    {% for r in a.income %}{% include "ledger/books/_itemized_row.html" %}{% endfor %}
+    {% with r=a.totals.income %}<tr><th>Total income</th><th class="num">{{ r.budget|cents }}</th><th class="num">{{ r.actual|cents }}</th><th class="num">{{ r.estimate|cents }}</th><th class="num">{{ r.year|cents }}</th><th class="num">{{ r.difference|cents }}</th></tr>{% endwith %}
+    <tr><th colspan="6">Expenses</th></tr>
+    {% for r in a.expenses %}{% include "ledger/books/_itemized_row.html" %}{% endfor %}
+    {% with r=a.totals.expense %}<tr><th>Total expenses</th><th class="num">{{ r.budget|cents }}</th><th class="num">{{ r.actual|cents }}</th><th class="num">{{ r.estimate|cents }}</th><th class="num">{{ r.year|cents }}</th><th class="num">{{ r.difference|cents }}</th></tr>{% endwith %}
+    {% with r=a.net %}<tr data-testid="itemized-net"><th>Income less expenses</th><th class="num">{{ r.budget|cents }}</th><th class="num">{{ r.actual|cents }}</th><th class="num">{{ r.estimate|cents }}</th><th class="num">{{ r.year|cents }}</th><th class="num">{{ r.difference|cents }}</th></tr>{% endwith %}
+    </tbody></table></div></section>
+  <section class="card"><h2>Owners</h2>
+    {% if published %}<p data-testid="itemized-published">Published in Documents: <a href="{% url 'document_detail' published.pk %}">{{ published.title }}</a>.</p>{% else %}<p class="muted">Not published yet.</p>{% endif %}
+    {% if can_publish and a.budget %}<form method="post">{% csrf_token %}<input type="hidden" name="year" value="{{ year }}"><button type="submit" data-testid="itemized-publish">{% if published %}Publish again (new version){% else %}Publish to every owner{% endif %}</button></form><p class="small muted">Files the PDF in Documents, in the "Annual accounting" folder every owner can open. Publishing again keeps the earlier version.</p>{% endif %}
+  </section>
+  {% endif %}
+{% endblock %}
