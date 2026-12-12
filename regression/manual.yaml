@@ -2156,3 +2156,7 @@
   steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
   last: "not done yet"
 
+- key: "needs 0101: every missing item on a resale certificate links to its field"
+  check: "On a desktop and a phone, as a board member and as the manager: open a resale request with nothing set. Each line under Before it can be issued has a Set it (or Answer it, Add it, Upload it) link that opens the page with the field in view and any folded panel opened; the manager sees who can set the board's items instead of a link. The certificate's answers start from the last certificate with the note saying so (D-NEEDS)."
+  steps: "POC: a fresh community or one with a resale request and an issued certificate before it; sign in as a board member, then as the manager."
+  last: "not done yet"

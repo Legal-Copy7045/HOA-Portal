@@ -4287,13 +4287,12 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
 LETTER_FIELDS = ("letterhead", "remit_to", "letter_contact", "letter_signature")
 RESALE_TEXT_FIELDS = (
     "resale_restraints",
-    "resale_other_fees",
     "resale_capital_expenditures",
-    "resale_reserve_designations",
-    "resale_judgments",
     "resale_insurance_company",
-    "resale_code_notices",
     "resale_leaseholds",
+    # D-NEEDS (owner 2026-12-12): other fees, reserve designations, judgments and
+    # code notices are answered on each certificate now (ledger.ResaleRequest); the
+    # old columns stay only as the first certificate's prefill.
 )
 RESALE_MONEY_FIELDS = ("resale_reserves_cents", "resale_insurance_cents")
 

@@ -72,7 +72,7 @@
       {% include "partials/form_errors.html" with form=component_form %}
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="component">{{ component_form }}<div class="form-actions"><button type="submit">Add component</button></div></form>
     </div></details>
-    <details class="panel"{% if open_settings %} open{% endif %}><summary>Plan settings</summary><div class="panel-body">
+    <details class="panel" id="plan-settings"{% if open_settings %} open{% endif %}><summary>Plan settings</summary><div class="panel-body">
       {% include "partials/form_errors.html" with form=settings_form %}
       <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund (the last {% explain "close" "closed month" %}, else today); the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement (with any CDs or Treasuries it holds, at what was paid) and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="settings">{{ settings_form }}<div class="form-actions"><button type="submit">Save settings</button></div></form>

@@ -2576,10 +2576,13 @@ def save_disclosures(
     request=None,
     unit_answer: str | None = None,
     unit_text: str | None = None,
+    answers: dict | None = None,
 ) -> None:
     """The board's statements for this certificate: other disclosures (item
     10) and, when given, item 11 for this home (``unit_answer``: none_known
-    or stated, with ``unit_text``)."""
+    or stated, with ``unit_text``) and the certificate's own answers
+    (``answers``: ``ledger.resale.PER_CERT_FIELDS``, D-NEEDS: items 3, 5, 8,
+    11 for the community and 14, what the board knows on the day)."""
     require(actor, "resale.manage")
     conflicts.refuse(
         actor, obj, area="resale", action="disclosures", request=request, error=LedgerError
@@ -2590,6 +2593,22 @@ def save_disclosures(
             raise LedgerError("Choose an answer for item 11.")
         fields["unit_conditions_answer"] = unit_answer
         fields["unit_conditions"] = (unit_text or "")[:5000] if unit_answer == "stated" else ""
+    if answers is not None:
+        from ledger import resale
+
+        for field_name, _n, _w in resale.PER_CERT_TEXT:
+            if field_name in answers:
+                fields[field_name] = (answers[field_name] or "").strip()[:5000]
+        for answer, details, needs_details, number, _what in resale.PER_CERT_CHOICES:
+            if answer not in answers:
+                continue
+            value = (answers[answer] or "").strip()
+            allowed = {c for c, _label in ResaleRequest._meta.get_field(answer).choices}
+            if value and value not in allowed:
+                raise LedgerError(f"Choose an answer for item {number}.")
+            fields[answer] = value
+            text = (answers.get(details) or "").strip()[:5000]
+            fields[details] = text if value == needs_details else ""
     with transaction.atomic():
         locked = ResaleRequest.objects.select_for_update().get(pk=obj.pk)
         if locked.state not in ("submitted", "in_progress"):
