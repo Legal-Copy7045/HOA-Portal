@@ -93,6 +93,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-12)
 
+- From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).
 - From the 0.94.0 review (regression/reviews/release-0940.md): BUG-004 (low) a required meeting whose proposed day has passed can't be moved on Base calendar (offer a later day); BUG-005 (low) changing the budget-days or cadence rule after confirming can offer a second budget meeting (link by kind and fiscal year).
 - From the 0.92.1 review (regression/reviews/release-0921.md): EXP-001 (low) a branch's test code can write the kept template store on Bruce (copy main's dump into RUNNER_TEMP for pull requests, or keep each dump's sha256 where a PR cannot write it); with it SEC-001 (compare trigger bodies, not only names) and EXP-003 (manifest paths: relative .py inside the checkout only); BUG-004/005 (copy check compares counts not rows; seed date read before the lock; a reuse test reads the mark without the lock).
 
