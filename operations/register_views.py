@@ -41,7 +41,7 @@ def disbursement_register(request):
             messages.error(request, str(exc))
         else:
             messages.success(request, f"The {month} register is signed.")
-        return redirect(f"{reverse('disbursement_register')}?month={month}")
+        return redirect(f"{reverse('treasurer_register')}?month={month}")
     today = timezone.localdate()
     months = []
     day = today.replace(day=1)

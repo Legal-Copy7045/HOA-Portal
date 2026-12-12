@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-934
+# highest issued: MAN-939
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -559,3 +559,8 @@ MAN-931: "letters mail 2026-12-12: an ARC reviewer mails a decision letter throu
 MAN-932: "combined mailings 2026-12-12: two mailings go to each home in one PostGrid envelope on the test system"
 MAN-933: "ARC vote: approve pending township permit box"
 MAN-934: "Write-off reaches the other board members and the agenda"
+MAN-935: "settings workbook: download, fill in and upload on a desktop"
+MAN-936: "needs attention page: fix citations a round at a time"
+MAN-937: "itemized accounting 9 + 3: read, print and publish"
+MAN-938: "disbursement register: the Treasurer signs a month"
+MAN-939: "vote types: an all-homes threshold on a real vote"

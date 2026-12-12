@@ -2298,6 +2298,19 @@ REGISTRY.update(
                 ),
                 citation_required_for=(MAJORITY,),
             ),
+            # A1 (owner 2026-12-12): the clause that gives the board its general
+            # powers; shown as the source of every "Board's call" setting.
+            RuleSpec(
+                "board.general_powers",
+                "Where the board's general powers are written",
+                TEXT,
+                None,
+                BOARD_GROUP,
+                "The section that lets the board act in matters the documents leave to it, for "
+                "example Bylaws § 3.2. Settings that are the board's call show it as their "
+                "source, so they need no resolution of their own.",
+                optional=True,
+            ),
             RuleSpec(
                 "board.consent_days",
                 "Days a written consent stays open for the board's signatures",
@@ -2763,6 +2776,12 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     else:
         row = GoverningRule.objects.filter(key=key).first()
     citation = row.citation if row else ""
+    if not citation and spec.key in LAW_CITATIONS:
+        citation = LAW_CITATIONS[spec.key]  # A2
+    elif not citation and spec.key in BOARD_CALL_KEYS and spec.key != "board.general_powers":
+        citation = "Board's call under " + _general_powers_words(
+            rows if request_cache.active() else None
+        )
     if row and row.value != "":
         return row.value, citation, "recorded"
     default = default_of(spec)
@@ -2808,6 +2827,87 @@ def rule_origin(key: str) -> str:
     return _resolve(key)[2]
 
 
+# A1 (owner 2026-12-12: "if there is no need for a citation, for example in
+# operational choices that the board has permission to do without some kind of
+# resolution, remove the need for a resolution from the portal, or make it
+# completely optional"). Governing settings the documents leave to the board's
+# general powers: a citation is optional and never flagged as missing; the
+# clause recorded in ``board.general_powers`` is shown as their source. Chosen
+# from the Oak Creek citations map; a setting that a document says needs a
+# resolution (a late charge, the resale fee) or has its own source rules
+# (insurance requirements, D205) is not one of them.
+BOARD_CALL_KEYS: frozenset[str] = frozenset(
+    {
+        "dues.prorate_first_month",
+        "collections.notice_days",
+        "invoice.dual_approval_cents",
+        "arc.approvals_required",
+        "arc.refer_days_before_deadline",
+        "arc.clock_on_resubmission",
+        "arc.resubmit_days",
+        "meeting.packet_notice_days",
+        "resale.cert.management_agreement_date",
+        "payments.credit_card_surcharge_bp",
+        "payments.autopay_review_cents",
+        "disbursement.second_approval_cents",
+        "books.surplus_from_reserve",
+        "special_assessment.late_fees",
+        "payment_plan.suspend_late_fees",
+        "reimbursement.second_approval_cents",
+        "records.keep_forever",
+        "records.keep_years.policies",
+        "records.keep_years.forms",
+        "records.keep_years.lot",
+        "records.keep_years.insurance",
+        "records.keep_years.contracts",
+        "records.keep_years.other",
+        "interest.min_balance_cents",
+        "interest.suspend_on_payment_plan",
+        "capital.second_approval_cents",
+        "insurance.second_approval_cents",
+        "collections.min_balance_cents",
+        "finance.operating_cash_floor_cents",
+        "reserve.excess_margin_pct",
+        "board.consent_days",
+    }
+)
+BOARD_CALL_WORDS = "the board's general powers"
+# A2: settings the law itself fixes: the statute is their citation.
+LAW_CITATIONS: dict[str, str] = {
+    "accounting.1099_threshold_cents": "26 U.S.C. § 6041 (Form 1099 reporting threshold)",
+    "tax.hoa_rate_bp": "26 U.S.C. § 528(b) (tax on a homeowners association's taxable income)",
+    "vendor.w9_retention_years": "IRS Form W-9 instructions (keep at least 4 years)",
+}
+
+
+def citation_kind(spec: RuleSpec) -> str:
+    """ "documents" (a citation is needed), "board_call" (optional), "law"
+    (filled from the statute) or "operational" (none asked)."""
+    if not spec.cited:
+        return "operational"
+    if spec.key in LAW_CITATIONS:
+        return "law"
+    if spec.key in BOARD_CALL_KEYS and not (spec.citation_required or spec.citation_required_for):
+        return "board_call"
+    return "documents"
+
+
+def needs_citation(spec: RuleSpec) -> bool:
+    return citation_kind(spec) == "documents"
+
+
+def _general_powers_words(rows: dict | None = None) -> str:
+    """The words shown as a Board's call setting's source."""
+    from community.models import GoverningRule
+
+    if rows is not None:
+        row = rows.get("board.general_powers")
+    else:
+        row = GoverningRule.objects.filter(key="board.general_powers").first()
+    clause = (row.value if row else "") or ""
+    return f"{BOARD_CALL_WORDS} ({clause})" if clause else BOARD_CALL_WORDS
+
+
 def rules_needing_attention() -> list[RuleSpec]:
     """Rules with no value, or a governing rule with a value but no citation.
     An operational rule (``RuleSpec.cited`` false) needs only a value. A
@@ -2822,11 +2922,11 @@ def rules_needing_attention() -> list[RuleSpec]:
     for spec in REGISTRY.values():
         row = rows.get(spec.key)
         if row and row.value != "":
-            if spec.cited and not row.citation:
+            if needs_citation(spec) and not row.citation:
                 missing.append(spec)
             continue
         if default_of(spec) is not None:
-            if spec.cited and not (row and row.citation):
+            if needs_citation(spec) and not (row and row.citation):
                 missing.append(spec)
             continue
         if spec.optional:
@@ -3016,6 +3116,8 @@ OPERATIONAL_GROUPS: frozenset[str] = frozenset(
 # Operational rules inside a governing group.
 OPERATIONAL_KEYS: frozenset[str] = frozenset(
     {
+        # A1: it is itself a citation.
+        "board.general_powers",
         # Dues: how the portal posts and reminds, not what is owed.
         "dues.auto_post",
         "late_fee.auto_apply",

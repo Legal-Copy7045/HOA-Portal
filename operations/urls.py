@@ -83,7 +83,7 @@ urlpatterns = [
     path(
         "finance/disbursement-register/",
         register_views.disbursement_register,
-        name="disbursement_register",
+        name="treasurer_register",
     ),
     path("finance/invoices/<int:pk>/", fv.invoice_detail, name="invoice_detail"),
     re_path(

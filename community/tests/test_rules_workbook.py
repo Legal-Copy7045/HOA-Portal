@@ -110,8 +110,13 @@ def test_download_has_every_setting_and_what_is_recorded(board):
     assert header == rw.HEADERS
     rows = {r[0]: r for r in ws.iter_rows(min_row=2, values_only=True)}
     assert set(rows) == set(REGISTRY)
-    assert rows["vote.min_open_days"][3] == "10"
-    assert rows["vote.min_open_days"][4] == "Bylaws § 2.11(a)"
+    assert rows["vote.min_open_days"][4] == "10"
+    assert rows["vote.min_open_days"][5] == "Bylaws § 2.11(a)"
+    assert rows["vote.min_open_days"][3].startswith("Citation needed")
+    assert rows["collections.min_balance_cents"][3].endswith("Board's call (citation optional)")
+    # A3: rows that need attention come first.
+    needs = [r[3].startswith("Needs attention") for r in ws.iter_rows(min_row=2, values_only=True)]
+    assert needs == sorted(needs, reverse=True)
 
 
 def test_downloaded_workbook_uploads_with_no_changes(board):

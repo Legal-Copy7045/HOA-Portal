@@ -152,7 +152,7 @@ def test_nobody_signs_a_register_that_pays_themselves(w, monkeypatch):
 
 def test_the_page(client, w):
     _pay(w, 12_500)
-    url = reverse("disbursement_register") + f"?month={MONTH}"
+    url = reverse("treasurer_register") + f"?month={MONTH}"
     client.force_login(w["owner"])
     assert client.get(url).status_code == 403
     client.force_login(w["manager"])
@@ -162,6 +162,6 @@ def test_the_page(client, w):
     assert b'data-testid="register-sign"' not in page.content
     client.force_login(w["treasurer"])
     assert b'data-testid="register-sign"' in client.get(url).content
-    assert client.post(reverse("disbursement_register"), {"month": MONTH}).status_code == 302
+    assert client.post(reverse("treasurer_register"), {"month": MONTH}).status_code == 302
     assert DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
-    assert client.get(reverse("disbursement_register") + "?month=bad").status_code == 404
+    assert client.get(reverse("treasurer_register") + "?month=bad").status_code == 404

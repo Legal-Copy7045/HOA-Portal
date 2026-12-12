@@ -113,6 +113,7 @@ HEADERS = [
     "Setting key",
     "Area",
     "Setting",
+    "Needs",
     "Value",
     "Citation",
     "Notes",
@@ -123,12 +124,21 @@ HEADERS = [
     "Pennsylvania law (summary)",
     "Portal default",
 ]
+# A3 (owner 2026-12-12): what each row needs, so the citations can be fixed a round at a time.
+NEEDS_WORDS = {
+    "documents": "Citation needed (a document sets it)",
+    "board_call": "Board's call (citation optional)",
+    "law": "Set by law (cited for you)",
+    "operational": "Working choice (no citation)",
+}
 INSTRUCTIONS = [
     "How to use this workbook",
     "",
     "1. On the Settings sheet, type the value in the Value column and where it comes from in "
     "the Citation column (for example Declaration § 8.2, Bylaws § 2.6, Rules 5.6, Board "
     "resolution 2027-01-15).",
+    "The Needs column says what each row needs; rows that still need a value or citation "
+    "come first. Upload, check, save, and repeat as the documents are adopted.",
     "2. Leave Value blank to keep a setting as it is. Type (blank) to record an empty value "
     "on purpose, with its citation.",
     "3. Type money in dollars (40.00), percents as numbers (3 or 3%), days as whole numbers, "
@@ -157,8 +167,9 @@ def export_rows() -> list[list[str]]:
     from community.models import GoverningRule
     from community.pa_law import guide
     from community.rule_input import to_typed
-    from community.rules import REGISTRY, group_title
+    from community.rules import REGISTRY, citation_kind, group_title, rules_needing_attention
 
+    needing = {s.key for s in rules_needing_attention()}
     recorded = {r.key: r for r in GoverningRule.objects.filter(key__in=list(REGISTRY))}
     rows = []
     for key, spec in REGISTRY.items():
@@ -170,6 +181,7 @@ def export_rows() -> list[list[str]]:
                 key,
                 group_title(spec.group),
                 spec.shown_label,
+                ("Needs attention: " if key in needing else "") + NEEDS_WORDS[citation_kind(spec)],
                 to_typed(spec, stored) if stored else "",
                 (row.citation if row else "") or "",
                 "",
@@ -181,6 +193,8 @@ def export_rows() -> list[list[str]]:
                 _shown(spec, spec.default),
             ]
         )
+    # A3: the rows that still need work first, then the rest in the usual order.
+    rows.sort(key=lambda r: not r[3].startswith("Needs attention"))
     return rows
 
 
@@ -202,14 +216,14 @@ def export_xlsx(*, actor) -> bytes:
         cell.font = Font(bold=True)
         cell.fill = fill
     for letter, width in zip(
-        "ABCDEFGHIJKL", (30, 20, 40, 16, 30, 20, 16, 30, 50, 22, 60, 14), strict=True
+        "ABCDEFGHIJKLM", (30, 20, 40, 26, 16, 30, 20, 16, 30, 50, 22, 60, 14), strict=True
     ):
         ws.column_dimensions[letter].width = width
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
             cell.number_format = "@"
-    ws.freeze_panes = "D2"
+    ws.freeze_panes = "E2"
     how = wb.create_sheet("How to use")
     for line in INSTRUCTIONS:
         how.append([line])

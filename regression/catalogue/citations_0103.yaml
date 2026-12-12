@@ -1,0 +1,18 @@
+# 0.103 (owner 2026-12-12): the settings workbook, citations only where a
+# document sets the rule, the Needs attention page, and three provisions from
+# the Oak Creek citations map (G-02, G-03, G-11).
+- feature: "Settings workbook (D-RULESBOOK): download every setting; upload a filled workbook; preview every change with its citation; confirm saves each through the same checks as Community settings (loosenings wait); hostile files refused; the preview token is tied to the login, tamper-proof and expires; board only; counts audited"
+  since: "0.103"
+  match: ["^unit:community/tests/test_rules_workbook\\.py"]
+- feature: "Citations only where a document sets the rule: Board's call settings need no resolution and are never flagged; law-fixed settings cite the statute; the workbook's Needs column; the Needs attention page saves every open setting at once (A1-A3, B1)"
+  since: "0.103"
+  match: ["^unit:community/tests/test_citation_kinds\\.py", "^unit:core/tests/test_walkthrough2_fixes\\.py::test_setup_law_panel_is_folded"]
+- feature: "Voting thresholds per type of vote (G-02): Declaration and Bylaws amendments, capital improvement, termination, director removal, budget rejection; share of ballots cast or of all homes; frozen with the citation when the vote opens"
+  since: "0.103"
+  match: ["^unit:governance/tests/test_vote_types\\.py"]
+- feature: "Itemized accounting, 9 months actual + 3 from the budget (G-03): page, PDF, published to every owner in Documents (versions kept, audited), base calendar reminder"
+  since: "0.103"
+  match: ["^unit:ledger/tests/test_itemized_accounting\\.py"]
+- feature: "Treasurer's monthly disbursement register (G-11): every payment out in a month; the Treasurer signs (another officer as acting Treasurer when the office is empty or the register pays the Treasurer); append-only, audited; a later change shows"
+  since: "0.103"
+  match: ["^unit:operations/tests/test_disbursement_register\\.py"]

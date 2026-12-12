@@ -1115,7 +1115,10 @@ details.list-filter > summary { width: max-content; }
 .setup-use-default { margin: .25rem 0 .5rem; }
 .setup-features li { display: block; }
 .setup-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; list-style: none; margin: .5rem 0 1rem; }
-.setup-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--surface); border-top: 1px solid var(--line-2); }
+.setup-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--surface); border-top: 1px solid var(--line-2); margin-top: 1rem; box-shadow: 0 -6px 12px -10px rgba(0,0,0,.25); }
+/* B6 (owner 2026-12-12): the sticky Save bar never covers the setting being edited. */
+.setup-form .setup-rule, .setup-form .setup-group { scroll-margin-bottom: 5.5rem; }
+.setup-form { padding-bottom: .5rem; }
 .setup-actions .setup-save { order: 3; }
 .setup-law { border-left: 4px solid var(--green-700); }
 .setup-law h2 { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; }
@@ -2926,3 +2929,10 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .meeting-band-title { font-weight: 700; font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; }
 .meeting-band-when { font-size: .95rem; }
 @media (max-width: 640px) { .meeting-band-meeting { align-items: flex-start; text-align: left; } }
+
+/* B1 (owner 2026-12-12): Needs attention, one row per setting, value and citation side by side. */
+.needs-rows { display: grid; gap: .5rem; }
+.needs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; padding: .75rem 1rem; margin: 0; }
+.needs-row .field { margin: 0; }
+.needs-step { font-size: 1.05rem; margin: 1.25rem 0 .5rem; }
+@media (max-width: 820px) { .needs-row { grid-template-columns: 1fr; } }
