@@ -21,8 +21,11 @@ Tonight's fixes and asks (owner, 2026-12-12), in one release.
 - New: Financial statements add cash flow, variance, owner balances by home, vendor payables and commitments, and roll-forwards; each closed month's statements are filed in Documents (board).
 - Change: People shows when each login was last seen (Today, Yesterday, N days ago, then the date) instead of "Active".
 - Fix: the budget page, board pack, owner page and notices agree on the monthly assessment, split into operating costs and reserve contribution, with a "Keep today's amount" box (checked by default) and capital contributions going to the reserve. Budget grids switch to quarters on narrow screens again (a stray CSS line had disabled it).
+- Fix: live meetings: a QR check-in counts as present, the chair cannot vote for members who checked themselves in, closed votes are read-only, and the QR code lands on the meeting.
+- New: the chair can bring forward an item not on the agenda (waiting, on a later meeting, or suggested) during a live board meeting (D-FORWARD); the live page and screen-share window carry the community's band.
+- Release review fixes (regression/reviews/release-01010.md): the budget's Keep today's amount box works outside a test transaction; an ARC reviewer's Send by mail never shows the service's reason (it can quote a mailing address), needs a service that carries the letter, and is one locked step so a double press mails once; the letter asking for an email address is not mailed to the same owner twice in 30 days.
 - Release step (owner's change): the Help guides' pictures are retaken once a week, not every release; the walkthrough still checks the guides' words every release.
-- Action needed (owner): none. Migrations (ledger 0071, 0072; comms 0051; documents 0019) run with the install.
+- Action needed (owner): none. Migrations (ledger 0071, 0072; comms 0051; documents 0019; governance 0043) run with the install.
 
 ## 0.100.0 — 2026-12-12
 
