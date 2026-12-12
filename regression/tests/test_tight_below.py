@@ -183,7 +183,7 @@ def test_the_walkthrough_runs_the_rule_on_every_page():
 
 def test_the_shared_style_is_in_site_css():
     assert ":where(form:not(:last-child):has(" in CSS
-    assert ".list > li:has(> .send-document) { align-items: flex-start; }" in CSS
+    assert ".list > li:has(> .send-document) { align-items: flex-start; flex-wrap: wrap; }" in CSS
 
 
 def test_tables_in_one_card_with_the_same_columns_must_line_them_up(found):
