@@ -391,6 +391,16 @@ _SPECS = [
     # sysadmin visibility (D9)
     _spec("sysadmin.request", "Portal request by a sysadmin", "view", "method", "status"),
     _spec("community.rule_changed", "Governing rule changed", "key", "has_citation"),
+    # D-RULESBOOK (0.103.0): a settings workbook upload; each change is also its
+    # own community.rule_changed. Counts only.
+    _spec(
+        "community.rules_imported",
+        "Settings imported from a workbook",
+        "saved",
+        "waiting",
+        "left_out",
+        "unchanged",
+    ),
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).
     _spec("community.short_name_changed", "Community short name changed", "from", "to"),

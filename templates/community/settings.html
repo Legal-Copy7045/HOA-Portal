@@ -3,7 +3,7 @@
 {% block title %}Community settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Community settings</nav>
-  <div class="page-head"><div><h1>Community settings</h1><p class="subtitle">The numbers your Declaration, Bylaws, Rules and board decisions set. Each recorded value needs a citation.</p></div></div>
+  <div class="page-head"><div><h1>Community settings</h1><p class="subtitle">The numbers your Declaration, Bylaws, Rules and board decisions set. Each recorded value needs a citation.</p></div>{% if can_edit %}<a class="btn secondary" href="{% url 'rules_workbook' %}" data-testid="rules-workbook-link">{% icon "file" %} Import from a workbook</a>{% endif %}</div>
   {% comment %} One info line instead of stacked alerts (owner 2026-12-02): where the
      presets and the PA law fallbacks come from, each with its link. {% endcomment %}
   <p class="small settings-context" data-testid="security-level-note">{% icon "lock" %}<span>Security level <strong>{{ security_level }}</strong> sets the approval presets · <a href="{% url 'security_level' %}">Security level</a> · Where your documents are silent, Pennsylvania law fills in · <a href="#pa-law-about">About PA law fallbacks</a></span></p>

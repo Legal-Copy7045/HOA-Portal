@@ -15,6 +15,7 @@ from community import (
     register_views,
     reservation_views,
     retention_views,
+    rules_workbook_views,
     setup_views,
     transfer_views,
     vendor_review_views,
@@ -298,6 +299,17 @@ urlpatterns = [
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),
+    path("board/community/workbook/", rules_workbook_views.rules_workbook, name="rules_workbook"),
+    path(
+        "board/community/workbook/download/",
+        rules_workbook_views.rules_workbook_download,
+        name="rules_workbook_download",
+    ),
+    path(
+        "board/community/workbook/apply/",
+        rules_workbook_views.rules_workbook_apply,
+        name="rules_workbook_apply",
+    ),
     path(
         "board/community/dues-schedule/<int:pk>/cancel/",
         views.dues_schedule_cancel,
