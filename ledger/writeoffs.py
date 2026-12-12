@@ -426,6 +426,7 @@ def board_items(user) -> list:
 
     from core.money import format_cents
     from core.my_items import Item
+    from core.people import display_name
 
     if not can(user, "writeoff.approve"):
         return []
@@ -438,8 +439,8 @@ def board_items(user) -> list:
             Item(
                 "Collections",
                 f"Approve or decline a {format_cents(wo.total_cents)} write-off on {wo.lot.label}",
-                f"{wo.get_reason_display()}: proposed by another board member or the manager; "
-                "a board member other than the proposer decides.",
+                f"{wo.get_reason_display()}. Proposed by {display_name(wo.proposed_by)}; a board "
+                "member other than the proposer decides.",
                 link,
                 "warning",
                 # Decisions waiting for you (D134): listed with its own page,

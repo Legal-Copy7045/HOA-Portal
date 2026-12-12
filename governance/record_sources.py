@@ -619,7 +619,10 @@ def writeoff_status(wo) -> str:
     st = writeoffs.status(wo)
     if st != writeoffs.PROPOSED:
         return f"Write-off: {writeoffs.STATUS_LABELS[st].lower()}"
-    return "Waiting for a board member other than the proposer to approve it on the write-off page"
+    return (
+        "Waiting for a board member other than the proposer: approve it on the write-off page, "
+        "or adopt it at the meeting"
+    )
 
 
 def _writeoff_adopted(wo, resolution, actor, request) -> str:

@@ -522,7 +522,7 @@ def test_a_proposal_reaches_every_other_board_members_my_items(w):
     item = next(i for i in items_for(w["board2"]) if i.title == title)
     assert item.url == reverse("writeoff_detail", args=[wo.pk])
     assert item.area == "Collections" and item.side == "board"
-    assert item.decision == ("write_off", wo.pk)
+    assert item.decision == ("write_off", wo.pk) and "Proposed by " in item.detail
     from core import decisions
 
     rows = decisions.waiting(w["board2"])
