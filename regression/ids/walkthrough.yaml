@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-27915
+# highest issued: WALK-27920
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -19988,7 +19988,12 @@ WALK-27912: "guide sysadmin: Is everything working? / System status matches the 
 WALK-27913: "guide sysadmin: Is everything working? / Incidents matches the portal"
 WALK-27914: "guide sysadmin: Server tasks / Run a task on the server matches the portal"
 WALK-27915: "guide sysadmin: Keys and connections / Enter a service's key matches the portal"
+WALK-27916: "dark phone: secretary (live_meeting) /meetings/{id}/here/29950920.dbec8b513a6018e936638e576e73a4c3bb3617d2/ color contrast"
+WALK-27917: "dark phone: owner (live_meeting) /meetings/{id}/here/29950920.dbec8b513a6018e936638e576e73a4c3bb3617d2/ color contrast"
+WALK-27918: "dark phone: owner (live_meeting) /meetings/{id}/ color contrast"
+WALK-27919: "dark phone: owner2 (live_meeting) /meetings/{id}/here/29950920.dbec8b513a6018e936638e576e73a4c3bb3617d2/ color contrast"
 WALK-2792: "manager phone: /finance/ledger/ tap targets at least 40x40 px"
+WALK-27920: "dark phone: owner2 (live_meeting) /meetings/{id}/ color contrast"
 WALK-2793: "manager phone: /finance/ledger/ has no console or CSP errors"
 WALK-2794: "manager: /finance/ledger/ opens a page (HTTP 200, not only a redirect)"
 WALK-2795: "manager desktop: /finance/invoices/ has no sideways scroll"
