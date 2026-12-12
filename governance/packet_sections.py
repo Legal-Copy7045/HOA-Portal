@@ -839,12 +839,7 @@ def assessment_effect_rows(split: dict, *, spending: dict | None = None) -> list
     if split["capital_cents"]:
         notes.append(
             f"Capital contributions from home sales ({format_cents(split['capital_cents'])} "
-            "expected) "
-            + (
-                "go straight to the reserve fund and do not lower the assessment."
-                if split["capital_to_reserve"]
-                else "are operating income under the community's settings."
-            )
+            "expected) go straight to the reserve fund and do not lower the assessment."
         )
     if split["reserve_plan_cents"] is not None:
         plan_year = format_cents(split["reserve_plan_cents"])

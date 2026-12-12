@@ -9,7 +9,7 @@
   </tbody></table></div>
   <ul class="small">
     <li>Operating costs are {{ s.operating_expense_cents|cents }} a year{% if s.other_income_cents %}, less {{ s.other_income_cents|cents }} of other income{% endif %}, shared equally by the {{ s.homes }} homes over twelve months and rounded up to the cent, so they are always covered. The reserve contribution is the rest of the {% term "term" %}.</li>
-    {% if s.capital_cents %}<li data-testid="split-capital">{% if s.capital_to_reserve %}Capital contributions buyers pay when a home is sold ({{ s.capital_cents|cents }} expected this year) go straight to the reserve fund, on top of the above; they do not lower the monthly {% term "term" %}.{% else %}Capital contributions buyers pay when a home is sold ({{ s.capital_cents|cents }} expected this year) are operating income under the community's settings, so they lower the operating share above.{% endif %}</li>{% endif %}
+    {% if s.capital_cents %}<li data-testid="split-capital">Capital contributions buyers pay when a home is sold ({{ s.capital_cents|cents }} expected this year) go straight to the reserve fund, on top of the above; they do not lower the monthly {% term "term" %}.</li>{% endif %}
     {% if s.reserve_plan_cents is not None %}<li data-testid="split-reserve-plan">The reserve plan adopted {{ s.reserve_plan.adopted_on|date:"F j, Y" }} calls for {{ s.reserve_plan_cents|cents }} a year (about {{ s.reserve_plan_month_cents|cents }} per home a month). {% if s.reserve_short_cents %}<strong>This budget puts {{ s.reserve_short_cents|cents }} a year less into the reserve than the plan calls for.</strong>{% else %}This budget meets it.{% endif %}</li>{% endif %}
   </ul>
   {% if audience == "board" %}

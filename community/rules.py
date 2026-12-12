@@ -591,9 +591,9 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "reserve",
             "Resale",
-            "reserve: it is income of the reserve fund (the usual case). operating: income of "
-            "the operating fund.",
-            choices=(("reserve", "Reserve fund"), ("operating", "Operating fund")),
+            "Always the reserve fund: capital contributions never count as operating income "
+            "(owner decision D-CAPRES, 2026-12-12).",
+            choices=(("reserve", "Reserve fund"),),
         ),
         RuleSpec(
             "resale.capital_contribution_exemptions",
