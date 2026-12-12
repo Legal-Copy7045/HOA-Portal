@@ -123,6 +123,12 @@ def comparisons(period: dict) -> list[dict]:
         )
     first = funds.books_start()
     for c in out:
+        # A column heading short enough for the PDF's grid.
+        c["short"] = (
+            f"FY{period['fiscal_year'] - 1}"
+            if period["kind"] == PeriodKind.YEAR
+            else f"{c['start']:%b %Y}"
+        )
         # Before the books started there is nothing to compare with.
         c["available"] = first is not None and c["end"] > first
     return out
@@ -668,7 +674,7 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
     out += [("normal", ""), ("subheading", "Variance against earlier periods")]
     heads = []
     for c in v["comparisons"]:
-        heads += [c["label"][:11], "Change"]
+        heads += [c["short"], "Change"]
     out.append(("rowhead", _row("Account", "This period", *heads, value_w=11)))
     for r in v["accounts"]:
         cells = [_money(r["amount"])]
