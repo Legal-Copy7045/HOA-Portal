@@ -112,4 +112,138 @@ function emptyGaps(args) {
   return found;
 }
 
-module.exports = { emptyGaps, REAUTH_LANDING, isReauthLanding, isDownloadError, isDownloadOk, DOWNLOAD_TYPES };
+// Buttons on the next section (owner 2026-12-12: the ARC vote form's "Record decision" sat
+// directly on the "Give a private opinion first" panel below it, with no gap). Run in the page
+// (page.evaluate(tightBelow, { min })): for every visible button and button link in #main, its
+// action row (or the button itself) and the next thing shown after it. When the row is the last
+// thing in its form or wrapper, the next thing is found at the parent's level, up to the first
+// box (a card, a panel, a list row, a table cell, a fieldset): the end of a box is its padding.
+// The next thing must sit below the row, overlap it sideways and start a new section: a box (a
+// border, a background or a shadow), a form, a fold, a table or table row, a heading, or a field
+// and its label. Closer than `min` px is cramped. A caption line under its own button and a
+// stack of buttons (Up / Down) are not a new section. Self-contained: it is serialized.
+function tightBelow(args) {
+  const min = (args && args.min) || 8;
+  const main = document.querySelector('#main') || document.body;
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (cs.position === 'absolute' || cs.position === 'fixed') return false;
+    // Inside a closed fold (other than its summary) is not shown; the closed fold itself is.
+    const closed = el.parentElement && el.parentElement.closest('details:not([open])');
+    if (closed && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const ROW = '.form-actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row, .actions, .stack-actions';
+  const BOX = '.card, details, fieldset, li, td, th, section, dialog, .panel, .panel-body, .stat, .tile, #main';
+  const name = (el) => {
+    const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '';
+    const h = el.matches('details') ? el.querySelector('summary') : null;
+    const t = ((h || el).textContent || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    return `${el.tagName.toLowerCase()}${cls}${t ? ` "${t}"` : ''}`;
+  };
+  // What comes next after `el`: its next shown sibling, else its parent's, stopping at a box.
+  const after = (el) => {
+    for (let n = el; n && n !== main; n = n.parentElement) {
+      for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
+        if (['SCRIPT', 'TEMPLATE', 'INPUT'].includes(s.tagName) && (s.tagName !== 'INPUT' || s.type === 'hidden')) continue;
+        if (shown(s)) return s;
+      }
+      if (n.parentElement && n.parentElement.matches(BOX)) return null;
+      // A flex or grid row lays its children side by side: what follows it is not below this.
+      const pcs = n.parentElement ? getComputedStyle(n.parentElement) : null;
+      if (pcs && pcs.display.includes('flex') && !pcs.flexDirection.startsWith('column')) return null;
+    }
+    return null;
+  };
+  const SECTION = 'form, fieldset, details, section, table, tr, h1, h2, h3, h4, label, select, textarea, ul.list, '
+    + 'input:not([type=hidden]):not([type=checkbox]):not([type=radio])';
+  const boxed = (el) => {
+    const cs = getComputedStyle(el);
+    const bg = cs.backgroundColor;
+    return (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none')
+      || (bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg))
+      || (cs.boxShadow && cs.boxShadow !== 'none');
+  };
+  const buttonOnly = (el) => el.matches('button, a.btn, input[type=submit]')
+    || (!el.querySelector('label, select, textarea, input:not([type=hidden])')
+      && [...el.querySelectorAll('*')].filter(shown).length > 0
+      && [...el.querySelectorAll('*')].filter(shown).every((d) => d.closest('button, a.btn')));
+  const section = (el) => !buttonOnly(el) && (el.matches(SECTION) || boxed(el));
+  const found = [];
+  const seen = new Set();
+  for (const btn of main.querySelectorAll('button, a.btn, input[type=submit]')) {
+    if (!shown(btn) || btn.closest('summary, nav, .crumbs, .subnav, .page-head, .topbar, dialog:not([open]), .sr-only')) continue;
+    if (btn.matches('.explain-term')) continue; // a term to explain, inside running text
+    // The row of buttons it is in, unless that row is itself a box (a table cell of actions).
+    let row = btn.closest(ROW) || btn;
+    if (row !== btn && row.matches(BOX)) row = btn;
+    // A small form wrapped round one button (form.inline, a lone button) is part of the row.
+    let top = row;
+    while (top.parentElement && top.parentElement !== main && top.parentElement.tagName === 'FORM'
+      && [...top.parentElement.children].filter(shown).length === 1) top = top.parentElement;
+    if (seen.has(top)) continue;
+    seen.add(top);
+    const next = after(top);
+    if (!next || !section(next)) continue;
+    const a = top.getBoundingClientRect();
+    const b = next.getBoundingClientRect();
+    if (!(a.left < b.right - 1 && b.left < a.right - 1)) continue;
+    if (b.top < a.bottom - 2) continue; // beside, not below
+    const gap = b.top - a.bottom;
+    if (gap < min) found.push(`${name(btn)} sits ${Math.round(gap)}px above ${name(next)} (at least ${min}px)`);
+  }
+  return found;
+}
+
+// Year columns that do not line up (owner 2026-12-12: the finance Year over year card had
+// Spending and Regular income as two tables, so 2023-2026 sat at different places in each).
+// Run in the page (page.evaluate(splitColumns)): tables in one card (or section) whose header
+// rows name the same columns after the first are one comparison; each named column must end at
+// the same x in all of them (within 2 px). Self-contained: it is serialized.
+function splitColumns() {
+  const main = document.querySelector('#main') || document.body;
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    const closed = el.parentElement && el.parentElement.closest('details:not([open])');
+    if (closed && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const found = [];
+  const groups = new Map();
+  for (const t of main.querySelectorAll('table')) {
+    if (!shown(t)) continue;
+    const head = t.tHead && t.tHead.rows[0];
+    if (!head || head.cells.length < 3) continue;
+    // A table stacked into cards on a phone (no header row shown) has no columns to line up.
+    if (!shown(head)) continue;
+    const box = t.closest('.card, section, details') || main;
+    const cells = [...head.cells].slice(1);
+    const key = cells.map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|');
+    if (!key.replace(/\|/g, '')) continue;
+    const k = groups.get(box) || new Map();
+    groups.set(box, k);
+    if (!k.has(key)) k.set(key, []);
+    k.get(key).push({ t, cells });
+  }
+  for (const [, byKey] of groups) {
+    for (const [key, tables] of byKey) {
+      if (tables.length < 2) continue;
+      const first = tables[0];
+      for (const other of tables.slice(1)) {
+        const off = first.cells.map((c, i) => Math.round(other.cells[i].getBoundingClientRect().right - c.getBoundingClientRect().right));
+        const worst = off.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+        if (Math.abs(worst) > 2) {
+          const label = (tb) => (tb.t.tHead.rows[0].cells[0].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+          found.push(`columns ${key.split('|').slice(0, 4).join(', ')} of "${label(other)}" sit up to ${Math.abs(worst)}px off those of "${label(first)}": one table, or shared column widths`);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+module.exports = { emptyGaps, tightBelow, splitColumns, REAUTH_LANDING, isReauthLanding, isDownloadError, isDownloadOk, DOWNLOAD_TYPES };
