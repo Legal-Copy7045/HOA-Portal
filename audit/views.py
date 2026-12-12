@@ -81,7 +81,8 @@ def sysadmin_activity(request):
         occurred_at__lt=_bounds(end + datetime.timedelta(days=1)),
     )
     # Choices come from the whole log, so a filter never offers an empty pick.
-    # Listed by community name, never the login's email (0.91 follow-up).
+    # Listed by community name (0.91 follow-up); a name two logins share adds
+    # the login's email, a login with no name its number (audit_name, 0.99.0).
     from django.contrib.auth import get_user_model
 
     from core.people import audit_name

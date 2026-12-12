@@ -53,7 +53,8 @@ def test_a_newer_release_counts_one_on_system_status(client):
     link = page[page.index(f'href="{reverse("system_status")}"') :]
     link = link[: link.index("</a>")]
     assert '<span class="badge-count">1<span class="sr-only"> waiting on you' in link
-    html = client.get(reverse("my_items")).content.decode()
+    # A sysadmin's waiting items are on their dashboard (My items is the board's page).
+    html = client.get(reverse("home")).content.decode()
     assert f"Version {NEWER} is ready to install" in html
 
 

@@ -1754,6 +1754,11 @@ def charge_due(today: datetime.date | None = None) -> int:
         # a week of the failure instead of leaving it unpaid.
         if _late_bank_failure(account, st, today) is not None:
             count += 1
+            # The late charge may have paused or cancelled autopay (0.99.0
+            # review BUG-001), as the annual charge above may.
+            st = state(account.pk)
+            if st.status != ON or st.method is None:
+                continue
         due_on = datetime.date(today.year, today.month, due_day)
         if not (due_on <= today <= due_on + window):
             continue
@@ -1769,10 +1774,15 @@ def charge_due(today: datetime.date | None = None) -> int:
     return count
 
 
-def _failed_after_window(account, due_on: datetime.date, today: datetime.date) -> bool:
+def _failed_after_window(
+    account, due_on: datetime.date, today: datetime.date, charge_ids: set[int]
+) -> bool:
     """Whether a one-time bank payment on the account was still on its way
     when the month's charge window closed (so autopay left the month to it)
-    and failed after that, within the last week (0.96.0 review BUG-002)."""
+    and failed after that, within the last week (0.96.0 review BUG-002).
+    Only a payment for the month's own charges (``charge_ids``), or a typed
+    amount with none chosen, counts: one the owner chose for a fine or
+    another month never left this month to it (0.99.0 review BUG-002)."""
     window_end = due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
     rows = PendingCheckout.objects.unscoped("autopay late bank failure").filter(
         account=account, method="bank", state=CheckoutState.FAILED
@@ -1781,9 +1791,11 @@ def _failed_after_window(account, due_on: datetime.date, today: datetime.date) -
         "checkout_id"
     )
     since = today - datetime.timedelta(days=CHARGE_WINDOW_DAYS)
-    for created, failed in rows.exclude(pk__in=automatic).values_list(
-        "created_at", "state_changed_at"
+    for created, failed, chosen in rows.exclude(pk__in=automatic).values_list(
+        "created_at", "state_changed_at", "charge_ids"
     ):
+        if chosen and not set(chosen) & charge_ids:
+            continue
         failed_on = timezone.localdate(failed)
         if timezone.localdate(created) <= window_end < failed_on and failed_on >= since:
             return True
@@ -1808,7 +1820,10 @@ def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttem
             continue
         if AutopayAttempt.objects.filter(account=account, period=period).exists():
             continue
-        if not _failed_after_window(account, due_on, today):
+        views, _ = month_amount(
+            account.lot_id, account.pk, period, installments=st.pays_installments
+        )
+        if not _failed_after_window(account, due_on, today, {v.entry.pk for v in views}):
             continue
         attempt = _charge(account, st, period, try_number=1)
         if attempt is not None:

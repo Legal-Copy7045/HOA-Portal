@@ -645,8 +645,11 @@ def update_items(user) -> list:
     install"). One item, counted on System status, for whoever may install
     it (``system.view_status``, as the install page asks). Nothing while an
     install is asked for, running or scheduled, or when the release on offer
-    is older than the one running (D206)."""
-    if not policy.can(user, "system.view_status"):
+    is older than the one running (D206). The state first: the permission is
+    only asked when there is a release to show, so ordinary pages never check
+    an operations permission (D97). Only a sysadmin's pages read the status
+    (their roles are already on the login), so other pages cost no query."""
+    if policy.SYSADMIN not in policy.roles_for(user).groups:
         return []
     from django.conf import settings
     from django.urls import reverse
@@ -662,6 +665,8 @@ def update_items(user) -> list:
     latest = (status.latest_version or "").strip()
     running = settings.APP_RELEASE
     if not latest or latest == running or release_is_older(latest, running):
+        return []
+    if not policy.can(user, "system.view_status"):
         return []
     from core import auto_install
 

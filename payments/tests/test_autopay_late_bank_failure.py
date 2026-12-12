@@ -113,3 +113,46 @@ def test_a_month_paid_another_way_is_not_charged(client, aw, monkeypatch):
     monkeypatch.setattr(autopay, "amount_for", lambda *a, **k: (None, 0))
     assert autopay.charge_due(_days(aw, 9)) == 0
     assert not _attempts(aw)
+
+
+def test_a_failed_payment_chosen_for_another_charge_starts_nothing(client, aw):
+    """0.99.0 review BUG-002: only a payment for the month's own charges left
+    the month to it; one for a fine never did."""
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+
+    _enrol(client, aw, "card", funding="debit")
+    _post_dues(aw)
+    fine = ledger.post_charge(
+        lot=aw["lot"],
+        kind="other_charge",
+        amount_cents=5_000,
+        description="Fictional fine",
+        posted_on=aw["due"],
+        actor=SYSTEM,
+    )
+    checkout = _bank_payment_for(aw, fine)
+    _fail(checkout, _days(aw, 9))
+    assert autopay.charge_due(_days(aw, 9)) == 0
+    assert not _attempts(aw)
+
+
+def test_a_late_charge_that_is_declined_stops_the_same_runs_next_charge(client, aw):
+    """0.99.0 review BUG-001: a hard decline pauses autopay; the same run
+    does not then charge the new month on the paused card."""
+    from ledger import services as ledger
+    from payments.tests.test_autopay import _events
+
+    _enrol(client, aw, "card", funding="debit")
+    dues = _post_dues(aw)
+    checkout = _bank_payment_for(aw, dues)
+    year, month = (
+        (aw["due"].year + 1, 1) if aw["due"].month == 12 else (aw["due"].year, aw["due"].month + 1)
+    )
+    next_due = aw["due"].replace(year=year, month=month)
+    _fail(checkout, next_due)
+    ledger.post_monthly_assessments(year=year, month=month, actor=aw["board"])
+    aw["fake"].outcomes[_events()[0].payment_method_id] = ["decline:expired_card"]
+    autopay.charge_due(next_due)
+    assert [a.period for a in _attempts(aw)] == [aw["period"]]
+    assert autopay.state(_attempts(aw)[0].account_id).status != autopay.ON
