@@ -36,7 +36,7 @@
       <p class="small">Guards against: {{ r.e.guards }}{% if r.e.note %} {{ r.e.note }}{% endif %}</p>
       {% if r.row.warning %}<p class="alert warning small" data-testid="approval-rule-warning">{% icon "alert" %}<span>{{ r.row.warning }}</span></p>{% endif %}
       <form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ r.e.key }}">
-      <table class="table stack-sm"><thead><tr><th scope="col">Setting</th><th scope="col">Today</th><th scope="col">{{ level_label }} preset</th>{% if can_change %}<th scope="col">Change to</th>{% endif %}</tr></thead><tbody>
+      <table class="table stack-sm cols-aligned"><thead><tr><th scope="col">Setting</th><th scope="col">Today</th><th scope="col">{{ level_label }} preset</th>{% if can_change %}<th scope="col">Change to</th>{% endif %}</tr></thead><tbody>
         {% for x in r.settings %}<tr><td data-label="Setting">{{ x.s.words }}</td>
           <td data-label="Today">{{ x.s.shown }}{% if x.s.starting %} <span class="status tone-info" data-testid="starting-value">starting value</span>{% endif %}{% if x.s.differs %} <span class="status tone-warning" data-testid="differs">differs from {{ level_label }}</span>{% endif %}{% if x.s.below_floor %} <span class="status tone-danger" data-testid="below-floor">below the old rule</span>{% elif x.s.below_preset %} <span class="status tone-warning" data-testid="below-preset">looser than the preset</span>{% endif %}<div class="small muted">{% if x.s.recorded %}Recorded by the board{% else %}From the {{ level_label }} preset{% endif %}</div></td>
           <td data-label="{{ level_label }} preset">{{ x.s.preset_shown }}</td>
