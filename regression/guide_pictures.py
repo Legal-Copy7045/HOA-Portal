@@ -49,6 +49,9 @@ def guides():
     """community.guides without a database (parsing only)."""
     sys.path.insert(0, str(ROOT))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "regression.page_settings")
+    # Parsing only: run.py's own process has no database (the nightly walk sets none;
+    # 0.100.0 review BUG-001). Nothing connects to this address.
+    os.environ.setdefault("DATABASE_URL", "postgres://x:x@127.0.0.1:1/none")
     import django
 
     django.setup()

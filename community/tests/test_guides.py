@@ -209,3 +209,27 @@ def test_anonymous_visitors_are_sent_to_sign_in(client):
         response = client.get(url)
         assert response.status_code == 302
         assert response["Location"].startswith(reverse("account_login"))
+
+
+@pytest.mark.django_db
+def test_the_guides_close_with_help(client):
+    """0.100.0 review SEC-001: switching Help off closes the guides too."""
+    from community.tests.factories import LotFactory, make_member
+    from core.models import FeatureSetting
+
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    FeatureSetting.objects.update_or_create(key="owner_help", defaults={"enabled": False})
+    assert client.get(reverse("guides")).status_code == 404
+    assert client.get(reverse("guide", args=["owners"])).status_code == 404
+
+
+def test_the_word_check_needs_no_database(monkeypatch):
+    """0.100.0 review BUG-001: run.py's own process has no DATABASE_URL."""
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(Path(settings.BASE_DIR) / "regression"))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    mod = importlib.import_module("guide_pictures")
+    assert mod.guides().all_guides()

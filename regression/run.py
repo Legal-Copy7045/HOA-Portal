@@ -940,7 +940,7 @@ def guide_pictures_cmd(argv: list[str]) -> int:
     finally:
         os.killpg(server.pid, signal.SIGTERM)
         sessions.unlink(missing_ok=True)
-        (OUT / "walk-secrets.json").unlink(missing_ok=True)
+        (OUT / "guide-sessions-secrets.json").unlink(missing_ok=True)
     if not found:
         print("guide pictures: the capture did not run (see the output above)")
         return 1
@@ -950,7 +950,11 @@ def guide_pictures_cmd(argv: list[str]) -> int:
     for check, status, detail in checks:
         if status != "pass":
             print(f"{status.upper()} {check}: {detail}")
-    if not check_only:
+    if failed and not check_only:
+        # The manifest is stamped only when every picture and word check passed, so a
+        # release can't pass test_guides with stale pictures (0.100.0 review BUG-003).
+        print("nothing saved: fix the failing guide checks first")
+    elif not check_only:
         saved = guide_pictures.save(found, standard.version())
         print(
             f"saved {len(saved['written'])} changed picture(s); {saved['kept']} in the guides; "
