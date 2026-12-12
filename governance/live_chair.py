@@ -284,6 +284,59 @@ def add_from_floor(meeting, *, title, motion="", actor, request=None):
     return item
 
 
+def forward_options(meeting, user) -> dict:
+    """The "Bring forward an item" page's choices (D-FORWARD): existing items
+    not on this meeting (waiting, on a later meeting, left over) and the
+    suggestions that make a new item; only for the chair while it runs."""
+    from governance import agenda_suggest
+
+    live_row = live.live_of(meeting)
+    if (
+        live_row is None
+        or not live.is_running(live_row)
+        or live_row.chair_id != getattr(user, "pk", None)
+    ):
+        return {"available": False, "items": [], "suggestions": []}
+    return {
+        "available": True,
+        "items": agenda.forward_choices(meeting, user),
+        "suggestions": agenda_suggest.suggestions(meeting, user, live=True),
+        "executive": bool(live_row.executive),
+    }
+
+
+def bring_forward(meeting, choice, *, actor, request=None):
+    """The chair brings an existing agenda item ("item:<id>") or a suggestion
+    (its key) forward to the meeting under way, raised from the floor. It
+    keeps its privacy (a private item is taken in the executive session);
+    the minutes say it was brought forward and was not in the notice."""
+    from governance import agenda_suggest
+
+    choice = str(choice or "")
+    with transaction.atomic():
+        live_row = _chair_running(meeting, actor, request)
+        kind, _, raw = choice.partition(":")
+        if kind == "item" and raw.isdigit():
+            item = agenda.AgendaItem.objects.for_user(actor).filter(pk=int(raw)).first()
+            if item is None:
+                raise LiveMeetingError("Choose an item to bring forward.")
+            item = agenda.bring_forward(item, meeting, actor=actor, request=request)
+        elif choice:
+            item = agenda_suggest.bring_forward(meeting, choice, actor=actor, request=request)
+        else:
+            raise LiveMeetingError("Choose an item to bring forward.")
+        live._touch(live_row)
+        live._audit(
+            "meeting.item_brought_forward",
+            actor,
+            request,
+            meeting,
+            item_id=item.pk,
+            from_meeting_id=item.brought_forward_from_id,
+        )
+    return item
+
+
 # --- Put to an owner vote -----------------------------------------------------------------------
 
 
@@ -724,6 +777,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["actions"] = meeting_actions(meeting)
     out["assignees"] = assignee_choices() if out.get("is_chair") else []
     out["may_owner_vote"] = False
+    out["forward_note"] = agenda.FORWARD_NOTE
     out["walk_ins"] = (
         checkin.walk_in_choices(meeting)
         if out.get("is_chair") and out.get("running") and checkin.applies(meeting)
