@@ -357,7 +357,12 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
                 {"index": letter["index"], "lot": letter["lot"], "reason": _address_problem(letter)}
             )
             continue
-        pages = service_pdf(mailing, letter)[1] if render else 1
+        if render:
+            pages = service_pdf(mailing, letter)[1]
+        else:
+            # A combined mailing knows each envelope's pages from when it was
+            # prepared (D-COMBINE); anything else is estimated at one page.
+            pages = int(((mailing.groups or [])[letter["index"]] or {}).get("pages") or 1)
         for copy, mailing_class in _copies(certified, receipt):
             out.pieces.append(
                 PlannedPiece(

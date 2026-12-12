@@ -688,8 +688,8 @@ def open_mailings() -> list[Mailing]:
     in an open combined mailing is listed as that one (D-COMBINE)."""
     from comms import combine
 
-    carried = combine.in_open_combined()
     with system_access("open mailings"):
+        carried = combine.in_open_combined()
         closed = MailingEvent.objects.values("mailing_id")
         return list(
             Mailing.objects.exclude(pk__in=closed).exclude(pk__in=carried).order_by("created_at")

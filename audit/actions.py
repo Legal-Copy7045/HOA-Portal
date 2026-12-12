@@ -1414,7 +1414,21 @@ _SPECS = [
         "certified",
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
-    _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes", "combined"),
+    # Combined mailings (D-COMBINE, owner 2026-12-12): ids and counts only.
+    _spec(
+        "mailing.combined",
+        "Paper mailings combined into one envelope per home",
+        "mailings",
+        "letters_alone",
+        "envelopes",
+        "estimated_saved_cents",
+    ),
+    _spec(
+        "mailing.combined_released",
+        "Combined mailing not sent: its mailings can go alone",
+        "mailings",
+    ),
     # Owner communications (owner 2026-12-07, comms/owner_comms.py): one
     # record, one approval, email and paper. Ids and counts only.
     _spec(

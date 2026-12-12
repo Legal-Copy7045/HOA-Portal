@@ -114,10 +114,19 @@ def test_certified_letters_and_collection_notices_go_alone(w):
     plain = _letter(w, "Pool opening")
     certified = _letter(w, "Final notice", certified=True)
     _case, _l, case_copy = _case_copy(w)
-    combo = combine.plan([plain, certified, case_copy])
+    notice = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(template="first"),
+        subject="Past-due assessments",
+        body="Your account is past due.",
+        lot_id=w["lot_b"].pk,
+        everyone=True,
+    )
+    combo = combine.plan([plain, certified, case_copy, notice])
     reasons = {m.pk: why for m, why in combo.refused}
     assert "certified" in reasons[certified.pk]
     assert "collection notice" in reasons[case_copy.pk]
+    assert "delinquency notice" in reasons[notice.pk]
     assert combo.mailings == [plain]
     with pytest.raises(combine.CombineError):
         combine.create([plain, certified], actor=w["board"])
@@ -175,6 +184,8 @@ def test_the_envelope_carries_each_document_in_order(w):
     text = pdf_text(data)
     assert text.index("Pool opening") < text.index("Snow removal")
     assert pages == 3  # the first letter, its blank back, the second letter
+    # The send page's estimate counts each envelope's pages, kept when prepared.
+    assert {p.pages for p in print_mail.plan(combined).pieces} == {3}
     printed, total = papermail.letters_pdf(combined, duplex=True)
     assert total == 8  # two envelopes of three pages, each padded to a front side
     assert "Snow removal" in pdf_text(printed)

@@ -146,7 +146,6 @@ arc/services.py :: _add_neighbors_as_affected :: 2
 arc/services.py :: _apply_agreed :: 1
 arc/services.py :: _has_neighbors :: 1
 arc/services.py :: _latest_return :: 1
-arc/services.py :: _names_for :: 1
 arc/services.py :: _not_recused_ids :: 1
 arc/services.py :: _participants :: 1
 arc/services.py :: _record_decision :: 1
@@ -362,7 +361,6 @@ comms/postgrid_trueup.py :: _standing :: 1
 comms/postgrid_trueup.py :: estimated_cents :: 1
 comms/postgrid_trueup.py :: history :: 1
 comms/postgrid_trueup.py :: record :: 1
-comms/print_mail.py :: _refuse_own :: 1
 comms/print_mail.py :: case_letter :: 1
 comms/print_mail.py :: failed_pieces :: 2
 comms/print_mail.py :: mark_checked :: 1

@@ -191,7 +191,15 @@ def paper_mail(request):
         m.closing = events.get(m.pk)
         # D-COMBINE: the combined mailing carrying it, and whether it can be ticked.
         m.carried_by = carried.get(m.pk)
-        m.can_combine = m.closing is None and m.carried_by is None and not combine.is_combined(m)
+        # Certified mail and delinquency notices always go alone (no query);
+        # anything else the preview refuses is listed there with the reason.
+        m.can_combine = (
+            m.closing is None
+            and m.carried_by is None
+            and not combine.is_combined(m)
+            and not papermail.certified(m)
+            and not papermail.encloses_statement(m)
+        )
     meetings = (
         Meeting.objects.for_user(request.user)
         .exclude(kind="executive")
@@ -663,6 +671,8 @@ def _service_context(request, mailing, closing) -> dict | None:
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": print_mail.skipped_letters(mailing) if sent else [],
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
+        # D-COMBINE: the estimate counts each envelope's pages.
+        "combined": mailing.kind == MailingKind.COMBINED,
         "provider": which,
         "name": print_mail.provider_name(which),
         "docupost": which == print_mail.DOCUPOST,

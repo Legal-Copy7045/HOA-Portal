@@ -132,14 +132,12 @@ def holders(mailings) -> dict[int, Mailing]:
     return out
 
 
-def in_open_combined() -> set[int]:
-    """Ids of mailings carried by a combined mailing not yet marked (My items
-    lists the combined mailing, not each part)."""
-    with system_access("combined mailing parts"):
-        closed = MailingEvent.objects.values("mailing_id")
-        return set(
-            CombinedPart.objects.exclude(combined_id__in=closed).values_list("part_id", flat=True)
-        )
+def in_open_combined():
+    """The ids of mailings carried by a combined mailing not yet marked, as a
+    subquery (My items lists the combined mailing, not each part; no query
+    of its own on every page's counts)."""
+    closed = MailingEvent.objects.values("mailing_id")
+    return CombinedPart.objects.exclude(combined_id__in=closed).values("part_id")
 
 
 def refuse_if_carried(mailing: Mailing, error=CombineError) -> None:
@@ -169,6 +167,8 @@ def why_not(mailing: Mailing) -> str:
             "It is a collection notice: it goes in its own envelope so its mailing cost can be "
             "charged to the home."
         )
+    if papermail.encloses_statement(mailing):
+        return "It is a delinquency notice with the home's statement: it goes in its own envelope."
     found = holder(mailing)
     if found is not None:
         return f"It is already in the combined mailing “{found.subject}”."
@@ -367,6 +367,7 @@ def create(mailings, *, actor, request=None, double_sided: bool | None = None) -
                     "people": e.people,
                     **({"address": e.kept_address} if e.kept_address else {}),
                     "parts": [[i.mailing.pk, i.index] for i in e.items],
+                    "pages": e.pages,
                 }
                 for e in combo.envelopes
             ],
