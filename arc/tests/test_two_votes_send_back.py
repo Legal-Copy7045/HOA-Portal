@@ -19,7 +19,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.scoping import system_access
-from core.tests.pdftext import pdf_text
+from core.tests.pdftext import page_total, pdf_text
 from core.workflow import WorkflowError
 from documents.attachments import attach
 from documents.tests.helpers import pdf
@@ -100,9 +100,21 @@ def test_two_approvals_decide_one_does_not(w):
     assert sorted(decision.agreed_by) == sorted([w["r1"].pk, w["r2"].pk])
     req.refresh_from_db()
     assert req.state == ArcState.APPROVED
-    # The letter names the reviewers who agreed.
-    text = pdf_text(services.decision_letter(req, decision))
-    assert "Decided by:" in text
+    # Owner 2026-12-12: the letter never names who decided, and fits one page.
+    data = services.decision_letter(req, decision)
+    text = pdf_text(data)
+    assert "Decided by" not in text
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("t"):
+        names = list(
+            Person.objects.filter(user_id__in=decision.agreed_by).values_list(
+                "display_name", flat=True
+            )
+        )
+    assert names and not any(name in text for name in names)
+    assert page_total(data) == 1
 
 
 def test_a_disagreement_waits_for_another_reviewer(w):

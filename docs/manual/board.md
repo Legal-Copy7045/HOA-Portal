@@ -61,7 +61,7 @@ A member whose own home or matter it is abstains and is named on the record. An 
 
 ## Architectural requests at a meeting (owner 2026-12-01)
 
-ARC requests are decided by two matching votes of committee members not recused (`arc.approvals_required`), appeals by two board members who took no part in the original decision (`arc.appeal_approvals_required`); see [arc.md](arc.md). When too few people may decide (the others are recused or took part), the request goes on the Board agenda as an item "ARC request #N" or "ARC appeal #N" for the next meeting. At the meeting, board members who are not recused vote on the request's page and give the minutes or resolution reference; the decision letter names those who agreed and the meeting. A board member never votes on their own request or appeal, or on a neighboring home's.
+ARC requests are decided by two matching votes of committee members not recused (`arc.approvals_required`), appeals by two board members who took no part in the original decision (`arc.appeal_approvals_required`); see [arc.md](arc.md). When too few people may decide (the others are recused or took part), the request goes on the Board agenda as an item "ARC request #N" or "ARC appeal #N" for the next meeting. At the meeting, board members who are not recused vote on the request's page and give the minutes or resolution reference; the decision letter names the meeting reference but no one who voted (owner 2026-12-12). A board member never votes on their own request or appeal, or on a neighboring home's.
 
 ## Meetings
 

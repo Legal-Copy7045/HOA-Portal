@@ -474,6 +474,7 @@ PROTECTED = {
     "rollout_letters": ("POST", None),
     "rollout_letters_mailed": ("POST", None),
     "rollout_letters_mail": ("POST", None),
+    "rollout_email_requests_mail": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),

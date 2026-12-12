@@ -288,6 +288,22 @@ FUNCTIONS: tuple[Function, ...] = (
         ),
     ),
     F(
+        "arc.letter_mail",
+        "ARC",
+        "ARC decision letter by mail: reviewers, board and manager send it through the print-and-mail service; the applicant and others cannot",
+        ("letters_mail_service.yaml",),
+        (
+            "arc_reviewer",
+            "president",
+            "manager",
+            "two_lots",
+            "tenant",
+            "committee_member",
+            "sysadmin",
+            "sole_owner",
+        ),
+    ),
+    F(
         "owner_request.submit",
         "Requests",
         "Owner request: owners, contacts and tenants file; board told; others 404",
@@ -3043,6 +3059,12 @@ DECISIONS: dict[str, Decision] = {
                 "A formal ballot is per home owned (ballot_choices_for reads owned homes); a tenant owns none, refused either way (asserted)",
             ),
         ),
+    ),
+    "arc.letter_mail": D(
+        ("two_lots", "tenant", "committee_member", "sysadmin", "sole_owner"),
+        _NOT_WALKED,
+        ("arc.letter_mail",),
+        targets=(("revoke", "arc.letter_mail", "arc_reviewer"),),
     ),
     "arc.request": D(
         (

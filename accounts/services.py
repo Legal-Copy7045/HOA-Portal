@@ -614,6 +614,60 @@ def reminder_due(older_than_days: int = 3, rows=None) -> list:
     ]
 
 
+def email_request_row(person_id: int | None) -> dict | None:
+    """The onboarding row of a current owner still with no email and no
+    login (the letter asking for an email goes only to them), or None."""
+    if not person_id:
+        return None
+    for row in onboarding_rows():
+        if row["person"].pk == person_id and row["status"] == "no_email":
+            return row
+    return None
+
+
+def mail_email_requests(*, actor, request=None) -> dict:
+    """Send the letter asking for an email address to every current owner
+    without one, by First-Class mail (owner 2026-12-12: every generated
+    letter can go through the print-and-mail service): one Paper mail letter
+    each (``comms.document_send``, kind ``email_request``), sent at once
+    through the chosen service when it is ready, otherwise waiting in Paper
+    mail to print. Board (``invite.send``) with ``mail.print``. Counts."""
+    from comms import document_send
+    from core.policy import require
+
+    require(actor, "invite.send")
+    require(actor, "mail.print")
+    rows = [r for r in onboarding_rows() if r["status"] == "no_email"]
+    if not rows:
+        raise InvitationError("Every owner has an email on record.")
+    out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
+    for row in rows:
+        try:
+            result = document_send.send(
+                "email_request",
+                str(row["person"].pk),
+                channel=document_send.MAIL,
+                mail_class=document_send.FIRST_CLASS,
+                actor=actor,
+                request=request,
+                prepared=True,
+            )
+        except document_send.SendError:
+            out["skipped"] += 1
+            continue
+        out["mailings"].append(result["mailing_id"])
+        post = result["post"]
+        if post in ("service", "service_queued", "service_sending"):
+            out["sent"] += 1
+        elif post == "service_test":
+            out["test"] += 1
+        elif post == "service_failed":
+            out["failed"] += 1
+        else:
+            out["waiting"] += 1
+    return out
+
+
 def email_request_letters_pdf(rows) -> bytes:
     """One printable letter per owner with no email on record, asking them to
     give the board an address, in the house style (0.58.0). No codes or

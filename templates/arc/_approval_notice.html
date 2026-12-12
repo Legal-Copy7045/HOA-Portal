@@ -1,5 +1,5 @@
 {# D-ARC-ACK (owner 2026-12-04): the approval wording, and the owner's acknowledgment. #}
-{% load portal %}
+{% load portal send_document %}
 <section class="card" id="approval-notice" data-testid="approval-notice" aria-labelledby="approval-notice-h">
   <h2 id="approval-notice-h">About this approval</h2>
   {% for p in approval_paragraphs %}<p>{{ p|linebreaksbr }}</p>{% endfor %}
@@ -15,8 +15,9 @@
   {% else %}
     <p class="small muted" data-testid="approval-not-acknowledged">Not acknowledged yet. An owner of the home acknowledges it here, after signing in.</p>
   {% endif %}
+  {% if approval_decision %}<div class="decision-letter" data-testid="approval-letter"><a class="btn secondary small" href="{% url 'arc_letter' obj.pk approval_decision.pk %}">{% icon "download" %} Letter</a>{% send_document "arc_decision" approval_decision.pk %}</div>{% endif %}
   {% if approval_staff and not approval_ack %}
-    <p class="small muted" data-testid="approval-reminders">{% if approval_sold %}The home has been sold since the approval: no more reminders (the new owner is never reminded).{% elif approval_stopped %}Reminders stopped by {{ approval_stopped_name }} on {{ approval_stopped.created_at|date:"M j, Y" }}.{% elif approval_paused %}Reminders are paused while the appeal is open.{% elif approval_no_email %}No owner of the home gets official notices by email, so no reminders are emailed.{% elif approval_waiting %}The owners who chose email are reminded every few days, then weekly ({{ approval_reminders }} reminder{{ approval_reminders|pluralize }} so far).{% endif %}{% if approval_needs_paper %} An owner gets official notices on paper: send the decision letter by mail once (Decisions, Send by mail).{% endif %}</p>
+    <p class="small muted" data-testid="approval-reminders">{% if approval_sold %}The home has been sold since the approval: no more reminders (the new owner is never reminded).{% elif approval_stopped %}Reminders stopped by {{ approval_stopped_name }} on {{ approval_stopped.created_at|date:"M j, Y" }}.{% elif approval_paused %}Reminders are paused while the appeal is open.{% elif approval_no_email %}No owner of the home gets official notices by email, so no reminders are emailed.{% elif approval_waiting %}The owners who chose email are reminded every few days, then weekly ({{ approval_reminders }} reminder{{ approval_reminders|pluralize }} so far).{% endif %}{% if approval_needs_paper %} An owner gets official notices on paper: send the decision letter by mail once (Send by mail, above).{% endif %}</p>
     {% if can_stop_reminders %}<form method="post" action="{% url 'arc_approval_stop' obj.pk %}" data-confirm="Stop the reminders? The approval stays unacknowledged.">{% csrf_token %}<button type="submit" class="secondary small">Stop reminders</button></form>{% endif %}
   {% endif %}
 </section>
