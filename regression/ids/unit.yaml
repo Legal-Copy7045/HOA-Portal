@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22091
+# highest issued: UNIT-22101
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9654,8 +9654,18 @@ UNIT-22089: "core/tests/test_template_db.py::test_the_store_picks_the_kept_dump_
 UNIT-2209: "payments/tests/test_fixmoney_payments.py::test_a_return_is_marked_seen_only_with_its_reversal"
 UNIT-22090: "core/tests/test_template_db.py::test_pruning_removes_a_dumps_manifest_with_it"
 UNIT-22091: "core/tests/test_template_db.py::test_a_kept_template_is_restored_and_migrated_forward"
+UNIT-22092: "ledger/tests/test_statements_month_end.py::test_closing_a_month_queues_its_filing"
+UNIT-22093: "ledger/tests/test_statements_month_end.py::test_cash_flow_adds_up_by_fund"
+UNIT-22094: "ledger/tests/test_statements_month_end.py::test_material_rule"
+UNIT-22095: "ledger/tests/test_statements_month_end.py::test_variance_compares_with_the_month_before_and_a_year_earlier"
+UNIT-22096: "ledger/tests/test_statements_month_end.py::test_roll_forward_and_owner_balances_by_home"
+UNIT-22097: "ledger/tests/test_statements_month_end.py::test_page_pdf_and_csv_show_the_month_end_sections"
+UNIT-22098: "ledger/tests/test_statements_month_end.py::test_owner_summaries_leave_out_the_month_end_sections"
+UNIT-22099: "ledger/tests/test_statements_month_end.py::test_closed_month_is_filed_board_only_and_refiled_as_a_new_version"
 UNIT-221: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_ownership-owner_a]"
 UNIT-2210: "payments/tests/test_fixmoney_payments.py::test_open_checkout_is_not_expired_while_stripe_cannot_be_asked"
+UNIT-22100: "ledger/tests/test_statements_month_end.py::test_the_task_files_the_month"
+UNIT-22101: "ledger/tests/test_statements_month_end.py::test_the_full_demo_books_have_owner_checks_and_the_budgets_spending"
 UNIT-2211: "payments/tests/test_fixmoney_payments.py::test_open_checkout_unanswered_for_days_becomes_a_board_item"
 UNIT-2212: "payments/tests/test_fixmoney_payments.py::test_checkout_metadata_never_sends_an_empty_value_and_verifies_without_it"
 UNIT-2213: "payments/tests/test_fixmoney_payments.py::test_due_since_is_the_oldest_open_charge_like_my_account"

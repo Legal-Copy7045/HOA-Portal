@@ -2156,3 +2156,11 @@
   steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
   last: "not done yet"
 
+- key: "month end statements: the board reads the month-end sections"
+  check: "Finance > Financial statements for a closed month shows Cash flow (start and end cash agree with the balance sheet's bank lines), Variance (budget, month before, same month last year, Material marks), Owner balances by home, What the association owes vendors with the next three months, and Roll-forwards; the PDF prints them legibly on Letter paper and the CSV opens in a spreadsheet (MAN-923)."
+  steps: "Sign in as a demo board member; open Financial statements; choose last month; read each section against the bank statement and the payables page; download the PDF and print preview; open the CSV."
+  last: "not done yet"
+- key: "month end statements: a closed month is filed in Documents"
+  check: "After a month closes (by hand or by itself), Documents > Financial statements (board) holds Financial statements: <Month Year> within a few minutes; the board, manager and auditor can open it and an owner cannot see the folder; the statements page links to it (MAN-924)."
+  steps: "Close a month on the demo or test system; wait for the worker; open Documents as a board member and as an owner."
+  last: "not done yet"

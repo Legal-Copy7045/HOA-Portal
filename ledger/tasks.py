@@ -149,6 +149,15 @@ def payment_plans(timestamp: int) -> dict:
 # --- Release 0.49.0 (D105, D106, D115) ------------------------------------------------------
 
 
+@app.task(queue="maintenance", lock="file_month_statements")
+def file_month_statements(period: str) -> int:
+    """File a closed month's financial statements in Documents (owner
+    2026-12-12); queued by the month's close."""
+    from ledger.books import filing
+
+    return int(filing.file_month(period) is not None)
+
+
 @app.task(queue="maintenance", lock="audit_export")
 def build_audit_export(export_id: int) -> int:
     """Build one requested audit export (D105); never twice. One job per
