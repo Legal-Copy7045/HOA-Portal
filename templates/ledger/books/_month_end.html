@@ -1,0 +1,53 @@
+{% load portal %}{% with me=s.month_end %}
+  <section class="card" data-testid="cash-flow"><h2>Cash flow</h2>
+    <p class="small muted">Cash in the bank accounts and petty cash at the start and end of {{ period.label }}, and what moved it.</p>
+    <div class="split">{% for fund, f in me.cash_flow.funds.items %}<div><h3>{{ f.label }}</h3><div class="table-wrap"><table class="stack-sm"><tbody>
+      <tr><td class="cell-title">Cash at the start</td><td class="num" data-label="Amount">{{ f.opening|cents }}</td></tr>
+      {% for label, c in f.rows %}<tr><td class="cell-title">{{ label }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% empty %}<tr><td class="cell-title muted">No cash moved</td><td></td></tr>{% endfor %}
+      <tr><th>Cash at the end</th><th class="num">{{ f.closing|cents }}</th></tr></tbody></table></div>{% if not f.adds_up %}<p class="small">Start plus movements does not equal the end: check the month's reconciliation.</p>{% endif %}</div>{% endfor %}</div>
+    {% if me.cash_flow.runway.months is not None %}<p class="small" data-testid="runway">Operating cash covers about <strong>{{ me.cash_flow.runway.months }} months</strong> of operating spending ({{ me.cash_flow.runway.monthly_spending|cents }} a month, from {{ me.cash_flow.runway.source }}).</p>{% endif %}</section>
+  <section class="card" data-testid="variance"><h2>Variance</h2>
+    <p class="small muted">Material (marked <strong>Material</strong>): a change of at least {{ me.variance.material_cents|cents }} and at least {{ me.variance.material_percent }}%.</p>
+    <h3>Against the budget</h3>
+    {% if not me.variance.has_budget %}<p class="small muted">No adopted budget for this year.</p>{% else %}
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Line</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">Variance</th>{% if period.kind != "year" %}<th class="num">Budget to date</th><th class="num">Actual to date</th><th class="num">Variance to date</th>{% endif %}</tr></thead><tbody>
+      {% for r in me.variance.lines %}<tr><td class="cell-title">{{ r.name }}{% if r.material or r.material_ytd %} <span class="badge tone-warning">Material</span>{% endif %}</td><td class="num" data-label="Budget">{{ r.planned|cents }}</td><td class="num" data-label="Actual">{{ r.actual|cents }}</td><td class="num" data-label="Variance">{{ r.change|cents }}{% if r.percent is not None %} <span class="small muted">({{ r.percent }}%)</span>{% endif %}</td>{% if period.kind != "year" %}<td class="num" data-label="Budget to date">{{ r.planned_ytd|cents }}</td><td class="num" data-label="Actual to date">{{ r.actual_ytd|cents }}</td><td class="num" data-label="Variance to date">{{ r.change_ytd|cents }}</td>{% endif %}</tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+    <h3>Against earlier periods</h3>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th class="num">{{ period.label }}</th>{% for c in me.variance.comparisons %}<th class="num">{{ c.label }}</th><th class="num">Change</th>{% endfor %}</tr></thead><tbody>
+      {% for r in me.variance.accounts %}<tr><td class="cell-title">{{ r.account }}</td><td class="num" data-label="{{ period.label }}">{{ r.amount|cents }}</td>{% for a in r.against %}{% if a %}<td class="num" data-label="Earlier">{{ a.amount|cents }}</td><td class="num" data-label="Change">{{ a.change|cents }}{% if a.material %} <span class="badge tone-warning">Material</span>{% endif %}</td>{% else %}<td class="num muted" data-label="Earlier">n/a</td><td></td>{% endif %}{% endfor %}</tr>{% empty %}<tr><td class="muted">No income or expenses yet.</td></tr>{% endfor %}
+    </tbody></table></div>{% if me.variance.comparisons|length and not me.variance.comparisons.0.available %}<p class="small muted">n/a: before the books started.</p>{% endif %}</section>
+  {% if s.aging.homes_rows %}<section class="card" data-testid="owner-aging-homes"><h2>Owner balances by home</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Home</th>{% for l in s.aging.labels %}<th class="num">{{ l }}</th>{% endfor %}<th class="num">Total</th></tr></thead><tbody>
+      {% for r in s.aging.homes_rows %}<tr><td class="cell-title">{{ r.home }}</td>{% for l, c in r.labelled %}<td class="num" data-label="{{ l }}">{{ c|cents }}</td>{% endfor %}<td class="num" data-label="Total">{{ r.total|cents }}</td></tr>{% endfor %}
+    </tbody></table></div></section>{% endif %}
+  <section class="card" data-testid="payables"><h2>What the association owes vendors</h2>
+    <p class="small muted">Approved invoices not paid by {{ period.end|date:"M j, Y" }}, by days past due. Details: <a href="{% url 'payables_aging' %}?as_of={{ period.end|date:'Y-m-d' }}">What the association owes</a>.</p>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th>{% for l in me.payables.bucket_labels %}<th class="num">{{ l }}</th>{% endfor %}<th class="num">Total</th></tr></thead><tbody>
+      {% for r in me.payables.vendors %}<tr><td class="cell-title">{{ r.name }}</td>{% for l, c in r.cells %}<td class="num" data-label="{{ l }}">{{ c|cents }}</td>{% endfor %}<td class="num" data-label="Total">{{ r.total|cents }}</td></tr>{% empty %}<tr><td class="muted">Nothing owed.</td></tr>{% endfor %}
+      <tr><th>Approved, not yet paid</th>{% for l, c in me.payables.approved.cells %}<th class="num">{{ c|cents }}</th>{% endfor %}<th class="num">{{ me.payables.approved.total|cents }}</th></tr>
+    </tbody></table></div>
+    {% if me.payables.waiting.total %}<p class="small">Entered, not yet approved (not counted as owed): {{ me.payables.waiting.total|cents }}.</p>{% endif %}
+    <h3>Coming up in the next three months</h3>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th></th>{% for m in me.payables.months %}<th class="num">{{ m|date:"M Y" }}</th>{% endfor %}</tr></thead><tbody>
+      <tr><td class="cell-title">Approved invoices falling due</td>{% for c in me.payables.invoices_due %}<td class="num" data-label="Month">{{ c|cents }}</td>{% endfor %}</tr>
+      <tr><td class="cell-title">Contracts (at their cap)</td>{% for c in me.payables.contracts_due %}<td class="num" data-label="Month">{{ c|cents }}</td>{% endfor %}</tr>
+    </tbody></table></div><p class="small"><strong>Committed: {{ me.payables.upcoming_total|cents }}</strong></p></section>
+  <section class="card" data-testid="roll-forwards"><h2>Roll-forwards</h2>
+    <p class="small muted">Each balance other than cash from the start to the end of the period: prepaid expenses (taken off as each month is expensed), accounts payable (added when an invoice is approved, taken off when paid), investments, loans between funds and owner receivables.</p>
+    {% if me.roll_forwards.accounts %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th>Fund</th><th class="num">Start</th><th class="num">Added</th><th class="num">Taken off</th><th class="num">End</th></tr></thead><tbody>
+      {% for r in me.roll_forwards.accounts %}<tr><td class="cell-title">{{ r.account }}</td><td data-label="Fund">{{ r.fund }}</td><td class="num" data-label="Start">{{ r.opening|cents }}</td><td class="num" data-label="Added">{{ r.added|cents }}</td><td class="num" data-label="Taken off">{{ r.taken|cents }}</td><td class="num" data-label="End">{{ r.closing|cents }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small muted">No balances other than cash in this period.</p>{% endif %}
+    <h3>Reserve replacements and repairs</h3>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th class="num">This period</th><th class="num">Year to date</th></tr></thead><tbody>
+      {% for r in me.roll_forwards.reserve_spending %}<tr><td class="cell-title">{{ r.account }}</td><td class="num" data-label="This period">{{ r.period|cents }}</td><td class="num" data-label="Year to date">{{ r.ytd|cents }}</td></tr>{% endfor %}
+      <tr><th>Total from the reserve fund</th><th class="num">{{ me.roll_forwards.reserve_period_total|cents }}</th><th class="num">{{ me.roll_forwards.reserve_ytd_total|cents }}</th></tr>
+    </tbody></table></div><p class="small muted">Replacements are expenses of the reserve fund; the books record no depreciation.</p>
+    <h3>Loans between funds</h3>
+    {% if me.roll_forwards.loans %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Loan</th><th class="num">Start</th><th class="num">Lent</th><th class="num">Repaid</th><th class="num">End</th></tr></thead><tbody>
+      {% for r in me.roll_forwards.loans %}<tr><td class="cell-title">{{ r.name }}</td><td class="num" data-label="Start">{{ r.opening|cents }}</td><td class="num" data-label="Lent">{{ r.advanced|cents }}</td><td class="num" data-label="Repaid">{{ r.repaid|cents }}</td><td class="num" data-label="End">{{ r.closing|cents }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="small muted">No loans between funds in this period.</p>{% endif %}
+    <h3>Adjusting journal entries approved</h3>
+    {% if me.roll_forwards.adjustments %}<ul class="list small">{% for r in me.roll_forwards.adjustments %}<li><span class="grow">{{ r.ref }} · {{ r.on|date:"M j" }} · {{ r.reason }}</span><span>{{ r.cents|cents }}</span></li>{% endfor %}</ul>{% else %}<p class="small muted">None in this period.</p>{% endif %}
+  </section>
+{% endwith %}

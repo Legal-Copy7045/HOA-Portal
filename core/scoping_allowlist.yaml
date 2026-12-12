@@ -1216,6 +1216,8 @@
   "evaluate_year": {uses: 1, reason: "books: evaluate_year"}
   "fund_positions": {uses: 1, reason: "books: fund_positions"}
   "run": {uses: 1, reason: "books: run"}
+"ledger/books/filing.py":
+  "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
 "ledger/books/general_ledger.py":
   "_links": {uses: 1, reason: "general ledger: links"}
 "ledger/books/journal.py":
@@ -1225,6 +1227,11 @@
   "cash_items": {uses: 1, reason: "books: cash_items"}
   "opening_lines": {uses: 1, reason: "books: opening receivables"}
   "reconcile_account": {uses: 1, reason: "books: reconcile_account"}
+"ledger/books/month_end.py":
+  "cash_flow": {uses: 1, reason: "books: cash_flow (statements readers only)"}
+  "payables": {uses: 1, reason: "books: payables (statements readers only)"}
+  "roll_forwards": {uses: 1, reason: "books: roll_forwards (statements readers only)"}
+  "variance": {uses: 1, reason: "books: variance (statements readers only)"}
 "ledger/books/package.py":
   "_Who.__init__": {uses: 1, reason: "books package: staff names"}
   "_approval_trail": {uses: 1, reason: "books package: approval trail"}

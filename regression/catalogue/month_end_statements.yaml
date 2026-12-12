@@ -1,0 +1,15 @@
+# Month-end sections of the financial statements and the closed month filed in
+# Documents (owner 2026-12-12). Person-only checks: "month end statements: " in
+# manual.yaml.
+- feature: "Financial statements: cash flow by fund (start, receipts, operating spending, reserve replacements, investments, transfers and loans between funds, end) that adds up, and the months of operating spending the operating cash covers"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::test_cash_flow"]
+- feature: "Financial statements: variance against the budget (period and year to date) and against the month before and the same month last year, $500 and 10% marked material, n/a before the books started"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::test_material_rule", "^unit:ledger/tests/test_statements_month_end.py::test_variance"]
+- feature: "Financial statements: owner balances by home, what the association owes vendors by age and the next three months' commitments, roll-forwards of every balance other than cash, reserve replacements, loans between funds and adjusting entries; the same sections on the page, the PDF and the CSV; never in owners' summaries"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::test_roll_forward", "^unit:ledger/tests/test_statements_month_end.py::test_page_pdf_and_csv", "^unit:ledger/tests/test_statements_month_end.py::test_owner_summaries"]
+- feature: "Each closed month's statements PDF is filed by the worker in Documents > Financial statements (board), board, manager and auditor only, a new version when the month closes again; the statements page links to it"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_statements_month_end.py::test_closing_a_month", "^unit:ledger/tests/test_statements_month_end.py::test_closed_month_is_filed", "^unit:ledger/tests/test_statements_month_end.py::test_the_task_files", "^manual:month end statements: "]

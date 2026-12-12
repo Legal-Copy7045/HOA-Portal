@@ -1630,7 +1630,7 @@ FUNCTIONS += (
         "books.pages",
         "Books",
         "Books and finance pages: board/manager/auditor as the policy says; everyone else refused",
-        ("books.yaml", "financial_controls_055.yaml"),
+        ("books.yaml", "financial_controls_055.yaml", "month_end_statements.yaml"),
         _BOOKS_WALKED,
     ),
     F(

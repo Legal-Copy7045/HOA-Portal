@@ -153,6 +153,14 @@ SPECS = [
         "closed",
         "basis",
     ),
+    # Each closed month's statements filed in Documents (owner 2026-12-12).
+    _spec(
+        "books.statements_filed",
+        "Financial statements filed in Documents",
+        "period",
+        "version",
+        "basis",
+    ),
     # The accrual basis (D138)
     _spec(
         "books.invoice_accrued",

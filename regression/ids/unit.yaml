@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22149
+# highest issued: UNIT-22158
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9719,6 +9719,15 @@ UNIT-22147: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_p
 UNIT-22148: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_permission[document]"
 UNIT-22149: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_permission[features]"
 UNIT-2215: "payments/tests/test_fixmoney_payments.py::test_pay_button_opens_the_amount_page_when_nothing_is_quoted"
+UNIT-22150: "ledger/tests/test_statements_month_end.py::test_closing_a_month_queues_its_filing"
+UNIT-22151: "ledger/tests/test_statements_month_end.py::test_cash_flow_adds_up_by_fund"
+UNIT-22152: "ledger/tests/test_statements_month_end.py::test_material_rule"
+UNIT-22153: "ledger/tests/test_statements_month_end.py::test_variance_compares_with_the_month_before_and_a_year_earlier"
+UNIT-22154: "ledger/tests/test_statements_month_end.py::test_roll_forward_and_owner_balances_by_home"
+UNIT-22155: "ledger/tests/test_statements_month_end.py::test_page_pdf_and_csv_show_the_month_end_sections"
+UNIT-22156: "ledger/tests/test_statements_month_end.py::test_owner_summaries_leave_out_the_month_end_sections"
+UNIT-22157: "ledger/tests/test_statements_month_end.py::test_closed_month_is_filed_board_only_and_refiled_as_a_new_version"
+UNIT-22158: "ledger/tests/test_statements_month_end.py::test_the_task_files_the_month"
 UNIT-2216: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[WIRE FROM ACCT 000123456789 RTN 021000021-WIRE FROM ACCT \\u2022\\u2022\\u2022\\u20226789 RTN \\u2022\\u2022\\u2022\\u20220021]"
 UNIT-2217: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ACCT#0001-2345-6789 PMT-ACCT#\\u2022\\u2022\\u2022\\u20226789 PMT]"
 UNIT-2218: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ACH ID 1234 5678 9012-ACH ID \\u2022\\u2022\\u2022\\u20229012]"
