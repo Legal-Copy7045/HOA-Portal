@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import Lot
-from core import conflicts, policy
+from core import approval_rules, conflicts, policy
 from core.money import MoneyField
 from ledger import accounts as ledger_accounts
 from ledger import payables, writeoffs
@@ -168,6 +168,11 @@ def writeoff_detail(request, pk):
             and policy.can(user, "writeoff.approve")
             and not own["own_matter"],
             "proposer": wo.proposed_by_id == user.pk,
+            # The proposer sees Approve only when they could finish it alone
+            # (the rule, setup mode, sole board member); otherwise "Waiting
+            # for another board member", never a button that refuses them.
+            "proposer_alone": wo.proposed_by_id == user.pk
+            and approval_rules.starter_could_finish(writeoffs.RULE, user, started_at=wo.created_at),
             # Owner report 2026-12-12: "Put on the board agenda" (D204).
             "put_agenda": record_sources.put_offer(user, "writeoff", wo),
             "can_recover": approved

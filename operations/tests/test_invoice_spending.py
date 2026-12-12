@@ -508,3 +508,23 @@ def test_a_waiting_estimate_reaches_the_board_in_my_items(w):
     assert f"Approve an estimate of $700.00: {wo}" in _my_titles(w["b1"])
     WorkOrder.objects.filter(pk=wo.pk).update(state="cancelled")
     assert f"Approve an estimate of $700.00: {wo}" not in _my_titles(w["b1"])
+
+
+def test_the_entrant_of_an_estimate_sees_waiting_not_a_button(w, client):
+    """Owner report 2026-12-12: "Waiting for another board member" instead
+    of an Approve button the service refuses; setup mode still allows it."""
+    from unittest import mock
+
+    from core import setup_mode
+
+    wo = _work_order(w)
+    estimate = spending.record_estimate(wo, amount_cents=50000, quote=sample_pdf(), actor=w["b1"])
+    assert spending.estimate_block_reason(estimate, w["b1"]).startswith(
+        "Waiting for another board member"
+    )
+    client.force_login(w["b1"])
+    page = client.get(reverse("work_order_detail", args=[wo.pk])).content.decode()
+    assert "Waiting for another board member" in page
+    assert "approve_estimate" not in page
+    with mock.patch.object(setup_mode, "on", return_value=True):
+        assert spending.estimate_block_reason(estimate, w["b1"]) is None

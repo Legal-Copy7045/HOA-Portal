@@ -31,7 +31,8 @@
         {% if can_decide %}<button type="submit" name="action" value="approve">Approve</button><button type="submit" name="action" value="reject" class="secondary">Refuse</button>{% endif %}
         {% if can_cancel %}<button type="submit" name="action" value="cancel" class="secondary">Cancel my request</button>{% endif %}
       </div></form>
-    {% elif task.state == "approval" %}<p class="small muted">Another board member, not the person who asked, approves or refuses this.</p>{% endif %}
+    {% endif %}
+    {% if task.state == "approval" and not can_decide %}<p data-testid="host-task-waiting-other"><strong>Waiting for another board member{% if task.kind == "install_preview" %} or sysadmin{% endif %}.</strong> <span class="small muted">{% if task.requested_by_id == request.user.pk %}You asked for this, so someone other than you approves or refuses it.{% else %}Another board member, not the person who asked, approves or refuses this.{% endif %}</span></p>{% endif %}
   </section>
   {% if needs_input %}<section class="card" id="input"><h2>{% if spec.input == "token" %}Paste the new tunnel token{% else %}An earlier secret key (optional){% endif %}</h2>
     <p class="small">{% if spec.input == "token" %}From the Cloudflare dashboard (Zero Trust, Networks, Tunnels, your tunnel, its install command): the long value that starts with eyJ. Pasting the whole install line is fine.{% else %}Leave it empty to use the earlier keys the server kept when the key was rotated here, or paste one from the password manager.{% endif %} It is sealed in this request for the server's own key and never stored or shown; it cannot be read back.</p>

@@ -2158,6 +2158,6 @@
 
 
 - key: "Write-off reaches the other board members and the agenda"
-  check: "On a desktop and a phone: board member A proposes a write-off on a home that is not theirs. Board member B sees 'Approve or decline a $X write-off on <home>' in My items and on the dashboard, and A does not; on a scheduled board meeting's Agenda step the write-off is suggested under 'Write-offs waiting for approval', privately; the write-off page offers 'Put on the board agenda'; adopted at the meeting by B, the write-off is approved and leaves B's My items (owner report 2026-12-12)."
+  check: "On a desktop and a phone: board member A proposes a write-off on a home that is not theirs. Board member B sees 'Approve or decline a $X write-off on <home>' in My items and on the dashboard, and A does not; on a scheduled board meeting's Agenda step the write-off is suggested under 'Write-offs waiting for approval', privately; the write-off page offers 'Put on the board agenda'; adopted at the meeting by B, the write-off is approved and leaves B's My items; on the write-off page A sees 'Waiting for another board member' and Withdraw, never Approve (owner report 2026-12-12)."
   steps: "POC with fictional data; two board logins; a home with an old open charge; a board meeting scheduled ahead."
   last: "not done yet"

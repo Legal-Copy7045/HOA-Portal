@@ -11,3 +11,6 @@
 - feature: "Guard: every Approval rules row either names the function that puts its waiting step in My items (called from core/my_items.py) or says why nothing waits; a new row fails until classified"
   since: "0.101.0"
   match: ["^unit:core/tests/test_waiting_reaches_my_items.py::"]
+- feature: "The one who started a two-person step sees 'Waiting for another board member' on its page instead of an Approve button the service refuses (write-off proposer, who may still withdraw it; contract entrant or a board member who already approved; estimate entrant; opening correction recorder; server task requester), unless the Approval rules let them finish alone (the row after its notice, setup mode, sole board member, escalation)"
+  since: "0.101.0"
+  match: ["^unit:ledger/tests/test_writeoffs.py::test_(the_proposer_sees|another_board_member_still_sees)", "^unit:operations/tests/test_contracts.py::test_(the_entrant_sees|one_who_approved_sees)", "^unit:operations/tests/test_invoice_spending.py::test_the_entrant_of_an_estimate_sees", "^unit:ledger/tests/test_opening_balances.py::test_the_recorder_sees", "^unit:core/tests/test_browser_ops.py::test_the_requester_sees", "^unit:core/tests/test_approval_rules.py::test_starter_could_finish", "^manual:Write-off reaches the other board members and the agenda"]

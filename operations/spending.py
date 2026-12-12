@@ -267,14 +267,18 @@ def estimate_block_reason(estimate, actor) -> str | None:
         return "You approved this estimate."
     if conflicts.own_matter(actor, estimate):
         return conflicts.note_for(estimate, actor)
-    from core import approval_rules, setup_mode
+    from core import approval_rules
 
-    if (
-        estimate.entered_by_id == actor.pk
-        and approval_rules.needs_second(ESTIMATE_RULE)
-        and not setup_mode.on()
+    # Never a button the service refuses (owner report 2026-12-12): the one
+    # who entered it sees Approve only when the approval rules let them
+    # finish alone (the rule, setup mode, sole board member).
+    if estimate.entered_by_id == actor.pk and not approval_rules.starter_could_finish(
+        ESTIMATE_RULE, actor, started_at=estimate.created_at
     ):
-        return "You entered this estimate; another board member approves it."
+        return (
+            "Waiting for another board member: you entered this estimate, so a board "
+            "member other than you approves it."
+        )
     return None
 
 

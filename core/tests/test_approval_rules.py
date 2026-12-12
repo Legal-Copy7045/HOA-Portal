@@ -1126,3 +1126,27 @@ def test_raising_an_approval_amount_is_audited_naming_the_rule_and_the_board_mem
     assert event.actor_id == b1.pk
     assert event.metadata["key"] == "invoice.dual_approval_cents"
     assert event.metadata["delayed_id"] == out.pk
+
+
+def test_starter_could_finish_follows_the_rule_and_its_fallbacks(monkeypatch):
+    """A page offers the starter the button only when the service would let
+    them finish alone (owner report 2026-12-12)."""
+    from core import sole_board
+
+    board = make_member(board=True)
+    owner = make_member()
+    key = "ledger.writeoff"  # "a board member other than the proposer"
+    now = timezone.now()
+    monkeypatch.setattr(setup_mode, "on", lambda: False)
+    monkeypatch.setattr(sole_board, "applies", lambda actor: False)
+    assert not ar.starter_could_finish(key, board, started_at=now)
+    assert not ar.starter_could_finish(key, None, started_at=now)
+    monkeypatch.setattr(setup_mode, "on", lambda: True)
+    assert ar.starter_could_finish(key, board, started_at=now)
+    assert not ar.starter_could_finish(key, owner, started_at=now)  # fallbacks: board only
+    monkeypatch.setattr(setup_mode, "on", lambda: False)
+    monkeypatch.setattr(sole_board, "applies", lambda actor: True)
+    assert ar.starter_could_finish(key, board, started_at=now)
+    monkeypatch.setattr(sole_board, "applies", lambda actor: False)
+    monkeypatch.setattr(ar, "starter_may_approve", lambda k, amount_cents=None: True)
+    assert ar.starter_could_finish(key, board, started_at=now)

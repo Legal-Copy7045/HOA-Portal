@@ -85,7 +85,7 @@ def test_put_on_the_board_agenda_from_the_write_off_page(w):
     c = _client(w["board"][0])  # the proposer may put it there
     page = c.get(reverse("writeoff_detail", args=[wo.pk])).content.decode()
     assert 'data-testid="put-on-agenda-button"' in page
-    assert 'data-testid="writeoff-proposer-note"' in page
+    assert 'data-testid="writeoff-waiting-other"' in page
     r = c.post(reverse("agenda_source_put", args=["writeoff", wo.pk]), {"meeting": w["meeting"].pk})
     item = AgendaItem.objects.unscoped("t").get(source_key="writeoff", source_id=wo.pk)
     assert r.status_code == 302 and r.url == reverse("agenda_item", args=[item.pk])

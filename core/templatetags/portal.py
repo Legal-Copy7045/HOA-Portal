@@ -1031,6 +1031,19 @@ def starter_may_finish(key: str, started_at) -> bool:
     )
 
 
+@register.simple_tag(takes_context=True)
+def starter_could_finish(context, key: str, started_at, amount_cents=None) -> bool:
+    """{% starter_could_finish "ledger.writeoff" wo.created_at as ok %}: the
+    signed-in starter could complete this alone now (the rule, after its
+    notice, or a fallback: setup mode, sole board member, escalation)."""
+    from core import approval_rules
+
+    request = context.get("request")
+    return approval_rules.starter_could_finish(
+        key, getattr(request, "user", None), started_at=started_at, amount_cents=amount_cents
+    )
+
+
 @register.simple_tag
 def notice_words(key: str, started_at) -> str:
     """Who may finish a step under its approval rule (D181), for the one who

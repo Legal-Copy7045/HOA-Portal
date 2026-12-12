@@ -560,3 +560,47 @@ def test_the_proposal_shows_on_the_other_board_members_dashboard(w, client):
     client.force_login(w["board"])
     page = client.get(reverse("home")).content.decode()
     assert "Approve or decline a $150.00 write-off" not in page
+
+
+def test_the_proposer_sees_waiting_not_an_approve_button(w, client):
+    """Owner report 2026-12-12: the proposer never sees an Approve button the
+    service then refuses; they see "Waiting for another board member" and
+    may withdraw it."""
+    wo = _propose(w)
+    client.force_login(w["board"])
+    page = client.get(reverse("writeoff_detail", args=[wo.pk])).content.decode()
+    assert 'data-testid="writeoff-waiting-other"' in page
+    assert "Waiting for another board member." in page
+    assert "/do/approve/" not in page
+    assert 'data-testid="writeoff-decline"' in page and "Withdraw" in page
+    response = client.post(
+        reverse("writeoff_action", args=[wo.pk, "decline"]), {"note": "Paid in the end"}
+    )
+    assert response.status_code == 302 and writeoffs.status(wo) == "declined"
+
+
+def test_another_board_member_still_sees_approve_and_no_waiting_note(w, client):
+    wo = _propose(w)
+    client.force_login(w["board2"])
+    page = client.get(reverse("writeoff_detail", args=[wo.pk])).content.decode()
+    assert "/do/approve/" in page and "writeoff-waiting-other" not in page
+    assert "Withdraw" not in page
+
+
+@pytest.mark.parametrize("how", ["rule_one", "setup_mode", "sole_board"])
+def test_the_proposer_sees_approve_when_they_may_finish_alone(w, client, how):
+    from unittest import mock
+
+    from core import approval_rules, setup_mode, sole_board
+
+    wo = _propose(w)
+    patches = {
+        "rule_one": mock.patch.object(approval_rules, "starter_may_approve", return_value=True),
+        "setup_mode": mock.patch.object(setup_mode, "on", return_value=True),
+        "sole_board": mock.patch.object(sole_board, "applies", return_value=True),
+    }
+    client.force_login(w["board"])
+    with patches[how]:
+        page = client.get(reverse("writeoff_detail", args=[wo.pk])).content.decode()
+    assert "/do/approve/" in page and "writeoff-waiting-other" not in page
+    assert 'data-testid="writeoff-proposer-note"' in page
