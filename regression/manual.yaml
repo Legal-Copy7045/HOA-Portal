@@ -2156,6 +2156,6 @@
   steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
   last: "not done yet"
 - key: "live bring forward: the chair brings an item forward on a phone and a desktop"
-  check: "During a live board meeting the chair opens Bring forward an item, picks an item from a later meeting, and it appears on the agenda marked Brought forward with the not-in-the-notice note; the later meeting's Agenda step lists it under Brought forward to another meeting; a private item brought forward in the open session is not shown to owners watching; the draft minutes say brought forward from the floor; not in the posted notice. The page reads well on a phone (MAN-923, D-FORWARD)."
+  check: "During a live board meeting the chair opens Bring forward an item, picks an item from a later meeting, and it appears on the agenda marked Brought forward with the not-in-the-notice note; the later meeting's Agenda step lists it under Brought forward to another meeting; a private item brought forward in the open session is not shown to owners watching; the draft minutes say brought forward from the floor; not in the posted notice. The page reads well on a phone. The screen-share window on a projector or TV shows the community band (logo, name, date) clearly and the agenda and votes as readable as before, in light and dark (MAN-923, D-FORWARD)."
   steps: "POC: two scheduled board meetings, an item on the later one; start the earlier one from 30 minutes before its time."
   last: "not done yet"

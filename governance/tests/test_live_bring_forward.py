@@ -293,3 +293,33 @@ def test_an_owners_topic_suggestion_is_brought_forward_and_the_owner_is_told(
         agenda_suggest.bring_forward(m, f"topic:{req.pk}", actor=b[0])
     # Before the meeting starts, live suggestions are not offered.
     assert agenda_suggest.suggestions(_meeting(b[0], days=2), b[0], live=True) == []
+
+
+# --- The branded band on the live page and the screen-share window (owner 2026-12-12) -----------
+
+
+def test_the_live_page_and_screen_share_window_carry_the_community_band(w, settings):
+
+    m, c = _now_running(w)
+    for name in ("meeting_live", "meeting_present"):
+        page = c[0].get(reverse(name, args=[m.pk])).content.decode()
+        assert 'data-testid="meeting-band"' in page, name
+        assert 'data-band-scheme="' in page and settings.SITE_NAME in page, name
+        assert "site-logo-img" in page, name
+    present = c[0].get(reverse("meeting_present", args=[m.pk])).content.decode()
+    # The screen share loads the band colors; its content keeps present.css's own.
+    assert present.index("schemes.css") < present.index("present.css")
+    # The refreshed region never repeats the band.
+    part = c[0].get(reverse("meeting_present", args=[m.pk]) + "?part=1").content.decode()
+    assert "meeting-band" not in part
+
+
+def test_the_band_is_readable_on_a_projector_in_every_scheme():
+    from core import palettes
+
+    css = palettes.SCHEMES_CSS.read_text()
+    for p in palettes.PALETTES:
+        assert f'.meeting-band[data-band-scheme="{p.key}"]' in css
+        for mode in ("light", "dark"):
+            band = palettes.band_tokens(p, mode)["--band-bg"]
+            assert palettes.contrast("#ffffff", band) >= 7, (p.key, mode)

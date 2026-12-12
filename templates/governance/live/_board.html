@@ -20,7 +20,7 @@
       {% else %}<span class="live-item"><span>{{ r.n }}. {{ r.title }}{% if r.item.private %} <span class="badge tone-warning">Private</span>{% endif %}{% if r.item.brought_forward %} <span class="badge tone-info" data-testid="live-forwarded">Brought forward</span>{% endif %}</span>{% if r.state %}<span class="badge tone-{{ r.tone }}" data-testid="live-state">{{ r.state }}</span>{% endif %}</span>{% endif %}</li>{% empty %}<li class="muted">No items on this meeting.</li>{% endfor %}</ol>
     {% if is_chair and running %}<details class="live-floor"><summary>Add an item from the floor</summary>
       <form method="post" action="{% url 'meeting_live_action' m.pk 'floor' %}" class="stack">{% csrf_token %}<label for="floor-title">Title</label><input id="floor-title" name="title" maxlength="200" required><label for="floor-motion">Motion (leave empty for a discussion only)</label><textarea id="floor-motion" name="motion" rows="2" maxlength="5000"></textarea><div><button type="submit" class="secondary small" data-testid="live-floor-add">Add to the agenda</button></div>{% if live.executive %}<p class="help">Added as a private item of the executive session.</p>{% endif %}</form></details>
-    <p class="live-forward"><a class="btn secondary small" href="{% url 'meeting_live_forward' m.pk %}" data-testid="live-forward">Bring forward an item</a> <span class="small muted">One that wasn't scheduled for this meeting</span></p>{% endif %}
+    <p class="live-forward"><a href="{% url 'meeting_live_forward' m.pk %}" data-testid="live-forward">Bring forward an item</a><span class="small muted">One that wasn't scheduled for this meeting, raised from the floor</span></p>{% endif %}
   </section>
 
   <div class="stack">
