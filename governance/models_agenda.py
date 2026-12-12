@@ -88,6 +88,19 @@ class AgendaItem(ScopedModel):
     )
     position = models.PositiveSmallIntegerField(default=0)
     added_at_meeting = models.BooleanField(default=False)
+    # Brought forward from the floor (owner 2026-12-12, D-FORWARD): an
+    # existing or suggested item the chair took up at a running meeting it
+    # was not scheduled for. The minutes say so ("not in the posted
+    # notice"); ``brought_forward_from`` is the meeting it was on before
+    # (none: it was waiting for a meeting or newly suggested).
+    brought_forward = models.BooleanField(default=False)
+    brought_forward_from = models.ForeignKey(
+        "governance.Meeting",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="items_brought_forward",
+    )
     needs_decision = models.BooleanField(default=True)
     motion_text = models.TextField(blank=True)
     # Executive session. ``private_locked``: the source makes it private

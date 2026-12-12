@@ -58,14 +58,17 @@ def _day(d) -> str:
     return f"{d:%b} {d.day}, {d.year}"
 
 
-def available(meeting, user) -> bool:
+def available(meeting, user, *, live: bool = False) -> bool:
+    """Before the meeting starts; ``live``: while it is under way (the
+    chair brings a suggestion forward from the floor, D-FORWARD)."""
     from governance.models import MeetingKind, MeetingStatus
 
+    started = timezone.now() >= meeting.starts_at
     return (
         can(user, "agenda.send")
         and meeting.kind in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
         and meeting.status == MeetingStatus.SCHEDULED
-        and timezone.now() < meeting.starts_at
+        and started == live
     )
 
 
@@ -255,11 +258,21 @@ def _records(meeting, user) -> list[Suggestion]:
     return out
 
 
-def suggestions(meeting, user) -> list[Suggestion]:
-    if not available(meeting, user):
+# While the meeting runs, existing items (waiting or tabled) are offered by
+# ``agenda.forward_choices``; these make a new item or take an owner's topic.
+LIVE_KINDS = ("arc", "retention", "topic", "src")
+
+
+def suggestions(meeting, user, *, live: bool = False) -> list[Suggestion]:
+    if not available(meeting, user, live=live):
         return []
     out: list[Suggestion] = []
-    for find in (_arc, _waiting, _retention, _topics, _tabled, _records):
+    finds = (
+        (_arc, _retention, _topics, _records)
+        if live
+        else (_arc, _waiting, _retention, _topics, _tabled, _records)
+    )
+    for find in finds:
         out += find(meeting, user)
     if meeting.kind == "executive":
         out = [s for s in out if s.private]
@@ -377,3 +390,48 @@ def _add_arc(meeting, pk, *, actor, request=None):
         actor=actor,
         request=request,
     )
+
+
+def bring_forward(meeting, key, *, actor, request=None):
+    """The chair brings one suggestion forward to the meeting under way
+    (D-FORWARD): the item is made (or the owner's topic taken) as the
+    suggestion would make it, then brought forward like any existing item,
+    in one transaction. Only a key still suggested now counts."""
+    from governance import agenda, record_sources
+    from governance.agenda import AgendaError
+    from governance.models import TopicRequest
+
+    require(actor, "agenda.send")
+    if not available(meeting, actor, live=True):
+        raise AgendaError("Suggestions are brought forward while the meeting is under way.")
+    if not well_formed(key) or key not in {s.key for s in suggestions(meeting, actor, live=True)}:
+        raise AgendaError("That suggestion is no longer waiting: reload the page.")
+    kind, _, raw = key.partition(":")
+    with transaction.atomic():
+        if kind == "src":
+            source_key, _, raw_pk = raw.partition(":")
+            try:
+                item = record_sources.put_on_agenda(
+                    source_key, int(raw_pk), actor=actor, request=request
+                )
+            except (LookupError, ValueError) as exc:
+                raise AgendaError("That suggestion is no longer waiting: reload the page.") from exc
+        elif kind == "arc":
+            item = _add_arc(None, int(raw), actor=actor, request=request)
+        elif kind == "topic":
+            item = TopicRequest.objects.for_user(actor).get(pk=int(raw)).agenda_item
+        else:  # retention
+            item = agenda.add_item(
+                title="Records past their retention period",
+                description=(
+                    "The records past their retention period, for the board's decision "
+                    "on each (Records retention)."
+                ),
+                kind="other",
+                needs_decision=False,
+                source=(RETENTION_KEY, int(raw)),
+                actor=actor,
+                request=request,
+            )
+        item.refresh_from_db()
+        return agenda.bring_forward(item, meeting, actor=actor, request=request)

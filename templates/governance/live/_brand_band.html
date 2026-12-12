@@ -1,0 +1,4 @@
+{% load portal %}{# The live meeting's branded band (owner 2026-12-12): the community's logo and name and the meeting, in the site's color scheme (Settings, Branding and Appearance). Only the band carries the brand colors; the content below keeps its own high-contrast colors for a projector or TV. #}<header class="meeting-band" data-band-scheme="{{ ui_site_scheme|default:'oak' }}" data-testid="meeting-band">
+  <span class="meeting-band-org">{% site_logo_img 48 "meeting-band-logo" %}{% if not site_logo.includes_name %}<span class="meeting-band-name" data-testid="meeting-band-name">{{ SITE_NAME }}</span>{% endif %}</span>
+  <span class="meeting-band-meeting">{% if not band_no_title %}<span class="meeting-band-title">{{ m.title }}</span>{% endif %}<span class="meeting-band-when">{{ m.starts_at|date:"l, F j, Y" }} · {{ m.starts_at|date:"g:i A" }}{% if m.location %} · {{ m.location }}{% endif %}</span></span>
+</header>

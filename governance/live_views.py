@@ -57,6 +57,7 @@ ACTIONS = (
     "table",
     "no_action",
     "floor",
+    "forward",
     "action_add",
     "walk_in",
     "end_review",
@@ -84,6 +85,24 @@ def meeting_live(request, pk):
         "governance/live/_board.html" if request.GET.get("part") else "governance/live/board.html"
     )
     return render(request, template, ctx)
+
+
+@login_required
+def meeting_live_forward(request, pk):
+    """The chair's "Bring forward an item" page (D-FORWARD): its own page,
+    not part of the region that refreshes every few seconds. Board and
+    manager reach it (404 for everyone else); only the chair of the running
+    meeting gets the choices, and the POST goes through ``forward``."""
+    meeting = _board_meeting(request, pk)
+    return render(
+        request,
+        "governance/live/forward.html",
+        {
+            "m": meeting,
+            "forward": live_chair.forward_options(meeting, request.user),
+            "note": agenda.FORWARD_NOTE,
+        },
+    )
 
 
 def _person_from_post(request) -> Person:
@@ -125,6 +144,7 @@ def meeting_live_action(request, pk, action):
         "table": "Tabled to the next meeting.",
         "no_action": "Marked: no action needed.",
         "floor": "Item added from the floor.",
+        "forward": "Item brought forward from the floor. It is now on this meeting's agenda.",
         "action_add": "Action item added.",
         "walk_in": "Added to the attendance.",
         "end_review": "The meeting has ended. Review the minutes.",
@@ -202,6 +222,8 @@ def meeting_live_action(request, pk, action):
                 actor=user,
                 request=request,
             )
+        elif action == "forward":
+            live_chair.bring_forward(meeting, post.get("choice", ""), actor=user, request=request)
         elif action == "action_add":
             live_chair.add_action(
                 meeting,

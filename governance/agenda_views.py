@@ -778,6 +778,8 @@ def meeting_agenda_context(request, meeting) -> dict:
         return {"can_agenda": False}
     return {
         "items": agenda.meeting_items(meeting),
+        # D-FORWARD: items brought forward from this meeting to an earlier one.
+        "forwarded_away": agenda.brought_forward_away(meeting, user),
         "draft": agenda.minutes_draft(meeting),
         "preview": agenda.publication_content(meeting) if request.GET.get("preview") else None,
         "publication": agenda.latest_publication(meeting),

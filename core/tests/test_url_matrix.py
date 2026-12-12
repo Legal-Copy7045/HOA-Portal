@@ -649,6 +649,8 @@ PROTECTED = {
     "meeting_live_action": ("POST", "executive_meeting"),
     "meeting_live_status": ("GET", "executive_meeting"),
     "meeting_present": ("GET", "executive_meeting"),
+    # D-FORWARD (owner 2026-12-12): the chair's "Bring forward an item" page.
+    "meeting_live_forward": ("GET", "executive_meeting"),
     "phone_votes": ("GET", None),
     # 0.90.0 (D195, D196): the "I'm here" page a check-in code leads to, the
     # check-in screen and its steps open only on meetings the person may see
