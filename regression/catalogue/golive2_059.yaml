@@ -7,7 +7,7 @@
   since: "0.59"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_opening_statements\\.py::test_"]
-- feature: "Finance → Possible double payments (n): in the first 60 days after the books start, an owner whose month's payments exceed its charges by about one monthly charge and who paid both through the portal and outside it, or the same amount twice; on Reconcile a statement, Find the difference and the Finance overview; refund link (Disbursements) or Mark checked (append-only, audited with ids); My item for the treasurer; never refunds automatically; board only, own home refused"
+- feature: "Finance → Possible double payments (n): in the first 60 days after the books start, an owner whose month's payments exceed its charges plus anything still owed from before the month by about one monthly charge and who paid both through the portal and outside it, or the same amount more than once (\"3 payments of $40.00\"); one card per home and month with the payments as one-line chips (positive amounts), the extra paid and the credit now; on Reconcile a statement, Find the difference and the Finance overview; refund link (Disbursements) or Mark checked (append-only, audited with ids); My item for the treasurer; never refunds automatically; board only, own home refused"
   since: "0.59"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_double_payments\\.py::test_"]
