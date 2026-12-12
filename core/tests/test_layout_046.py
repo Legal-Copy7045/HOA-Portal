@@ -97,7 +97,7 @@ def test_owner_sections_are_unchanged(rf, w):
     # The owner's groups: every one starts open (0.88.0).
     assert {s["title"]: s["open"] for s in nav["sections"] if s["title"]} == {
         "My home": True,
-        "Votes and meetings": True,
+        "Votes & meetings": True,
         "Documents": True,
         "Community": True,
     }

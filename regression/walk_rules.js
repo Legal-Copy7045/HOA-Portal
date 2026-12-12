@@ -246,4 +246,38 @@ function splitColumns() {
   return found;
 }
 
-module.exports = { emptyGaps, tightBelow, splitColumns, REAUTH_LANDING, isReauthLanding, isDownloadError, isDownloadOk, DOWNLOAD_TYPES };
+// Menu items on one line (owner 2026-12-12: "Property and Vendors" wrapped, and "Publish and
+// Decide" wrapped when it had a count). Run in the page (page.evaluate(navWraps)): every shown
+// menu link and section heading in the sidebar, its words and its count badge, on one line.
+// Self-contained: it is serialized.
+function navWraps() {
+  const side = document.querySelector('.sidebar');
+  if (!side) return [];
+  const cs0 = getComputedStyle(side);
+  if (cs0.display === 'none' || cs0.visibility === 'hidden') return [];
+  const found = [];
+  for (const el of side.querySelectorAll('nav a, nav summary')) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) continue;
+    if (el.closest('details:not([open])') && !el.matches('summary')) continue;
+    const tops = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const pe = n.parentElement;
+      if (pe && (pe.closest('.sr-only') || getComputedStyle(pe).display === 'none')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const rr of range.getClientRects()) if (rr.width > 0) tops.push([rr.top, rr.height]);
+    }
+    if (tops.length < 2) continue;
+    const lineH = Math.max(...tops.map((t) => t[1]));
+    const ys = tops.map((t) => t[0] + t[1] / 2);
+    if (Math.max(...ys) - Math.min(...ys) > lineH * 0.6) {
+      found.push(`menu item "${el.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)}" wraps onto more than one line`);
+    }
+  }
+  return found;
+}
+
+module.exports = { emptyGaps, tightBelow, splitColumns, navWraps, REAUTH_LANDING, isReauthLanding, isDownloadError, isDownloadOk, DOWNLOAD_TYPES };

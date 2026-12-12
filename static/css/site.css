@@ -27,7 +27,7 @@
   --shadow-lg: 0 10px 30px rgba(20, 30, 25, .12);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sidebar: 248px;
+  --sidebar: 290px;
 }
 
 /* ---------- Base ---------- */
@@ -112,7 +112,11 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .scrim { display: none; }
 .topbar { display: none; }
-.content { width: 100%; max-width: 1120px; padding: 1.75rem 2rem 3rem; }
+/* One page width everywhere (owner 2026-12-12): every signed-in page is up to 1440 px wide, so the
+   frame never jumps between pages; only the sign-in steps are narrow. Long running text keeps a
+   readable line (below); tables, forms and card grids use the width. No template sets its own
+   page width (core/tests/test_page_width.py). */
+.content { width: 100%; max-width: 1440px; padding: 1.75rem 2rem 3rem; }
 .content.narrow { max-width: 760px; }
 
 /* ---------- Page header ---------- */
@@ -376,6 +380,9 @@ details:not(.panel) > summary:where(:not(.btn)) { cursor: pointer; color: var(--
 
 /* ---------- Misc ---------- */
 .prose { max-width: 46rem; }
+/* Long running text keeps a readable line on the wide page (owner 2026-12-12): paragraphs straight
+   in the page, a card or a panel stop at about 90 characters; tables, forms and grids use the width. */
+:where(#main, .card, .panel-body) > p:where(:not(.alert, .status, .actions, .form-actions)), .page-head .subtitle { max-width: 90ch; }
 .prose p { margin-bottom: .9rem; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.25rem; margin: 0; }
 .kv dt { color: var(--muted); font-size: .9rem; }
@@ -637,7 +644,6 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
    in the column beside it (grid areas); below 1100 px the parts follow the
    page's own order, so what is seen and what is read match (WCAG 1.3.2,
    review F12). */
-.content.wide { max-width: 1440px; }
 .item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); grid-template-rows: auto 1fr; grid-template-areas: "main top" "main side"; column-gap: 1rem; align-items: start; }
 .item-top { grid-area: top; }
 .item-main { grid-area: main; }

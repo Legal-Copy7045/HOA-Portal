@@ -9,6 +9,7 @@ import re
 import pytest
 from django.core import mail
 from django.urls import reverse
+from django.utils.html import escape
 
 from community import services as community
 from community.models import Account, Role
@@ -52,8 +53,8 @@ def test_board_badge_only_on_work_section_pages_for_every_role(client, board):
                 if page.status_code != 200:
                     continue
                 has = BADGE in page.content.decode()
-                # Publish and decide repeats shared pages: the page itself is the same page.
-                if has != section["work"] and section["title"] != "Publish and decide":
+                # Publish & decide repeats shared pages: the page itself is the same page.
+                if has != section["work"] and section["title"] != "Publish & decide":
                     wrong.append((role, item["label"], has))
     assert not wrong, wrong
 
@@ -89,8 +90,8 @@ def test_work_sections_sit_under_one_board_heading(client, board):
     nav = response.context["nav"]
     assert [s["title"] for s in nav["work_sections"]] == [
         "Association",
-        "Publish and decide",
-        "Property and vendors",
+        "Publish & decide",
+        "Property & vendors",
         "Finance",
     ]
     # 0.84.0: Settings follows Community for the board (tail_sections).
@@ -103,12 +104,12 @@ def test_work_sections_sit_under_one_board_heading(client, board):
     work = html.split(heading)[1]
     for title in (
         "Association",
-        "Publish and decide",
-        "Property and vendors",
+        "Publish & decide",
+        "Property & vendors",
         "Finance",
         "Settings",  # the tail group follows in the same menu
     ):
-        assert f"<span>{title}</span>" in work
+        assert f"<span>{escape(title)}</span>" in work
     assert "<span>My home</span>" not in html.split('id="sidebar"')[1].split("</aside>")[0]
     client.force_login(make_member(roles=[Role.AUDITOR]))
     assert '<div class="nav-work-heading" id="nav-work-h">Staff</div>' in (

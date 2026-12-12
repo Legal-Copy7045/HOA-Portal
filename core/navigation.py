@@ -228,6 +228,14 @@ TILE_GROUPS = {
 COVERED_BY_SETUP = frozenset(
     {"setup_home", "feature_settings", "retention", "branding_settings", "community_settings"}
 )
+
+
+def _group_key(title: str) -> str:
+    """A menu group's stable key (its open/closed state is remembered by it): "&" in a label
+    (owner 2026-12-12) keeps the key it had with "and"."""
+    return title.replace(" & ", " and ").lower().replace(" ", "-")
+
+
 # 0.78.0 (owner 2026-12-05, admin menu proposal section 4): the board's
 # Settings page groups its pages under these headings instead of one flat
 # list; the Setup guide is the Setup group's card. Every page of the hub
@@ -605,7 +613,7 @@ SECTION_HUBS = {
         ],
     ),
     "publish_hub": (
-        "Publish and decide",
+        "Publish & decide",
         "What the board publishes to owners and decides, with what waits on you in each.",
         [
             (
@@ -688,7 +696,7 @@ SECTION_HUBS = {
         ],
     ),
     "property_hub": (
-        "Property and vendors",
+        "Property & vendors",
         "The common property, the vendors who look after it and their contracts.",
         [
             (
@@ -845,9 +853,9 @@ SECTIONS = [
         # Community, and the board's decisions. "?manage=1" gives each entry
         # its own key where the page is shared with Homeowner Mode (the page
         # itself ignores it); a deep link with it switches to Board Mode.
-        "Publish and decide",
+        "Publish & decide",
         [
-            ("Publish and decide overview", "publish_hub", "gavel", SECTION_HUB),
+            ("Publish & decide overview", "publish_hub", "gavel", SECTION_HUB),
             # D124: items awaiting the board, Send for board approval; its
             # Decisions waiting for you page is a subpage (SUBPAGES).
             ("Board agenda", "board_agenda", "clipboard", "agenda.view"),
@@ -869,9 +877,9 @@ SECTIONS = [
         ],
     ),
     (
-        "Property and vendors",
+        "Property & vendors",
         [
-            ("Property and vendors overview", "property_hub", "toolbox", SECTION_HUB),
+            ("Property & vendors overview", "property_hub", "toolbox", SECTION_HUB),
             ("Work orders", "work_orders", "wrench", "finance.view"),
             ("Vendors", "vendors", "truck", "finance.view"),
             ("Contracts", "contracts", "briefcase", "finance.view"),
@@ -929,7 +937,7 @@ SECTIONS = [
         ],
     ),
 ]
-PUBLISH_SECTION = "Publish and decide"
+PUBLISH_SECTION = "Publish & decide"
 # D-MENUS (owner 2026-12-02): a work section's heading is itself the link to
 # its overview, with a separate button to open or close the section; the
 # "... overview" rows left the menu. These are the entries drawn as the
@@ -1070,7 +1078,7 @@ OWNER_GROUPS = (
             "my_history",
         ),
     ),
-    ("Votes and meetings", ("voting", "calendar", "meetings", "announcements")),
+    ("Votes & meetings", ("voting", "calendar", "meetings", "announcements")),
     ("Documents", ("documents", "resolutions", "owner_budget")),
     # D-MENUS (owner 2026-12-02): "More" is named "Community".
     (
@@ -1105,8 +1113,8 @@ PERSONAL_SECTIONS = {"My home", "Community"}
 # carry the cue.
 WORK_SECTIONS = (
     "Association",
-    "Publish and decide",
-    "Property and vendors",
+    "Publish & decide",
+    "Property & vendors",
     "Finance",
     SERVER_SECTION,
     SETTINGS_SECTION,
@@ -1750,7 +1758,7 @@ def _build_side(request, groups, counts, side: str, staff: bool):
             sections.append(
                 {
                     "title": shown_title,
-                    "key": shown_title.lower().replace(" ", "-"),
+                    "key": _group_key(shown_title),
                     "items": visible,
                     "hub": hub,
                     "open": _open_by_default(shown_title, count, staff),
@@ -1791,7 +1799,7 @@ def place_settings(sections: list[dict], groups: frozenset[str]) -> None:
     server = next((s for s in sections if s["title"] == SERVER_SECTION), None)
     if server is None:
         section["title"] = item["label"]
-        section["key"] = item["label"].lower().replace(" ", "-")
+        section["key"] = _group_key(item["label"])
         return
     server["items"].append(item)
     server["count"] = section_total(server["items"])
@@ -1970,7 +1978,7 @@ def _owner_groups(sections: list[dict], groups: frozenset[str], staff: bool) -> 
         new.append(
             {
                 "title": title,
-                "key": title.lower().replace(" ", "-"),
+                "key": _group_key(title),
                 "items": chosen,
                 # The catch-all group starts closed (it shares its name with
                 # the tenant's open Community section since D-MENUS).

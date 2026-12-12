@@ -2202,7 +2202,7 @@ FUNCTIONS += (
     # check (test_insurance_fields_091.py)
     F(
         "board.insurance_fields_091",
-        "Property and vendors",
+        "Property & vendors",
         "D205: a policy's declarations fields and coverage lines recorded by the board or "
         "the manager; the Declaration's insurance requirements checked, gaps on the board's "
         "My items",

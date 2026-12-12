@@ -22,7 +22,7 @@ Owners, household members and view-only contacts see the menu grouped by what pe
 |---|---|
 | (top) | Dashboard, My items, Help |
 | My home | My home, My account, My requests, Home change requests (ARC), Violation notices, My history |
-| Votes and meetings | Votes and surveys, Calendar, Meetings, Announcements |
+| Votes & meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
 | Community (collapsed) | Our community, My committees (committee members), Community projects, Common area bookings, Vendor reviews |
 
@@ -87,7 +87,7 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 
 ## Community pages
 
-These are under Votes and meetings, Documents and Community in the owners' menu (Community for tenants).
+These are under Votes & meetings, Documents and Community in the owners' menu (Community for tenants).
 
 | Page | What it is |
 |---|---|
@@ -135,7 +135,7 @@ At a board meeting or an owners' meeting, the screen shows a **check-in code**. 
 
 ## Events: RSVP for your household and what to bring
 
-**Where:** Votes and meetings → **Calendar** → an event.
+**Where:** Votes & meetings → **Calendar** → an event.
 
 - **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's household members, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
 - **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.

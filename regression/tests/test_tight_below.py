@@ -196,3 +196,52 @@ def test_tables_in_one_card_with_the_same_columns_must_line_them_up(found):
 def test_the_walkthrough_runs_the_column_rule_on_every_page():
     js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
     assert "splitColumns" in js and "tables compared side by side line up their columns" in js
+
+
+NAV_SCRIPT = r"""
+const { chromium } = require('playwright');
+const { navWraps } = require('./walk_rules.js');
+const css = require('fs').readFileSync(process.argv[1], 'utf8');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const item = (label) => `<a href="#"><span>${label}</span><span class="badge-count">12</span></a>`;
+  await page.setContent(`<!DOCTYPE html><html><head><style>${css}</style></head><body>
+    <div class="shell"><aside class="sidebar" id="sidebar"><nav class="nav">
+    ${item('Publish & decide')}${item('Property & vendors')}${item('Home change requests (ARC)')}
+    </nav></aside><main id="main" class="content">x</main></div></body></html>`);
+  const fits = await page.evaluate(navWraps);
+  await page.evaluate(() => { document.querySelector('.sidebar').style.width = '120px'; });
+  const narrow = await page.evaluate(navWraps);
+  console.log(JSON.stringify({ fits, narrow }));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
+def test_menu_items_fit_the_menu_on_one_line_and_the_rule_sees_a_wrap():
+    if shutil.which("node") is None or not (HERE / "node_modules" / "playwright").exists():
+        pytest.skip("node with Playwright not installed (npm ci --prefix regression)")
+    css_file = HERE / "out" / "nav-wraps-site.css"
+    css_file.parent.mkdir(exist_ok=True)
+    css_file.write_text(CSS, encoding="utf-8")
+    try:
+        done = subprocess.run(  # nosec B603 B607 - fixed command list
+            ["node", "-e", NAV_SCRIPT, str(css_file)],
+            cwd=HERE,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    finally:
+        css_file.unlink(missing_ok=True)
+    assert done.returncode == 0, done.stderr[-2000:]
+    out = json.loads(done.stdout)
+    assert out["fits"] == [], out
+    assert out["narrow"], out
+
+
+def test_the_walkthrough_runs_the_menu_rule_on_a_desktop():
+    js = (HERE / "walkthrough.js").read_text(encoding="utf-8")
+    assert "navWraps" in js and "menu items stay on one line" in js

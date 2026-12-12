@@ -532,7 +532,7 @@ def render_voting(
         "rows": rows,
         # D-MENUS (owner 2026-12-02): one name for every role, "Votes and
         # surveys" to read and cast, "Votes and surveys" for the
-        # board; the board's list filtered to surveys (the Publish and decide
+        # board; the board's list filtered to surveys (the Publish & decide
         # overview's Surveys tile) keeps its "Surveys" heading.
         "heading": ("Surveys" if kind == "surveys" else nav_labels.MANAGE_VOTING)
         if manage

@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load portal send_document %}
 {% block title %}{{ obj.get_category_display }} · Notice #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
-{% block content_class %}wide{% endblock %}
 {% block content %}
   <div class="crumbs">{% if owner_view %}<a href="{% url 'violations' %}?mine=1">Violation notices</a> / {{ obj.get_category_display }}{% else %}<a href="{% url 'violations' %}">Violations</a> / Notice #{{ obj.pk }}{% endif %}</div>
   <div class="page-head">

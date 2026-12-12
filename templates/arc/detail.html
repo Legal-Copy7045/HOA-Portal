@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load portal static send_document %}
 {% block title %}{{ obj.title }} · Request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
-{% block content_class %}wide{% endblock %}
 {% block content %}
   <div class="crumbs">{% if owner_view %}{% if user|can:"arc.submit" %}<a href="{% url 'arc_list' %}?mine=1">Home change requests (ARC)</a> / {% endif %}{{ obj.title|truncatechars:48 }}{% else %}<a href="{% url 'arc_list' %}">ARC review queue</a> / Request #{{ obj.pk }}{% endif %}</div>
   <div class="page-head"><div><h1>{{ obj.title }}</h1>

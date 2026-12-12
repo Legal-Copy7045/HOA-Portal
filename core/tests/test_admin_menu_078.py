@@ -14,6 +14,7 @@ docs/reviews/admin-menu-proposal.md, section 4, keeping section 5 apart).
 - The board's manage pages read "Manage …" in the menu and the heading.
 """
 
+import html
 import re
 
 import pytest
@@ -97,8 +98,8 @@ def test_board_mode_tree(client, w):
     assert list(tree) == [
         "",
         "Association",
-        "Publish and decide",
-        "Property and vendors",
+        "Publish & decide",
+        "Property & vendors",
         "Finance",
         "Settings",
     ]
@@ -106,7 +107,7 @@ def test_board_mode_tree(client, w):
     assert tree["Settings"] == ["→ Settings"]
     assert tree["Association"][-1] == "Committees"
     assert "Sysadmin activity log" not in tree["Association"]  # on the overview
-    assert tree["Publish and decide"][-5:] == [
+    assert tree["Publish & decide"][-5:] == [
         "Votes and surveys",
         "Announcements",
         "Calendar",
@@ -217,7 +218,8 @@ def test_owner_tree_has_no_committees_or_settings(client, w):
 def _h1(client, url):
     page = client.get(url, follow=True).content.decode()
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else None
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else None
+    return html.unescape(text) if text else text
 
 
 @pytest.mark.parametrize(

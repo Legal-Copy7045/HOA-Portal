@@ -1,6 +1,6 @@
 # Feature index
 
-Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Votes and meetings, Documents and Community (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.86.0.
+Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Votes & meetings, Documents and Community (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.86.0.
 
 ## Optional features
 
@@ -77,17 +77,17 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile: How we reach you, one delivery choice ("Notices, statements and letters": email or mail, for everything the association sends), texts, push, sign-in codes by phone (anyone without a board, office, manager, ARC reviewer, auditor or sysadmin role now or in the last 30 days) | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
-| Announcements | HM → Votes and meetings → Announcements; BM → Publish and decide → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
-| Calendar, events, RSVPs | HM → Votes and meetings → Calendar; BM → Publish and decide → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
+| Announcements | HM → Votes & meetings → Announcements; BM → Publish & decide → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
+| Calendar, events, RSVPs | HM → Votes & meetings → Calendar; BM → Publish & decide → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
 | Meetings, packets, minutes | Calendar → a meeting | core | community read; board, manager | [board](board.md#meetings) |
 | Base operational calendar | Calendar → Base calendar | Calendar | board confirms; manager reads | [board](board.md#base-operational-calendar-a-year-of-required-meetings-and-publications-0940) |
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
-| Board agenda, Send for board approval (meeting picker) | BM → Publish and decide → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
+| Board agenda, Send for board approval (meeting picker) | BM → Publish & decide → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
-| Votes and surveys (votes, elections, surveys) | HM → Votes and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| Votes and surveys (votes, elections, surveys) | HM → Votes & meetings → Votes and surveys; BM → Publish & decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
 | 2022 Act meeting rules (candidates' session, recordings, Bylaws amendment votes, quorum fallback) | an election's, an owners' meeting's or a vote's page | Votes, Elections and proxies | board; owners open recordings | [board](board.md#rules-from-the-2022-amendments-to-the-act-0950) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
-| Documents | HM → Documents → Documents; BM → Publish and decide → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
+| Documents | HM → Documents → Documents; BM → Publish & decide → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
@@ -95,7 +95,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board and committees (board members' offices, photos and directory-shared contacts), Neighbor directory (FAQ: a Help tile) | HM → Community → Our community → its cards; Help → Frequently asked questions | FAQ / core / Neighbor directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Lot map (our own drawing of the site plan: address, lot number, every current owner's name; email and phone only for directory-listed owners; street names set by the board, 0.92.0) | Neighbor directory → Lot map; Settings → Lot map; setup wizard → Homes and owners | Lot map | community (directory: owners, board, manager); street names: board | [owners](owners.md#our-community) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
-| Vendor reviews | HM → Community → Vendor reviews; BM → Publish and decide → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
+| Vendor reviews | HM → Community → Vendor reviews; BM → Publish & decide → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
 | Inbox: owners' questions and email in one list (D179). Each row is marked Portal form or Email; views Needs reply, Mine, Owners, Vendors, Unknown senders and Records requests (nearest due date), and More (Held replies, Not yet sorted, Filed, Junk, Everything); one toolbar: search, Sort, Show (D200); Turn into an owner question; Other email can be moved to the topic address it was sent to; email replies from the board are posted on the thread or wait in My items to confirm | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |

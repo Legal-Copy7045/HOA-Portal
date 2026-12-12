@@ -21,3 +21,7 @@
   since: "0.101.0"
   docs: docs/claude/ui-navigation.md
   match: ["^walkthrough:.* tables compared side by side line up their columns", "^unit:regression/tests/test_tight_below\\.py::test_(tables_in_one_card|the_walkthrough_runs_the_column)"]
+- feature: "One page width everywhere: every signed-in page up to 1440 px (only sign-in is narrow), long running text capped at 90 characters, a 290 px menu whose section headings use \"&\" and never wrap"
+  since: "0.102.0"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_page_width\\.py::test_", "^walkthrough:.* menu items stay on one line", "^walkthrough:.* has no large empty gap beside a short column", "^manual:wide layout: "]

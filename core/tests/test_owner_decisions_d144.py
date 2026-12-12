@@ -94,7 +94,7 @@ OWNER = {
         "Home change requests (ARC)",
         "Violation notices",
     ],
-    "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
+    "Votes & meetings": ["Votes and surveys", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
     # 0.81.0 (owner 2026-12-06): Our community leads the group; 0.89.0 it is
     # also About the community (one page, one entry).
@@ -115,7 +115,7 @@ def test_every_group_starts_open(client):
     opened = {s["title"]: s["open"] for s in sections if s["title"]}
     assert opened == {
         "My home": True,
-        "Votes and meetings": True,
+        "Votes & meetings": True,
         "Documents": True,
         "Community": True,  # 0.88.0 (owner 2026-12-08): every group starts expanded
     }
