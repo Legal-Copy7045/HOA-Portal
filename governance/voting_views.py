@@ -181,6 +181,7 @@ class VoteForm(forms.Form):
         label="Type of vote",
         choices=(),
         initial="general",
+        required=False,  # left out: a general vote
         help_text=(
             "Picks the share needed to pass, set per type in Community settings (Voting "
             "thresholds): of the ballots cast, or of all homes that can vote."
@@ -220,6 +221,8 @@ class VoteForm(forms.Form):
         opens_at, closes_at = data.get("opens_at"), data.get("closes_at")
         if opens_at and closes_at and closes_at <= opens_at:
             self.add_error("closes_at", "Voting must close after it opens.")
+        if not data.get("vote_type"):
+            data["vote_type"] = "general"
         return data
 
 

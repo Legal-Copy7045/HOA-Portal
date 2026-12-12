@@ -1714,3 +1714,71 @@ GUIDES["welcome.after_sale"] = Guide(
     "the seller's statutory duty, not this letter.",
     "Off: the board turns it on by resolution if it wants every new owner welcomed by email.",
 )
+
+# G-02 (owner 2026-12-12): the share needed to pass, per type of vote. Defaults follow
+# the Oak Creek Declaration and draft Bylaws; the Act's own floors are named here.
+GROUP_NOTES["Voting thresholds"] = (
+    "The share of votes each type of owner vote needs to pass, and whether it counts the "
+    "ballots cast or all homes that can vote. The Declaration and Bylaws set most of these; "
+    "where the Act sets a floor, a lower value is refused by the documents, not the portal."
+)
+_VOTE_GUIDES = {
+    "declaration_amendment": (
+        DECLARATION,
+        f"{ACT} § 5219(a): at least 67% of the votes in the association, unless the "
+        "Declaration requires more.",
+        "75% of all homes: Declaration (amendment article).",
+    ),
+    "bylaws_amendment": (
+        BYLAWS,
+        f"{ACT} § 5306(a)(6): the Bylaws say how they are amended; an amendment vote is taken "
+        "at an owners' meeting noticed at least 14 days ahead.",
+        "51% of all homes: Bylaws (amendment article).",
+    ),
+    "capital_improvement": (
+        DECLARATION,
+        "Not set by the Act: the Declaration says what owner approval a capital improvement "
+        "or special assessment for one needs.",
+        "67% of all homes: Declaration (assessments article).",
+    ),
+    "termination": (
+        DECLARATION,
+        f"{ACT} § 5220: at least 80% of the votes in the association, unless the Declaration "
+        "requires more.",
+        f"80% of all homes: {ACT} § 5220 (the Act's floor is above a 3/4 Declaration figure).",
+    ),
+    "director_removal": (
+        BYLAWS,
+        f"{ACT} § 5303: owners may remove a board member at an owners' meeting; the Bylaws "
+        "set the share, commonly two-thirds of those voting.",
+        "67% of ballots cast: Bylaws (board article).",
+    ),
+    "budget_rejection": (
+        BYLAWS,
+        f"{ACT} § 5303(b): owners may reject an adopted budget; the documents say what share "
+        "of all homes rejects it.",
+        "51% of all homes: Bylaws (budget article).",
+    ),
+}
+for _vt, (_source, _law, _example) in _VOTE_GUIDES.items():
+    GUIDES[f"vote.{_vt}_percent"] = Guide(_source, _law, _example)
+    GUIDES[f"vote.{_vt}_basis"] = Guide(
+        _source,
+        _law,
+        "All homes that can vote, unless the document counts only the ballots cast.",
+    )
+
+GUIDES["opcal.accounting_days"] = Guide(
+    DECLARATION,
+    f"Not set by the Act ({ACT} § 5316 covers annual financial statements). The Oak Creek "
+    "Declaration asks for an itemized accounting before the fiscal year ends; the portal "
+    "builds it from 9 months of actual figures and 3 budgeted months.",
+    "55 days before the fiscal year ends: Declaration § 8.8.",
+)
+GUIDES["board.general_powers"] = Guide(
+    BYLAWS,
+    f"{ACT} § 5303(a): the board acts for the association except where the Act or the "
+    "documents reserve a matter to the owners. The clause named here is shown as the source "
+    "of every Board's call setting.",
+    "Bylaws § 3.2 (powers of the board).",
+)

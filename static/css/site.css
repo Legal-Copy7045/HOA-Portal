@@ -1115,7 +1115,7 @@ details.list-filter > summary { width: max-content; }
 .setup-use-default { margin: .25rem 0 .5rem; }
 .setup-features li { display: block; }
 .setup-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; list-style: none; margin: .5rem 0 1rem; }
-.setup-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--surface); border-top: 1px solid var(--line-2); margin-top: 1rem; box-shadow: 0 -6px 12px -10px rgba(0,0,0,.25); }
+.setup-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--surface); border-top: 1px solid var(--line-2); margin-top: 1rem; box-shadow: var(--shadow-lg); }
 /* B6 (owner 2026-12-12): the sticky Save bar never covers the setting being edited. */
 .setup-form .setup-rule, .setup-form .setup-group { scroll-margin-bottom: 5.5rem; }
 .setup-form { padding-bottom: .5rem; }
@@ -2932,7 +2932,7 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 
 /* B1 (owner 2026-12-12): Needs attention, one row per setting, value and citation side by side. */
 .needs-rows { display: grid; gap: .5rem; }
-.needs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; padding: .75rem 1rem; margin: 0; }
+.needs-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .75rem 1rem; margin: 0; }
 .needs-row .field { margin: 0; }
 .needs-step { font-size: 1.05rem; margin: 1.25rem 0 .5rem; }
 @media (max-width: 820px) { .needs-row { grid-template-columns: 1fr; } }

@@ -152,6 +152,7 @@ def test_a_bad_year_is_not_found(client, w):
     assert client.get(reverse("itemized_accounting") + "?year=abc").status_code == 404
 
 
+@pytest.mark.usefixtures("fixed_day")
 def test_the_base_calendar_reminds_the_board(w):
     from governance import opcal
 

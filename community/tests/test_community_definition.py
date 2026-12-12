@@ -36,14 +36,16 @@ def test_board_decision_default_for_invoice_threshold():
 
 def test_rules_without_value_or_citation_need_attention(board):
     keys = {s.key for s in rules_needing_attention()}
-    assert {"dues.monthly_cents", "invoice.dual_approval_cents"} <= keys
+    assert {"dues.monthly_cents", "resale.fee_cents"} <= keys
+    # A1 (owner 2026-12-12): a Board's call setting needs no citation.
+    assert "invoice.dual_approval_cents" not in keys
     services.set_rule(
-        key="invoice.dual_approval_cents",
-        value="50000",
+        key="resale.fee_cents",
+        value="15000",
         citation="Board resolution 2026-11",
         actor=board,
     )
-    assert "invoice.dual_approval_cents" not in {s.key for s in rules_needing_attention()}
+    assert "resale.fee_cents" not in {s.key for s in rules_needing_attention()}
 
 
 @pytest.mark.parametrize(

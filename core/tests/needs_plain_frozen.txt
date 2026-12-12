@@ -55,6 +55,11 @@ community/docread.py | Reading the documents needs the Gemini key: a sysadmin en
 community/rules.py | 0 (the default) switches this off. Above 0, Install update on producti
 community/rules.py | Only when no policy is recorded under Renewals: say so explicitly.
 community/rules.py | The portal counts the email it sends each day (each recipient counts) 
+community/rules_workbook.py | 4. Upload the workbook on Community settings: Import from a workbook. 
+community/rules_workbook.py | A privacy setting: change it on Community settings, which asks you to 
+community/rules_workbook.py | Loosens a control: it waits for another board member or the notice per
+community/rules_workbook.py | The monthly assessment is scheduled from a month on Community settings
+community/rules_workbook.py | The monthly assessment is set on Community settings (it starts from a 
 community/setup.py | Connect the association's own email inbox so every email conversation 
 community/setup.py | How strict the portal's two-person rules are: High, Medium (the defaul
 community/setup.py | Outgoing email and its provider (SMTP server, SMTP2Go or Amazon SES), 
@@ -110,6 +115,7 @@ documents/retention.py | past the retention period in the document library. Noth
 governance/live_chair.py | Set the quorum and pass rules (with citations) in Community settings b
 governance/packet_sections.py | No policy in force is recorded under Renewals.
 governance/services.py | Set the quorum and pass rules (with citations) in Community settings b
+governance/voting_views.py | Picks the share needed to pass, set per type in Community settings (Vo
 ledger/bankfeeds/connections.py | . Its key is entered next on Keys and connections and takes effect onl
 ledger/bankfeeds/feed.py | is not set up on Keys and connections
 ledger/bankfeeds/imports.py | Reading a PDF statement needs the Gemini key: a sysadmin adds it on Sy

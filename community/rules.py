@@ -2759,7 +2759,7 @@ def preset_note(key: str, raw: str | None) -> str:
     return f"differs from the {security_level.label()} preset"
 
 
-def _resolve(key: str) -> tuple[str | None, str, str]:
+def _resolve(key: str, with_citation: bool = True) -> tuple[str | None, str, str]:
     """(raw value, citation, origin) where origin is "recorded", "default",
     "pa_law" (a statutory fallback, community/pa_law.py) or "unset"."""
     from community.models import GoverningRule
@@ -2778,7 +2778,13 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     citation = row.citation if row else ""
     if not citation and spec.key in LAW_CITATIONS:
         citation = LAW_CITATIONS[spec.key]  # A2
-    elif not citation and spec.key in BOARD_CALL_KEYS and spec.key != "board.general_powers":
+    elif (
+        with_citation
+        and not citation
+        and spec.key in BOARD_CALL_KEYS
+        and spec.key != "board.general_powers"
+    ):
+        # Only when the source is shown: a plain value read costs no query.
         citation = "Board's call under " + _general_powers_words(
             rows if request_cache.active() else None
         )
@@ -2814,7 +2820,7 @@ def recorded_blank(key: str) -> bool:
 def rule(key: str):
     """The rule's value (parsed): the board's recorded value, else the default,
     else the Pennsylvania statutory fallback, else None."""
-    raw, _citation, _origin = _resolve(key)
+    raw, _citation, _origin = _resolve(key, with_citation=False)
     return _parse(REGISTRY[key], raw)
 
 
@@ -2824,7 +2830,7 @@ def rule_with_citation(key: str) -> tuple[object, str]:
 
 
 def rule_origin(key: str) -> str:
-    return _resolve(key)[2]
+    return _resolve(key, with_citation=False)[2]
 
 
 # A1 (owner 2026-12-12: "if there is no need for a citation, for example in
