@@ -49,19 +49,18 @@ module.exports = {
     });
     // 0.98.0 review (info): the board switches back off what the scene switched on, so the
     // later flows and the dark pass see the demo as it was.
-    const off = (facts.switch_off || []).slice().reverse(); // autopay before online payments
+    const off = facts.switch_off || [];
     if (off.length) {
-      await t.step('president', 'switches back off what the scene switched on', async () => {
+      await t.step('president', 'switches back off on the Features step what the scene switched on', async () => {
         const pres = t.persons.get('president') || (await t.as('president'));
-        await pres.go('/board/features/');
+        const page = '/board/community-setup/features/';
+        await pres.go(page);
+        const fields = Object.fromEntries(off.map((key) => [`feature__${key}`, false]));
+        await pres.submit(fields, { form: `main form:has([name="feature__${off[0]}"])` });
+        if (/please confirm/i.test(await pres.text())) await pres.submit({}, { button: /^Yes, save and continue$/ });
+        await pres.go(page);
         for (const key of off) {
-          const status = await pres.page.evaluate(async (feature) => {
-            const token = document.querySelector('input[name=csrfmiddlewaretoken]');
-            const body = new URLSearchParams({ csrfmiddlewaretoken: token ? token.value : '', feature });
-            const r = await fetch('/board/features/', { method: 'POST', body, credentials: 'same-origin', redirect: 'manual' });
-            return r.type === 'opaqueredirect' ? 302 : r.status;
-          }, key);
-          if (status !== 302) fail(`switching ${key} off answered ${status}`);
+          if (await pres.page.locator(`main input[name="feature__${key}"]`).isChecked()) fail(`${key} is still on`);
         }
       });
     }

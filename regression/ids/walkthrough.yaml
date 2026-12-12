@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-27704
+# highest issued: WALK-27710
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -19754,7 +19754,13 @@ WALK-27701: "dark phone: secretary (no_manager) /records-requests/{id}/ color co
 WALK-27702: "dark phone: owner (live_meeting) /meetings/{id}/here/29950393.a6cfab11a70b84cb8dea4066a1f7589a3284903e/ color contrast"
 WALK-27703: "dark phone: owner2 (live_meeting) /meetings/{id}/here/29950393.a6cfab11a70b84cb8dea4066a1f7589a3284903e/ color contrast"
 WALK-27704: "baseline: no new failures"
+WALK-27705: "flows: run"
+WALK-27706: "dark phone: owner2 (autopay) / color contrast"
+WALK-27707: "dark phone: owner (autopay) / color contrast"
+WALK-27708: "dark phone: president (autopay) / color contrast"
+WALK-27709: "dark phone: president (autopay) /board/community-setup/features/ color contrast"
 WALK-2771: "manager desktop: /finance/vendors/ has no sideways scroll"
+WALK-27710: "dark phone: president (autopay) /board/community-setup/people/ color contrast"
 WALK-2772: "manager desktop: /finance/vendors/ nothing runs off screen or out of its box"
 WALK-2773: "manager desktop: /finance/vendors/ has no console or CSP errors"
 WALK-2774: "manager phone: /finance/vendors/ has no sideways scroll"
