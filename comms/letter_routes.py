@@ -80,6 +80,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "comms/papermail.py:labels_pdf": (MAILER, ""),
     "comms/papermail.py:test_pdf": (MAILER, ""),
     "comms/document_send.py:render_letter": (MAILER, ""),
+    "comms/combine.py:letters_pdf": (MAILER, ""),
     # Not letters to owners.
     "community/welcome_letter.py:_owner_pdf": (
         NOT_MAILED,

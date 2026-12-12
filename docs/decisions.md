@@ -3385,3 +3385,17 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 - ARC reviewers mail ARC decision letters (`arc.letter_mail`: board, manager, ARC reviewer; ARC letters only). A reviewer, who holds no `mail.print` and sees no owner contact data (SEC-002), mails only when the print-and-mail service is ready: the letter goes straight to the service in that request under `core.policy.granted_for` (exactly `mail.print`, `invoice.enter`, `vendor.manage` for that login for that step), once per decision letter (again only after a mailing closed as not sent, e.g. test mode), and the reviewer returns to the request's page, never to Paper mail. The service's checks stay (live key refused on test systems, the mail hold, own matter, recusal), the estimate's invoice goes to the normal approval, and the audit names the reviewer (`document.sent`, `mailing.created`, `mailing.service_sent`). Without the service the reviewer's card says the board or manager mails it.
 
 **Trade-off** (owner approved 2026-12-12): reviewers can now spend postage (about $1 a First-Class letter, more certified) on letters for requests they can act on; bounded to one mailing per decision, booked as an invoice that the board approves.
+
+## D-COMBINE: several mailings in one envelope per home (owner, 2026-12-12)
+
+**Asked** (owner 2026-12-12, on Paper mail's Mailings list): "It would be nice to multiselect mailings, and send them together in one mailing per house, rather than double up the postage costs."
+
+**Decision**:
+
+- Tick open mailings on Paper mail, preview each home's envelope with the envelopes and estimated postage before and after, then prepare a combined mailing: a mailing of its own (kind `combined`), sent through the print-and-mail service or printed like any other, so every existing safeguard (`mail.print`, the mail hold, live keys refused on test systems, own matter, the invoice's normal approval, audit) applies unchanged.
+- An envelope carries only what each mailing was already sending that home, to the same names and mailing address; nothing widens who gets paper. At most 5 sheets with the service's address sheet (PostGrid: "A maximum of 5 sheets can be in an envelope", guides.postgrid.com/print-and-mail/faq, read 2026-12-12); more pages start a second envelope to the same address.
+- Never combined: certified mail, collection-case letters and delinquency notices (their own envelope, receipt and a cost that can be charged to the home), and mailings already marked, sent or being sent.
+- When the combined mailing is mailed, each mailing in it is marked mailed the same day with a link (`MailingEvent.combined`), so a meeting or budget notice's mailed record stays true; marked not sent by hand, the mailings are let go. The Act's notice rule (68 Pa.C.S. § 5308(a): notice "hand delivered or sent prepaid by United States mail to the mailing address of each unit") asks for mail to each unit's mailing address, not a separate envelope, and no governing rule recorded in the portal mentions envelopes, so a notice may share one; its deadline is met only when the combined mailing goes.
+
+**Trade-off**: combined envelopes carry no USPS IMb tracking barcode (the service tracks its own pieces); the parts' own pages show the combined mailing instead of their own send form.
+

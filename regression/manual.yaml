@@ -2164,3 +2164,9 @@
   check: "As an ARC reviewer who is not on the board, approve a request; in About this approval press Send by mail: the page says it went to the print-and-mail service in test mode (nothing mailed), the reviewer stays on the request and never sees a mailing address or Paper mail; the letter PDF (Letter) fits one page and names no reviewer; as the board, the same section shows Send by mail too (D-LETTERS-MAIL)."
   steps: "POC with PostGrid's test key on Keys and connections and Print and mail service chosen; sign in as ARC Reviewer 1; then as a board member."
   last: "not done yet"
+
+- key: "combined mailings 2026-12-12: two mailings go to each home in one PostGrid envelope on the test system"
+  check: "On Paper mail tick two open mailings, press Combine the ticked mailings: each home's envelope lists both, the envelopes and estimated saving show; prepare it and Send through the mail service in test mode: PostGrid's dashboard shows one test letter per home whose PDF holds both documents (each starting on a new sheet); both mailings then show Not sent with a link to the combined mailing (D-COMBINE)."
+  steps: "POC with PostGrid's test key on Keys and connections and Print and mail service chosen; two prepared mailings not yet sent (e.g. minutes and a letter); sign in as a board member."
+  last: "not done yet"
+

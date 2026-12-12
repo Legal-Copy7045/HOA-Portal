@@ -934,6 +934,8 @@ PROTECTED = {
     "print_mail_choice": ("POST", None),
     "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
+    # D-COMBINE: board and manager combine prepared mailings (preview and prepare).
+    "paper_mail_combine": ("POST", None),
     "paper_mail_detail": ("GET", "mailing"),
     "paper_mail_letters": ("GET", "mailing"),
     "paper_mail_envelopes": ("GET", "mailing"),

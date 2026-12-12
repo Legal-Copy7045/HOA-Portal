@@ -184,8 +184,22 @@ def paper_mail(request):
                 mailing__in=[m.pk for m in mailings]
             )
         }
+    from comms import combine
+
+    carried = combine.holders(mailings)
     for m in mailings:
         m.closing = events.get(m.pk)
+        # D-COMBINE: the combined mailing carrying it, and whether it can be ticked.
+        m.carried_by = carried.get(m.pk)
+        # Certified mail and delinquency notices always go alone (no query);
+        # anything else the preview refuses is listed there with the reason.
+        m.can_combine = (
+            m.closing is None
+            and m.carried_by is None
+            and not combine.is_combined(m)
+            and not papermail.certified(m)
+            and not papermail.encloses_statement(m)
+        )
     meetings = (
         Meeting.objects.for_user(request.user)
         .exclude(kind="executive")
@@ -199,6 +213,7 @@ def paper_mail(request):
             "groups": groups,
             "counts": papermail.counts(groups),
             "mailings": mailings,
+            "can_combine": sum(1 for m in mailings if m.can_combine) >= 2,
             # Only notices sent before 0.83.0 whose paper is still to
             # prepare (owner 2026-12-07); none left, no option.
             "meetings": papermail.legacy_meetings(meetings),
@@ -344,6 +359,50 @@ def paper_mail_new(request):
     )
 
 
+@login_required
+def paper_mail_combine(request):
+    """D-COMBINE (owner 2026-12-12): the ticked mailings in one envelope per
+    home. GET shows which documents go in each envelope and the postage
+    before and after; POST prepares the combined mailing, which is then
+    printed or sent like any mailing."""
+    from comms import combine
+
+    _require(request)
+    data = request.POST if request.method == "POST" else request.GET
+    ids = sorted({n for n in (_int(x) for x in data.getlist("m")) if n})[:30]
+    mailings = list(Mailing.objects.for_user(request.user).filter(pk__in=ids))
+    if request.method == "POST":
+        try:
+            combined = combine.create(mailings, actor=request.user, request=request)
+        except (combine.CombineError, papermail.PaperMailError) as exc:
+            messages.error(request, str(exc))
+            query = "&".join(f"m={m.pk}" for m in mailings)
+            return redirect(reverse("paper_mail_combine") + (f"?{query}" if query else ""))
+        messages.success(
+            request,
+            f"Combined mailing prepared: {combined.letters_count} "
+            f"envelope{'s' if combined.letters_count != 1 else ''}. Send or print it here.",
+        )
+        return redirect("paper_mail_detail", pk=combined.pk)
+    if len(mailings) < 2:
+        messages.error(request, "Tick at least two mailings to combine.")
+        return redirect(reverse("paper_mail") + "#mailings")
+    try:
+        combo = combine.plan(mailings)
+    except papermail.PaperMailError as exc:
+        messages.error(request, str(exc))
+        return redirect(reverse("paper_mail") + "#mailings")
+    return render(
+        request,
+        "comms/paper_mail_combine.html",
+        {
+            "combo": combo,
+            "max_sheets": combine.MAX_SHEETS,
+            "ready": len(combo.mailings) >= 2 and bool(combo.shared),
+        },
+    )
+
+
 def _mailing(request, pk) -> Mailing:
     _require(request)
     return get_object_or_404(Mailing.objects.for_user(request.user), pk=pk)
@@ -352,12 +411,27 @@ def _mailing(request, pk) -> Mailing:
 @login_required
 def paper_mail_detail(request, pk):
     mailing = _mailing(request, pk)
+    from comms import combine
     from comms.models import MailPiece
 
     closing = papermail.closing_event(mailing)
     letters = papermail._letters(mailing)
     statements = mailing.kind == MailingKind.STATEMENT
-    first = papermail.rendered_text(mailing, letters[0]) if letters and not statements else None
+    combined = None
+    if combine.is_combined(mailing):
+        found = combine.parts(mailing)
+        combined = {
+            "parts": [{"m": p, "closing": papermail.closing_event(p)} for p in found],
+            "envelopes": combine.envelope_rows(mailing),
+            "alone": sum(p.letters_count for p in found),
+        }
+    first = (
+        papermail.rendered_text(mailing, letters[0])
+        if letters and not statements and combined is None
+        else None
+    )
+    # A mailing that goes in a combined mailing is sent and marked there.
+    carried_by = combine.holder(mailing)
     meeting_title = (
         papermail.meeting_titles([mailing.meeting_id]).get(mailing.meeting_id)
         if mailing.meeting_id
@@ -378,7 +452,9 @@ def paper_mail_detail(request, pk):
         {
             "communication": communication,
             "communication_title": owner_comms.title(communication) if communication else "",
-            "service": _service_context(request, mailing, closing),
+            "service": None if carried_by else _service_context(request, mailing, closing),
+            "carried_by": carried_by,
+            "combined": combined,
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
             "m": mailing,
@@ -393,7 +469,9 @@ def paper_mail_detail(request, pk):
             # Paper statements (0.55): the homes in the batch, not a letter.
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
-            "enclosure": papermail.carries_enclosure(mailing) and not statements,
+            "enclosure": papermail.carries_enclosure(mailing)
+            and not statements
+            and combined is None,
             "statement_period": paper_statements.label_of(mailing.statement_period)
             if statements
             else "",
@@ -593,6 +671,8 @@ def _service_context(request, mailing, closing) -> dict | None:
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": print_mail.skipped_letters(mailing) if sent else [],
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
+        # D-COMBINE: the estimate counts each envelope's pages.
+        "combined": mailing.kind == MailingKind.COMBINED,
         "provider": which,
         "name": print_mail.provider_name(which),
         "docupost": which == print_mail.DOCUPOST,

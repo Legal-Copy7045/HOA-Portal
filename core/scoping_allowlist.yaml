@@ -171,7 +171,6 @@
   "_apply_agreed": {uses: 1, reason: "send back"}
   "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
   "_latest_return": {uses: 1, reason: "arc permit returns"}
-  "_names_for": {uses: 1, reason: "decision letter names"}
   "_not_recused_ids": {uses: 1, reason: "arc recusal of deciders"}
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
@@ -250,6 +249,10 @@
   "health": {uses: 1, reason: "bounce counts"}
   "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
   "record": {uses: 1, reason: "bounced notice"}
+"comms/combine.py":
+  "envelope_pdf": {uses: 1, reason: "the mailings whose letters one combined envelope carries, printed for a board or manager page already checked for mail.print"}
+  "holders": {uses: 1, reason: "which combined mailing carries each listed mailing and its closing records, for mail.print pages and the send refusals"}
+  "parts": {uses: 1, reason: "the mailings inside a combined mailing, read for its page, its send and its closing (board and manager only)"}
 "comms/delivery.py":
   "_sent_recently": {uses: 1, reason: "delivery reports"}
   "bounce_counts": {uses: 1, reason: "bounce counts"}
@@ -257,6 +260,7 @@
   "status_for": {uses: 1, reason: "delivery status"}
   "tail_until": {uses: 1, reason: "delivery reports"}
 "comms/document_send.py":
+  "_already_mailed": {uses: 1, reason: "whether this document was already mailed once, checked before a scoped send so a reviewer cannot mail it twice"}
   "_email": {uses: 1, reason: "document send: the emailed copy"}
   "_people": {uses: 1, reason: "document send: people"}
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
@@ -425,7 +429,7 @@
   "history": {uses: 1, reason: "postgrid true-up"}
   "record": {uses: 1, reason: "postgrid true-up"}
 "comms/print_mail.py":
-  "_refuse_own": {uses: 1, reason: "own matter: case of the letter"}
+  "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
   "case_letter": {uses: 1, reason: "case letter copy"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "mark_checked": {uses: 1, reason: "service pieces"}
