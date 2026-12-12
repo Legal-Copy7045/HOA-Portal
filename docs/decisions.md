@@ -3350,3 +3350,9 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 **Counsel**: MAN-914 lists the readings to confirm.
 
 **Release review (0.95.0)**: only the board records a meeting adjourned for lack of a quorum (it can turn on the fallback); the § 5756(b)(2) sentence is promised only for a notice not yet drafted; a candidate never cancels the meet-the-candidates session, and nobody does once voting is set; a meeting with an open Bylaws amendment vote is not cancelled under it; the reviewer is a current owner, re-checked for independence when certifying; a board member records the reviewer's paper certificate only when the reviewer has no portal login (owner's choice 2026-12-11).
+
+## D-CAPRES. Capital contributions always go to the reserve fund (owner, 2026-12-12; 0.101.0)
+
+**Asked** (owner 2026-12-12, on the budget figures): "Capital contributions should never hit the P+L, they should go straight to Reserve, I think the Other Income is just bad accountancy. But the budget should consider all income defined in this budget."
+
+**Decision**: the capital contribution a buyer pays on a sale is always income of the reserve fund. The setting "Fund the capital contribution goes to" (`resale.capital_contribution_fund`) keeps only the reserve choice; `ledger.capital_contribution.terms` uses the reserve fund whatever an older value says; migration ledger 0071 moves a saved "operating" value to reserve. Budgets carry them as their own income source (`capital`), shown apart as reserve fund income: they never lower the operating share of the monthly assessment (`budget_prep.offsets_assessment`). Contributions recorded before 0.101.0 keep the fund they were recorded with (append-only records, never edited).

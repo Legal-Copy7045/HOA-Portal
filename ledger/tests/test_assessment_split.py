@@ -128,8 +128,7 @@ def _steve_budget(w, *, capital=0):
         income_source="assessments",
         actor=actor,
     )
-    if not capital or budget_prep.capital_to_reserve():
-        assert bv.summary(budget)["balanced"]
+    assert bv.summary(budget)["balanced"]
     return budget
 
 
@@ -282,7 +281,7 @@ def test_reserve_bound_capital_contributions_never_lower_the_operating_share(w):
     budget = _steve_budget(w, capital=96000)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
-    assert s["capital_cents"] == 96000 and s["capital_to_reserve"]
+    assert s["capital_cents"] == 96000
     assert s["monthly_cents"] == 8800  # unchanged by the capital contributions
     assert s["other_income_cents"] == 196000
     # Reserve fund income, apart from the operating budget's balance.
@@ -291,16 +290,19 @@ def test_reserve_bound_capital_contributions_never_lower_the_operating_share(w):
     assert summary["balanced"]
 
 
-def test_capital_contributions_to_the_operating_fund_lower_it_when_the_rule_says_so(w):
-    community.set_rule(
-        key="resale.capital_contribution_fund", value="operating", citation=CITE, actor=SYSTEM
+def test_an_old_operating_setting_never_lowers_the_operating_share(w):
+    # D-CAPRES: capital contributions always go to the reserve fund, even where
+    # an older setting said operating.
+    from community.models import GoverningRule
+
+    GoverningRule.objects.update_or_create(
+        key="resale.capital_contribution_fund", defaults={"value": "operating"}
     )
     budget = _steve_budget(w, capital=96000)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
-    assert not s["capital_to_reserve"]
-    assert s["monthly_cents"] == 6800  # (618,400 - 292,000) / 48
-    assert bv.summary(budget)["reserve_income_total"] == 0
+    assert s["monthly_cents"] == 8800
+    assert bv.summary(budget)["reserve_income_total"] == 96000
 
 
 def test_the_historic_capital_account_becomes_a_capital_line():

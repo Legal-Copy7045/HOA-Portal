@@ -122,22 +122,14 @@ def _pick(budget_cents: int, actual_cents: int, basis: str) -> int:
     return budget_cents
 
 
-def capital_to_reserve() -> bool:
-    """True when the capital contribution buyers pay is income of the reserve
-    fund (rule ``resale.capital_contribution_fund``, the default): then a
-    budget's capital contributions line never lowers the operating {term}
-    (owner 2026-12-12)."""
-    value, _citation = rule_with_citation("resale.capital_contribution_fund")
-    return (value or "reserve") != "operating"
-
-
 def offsets_assessment(line) -> bool:
     """An income line that lowers what the {term} must raise: income other
     than the {term} itself and other than reserve-bound capital
-    contributions."""
-    if line.kind != LineKind.INCOME or line.income_source == IncomeSource.ASSESSMENTS:
-        return False
-    return not (line.income_source == IncomeSource.CAPITAL and capital_to_reserve())
+    contributions, which always go to the reserve fund (D-CAPRES)."""
+    return line.kind == LineKind.INCOME and line.income_source not in (
+        IncomeSource.ASSESSMENTS,
+        IncomeSource.CAPITAL,
+    )
 
 
 def per_home(budget: Budget | None, *, lines=None, keep: bool | None = None) -> dict:
@@ -215,10 +207,10 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
     budget's own operating need and ``reserve_year_cents`` the rest of what
     the amount collects, which is the budget's reserve contribution once the
     draft balances to zero (``budget_versions.sync_assessment``).
-    ``capital_cents`` is the budget's capital contributions income and
-    ``capital_to_reserve`` whether it goes to the reserve fund (then it is
-    shown apart and lowers nothing). ``reserve_plan_cents`` is the adopted
-    reserve plan's suggested contribution (None without one) and
+    ``capital_cents`` is the budget's capital contributions income (always
+    the reserve fund's, D-CAPRES: shown apart, it lowers nothing).
+    ``reserve_plan_cents`` is the adopted reserve plan's suggested
+    contribution (None without one) and
     ``reserve_short_cents`` how far this budget's reserve contribution is
     below it. ``unassigned_cents`` is the operating income less expenses
     less the reserve contribution (0 when it balances, D115) and
@@ -274,7 +266,6 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
         "board_reserve_cents": board_reserve,
         "kept_year_cents": collected - figures["need_cents"] if figures["kept"] else 0,
         "capital_cents": capital,
-        "capital_to_reserve": capital_to_reserve(),
         "operating_month_cents": operating_month,
         "reserve_month_cents": reserve_month,
         "operating_year_cents": operating_year,

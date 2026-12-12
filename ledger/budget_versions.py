@@ -199,22 +199,13 @@ def lines_of(budget: Budget) -> list[BudgetLine]:
 def summary(budget: Budget, lines: list[BudgetLine] | None = None) -> dict:
     """Operating income, operating expenses, the reserve contribution and
     what is left (zero when balanced), per month and for the year. Capital
-    contributions that go to the reserve fund (rule
-    ``resale.capital_contribution_fund``, owner 2026-12-12) are reserve
-    income: shown apart (``reserve_income``), not operating income."""
-    from ledger.budget_prep import capital_to_reserve
-
+    contributions always go to the reserve fund (D-CAPRES, owner 2026-12-12):
+    reserve income shown apart (``reserve_income``), never operating income."""
     lines = lines if lines is not None else lines_of(budget)
     income, expense, reserve, reserve_income = [0] * 12, [0] * 12, [0] * 12, [0] * 12
-    to_reserve = None
     for line in lines:
         if line.kind == LineKind.INCOME:
-            target = income
-            if line.income_source == IncomeSource.CAPITAL:
-                if to_reserve is None:
-                    to_reserve = capital_to_reserve()
-                if to_reserve:
-                    target = reserve_income
+            target = reserve_income if line.income_source == IncomeSource.CAPITAL else income
         else:
             target = reserve if line.role == LineRole.RESERVE_CONTRIBUTION else expense
         for i, c in enumerate(line.monthly_cents()):
