@@ -3,22 +3,26 @@
 {% block title %}Possible double payments · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Possible double payments</h1><p class="subtitle">{{ rows|length }} to look at. In the first {{ window_days }} days after the books start, owners whose payments in a month exceed that month's charges by about one monthly charge, and who paid both through the portal and from outside it (old bill pay, a bank deposit, a check), or paid the same amount twice. Nothing is refunded automatically.</p></div></div>
+  <div class="page-head"><div><h1>Possible double payments</h1><p class="subtitle">{{ rows|length }} to look at. In the first {{ window_days }} days after the books start, owners who paid about one monthly charge more than they owed that month, and who paid both through the portal and from outside it (old bill pay, a bank deposit, a check), or paid the same amount more than once. Nothing is refunded automatically.</p></div></div>
   {% if not window %}<p class="small muted" data-testid="double-no-books">The books have not started: the check runs over the {{ window_days }} days after the books' start date.</p>
   {% else %}<p class="small muted">Checked: {{ window.0|date:"F j, Y" }} to {{ window.1|date:"F j, Y" }}.</p>{% endif %}
-  <div class="table-card"><div class="table-wrap"><table class="stack-sm">
-    <thead><tr><th>Home</th><th>Month</th><th class="num">Paid</th><th class="num">Charged</th><th>Payments</th><th>Why</th><th></th></tr></thead>
-    <tbody>{% for row in rows %}{% with f=row.flag %}<tr data-testid="double-row">
-      <td class="cell-title"><a href="{% url 'lot_ledger' f.lot.pk %}">{{ f.lot.label }}</a></td>
-      <td data-label="Month">{{ f.month_label }}</td>
-      <td class="num" data-label="Paid">{{ f.paid_cents|cents }}</td>
-      <td class="num" data-label="Charged">{{ f.charges_cents|cents }}</td>
-      <td data-label="Payments">{% for e, how in f.payments %}{{ e.posted_on|date:"M j" }}: {{ e.amount_cents|cents }} ({% if how == "portal" %}portal{% else %}outside the portal{% endif %}){% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
-      <td data-label="Why">{{ f.reasons|join:"; " }}</td>
-      <td>{% if row.own %}<span class="small muted">Your own home: another board member checks it.</span>{% else %}
-        {% if row.can_refund %}<a class="btn secondary small" href="{% url 'disbursement_new' %}?kind=refund&amp;account={{ f.account_id }}">Refund {{ f.credit_cents|cents }}</a>{% endif %}
-        <form method="post" action="{% url 'double_payment_check' f.account_id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="month" value="{{ f.month }}"><label class="visually-hidden" for="note-{{ f.account_id }}-{{ f.month }}">Note</label><input id="note-{{ f.account_id }}-{{ f.month }}" name="note" maxlength="300" placeholder="Note (optional)"> <button type="submit" class="small">Mark checked</button></form>{% endif %}</td>
-    </tr>{% endwith %}
-    {% empty %}<tr><td colspan="7">{% include "partials/empty.html" with icon="check-circle" title="No possible double payments" %}</td></tr>{% endfor %}</tbody>
-  </table></div></div>
+  {% if rows %}<ul class="double-list">{% for row in rows %}{% with f=row.flag %}
+    <li class="card" data-testid="double-row">
+      <div class="double-head">
+        <h2><a href="{% url 'lot_ledger' f.lot.pk %}">{{ f.lot.label }}</a> <span class="muted">· {{ f.month_label }}</span></h2>
+        <span class="status tone-warning" data-testid="double-extra">{{ f.excess_cents|cents }} more than owed</span>
+      </div>
+      <p class="meta"><span>Paid {{ f.paid_cents|cents }}</span><span>Charged {{ f.charges_cents|cents }}</span>{% if f.owed_before_cents %}<span>Owed from before {{ f.owed_before_cents|cents }}</span>{% endif %}<span>Credit now {{ f.credit_cents|cents }}</span></p>
+      <p class="double-why"><strong>{{ f.reasons|join:"; " }}</strong>{% if f.paid_by == "portal" %}, all through the portal{% elif f.paid_by == "outside" %}, all from outside the portal{% endif %}.</p>
+      <ul class="double-payments" aria-label="Payments in {{ f.month_label }}">{% for day, amount, how in f.payment_rows %}
+        <li class="chip">{{ day|date:"M j" }} · {{ amount|cents }}{% if not f.paid_by %} · {% if how == "portal" %}portal{% else %}outside{% endif %}{% endif %}</li>{% endfor %}
+      </ul>
+      {% if row.own %}<p class="small muted">Your own home: another board member checks it.</p>{% else %}
+      <div class="decide-row">
+        {% if row.can_refund %}<a class="btn secondary" href="{% url 'disbursement_new' %}?kind=refund&amp;account={{ f.account_id }}">Refund {{ f.credit_cents|cents }}</a>{% endif %}
+        <form method="post" action="{% url 'double_payment_check' f.account_id %}" class="inline-form">{% csrf_token %}<input type="hidden" name="month" value="{{ f.month }}"><div class="grow"><label class="sr-only" for="note-{{ f.account_id }}-{{ f.month }}">Note</label><input id="note-{{ f.account_id }}-{{ f.month }}" name="note" maxlength="300" placeholder="Note (optional)"></div><button type="submit">Mark checked</button></form>
+      </div>{% endif %}
+    </li>{% endwith %}{% endfor %}
+  </ul>
+  {% else %}<div class="card">{% include "partials/empty.html" with icon="check-circle" title="No possible double payments" %}</div>{% endif %}
 {% endblock %}
