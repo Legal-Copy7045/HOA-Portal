@@ -2174,3 +2174,7 @@
   check: "On a desktop and a phone, as a committee member voting on a request whose kind the board requires a permit for: choosing Approve pending township permit shows the box 'Township permit(s) the owner must still upload' (and hides Conditions), its help names the missing permit and any permit file already on file; voting with it blank records 'Upload the township permit for <kind>.'; with the permit already uploaded the vote is refused with 'already on file, so you can approve outright'; the decision email line under Decisions reads Not emailed, Sending, Sent or Delivered in plain words (owner 2026-12-12)."
   steps: "POC with fictional data; a board or ARC login; Fence set to Always needed; one request with no permit and one with a permit uploaded by the owner."
   last: "not done yet"
+- key: "needs 0101: every missing item on a resale certificate links to its field"
+  check: "On a desktop and a phone, as a board member and as the manager: open a resale request with nothing set. Each line under Before it can be issued has a Set it (or Answer it, Add it, Upload it) link that opens the page with the field in view and any folded panel opened; the manager sees who can set the board's items instead of a link. The certificate's answers start from the last certificate with the note saying so (D-NEEDS)."
+  steps: "POC: a fresh community or one with a resale request and an issued certificate before it; sign in as a board member, then as the manager."
+  last: "not done yet"

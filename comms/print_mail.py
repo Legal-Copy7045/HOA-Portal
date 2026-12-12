@@ -346,10 +346,16 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     letters = papermail.letters(mailing)
     out.letters = len(letters)
     if sender_address() is None:
+        from core.needs import Need
+
         out.problems.append(
-            "The association's return address could not be read: on Letters and certificates, "
-            'put the street and the "City, ST 12345" line in the letterhead or the remit-to '
-            "address."
+            Need(
+                "The association's return address could not be read: on Letters and "
+                'certificates, put the street and the "City, ST 12345" line in the letterhead '
+                "or the remit-to address.",
+                "letters",
+                anchor="field-letterhead",
+            )
         )
     for letter in letters:
         if _recipient(letter) is None:

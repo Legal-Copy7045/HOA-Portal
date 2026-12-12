@@ -388,31 +388,27 @@ def test_resale_capital_expenditures_come_from_the_reserve_plan(w):  # noqa: F81
     assert "Sealcoat (test) (reserve plan" in _certificate(w)
 
 
-def test_resale_items_11_and_12_come_from_letters_and_certificates(client, w):  # noqa: F811
+def test_resale_item_11_is_answered_on_the_certificate_and_12_on_letters(client, w):  # noqa: F811
     from community.models import CommunityProfile
+    from core.tests.pdftext import pdf_text
+    from ledger import services as ledger
 
     features.set_feature("books", False, actor=SYSTEM)
     client.force_login(w["board"])
+    client.post(reverse("letters_settings"), {"section": "settings", "resale_leaseholds": ""})
+    # D-NEEDS: what the board knows on the day is answered on each certificate.
+    obj = ledger.request_resale(lot=w["lot"], requester_name="Buyer (test)", actor=w["owner"])
     client.post(
-        reverse("letters_settings"),
+        reverse("resale_detail", args=[obj.pk]),
         {
-            "section": "settings",
-            "resale_code_notices": "Township notice about the culvert (test)",
-            "resale_leaseholds": "",
+            "section": "answers",
+            "area_gov_answer": "stated",
+            "area_gov": "Township notice about the culvert (test)",
         },
     )
-    profile = CommunityProfile.get()
-    assert profile.resale_code_notices == "Township notice about the culvert (test)"
-    # Item 11 prints it once the board has said violations are known (D192).
-    from community import services as community
-
-    community.set_rule(
-        key="resale.cert.gov_requirements",
-        value="stated",
-        citation="Board (test)",
-        actor=w["board"],
-    )
-    text = _certificate(w)
+    obj.refresh_from_db()
+    assert obj.area_gov == "Township notice about the culvert (test)"
+    text = pdf_text(ledger.resale_certificate(obj))
     assert "Township notice about the culvert (test)" in text
     # C-8 (0.89.0 review): a blank item 12 is unanswered, never a silent "None".
     assert "[not yet answered: item 12]" in text
@@ -420,3 +416,8 @@ def test_resale_items_11_and_12_come_from_letters_and_certificates(client, w):  
     client.force_login(w["owner"])
     client.post(reverse("letters_settings"), {"section": "settings", "resale_leaseholds": "x"})
     assert CommunityProfile.get().resale_leaseholds == ""
+    client.post(
+        reverse("resale_detail", args=[obj.pk]), {"section": "answers", "judgments": "x (test)"}
+    )
+    obj.refresh_from_db()
+    assert obj.judgments == ""
