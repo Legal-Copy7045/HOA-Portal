@@ -12,6 +12,6 @@
     {% elif not code_ok %}<p class="alert warning" data-testid="here-stale">This code is out of date or not this meeting's: scan the code on the screen again.</p>
     {% else %}<p>Tap "I'm here" to record that you came. Anyone attending may check in, in person or remotely.</p>
       <form method="post" action="{% url 'meeting_here' m.pk code %}">{% csrf_token %}<input type="hidden" name="code" value="{{ code }}"><button type="submit" class="live-here" data-testid="here-button">I'm here</button></form>{% endif %}
-    <p class="small"><a href="{% url 'meeting_detail' m.pk %}">Open the meeting</a></p>
+    <p class="small"><a href="{{ meeting_url }}" data-testid="here-open">Open the meeting</a></p>
   </section>
 {% endblock %}

@@ -2156,3 +2156,7 @@
   steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
   last: "not done yet"
 
+- key: "live meeting qr presence: a QR check-in on a real phone counts as present"
+  check: "During a live board meeting, a board member scans the QR code on the screen-share window with a real phone, signs in and taps I'm here: the phone lands on the live page saying they are counted as present; the chair's Who's here shows them Checked in by QR code with the quorum up by one, each name on one line in the narrow column; the chair cannot mark them present by phone or record their vote; once a vote is closed the item shows Vote closed with the count and no motion box or item buttons. An owner who scans lands on the meeting's page (MAN-923, owner 2026-12-12)."
+  steps: "POC: start a live board meeting as the chair on a laptop; open the Screen-share window; scan with a second board member's phone and an owner's phone; vote on an item and close it."
+  last: "not done yet"
