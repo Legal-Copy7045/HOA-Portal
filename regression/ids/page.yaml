@@ -1,6 +1,6 @@
 # Stable check IDs for the page stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: PAGE-2293
+# highest issued: PAGE-2302
 PAGE-001: "board: / loads"
 PAGE-002: "board: / has no console or CSP errors"
 PAGE-003: "board: / fits a phone screen"
@@ -1512,7 +1512,16 @@ PAGE-2290: "owner is refused board page /board/logins/suspended/"
 PAGE-2291: "owner is refused board page /board/committees/{id}/"
 PAGE-2292: "owner is refused board page /board/base-calendar/"
 PAGE-2293: "owner is refused board page /finance/vendors/onboarding/"
+PAGE-2294: "tenant: /help/guides/owners/ loads"
+PAGE-2295: "tenant: /help/guides/owners/ has no console or CSP errors"
+PAGE-2296: "tenant: /help/guides/owners/ fits a phone screen"
+PAGE-2297: "owner: /help/guides/owners/ loads"
+PAGE-2298: "owner: /help/guides/owners/ has no console or CSP errors"
+PAGE-2299: "owner: /help/guides/owners/ fits a phone screen"
 PAGE-230: "owner: /records-requests/ has no console or CSP errors"
+PAGE-2300: "auditor: /help/guides/auditor/ loads"
+PAGE-2301: "auditor: /help/guides/auditor/ has no console or CSP errors"
+PAGE-2302: "auditor: /help/guides/auditor/ fits a phone screen"
 PAGE-231: "owner: /records-requests/ fits a phone screen"
 PAGE-232: "owner: /meetings/{id}/ loads"
 PAGE-233: "owner: /meetings/{id}/ has no console or CSP errors"
