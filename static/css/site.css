@@ -1352,6 +1352,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 
 /* Budgets page (0.49.0): one tile per fiscal year; tiles stack on a phone. */
 .budget-tiles { align-items: stretch; }
+/* A lone last tile in a two-column tile grid takes the whole row, so an odd count leaves no
+   empty cell (and no hole beside it) above what follows (0.101.0 walk). */
+.grid-2.tiles-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .budget-tiles .budget-tile, .budget-tile { display: flex; flex-direction: column; gap: .8rem; margin: 0; min-width: 0; }
 .budget-tile .bt-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .budget-tile .bt-title h2 { margin: 0; }

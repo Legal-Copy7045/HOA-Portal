@@ -149,6 +149,7 @@
   "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
   "send_changes_requested_email": {uses: 1, reason: "ARC changes requested email"}
   "send_decision_email": {uses: 1, reason: "ARC decision email"}
+  "unsent_for": {uses: 1, reason: "which applicants a decision email did not reach, read for the Decisions card of a request the viewer already opened through its scoped page"}
 "arc/paper.py":
   "_actor_person": {uses: 1, reason: "arc paper checker"}
   "_check_rows": {uses: 1, reason: "arc paper rows"}
@@ -260,11 +261,11 @@
   "status_for": {uses: 1, reason: "delivery status"}
   "tail_until": {uses: 1, reason: "delivery reports"}
 "comms/document_send.py":
-  "_already_mailed": {uses: 1, reason: "whether this document was already mailed once, checked before a scoped send so a reviewer cannot mail it twice"}
   "_email": {uses: 1, reason: "document send: the emailed copy"}
   "_people": {uses: 1, reason: "document send: people"}
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
+  "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
@@ -1079,6 +1080,7 @@
   "_disbursement": {uses: 1, reason: "board packet section: the refund or surplus lines (D204)"}
   "_resale": {uses: 1, reason: "board packet section: the resale certificate's home (D204)"}
   "_violation": {uses: 2, reason: "board packet section: the violation's home and the owner's responses (D204)"}
+  "_writeoff": {uses: 1, reason: "the write-off's home for its board-only packet section; the packet itself is built for board readers"}
 "governance/record_sources.py":
   "_item_for": {uses: 1, reason: "the agenda item whose adoption is being applied (D204)"}
   "_notice_subject": {uses: 1, reason: "the person behind a notice's proposing login, only to recuse them (own matter, C-5); nothing is shown"}
@@ -1088,6 +1090,7 @@
   "_resale_get": {uses: 1, reason: "the agenda item's resale certificate (D204)"}
   "_resale_waiting": {uses: 1, reason: "the board agenda lists resale requests waiting on the board (D204)"}
   "_violation_get": {uses: 1, reason: "the agenda item's violation (D204)"}
+  "_writeoff_get": {uses: 1, reason: "the write-off behind an agenda item; shown only after _writeoff_visible checks finance.view"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
 "governance/services.py":
@@ -1232,6 +1235,8 @@
   "payables": {uses: 1, reason: "books: payables (statements readers only)"}
   "roll_forwards": {uses: 1, reason: "books: roll_forwards (statements readers only)"}
   "variance": {uses: 1, reason: "books: variance (statements readers only)"}
+"ledger/books/opening.py":
+  "board_items": {uses: 1, reason: "opening balance corrections waiting for a second board member, read only after can(books.difference_agree)"}
 "ledger/books/package.py":
   "_Who.__init__": {uses: 1, reason: "books package: staff names"}
   "_approval_trail": {uses: 1, reason: "books package: approval trail"}
@@ -1588,6 +1593,7 @@
   "rows": {uses: 1, reason: "write-off list"}
   "status": {uses: 1, reason: "write-off decision"}
   "unrecovered_cents": {uses: 1, reason: "write-off: unrecovered"}
+  "waiting": {uses: 1, reason: "proposed write-offs for My items and the agenda; callers check writeoff.approve and may_decide (never the proposer or own home)"}
   "written_off_by_charge": {uses: 1, reason: "written off by charge"}
   "year_rows": {uses: 1, reason: "write-offs by year"}
 "ledger/year_end.py":

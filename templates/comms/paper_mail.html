@@ -38,12 +38,12 @@
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>
     {% if mailings %}{% if can_combine %}<form method="get" action="{% url 'paper_mail_combine' %}" id="combine-form" data-testid="combine-form"></form>
-    <p class="small muted" data-testid="combine-help">Tick two or more mailings not yet sent to put them in one envelope per home and pay postage once.</p>{% endif %}
+    <p class="small muted" data-testid="combine-help">Check two or more mailings not yet sent to put them in one envelope per home and pay postage once.</p>{% endif %}
     <table class="stack-sm"><thead><tr>{% if can_combine %}<th><span class="sr-only">Combine</span></th>{% endif %}<th>Subject</th><th>Type</th><th>Prepared</th><th>Letters</th><th>Status</th></tr></thead><tbody>
       {% for m in mailings %}<tr class="row-link">{% if can_combine %}<td data-label="Combine">{% if m.can_combine %}<label class="tap-check"><input type="checkbox" name="m" value="{{ m.pk }}" form="combine-form" data-testid="combine-tick" aria-label="Combine: {{ m.subject }}"></label>{% endif %}</td>{% endif %}<td class="cell-title" data-label="Subject"><a class="row-main" href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a></td><td data-label="Type">{{ m.get_kind_display }}</td><td data-label="Prepared">{{ m.created_at|short_date }}</td><td data-label="Letters">{{ m.letters_count }}</td>
         <td data-label="Status">{% if m.closing.kind == "mailed" %}<span class="badge tone-success">Mailed {{ m.closing.mailed_on|short_date }}</span>{% elif m.closing %}<span class="badge">Not sent</span>{% elif m.carried_by %}<span class="badge tone-info" data-testid="in-combined">In a combined mailing</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}{% if m.carried_by %}<br><a class="small" href="{% url 'paper_mail_detail' m.carried_by.pk %}" data-testid="combined-link">{% if m.closing %}Sent together with others{% else %}Open the combined mailing{% endif %}</a>{% endif %}</td></tr>{% endfor %}
     </tbody></table>
-    {% if can_combine %}<div class="form-actions"><button type="submit" form="combine-form" class="secondary" data-testid="combine-button">{% icon "mail" %} Combine the ticked mailings</button></div>{% endif %}
+    {% if can_combine %}<div class="form-actions"><button type="submit" form="combine-form" class="secondary" data-testid="combine-button">{% icon "mail" %} Combine the checked mailings</button></div>{% endif %}
     {% else %}<p class="muted small">No mailings yet.</p>{% endif %}
   </section>
 {% endblock %}

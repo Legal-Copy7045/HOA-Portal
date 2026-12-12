@@ -1033,8 +1033,9 @@ portalButtonConfirm();
 // actions (.item-top) with the details (.item-side) beside it. When the conversation is short
 // and that side column is long, the details move under the conversation instead
 // (.side-under-main), whichever arrangement leaves the smaller empty hole in the wide column.
-// Decided at load and on a resize only, never when a fold opens, so nothing jumps while
-// someone reads. Presentation only: the page's order (and a phone's) is unchanged.
+// Decided at load (again once pictures load) and on a resize only, never when a fold
+// opens, so nothing jumps while someone reads. Presentation only: the page's order (and a
+// phone's) is unchanged.
 (function () {
   "use strict";
   var HOLE = 240;
@@ -1053,6 +1054,10 @@ portalButtonConfirm();
     });
   }
   balance();
+  // Once pictures (plans and photos thumbnails) have loaded the details column is its real
+  // height: decide again then (0.101.0 walk: the ARC reviewer's page kept the details beside a
+  // short conversation because the decision was made before its thumbnails had a height).
+  if (document.readyState !== "complete") window.addEventListener("load", balance);
   var timer = null;
   window.addEventListener("resize", function () {
     clearTimeout(timer);

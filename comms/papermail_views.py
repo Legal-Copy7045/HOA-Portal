@@ -385,7 +385,7 @@ def paper_mail_combine(request):
         )
         return redirect("paper_mail_detail", pk=combined.pk)
     if len(mailings) < 2:
-        messages.error(request, "Tick at least two mailings to combine.")
+        messages.error(request, "Check at least two mailings to combine.")
         return redirect(reverse("paper_mail") + "#mailings")
     try:
         combo = combine.plan(mailings)

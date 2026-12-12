@@ -109,6 +109,17 @@ def word_checks(found: dict) -> list[tuple[str, str, str]]:
                     if x.get("ok")
                 )
                 missing = [label for label in task.labels if _norm(label) not in text]
+                if missing and not task.pictures:
+                    # A task with no picture of its own speaks of the role's pages in general
+                    # ("pages also show Switch to Homeowner Mode when you open board work"):
+                    # any page this guide pictures may show it (0.101.0 walk: whether the
+                    # chapter's dashboard showed the switch depended on the demo's data).
+                    every_text = " | ".join(
+                        _norm(" | ".join(x.get("items", []))) + " | " + _norm(x.get("text", ""))
+                        for x in every
+                        if x.get("ok")
+                    )
+                    missing = [label for label in missing if _norm(label) not in every_text]
                 name = f"guide {guide.slug}: {chapter.title}{' / ' + task.title if task.title else ''} matches the portal"
                 if not pages:
                     checks.append((name, "warn", "no picture of this part was taken"))

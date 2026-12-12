@@ -12,7 +12,7 @@
   </div>
   <section class="card" data-testid="combine-mailings"><h2>What goes in</h2>
     {% if combo.mailings %}<ol class="list">{% for m in combo.mailings %}<li><span class="grow"><a href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a><span class="small muted"> · {{ m.get_kind_display }} · {{ m.letters_count }} letter{{ m.letters_count|pluralize }}</span></span></li>{% endfor %}</ol>
-    <p class="small muted">Documents go in this order in every envelope: notices first, then letters, then statements. Each starts on a new sheet.</p>{% else %}<p class="muted">None of the ticked mailings can be combined.</p>{% endif %}
+    <p class="small muted">Documents go in this order in every envelope: notices first, then letters, then statements. Each starts on a new sheet.</p>{% else %}<p class="muted">None of the checked mailings can be combined.</p>{% endif %}
     {% if combo.refused %}<h3>Left out</h3><ul class="list" data-testid="combine-refused">{% for m, why in combo.refused %}<li><span class="grow"><a href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a><span class="small muted"> · {{ why }}</span></span></li>{% endfor %}</ul>{% endif %}
   </section>
   <section class="card" data-testid="combine-rules"><h2>Good to know</h2>

@@ -707,7 +707,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "arc.permit_advice",
         "ARC",
         "0.81.0: a Sometimes-needed permit is advice, never blocks approval",
-        ("arc_township_permits_073.yaml", "permit_sometimes_081.yaml"),
+        ("arc_permit_vote_box.yaml", "arc_township_permits_073.yaml", "permit_sometimes_081.yaml"),
         ("arc_reviewer", "president"),
     ),
     F(
@@ -955,7 +955,10 @@ FUNCTIONS: tuple[Function, ...] = (
         "paper.service_send",
         "Paper mail",
         "Send through the print-and-mail service on the worker, followed on the page, once; board and manager only; never one's own home",
-        ("send_progress_071.yaml",),
+        (
+            "combined_mailings.yaml",
+            "send_progress_071.yaml",
+        ),
         (*_WITH_MFA, "anonymous", "paper_no_login", "sole_no_login"),
     ),
     F(
@@ -1686,7 +1689,10 @@ FUNCTIONS += (
         "books.writeoff",
         "Books",
         "Write-off: board/manager propose, another board member approves, case closed; never own home",
-        ("writeoffs_payables_055.yaml",),
+        (
+            "board_waiting_surfaced.yaml",
+            "writeoffs_payables_055.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(
@@ -1742,7 +1748,10 @@ FUNCTIONS += (
         "finance.budgets",
         "Finance",
         "Budget: manager drafts, balance to zero, only the board adopts",
-        ("finance_049.yaml",),
+        (
+            "assessment_split_0101.yaml",
+            "finance_049.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(

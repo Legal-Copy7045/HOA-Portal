@@ -464,7 +464,7 @@ def _arc(request=None) -> list[Section]:
     )
     steps.items.append(
         "Acknowledge: after an approval, the request's page shows \u201cAbout this "
-        "approval\u201d under your project's description. Read it, tick the box and press "
+        "approval\u201d under your project's description. Read it, check the box and press "
         "Acknowledge Approval. "
         "Once you acknowledge, you may start the work as approved."
     )

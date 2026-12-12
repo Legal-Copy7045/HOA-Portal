@@ -133,4 +133,5 @@ PREFER_EMAIL_ROUTES: dict[str, tuple[str, str]] = {
     "welcome_after_sale": (NOT_MAILED, "emailed only; see welcome_letter._owner_pdf"),
     "work_order": (NOT_MAILED, "work orders go to vendors"),
     "check": (NOT_MAILED, "checks on pre-printed stock"),
+    "combined": (PAPER_MAIL, "combined"),
 }
