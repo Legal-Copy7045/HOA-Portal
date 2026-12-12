@@ -6,7 +6,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 | Role | Can |
 |---|---|
-| Owner on the deed | Draft, submit and follow their own requests (My home → **Home change requests (ARC)**; also listed on **My requests**); answer acknowledgment requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
+| Owner on the deed | Draft, submit and follow their own requests (My home → **Home change requests (ARC)**; also listed on **My requests**); answer acknowledgment requests about neighbors' projects (the **Asked of me** tab); upload a township permit; acknowledge an approval (under the description on the request's page); appeal a denial or an approval with conditions. |
 | ARC reviewer | Read all requests, check completeness, record a position, **vote on the decision** (`arc.decide`: ARC reviewers only); two matching votes decide. |
 | Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`: two board members who took no part); decide at a board meeting a request too few reviewers may decide; configure request types and home neighbors. |
 | Manager | Read and do intake steps (completeness, sending acknowledgment requests); never decides. |
@@ -93,7 +93,7 @@ After "approved pending permit", the owner uploads the permit ("Township permit"
 
 ### 7. Appeal (board)
 
-Within `arc.appeal_days` the applicant may appeal. **Two board members** (`arc.appeal_approvals_required`) who took no part in the original decision and are not recused must agree; the applicant never decides their own appeal. If too few board members may decide, it goes on the next board meeting's agenda. The appeal letter is signed by the board and names no one.
+Within `arc.appeal_days` the applicant may appeal a **denial** or an **approval with conditions** (owner 2026-12-12). A plain approval (by the committee, deemed, or the full approval after the permit) has nothing to appeal: no appeal date, button, letter paragraph or email line. **Two board members** (`arc.appeal_approvals_required`) who took no part in the original decision and are not recused must agree; the applicant never decides their own appeal. If too few board members may decide, it goes on the next board meeting's agenda. The appeal letter is signed by the board and names no one.
 
 ### 8. Completed
 

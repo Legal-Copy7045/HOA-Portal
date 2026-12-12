@@ -670,6 +670,9 @@ def arc_detail(request, pk):
     # viewer's next step (acknowledging an approval, stopping reminders the
     # board was told about; uploading the permit after an approval pending
     # it, or checking it), otherwise with the details beside the conversation.
+    # Owner 2026-12-12 (D-ARC-APPEAL): an acknowledgment to do goes front and
+    # centre instead (main column, after the description), and the next steps
+    # and the permit card follow it there (templates/arc/detail.html).
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
         can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)

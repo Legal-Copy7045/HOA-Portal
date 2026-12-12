@@ -1339,7 +1339,7 @@
   steps: "POC with fictional data, a tester owner address on the Testers list; approve a test request with the committee member and wait for the worker."
   last: "not done yet"
 - key: arc approval acknowledgment on a phone
-  check: "On a phone (390 px) the owner's request page shows About this approval in full, the I have read and understand this box and the Acknowledge button are easy to tap, nothing scrolls sideways, and after Acknowledge the card reads Acknowledged by <name> on <date> for the owner and for the board (D-ARC-ACK)."
+  check: "On a phone (390 px) the owner's request page shows About this approval in full, the I have read and understand this box and the Acknowledge Approval button are easy to tap, nothing scrolls sideways, and after Acknowledge the card reads Acknowledged by <name> on <date> for the owner and for the board (D-ARC-ACK)."
   steps: "Demo POC; an owner login and a board login; an approved request of that owner's home."
   last: "not done yet"
 - key: arc approval wording page on desktop and phone

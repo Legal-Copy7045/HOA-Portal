@@ -66,7 +66,8 @@ def test_conditional_approval_then_permit_then_full_approval(w):
     final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
     req.refresh_from_db()
     assert req.state == ArcState.APPROVED and final.outcome == ArcState.APPROVED
-    assert req.appeal_due_on == timezone.localdate() + timedelta(days=30)
+    # D-ARC-APPEAL (owner 2026-12-12): a plain full approval has nothing to appeal.
+    assert req.appeal_due_on is None
     assert "Decision: Approved" in pdf_text(services.decision_letter(req, final))
     assert [d.outcome for d in req.decisions.all()] == [
         ArcState.APPROVED_PENDING_PERMIT,
