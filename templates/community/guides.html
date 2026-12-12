@@ -4,6 +4,6 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / Guides</nav>
   <div class="page-head"><div><h1>Guides</h1>
-    <p class="subtitle">Step-by-step guides with pictures, one for each kind of access you have.</p></div></div>
+    <p class="subtitle">Step-by-step guides with pictures, one for each type of access you have.</p></div></div>
   <ul class="tiles" data-testid="guide-tiles">{% for g in guides %}<li><a class="tile" href="{% url 'guide' g.slug %}">{% icon "book" %}<div><strong>{{ g.title }}</strong><span>{{ g.summary }}</span></div></a></li>{% endfor %}</ul>
 {% endblock %}

@@ -76,7 +76,7 @@ A meeting's page walks you through five steps: [[Notice]], [[Agenda]], [[Packet]
 ![The Finance overview](board-finance-overview)
 
 ### Approve an invoice
-An invoice the manager entered waits for approval. Open it from [[Decisions waiting for you]] or [[Invoices]], check the file, and record your approval under [[Your approval]]. Large invoices need a second board member, as set on Approval rules.
+An invoice the manager entered waits for approval. Open it from Decisions waiting for you or [[Invoices]], check the file, and record your approval under [[Your approval]]. Large invoices need a second board member, as set on Approval rules.
 
 ![An invoice waiting for approval](board-invoice)
 

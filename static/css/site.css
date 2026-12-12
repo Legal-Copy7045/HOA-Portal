@@ -2840,5 +2840,9 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
   .guide-body h2 { break-before: page; border-top: 0; }
   .guide-body h2:first-child { break-before: auto; }
   .guide-figure { break-inside: avoid; }
-  .guide-figure img { max-height: 16cm; width: auto; max-width: 100%; }
+  .guide-figure img { max-height: 15cm; width: auto; max-width: 100%; }
+  .guide-figure-phone img { max-height: 11cm; }
+  .guide-contents { columns: 2; column-gap: 2rem; }
+  .guide-contents li { margin: 0; font-size: .85rem; break-inside: avoid; }
+  .guide-contents a { text-decoration: none; }
 }

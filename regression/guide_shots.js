@@ -137,9 +137,17 @@ async function words(page) {
       Object.assign(rec, await words(page));
       await highlight(page, shot.highlight);
       if (shot.scroll_to) {
-        const el = await byText(page, shot.scroll_to, 'body');
+        // A heading with these words first (else any element; "css=" a selector), its top
+        // just under the phone's top bar.
+        const t = shot.scroll_to;
+        let el = null;
+        if (t.startsWith('css=')) el = page.locator(t.slice(4)).first();
+        else {
+          const heading = page.locator('main').getByRole('heading', { name: t });
+          el = (await heading.count()) ? heading.first() : await byText(page, t, 'main');
+        }
         await el.evaluate((n) => n.scrollIntoView({ block: 'start' }));
-        await page.evaluate(() => window.scrollBy(0, -16));
+        await page.evaluate((phone) => window.scrollBy(0, phone ? -76 : -16), (shot.width || 'desktop') === 'phone');
       }
       const file = path.join(outDir, `${shot.name}.png`);
       if (shot.element) {

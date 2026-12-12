@@ -259,10 +259,6 @@ COMMUNITY_DETAIL = {
     # Owner help (D73): a "How it works" page and the board's text on it.
     "help_topic": ("GET", None),
     "help_text_save": ("POST", None),
-    # Illustrated guides (owner 2026-12-12): an owner may not read the board's guide
-    # or its pictures (community/tests/test_guides.py has every role).
-    "guide": ("GET", None),
-    "guide_picture": ("GET", None),
     # D140: a business with an approved review (anyone signed in with community
     # pages reads it) and reporting a review (any resident; the board decides).
     "vendor_review_vendor": ("GET", "review_vendor"),
@@ -287,6 +283,10 @@ NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    # Illustrated guides (owner 2026-12-12): an owner may not read the board's guide
+    # or its pictures (community/tests/test_guides.py has every role).
+    "guide": ("GET", None),
+    "guide_picture": ("GET", None),
     "background_status": ("GET", "background_b"),
     # D203: bulk actions for low-risk items. The confirm step needs the single
     # action's permission (owners get 403 for the board's actions); the result

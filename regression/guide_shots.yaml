@@ -62,3 +62,65 @@ pictures:
   - {name: owners-documents, guide: owners, role: owner, path: /documents/}
   - {name: owners-profile, guide: owners, role: owner, path: /account/profile/, scroll_to: How we reach you}
   - {name: owners-appearance, guide: owners, role: owner, path: /account/profile/, scroll_to: Appearance}
+  # --- Board members (community/guide_files/board.txt) ---
+  - {name: board-dashboard, guide: board, role: board, path: /}
+  - {name: board-my-items, guide: board, role: board, path: /my-items/}
+  - {name: board-decisions, guide: board, role: board, path: /board/decisions/}
+  - {name: board-inbox, guide: board, role: board, path: /board/inbox/}
+  - {name: board-homes, guide: board, role: board, path: /lots/}
+  - {name: board-invitations, guide: board, role: board, path: /board/rollout/}
+  - name: board-meeting
+    guide: board
+    role: board
+    path: /calendar/?manage=1
+    steps: [{click: Board meeting (demo)}]
+    scroll_to: Run this meeting
+  - {name: board-agenda, guide: board, role: board, path: /board/agenda/}
+  - {name: board-base-calendar, guide: board, role: board, path: /board/base-calendar/}
+  - name: board-new-vote
+    guide: board
+    role: board
+    path: /voting/manage/
+    steps: [{open: New vote}]
+  - {name: board-finance-overview, guide: board, role: board, path: /finance/overview/, scroll_to: Finance overview}
+  - name: board-invoice
+    guide: board
+    role: board
+    path: /finance/invoices/?state=pending_approval
+    steps: [{click: PP-103}]
+    scroll_to: Progress
+  - {name: board-settings, guide: board, role: board, path: /board/setup/, scroll_to: Settings}
+  - {name: board-approval-rules, guide: board, role: board, path: /settings/approval-rules/}
+  # --- The manager (community/guide_files/manager.txt) ---
+  - {name: manager-dashboard, guide: manager, role: manager, path: /}
+  - name: manager-request
+    guide: manager
+    role: manager
+    path: /board/inbox/
+    steps: [{click: Loose paver by the mailbox (demo)}]
+  - {name: manager-record-payments, guide: manager, role: manager, path: /finance/ledger/record-payments/}
+  - {name: manager-invoices, guide: manager, role: manager, path: /finance/invoices/}
+  - {name: manager-agenda, guide: manager, role: manager, path: /board/agenda/}
+  # --- ARC reviewers (community/guide_files/arc.txt) ---
+  - {name: arc-dashboard, guide: arc, role: arc_reviewer, path: /}
+  - {name: arc-queue, guide: arc, role: arc_reviewer, path: /arc/}
+  - name: arc-request
+    guide: arc
+    role: arc_reviewer
+    path: /arc/
+    steps: [{click: Split-rail fence (demo)}]
+  - name: arc-vote
+    guide: arc
+    role: arc_reviewer
+    path: /arc/
+    steps: [{click: Split-rail fence (demo)}]
+    scroll_to: css=#vote
+  # --- The auditor (community/guide_files/auditor.txt) ---
+  - {name: auditor-dashboard, guide: auditor, role: auditor, path: /}
+  - {name: auditor-accounting, guide: auditor, role: auditor, path: /finance/accounting/}
+  - {name: auditor-reports, guide: auditor, role: auditor, path: /reports/}
+  # --- The system administrator (community/guide_files/sysadmin.txt) ---
+  - {name: sysadmin-dashboard, guide: sysadmin, role: sysadmin, path: /}
+  - {name: sysadmin-status, guide: sysadmin, role: sysadmin, path: /ops/status/}
+  - {name: sysadmin-tasks, guide: sysadmin, role: sysadmin, path: /ops/tasks/}
+  - {name: sysadmin-keys, guide: sysadmin, role: sysadmin, path: /ops/status/keys/}

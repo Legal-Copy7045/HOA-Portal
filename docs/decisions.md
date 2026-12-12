@@ -3350,3 +3350,16 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 **Counsel**: MAN-914 lists the readings to confirm.
 
 **Release review (0.95.0)**: only the board records a meeting adjourned for lack of a quorum (it can turn on the fallback); the § 5756(b)(2) sentence is promised only for a notice not yet drafted; a candidate never cancels the meet-the-candidates session, and nobody does once voting is set; a meeting with an open Bylaws amendment vote is not cancelled under it; the reviewer is a current owner, re-checked for independence when certifying; a board member records the reviewer's paper certificate only when the reviewer has no portal login (owner's choice 2026-12-11).
+
+## D-GUIDES. Illustrated guides in Help, by role, retaken every release (owner, 2026-12-12)
+
+**Owner's request**: "Is there a full product manual / how to guide? It would be good to use the persona walkthrough to get screenshots to create some documentation for the applications", then "write a task to update it after every release".
+
+**Owner's choice** (decision card, 2026-12-12): "Portal Help, by role, printable": each person sees their own role's guide in Help, with a Print or save as PDF button; the same pages are kept in the repository.
+
+**Decision**: six task-oriented guides (owners and residents, board, manager, ARC reviewers, auditor, sysadmin) in `community/guide_files/<slug>.txt`, a small escaped-first text format (`community/guides.py`; no raw HTML; `[[Label]]` marks words on the screen). One policy action per guide (`guide.<slug>`): residents, the manager and the board read the owners' guide; each staff role reads its own; the board reads every guide so it can help the others. Pages: Help → Guides (`/help/guides/`, one guide opens directly) and a guide's page; pictures are streamed only after the guide's check (`guide_picture`, never a static file: no anonymous access, D79). Pictures are taken by `regression/guide_shots.js` with the walkthrough's demo personas on the fictional demo community (`regression/guide_shots.yaml`), saved at 1x, 256 colors, no metadata; a picture is replaced only when more than 0.4% of it changed, so the repository does not grow every release.
+
+**Every release** (the owner's task): `python3 regression/run.py guide-pictures` on the frozen head retakes every picture, stamps `community/guide_files/pictures/manifest.json` with `VERSION`, and checks that each task's `[[labels]]` are still on its pictured pages; `community/tests/test_guides.py::test_the_pictures_were_retaken_on_this_release` fails a release PR whose pictures were not retaken. The walkthrough stage runs the same capture in check mode (one check per picture and per task). A failing word check means a guide names a button or heading that changed: fix the guide's words in the same release.
+
+**Not in it**: the reference manual in `docs/manual/` stays as it is (detailed, for the board and builders); the guides are the short how-to for each role.
+

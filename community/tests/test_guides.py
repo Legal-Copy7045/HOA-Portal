@@ -79,7 +79,8 @@ def test_the_pictures_were_retaken_on_this_release():
 def test_the_words_are_escaped_and_labels_marked():
     g = guides._parse(
         "owners",
-        "title: T\nsummary: S\n---\n## One <b>\n### Pay <script>\n1. Open [[My account]] & **pay**.\n"
+        "title: T\nsummary: S\n---\n## One <b>\n### Pay <script>\n"
+        "1. Open [[My account]] & **pay**.\n"
         "> Tip: <i>x</i>\n![Cap <x>](owners-pay)\n[bad](javascript:alert(1))\n",
     )
     html = guides.render(g, lambda name: f"/p/{name}.png")
@@ -106,6 +107,7 @@ def test_a_picture_name_never_reaches_the_file_system():
 
 
 # --- Who reads which guide ---------------------------------------------------------------------
+
 
 def _contact(lot, kind):
     user = make_member()
@@ -192,7 +194,9 @@ def test_someone_with_no_role_reads_no_guide(client, people):
 def test_an_unknown_guide_or_picture_is_not_found(client, people):
     client.force_login(people["board"])
     assert client.get(reverse("guide", args=["nobody"])).status_code == 404
-    assert client.get(reverse("guide_picture", args=["owners", "no-such-picture"])).status_code == 404
+    assert (
+        client.get(reverse("guide_picture", args=["owners", "no-such-picture"])).status_code == 404
+    )
 
 
 @pytest.mark.django_db

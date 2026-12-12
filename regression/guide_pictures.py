@@ -63,7 +63,15 @@ def capture(base: str, sessions: Path, out_dir: Path, result: Path, *, env=None)
     spec_json.write_text(json.dumps({"pictures": spec()}), encoding="utf-8")
     result.unlink(missing_ok=True)
     subprocess.run(  # nosec B603 B607
-        ["node", str(HERE / "guide_shots.js"), base, str(sessions), str(spec_json), str(out_dir), str(result)],
+        [
+            "node",
+            str(HERE / "guide_shots.js"),
+            base,
+            str(sessions),
+            str(spec_json),
+            str(out_dir),
+            str(result),
+        ],
         cwd=ROOT,
         env={**os.environ, **(env or {})},
         check=False,
@@ -89,14 +97,27 @@ def word_checks(found: dict) -> list[tuple[str, str, str]]:
                 if not task.labels:
                     continue
                 own = [found.get(p, {}) for p in task.pictures]
-                pages = next((ps for ps in (own, in_chapter, every) if any(x.get("ok") for x in ps)), [])
-                text = " | ".join(_norm(" | ".join(x.get("items", []))) + " | " + _norm(x.get("text", "")) for x in pages if x.get("ok"))
+                pages = next(
+                    (ps for ps in (own, in_chapter, every) if any(x.get("ok") for x in ps)), []
+                )
+                text = " | ".join(
+                    _norm(" | ".join(x.get("items", []))) + " | " + _norm(x.get("text", ""))
+                    for x in pages
+                    if x.get("ok")
+                )
                 missing = [label for label in task.labels if _norm(label) not in text]
                 name = f"guide {guide.slug}: {chapter.title}{' / ' + task.title if task.title else ''} matches the portal"
                 if not pages:
                     checks.append((name, "warn", "no picture of this part was taken"))
                 elif missing:
-                    checks.append((name, "fail", "not on the pictured pages now: " + ", ".join(f'"{m}"' for m in missing)))
+                    checks.append(
+                        (
+                            name,
+                            "fail",
+                            "not on the pictured pages now: "
+                            + ", ".join(f'"{m}"' for m in missing),
+                        )
+                    )
                 else:
                     checks.append((name, "pass", ""))
     return checks

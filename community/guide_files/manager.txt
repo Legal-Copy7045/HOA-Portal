@@ -15,7 +15,7 @@ The dashboard starts with what needs you, then what is waiting on someone else a
 ## Owners' questions
 
 ### Answer a question in the Inbox
-1. Open [[Inbox]] (under Association). [[Needs reply]] shows what is waiting.
+1. Open Inbox (under Association). Needs reply shows what is waiting.
 2. Open a question, write under [[Write a message]] and choose [[Send]]. The owner gets it by email.
 3. An [[Internal note (board, manager and reviewers only; never sent to the owner)]] stays inside the portal.
 4. [[Assign]] it to someone, and [[Mark as resolved]] when it is done. The owner can reopen it.

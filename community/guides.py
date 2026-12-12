@@ -86,7 +86,9 @@ class Guide:
 
     @property
     def labels(self) -> tuple[str, ...]:
-        return tuple(dict.fromkeys(label for c in self.chapters for t in c.tasks for label in t.labels))
+        return tuple(
+            dict.fromkeys(label for c in self.chapters for t in c.tasks for label in t.labels)
+        )
 
     @property
     def pictures(self) -> tuple[str, ...]:
@@ -120,7 +122,12 @@ def _parse(slug: str, text: str) -> Guide:
         nonlocal task
         if task is not None:
             tasks.append(
-                Task(task["title"], task["anchor"], tuple(dict.fromkeys(task["labels"])), tuple(task["pictures"]))
+                Task(
+                    task["title"],
+                    task["anchor"],
+                    tuple(dict.fromkeys(task["labels"])),
+                    tuple(task["pictures"]),
+                )
             )
             task = None
 
@@ -239,7 +246,9 @@ def render(guide: Guide, picture_url) -> str:
             html.append("<p>" + " ".join(_inline(p) for p in para) + "</p>")
             para.clear()
         if items:
-            html.append(f"<{list_tag}>" + "".join(f"<li>{i}</li>" for i in items) + f"</{list_tag}>")
+            html.append(
+                f"<{list_tag}>" + "".join(f"<li>{i}</li>" for i in items) + f"</{list_tag}>"
+            )
             items.clear()
             list_tag = ""
 
