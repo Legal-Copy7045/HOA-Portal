@@ -85,6 +85,8 @@ A fence, shed, paint color, tree removal or any other outside change needs appro
 
 The committee may approve it, approve it with conditions, deny it, or send it back for changes. You get an email at each step.
 
+After an approval, the request's page shows "About this approval" under your description: tick "I have read and understand this" and choose "Acknowledge Approval". A denial or an approval with conditions can be appealed with "Appeal to the board".
+
 ![Starting a home change request](owners-arc-new)
 
 ### Neighbors' projects
