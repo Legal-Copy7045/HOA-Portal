@@ -207,6 +207,8 @@ MEMBER_PAGES = {
     "getting_started",
     "getting_started_flow",
     "ask_board",
+    # Illustrated guides (owner 2026-12-12): the list of the login's own guides.
+    "guides",
     # Capital projects shared with owners (D83): title, status, budget and
     # spent only (ledger/tests/test_finance_options.py checks the rest).
     "community_projects",
@@ -257,6 +259,10 @@ COMMUNITY_DETAIL = {
     # Owner help (D73): a "How it works" page and the board's text on it.
     "help_topic": ("GET", None),
     "help_text_save": ("POST", None),
+    # Illustrated guides (owner 2026-12-12): an owner may not read the board's guide
+    # or its pictures (community/tests/test_guides.py has every role).
+    "guide": ("GET", None),
+    "guide_picture": ("GET", None),
     # D140: a business with an approved review (anyone signed in with community
     # pages reads it) and reporting a review (any resident; the board decides).
     "vendor_review_vendor": ("GET", "review_vendor"),
@@ -2172,6 +2178,10 @@ def _url(name, key, targets):
         kwargs["step"] = "charge"
     elif name in ("help_topic", "help_text_save"):
         kwargs["slug"] = "paying"
+    elif name == "guide":
+        kwargs = {"slug": "board"}
+    elif name == "guide_picture":
+        kwargs = {"slug": "board", "name": "board-dashboard"}
     elif name == "disbursement_action":
         kwargs["action"] = "approve"
     elif name in ("collection_legal_file", "capital_project_file", "insurance_claim_file"):

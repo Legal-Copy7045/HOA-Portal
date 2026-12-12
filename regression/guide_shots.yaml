@@ -1,0 +1,64 @@
+# The Help guides' pictures (owner 2026-12-12; community/guides.py, regression/guide_pictures.py).
+# Each picture: name (as the guide's ![caption](name)), guide, role (a walkthrough persona:
+# owner, tenant, authorized, view_only, board, officer, manager, arc_reviewer, auditor, sysadmin),
+# path, width (desktop | phone), optional steps (go, click, open, open_all, fill, check, select,
+# menu, wait), highlight (words to outline), scroll_to (words to scroll to), element (a selector
+# to picture instead of the screen). Fictional demo community only.
+features: [online_payments, autopay]
+pictures:
+  # --- Owners and residents (community/guide_files/owners.txt) ---
+  - {name: owners-dashboard, guide: owners, role: owner, path: /}
+  - {name: owners-menu-phone, guide: owners, role: owner, path: /, width: phone, steps: [{menu: true}]}
+  - {name: owners-help, guide: owners, role: owner, path: /help/, highlight: ['css=[data-testid=help-tile-guides]']}
+  - {name: owners-my-account, guide: owners, role: owner, path: /my-account/, highlight: [Make a one-time payment]}
+  - name: owners-pay-once
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{click: Make a one-time payment}, {open: Pay only some charges}]
+    scroll_to: Make a payment
+  - name: owners-autopay
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{click: Set up monthly auto-pay}]
+    scroll_to: Make a payment
+  - name: owners-statement
+    guide: owners
+    role: owner
+    path: /my-account/
+    steps: [{open: Statement for}]
+    scroll_to: Statement for
+  - name: owners-my-home
+    guide: owners
+    role: owner
+    path: /my-home/
+    steps: [{open: Ask to add someone}]
+    scroll_to: Household members
+  - name: owners-ask-board
+    guide: owners
+    role: owner
+    path: /requests/?mine=1
+    steps: [{open: Ask the board}]
+  - name: owners-arc-new
+    guide: owners
+    role: owner
+    path: /arc/?mine=1
+    steps: [{open: Start a home change request}]
+  - {name: owners-votes, guide: owners, role: owner, path: /voting/}
+  - name: owners-ballot
+    guide: owners
+    role: owner
+    path: /voting/
+    steps: [{click: Install speed humps (demo)}]
+    scroll_to: Your ballot
+  - name: owners-rsvp-phone
+    guide: owners
+    role: owner
+    path: /calendar/
+    width: phone
+    steps: [{click: Community picnic (demo)}]
+    scroll_to: RSVP
+  - {name: owners-documents, guide: owners, role: owner, path: /documents/}
+  - {name: owners-profile, guide: owners, role: owner, path: /account/profile/, scroll_to: How we reach you}
+  - {name: owners-appearance, guide: owners, role: owner, path: /account/profile/, scroll_to: Appearance}

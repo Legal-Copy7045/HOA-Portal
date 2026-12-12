@@ -1,0 +1,93 @@
+title: Guide for board members
+summary: Board Mode, what needs you, owners' questions, homes and invitations, meetings and votes, money and settings.
+order: 2
+---
+## Working as a board member
+
+### Board Mode and Homeowner Mode
+You are a homeowner first. The switch at the top of the menu moves between Board Mode (the association's work) and Homeowner Mode (your own home, as any owner sees it). Pages also show [[Switch to Homeowner Mode]] when you open board work. The mode only changes what is shown, never what you may do.
+
+### Your dashboard
+The board dashboard starts with what needs you, then what is waiting on someone else, what is new since your last visit, and [[Money at a glance]]. [[Decisions waiting for you]] opens every decision you can make in one place.
+
+![The board dashboard: what needs you first](board-dashboard)
+
+### My items
+[[My items]] is the full list of everything waiting for you, grouped as [[Setup]], [[Decisions]], [[Approvals]], [[Requests]] and [[Renewals]], with overdue items first. The numbers in the menu add up to it.
+
+![My items, grouped by kind](board-my-items)
+
+### Decide several things at once
+[[Decisions waiting for you]] lists invoices, disbursements, reimbursements, vendor activations and second approvals. Choose approve, decline or skip for each, then [[Submit my decisions]]. You are asked to confirm it's you before anything is decided. Things that need a closer look show [[Open it]].
+
+![Decisions waiting for you, ready to decide in one go](board-decisions)
+
+> Your own matters: the portal never lets you decide something about your own home, account or request with board powers. Another board member decides it.
+
+## Owners and their questions
+
+### The Inbox
+[[Inbox]] (under Association) holds owners' questions and problems and the email sent to the association, in one list. [[Needs reply]] shows what is waiting. Open a question to reply, assign it, or mark it resolved.
+
+![The Inbox with the questions waiting for a reply](board-inbox)
+
+### Homes and owners
+[[Homes and owners]] lists every home. Open one to see its owners, household members, account and history. Requests from owners to add someone or to change the deed wait at the top, under [[Waiting for you]].
+
+![Homes and owners, with owners' requests waiting at the top](board-homes)
+
+### Invite owners to the portal
+[[Invitations]] (under Association) invites owners in batches or one at a time and shows [[Who has signed up]]. [[Remind those who haven't signed up]] sends a reminder. Owners without email get a printed letter with a code.
+
+![Invitations: invite many, invite one, and who has signed up](board-invitations)
+
+## Meetings and votes
+
+### Run a board meeting
+A meeting's page walks you through five steps: [[Notice]], [[Agenda]], [[Packet]], [[Meeting]] and [[Minutes]].
+1. [[Draft the notice]]: another board member approves it before it goes to owners.
+2. Build the agenda: add suggested items, or [[Add an item to this meeting]].
+3. Build the packet: the board packet and an owner packet without private items.
+4. On the day, run the meeting from its page: check-in code, motions and votes.
+5. Afterwards, draft the minutes for the board to approve.
+
+![A board meeting's five steps, from notice to minutes](board-meeting)
+
+### The board agenda
+[[Board agenda]] collects everything waiting for a board decision. [[Schedule a board meeting]] picks a date and puts waiting items on it.
+
+![The board agenda with items waiting for a meeting](board-agenda)
+
+### The year's calendar
+[[Base operational calendar]] proposes the year's required meetings and publications from your rules (for example the annual meeting notice and sending owners the budget). Tick the lines and [[Add the checked lines to the calendar]].
+
+![The base operational calendar for a year](board-base-calendar)
+
+### Votes, elections and surveys
+[[Votes and surveys]] (under Publish and decide) has [[New vote]], [[New election]] and [[New survey]]. A new vote is saved as a draft until you open it. Results show once voting closes.
+
+![Starting a new vote](board-new-vote)
+
+## Money
+
+### The Finance overview
+[[Finance overview]] answers four questions in plain words: what is in the bank, what owners owe, what the association owes, and how the year is going against the budget. Each card opens the page behind it.
+
+![The Finance overview](board-finance-overview)
+
+### Approve an invoice
+An invoice the manager entered waits for approval. Open it from [[Decisions waiting for you]] or [[Invoices]], check the file, and record your approval under [[Your approval]]. Large invoices need a second board member, as set on Approval rules.
+
+![An invoice waiting for approval](board-invoice)
+
+## Settings
+
+### Settings and the Setup guide
+[[Settings]] holds the [[Setup guide]] (every rule and choice, one step at a time) and every editor: home request types, letters and mail, places and bookings, records and privacy, look and features, and board rules.
+
+![Settings with the Setup guide](board-settings)
+
+### Approval rules
+[[Approval rules]] decides who must approve each action that needs more than one person, waits and notices, by group. [[Apply a preset to every rule]] sets them all to High, Medium or Low at once; change one rule and [[Save this rule]].
+
+![Approval rules, grouped by area](board-approval-rules)

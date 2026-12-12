@@ -467,6 +467,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "help.edit": frozenset({BOARD}),
     # Residents; sysadmins get their own setup checklist (owner, 2026-11-30).
     "help.checklist": RESIDENTS | {SYSADMIN},
+    # Illustrated guides in Help (owner 2026-12-12, community/guides.py): each role
+    # reads its own guide; the board reads every guide so it can help the others.
+    "guide.owners": RESIDENTS | {BOARD, MANAGER},
+    "guide.board": frozenset({BOARD}),
+    "guide.manager": frozenset({BOARD, MANAGER}),
+    "guide.arc": frozenset({BOARD, ARC_REVIEWER}),
+    "guide.auditor": frozenset({BOARD, AUDITOR}),
+    "guide.sysadmin": frozenset({BOARD, SYSADMIN}),
     # --- Books and close (D69-D71, features "books", "financial_statements") ---
     # The manager codes bank lines, enters statement balances and notes
     # differences (preparing); rules, money differences, waivers, closing

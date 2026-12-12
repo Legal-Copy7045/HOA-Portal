@@ -1,0 +1,37 @@
+title: Guide for the system administrator
+summary: Keeping the portal running: System status, Server tasks, backups, Keys and connections and incidents.
+order: 6
+---
+## Your role
+
+### What the sysadmin does
+The sysadmin keeps the server and its connections running. The role gives no access to owners' data, and every action is recorded and visible to the board. A board member nominates a sysadmin and a different board member approves.
+
+![The sysadmin's dashboard](sysadmin-dashboard)
+
+## Is everything working?
+
+### System status
+[[System status]] starts with [[Do these first]], then the security level and setup mode, the [[Health checks]], backups and the disaster recovery test, email, recent errors, provider tests, incidents, storage, and the version. [[Back up now…]] takes a backup at once.
+
+![System status with what to do first](sysadmin-status)
+
+### Incidents
+[[Incidents]] declares an incident and follows it to its review, with a timeline.
+
+## Server tasks
+
+### Run a task on the server
+[[Server tasks]] runs backups, restores, updates, restarts and checks on the server. Each task says [[What it does]] before you [[Run]] it. Some tasks ask you to confirm it's you, and some need a second person as set on Approval rules. The history lists every task and who ran it.
+
+![Server tasks: backups, updates and the history](sysadmin-tasks)
+
+### Updates
+A new release shows on System status and Server tasks. Installing it is a server task. On a test system, you can also turn on automatic installs of new releases.
+
+## Keys and connections
+
+### Enter a service's key
+[[Keys and connections]] is the only place a third-party service's key is entered: email, online payments, paper mail, text messages, backups and more. Open a service, paste its key, and the portal tests it before saving. Keys are encrypted and never shown again; the board is told when one changes.
+
+![Keys and connections: every service in one list](sysadmin-keys)

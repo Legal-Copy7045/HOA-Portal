@@ -1,0 +1,127 @@
+title: Guide for owners and residents
+summary: Paying, your home, requests to the board, votes, meetings and documents, step by step.
+order: 1
+---
+## Finding your way around
+
+### Your dashboard
+The dashboard is the first page after you sign in. It shows what is waiting for you first, under [[For you to do]], then large buttons for the things people come to do most, under [[What would you like to do?]], then [[Coming up]] and [[Latest news]].
+
+![The dashboard: what is waiting for you, quick buttons, and what is coming up](owners-dashboard)
+
+> Tip: a number beside a menu entry means something there is waiting for you. [[For you to do]] on the dashboard lists them all.
+
+### The menu on a phone
+On a phone, tap the menu button at the top left to open the menu. The bar along the bottom has the pages you use most: [[Dashboard]], [[Pay]] and [[Votes]].
+
+![The menu on a phone, grouped by what you came to do](owners-menu-phone)
+
+### Getting help
+[[Help]] is at the top of the menu. It has [[Getting started]] (a few steps, one screen at a time), plain-language [[How it works]] pages built from your community's rules, and this guide. If you can't find an answer, [[Ask the board]].
+
+![Help: getting started, this guide, and how it works](owners-help)
+
+## Your account and paying
+
+### See what you owe
+Open [[My account]] from the menu (under My home). It shows your balance for each home, [[Open charges]], your [[Statement]] and [[Upcoming charges (next 90 days)]]. A special assessment has its own card with [[Show the schedule]].
+
+![My account: the balance, ways to pay, and the statement](owners-my-account)
+
+### Pay once
+1. On [[My account]], choose [[Make a one-time payment]].
+2. Type the amount, or open [[Pay only some charges]] and tick the charges you want to pay.
+3. Choose [[Continue]], then pick bank account, debit card or credit card. A credit card shows its surcharge before you pay.
+4. You pay on Stripe's secure page: the portal never sees your card or bank number. A receipt comes by email.
+
+![Making a one-time payment on My account](owners-pay-once)
+
+> Tip: prefer a check? [[How to pay]] on My account gives the address to send it to.
+
+### Pay automatically every month
+Choose [[Set up monthly auto-pay]] on My account. Auto-pay pays each monthly assessment on its due day, from a bank account (no fee) or a card. It never pays late fees. You can also include special assessment installments, or choose [[Set up annual auto-pay]] to pay once a year.
+
+![Setting up monthly auto-pay](owners-autopay)
+
+### Statements and yearly summaries
+[[Download statement (PDF)]] gives your current statement. Open [[Statement for…]] for a whole year or the dates you choose, for taxes, escrow or a refinance, and [[Open yearly summary]] for everything about your home in one year.
+
+![Choosing a statement for a year or for dates you choose](owners-statement)
+
+## Your home and household
+
+### See who is on your account
+[[My home]] lists everyone on your home's account under [[Household members]]: the owners on the deed, household members, view-only contacts and tenants.
+
+### Add someone, or change the owners
+1. On [[My home]], open [[Ask to add someone]] to add a household member, a view-only contact or a tenant. Give their email so they can be invited.
+2. Choose [[Send to the board]]. A board member approves it and they get an invitation.
+3. To add or remove an owner on the deed (for example after a deed is recorded), open [[Ask to change the owners on the deed]]. Selling? Use [[Request a transfer to a new owner]] instead.
+
+![My home with the form to ask to add someone](owners-my-home)
+
+## Asking the board
+
+### Ask a question or report a problem
+1. Open [[My requests]] (under My home), or [[Ask the board]] on Help.
+2. Pick what it is about, such as a general question, a billing question or a maintenance report.
+3. Write a [[Subject]] and the [[Details]], add photos if they help, and choose [[Send to the board]].
+
+The reply comes on the request's page and by email. A request is private to you unless you tick [[Share with my household]].
+
+![Asking the board a question from My requests](owners-ask-board)
+
+### Ask to see records, or for a meeting topic
+On [[My requests]], [[Ask for records]] asks to inspect association records, and [[Ask for a board meeting topic]] asks the board to discuss something at a meeting.
+
+## Changing the outside of your home
+
+### Ask for architectural approval (ARC)
+A fence, shed, paint color, tree removal or any other outside change needs approval first.
+1. Open [[Home change requests (ARC)]] (under My home).
+2. Open [[Start a home change request (ARC)]] and choose the kind of project.
+3. Give it a [[Short name for the project]], say [[What you plan to do]], where on the lot, and when.
+4. Choose [[Save and continue]], add your plans and photos, and send it.
+
+The committee may approve it, approve it with conditions, deny it, or send it back for changes. You get an email at each step.
+
+![Starting a home change request](owners-arc-new)
+
+### Neighbors' projects
+[[Asked of me]] lists neighbors' projects you are asked to acknowledge.
+
+## Votes, meetings and events
+
+### Vote or answer a survey
+[[Votes and surveys]] lists everything open, with what is waiting for you at the top. Open a vote, choose your answer and [[Cast ballot]]. If you can't take part, [[Give a proxy for this meeting]] names someone to vote for your home.
+
+![Votes and surveys, with what is waiting for you on top](owners-votes)
+
+![Casting a ballot](owners-ballot)
+
+### Meetings and events
+[[Calendar]] lists meetings and events. [[Add to calendar]] puts one in your own calendar. On an event's page, answer for your whole household under [[RSVP]] and [[Save my RSVP]], or sign up to volunteer.
+
+![Answering an event's RSVP for your household on a phone](owners-rsvp-phone)
+
+## Documents and community pages
+
+### Find a document
+[[Documents]] has the governing documents, rules and policies, approved minutes and meeting packets. Type in [[Search documents]], or open a folder.
+
+![The documents page](owners-documents)
+
+### Our community
+[[Our community]] shows what is going on: coming events, open votes, the board and committees, and the Neighbor directory.
+
+## Your profile
+
+### How the association reaches you
+Open [[My profile]] at the bottom of the menu. Under [[How we reach you]], choose once how to get [[Notices, statements and letters]]: by email or by mail on paper. [[Edit contact details]] changes your emails, phones and mailing address.
+
+![My profile: how the association reaches you](owners-profile)
+
+### Sign-in and appearance
+[[Manage sign-in]] adds a passkey or an authenticator app and shows your recovery codes. Under [[Appearance]], choose light or dark and a color scheme, then [[Save appearance]].
+
+![Choosing how the portal looks](owners-appearance)
