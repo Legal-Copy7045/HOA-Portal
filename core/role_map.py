@@ -331,6 +331,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "disbursement.approve": "Approve a disbursement",
             "disbursement.issue": "Print and record disbursement checks",
             "disbursement.void": "Void a disbursement",
+            "register.sign": "Sign the monthly disbursement register (Treasurer)",
             "capital_contribution.view": "See capital contributions on sales",
             "capital_contribution.decide": "Decide a capital contribution exemption",
             "vendor_check.view": "See vendor checks",

@@ -559,6 +559,7 @@ STEPS: list[Step] = [
         groups=(
             "Meetings",
             "Voting",
+            "Voting thresholds",
             "Board decisions",
             "Governance calendar",
             "Operational calendar",
@@ -883,6 +884,7 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
     "Document retention": ("records_retention",),
     "Vendors": ("vendor_onboarding",),
     "Voting": ("votes", "elections"),
+    "Voting thresholds": ("votes",),
     "Records": ("records_requests",),
 }
 KEY_FEATURES: dict[str, tuple[str, ...]] = {

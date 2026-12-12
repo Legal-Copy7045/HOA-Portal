@@ -518,3 +518,54 @@ def test_the_box_takes_its_row_lock_in_its_own_transaction(w, monkeypatch):
     monkeypatch.setattr(Budget.objects, "select_for_update", spy)
     bv.set_keep_current(budget, False, actor=w["board"])
     assert seen and seen[0] > outside
+
+
+def _capital_move():
+    import importlib
+
+    return importlib.import_module("community.migrations.0050_capital_fund_history")
+
+
+@pytest.mark.django_db
+def test_the_capital_fund_move_gets_a_history_row_once():
+    """0.102.0 review BUG-001: ledger 0072 moved the capital contribution fund
+    to reserve without a history row; community 0050 records it, once."""
+    from django.apps import apps
+
+    from community.models import GoverningRule
+
+    move = _capital_move()
+    rule, _ = GoverningRule.objects.get_or_create(key=move.KEY, defaults={"value": "operating"})
+    GoverningRule.objects.filter(pk=rule.pk).update(value="operating")
+    rule.refresh_from_db()
+    rule.save()  # a history row naming "operating"
+    old = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+    GoverningRule.objects.filter(pk=rule.pk).update(
+        value="reserve", notes=move.MARK + ": always reserve.", updated_at=old
+    )
+    before = rule.history.count()
+
+    move.record_reserve_move(apps, None)
+    rule.refresh_from_db()
+    latest = rule.history.order_by("-history_date", "-history_id").first()
+    assert rule.history.count() == before + 1
+    assert latest.value == "reserve" and latest.history_type == "~"
+    assert latest.history_change_reason == move.REASON
+    assert rule.updated_at > old and rule.updated_by is None
+
+    move.record_reserve_move(apps, None)
+    assert rule.history.count() == before + 1
+
+
+@pytest.mark.django_db
+def test_a_fund_the_board_chose_itself_is_left_alone():
+    from django.apps import apps
+
+    from community.models import GoverningRule
+
+    move = _capital_move()
+    rule, _ = GoverningRule.objects.get_or_create(key=move.KEY, defaults={"value": "reserve"})
+    GoverningRule.objects.filter(pk=rule.pk).update(value="reserve", notes="Board resolution")
+    before = rule.history.count()
+    move.record_reserve_move(apps, None)
+    assert rule.history.count() == before

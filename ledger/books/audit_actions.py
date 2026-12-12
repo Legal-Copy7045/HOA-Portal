@@ -171,6 +171,14 @@ SPECS = [
         "version",
         "basis",
     ),
+    # The itemized accounting, 9 months actual + 3 estimated (G-03, owner 2026-12-12).
+    _spec(
+        "books.itemized_accounting_published",
+        "Itemized accounting (9 + 3) published to owners in Documents",
+        "fiscal_year",
+        "version",
+        "basis",
+    ),
     # The accrual basis (D138)
     _spec(
         "books.invoice_accrued",

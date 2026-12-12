@@ -627,12 +627,15 @@ def test_the_simulation_stage_passes_the_scenario_to_sim(monkeypatch, tmp_path):
 
 
 @pytest.mark.django_db
-def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event():
+def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event(monkeypatch):
     from community.tests.factories import LotFactory
     from core.scoping import system_access
     from ledger.models import LedgerEntry
     from regression.simulation import invariants
 
+    # No window: an audit event an earlier test left in this database within two
+    # minutes of the row (the shuffled readiness order, 0.103.0) must not hide it.
+    monkeypatch.setattr(invariants, "MONEY_AUDIT_SECONDS", 0)
     watch = invariants.MoneyAuditWatch()
     watch.start()
     assert watch.check() == []

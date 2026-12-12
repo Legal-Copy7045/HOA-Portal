@@ -107,6 +107,10 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "documents/esign.py:_certificate": (NOT_MAILED, "a signing certificate"),
     "governance/agenda.py:_render_pdf": (NOT_MAILED, "a meeting agenda"),
     "governance/live_minutes.py:_pdf": (NOT_MAILED, "meeting minutes"),
+    "ledger/books/itemized.py:paragraphs": (
+        NOT_MAILED,
+        "a financial report filed in Documents for every owner (G-03)",
+    ),
     "governance/packets.py:render_packet": (NOT_MAILED, "a board packet"),
     "ledger/books/audit_export.py:_summary_pdf": (NOT_MAILED, "an audit export"),
     "ledger/books/package.py:handover_paragraphs": (NOT_MAILED, "the treasurer's handover"),

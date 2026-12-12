@@ -230,7 +230,7 @@ _RESET = {
         ReimbursementDecision ReimbursementInvoice VendorCheck VendorCheckEvent VendorProfile
         OnboardingRound OnboardingLink VendorFile VendorFileScan OnboardingSubmission
         OnboardingDecision VendorConflict VendorRequirement VendorTerms VendorFileDisposal
-        WorkOrderSend DeclarationsReading
+        WorkOrderSend DeclarationsReading DisbursementRegisterSignature
     """,
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope

@@ -1,0 +1,177 @@
+"""The Treasurer's monthly disbursement register (G-11, owner 2026-12-12):
+every payment out in a month; the Treasurer signs it (another officer as
+acting Treasurer while the office is empty, or when it pays the Treasurer);
+nobody signs a register that pays themselves (D65); a signature covers
+exactly the payments given and is append-only; a change after signing shows;
+audited; who may see the page. Fictional data only."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community.models import Office, OfficeHolding, Role
+from community.tests.factories import LotFactory, make_member
+from core.append_only import AppendOnlyError
+from core.scoping import system_access
+from operations import register
+from operations.models import (
+    DisbursementRegisterSignature,
+    ExpenseCategory,
+    Invoice,
+    InvoicePayment,
+    Vendor,
+)
+
+pytestmark = pytest.mark.django_db
+MONTH = "2026-10"
+
+
+def _office(user, office):
+    with system_access("test"):
+        OfficeHolding.objects.create(
+            person=user.person, office=office, start_date=datetime.date(2026, 1, 1)
+        )
+
+
+def _pay(w, cents, day=5, number=None):
+    inv = Invoice.objects.create(
+        vendor=w["vendor"],
+        number=number or f"N{cents}-{day}",
+        invoice_date=datetime.date(2026, 10, 1),
+        amount_cents=abs(cents),
+        category=w["cat"],
+        entered_by=w["manager"],
+        state="paid",
+    )
+    return InvoicePayment.objects.create(
+        invoice=inv,
+        paid_on=datetime.date(2026, 10, day),
+        method="check",
+        reference="1042",
+        amount_cents=cents,
+        recorded_by=w["manager"],
+    )
+
+
+@pytest.fixture
+def w():
+    out = {
+        "manager": make_member(roles=[Role.MANAGER]),
+        "treasurer": make_member(board=True),
+        "president": make_member(board=True),
+        "director": make_member(board=True),
+        "owner": make_member(lots=[LotFactory()]),
+        "vendor": Vendor.objects.create(name="Pond Pros (demo)"),
+        "cat": ExpenseCategory.objects.create(code="5100", name="Pond maintenance"),
+    }
+    _office(out["treasurer"], Office.TREASURER)
+    _office(out["president"], Office.PRESIDENT)
+    return out
+
+
+def test_the_register_lists_the_months_payments(w):
+    _pay(w, 12_500)
+    _pay(w, 30_000, day=20)
+    _pay(w, 9_900, day=3)
+    r = register.register(MONTH, actor=w["manager"])
+    assert len(r["payments"]) == 3
+    assert r["total_cents"] == 52_400
+    assert r["signed"] is None and not r["changed_since"]
+
+
+def test_the_treasurer_signs_and_it_is_audited(w):
+    _pay(w, 12_500)
+    sig = register.sign(MONTH, actor=w["treasurer"], note="Checked against the bank")
+    assert (sig.capacity, sig.payments, sig.total_cents) == ("treasurer", 1, 12_500)
+    ev = AuditEvent.objects.get(action="finance.register_signed")
+    assert ev.metadata["month"] == MONTH
+    with pytest.raises(register.RegisterError, match="already signed"):
+        register.sign(MONTH, actor=w["treasurer"])
+    with pytest.raises(AppendOnlyError):
+        sig.note = "changed"
+        sig.save()
+
+
+def test_a_director_without_an_office_cannot_sign(w):
+    _pay(w, 12_500)
+    with pytest.raises(register.RegisterError, match="Only the Treasurer"):
+        register.sign(MONTH, actor=w["director"])
+
+
+def test_another_officer_signs_while_no_treasurer_holds_office(w):
+    _pay(w, 12_500)
+    with pytest.raises(register.RegisterError):
+        register.sign(MONTH, actor=w["president"])
+    with system_access("test"):
+        OfficeHolding.objects.filter(office=Office.TREASURER).update(
+            end_date=datetime.date(2026, 6, 1)
+        )
+    assert register.sign(MONTH, actor=w["president"]).capacity == "acting"
+
+
+@pytest.mark.parametrize("who", ["manager", "owner"])
+def test_only_the_board_signs(w, who):
+    _pay(w, 12_500)
+    with pytest.raises(PermissionDenied):
+        register.sign(MONTH, actor=w[who])
+
+
+def test_owners_do_not_see_the_register(w):
+    with pytest.raises(PermissionDenied):
+        register.register(MONTH, actor=w["owner"])
+
+
+def test_a_payment_after_signing_shows_the_register_changed(w):
+    _pay(w, 12_500)
+    register.sign(MONTH, actor=w["treasurer"])
+    _pay(w, -12_500, day=28, number="R1")  # a reversal
+    r = register.register(MONTH, actor=w["manager"])
+    assert r["changed_since"] and r["signed"] is None
+    register.sign(MONTH, actor=w["treasurer"])
+    assert DisbursementRegisterSignature.objects.filter(month=MONTH).count() == 2
+
+
+def test_an_empty_month_is_not_signed(w):
+    with pytest.raises(register.RegisterError, match="nothing to sign"):
+        register.sign(MONTH, actor=w["treasurer"])
+
+
+def test_nobody_signs_a_register_that_pays_themselves(w, monkeypatch):
+    _pay(w, 12_500)
+    monkeypatch.setattr(register, "_pays_signer", lambda rows, user: user.pk == w["treasurer"].pk)
+    with pytest.raises(register.RegisterError, match="payment to you"):
+        register.sign(MONTH, actor=w["treasurer"])
+    # Another officer signs it as acting Treasurer.
+    assert register.sign(MONTH, actor=w["president"]).capacity == "acting"
+
+
+def test_an_acting_treasurer_paid_in_the_month_does_not_sign_it(w, monkeypatch):
+    """0.103.0 review BUG-002: the refusal held only for the Treasurer."""
+    _pay(w, 12_500)
+    paid = {w["treasurer"].pk, w["president"].pk}
+    monkeypatch.setattr(register, "_pays_signer", lambda rows, user: user.pk in paid)
+    with pytest.raises(register.RegisterError, match="payment to you"):
+        register.sign(MONTH, actor=w["president"])
+    assert not DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
+
+
+def test_the_page(client, w):
+    _pay(w, 12_500)
+    url = reverse("treasurer_register") + f"?month={MONTH}"
+    client.force_login(w["owner"])
+    assert client.get(url).status_code == 403
+    client.force_login(w["manager"])
+    page = client.get(url)
+    assert page.status_code == 200
+    assert b'data-testid="register-table"' in page.content
+    assert b'data-testid="register-sign"' not in page.content
+    client.force_login(w["treasurer"])
+    assert b'data-testid="register-sign"' in client.get(url).content
+    assert client.post(reverse("treasurer_register"), {"month": MONTH}).status_code == 302
+    assert DisbursementRegisterSignature.objects.filter(month=MONTH).exists()
+    assert client.get(reverse("treasurer_register") + "?month=bad").status_code == 404

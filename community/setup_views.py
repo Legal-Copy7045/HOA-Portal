@@ -46,6 +46,22 @@ from core import features, policy
 # --- Rule steps --------------------------------------------------------------------------
 
 
+def _citation_help(spec) -> str:
+    """A1/A2: a Board's call setting's citation is optional; a law-fixed one
+    already cites the statute."""
+    from community.rules import LAW_CITATIONS, _general_powers_words, citation_kind
+
+    kind = citation_kind(spec)
+    if kind == "board_call":
+        return (
+            f"Optional: the board's call under {_general_powers_words().removeprefix('the ')}. "
+            "Add a resolution only if the board made one."
+        )
+    if kind == "law":
+        return f"Optional: left empty, the law is cited ({LAW_CITATIONS[spec.key]})."
+    return ""
+
+
 def _slug(key: str) -> str:
     return key.replace(".", "-")
 
@@ -183,7 +199,7 @@ class RuleStepForm(djforms.Form):
                 help_text=(
                     "The demo data has no real citation here: enter where this rule is written."
                     if demo
-                    else ""
+                    else _citation_help(spec)
                 ),
                 widget=djforms.TextInput(attrs={"placeholder": citation_example(spec)}),
             )
@@ -276,7 +292,7 @@ def _rule_items(form, since, proposal_errors=None):
     """Template rows for a rule step, grouped under their group headings,
     each with the governing documents' proposal for it, if any (D103)."""
     from community import docread, pa_law
-    from community.rules import rule_origin, rules_needing_attention
+    from community.rules import citation_kind, rule_origin, rules_needing_attention
 
     needing = {s.key for s in rules_needing_attention()}
     proposals = docread.pending()
@@ -292,6 +308,7 @@ def _rule_items(form, since, proposal_errors=None):
         group["rules"].append(
             {
                 "spec": spec,
+                "citation_kind": citation_kind(spec),
                 "value": form[f"{slug}__value"],
                 "use_default": form[f"{slug}__use_default"]
                 if f"{slug}__use_default" in form.fields
@@ -1886,3 +1903,84 @@ def _email_api_comparison() -> str:
     from core import credentials
 
     return credentials.EMAIL_API_COMPARISON
+
+
+# --- Needs attention: every open setting on one page (B1, owner 2026-12-12) --------------
+
+
+def _needs_specs():
+    """Settings that still need a value or a citation, from every step, in
+    the order of the steps; the monthly assessment and the privacy setting
+    stay on their own pages (scheduled by month, D149; a fresh check, D184)."""
+    from community.rules import rules_needing_attention
+
+    needing = {s.key for s in rules_needing_attention()}
+    out = []
+    for step in setup.STEPS:
+        if not setup.step_active(step.key):
+            continue
+        for spec in setup.visible_rules(step.key):
+            if (
+                spec.key in needing
+                and spec.key != "dues.monthly_cents"
+                and spec.key not in services.FRESH_CHECK_RULES
+            ):
+                out.append((step, spec))
+    return out
+
+
+@login_required
+def setup_needs(request):
+    """One row per setting that needs a value or citation; save the page at
+    once. The same form, checks and service as the wizard's steps."""
+    _require(request)
+    pairs = _needs_specs()
+    specs = [spec for _step, spec in pairs]
+    data = request.POST if request.method == "POST" else None
+    form = RuleStepForm(specs, _rule_rows(), data) if specs else None
+    if request.method == "POST" and form is not None and form.is_valid():
+        saved = waiting = 0
+        try:
+            with transaction.atomic():
+                for key in form.changed_keys():
+                    value, citation = form.stored[key]
+                    row = form.rows.get(key)
+                    result = services.set_rule(
+                        key=key,
+                        value=value,
+                        citation=citation,
+                        notes=row.notes if row else "",
+                        actor=request.user,
+                        request=request,
+                    )
+                    if result is not None and not hasattr(result, "citation"):
+                        waiting += 1
+                    else:
+                        saved += 1
+        except CommunityError as exc:
+            form.add_error(None, str(exc))
+        else:
+            words = f"{saved} setting{'s' if saved != 1 else ''} saved"
+            if waiting:
+                words += f"; {waiting} waiting for another board member or the notice period"
+            messages.success(request, words + ".")
+            return redirect("setup_needs")
+    rows = []
+    for step, spec in pairs:
+        slug = _slug(spec.key)
+        rows.append(
+            {
+                "step": step,
+                "spec": spec,
+                "value": form[f"{slug}__value"],
+                "citation": form[f"{slug}__citation"]
+                if f"{slug}__citation" in form.fields
+                else None,
+                "suffix": unit_suffix(spec),
+            }
+        )
+    return render(
+        request,
+        "community/setup/needs.html",
+        {"rows": rows, "form": form, "count": len(rows)},
+    )
