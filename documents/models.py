@@ -236,8 +236,9 @@ class Document(ScopedModel):
     # unless the board marks it as going with the home (a survey, a permit, a
     # recorded easement): then every current owner of the home sees it.
     transfers_with_lot = models.BooleanField(default=False)
+    # Empty only for a document the system filed (``ledger.books.filing``).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -307,8 +308,10 @@ class DocumentVersion(AppendOnlyModel):
     content_type = models.CharField(max_length=100)
     size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
+    # Empty only for a version the system filed (owner 2026-12-12: each
+    # closed month's financial statements, ``ledger.books.filing``).
     uploaded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     uploaded_at = models.DateTimeField(default=timezone.now)
     note = models.CharField(max_length=200, blank=True)

@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from arc import choices, permits
 from arc.models import (
-    DECIDED,
+    APPEALABLE,
     OPEN_STATES,
     SEND_BACK,
     ArcRequest,
@@ -698,7 +698,7 @@ ARC = Workflow(
         ),
         Transition(
             "appeal",
-            DECIDED,
+            APPEALABLE,
             ArcState.APPEAL,
             "arc.submit",
             "Appeal to the board",
@@ -1856,11 +1856,40 @@ def votes_now(req: ArcRequest, stage: str) -> list:
     return sorted(latest.values(), key=lambda v: (v.created_at, v.pk))
 
 
+def permit_conditions(req: ArcRequest, outcome: str, conditions: str) -> str:
+    """D119, D172 (owner 2026-12-12): what an approval pending the township
+    permit asks the owner to upload. Left blank, it names the permits the
+    board's rules require that are not on file yet (the same wording as a
+    deemed approval, so votes left blank agree). When every required permit
+    is already on file it is refused, so an uploaded permit is never asked
+    for again: approve outright, or name the other permit still needed."""
+    if outcome != ArcState.APPROVED_PENDING_PERMIT or conditions.strip():
+        return conditions
+    missing = permit_gap(req)
+    if missing:
+        return "Upload the township permit for " + permits.join_names(missing) + "."
+    required = permit_required_kinds(req)
+    if required:
+        raise ArcError(
+            f"The township permit the board requires for {permits.join_names(required)} is "
+            "already on file, so you can approve outright. To ask for another permit, name it "
+            'under "Township permit(s) the owner must still upload".'
+        )
+    raise ArcError(
+        "The board's rules do not require a township permit for this project. Name the "
+        'permit(s) the owner must upload under "Township permit(s) the owner must still '
+        'upload", or choose another decision.'
+    )
+
+
 def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> str:
     if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
         raise ArcError("State the conditions.")
     if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
-        raise ArcError("Say which township permit(s) the owner must upload.")
+        raise ArcError(
+            'Name the township permit(s) the owner must upload under "Township permit(s) '
+            'the owner must still upload".'
+        )
     if outcome == ArcState.DENIED and not reasons.strip():
         raise ArcError("Give the reasons for a denial.")
     if outcome == SEND_BACK and not reasons.strip():
@@ -1993,6 +2022,7 @@ def decide(
             require(actor, "arc.appeal_decide")
         else:
             require(actor, "arc.decide")
+    conditions = permit_conditions(req, outcome, conditions)
     citation = _check_common(outcome, reasons, conditions, citation, appeal=False)
     return _vote(
         req,
@@ -2042,7 +2072,7 @@ def _record_decision(
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
         appeal_due_on=(timezone.localdate() + datetime.timedelta(days=days))
-        if days and not is_appeal and outcome != ArcState.APPROVED_PENDING_PERMIT
+        if days and not is_appeal and outcome in APPEALABLE
         else None,
     )
     from arc.notify import queue_decision_email
@@ -2106,8 +2136,9 @@ def record_board_meeting_votes(
     allowed = APPEAL_OUTCOMES if stage == VoteStage.APPEAL else tuple(OUTCOME_ACTIONS)
     if outcome not in allowed:
         raise ArcError("Choose the ARC outcome the board decided.")
+    conditions = permit_conditions(req, outcome, conditions or "")
     citation = _check_common(
-        outcome, reasons or "", conditions or "", "", appeal=stage == VoteStage.APPEAL
+        outcome, reasons or "", conditions, "", appeal=stage == VoteStage.APPEAL
     )
     at_meeting = single_line(at_meeting)[:200]
     if not at_meeting:
@@ -2701,16 +2732,6 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     return count
 
 
-def _names_for(user_ids) -> list[str]:
-    from community.models import Person
-
-    with system_access("decision letter names"):
-        names = dict(
-            Person.objects.filter(user_id__in=list(user_ids)).values_list("user_id", "display_name")
-        )
-    return [names.get(uid) or "A committee member" for uid in user_ids]
-
-
 def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
     """The decision letter. The address block is the home's street address;
     the applicant's own mailing address (D44) only with ``private_address``,
@@ -2776,9 +2797,9 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
         body += [("normal", "**Neighbor acknowledgments:**")]
         body += [("small", answer_line(a)) for a in answers]
         body.append(("space", ""))
-    if decision.agreed_by:
-        # Owner 2026-12-01: the letter names the reviewers who agreed.
-        body += [("para", "Decided by: " + "; ".join(_names_for(decision.agreed_by)))]
+    # Owner 2026-12-12 (replacing 2026-12-01): the letter never names who
+    # decided; it is signed by the committee (or the board on appeal). Who
+    # voted stays on the request's page and in the votes.
     if decision.at_board_meeting:
         body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
     if decision.citation:  # an approval may have none (owner 2026-12-09)
@@ -2793,15 +2814,11 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
         body += [
             (
                 "para",
-                "Please acknowledge this on the request in the owner portal at "
-                f"{pdf.portal_address()}.",
+                "Please acknowledge this approval on the request in the owner portal at "
+                f"{pdf.portal_address()} (Acknowledge Approval) before you start the work.",
             )
         ]
-    if (
-        req.appeal_due_on
-        and not decision.is_appeal
-        and decision.outcome != ArcState.APPROVED_PENDING_PERMIT
-    ):
+    if req.appeal_due_on and not decision.is_appeal and decision.outcome in APPEALABLE:
         # The deadline fixed when the decision was made, not today's rule.
         body += [
             (
@@ -2819,8 +2836,10 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     )
     generated = f"Generated by the association's owner portal at {pdf.portal_address()}."
     body += [("gap", ""), ("small", generated)]
-    body += pdf.prefer_email_box("arc_decision")
-    return pdf.render(body, title=f"ARC decision {req.pk}")
+    box = pdf.prefer_email_box("arc_decision")
+    # One sheet (owner 2026-12-12): tighter type when needed, and the email
+    # box left out only if the letter itself would otherwise run over.
+    return pdf.fit_one_page([*body, *box], title=f"ARC decision {req.pk}", drop_last=len(box))
 
 
 def assert_decision_action_not_generic(action: str) -> None:

@@ -302,3 +302,73 @@ def test_an_owner_checks_in_once_and_never_reaches_the_board_pages(world, as_, e
     other = "joint_b"
     as_(other).post(reverse("meeting_here", args=[m.pk, code]), {"code": code})
     assert _count(MeetingArrival, meeting=m, person=world[other].person) == 0
+
+
+# --- Bring forward an item from the floor (owner 2026-12-12, D-FORWARD) ------------------------
+
+
+def _later_item(world, title):
+    from governance import agenda
+    from governance import services as governance
+
+    later = governance.create_meeting(
+        title="January board meeting (persona)",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=35),
+        actor=world.user("president"),
+    )
+    item = agenda.add_item(
+        title=title,
+        kind="other",
+        meeting=later,
+        needs_decision=True,
+        motion_text="Moved: replace the sign.",
+        actor=world.user("president"),
+    )
+    return later, item
+
+
+@pytest.mark.scenario(FUNCTION, persona="president")
+def test_the_chair_brings_forward_an_item_from_the_next_meeting_and_the_board_votes(
+    world, as_, effects
+):
+    from core.scoping import system_access
+    from governance import live_minutes
+    from governance.models import AgendaItem
+
+    m, _item, _own = _started(world, as_)
+    later, item = _later_item(world, "Replace the entrance sign (persona)")
+    chair = as_("president")
+    page = chair.get(reverse("meeting_live_forward", args=[m.pk])).content.decode()
+    assert "Replace the entrance sign (persona)" in page and "not in the posted notice" in page
+    assert _live(chair, m, "forward", choice=f"item:{item.pk}").status_code == 302
+    with system_access("persona: the item"):
+        item = AgendaItem.objects.get(pk=item.pk)
+    assert item.meeting_id == m.pk and item.brought_forward_from_id == later.pk
+    assert len(effects.audit("meeting.item_brought_forward")) == 1
+    _live(chair, m, "item", item=item.pk)
+    _live(chair, m, "open_vote")
+    from governance import live_meeting
+
+    decision = live_meeting.open_decision(m)
+    for k in P.BOARD:
+        _live(as_(k), m, "cast", choice="approve", decision=decision.pk)
+    _live(chair, m, "close_vote")
+    _live(chair, m, "end_review")
+    text, _private = live_minutes.assemble_texts(m)
+    assert "(brought forward from the floor; not in the posted notice)" in text
+
+
+@pytest.mark.scenario(FUNCTION)
+@pytest.mark.parametrize("who", ["treasurer", "manager", "sole_owner"])
+def test_only_the_chair_brings_an_item_forward(world, as_, effects, who):
+    m, _item, _own = _started(world, as_)
+    _later, item = _later_item(world, "Mailbox replacement (persona)")
+    effects.mark()
+    r = _live(as_(who), m, "forward", choice=f"item:{item.pk}")
+    assert r.status_code in (302, 403, 404)
+    if who == "sole_owner":
+        assert r.status_code == 404
+        assert as_(who).get(reverse("meeting_live_forward", args=[m.pk])).status_code == 404
+    assert effects.nothing_changed(), effects.changes()

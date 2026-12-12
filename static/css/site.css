@@ -166,6 +166,11 @@ a.stat:hover { border-color: var(--accent-line); }
 .list > li { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line-2); }
 .list > li:first-child { border-top: 0; }
 .list .grow { flex: 1; min-width: 0; }
+/* Who's here (live meeting aside): the name keeps a readable width and the
+   "how" wraps under it in a narrow column, never one letter per line. */
+.list.attendance > li { flex-wrap: wrap; row-gap: .15rem; }
+.list.attendance > li > .grow { flex: 1 1 8rem; overflow-wrap: normal; word-break: normal; }
+.list.attendance > li > .how { flex: 0 1 auto; text-align: right; margin-left: auto; }
 .error-list .todo-icon { width: auto; min-width: 2.25rem; padding: 0 .35rem; font-weight: 700; font-size: .85rem; }
 .error-list code { overflow-wrap: anywhere; }
 .list .title { font-weight: 600; color: var(--ink); text-decoration: none; }
@@ -285,7 +290,43 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
    dashboard's Record payments received sat on the tiles, D88). */
 .form-actions + .grid, .form-actions + .stat, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
 .form-actions + p { margin-top: .6rem; }
+/* A form's buttons never sit on the next section (owner 2026-12-12: the ARC vote form's
+   "Record decision" sat on the "Give a private opinion first" panel below it). A block form whose
+   last thing is its buttons keeps 1rem before whatever follows it; at the end of a card or panel
+   it adds nothing (the box's padding is the gap). Zero specificity: inline forms, forms in action
+   rows and list rows keep their own margin: 0. The walk checks it (walk_rules.js tightBelow). */
+:where(form:not(:last-child):has(> :is(.form-actions, .actions, .actions-row, button, .btn, input[type=submit]):last-child)) { margin-bottom: 1rem; }
+:where(.list > li, .actions-row, .decide-row, .page-actions, .actions, .form-actions, .row-actions, .stack, .inline-form, td, th) > form { margin-bottom: 0; }
+/* The same when the buttons are a one-button form or a row of them and a block form or box follows
+   (Confirm booking, then the decline form; Approve, then the reason for declining). Not inside a
+   row of buttons, where what follows sits beside them. */
+:not(.list > li, .actions-row, .decide-row, .page-actions, .actions, .form-actions, .row-actions, .inline-form, td, th) > :is(.actions, .actions-row, form.inline, form.inline-block) + :is(form:not(.inline, .inline-block), section, details, fieldset, .card, table) { margin-top: 1rem; }
+/* A list row with a letter and its send buttons (the ARC Decisions card, owner 2026-12-12): the
+   icon, the text and the buttons line up at the top; Letter and Send by email are one row of
+   buttons of one size; the note about the person's chosen way sits under the buttons, not above
+   them pushing Send down. */
+.list > li:has(> .send-document) { align-items: flex-start; flex-wrap: wrap; }
+/* The text takes the row beside the icon; Letter and the send buttons are one row under it,
+   lined up with the text. Never beside it: with the mail option the buttons squeezed the text
+   into a column one letter wide. */
+.list > li:has(> .send-document) > .grow { flex: 1 1 calc(100% - 34px - .75rem); }
+.list > li:has(> .send-document) > .todo-icon + .grow + a.btn { margin-left: calc(34px + .75rem); }
+@media (max-width: 640px) { .list > li:has(> .send-document) > .todo-icon + .grow + a.btn { margin-left: 0; } }
+.decision-letter { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; }
+:is(.list > li, .decision-letter) > .send-document { display: flex; flex-direction: column; gap: .35rem; margin: 0; min-width: 0; max-width: 24rem; }
+:is(.list > li, .decision-letter) > .send-document > .actions { order: -1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+:is(.list > li, .decision-letter) > .send-document > .actions form { margin: 0; }
+:is(.list > li, .decision-letter) > .send-document > p { margin: 0; }
+:is(.list > li, .decision-letter) > .send-document button { min-height: 44px; padding: .3rem .75rem; font-size: .9rem; }
+.list > li > .send-document { flex: 1 1 12rem; }
 .card > .grid:not(:first-child) { margin-top: 1rem; }
+/* Tables that are one comparison split by heading (Budget and actual's groups, each Approval
+   rule's settings) share their column widths, so each column lines up from one table to the
+   next (owner 2026-12-12). The walk checks it (walk_rules.js splitColumns). */
+@media (min-width: 641px) {
+  table.cols-aligned { table-layout: fixed; width: 100%; }
+  table.cols-aligned > thead > tr > :first-child { width: 34%; }
+}
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
 /* A note under a two-column form takes the whole row (Backup schedule, owner 0.52.0). */
@@ -1311,6 +1352,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 
 /* Budgets page (0.49.0): one tile per fiscal year; tiles stack on a phone. */
 .budget-tiles { align-items: stretch; }
+/* A lone last tile in a two-column tile grid takes the whole row, so an odd count leaves no
+   empty cell (and no hole beside it) above what follows (0.101.0 walk). */
+.grid-2.tiles-fill > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .budget-tiles .budget-tile, .budget-tile { display: flex; flex-direction: column; gap: .8rem; margin: 0; min-width: 0; }
 .budget-tile .bt-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .budget-tile .bt-title h2 { margin: 0; }
@@ -1527,13 +1571,23 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 @media (max-width: 640px) {
   .mail-compose .form-actions button { width: 100%; justify-content: center; }
 }
-  last: ""
 /* Budget grid (owner, 2026-11-29: "can we get rid of the scroll bars"; ledger/budget_grid.py).
    One row per line: a month cell is its plan, with the actual under it. The grid's box is a
    container: twelve months show where they fit (the bg-need-N class is the width they need,
    from the amounts' length), quarters below that, and a stack-sm card per row on a phone. */
 .bgrid { container: bgrid / inline-size; }
 .bg-table { table-layout: auto; }
+/* Owner 2026-12-12: the budget's lines and its Operating budget summary line up: the same
+   box, the same fixed name and total columns, the months sharing the rest equally. */
+@container bgrid (min-width: 40rem) {
+  .bg-aligned { table-layout: fixed; width: 100%; }
+  .bg-aligned thead th.bg-name-h { width: 15rem; }
+  .bg-aligned thead th.bg-total-h { width: 7.5rem; }
+  .bg-aligned thead th.bg-var-h { width: 6.5rem; }
+}
+.budget-balance > h2 { margin: .5rem 0 .6rem; }
+.budget-balance-state { padding: .6rem 1.25rem; }
+.budget-balance-state > :last-child { margin-bottom: 0; }
 table.dense.bg-table th, table.dense.bg-table td { padding: .35rem .18rem; font-size: .74rem; }
 table.dense.bg-table td.bg-total { font-size: .78rem; padding-left: .45rem; }
 table.dense.bg-table th:first-child, table.dense.bg-table td:first-child { padding-left: .6rem; }
@@ -1631,7 +1685,6 @@ table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding
 /* Budget compared: the headers wrap so the Change column stays in view (no sideways scroll). */
 table.budget-compare thead th { white-space: normal; }
 table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding-right: .55rem; }
-  last: ""
 /* Make a Payment on My account (2026-11-29): three options, stacked on phones. */
 .make-payment { margin: 1rem 0; }
 .make-payment-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
@@ -2751,7 +2804,7 @@ td .status, td .badge { align-self: flex-start; }
 .live-agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
 .live-agenda form { margin: 0; }
 .live-item { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 44px; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-align: left; font: inherit; }
-button.live-item { cursor: pointer; }
+button.live-item { cursor: pointer; white-space: normal; justify-content: space-between; text-align: left; font-weight: inherit; }
 .live-agenda li.is-current .live-item { border: 2px solid var(--accent, currentColor); font-weight: 600; }
 .eyebrow { margin: 0; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--info); }
 .live-ask { border-width: 2px; }
@@ -2849,3 +2902,27 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
   .guide-contents li { margin: 0; font-size: .85rem; break-inside: avoid; }
   .guide-contents a { text-decoration: none; }
 }
+
+/* Possible double payments (owner 2026-12-12): one card per home and month, the payments as
+   one-line chips that wrap side by side (no tall column of three-line payments). */
+.double-list { list-style: none; margin: 0; padding: 0; }
+.double-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
+.double-head h2 { margin: 0; font-size: 1.1rem; }
+.double-head h2 .muted { font-weight: 500; }
+.double-why { margin: .6rem 0 .4rem; }
+.double-payments { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .25rem; padding: 0; }
+.double-payments .chip { padding: .15rem .55rem; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-2); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.double-list .decide-row { margin-top: .75rem; align-items: center; }
+.double-list .decide-row .inline-form { margin: 0; align-items: center; flex: 0 1 30rem; }
+/* The live meeting's branded band (owner 2026-12-12): the site's scheme behind white
+   text (--band-bg from schemes.css), logo and name left, the meeting right. */
+.live-forward { display: flex; flex-direction: column; gap: .15rem; margin: .5rem 0 0; }
+.live-forward a { font-weight: 600; }
+.meeting-band { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; margin: 0 0 1.25rem; padding: .9rem 1.25rem; border-radius: var(--radius); background: var(--band-bg, #12392b); color: #ffffff; border-bottom: 4px solid var(--band-line, #2a6f53); }
+.meeting-band-org { display: inline-flex; align-items: center; gap: .75rem; min-width: 0; }
+.meeting-band-logo { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.meeting-band-name { font-weight: 700; font-size: 1.15rem; letter-spacing: .01em; overflow-wrap: anywhere; }
+.meeting-band-meeting { display: flex; flex-direction: column; align-items: flex-end; text-align: right; min-width: 0; }
+.meeting-band-title { font-weight: 700; font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; }
+.meeting-band-when { font-size: .95rem; }
+@media (max-width: 640px) { .meeting-band-meeting { align-items: flex-start; text-align: left; } }

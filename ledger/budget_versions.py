@@ -22,7 +22,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from core.policy import require
+from core.policy import SYSTEM, require
 from ledger.models import (
     BUDGET_RESTATING,
     Budget,
@@ -38,6 +38,9 @@ from ledger.services import LedgerError
 
 ROLES = {LineRole.RESERVE_CONTRIBUTION}
 RESERVE_NAME = "Reserve contribution (to the reserve fund)"
+# Owner 2026-12-12: the reserve contribution that takes the rest of the
+# assessment, so the budget always balances to zero (``sync_assessment``).
+REST_NAME = "Reserve contribution (the rest of the assessment)"
 SPECIAL_NAME = "Special assessment (to balance the budget)"
 MAX_LINE_CENTS = 10**11  # one billion dollars: anything bigger is a typing slip
 
@@ -153,6 +156,10 @@ def fingerprint(budget: Budget) -> str:
 
     rows = [{k: v for k, v in row.items() if k != "line_id"} for row in _snapshot(lines_of(budget))]
     rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    if not budget.keep_current_assessment:
+        # The board's choice to lower the amount is part of what it adopts
+        # (left out when ticked, so fingerprints taken before 0.101 still match).
+        rows.append({"keep_current_assessment": False})
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
 
@@ -162,6 +169,15 @@ def balance_problem(budget: Budget, lines=None) -> str:
     from core.money import format_cents
 
     s = summary(budget, lines)
+    if s["balanced"] and lines is None and needs_sync(budget):
+        from ledger import budget_prep
+
+        f = budget_prep.per_home(budget)
+        return (
+            f"The assessment income line is not what {format_cents(f['monthly_cents'])} a month "
+            f"per home collects ({format_cents(f['annual_total_cents'])} a year): use Balance to "
+            "Zero on the draft first; it puts the rest into the reserve contribution."
+        )
     if s["balanced"]:
         return ""
     net = s["net_total"]
@@ -182,15 +198,16 @@ def lines_of(budget: Budget) -> list[BudgetLine]:
 
 def summary(budget: Budget, lines: list[BudgetLine] | None = None) -> dict:
     """Operating income, operating expenses, the reserve contribution and
-    what is left (zero when balanced), per month and for the year."""
+    what is left (zero when balanced), per month and for the year. Capital
+    contributions always go to the reserve fund (D-CAPRES, owner 2026-12-12):
+    reserve income shown apart (``reserve_income``), never operating income."""
     lines = lines if lines is not None else lines_of(budget)
-    income, expense, reserve = [0] * 12, [0] * 12, [0] * 12
+    income, expense, reserve, reserve_income = [0] * 12, [0] * 12, [0] * 12, [0] * 12
     for line in lines:
-        target = (
-            income
-            if line.kind == LineKind.INCOME
-            else (reserve if line.role == LineRole.RESERVE_CONTRIBUTION else expense)
-        )
+        if line.kind == LineKind.INCOME:
+            target = reserve_income if line.income_source == IncomeSource.CAPITAL else income
+        else:
+            target = reserve if line.role == LineRole.RESERVE_CONTRIBUTION else expense
         for i, c in enumerate(line.monthly_cents()):
             target[i] += c
     net = [income[i] - expense[i] - reserve[i] for i in range(12)]
@@ -198,13 +215,17 @@ def summary(budget: Budget, lines: list[BudgetLine] | None = None) -> dict:
         "income": income,
         "expense": expense,
         "reserve": reserve,
+        "reserve_income": reserve_income,
         "net": net,
         "income_total": sum(income),
         "expense_total": sum(expense),
         "reserve_total": sum(reserve),
+        "reserve_income_total": sum(reserve_income),
         "net_total": sum(net),
         "balanced": sum(net) == 0,
-        "month_totals": [income[i] + expense[i] + reserve[i] for i in range(12)],
+        "month_totals": [
+            income[i] + expense[i] + reserve[i] + reserve_income[i] for i in range(12)
+        ],
     }
 
 
@@ -318,6 +339,107 @@ def _add_to(line: BudgetLine, cents: int) -> None:
     line.save()
 
 
+def is_rest_line(line) -> bool:
+    """The reserve contribution line ``sync_assessment`` keeps (the rest of
+    the assessment), apart from the reserve contribution the board sets."""
+    return line.role == LineRole.RESERVE_CONTRIBUTION and line.name == REST_NAME
+
+
+def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = False) -> dict | None:
+    """Make the draft balance to zero the way the board reads it (owner
+    2026-12-12) when the "keep today's amount" choice applies: the {term}
+    income line is what the monthly amount collects (``budget_prep.per_home``:
+    today's amount when kept, else the need rounded up) times the homes and
+    twelve months, and the reserve contribution "the rest of the assessment"
+    is income less operating expenses less the reserve contribution the board
+    set, so income less expenses less the reserve contribution is zero.
+    Ticking or unticking the box only moves that reserve contribution.
+
+    It applies when today's amount is kept, or (``lowering``: the board has
+    just unticked the box) on a draft that needs less than today's amount,
+    where the amount falls to the need; otherwise (no amount
+    today, or a budget that needs more) the lines are left to Balance to
+    Zero's rules, after taking out a "rest of the assessment" line left from
+    an earlier choice. None with no homes; ``changed`` False when the lines
+    already matched. Callers check permission and the draft."""
+    from ledger import budget_prep
+
+    lines = lines_of(budget)
+    rest = next((x for x in lines if is_rest_line(x)), None)
+    others = [x for x in lines if x is not rest]
+    figures = budget_prep.per_home(budget, lines=others)
+    if not figures["homes"]:
+        return None
+    applies = figures["kept"] or (
+        lowering and figures["can_keep"] and not budget.keep_current_assessment
+    )
+    changed = False
+    if not applies:
+        if rest is not None:
+            rest.delete()
+            changed = True
+        if changed:
+            _synced_event(budget, figures, 0, actor=actor, request=request)
+        return {"changed": changed, "line": None, "figures": figures, "rest_cents": 0}
+    target = figures["annual_total_cents"]
+    assess = [
+        x
+        for x in others
+        if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+    ]
+    first = assess[0] if assess else None
+    wanted_first = target - sum(x.annual_cents for x in assess[1:])
+    if first is None:
+        first = BudgetLine(
+            budget=budget,
+            kind=LineKind.INCOME,
+            name="Assessments",
+            income_source=IncomeSource.ASSESSMENTS,
+            annual_cents=0,
+        )
+        others.append(first)
+    if first.annual_cents != wanted_first or first.pk is None:
+        first.annual_cents, first.month_cents = wanted_first, []
+        first.save()
+        changed = True
+    remainder = max(summary(budget, others)["net_total"], 0)
+    if rest is None and remainder:
+        rest = BudgetLine(
+            budget=budget,
+            kind=LineKind.EXPENSE,
+            name=REST_NAME,
+            role=LineRole.RESERVE_CONTRIBUTION,
+            annual_cents=0,
+        )
+    if rest is not None:
+        if not remainder:
+            rest.delete()
+            changed = True
+            rest = None
+        elif rest.annual_cents != remainder or rest.month_cents or rest.pk is None:
+            rest.annual_cents, rest.month_cents = remainder, []
+            rest.save()
+            changed = True
+    if changed:
+        _synced_event(budget, figures, remainder, actor=actor, request=request)
+    return {"changed": changed, "line": rest or first, "figures": figures, "rest_cents": remainder}
+
+
+def _synced_event(budget, figures, remainder, *, actor, request) -> None:
+    record_event(
+        "budget.reserve_synced",
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=budget,
+        metadata={
+            "monthly_cents": figures["monthly_cents"],
+            "assessment_cents": figures["annual_total_cents"],
+            "reserve_rest_cents": remainder,
+            "kept": figures["kept"],
+        },
+    )
+
+
 @transaction.atomic
 def balance_to_zero(budget: Budget, *, shortfall: str = "", actor, request=None) -> dict:
     """Make the operating budget net to zero (D115). Income above expenses
@@ -328,6 +450,20 @@ def balance_to_zero(budget: Budget, *, shortfall: str = "", actor, request=None)
     require(actor, "budget.draft")
     budget = Budget.objects.select_for_update().get(pk=budget.pk)
     _draft(budget)
+    if shortfall != "special":
+        # Owner 2026-12-12: the assessment line is what the monthly amount
+        # collects and the reserve contribution takes the rest.
+        net_before = summary(budget)["net_total"]
+        synced = sync_assessment(budget, actor=actor, request=request)
+        if synced is not None and synced["changed"] and summary(budget)["balanced"]:
+            record_event(
+                "budget.balanced",
+                actor=actor,
+                request=request,
+                target=budget,
+                metadata={"how": "reserve", "amount_cents": abs(net_before)},
+            )
+            return {"how": "reserve", "amount_cents": abs(net_before), "line": synced["line"]}
     lines = lines_of(budget)
     net = summary(budget, lines)["net_total"]
     if net == 0:
@@ -394,12 +530,69 @@ def balance_to_zero(budget: Budget, *, shortfall: str = "", actor, request=None)
     return {"how": how, "amount_cents": abs(net), "line": line}
 
 
+def set_keep_current(budget: Budget, keep: bool, *, actor, request=None) -> Budget:
+    """The board's choice on a draft (owner 2026-12-12): keep today's monthly
+    amount when the budget needs less, the difference going to the reserve
+    (ticked by default), or lower the amount to the need. Board only
+    (``budget.adopt``: the manager never decides); not while the draft is
+    with the board for adoption."""
+    require(actor, "budget.adopt")
+    # One transaction: the row lock below needs one (0.101.0 review BUG-001).
+    with transaction.atomic():
+        given = budget
+        budget = Budget.objects.select_for_update().get(pk=budget.pk)
+        _draft(budget)
+        keep = bool(keep)
+        given.keep_current_assessment = keep
+        if budget.keep_current_assessment != keep:
+            Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=keep)
+            record_event(
+                "budget.keep_assessment_set",
+                actor=actor,
+                request=request,
+                target=budget,
+                metadata={"keep": keep},
+            )
+            budget.refresh_from_db()
+        # Only the reserve contribution moves; the budget still balances to zero.
+        sync_assessment(budget, actor=actor, request=request, lowering=not keep)
+        budget.refresh_from_db()
+        return budget
+
+
 def ensure_balanced(budget: Budget, *, actor, shortfall: str = "assessment", request=None):
     """Balance to Zero when the draft does not balance yet (the demo data and
     the simulation use it before adopting, 0.48.0); None when it already did."""
-    if summary(budget)["balanced"]:
+    if summary(budget)["balanced"] and not needs_sync(budget):
         return None
-    return balance_to_zero(budget, shortfall=shortfall, actor=actor, request=request)
+    result = None
+    if not summary(budget)["balanced"]:
+        result = balance_to_zero(budget, shortfall=shortfall, actor=actor, request=request)
+    if needs_sync(budget):
+        # Owner 2026-12-12: today's amount kept, the rest to the reserve.
+        result = balance_to_zero(budget, shortfall=shortfall, actor=actor, request=request)
+    return result
+
+
+def needs_sync(budget: Budget) -> bool:
+    """True when the draft's assessment line is not what the monthly amount
+    collects (owner 2026-12-12): Balance to Zero puts it right."""
+    from ledger import budget_prep
+
+    if budget.status != BudgetStatus.DRAFT:
+        return False
+    lines = lines_of(budget)
+    figures = budget_prep.per_home(budget, lines=[x for x in lines if not is_rest_line(x)])
+    if not figures["homes"]:
+        return False
+    if not figures["kept"]:
+        return False
+    collected = sum(
+        x.annual_cents
+        for x in lines
+        if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+    )
+    return collected != figures["annual_total_cents"]
 
 
 # --- Versions -------------------------------------------------------------------------------

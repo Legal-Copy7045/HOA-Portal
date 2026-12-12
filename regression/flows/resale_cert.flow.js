@@ -36,7 +36,11 @@ module.exports = {
     });
     await t.step('manager', 'answers item 11 ("None known") and issues the certificate', async () => {
       const mgr = t.persons.get('manager');
-      await mgr.submit({ unit_conditions_answer: 'none_known' }, { button: /^Save$/ });
+      // 0.101.0 (D-NEEDS): items 3, 5, 8, 11 and 14 are answered on each certificate.
+      await mgr.submit(
+        { unit_conditions_answer: 'none_known', area_gov_answer: 'none_known', hazardous_answer: 'none_known', termination_answer: 'none' },
+        { button: /^Save answers$/ },
+      );
       await mgr.go(url);
       await mgr.submit({}, { button: /Issue/ });
       await mgr.see(/Issued and signed electronically by/);

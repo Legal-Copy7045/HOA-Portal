@@ -127,7 +127,49 @@ def test_two_payments_of_the_same_amount_are_flagged(w):
     _dues(w["lot_a"], w["day"])
     _outside(w, w["lot_a"], w["day"])
     _outside(w, w["lot_a"], w["day"], method="check")
-    assert [f.reasons for f in double_payments.flags()] == [["Two payments of the same amount"]]
+    assert [f.reasons for f in double_payments.flags()] == [["2 payments of $45.00"]]
+
+
+def test_many_payments_name_each_repeated_amount(w):
+    # The owner's screenshot (2026-12-12): eight portal payments, three of $40.
+    _dues(w["lot_a"], w["day"])
+    for cents in (4000, 4000, 1000, 1000, 1500, 1100, 4000, 2000):
+        _portal(w["lot_a"], w["day"], w["owner_a"], cents=cents)
+    [f] = double_payments.flags()
+    assert f.reasons == ["3 payments of $40.00", "2 payments of $10.00"]
+    assert f.paid_cents == 18600 and f.excess_cents == 18600 - 4500
+    assert f.paid_by == "portal"
+    assert [cents for _d, cents, _how in f.payment_rows][:2] == [4000, 4000]
+
+
+def test_paying_an_old_balance_through_both_ways_is_not_flagged(w):
+    # An owed opening balance paid partly by bill pay and partly through the
+    # portal used to look like a double payment.
+    services.post_charge(
+        lot=w["lot_a"],
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=4500,
+        description="Opening balance (test)",
+        posted_on=w["day"] - datetime.timedelta(days=40),
+        actor=SYSTEM,
+    )
+    _dues(w["lot_a"], w["day"])
+    _outside(w, w["lot_a"], w["day"])
+    _portal(w["lot_a"], w["day"], w["owner_a"])
+    assert double_payments.flags() == []
+    # Paying a month more than that still flags, with the old balance named.
+    _portal(w["lot_a"], w["day"], w["owner_a"])
+    [f] = double_payments.flags()
+    assert f.owed_before_cents == 4500 and f.excess_cents == 4500
+
+
+def test_a_credit_from_before_is_not_counted_as_owed(w):
+    _outside(w, w["lot_a"], w["day"] - datetime.timedelta(days=40), cents=2000)
+    _dues(w["lot_a"], w["day"])
+    _outside(w, w["lot_a"], w["day"])
+    _portal(w["lot_a"], w["day"], w["owner_a"])
+    [f] = double_payments.flags()
+    assert f.owed_before_cents == 0 and f.excess_cents == 4500
 
 
 def test_paying_off_an_old_balance_is_not_flagged(w):
@@ -179,6 +221,11 @@ def test_page_rows_with_refund_and_mark_checked(w, client):
     assert "<h1>Possible double payments</h1>" in html and "1 to look at" in html
     assert 'data-testid="double-row"' in html
     assert "Mark checked" in html
+    # Amounts paid read as positive, one chip per payment, and the note's
+    # label is hidden for screen readers only (it showed as a stray "Note").
+    assert "-$45.00" not in html and html.count('class="chip"') == 2
+    assert "$45.00 more than owed" in html
+    assert 'class="sr-only" for="note-' in html
     month = f"{w['day']:%Y-%m}"
     r = client.post(
         reverse("double_payment_check", args=[_account(w["lot_a"]).pk]),
@@ -325,6 +372,9 @@ def test_one_refund_clears_one_month_only(w):
 
 def test_a_refund_before_the_payments_does_not_clear_them(w):
     nxt = (w["day"] + datetime.timedelta(days=32)).replace(day=1)
-    _refund(w["lot_a"], w["day"], 4500)  # refunds something else, the month before
+    # Refunds something else the month before: a credit the owner had then
+    # (a refund with no credit behind it would read as money still owed).
+    _outside(w, w["lot_a"], w["day"], cents=4500)
+    _refund(w["lot_a"], w["day"], 4500)
     _double(w, nxt)
     assert len(double_payments.flags()) == 1

@@ -480,8 +480,12 @@ def test_the_board_sees_delivered_bounced_or_pending(
 
     decision = _decide(arc, django_capture_on_commit_callbacks)
     page = _page(client, arc["board"], arc).content.decode()
-    assert 'data-testid="decision-delivery"' in page and "Pending" in page
+    assert 'data-testid="decision-delivery"' in page and "Sending" in page
     send_arc_decision_email(decision.pk)
+    page = _page(client, arc["board"], arc).content.decode()
+    line = page.split("decision-delivery", 1)[1][:600]
+    # Owner 2026-12-12: handed to the email service reads as sent, never "Pending".
+    assert "Sent, not yet confirmed" in line and "Pending" not in line
     email_id = f"1abcDE-{fake.next_id:06d}-zz"
     fake.events = [_event(email_id, "delivered", OWNER_EMAIL)]
     delivery.pull()

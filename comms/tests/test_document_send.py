@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import pytest
 from django.core import mail
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
@@ -22,10 +24,11 @@ from community import services as community
 from community.models import ContactProfile, Person, Role
 from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
 from compliance import services as compliance
+from core import policy
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
-from core.tests.pdftext import pdf_text
+from core.tests.pdftext import page_total, pdf_text
 
 pytestmark = pytest.mark.django_db
 
@@ -398,6 +401,136 @@ def test_the_arc_decision_letter_goes_to_the_applicant_and_not_by_a_recused_revi
     with pytest.raises(document_send.SendError):
         document_send.send("arc_decision", str(decision.pk), channel="email", actor=recused)
     assert len(mail.outbox) == 1
+    # Without the print-and-mail service a reviewer cannot mail (no Paper
+    # mail, no owner addresses): the page says the board or manager mails it.
+    offer = document_send.offer(
+        reviewer, document_send.load("arc_decision", str(decision.pk), reviewer)
+    )
+    assert not offer["can_mail"] and offer["mail_by_others"]
+    with pytest.raises(document_send.SendError):
+        document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    assert not _any_mailing()
+    board_offer = document_send.offer(
+        w["board"], document_send.load("arc_decision", str(decision.pk), w["board"])
+    )
+    assert board_offer["can_mail"] and not board_offer["mail_by_others"]
+
+
+def _arc_decided(w, outcome="approved", **kw):
+    from arc import services as arc
+
+    community.set_rule(key="arc.approvals_required", value="1", citation="Decl. 9", actor=SYSTEM)
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    req = arc.create_request(lot=w["lot"], title="Fence", description="4 ft", actor=w["emma"])
+    arc.ARC.apply(req, "submit", actor=w["emma"])
+    req = arc.ARC.apply(req, "accept", actor=w["manager"])
+    decision = arc.decide(req, outcome=outcome, reasons="Fits", actor=reviewer, **kw)
+    return req, decision, reviewer
+
+
+def test_an_arc_reviewer_mails_the_decision_letter_through_the_service(w, service, client):
+    """Owner 2026-12-12: ARC reviewers send the decision letter by every
+    method. Through the service only, once, back to the request's page."""
+    req, decision, reviewer = _arc_decided(w)
+    assert not policy.can(reviewer, "mail.print")
+    client.force_login(reviewer)
+    url = reverse("document_send", args=["arc_decision", decision.pk])
+    response = client.post(url, {"channel": "mail", "mail_class": "first_class"})
+    assert response.status_code == 302
+    assert response["Location"] == reverse("arc_detail", args=[req.pk])
+    mailing = _mailing()
+    assert mailing.shared_values["document"]["kind"] == "arc_decision"
+    with system_access("t"):
+        assert ProviderMailing.objects.filter(mailing=mailing).exists()
+        event = AuditEvent.objects.filter(action="document.sent").latest("pk")
+    assert event.actor_id == reviewer.pk and event.metadata["channel"] == "mail"
+    # The grant ended with the step.
+    assert not policy.can(reviewer, "mail.print")
+    # Test mode closes it as not sent, so it may go again; a real mailing may not.
+    from comms import papermail
+
+    assert papermail.closing_event(mailing).kind == "discarded"
+    # Paper mail stays closed to the reviewer (no addresses).
+    assert client.get(reverse("paper_mail_detail", args=[mailing.pk])).status_code in (403, 404)
+
+
+def test_a_reviewer_mails_a_letter_once(w, service, monkeypatch):
+    _req, decision, reviewer = _arc_decided(w)
+    monkeypatch.setattr(document_send, "_already_mailed", lambda doc: True)
+    with pytest.raises(document_send.SendError, match="already sent by mail"):
+        document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    # The board may send it again.
+    result = document_send.send("arc_decision", str(decision.pk), channel="mail", actor=w["board"])
+    assert result["mailing_id"]
+
+
+def test_the_reviewer_mail_right_covers_arc_letters_only(w, service):
+    _req, _decision, reviewer = _arc_decided(w)
+    with pytest.raises((PermissionDenied, Http404)):
+        document_send.send("violation_notice", str(w["v"].pk), channel="mail", actor=reviewer)
+    with pytest.raises(PermissionDenied):
+        papermail.create_mailing(
+            actor=reviewer, defaults=papermail.source_defaults(), subject="x", body="y"
+        )
+
+
+def test_a_grant_is_narrow_and_does_not_outlive_its_block(w):
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    with policy.granted_for(reviewer, {"mail.print"}, because="t"):
+        assert policy.can(reviewer, "mail.print")
+        assert not policy.can(reviewer, "invoice.enter")
+        assert not policy.can(w["emma"], "mail.print")  # another login
+    assert not policy.can(reviewer, "mail.print")
+    with pytest.raises(ValueError), policy.granted_for(reviewer, {"ledger.manage"}, because="t"):
+        pass
+    with pytest.raises(ValueError), policy.granted_for(reviewer, {"mail.print"}, because=""):
+        pass
+
+
+def test_the_arc_card_offers_mail_in_about_this_approval(w, client):
+    from arc import services as arc
+    from arc.models import ArcState
+
+    req, _decision, reviewer = _arc_decided(w)
+    page_url = reverse("arc_detail", args=[req.pk])
+
+    def section(page):
+        # Owner 2026-12-12: the sending sits in "About this approval".
+        start = page.index('id="approval-notice"')
+        return page[start : page.index("</section>", start)]
+
+    client.force_login(w["board"])
+    page = client.get(page_url).content.decode()
+    assert page.count('data-testid="send-mail"') == 1
+    assert 'data-testid="send-mail"' in section(page)
+    assert 'data-testid="approval-letter"' in section(page)
+    # The download is the print-and-mail service's layout (plain), one page,
+    # naming no reviewer (owner 2026-12-12).
+    letter = client.get(reverse("arc_letter", args=[req.pk, _decision.pk]))
+    text = pdf_text(letter.content)
+    assert page_total(letter.content) == 1 and "Decided by" not in text
+    from core import pdf as core_pdf
+
+    with core_pdf.plain_layout():
+        same = arc.decision_letter(req, _decision, private_address=True)
+    assert text == pdf_text(same)
+    assert "send-mail-by-others" not in page
+    # Without the service, a reviewer is told who mails it.
+    client.force_login(reviewer)
+    page = client.get(page_url).content.decode()
+    assert 'data-testid="send-mail"' not in page
+    assert 'data-testid="send-mail-by-others"' in section(page)
+    assert "The board or manager sends it by mail" in page
+    # A denial has no approval section: its buttons stay on the Decisions card.
+    req2 = arc.create_request(lot=w["lot"], title="Shed", description="8 ft", actor=w["emma"])
+    arc.ARC.apply(req2, "submit", actor=w["emma"])
+    req2 = arc.ARC.apply(req2, "accept", actor=w["manager"])
+    arc.decide(
+        req2, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl. 9", actor=reviewer
+    )
+    client.force_login(w["board"])
+    page = client.get(reverse("arc_detail", args=[req2.pk])).content.decode()
+    assert 'id="approval-notice"' not in page and 'data-testid="send-mail"' in page
 
 
 def test_each_kind_uses_its_pages_permission():
@@ -409,6 +542,7 @@ def test_each_kind_uses_its_pages_permission():
         "resale_certificate": "resale.manage",
         "payment_plan": "payment_plan.prepare",
         "invitation": "invite.send",
+        "email_request": "invite.send",
     }
     assert set(sendable.KINDS) == set(expected)
     from core import policy
@@ -507,3 +641,146 @@ def test_an_invitation_is_never_emailed_from_here(w, letters_on):
             "invitation", str(inv.pk), channel="email", actor=w["board"], prepared=True
         )
     assert not mail.outbox
+
+
+# --- The letter asking an owner without email for one (owner 2026-12-12) -------------------------
+
+
+def test_the_email_request_letter_goes_by_mail_to_owners_without_email(w, client):
+    from accounts import services as accounts
+
+    nora = w["nora"]
+    assert accounts.email_request_row(nora.pk) is not None
+    assert accounts.email_request_row(_person(w["emma"]).pk) is None  # has an email
+    doc = document_send.load("email_request", str(nora.pk), None)
+    assert doc.people == [nora.pk] and not doc.email_ok
+    assert doc.classes == (document_send.FIRST_CLASS,)
+    # Only the batch action prepares it: never fetched for a page's user.
+    assert sendable.email_request(str(nora.pk), w["board"]) is None
+    client.force_login(w["board"])
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-testid="rollout-mail-email-requests"' in page
+    response = client.post(reverse("rollout_email_requests_mail"))
+    assert response.status_code == 302
+    mailing = _mailing()
+    assert mailing.shared_values["document"] == {"kind": "email_request", "key": str(nora.pk)}
+    assert [g["people"] for g in mailing.groups] == [[nora.pk]]
+    assert "12 Distant Road" in mailing.groups[0]["address"]
+    with system_access("t"):
+        data = document_send.render_letter(
+            mailing.shared_values["document"],
+            {"owner_names": "Nora Nologin", "address": mailing.groups[0]["address"]},
+            final=True,
+        )
+    assert "We don't have an email address for you" in pdf_text(data).replace("&#x27;", "'")
+    assert AuditEvent.objects.filter(action="document.sent").exists()
+
+
+def test_the_email_request_letters_go_through_the_service(w, service):
+    from accounts import services as accounts
+
+    out = accounts.mail_email_requests(actor=w["board"])
+    assert out["test"] + out["sent"] == 1 and not out["waiting"]
+
+
+def test_mailing_email_requests_needs_the_board_and_paper_mail(w, client):
+    from accounts import services as accounts
+
+    client.force_login(w["manager"])  # mail.print but not invite.send
+    assert client.post(reverse("rollout_email_requests_mail")).status_code in (403, 404)
+    client.force_login(w["emma"])
+    assert client.post(reverse("rollout_email_requests_mail")).status_code in (403, 404)
+    with pytest.raises(PermissionDenied):
+        accounts.mail_email_requests(actor=w["manager"])
+    assert not _any_mailing()
+
+
+def test_a_reviewer_sees_send_by_mail_when_the_service_is_ready(w, service, client):
+    req, _decision, reviewer = _arc_decided(w)
+    client.force_login(reviewer)
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    start = page.index('id="approval-notice"')
+    section = page[start : page.index("</section>", start)]
+    assert 'data-testid="send-mail"' in section
+    assert "send-mail-by-others" not in page
+    assert "12 Distant Road" not in page  # no owner mailing address shown
+
+
+# --- 0.101.0 release review fixes ---------------------------------------------------------------
+
+
+def test_the_email_request_letters_are_not_mailed_twice_in_a_month(w, client):
+    """Review BUG-003: a second press never pays for a second letter (a letter
+    closed as not sent, as the service's test mode closes it, does not count)."""
+    from accounts import services as accounts
+
+    first = accounts.mail_email_requests(actor=w["board"])
+    assert first["waiting"] == 1
+    again = accounts.mail_email_requests(actor=w["board"])
+    assert again["recent"] == 1 and not (again["test"] + again["sent"] + again["waiting"])
+    client.force_login(w["board"])
+    response = client.post(reverse("rollout_email_requests_mail"), follow=True)
+    assert "already mailed in the last 30 days" in response.content.decode()
+
+
+def test_a_reviewer_never_reads_the_services_reason_which_can_quote_an_address(
+    w, service, monkeypatch
+):
+    """Review EXP-001: a refused plan's reason quotes the mailing address."""
+    from comms import services as comms
+
+    _req, decision, reviewer = _arc_decided(w)
+    hidden_address = "77 Forwarding Lane"
+    monkeypatch.setattr(
+        comms,
+        "send_if_service_ready",
+        lambda *a, **k: (
+            "service_failed",
+            {"name": "PostGrid", "problem": f"The mailing address (“{hidden_address}”) is not US"},
+        ),
+    )
+    result = document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    text = document_send.result_message(result)
+    assert hidden_address not in text and "the board or manager sends it" in text
+
+
+def test_a_reviewer_needs_a_service_that_takes_the_letter_as_an_enclosure(w, service, monkeypatch):
+    """Review BUG-002: a text-only service (DocuPost) cannot carry the letter."""
+    from comms import print_mail
+
+    _req, decision, reviewer = _arc_decided(w)
+    monkeypatch.setattr(
+        print_mail,
+        "service_ready",
+        lambda enclosure=False, **k: (False, "text only") if enclosure else (True, ""),
+    )
+    doc = document_send.load("arc_decision", str(decision.pk), reviewer)
+    assert not document_send._direct_ok(reviewer, doc)
+    with pytest.raises(document_send.SendError, match="cannot take it now"):
+        document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    assert not _any_mailing()
+
+
+def test_a_reviewers_check_and_send_run_under_one_lock(w, service, monkeypatch):
+    """Review EXP-002: the never-twice check and the send are one locked step."""
+    from contextlib import contextmanager
+
+    _req, decision, reviewer = _arc_decided(w)
+    held = []
+    real_lock = document_send._document_lock
+
+    @contextmanager
+    def spy(doc):
+        with real_lock(doc):
+            held.append(True)
+            yield
+            held.append(False)
+
+    seen = []
+    real_check = document_send._already_mailed
+    monkeypatch.setattr(document_send, "_document_lock", spy)
+    monkeypatch.setattr(
+        document_send, "_already_mailed", lambda doc: seen.append(held[-1]) or real_check(doc)
+    )
+    document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    assert seen == [True] and held == [True, False]

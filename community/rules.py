@@ -591,9 +591,9 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "reserve",
             "Resale",
-            "reserve: it is income of the reserve fund (the usual case). operating: income of "
-            "the operating fund.",
-            choices=(("reserve", "Reserve fund"), ("operating", "Operating fund")),
+            "Always the reserve fund: capital contributions never count as operating income "
+            "(owner decision D-CAPRES, 2026-12-12).",
+            choices=(("reserve", "Reserve fund"),),
         ),
         RuleSpec(
             "resale.capital_contribution_exemptions",
@@ -628,27 +628,6 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("class", "Class voting"),
                 ("both", "Both cumulative and class voting"),
             ),
-        ),
-        RuleSpec(
-            "resale.cert.termination",
-            "Resale certificate: an agreement to terminate the community (item 14)",
-            TEXT,
-            None,
-            "Resale",
-            "Whether an agreement to terminate the planned community has been submitted to "
-            "the owners for approval and remains outstanding.",
-            choices=(
-                ("none", "None submitted and outstanding"),
-                ("outstanding", "One was submitted and remains outstanding"),
-            ),
-        ),
-        RuleSpec(
-            "resale.cert.termination_details",
-            "Resale certificate: the outstanding termination agreement (item 14)",
-            TEXT,
-            None,
-            "Resale",
-            "Only when one is outstanding: what was submitted and when.",
         ),
         RuleSpec(
             "resale.cert.master",
@@ -715,44 +694,6 @@ REGISTRY: dict[str, RuleSpec] = {
             None,
             "Resale",
             "Only when retained: the information the Declaration gives under § 5205(13).",
-        ),
-        RuleSpec(
-            "resale.cert.gov_requirements",
-            "Resale certificate: violations of governmental requirements on common areas (item 11)",
-            TEXT,
-            None,
-            "Resale",
-            "The board's knowledge of violations of applicable governmental requirements on any "
-            "portion of the planned community other than a unit and its limited common elements "
-            "(each home's own answer is given on its certificate request).",
-            choices=(("none_known", "None known"), ("stated", "Known: stated below")),
-        ),
-        RuleSpec(
-            "resale.cert.gov_requirements_details",
-            "Resale certificate: the governmental violations known (item 11)",
-            TEXT,
-            None,
-            "Resale",
-            "Only when known: what they are.",
-        ),
-        RuleSpec(
-            "resale.cert.hazardous",
-            "Resale certificate: hazardous conditions (item 11, § 5402(a)(27))",
-            TEXT,
-            None,
-            "Resale",
-            "The board's knowledge of hazardous conditions affecting the planned community site "
-            "(contamination, underground storage tanks), any investigation, and any finding or "
-            "recommended action and what was done.",
-            choices=(("none_known", "None known"), ("stated", "Known: stated below")),
-        ),
-        RuleSpec(
-            "resale.cert.hazardous_details",
-            "Resale certificate: the hazardous conditions known (item 11)",
-            TEXT,
-            None,
-            "Resale",
-            "Only when known: the conditions, investigations and actions.",
         ),
         RuleSpec(
             "resale.cert.no_insurance",
@@ -2504,6 +2445,18 @@ RETIRED: dict[str, str] = {
     ),
     "payments.autopay_ceiling_percent": (
         "D47: replaced by payments.autopay_review_cents (a dollar limit with board review)."
+    ),
+    **dict.fromkeys(
+        (
+            "resale.cert.termination",
+            "resale.cert.termination_details",
+            "resale.cert.gov_requirements",
+            "resale.cert.gov_requirements_details",
+            "resale.cert.hazardous",
+            "resale.cert.hazardous_details",
+        ),
+        "D-NEEDS (owner 2026-12-12): what the board knows on the day is answered on each "
+        "resale certificate (ledger.ResaleRequest), prefilled from the last one.",
     ),
     "statements.paper_only_due_or_activity": (
         "0.83.0 (owner 2026-12-07): replaced by statements.paper_every_home (off = only homes "

@@ -1044,6 +1044,19 @@ def starter_may_finish(key: str, started_at) -> bool:
     )
 
 
+@register.simple_tag(takes_context=True)
+def starter_could_finish(context, key: str, started_at, amount_cents=None) -> bool:
+    """{% starter_could_finish "ledger.writeoff" wo.created_at as ok %}: the
+    signed-in starter could complete this alone now (the rule, after its
+    notice, or a fallback: setup mode, sole board member, escalation)."""
+    from core import approval_rules
+
+    request = context.get("request")
+    return approval_rules.starter_could_finish(
+        key, getattr(request, "user", None), started_at=started_at, amount_cents=amount_cents
+    )
+
+
 @register.simple_tag
 def notice_words(key: str, started_at) -> str:
     """Who may finish a step under its approval rule (D181), for the one who
@@ -1062,3 +1075,81 @@ def notice_words(key: str, started_at) -> str:
             "member declines it first."
         )
     return "The notice has ended: you can complete it yourself."
+
+
+# --- What is missing, and where it is set (D-NEEDS, owner 2026-12-12) ---------------------------
+# {% need n %}: a blocker's sentence with a "Set it" link to the exact field where it is set, for a
+# viewer who may set it there; otherwise who can. A plain string is shown as it is
+# (core/needs.py). {{ text|place_links }}: the place names in prose (flash messages) linked.
+
+
+@register.simple_tag(takes_context=True)
+def need(context, item):
+    from core import needs
+
+    request = context.get("request")
+    user = getattr(request, "user", None) or context.get("user")
+    return needs.render(item, user, getattr(request, "path", ""))
+
+
+@register.filter(needs_autoescape=True)
+def place_links(text, user, autoescape=True):
+    from core import needs
+
+    return needs.link_places(text, user)
+
+
+@register.simple_tag(takes_context=True)
+def place(context, key, *args, anchor="", text=""):
+    """{% place "keys" %}: a place where something is set, by name, linked for a viewer who may
+    set things there (core.needs.PLACES); plain words otherwise. ``text`` replaces the name."""
+    from django.urls import reverse
+    from django.utils.html import escape, format_html
+
+    from core import needs, policy
+
+    where = needs.PLACES[key]
+    words = text or where.label
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return escape(words)
+    if not policy.can(user, where.perm):
+        return escape(words)
+    url = reverse(where.url_name, args=args or needs.DEFAULT_ARGS.get(key, ()))
+    return format_html(
+        '<a href="{}" class="need-link">{}</a>', f"{url}#{anchor}" if anchor else url, words
+    )
+
+
+@register.simple_tag(takes_context=True)
+def linked(context, text):
+    """{% linked message %}: ``text`` with the places it names linked for the viewer (the
+    request's user, when the template has a request), as ``|place_links``."""
+    from core import needs
+
+    request = context.get("request")
+    return needs.link_places(text, getattr(request, "user", None))
+
+
+LAST_SEEN_RELATIVE_DAYS = 14
+
+
+@register.filter
+def last_seen(when) -> str:
+    """{{ user.last_login|last_seen }} -> "Today", "Yesterday", "3 days ago"
+    (up to two weeks), then the date ("Oct 3, 2026"); "" when never (owner
+    2026-12-12, People page). Days are counted in the portal's time zone."""
+    if not when:
+        return ""
+    from django.utils import timezone
+    from django.utils.dateformat import format as date_format
+
+    days = (timezone.localdate() - timezone.localdate(when)).days
+    if days <= 0:
+        return "Today"
+    if days == 1:
+        return "Yesterday"
+    if days < LAST_SEEN_RELATIVE_DAYS:
+        return f"{days} days ago"
+    return date_format(timezone.localtime(when), "M j, Y")

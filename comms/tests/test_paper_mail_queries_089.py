@@ -21,7 +21,11 @@ from core.scoping import system_access
 pytestmark = pytest.mark.django_db
 NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # Measured 199 (board) and 93 (manager) when set (before: +4 per letter).
-BUDGET = {"board": 201, "manager": 95}
+# +1 for the board (D-COMBINE, 2026-12-12): which combined mailing, if any,
+# carries this one (one query, not per letter).
+# +4 for the board (0.101.0, PR 144): My items for write-offs, opening
+# corrections, estimates and contracts waiting for a board member.
+BUDGET = {"board": 206, "manager": 95}
 
 
 @pytest.fixture(autouse=True)

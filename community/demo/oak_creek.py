@@ -151,12 +151,14 @@ def seed() -> SeedResult:
     call_command("seed_demo_help", stdout=io.StringIO())  # D73: help pages, checklist progress
     # Finance gaps before the books close any month (D75-D78 demo records).
     __import__("ledger.demo_finance_gaps").demo_finance_gaps.seed()
-    call_command("seed_demo_books", stdout=io.StringIO())  # books and close (D69-D71)
     from ledger import demo_finance_options  # finance options (D80-D85)
 
     demo_finance_options.seed()
     # Release 0.49.0: anomaly findings and a reserve minimum (D106, D115).
     __import__("ledger.demo_anomalies").demo_anomalies.seed()
+    # Books and close (D69-D71) after every step that posts dated charges: the
+    # books close past months, which then refuse new rows (2026-12-12).
+    call_command("seed_demo_books", stdout=io.StringIO())
     # Historic data before the books start (D129, D130): after the demo books.
     __import__("ledger.demo_historic").demo_historic.seed()
     # D112: the full demo has setup complete, so two-person rules apply.

@@ -149,6 +149,7 @@
   "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
   "send_changes_requested_email": {uses: 1, reason: "ARC changes requested email"}
   "send_decision_email": {uses: 1, reason: "ARC decision email"}
+  "unsent_for": {uses: 1, reason: "which applicants a decision email did not reach, read for the Decisions card of a request the viewer already opened through its scoped page"}
 "arc/paper.py":
   "_actor_person": {uses: 1, reason: "arc paper checker"}
   "_check_rows": {uses: 1, reason: "arc paper rows"}
@@ -171,7 +172,6 @@
   "_apply_agreed": {uses: 1, reason: "send back"}
   "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
   "_latest_return": {uses: 1, reason: "arc permit returns"}
-  "_names_for": {uses: 1, reason: "decision letter names"}
   "_not_recused_ids": {uses: 1, reason: "arc recusal of deciders"}
   "_participants": {uses: 1, reason: "arc participants"}
   "_record_decision": {uses: 1, reason: "decision timestamps"}
@@ -250,6 +250,10 @@
   "health": {uses: 1, reason: "bounce counts"}
   "paper_copies_needed": {uses: 1, reason: "bounced official notices"}
   "record": {uses: 1, reason: "bounced notice"}
+"comms/combine.py":
+  "envelope_pdf": {uses: 1, reason: "the mailings whose letters one combined envelope carries, printed for a board or manager page already checked for mail.print"}
+  "holders": {uses: 1, reason: "which combined mailing carries each listed mailing and its closing records, for mail.print pages and the send refusals"}
+  "parts": {uses: 1, reason: "the mailings inside a combined mailing, read for its page, its send and its closing (board and manager only)"}
 "comms/delivery.py":
   "_sent_recently": {uses: 1, reason: "delivery reports"}
   "bounce_counts": {uses: 1, reason: "bounce counts"}
@@ -261,6 +265,7 @@
   "_people": {uses: 1, reason: "document send: people"}
   "chosen_way": {uses: 1, reason: "document send: notice choice"}
   "mail_groups": {uses: 1, reason: "document send: postal address"}
+  "mailed_since": {uses: 1, reason: "whether this document was already mailed (within a window), checked before a send so a reviewer or a repeat press cannot mail it twice; ids only"}
   "render_letter": {uses: 1, reason: "paper mail: a sent document"}
 "comms/inbox.py":
   "code_record": {uses: 1, reason: "inbox reply code lookup"}
@@ -425,7 +430,7 @@
   "history": {uses: 1, reason: "postgrid true-up"}
   "record": {uses: 1, reason: "postgrid true-up"}
 "comms/print_mail.py":
-  "_refuse_own": {uses: 1, reason: "own matter: case of the letter"}
+  "_refuse_own_one": {uses: 1, reason: "own matter: the collection case of the letter, so nobody sends paper mail about their own case"}
   "case_letter": {uses: 1, reason: "case letter copy"}
   "failed_pieces": {uses: 2, reason: "service pieces; homes of letters not sent"}
   "mark_checked": {uses: 1, reason: "service pieces"}
@@ -1075,6 +1080,7 @@
   "_disbursement": {uses: 1, reason: "board packet section: the refund or surplus lines (D204)"}
   "_resale": {uses: 1, reason: "board packet section: the resale certificate's home (D204)"}
   "_violation": {uses: 2, reason: "board packet section: the violation's home and the owner's responses (D204)"}
+  "_writeoff": {uses: 1, reason: "the write-off's home for its board-only packet section; the packet itself is built for board readers"}
 "governance/record_sources.py":
   "_item_for": {uses: 1, reason: "the agenda item whose adoption is being applied (D204)"}
   "_notice_subject": {uses: 1, reason: "the person behind a notice's proposing login, only to recuse them (own matter, C-5); nothing is shown"}
@@ -1084,6 +1090,7 @@
   "_resale_get": {uses: 1, reason: "the agenda item's resale certificate (D204)"}
   "_resale_waiting": {uses: 1, reason: "the board agenda lists resale requests waiting on the board (D204)"}
   "_violation_get": {uses: 1, reason: "the agenda item's violation (D204)"}
+  "_writeoff_get": {uses: 1, reason: "the write-off behind an agenda item; shown only after _writeoff_visible checks finance.view"}
 "governance/resolution_summary.py":
   "send_summaries": {uses: 1, reason: "daily summary"}
 "governance/services.py":
@@ -1212,6 +1219,8 @@
   "evaluate_year": {uses: 1, reason: "books: evaluate_year"}
   "fund_positions": {uses: 1, reason: "books: fund_positions"}
   "run": {uses: 1, reason: "books: run"}
+"ledger/books/filing.py":
+  "filed_document": {uses: 2, reason: "books: the filed statements document, looked up by folder and title for the system and the statements page (board readers only)"}
 "ledger/books/general_ledger.py":
   "_links": {uses: 1, reason: "general ledger: links"}
 "ledger/books/journal.py":
@@ -1221,6 +1230,13 @@
   "cash_items": {uses: 1, reason: "books: cash_items"}
   "opening_lines": {uses: 1, reason: "books: opening receivables"}
   "reconcile_account": {uses: 1, reason: "books: reconcile_account"}
+"ledger/books/month_end.py":
+  "cash_flow": {uses: 1, reason: "books: cash_flow (statements readers only)"}
+  "payables": {uses: 1, reason: "books: payables (statements readers only)"}
+  "roll_forwards": {uses: 1, reason: "books: roll_forwards (statements readers only)"}
+  "variance": {uses: 1, reason: "books: variance (statements readers only)"}
+"ledger/books/opening.py":
+  "board_items": {uses: 1, reason: "opening balance corrections waiting for a second board member, read only after can(books.difference_agree)"}
 "ledger/books/package.py":
   "_Who.__init__": {uses: 1, reason: "books package: staff names"}
   "_approval_trail": {uses: 1, reason: "books package: approval trail"}
@@ -1445,6 +1461,7 @@
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
+  "prefill": {uses: 3, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
@@ -1576,6 +1593,7 @@
   "rows": {uses: 1, reason: "write-off list"}
   "status": {uses: 1, reason: "write-off decision"}
   "unrecovered_cents": {uses: 1, reason: "write-off: unrecovered"}
+  "waiting": {uses: 1, reason: "proposed write-offs for My items and the agenda; callers check writeoff.approve and may_decide (never the proposer or own home)"}
   "written_off_by_charge": {uses: 1, reason: "written off by charge"}
   "year_rows": {uses: 1, reason: "write-offs by year"}
 "ledger/year_end.py":

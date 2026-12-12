@@ -9,8 +9,9 @@ governing rules with their citation (``community/rules.py``, group Resale):
 * ``resale.capital_contribution_cents``: a fixed amount; when empty,
 * ``resale.capital_contribution_months``: that many months of the monthly
   charge (``dues.monthly_cents``); neither set (or 0): no contribution;
-* ``resale.capital_contribution_fund``: ``reserve`` (default) or
-  ``operating``, the fund whose income it is;
+* ``resale.capital_contribution_fund``: always ``reserve`` (D-CAPRES, owner
+  2026-12-12: never operating income); contributions recorded before then
+  keep the fund they were recorded with (append-only);
 * ``resale.capital_contribution_exemptions``: the kinds of transfer the
   board may exempt (spouse, own trust, estate by default).
 
@@ -144,7 +145,9 @@ def terms() -> Terms | None:
         amount = months * dues
         basis = f"{months} month{'s' if months != 1 else ''} of the {format_cents(dues)} {term}"
         citation = months_cite
-    fund = rule(FUND_RULE) or "reserve"
+    # Always the reserve fund (D-CAPRES, owner 2026-12-12): capital
+    # contributions never count as operating income, whatever an old setting says.
+    fund = "reserve"
     if fund not in FUND_WORDS:
         fund = "reserve"
     return Terms(int(amount), fund, basis[:120], (citation or "")[:200], exemption_choices())

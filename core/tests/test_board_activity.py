@@ -275,7 +275,9 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 # plus the recusal pass over the rows shown); see core/tests/test_query_budget.py.
 # 0.88.0: +1 resale certificate requests in My items (D187), +4 paper statements
 # always on (see test_query_budget.py).
-BUDGET = 238  # measured once every 0.88.0 branch met; 0.90.0 +2 (live meeting My items)
+# Measured once every 0.88.0 branch met; 0.90.0 +2 (live meeting My items); 2026-12-12 +4
+# (write-offs, opening corrections, estimates and contracts waiting for a board member).
+BUDGET = 242
 
 
 def test_new_since_counts_only_arc_submissions_needing_action(w):
