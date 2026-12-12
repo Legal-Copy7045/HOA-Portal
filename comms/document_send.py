@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from django.core.exceptions import PermissionDenied
@@ -157,19 +158,29 @@ def _direct_ok(user, doc: Document) -> bool:
 
     if not can(user, doc.mail_permission):
         return False
-    ready, _why = print_mail.service_ready(enclosure=False)
+    # The mailing carries the document as an enclosure, so the service must take
+    # one (DocuPost does not): the same check the send makes (0.101.0 review BUG-002).
+    ready, _why = print_mail.service_ready(enclosure=True)
     return ready
 
 
 def _already_mailed(doc: Document) -> bool:
     """A mailing of this document that was not closed as not sent."""
+    return mailed_since(doc.kind, doc.key)
+
+
+def mailed_since(kind: str, key: str, since=None) -> bool:
+    """A mailing of document ``kind``/``key`` (made at or after ``since``, when
+    given) that was not closed as not sent."""
     from comms import papermail
     from comms.models import Mailing
 
     with system_access("document send: mailed before"):
         rows = Mailing.objects.filter(
-            shared_values__document__kind=doc.kind, shared_values__document__key=doc.key
+            shared_values__document__kind=kind, shared_values__document__key=str(key)
         )
+        if since is not None:
+            rows = rows.filter(created_at__gte=since)
         for mailing in rows:
             event = papermail.closing_event(mailing)
             if event is None or event.kind != "discarded":
@@ -375,25 +386,49 @@ def _mail_direct(doc: Document, mail_class: str, *, actor, request) -> tuple[obj
 
     if doc.mail_permission == "mail.print":
         raise PermissionDenied("mail.print")
-    ready, why = print_mail.service_ready(enclosure=False, request=request)
+    ready, why = print_mail.service_ready(enclosure=True, request=request)
     if not ready:
         raise SendError(
             f"The print-and-mail service cannot take it now ({why}): the board or manager "
             "sends it from this page."
         )
-    if _already_mailed(doc):
-        raise SendError(
-            f"The {doc.title.lower()} was already sent by mail; the board or manager can "
-            "send it again."
-        )
-    with granted_for(actor, {"mail.print", "invoice.enter", "vendor.manage"}, because=doc.kind):
-        mailing, outcome, service = _mail(
-            doc, mail_class, actor=actor, request=request, background=False
-        )
-    if outcome == "paper":
-        # Cannot happen after the check above; never leave it unexplained.
-        service["problem"] = service.get("problem") or "the service was not ready"
+    # One send at a time per document, so a double press never mails it twice
+    # (0.101.0 review EXP-002). A session lock, not a transaction: the service's
+    # own records must stand even if a later step fails.
+    with _document_lock(doc):
+        if _already_mailed(doc):
+            raise SendError(
+                f"The {doc.title.lower()} was already sent by mail; the board or manager can "
+                "send it again."
+            )
+        with granted_for(actor, {"mail.print", "invoice.enter", "vendor.manage"}, because=doc.kind):
+            mailing, outcome, service = _mail(
+                doc, mail_class, actor=actor, request=request, background=False
+            )
+    if outcome not in ("service", "service_test", "service_queued", "service_sending"):
+        # The service's reason can quote the owner's mailing address, which the
+        # reviewer never sees (SEC-002; 0.101.0 review EXP-001): say only what
+        # happens next. The full reason stays on the mailing in Paper mail.
+        service["problem"] = "the service could not take this letter; the board or manager sends it"
     return mailing, outcome, service
+
+
+@contextmanager
+def _document_lock(doc: Document):
+    """A database session lock on one document's mailing (held across the
+    service call, released however it ends)."""
+    from django.db import connection
+
+    from core import locks
+
+    keys = [locks.table_key("document_send_mail"), locks.row_key(f"{doc.kind}:{doc.key}")]
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_lock(%s, %s)", keys)
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", keys)
 
 
 def send(

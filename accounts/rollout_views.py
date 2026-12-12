@@ -228,6 +228,8 @@ def _mail_counts(out: dict) -> str:
         parts.append(f"{out['failed']} could not go through the service: print from Paper mail")
     if out["skipped"]:
         parts.append(f"{out['skipped']} skipped (no letter possible now)")
+    if out.get("recent"):
+        parts.append(f"{out['recent']} already mailed in the last 30 days")
     return "; ".join(parts) or "nothing to send"
 
 

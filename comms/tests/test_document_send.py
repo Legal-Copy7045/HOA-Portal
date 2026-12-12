@@ -704,3 +704,82 @@ def test_a_reviewer_sees_send_by_mail_when_the_service_is_ready(w, service, clie
     assert 'data-testid="send-mail"' in section
     assert "send-mail-by-others" not in page
     assert "12 Distant Road" not in page  # no owner mailing address shown
+
+
+# --- 0.101.0 release review fixes ---------------------------------------------------------------
+
+
+def test_the_email_request_letters_are_not_mailed_twice_in_a_month(w, service, client):
+    """Review BUG-003: a second press never pays for a second letter."""
+    from accounts import services as accounts
+
+    first = accounts.mail_email_requests(actor=w["board"])
+    assert first["test"] + first["sent"] == 1
+    again = accounts.mail_email_requests(actor=w["board"])
+    assert again["recent"] == 1 and not (again["test"] + again["sent"] + again["waiting"])
+    client.force_login(w["board"])
+    response = client.post(reverse("rollout_email_requests_mail"), follow=True)
+    assert "already mailed in the last 30 days" in response.content.decode()
+
+
+def test_a_reviewer_never_reads_the_services_reason_which_can_quote_an_address(
+    w, service, monkeypatch
+):
+    """Review EXP-001: a refused plan's reason quotes the mailing address."""
+    from comms import services as comms
+
+    _req, decision, reviewer = _arc_decided(w)
+    secret = "77 Forwarding Lane"
+    monkeypatch.setattr(
+        comms,
+        "send_if_service_ready",
+        lambda *a, **k: (
+            "service_failed",
+            {"name": "PostGrid", "problem": f"The mailing address (“{secret}”) is not US"},
+        ),
+    )
+    result = document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    text = document_send.result_message(result)
+    assert secret not in text and "the board or manager sends it" in text
+
+
+def test_a_reviewer_needs_a_service_that_takes_the_letter_as_an_enclosure(w, service, monkeypatch):
+    """Review BUG-002: a text-only service (DocuPost) cannot carry the letter."""
+    from comms import print_mail
+
+    _req, decision, reviewer = _arc_decided(w)
+    monkeypatch.setattr(
+        print_mail,
+        "service_ready",
+        lambda enclosure=False, **k: (False, "text only") if enclosure else (True, ""),
+    )
+    doc = document_send.load("arc_decision", str(decision.pk), reviewer)
+    assert not document_send._direct_ok(reviewer, doc)
+    with pytest.raises(document_send.SendError, match="cannot take it now"):
+        document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    assert not _any_mailing()
+
+
+def test_a_reviewers_check_and_send_run_under_one_lock(w, service, monkeypatch):
+    """Review EXP-002: the never-twice check and the send are one locked step."""
+    from contextlib import contextmanager
+
+    _req, decision, reviewer = _arc_decided(w)
+    held = []
+    real_lock = document_send._document_lock
+
+    @contextmanager
+    def spy(doc):
+        with real_lock(doc):
+            held.append(True)
+            yield
+            held.append(False)
+
+    seen = []
+    real_check = document_send._already_mailed
+    monkeypatch.setattr(document_send, "_document_lock", spy)
+    monkeypatch.setattr(
+        document_send, "_already_mailed", lambda doc: seen.append(held[-1]) or real_check(doc)
+    )
+    document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
+    assert seen == [True] and held == [True, False]

@@ -494,3 +494,25 @@ def test_a_draft_lines_capital_tag_from_before_is_migrated():
     assert module.CAPITAL.search("4600 Capital contributions")
     assert module.CAPITAL.search("Capital contribution (working capital)")
     assert not module.CAPITAL.search("Other income")
+
+
+def test_the_box_takes_its_row_lock_in_its_own_transaction(w, monkeypatch):
+    """0.101.0 review BUG-001: select_for_update outside a transaction is a
+    server error in production (no ATOMIC_REQUESTS); the test's own transaction
+    hides that, so check the lock runs one atomic block deeper than the caller."""
+    from django.db import connection
+
+    from ledger.models import Budget
+
+    budget = _steve_budget(w)
+    outside = len(connection.atomic_blocks)
+    seen = []
+    real = Budget.objects.select_for_update
+
+    def spy(*args, **kwargs):
+        seen.append(len(connection.atomic_blocks))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(Budget.objects, "select_for_update", spy)
+    bv.set_keep_current(budget, False, actor=w["board"])
+    assert seen and seen[0] > outside

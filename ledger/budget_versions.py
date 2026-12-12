@@ -546,25 +546,27 @@ def set_keep_current(budget: Budget, keep: bool, *, actor, request=None) -> Budg
     (``budget.adopt``: the manager never decides); not while the draft is
     with the board for adoption."""
     require(actor, "budget.adopt")
-    given = budget
-    budget = Budget.objects.select_for_update().get(pk=budget.pk)
-    _draft(budget)
-    keep = bool(keep)
-    given.keep_current_assessment = keep
-    if budget.keep_current_assessment != keep:
-        Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=keep)
-        record_event(
-            "budget.keep_assessment_set",
-            actor=actor,
-            request=request,
-            target=budget,
-            metadata={"keep": keep},
-        )
+    # One transaction: the row lock below needs one (0.101.0 review BUG-001).
+    with transaction.atomic():
+        given = budget
+        budget = Budget.objects.select_for_update().get(pk=budget.pk)
+        _draft(budget)
+        keep = bool(keep)
+        given.keep_current_assessment = keep
+        if budget.keep_current_assessment != keep:
+            Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=keep)
+            record_event(
+                "budget.keep_assessment_set",
+                actor=actor,
+                request=request,
+                target=budget,
+                metadata={"keep": keep},
+            )
+            budget.refresh_from_db()
+        # Only the reserve contribution moves; the budget still balances to zero.
+        sync_assessment(budget, actor=actor, request=request, lowering=not keep)
         budget.refresh_from_db()
-    # Only the reserve contribution moves; the budget still balances to zero.
-    sync_assessment(budget, actor=actor, request=request, lowering=not keep)
-    budget.refresh_from_db()
-    return budget
+        return budget
 
 
 def ensure_balanced(budget: Budget, *, actor, shortfall: str = "assessment", request=None):

@@ -625,6 +625,9 @@ def email_request_row(person_id: int | None) -> dict | None:
     return None
 
 
+EMAIL_REQUEST_REMAIL_DAYS = 30
+
+
 def mail_email_requests(*, actor, request=None) -> dict:
     """Send the letter asking for an email address to every current owner
     without one, by First-Class mail (owner 2026-12-12: every generated
@@ -640,8 +643,15 @@ def mail_email_requests(*, actor, request=None) -> dict:
     rows = [r for r in onboarding_rows() if r["status"] == "no_email"]
     if not rows:
         raise InvitationError("Every owner has an email on record.")
-    out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
+    out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "recent": 0}
+    out["mailings"] = []
+    # Never a second paid letter to the same owner within a month of the last
+    # one (0.101.0 review BUG-003); a letter closed as not sent does not count.
+    since = timezone.now() - timedelta(days=EMAIL_REQUEST_REMAIL_DAYS)
     for row in rows:
+        if document_send.mailed_since("email_request", row["person"].pk, since):
+            out["recent"] += 1
+            continue
         try:
             result = document_send.send(
                 "email_request",
