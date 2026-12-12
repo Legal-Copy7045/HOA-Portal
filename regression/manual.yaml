@@ -2156,3 +2156,7 @@
   steps: "POC: a contested election with a request; a held annual meeting; a draft vote with This vote amends the Bylaws checked."
   last: "not done yet"
 
+- key: "ARC vote: approve pending township permit box"
+  check: "On a desktop and a phone, as a committee member voting on a request whose kind the board requires a permit for: choosing Approve pending township permit shows the box 'Township permit(s) the owner must still upload' (and hides Conditions), its help names the missing permit and any permit file already on file; voting with it blank records 'Upload the township permit for <kind>.'; with the permit already uploaded the vote is refused with 'already on file, so you can approve outright'; the decision email line under Decisions reads Not emailed, Sending, Sent or Delivered in plain words (owner 2026-12-12)."
+  steps: "POC with fictional data; a board or ARC login; Fence set to Always needed; one request with no permit and one with a permit uploaded by the owner."
+  last: "not done yet"
