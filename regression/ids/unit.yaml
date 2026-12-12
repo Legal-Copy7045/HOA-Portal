@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22091
+# highest issued: UNIT-22100
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9654,8 +9654,17 @@ UNIT-22089: "core/tests/test_template_db.py::test_the_store_picks_the_kept_dump_
 UNIT-2209: "payments/tests/test_fixmoney_payments.py::test_a_return_is_marked_seen_only_with_its_reversal"
 UNIT-22090: "core/tests/test_template_db.py::test_pruning_removes_a_dumps_manifest_with_it"
 UNIT-22091: "core/tests/test_template_db.py::test_a_kept_template_is_restored_and_migrated_forward"
+UNIT-22092: "community/tests/test_people_last_seen.py::test_login_column_shows_last_seen_date"
+UNIT-22093: "community/tests/test_people_last_seen.py::test_person_page_shows_last_seen"
+UNIT-22094: "community/tests/test_people_last_seen.py::test_last_seen_not_shown_outside_the_board[owner]"
+UNIT-22095: "community/tests/test_people_last_seen.py::test_last_seen_not_shown_outside_the_board[manager]"
+UNIT-22096: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[today]"
+UNIT-22097: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[yesterday]"
+UNIT-22098: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[2-days]"
+UNIT-22099: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[13-days]"
 UNIT-221: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_ownership-owner_a]"
 UNIT-2210: "payments/tests/test_fixmoney_payments.py::test_open_checkout_is_not_expired_while_stripe_cannot_be_asked"
+UNIT-22100: "community/tests/test_people_last_seen.py::test_last_seen_older_is_the_date_and_never_is_blank"
 UNIT-2211: "payments/tests/test_fixmoney_payments.py::test_open_checkout_unanswered_for_days_becomes_a_board_item"
 UNIT-2212: "payments/tests/test_fixmoney_payments.py::test_checkout_metadata_never_sends_an_empty_value_and_verifies_without_it"
 UNIT-2213: "payments/tests/test_fixmoney_payments.py::test_due_since_is_the_oldest_open_charge_like_my_account"

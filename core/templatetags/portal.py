@@ -1062,3 +1062,26 @@ def notice_words(key: str, started_at) -> str:
             "member declines it first."
         )
     return "The notice has ended: you can complete it yourself."
+
+
+LAST_SEEN_RELATIVE_DAYS = 14
+
+
+@register.filter
+def last_seen(when) -> str:
+    """{{ user.last_login|last_seen }} -> "Today", "Yesterday", "3 days ago"
+    (up to two weeks), then the date ("Oct 3, 2026"); "" when never (owner
+    2026-12-12, People page). Days are counted in the portal's time zone."""
+    if not when:
+        return ""
+    from django.utils import timezone
+    from django.utils.dateformat import format as date_format
+
+    days = (timezone.localdate() - timezone.localdate(when)).days
+    if days <= 0:
+        return "Today"
+    if days == 1:
+        return "Yesterday"
+    if days < LAST_SEEN_RELATIVE_DAYS:
+        return f"{days} days ago"
+    return date_format(timezone.localtime(when), "M j, Y")
