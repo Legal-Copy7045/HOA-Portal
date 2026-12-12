@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from arc import choices, permits
 from arc.models import (
-    DECIDED,
+    APPEALABLE,
     OPEN_STATES,
     SEND_BACK,
     ArcRequest,
@@ -698,7 +698,7 @@ ARC = Workflow(
         ),
         Transition(
             "appeal",
-            DECIDED,
+            APPEALABLE,
             ArcState.APPEAL,
             "arc.submit",
             "Appeal to the board",
@@ -2042,7 +2042,7 @@ def _record_decision(
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
         appeal_due_on=(timezone.localdate() + datetime.timedelta(days=days))
-        if days and not is_appeal and outcome != ArcState.APPROVED_PENDING_PERMIT
+        if days and not is_appeal and outcome in APPEALABLE
         else None,
     )
     from arc.notify import queue_decision_email
@@ -2793,15 +2793,11 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
         body += [
             (
                 "para",
-                "Please acknowledge this on the request in the owner portal at "
-                f"{pdf.portal_address()}.",
+                "Please acknowledge this approval on the request in the owner portal at "
+                f"{pdf.portal_address()} (Acknowledge Approval) before you start the work.",
             )
         ]
-    if (
-        req.appeal_due_on
-        and not decision.is_appeal
-        and decision.outcome != ArcState.APPROVED_PENDING_PERMIT
-    ):
+    if req.appeal_due_on and not decision.is_appeal and decision.outcome in APPEALABLE:
         # The deadline fixed when the decision was made, not today's rule.
         body += [
             (

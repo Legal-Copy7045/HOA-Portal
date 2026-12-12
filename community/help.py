@@ -462,13 +462,22 @@ def _arc(request=None) -> list[Section]:
         f"{labels['denied'].lower()}, with a letter that cites the governing section. Follow "
         "any conditions when you do the work."
     )
+    steps.items.append(
+        "Acknowledge: after an approval, the request's page shows \u201cAbout this "
+        "approval\u201d under your project's description. Read it, tick the box and press "
+        "Acknowledge Approval. "
+        "Once you acknowledge, you may start the work as approved."
+    )
     if appeal:
         steps.items.append(
-            f"Appeal: if you disagree, you may appeal within {_days(appeal)} of the decision"
-            f"{appeal_cite}. The board decides the appeal."
+            f"Appeal: if you disagree with a denial or with conditions, you may appeal within "
+            f"{_days(appeal)} of the decision{appeal_cite}. The board decides the appeal. "
+            "A plain approval has nothing to appeal."
         )
     else:
-        steps.items.append("Appeal: if you disagree, ask the board how to appeal.")
+        steps.items.append(
+            "Appeal: if you disagree with a denial or with conditions, ask the board how to appeal."
+        )
     steps.items.append(f"{labels['completed']}: tell the board when the work is finished.")
     tips = Section("Good to know")
     tips.paras.append(

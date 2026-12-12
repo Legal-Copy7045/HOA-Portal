@@ -1609,6 +1609,36 @@ def test_a_an_appeal_is_decided_by_two_board_members_who_took_no_part(
     assert effects.audit("arc.decision_vote")[-1].metadata["stage"] == "appeal"
 
 
+@pytest.mark.scenario("arc.two_votes", persona="sole_owner")
+@pytest.mark.parametrize("outcome", ["approved", "approved_with_conditions"])
+def test_a_the_owner_acknowledges_first_and_appeals_only_conditions(
+    world, as_, a_review, a_second_reviewer, outcome
+):
+    """D-ARC-APPEAL (owner 2026-12-12): the acknowledgment is at the top of
+    the owner's page; Appeal to the board only for an approval with
+    conditions (or a denial), never a plain approval."""
+    extra = {"conditions": "Black only"} if outcome == "approved_with_conditions" else {}
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), a_review, outcome=outcome, **extra)
+    a_review.refresh_from_db()
+    assert a_review.state == outcome
+    owner = as_("sole_owner")
+    page = owner.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    main = page.index('data-testid="item-main"')
+    assert main < page.index('data-testid="approval-ack-form"') < page.index("<h2>Decisions</h2>")
+    if outcome == "approved":
+        assert "Appeal to the board" not in page and "Appeal by" not in page
+        owner.post(reverse("arc_action", args=[a_review.pk, "appeal"]), {"note": "No"})
+        a_review.refresh_from_db()
+        assert a_review.state == "approved"
+    else:
+        assert page.index('data-testid="approval-ack-form"') < page.index(
+            'data-testid="wf-step-appeal"'
+        )
+    # Another owner never reaches it.
+    assert as_("credit_owner").get(reverse("arc_detail", args=[a_review.pk])).status_code == 404
+
+
 @pytest.mark.scenario("arc.two_votes", persona="director")
 def test_a_the_applicant_on_the_board_never_decides_their_own_appeal(
     world, as_, effects, a_second_reviewer

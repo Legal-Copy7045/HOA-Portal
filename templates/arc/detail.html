@@ -5,18 +5,17 @@
 {% block content %}
   <div class="crumbs">{% if owner_view %}{% if user|can:"arc.submit" %}<a href="{% url 'arc_list' %}?mine=1">Home change requests (ARC)</a> / {% endif %}{{ obj.title|truncatechars:48 }}{% else %}<a href="{% url 'arc_list' %}">ARC review queue</a> / Request #{{ obj.pk }}{% endif %}</div>
   <div class="page-head"><div><h1>{{ obj.title }}</h1>
-    <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span>{% if obj.review_due_on %}<span>{% icon "clock" %}Decision due {{ obj.review_due_on|date:"M j, Y" }}</span>{% endif %}{% if obj.appeal_due_on %}<span>Appeal by {{ obj.appeal_due_on|date:"M j, Y" }}</span>{% endif %}</div></div>
+    <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span>{% if obj.review_due_on %}<span>{% icon "clock" %}Decision due {{ obj.review_due_on|date:"M j, Y" }}</span>{% endif %}{% if obj.appeal_by %}<span>Appeal by {{ obj.appeal_by|date:"M j, Y" }}</span>{% endif %}</div></div>
     {% if can_edit %}<div class="actions"><a class="btn secondary" href="{% url 'arc_edit' obj.pk %}">{% icon "pencil" %} Edit the details</a></div>{% endif %}</div>
   {% if recused %}<div class="alert warning">{% icon "alert" %}<span>You can't review this one because it's your home or a neighboring home. The reviewers' discussion is hidden from you, and you can't decide it.</span></div>{% endif %}
   <div class="item-layout" data-testid="item-layout">
     <div class="item-top" data-testid="item-top">
       {% workflow_stages obj %}
       {% if can_decide or can_decide_appeal %}{% include "arc/_decision_panel.html" %}{% endif %}
-      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
-      {% if approval_notice and approval_top %}{% include "arc/_approval_notice.html" %}{% endif %}
-      {% if show_permit_section and permit_top %}{% include "arc/_permit_section.html" %}{% endif %}
+      {% if not approval_top %}{% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}{% endif %}
+      {% if show_permit_section and permit_top and not approval_top %}{% include "arc/_permit_section.html" %}{% endif %}
     </div>
-    <div class="item-main">
+    <div class="item-main" data-testid="item-main">
       {% if obj.state == "changes_requested" %}
       <section class="card" id="changes" data-testid="changes-requested"><h2>Changes requested</h2>
         <p>The committee has sent this request back for changes. It has not been decided, and this is not something to appeal: revise it and send it again.</p>
@@ -59,6 +58,10 @@
           {% if obj.materials %}<dt>Materials and contractors</dt><dd>{{ obj.materials|linebreaksbr }}</dd>{% endif %}</dl>
         {% if revisions %}<details><summary>Earlier wording ({{ revisions|length }})</summary>{% for r in revisions %}<div class="notice"><div class="small muted">Before the change on {{ r.created_at|date:"M j, Y g:i A" }}{% if r.was_submitted %} · this wording had been submitted{% endif %}</div><strong>{{ r.title }}</strong>{{ r.description|linebreaks }}{% if r.types_display or r.locations_display %}<div class="small muted">{% if r.types_display %}{{ r.types_display }}{% endif %}{% if r.types_display and r.locations_display %} · {% endif %}{% if r.locations_display %}{{ r.locations_display }}{% endif %}</div>{% endif %}{% if r.project_sizes %}<div class="small muted">Size then: {% for k, v in r.project_sizes.items %}{{ k }} {{ v }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>{% endif %}</div>{% endfor %}</details>{% endif %}</section>
 
+      {# Owner 2026-12-12 (D-ARC-APPEAL): an acknowledgment to do is front and centre, between the summary (the description) and the decisions; the next steps (Appeal to the board, the permit upload) follow it. #}
+      {% if approval_notice and approval_top %}{% include "arc/_approval_notice.html" %}
+      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+      {% if show_permit_section and permit_top %}{% include "arc/_permit_section.html" %}{% endif %}{% endif %}
       {% if can_decide or can_decide_appeal %}{% include "arc/_vote_form.html" %}{% endif %}
       {% if decisions %}<section class="card"><h2>Decisions</h2><ul class="list">{% for d in decisions %}<li><div class="todo-icon {% if d.outcome == 'denied' %}tone-danger{% endif %}">{% icon "check-circle" %}</div><div class="grow"><div class="title">{{ d.get_outcome_display }}{% if d.is_appeal %} (appeal){% endif %}{% if d.deemed %} (approved automatically: no decision was made in time){% endif %}</div><div class="small muted">{{ d.decided_at|date:"M j, Y" }}{% if d.citation %} · {{ d.citation }}{% endif %}</div>{% if d.conditions %}<div class="small">Conditions: {{ d.conditions }}</div>{% endif %}{% if d.reasons %}<div class="small">Reasons: {{ d.reasons }}</div>{% endif %}{% with paras=decision_notices|get_item:d.pk %}{% if paras %}<details class="small" data-testid="decision-notice"><summary>About this approval (as sent)</summary>{% for p in paras %}<p>{{ p|linebreaksbr }}</p>{% endfor %}</details>{% endif %}{% endwith %}{% if decision_delivery %}{% with rows=decision_delivery|get_item:d.pk %}<div class="small" data-testid="decision-delivery">Decision email to the applicant: {% for r in rows %}<span class="status tone-{{ r.tone }}">{{ r.label }}</span>{% if r.at %} {{ r.at|date:"M j, g:i A" }}{% elif r.status == "pending" %} (sent {{ r.sent_at|date:"M j, g:i A" }}{% if not r.tracked %}; delivery is reported only with SMTP2Go or Amazon SES{% elif r.soft %}; delayed, still trying{% endif %}){% endif %}{% if r.status == "bounced" %} — send the letter on paper (Paper mail){% endif %}{% if not forloop.last %} · {% endif %}{% empty %}<span class="status tone-neutral">Pending</span> (not sent yet: the worker sends it within minutes){% endfor %}</div>{% endwith %}{% endif %}</div><a class="btn secondary small" href="{% url 'arc_letter' obj.pk d.pk %}">{% icon "download" %} Letter</a>{% send_document "arc_decision" d.pk compact=forloop.counter0 %}</li>{% endfor %}</ul></section>{% endif %}
 
