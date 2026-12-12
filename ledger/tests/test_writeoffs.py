@@ -521,7 +521,13 @@ def test_a_proposal_reaches_every_other_board_members_my_items(w):
 
     item = next(i for i in items_for(w["board2"]) if i.title == title)
     assert item.url == reverse("writeoff_detail", args=[wo.pk])
-    assert item.area == "Collections" and item.side == "board" and not item.decision
+    assert item.area == "Collections" and item.side == "board"
+    assert item.decision == ("write_off", wo.pk)
+    from core import decisions
+
+    rows = decisions.waiting(w["board2"])
+    assert [r["kind"] for r in rows] == ["write_off"] and not rows[0]["batch"]
+    assert decisions.waiting(w["board"]) == []
     writeoffs.approve(wo, actor=w["board2"])
     assert _waiting_titles(w["board_owner"]) == []
 

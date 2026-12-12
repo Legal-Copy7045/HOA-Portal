@@ -615,8 +615,15 @@ def board_items(user) -> list:
     """My items: guarded requests this board member may decide on, and a
     preview install another sysadmin may approve (D198; 2026-12-12 sweep:
     only board members saw it)."""
-    if not (policy.can(user, "system.approve_keys") or policy.can(user, "system.run_task")):
-        return []
+    if not policy.can(user, "system.approve_keys"):
+        from core import approval_rules, release_preview
+
+        # A sysadmin off the board: only a preview install can wait for them,
+        # and only while its rule asks for a second person.
+        if not policy.can(user, "system.run_task") or not approval_rules.needs_second(
+            release_preview.RULE
+        ):
+            return []
     from django.urls import reverse
 
     from core.my_items import Item

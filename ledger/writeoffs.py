@@ -442,6 +442,9 @@ def board_items(user) -> list:
                 "a board member other than the proposer decides.",
                 link,
                 "warning",
+                # Decisions waiting for you (D134): listed with its own page,
+                # never decided in a batch.
+                decision=("write_off", wo.pk),
                 action_label="Review",
                 action_url=link,
             )
