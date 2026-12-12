@@ -2248,6 +2248,28 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role (test_guides_d_guides.py)
+FUNCTIONS += (
+    F(
+        "help.guides",
+        "Help",
+        "Illustrated guides in Help: each role reads its own guide and its pictures, the "
+        "board every guide; everyone else is refused",
+        ("guides_d_guides.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "sole_owner",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "anonymous",
+        ),
+    ),
+)
 # 0.95.0: the Act 115 of 2022 meeting rules (test_meeting_statute_095.py)
 FUNCTIONS += (
     F(
@@ -5490,5 +5512,32 @@ DECISIONS["governance.meeting_statute"] = D(
     targets=(
         ("grant", "vote.manage", "manager"),
         ("revoke", "meeting.manage", "president"),
+    ),
+)
+
+
+# D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role.
+DECISIONS["help.guides"] = D(
+    (
+        "manager",
+        "auditor",
+        "sysadmin",
+        "arc_reviewer",
+        "sole_owner",
+        "tenant",
+        "view_only",
+        "former_owner",
+        "anonymous",
+    ),
+    "Every other owner, household member and committee member holds the same guide.owners "
+    "as sole_owner (residents); no login of their own (sole_no_login, paper_no_login, "
+    "household_no_login, vendor, unenrolled) is sent to sign in like anonymous",
+    (
+        "guide.owners",
+        "guide.board",
+        "guide.manager",
+        "guide.arc",
+        "guide.auditor",
+        "guide.sysadmin",
     ),
 )

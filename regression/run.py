@@ -24,6 +24,7 @@ project's own code; everything after them goes through regression/standard.py
     python3 regression/run.py log [--walkthrough | --full-check | --simulation | --security-review]  # the log rows
     python3 regression/run.py summary         # at most 40 lines (standard.py)
     python3 regression/run.py manual KEY pass|fail --note "..."   # manual-log.yaml (standard.py)
+    python3 regression/run.py guide-pictures [--check]   # retake the Help guides' pictures (every release)
 
 Stages run side by side in three lanes (ci | unit | page); live runs last, and only
 when asked. The walkthrough stage (every role and page on a desktop and a phone,
@@ -854,10 +855,85 @@ def stage_walkthrough(st: Stage) -> None:
             )
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
         walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}")
+        # The Help guides' pictures and words, on the same demo site (owner 2026-12-12).
+        guide_checks(st, f"http://127.0.0.1:{WALK_PORT}", OUT / "walk-sessions.json", _env)
         baseline_check(st)
     finally:
         os.killpg(server.pid, signal.SIGTERM)
         (OUT / "flow-people.json").unlink(missing_ok=True)
+
+
+GUIDE_PORT = int(os.environ.get("REGRESSION_GUIDE_PORT", "8014"))
+
+
+def guide_checks(st: Stage, base: str, sessions: Path, env: dict) -> None:
+    """The Help guides' pictures and words (owner 2026-12-12), in check mode: one check per
+    picture taken and per guide task whose [[labels]] must still be on its pages. Saving is
+    `run.py guide-pictures` (a release step)."""
+    import guide_pictures
+
+    out = OUT / "guide-pictures"
+    found = guide_pictures.capture(base, sessions, out, OUT / "guide-pictures.json", env=env)
+    if not found:
+        st.add("guide pictures: the capture ran", "fail", "no results", "regression/out/logs/")
+        return
+    for check, status, detail in guide_pictures.picture_checks(found) + guide_pictures.word_checks(
+        found
+    ):
+        st.add(check, status, detail, "regression/out/guide-pictures/")
+
+
+def guide_pictures_cmd(argv: list[str]) -> int:
+    """`run.py guide-pictures [--check]`: a fresh demo site, every guide picture retaken,
+    the changed ones saved to community/guide_files/pictures/ with this VERSION in the
+    manifest, and the guides' words checked against the pages. A release step (owner
+    2026-12-12, docs/claude/development.md)."""
+    import guide_pictures
+
+    check_only = "--check" in argv
+    OUT.mkdir(exist_ok=True)
+    LOGS.mkdir(exist_ok=True)
+    st = Stage("walkthrough")
+    sessions = OUT / "guide-sessions.json"
+    site = _demo_site(
+        st,
+        db=os.environ.get("REGRESSION_GUIDE_DB", "hoa_reg_guide"),
+        port=GUIDE_PORT,
+        log="guide",
+        sessions=["walk-sessions", str(sessions)],
+        extra={"REGRESSION_FAKE_SERVICES": "1"},
+    )
+    if site is None:
+        for r in st.results:
+            print(f"{r['check']}: {r['detail']}")
+        return 1
+    env, server = site
+    try:
+        out = OUT / "guide-pictures"
+        found = guide_pictures.capture(
+            f"http://127.0.0.1:{GUIDE_PORT}", sessions, out, OUT / "guide-pictures.json", env=env
+        )
+    finally:
+        os.killpg(server.pid, signal.SIGTERM)
+        sessions.unlink(missing_ok=True)
+        (OUT / "walk-secrets.json").unlink(missing_ok=True)
+    if not found:
+        print("guide pictures: the capture did not run (see the output above)")
+        return 1
+    guide_pictures.attach_files(found, OUT / "guide-pictures")
+    checks = guide_pictures.picture_checks(found) + guide_pictures.word_checks(found)
+    failed = [c for c in checks if c[1] == "fail"]
+    for check, status, detail in checks:
+        if status != "pass":
+            print(f"{status.upper()} {check}: {detail}")
+    if not check_only:
+        saved = guide_pictures.save(found, standard.version())
+        print(
+            f"saved {len(saved['written'])} changed picture(s); {saved['kept']} in the guides; "
+            f"manifest stamped {standard.version()}"
+        )
+    print(f"{len(checks) - len(failed)} of {len(checks)} guide checks pass")
+    return 1 if failed else 0
 
 
 def baseline_check(st: Stage) -> None:
@@ -1707,6 +1783,8 @@ def main() -> int:
         import readiness
 
         return readiness.main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "guide-pictures":
+        return guide_pictures_cmd(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in TOOLING:
         return tooling(sys.argv[1:])
     check = len(sys.argv) > 1 and sys.argv[1] == "check"

@@ -207,6 +207,8 @@ MEMBER_PAGES = {
     "getting_started",
     "getting_started_flow",
     "ask_board",
+    # Illustrated guides (owner 2026-12-12): the list of the login's own guides.
+    "guides",
     # Capital projects shared with owners (D83): title, status, budget and
     # spent only (ledger/tests/test_finance_options.py checks the rest).
     "community_projects",
@@ -281,6 +283,10 @@ NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    # Illustrated guides (owner 2026-12-12): an owner may not read the board's guide
+    # or its pictures (community/tests/test_guides.py has every role).
+    "guide": ("GET", None),
+    "guide_picture": ("GET", None),
     "background_status": ("GET", "background_b"),
     # D203: bulk actions for low-risk items. The confirm step needs the single
     # action's permission (owners get 403 for the board's actions); the result
@@ -2172,6 +2178,10 @@ def _url(name, key, targets):
         kwargs["step"] = "charge"
     elif name in ("help_topic", "help_text_save"):
         kwargs["slug"] = "paying"
+    elif name == "guide":
+        kwargs = {"slug": "board"}
+    elif name == "guide_picture":
+        kwargs = {"slug": "board", "name": "board-dashboard"}
     elif name == "disbursement_action":
         kwargs["action"] = "approve"
     elif name in ("collection_legal_file", "capital_project_file", "insurance_claim_file"):

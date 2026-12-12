@@ -8,6 +8,10 @@ Everyone chooses how the portal looks (System, Light or Dark, and one of seven c
 
 This manual matches release 0.86.0. All names, addresses and emails in it are fictional.
 
+## Illustrated guides in Help
+
+Each person also has a short, illustrated how-to in the portal: **Help → Guides** (one per role: owners and residents, board, manager, ARC reviewers, auditor, sysadmin; printable). Their words are in `community/guide_files/` and their pictures are retaken on the demo community with every release (D-GUIDES). This manual is the full reference behind them.
+
 ## How to use this manual
 
 | If you are | Start with |

@@ -217,6 +217,14 @@ urlpatterns = [
         help_views.getting_started_go,
         name="getting_started_go",
     ),
+    # Illustrated guides by role (owner 2026-12-12), before the topic pages' catch-all.
+    path("help/guides/", help_views.guides_index, name="guides"),
+    path("help/guides/<slug:slug>/", help_views.guide, name="guide"),
+    path(
+        "help/guides/<slug:slug>/pictures/<slug:name>.png",
+        help_views.guide_picture,
+        name="guide_picture",
+    ),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),

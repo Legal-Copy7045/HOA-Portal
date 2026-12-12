@@ -1,0 +1,27 @@
+title: Guide for the auditor
+summary: Reading the association's books, reports and the year's audit package. The auditor's access changes nothing.
+order: 5
+---
+## Your access
+
+### Read-only, everywhere you need
+The auditor reads the books, statements, reports, the year-end package and the audit export, and what anyone holding the sysadmin role did. Nothing the auditor opens can be changed from their login. Executive sessions are not shown; the board shares a document when an audit needs it.
+
+![The auditor's dashboard: read-only access](auditor-dashboard)
+
+## The books
+
+### Accounting
+[[Accounting]] (under Finance) opens [[Journal entries]], the [[Chart of accounts]], the [[General ledger]] and [[Loans between funds]]. [[Journal export]] downloads the entries for any dates as a CSV file.
+
+![Accounting, with the journal export](auditor-accounting)
+
+### Reports
+[[Reports]] has the association's reports and financials, such as [[Unpaid balances by age]] and [[Budget vs actual by month]]. Each opens on screen or as a [[CSV]] file.
+
+![The reports page](auditor-reports)
+
+## The year's audit
+
+### The audit export
+[[Audit export]] on the dashboard packages the year's books for the audit. [[Sysadmin activity log]] shows what anyone with the sysadmin role did.

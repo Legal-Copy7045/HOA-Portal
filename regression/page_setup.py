@@ -5,6 +5,7 @@ python regression/page_setup.py sessions <out.json> # one signed-in session per 
 python regression/page_setup.py walk-sessions <out.json>  # every role, for the walkthrough
 python regression/page_setup.py snapshot-sessions <out.json>  # the six roles, no passkey tester
 python regression/page_setup.py flow-scene <out.json> [key,key]  # the nightly flows' people and scenes (D201)
+python regression/page_setup.py guide-scene <spec.yaml>   # the Help guides' pictures: switches on (owner 2026-12-12)
 
 The page stage uses six roles (board, owner, manager, auditor, tenant, former
 owner) and a signed-out passkey tester. The walkthrough stage adds the
@@ -227,6 +228,29 @@ def _more_roles(login, staff) -> dict[str, str]:
     return out
 
 
+def guide_scene(spec: str) -> None:
+    """The Help guides' pictures show optional features the demo leaves off (owner
+    2026-12-12): the spec's ``features`` are switched on, as a board member, on this
+    throwaway demo database only. Online payments use the walk's Stripe stand-in
+    (regression/fake_services.py: a made-up test key, no Stripe call)."""
+    import django
+    import yaml
+
+    django.setup()
+    from regression import fake_services
+
+    fake_services.after_setup()
+    from community.models import Person
+    from core import features
+    from core.scoping import system_access
+
+    wanted = yaml.safe_load(Path(spec).read_text(encoding="utf-8")).get("features", [])
+    with system_access("guide pictures scene"):
+        board = Person.objects.filter(board_seats__isnull=False, user__isnull=False).first()
+    for key in wanted:
+        features.set_feature(key, True, actor=board.user)
+
+
 def totp(secret: str) -> None:
     import django
 
@@ -279,6 +303,8 @@ if __name__ == "__main__":
         sessions(arg, every_role=True)
     elif command == "snapshot-sessions":
         sessions(arg, passkey=False)
+    elif command == "guide-scene":
+        guide_scene(arg)
     elif command == "flow-scene":
         import django
 

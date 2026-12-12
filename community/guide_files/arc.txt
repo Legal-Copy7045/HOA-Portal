@@ -1,0 +1,38 @@
+title: Guide for ARC reviewers
+summary: Reviewing home change requests: the queue, a request's page, your vote, conditions, neighbors and messages.
+order: 4
+---
+## Your queue
+
+### What needs you
+Your dashboard lists the [[Requests to review]] waiting for you, each with [[Review]]. The [[ARC review queue]] (in the menu) lists every request, with [[Needs action]] first.
+
+![An ARC reviewer's dashboard](arc-dashboard)
+
+![The ARC review queue](arc-queue)
+
+> You are never asked to review your own home's request or a neighbor's: the portal leaves you out of those.
+
+## Reviewing a request
+
+### Read the request
+A request's page shows its progress, the owner's plans and photos, the neighbors' acknowledgments, the messages and the history. Under [[Your review]] it shows [[Who can vote]].
+
+![A request in review, with the reviewer's part on top](arc-request)
+
+### Vote on the decision
+1. Under [[Vote on the decision]], choose the [[Outcome]]: approve, approve with conditions, send back for changes, or deny.
+2. Add any [[Conditions]] and your [[Reasons or comments]]. A denial needs the [[Governing section (needed to deny)]].
+3. Choose [[Record decision]]. Two reviewers must agree before the owner hears the decision; the letter names them.
+
+If you want to share a view before voting, [[Give a private opinion first (optional)]].
+
+![Voting on a request: outcome, conditions and reasons](arc-vote)
+
+### Talk to the owner
+Under [[Messages]], [[Write a message]] to the owner, or tick [[Internal note (board, manager and reviewers only; never sent to the owner)]] to talk only with the board, the manager and the other reviewers.
+
+## Neighbors
+
+### Neighbor acknowledgments
+[[Neighbor acknowledgments]] shows which neighbors have acknowledged the project. Under [[More options]], [[Ask another homeowner]], or [[Upload a signed paper form]] for a neighbor who signed on paper; [[Print a paper form]] prints one.
