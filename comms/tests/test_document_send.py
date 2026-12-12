@@ -729,18 +729,18 @@ def test_a_reviewer_never_reads_the_services_reason_which_can_quote_an_address(
     from comms import services as comms
 
     _req, decision, reviewer = _arc_decided(w)
-    secret = "77 Forwarding Lane"
+    hidden_address = "77 Forwarding Lane"
     monkeypatch.setattr(
         comms,
         "send_if_service_ready",
         lambda *a, **k: (
             "service_failed",
-            {"name": "PostGrid", "problem": f"The mailing address (“{secret}”) is not US"},
+            {"name": "PostGrid", "problem": f"The mailing address (“{hidden_address}”) is not US"},
         ),
     )
     result = document_send.send("arc_decision", str(decision.pk), channel="mail", actor=reviewer)
     text = document_send.result_message(result)
-    assert secret not in text and "the board or manager sends it" in text
+    assert hidden_address not in text and "the board or manager sends it" in text
 
 
 def test_a_reviewer_needs_a_service_that_takes_the_letter_as_an_enclosure(w, service, monkeypatch):
