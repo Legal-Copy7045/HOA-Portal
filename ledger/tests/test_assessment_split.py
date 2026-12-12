@@ -490,7 +490,7 @@ def test_the_budget_table_lists_income_first_and_the_reserve_last(w):
 def test_a_draft_lines_capital_tag_from_before_is_migrated():
     import importlib
 
-    module = importlib.import_module("ledger.migrations.0071_budget_keep_assessment_capital")
+    module = importlib.import_module("ledger.migrations.0072_budget_keep_assessment_capital")
     assert module.CAPITAL.search("4600 Capital contributions")
     assert module.CAPITAL.search("Capital contribution (working capital)")
     assert not module.CAPITAL.search("Other income")

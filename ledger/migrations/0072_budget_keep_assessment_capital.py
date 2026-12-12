@@ -20,7 +20,7 @@ def tag_capital(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0070_resale_account"),
+        ("ledger", "0071_resale_answers_per_certificate"),
     ]
 
     operations = [
