@@ -5,7 +5,7 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / Vendor onboarding</div>
   <div class="page-head"><div><h1>Vendor onboarding</h1><div class="meta"><span>New vendors fill in an emailed form; two board members approve them before they can be paid.</span></div></div></div>
-  {% if not key_ready %}<div class="alert warning" role="status">{% icon "alert" %}<div>The vendor document key is not set up on the server, so no links can be sent and no documents opened. A sysadmin makes it on System status, Keys and connections (Vendor document key).</div></div>{% endif %}
+  {% if not key_ready %}<div class="alert warning" role="status">{% icon "alert" %}<div>The vendor document key is not set up on the server, so no links can be sent and no documents opened. A sysadmin makes it on System status, {% place "keys_service" "vendor_key" %} (Vendor document key).</div></div>{% endif %}
   <div class="split">
     <div>
       <h2>Waiting</h2>

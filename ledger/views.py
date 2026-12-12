@@ -1735,6 +1735,8 @@ def resale_detail(request, pk):
     # member's (or the manager's) to prepare and issue.
     own = conflicts.page_context(request.user, obj, services.RESALE)
     can_manage = policy.can(request.user, "resale.manage") and not own["own_matter"]
+    from ledger import resale
+
     if request.method == "POST" and policy.can(request.user, "resale.manage"):
         _flash(
             request,
@@ -1745,14 +1747,24 @@ def resale_detail(request, pk):
                 request=request,
                 unit_answer=request.POST.get("unit_conditions_answer", ""),
                 unit_text=request.POST.get("unit_conditions", ""),
+                answers=(
+                    {f: request.POST.get(f, "") for f in resale.PER_CERT_FIELDS}
+                    if request.POST.get("section") == "answers"
+                    else None
+                ),
             ),
-            "Disclosures saved.",
+            "Answers saved.",
         )
         return redirect("resale_detail", pk=obj.pk)
     from documents import esign_seal
-    from ledger import resale
 
     issuing = can_manage and obj.state in ("submitted", "in_progress")
+    # D-NEEDS: the certificate's own answers, prefilled from the last certificate
+    # until the board saves them here.
+    start, start_from = ({}, "")
+    if issuing and not resale.answered(obj):
+        start, start_from = resale.prefill(obj)
+    cert_answers = {f: start[f] if start else getattr(obj, f) for f in resale.PER_CERT_FIELDS}
     return render(
         request,
         "ledger/resale_detail.html",
@@ -1763,6 +1775,8 @@ def resale_detail(request, pk):
             # D192: what Issue still needs, who signs and whether it is sealed.
             "issue_needs": resale.issue_problems(obj, request.user) if issuing else [],
             "signs_as": resale.signatory(request.user) if issuing else None,
+            "cert_answers": cert_answers,
+            "cert_prefilled_from": start_from,
             "seal_ready": esign_seal.configured() is not None if issuing else False,
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),

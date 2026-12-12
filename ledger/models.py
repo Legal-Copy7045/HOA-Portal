@@ -371,6 +371,39 @@ class ResaleRequest(ScopedModel):
         choices=[("none_known", "None known"), ("stated", "Known: stated below")],
     )
     unit_conditions = models.TextField(blank=True)
+    # D-NEEDS (owner 2026-12-12): what the board knows on the day, answered on
+    # each certificate (prefilled from the last one, ledger.resale.prefill),
+    # not standing settings. Blank until answered; Issue is refused until then.
+    # Item 3: other fees payable by unit owners ("None" is an answer).
+    other_fees = models.TextField(blank=True)
+    # Item 5: reserves designated for specified projects, "amount | project" a line.
+    reserve_designations = models.TextField(blank=True)
+    # Item 8: judgments against the association and pending suits.
+    judgments = models.TextField(blank=True)
+    # Item 11 for the rest of the community: governmental requirements and
+    # hazardous conditions (68 Pa.C.S. § 5402(a)(27)).
+    area_gov_answer = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=[("none_known", "None known"), ("stated", "Known: stated below")],
+    )
+    area_gov = models.TextField(blank=True)
+    hazardous_answer = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=[("none_known", "None known"), ("stated", "Known: stated below")],
+    )
+    hazardous = models.TextField(blank=True)
+    # Item 14: an agreement to terminate submitted to the owners and outstanding.
+    termination_answer = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=[
+            ("none", "None submitted and outstanding"),
+            ("outstanding", "One was submitted and remains outstanding"),
+        ],
+    )
+    termination = models.TextField(blank=True)
     # The issuer is the signatory (D192, owner 2026-12-09): set once, at Issue.
     issued_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

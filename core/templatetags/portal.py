@@ -1049,3 +1049,48 @@ def notice_words(key: str, started_at) -> str:
             "member declines it first."
         )
     return "The notice has ended: you can complete it yourself."
+
+
+# --- What is missing, and where it is set (D-NEEDS, owner 2026-12-12) ---------------------------
+# {% need n %}: a blocker's sentence with a "Set it" link to the exact field where it is set, for a
+# viewer who may set it there; otherwise who can. A plain string is shown as it is
+# (core/needs.py). {{ text|place_links }}: the place names in prose (flash messages) linked.
+
+
+@register.simple_tag(takes_context=True)
+def need(context, item):
+    from core import needs
+
+    request = context.get("request")
+    user = getattr(request, "user", None) or context.get("user")
+    return needs.render(item, user, getattr(request, "path", ""))
+
+
+@register.filter(needs_autoescape=True)
+def place_links(text, user, autoescape=True):
+    from core import needs
+
+    return needs.link_places(text, user)
+
+
+@register.simple_tag(takes_context=True)
+def place(context, key, *args, anchor="", text=""):
+    """{% place "keys" %}: a place where something is set, by name, linked for a viewer who may
+    set things there (core.needs.PLACES); plain words otherwise. ``text`` replaces the name."""
+    from django.urls import reverse
+    from django.utils.html import escape, format_html
+
+    from core import needs, policy
+
+    where = needs.PLACES[key]
+    words = text or where.label
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return escape(words)
+    if not policy.can(user, where.perm):
+        return escape(words)
+    url = reverse(where.url_name, args=args or needs.DEFAULT_ARGS.get(key, ()))
+    return format_html(
+        '<a href="{}" class="need-link">{}</a>', f"{url}#{anchor}" if anchor else url, words
+    )

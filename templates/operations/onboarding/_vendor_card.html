@@ -15,6 +15,6 @@
         <p class="small muted">Emails {{ vendor.email }} a link to the vendor information form.</p>
         <div class="form-actions"><button type="submit">Send the onboarding form</button></div></form>
       {% else %}<p class="small muted">Add the vendor's email address (Details) to send the onboarding form.</p>{% endif %}
-    {% else %}<p class="small muted">The server's vendor document key is not set up, so the form can't be sent yet. A sysadmin makes it on System status, Keys and connections.</p>{% endif %}
+    {% else %}<p class="small muted">The server's vendor document key is not set up, so the form can't be sent yet. A sysadmin makes it on System status, {% place "keys_service" "vendor_key" %}.</p>{% endif %}
   {% else %}<p class="small"><a href="{% url 'vendor_onboarding_vendor' vendor.pk %}">Onboarding record</a></p>{% endif %}
 </section>{% endif %}
