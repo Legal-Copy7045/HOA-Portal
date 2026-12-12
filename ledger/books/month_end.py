@@ -265,7 +265,7 @@ def runway(end: datetime.date, basis: str, operating_cash: int) -> dict:
     return {
         "monthly_spending": monthly,
         "source": source,
-        "months": round(operating_cash / monthly, 1) if monthly > 0 else None,
+        "months": round(max(operating_cash, 0) / monthly, 1) if monthly > 0 else None,
     }
 
 
