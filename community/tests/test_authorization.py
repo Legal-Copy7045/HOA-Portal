@@ -298,6 +298,7 @@ MEMBER_READS = {
             | {
                 "agenda.request_topic",  # D124: ask for a board meeting topic
                 "vendor_review.write",  # D140
+                "guide.owners",  # D-GUIDES: the owners' illustrated guide
                 "lot.view_own",
                 "directory.view",
                 "records_request.submit",
@@ -334,6 +335,7 @@ MEMBER_READS = {
                 # 0.55.0 read-only finance views: investments, capital
                 # contributions, bank signers, duties and controls.
                 "investments.view",
+                "guide.auditor",  # D-GUIDES: the auditor's guide
                 "capital_contribution.view",
                 "signers.view",
                 "controls.view",
@@ -401,7 +403,9 @@ MEMBER_READS = {
             # 0.71.0: confirming what an emailed paper form shows.
             | {"arc.paper_confirm"}
             # D173: the pre-launch mail hold's page (read only).
-            | {"mail_hold.view"},
+            | {"mail_hold.view"}
+            # D-GUIDES: the ARC reviewers' guide.
+            | {"guide.arc"},
         ),
         (
             "sysadmin",
@@ -452,6 +456,8 @@ MEMBER_READS = {
                 "help.view",
                 # Getting started: the sysadmin setup checklist (2026-11-30).
                 "help.checklist",
+                # D-GUIDES: the sysadmin's illustrated guide.
+                "guide.sysadmin",
                 # D-SUSPEND: an emergency suspension of a board or staff login.
                 "login.suspend",
                 "login.suspensions_view",
