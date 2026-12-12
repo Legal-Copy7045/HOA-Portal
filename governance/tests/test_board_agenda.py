@@ -157,10 +157,13 @@ def test_defaults_unanimous_seven_days_and_open_meeting_items():
     assert agenda.open_meeting_kinds() == set()
 
 
-def test_the_rules_are_on_the_governance_step_of_the_wizard(client, board):
+def test_the_rules_are_on_the_board_decisions_and_calendar_steps(client, board):
     from community import setup
 
-    keys = {s.key for s in setup.rules_for("governance")}
+    # B4 (0.104.0): Board decisions and Calendar, split out of Meetings and voting.
+    keys = {s.key for s in setup.rules_for("board_decisions")} | {
+        s.key for s in setup.rules_for("governance_calendar")
+    }
     assert {
         "board.action_without_meeting",
         "board.consent_days",
@@ -169,12 +172,13 @@ def test_the_rules_are_on_the_governance_step_of_the_wizard(client, board):
         "govcal.budget_adoption_days",
     } <= keys
     client.force_login(board[0])
-    page = client.get(reverse("setup_step", args=["governance"])).content.decode()
+    page = client.get(reverse("setup_step", args=["board_decisions"])).content.decode()
     assert "How the board decides without a meeting" in page
-    assert "Governance calendar" in page
+    calendar = client.get(reverse("setup_step", args=["governance_calendar"])).content.decode()
+    assert "Governance calendar" in calendar
     # Saving majority without a citation is refused on the wizard too.
     response = client.post(
-        reverse("setup_step", args=["governance"]),
+        reverse("setup_step", args=["board_decisions"]),
         {"board-action_without_meeting__value": "majority", "action": "save"},
     )
     assert b"Bylaws" in response.content or response.status_code in (200, 302)

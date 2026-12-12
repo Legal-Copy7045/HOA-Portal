@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.104.0 — 2026-12-12
+
+Setup wizard redesign (owner approved the screenshots, 2026-12-12) and the 0.103.0 review's fixes.
+
+- Change: the Setup guide starts with the seven Needed before opening steps; they are the only steps it asks the board to walk, and the last one goes on to Review. Every other step is listed under Review when ready, working on its defaults until someone gets to it. Initial setup mode still ends only when every step is done, or when a board member ends it (B5).
+- Change: Meetings and voting is now four steps (Meetings, Votes and elections, Board decisions, Calendar) and Records, resale and board offices three (Records requests, Resale, Board offices); each step in the lists shows how many settings it holds and how many need checking. Progress recorded on the old steps carries over (B4).
+- Change: one row per setting, using the page's width: the value and its default, the citation, and beside them the documents' proposal as one "Use 25% (Bylaws § 3.6)" button with Reject and Check or correct; help, PA law and the example are under About this. A phone shows the row as one column (B3).
+- New: Use the defaults for this group (a setting the documents govern still needs its citation) and Accept every proposal that matches the documents, on each step (B5).
+- Change: a new formal vote has no type preselected, and a vote whose title or description is about amending the Declaration or the Bylaws, ending the community, removing a director, rejecting the budget or a capital improvement cannot be filed as General, so its own threshold applies (0.103.0 review BUG-005, owner 2026-12-12).
+- Security: a settings workbook preview can be confirmed once only, and leaves out any setting someone changed after the preview (0.103.0 review EXP-003).
+- Security: signing the disbursement register is shown on Board permissions and counted in the two-person coverage; another officer signs as acting Treasurer once a month's register has waited the board's fallback days, so two people can always sign (0.103.0 review SEC-003).
+- Action needed (owner): none. No migrations.
+
 ## 0.103.0 — 2026-12-12
 
 Governing settings with their citations, three Declaration duties and setup wizard fixes (owner, 2026-12-12).

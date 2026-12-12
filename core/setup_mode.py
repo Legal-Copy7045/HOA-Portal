@@ -266,7 +266,7 @@ def setup_complete() -> bool:
     from community import setup
 
     run = setup.current_run()
-    return run is not None and setup.steps_left(run) == 0
+    return run is not None and setup.every_step_left(run) == 0
 
 
 def check_complete(*, actor=None, request=None):

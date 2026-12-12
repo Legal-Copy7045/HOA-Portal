@@ -34,24 +34,25 @@ pytestmark = pytest.mark.django_db
 # The order a person setting up a new association goes through. Changing it
 # is a decision: change this list with it (docs/claude/ui-navigation.md).
 ORDER = [
-    # Your community
+    # Needed before opening (B5, 0.104.0: the required path comes first)
     "community",
     "homes",
+    "server",
+    "people",
+    "security",
+    "charge",
+    "payments",
+    # Your community
     "documents",
     "branding",
     "features",
     # People and sign-in
-    "people",
-    "security",
     "signin",
     "privacy",
     # Email and notices
-    "server",
     "notices",
     "inbox",
     # Money: charges and payments
-    "charge",
-    "payments",
     "late_fees",
     "money_extra",
     "collections",
@@ -64,9 +65,14 @@ ORDER = [
     "finance_options",
     "anomalies",
     "vendors",
-    # Running the community
+    # Running the community (B4, 0.104.0: two long steps split into seven)
     "governance",
+    "votes",
+    "board_decisions",
+    "governance_calendar",
     "governance_records",
+    "resale",
+    "offices",
     "committees",
     "arc",
     "violations",
@@ -150,12 +156,15 @@ def test_back_and_next_follow_the_order(client, board, every_feature_on):
         prev, nxt = setup.neighbours(key)
         assert prev == (keys[i - 1] if i else None)
         assert nxt == (keys[i + 1] if i + 1 < len(keys) else None)
-    page = client.get(_url("late_fees")).content.decode()
-    assert f'href="{_url("payments")}">Back' in page
-    place, total, _part = setup.position("late_fees")
+    page = client.get(_url("money_extra")).content.decode()
+    assert f'href="{_url("late_fees")}">Back' in page
+    place, total, _part = setup.position("money_extra")
     assert f"Step {place} of {total}" in page
-    response = client.post(_url("late_fees"), {"action": "skip"})
-    assert response["Location"] == _url("money_extra")
+    response = client.post(_url("money_extra"), {"action": "skip"})
+    assert response["Location"] == _url("collections")
+    # B5: the last step of the required path goes on to Review.
+    response = client.post(_url("payments"), {"action": "skip"})
+    assert response["Location"] == _url("review")
 
 
 def test_a_partly_completed_wizard_keeps_its_progress(client, board):
@@ -176,8 +185,9 @@ def test_a_partly_completed_wizard_keeps_its_progress(client, board):
     from community.setup_views import setup_front
 
     front = setup_front()
-    assert front["resume_url"] == _url("documents")  # Homes and owners is done by the data
-    assert front["left"] == len(setup.active_work_steps()) - 4 - int(setup.homes_check()["ok"])
+    # B5: it resumes on the required path (Homes and owners is done by the data).
+    assert front["resume_url"] == _url("server")
+    assert front["left"] == len(setup.active_work_steps()) - 2 - int(setup.homes_check()["ok"])
     page = _page(client, "late_fees")
     assert "Done" in page
 
@@ -314,14 +324,16 @@ def test_a_switched_off_features_step_is_left_out(client, board):
 def test_progress_reaches_the_end_without_switched_off_steps(board):
     features.set_feature("violations", False, actor=SYSTEM)
     run = setup.start_run(actor=board)
-    for key in setup.active_work_steps():
+    for key in setup.step_keys():
         setup.record_step(key, actor=board)
     assert "violations" not in setup.step_states(run)
     assert setup.steps_left(run) == 0
-    # Switched on again: its step is back, to do.
+    assert setup.progress(run)["all"]["left"] == 0
+    # Switched on again: its step is back, to do (reviewed when ready, B5).
     features.set_feature("violations", True, actor=SYSTEM)
-    assert setup.steps_left(run) == 1
-    assert "violations" in setup.active_work_steps()
+    assert setup.progress(run)["all"]["left"] == 1
+    assert "violations" in setup.step_keys()
+    assert setup.steps_left(run) == 0
 
 
 def test_settings_of_a_switched_off_feature_in_a_mixed_step_are_left_out(client, board):
@@ -346,7 +358,7 @@ def test_the_sysadmins_step_is_optional():
 
 
 def test_saving_a_step_without_typing_saves_nothing(client, board):
-    for key in ("charge", "late_fees", "collections", "vendors", "governance"):
+    for key in ("charge", "late_fees", "collections", "vendors", "governance", "votes"):
         response = client.post(_url(key), {"action": "save", **_as_browser(_page(client, key))})
         assert response.status_code == 302, key
     assert not GoverningRule.objects.exists()

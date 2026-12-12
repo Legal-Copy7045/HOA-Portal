@@ -42,17 +42,24 @@ def heading(key: str, title: str) -> str:
     return title if key in WORK_PAGE_STEPS else f"Setup: {title}"
 
 
-# Setup runs in seven plain sections, Review last (owner 2026-12-07, b083,
-# replacing the 0.69.0 two parts). Six steps carry a "Needed before opening"
-# tag (BEFORE_OPENING); one count for them and one for all steps, everywhere.
+# Setup runs in plain sections, Review last (owner 2026-12-07, b083,
+# replacing the 0.69.0 two parts). B5 (0.104.0, owner 2026-12-12): the seven
+# "Needed before opening" steps (BEFORE_OPENING) come first, as the one path
+# the Setup guide asks the board to walk; every other section is "Review when
+# ready": its defaults stand until someone gets to it.
 SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("community", "Your community", ("community", "homes", "documents", "branding", "features")),
-    ("people", "People and sign-in", ("people", "security", "signin", "privacy")),
-    ("email", "Email and notices", ("server", "notices", "inbox")),
+    (
+        "opening",
+        "Needed before opening",
+        ("community", "homes", "server", "people", "security", "charge", "payments"),
+    ),
+    ("community", "Your community", ("documents", "branding", "features")),
+    ("people", "People and sign-in", ("signin", "privacy")),
+    ("email", "Email and notices", ("notices", "inbox")),
     (
         "charges",
         "Money: charges and payments",
-        ("charge", "payments", "late_fees", "money_extra", "collections", "projects_claims"),
+        ("late_fees", "money_extra", "collections", "projects_claims"),
     ),
     (
         "books",
@@ -71,8 +78,15 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "running",
         "Running the community",
         (
+            # B4 (0.104.0): the old "Meetings and voting" step is four steps and
+            # "Records, resale and board offices" is three (SPLIT_FROM).
             "governance",
+            "votes",
+            "board_decisions",
+            "governance_calendar",
             "governance_records",
+            "resale",
+            "offices",
             "committees",
             "arc",
             "violations",
@@ -84,6 +98,18 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     ("server_extras", "Server extras (for the sysadmin)", ("site_use", "monitoring")),
 )
+# B5: the first section is the required path; the rest are listed under this.
+OPENING_SECTION = "opening"
+LATER_TITLE = "Review when ready"
+# B4: a step split out of an older one keeps that step's Done or Skipped in a
+# run that recorded the older step before the split (progress is by key).
+SPLIT_FROM: dict[str, str] = {
+    "votes": "governance",
+    "board_decisions": "governance",
+    "governance_calendar": "governance",
+    "resale": "governance_records",
+    "offices": "governance_records",
+}
 SECTION_TITLES = {k: t for k, t, _ in SECTIONS}
 SECTION_OF = {step: k for k, _, steps in SECTIONS for step in steps}
 FINISH = "review"
@@ -542,43 +568,63 @@ STEPS: list[Step] = [
     ),
     Step(
         "governance",
-        "Meetings and voting",
-        "Meeting notice; for formal votes and elections the quorum, the passing share, the "
-        "shortest voting period, whether the board may close voting early and whether owners "
-        "see the turnout while voting is open; how the board decides agenda items without a "
-        "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
-        "consent stays open, which items need a meeting owners may attend and which topics "
-        "may be private (executive session); and which yearly governance topics the portal puts "
-        "on the board agenda and how far ahead; and the base operational calendar's timing "
-        "(how often the board meets, the annual meeting's month, the budget meeting and its "
-        "publications).",
-        links=(
-            ("Board permissions", "board_permissions", "board_permissions.view"),
-            ("Base operational calendar", "base_calendar", "meeting.manage"),
-        ),
-        groups=(
-            "Meetings",
-            "Voting",
-            "Voting thresholds",
-            "Board decisions",
-            "Governance calendar",
-            "Operational calendar",
-        ),
+        "Meetings",
+        "Meeting notice: how many days ahead owners are told of a meeting, and how the "
+        "notice reaches them.",
+        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
+        groups=("Meetings",),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,
+    ),
+    Step(
+        "votes",
+        "Votes and elections",
+        "For formal votes and elections: the quorum, the passing share for each type of "
+        "vote, the shortest voting period, whether the board may close voting early and "
+        "whether owners see the turnout while voting is open.",
+        groups=("Voting", "Voting thresholds"),
         features=("votes", "elections", "surveys"),
     ),
     Step(
-        "governance_records",
-        "Records, resale and board offices",
-        "Records requests and resale certificates, and the capital contribution a "
-        "buyer pays on a sale (amount, fund, exemptions); what the Bylaws say each board "
-        "office does (shown on Who can do what); and, when the board narrows an action to "
-        "certain offices on Board permissions, how long an item waits for them before any "
-        "board member may act.",
+        "board_decisions",
+        "Board decisions",
+        "How the board decides agenda items without a meeting (unanimous, or a majority where "
+        "the Bylaws allow it), how long a written consent stays open, which items need a "
+        "meeting owners may attend and which topics may be private (executive session).",
         links=(("Board permissions", "board_permissions", "board_permissions.view"),),
-        groups=("Records", "Resale", "Board offices"),
+        groups=("Board decisions",),
+    ),
+    Step(
+        "governance_calendar",
+        "Calendar",
+        "Which yearly governance topics the portal puts on the board agenda and how far "
+        "ahead, and the base operational calendar's timing: how often the board meets, the "
+        "annual meeting's month, the budget meeting and its publications.",
+        links=(("Base operational calendar", "base_calendar", "meeting.manage"),),
+        groups=("Governance calendar", "Operational calendar"),
+    ),
+    Step(
+        "governance_records",
+        "Records requests",
+        "How quickly the association answers an owner's request to see its records.",
+        groups=("Records",),
+    ),
+    Step(
+        "resale",
+        "Resale",
+        "Resale certificates, and the capital contribution a buyer pays on a sale (amount, "
+        "fund, exemptions).",
+        groups=("Resale",),
+    ),
+    Step(
+        "offices",
+        "Board offices",
+        "What the Bylaws say each board office does (shown on Who can do what) and, when the "
+        "board narrows an action to certain offices on Board permissions, how long an item "
+        "waits for them before any board member may act.",
+        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
+        groups=("Board offices",),
     ),
     Step(
         "vendor_reviews",
@@ -654,7 +700,7 @@ STEPS: list[Step] = [
         "its subject, gets a tag checked or suggested and an item suggested; a person still "
         "files it) and saved replies (text with the person's name and home filled in, "
         "edited before Send, never sent by itself). Waiting email is colored by age against "
-        "the records response time (Records, resale and board offices step). Board members "
+        "the records response time (Records requests step). Board members "
         "get a daily Inbox email "
         "with counts and the oldest waiting emails, no message text; each turns it off for "
         "their own login on the Inbox page.",
@@ -751,8 +797,13 @@ SKIP_NOTES: dict[str, str] = {
     "violations": "Violations use the default time to fix and notice before a hearing.",
     "common_areas": "Owners cannot book common areas until you add them.",
     "requests": "Owner requests use the default answer-time targets.",
-    "governance": "Meetings and votes use the default notice, quorum and passing share.",
-    "governance_records": "Records, resale and the board calendar use the defaults.",
+    "governance": "Meetings use the default notice.",
+    "votes": "Votes and elections use the default quorum and passing share.",
+    "board_decisions": "The board decides without a meeting only when every member agrees.",
+    "governance_calendar": "The board calendar and its yearly topics use the defaults.",
+    "governance_records": "Records requests use the default answer time.",
+    "resale": "Resale certificates and the capital contribution use the defaults.",
+    "offices": "No office duties are recorded; Board permissions keeps the default wait.",
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
@@ -856,8 +907,10 @@ def bank_connection_entries() -> tuple[str, ...]:
 
 
 KEYS = [s.key for s in STEPS]
-# Steps a run must complete (or skip) before Finish; Review is the finish.
-WORK_STEPS = [k for k in KEYS if k != "review" and not BY_KEY[k].optional]
+# Steps a run must complete before it counts as done; Review is the finish.
+# B5 (0.104.0, owner 2026-12-12): only the "Needed before opening" steps; the
+# rest are reviewed when ready and their defaults stand meanwhile.
+WORK_STEPS = [k for k in KEYS if k != "review" and BY_KEY[k].needed and not BY_KEY[k].optional]
 
 
 # --- Which steps and settings are part of setup (features) -------------------------------
@@ -1018,6 +1071,26 @@ def visible_rules(step_key: str, states=None) -> list:
     return [spec for spec in assign_rules()[step_key] if rule_active(spec, states)]
 
 
+def step_rule_counts(states=None) -> dict[str, dict[str, int]]:
+    """B4 (0.104.0): step key -> how many settings it holds today and how
+    many still need attention (a value or citation missing, or a proposal
+    from the documents waiting). One pass for the whole step list."""
+    from community import docread
+    from community.rules import rules_needing_attention
+
+    states = _feature_states(states)
+    needing = {s.key for s in rules_needing_attention()}
+    waiting = set(docread.pending())
+    out = {}
+    for key, specs in assign_rules().items():
+        shown = [spec for spec in specs if rule_active(spec, states)]
+        out[key] = {
+            "settings": len(shown),
+            "attention": sum(1 for spec in shown if spec.key in needing or spec.key in waiting),
+        }
+    return out
+
+
 # --- Progress ---------------------------------------------------------------------------
 
 
@@ -1104,6 +1177,11 @@ def step_states(run: int | None) -> dict[str, str]:
         .values_list("step", "action")
     ):
         out[step] = action
+    # B4: a step split out of an older one takes the older step's state until
+    # it has a record of its own in this run.
+    for new_key, old_key in SPLIT_FROM.items():
+        if new_key not in out and old_key in out:
+            out[new_key] = out[old_key]
     return out
 
 
@@ -1123,6 +1201,15 @@ def steps_left(run: int | None) -> int:
     step of a switched-off feature is not part of setup and does not count."""
     states = data_states(run)
     return sum(1 for k in active_work_steps() if states.get(k) != "completed")
+
+
+def every_step_left(run: int | None) -> int:
+    """Steps of setup today not completed in this run, the sysadmin's optional
+    ones aside: what still keeps initial setup mode on (D112). B5 (0.104.0,
+    owner 2026-12-12 "as long as you can open it back up again"): the shorter
+    required path changes what setup asks for, not when setup mode ends."""
+    states = data_states(run)
+    return sum(1 for k in step_keys() if not BY_KEY[k].optional and states.get(k) != "completed")
 
 
 def step_keys(states=None) -> list[str]:

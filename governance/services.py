@@ -1215,6 +1215,15 @@ def create_vote(
         raise GovernanceError("Give at least two different options.")
     if opens_at and closes_at and closes_at <= opens_at:
         raise GovernanceError("Voting must close after it opens.")
+    if vote_type == vote_types.GENERAL:
+        # 0.103 review BUG-005: a matter with its own threshold is never
+        # filed as General (owner 2026-12-12).
+        named = vote_types.named_type(title, description)
+        if named:
+            raise GovernanceError(
+                f"This vote's wording is about a matter with its own threshold: choose "
+                f'the type "{vote_types.LABELS[named]}" so its share to pass applies.'
+            )
     with transaction.atomic():
         vote = Vote.objects.create(
             title=single_line(title)[:200],

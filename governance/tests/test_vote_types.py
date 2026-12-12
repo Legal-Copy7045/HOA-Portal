@@ -15,6 +15,7 @@ from core import rule_guard
 from governance import services, vote_types
 from governance.models import Vote, VoteKind
 from governance.tests.helpers import window_kw
+from governance.tests.test_streamline import _window_post
 
 pytestmark = pytest.mark.django_db
 
@@ -191,3 +192,108 @@ def test_the_vote_page_names_the_type(client, w):
     body = client.get(reverse("vote_detail", args=[vote.pk])).content.decode()
     assert 'data-testid="vote-type"' in body
     assert "Capital improvement" in body
+
+
+# --- 0.103 review BUG-005 (owner 2026-12-12, 0.104.0) -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("title", "named"),
+    [
+        ("Amend the Declaration, section 4.2", "declaration_amendment"),
+        ("Bylaws amendment: board terms", "bylaws_amendment"),
+        ("Remove director Pat Example", "director_removal"),
+        ("Reject the 2027 budget", "budget_rejection"),
+        ("Clubhouse roof: capital improvement", "capital_improvement"),
+        ("Terminate the planned community", "termination"),
+    ],
+)
+def test_a_typed_matter_cannot_be_filed_as_general(w, title, named):
+    import re
+
+    with pytest.raises(services.GovernanceError, match=re.escape(vote_types.LABELS[named])):
+        services.create_vote(
+            title=title,
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type=vote_types.GENERAL,
+            actor=w["board"],
+        )
+    assert not Vote.objects.exists()
+
+
+def test_the_wording_in_the_description_counts_too(w):
+    with pytest.raises(services.GovernanceError):
+        services.create_vote(
+            title="Proposal 3",
+            description="To amend Article 6 of the Declaration.",
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type=vote_types.GENERAL,
+            actor=w["board"],
+        )
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Special assessment vote under the Declaration § 8.6",
+        "Amend the pool rules",
+        "Adopt the 2027 budget",
+        "Elect two board members",
+    ],
+)
+def test_ordinary_wording_stays_general(w, title):
+    vote = services.create_vote(
+        title=title,
+        kind=VoteKind.FORMAL,
+        options=["Yes", "No"],
+        vote_type=vote_types.GENERAL,
+        actor=w["board"],
+    )
+    assert vote.vote_type == vote_types.GENERAL
+
+
+def test_the_right_type_is_accepted_for_the_same_wording(w):
+    vote = services.create_vote(
+        title="Remove director Pat Example",
+        kind=VoteKind.FORMAL,
+        options=["Yes", "No"],
+        vote_type="director_removal",
+        actor=w["board"],
+    )
+    assert vote.vote_type == "director_removal"
+
+
+def test_the_form_preselects_no_type_and_requires_one(client, w):
+    client.force_login(w["board"])
+    body = client.get(reverse("voting_manage") + "?type=votes&new=vote").content.decode()
+    assert '<option value="" selected>Choose the type of vote</option>' in body
+    response = client.post(
+        reverse("votes"),
+        {"title": "Paint the gate", "options": "Yes\nNo", **_window_post()},
+    )
+    assert response.status_code == 200 and "Choose the type of vote." in response.content.decode()
+    assert not Vote.objects.exists()
+    response = client.post(
+        reverse("votes"),
+        {"title": "Paint the gate", "options": "Yes\nNo", "vote_type": "general", **_window_post()},
+    )
+    assert response.status_code == 302
+    assert Vote.objects.get().vote_type == "general"
+
+
+def test_the_page_says_which_type_the_wording_needs(client, w):
+    client.force_login(w["board"])
+    response = client.post(
+        reverse("votes"),
+        {
+            "title": "Reject the 2027 budget",
+            "options": "Yes\nNo",
+            "vote_type": "general",
+            **_window_post(),
+        },
+    )
+    assert response.status_code == 200
+    assert "Reject the adopted budget" in response.content.decode()
+    assert not Vote.objects.exists()

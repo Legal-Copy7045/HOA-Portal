@@ -2917,6 +2917,7 @@ def _b_vote_form(title, meeting):
         "title": title,
         "options": "Yes\nNo",
         "kind": "formal",
+        "vote_type": "general",
         "meeting": meeting.pk,
         "opens_at": now.strftime("%Y-%m-%dT%H:%M"),
         "closes_at": (now + datetime.timedelta(days=8)).strftime("%Y-%m-%dT%H:%M"),

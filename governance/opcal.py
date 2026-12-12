@@ -1,7 +1,7 @@
 """The base operational calendar (0.94.0, owner 2026-12-11).
 
 The board sets its timing once, as governing rules (``opcal.*``, the setup
-wizard's Meetings and voting step). For a fiscal year, ``plan`` proposes:
+wizard's Calendar step). For a fiscal year, ``plan`` proposes:
 
 - the regular board meetings (``opcal.board_meetings``: Bylaws);
 - the budget adoption meeting for the next fiscal year: the last board
@@ -256,7 +256,7 @@ def plan(
     if cadence in (None, ""):
         out.notes.append(
             "How often the board meets is not set yet, so no regular board meetings are "
-            "proposed. Set it on the Meetings and voting step of Community setup."
+            "proposed. Set it on the Calendar step of the Setup guide."
         )
     elif step:
         for i in range(0, 12, step):
@@ -386,7 +386,7 @@ def plan(
     if not month:
         out.notes.append(
             "The annual meeting's month is not set and no annual meeting is on record, so it "
-            "is not proposed. Set the month on the Meetings and voting step of Community setup."
+            "is not proposed. Set the month on the Calendar step of the Setup guide."
         )
     else:
         year = fiscal_year if int(month) >= start.month else fiscal_year + 1

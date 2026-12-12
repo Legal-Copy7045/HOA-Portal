@@ -452,9 +452,28 @@ def check_rows(raw_rows: list[dict], *, sheet: str = "") -> Check:
 # --- Preview to confirm ---------------------------------------------------------------------
 
 
+def _recorded(keys) -> dict[str, list[str]]:
+    """Key -> [value, citation] as recorded now (empty when never set)."""
+    from community.models import GoverningRule
+
+    return {
+        key: [value, citation]
+        for key, value, citation in GoverningRule.objects.filter(key__in=list(keys)).values_list(
+            "key", "value", "citation"
+        )
+    }
+
+
 def sign(result: Check, *, actor) -> str:
+    """The preview as a signed token. 0.103 review EXP-003: it carries what
+    each row's setting held when the preview was shown, and a one-time id, so
+    a confirm leaves out a setting someone changed since and works once."""
+    import secrets
+
+    was = _recorded(r.key for r in result.to_save)
     payload = {
         "u": actor.pk,
+        "n": secrets.token_urlsafe(16),
         "rows": [
             {
                 "row": r.row,
@@ -462,12 +481,34 @@ def sign(result: Check, *, actor) -> str:
                 "value": r.typed,
                 "citation": r.citation,
                 "notes": r.notes,
+                "was": was.get(r.key, ["", ""]),
             }
             for r in result.to_save
         ],
         "sheet": result.sheet,
     }
     return signing.dumps(payload, salt=SIGN_SALT, compress=True)
+
+
+def _nonce(token: str) -> str:
+    try:
+        payload = signing.loads(token or "", salt=SIGN_SALT, max_age=SIGN_MAX_AGE)
+    except signing.BadSignature:
+        return ""
+    return str(payload.get("n") or "") if isinstance(payload, dict) else ""
+
+
+def _claim(nonce: str) -> bool:
+    """Mark a preview used; False when it was used already (EXP-003)."""
+    from django.core.cache import cache
+
+    return bool(nonce) and cache.add(f"rules_workbook:used:{nonce}", 1, timeout=SIGN_MAX_AGE + 60)
+
+
+def _release(nonce: str) -> None:
+    from django.core.cache import cache
+
+    cache.delete(f"rules_workbook:used:{nonce}")
 
 
 def unsign(token: str, *, actor) -> tuple[str, list[dict]]:
@@ -498,12 +539,51 @@ def _recorded_notes(key: str) -> str:
 
 def apply(token: str, *, actor, request=None) -> dict:
     """Save the previewed changes, checked again first. Returns counts."""
+    _require(actor)
+    sheet, rows = unsign(token, actor=actor)
+    nonce = _nonce(token)
+    if not _claim(nonce):
+        raise WorkbookError("This preview was already confirmed: upload the workbook again.")
+    try:
+        return _apply(sheet, rows, actor=actor, request=request)
+    except Exception:
+        _release(nonce)  # nothing was saved: the same preview may be confirmed again
+        raise
+
+
+def _label(key: str) -> str:
+    from community.rules import REGISTRY
+
+    spec = REGISTRY.get(key)
+    return spec.shown_label if spec else key
+
+
+def _apply(sheet: str, rows: list[dict], *, actor, request=None) -> dict:
     from community.models import GoverningRule
     from community.services import CommunityError, set_rule
 
-    _require(actor)
-    sheet, rows = unsign(token, actor=actor)
-    result = check_rows(rows, sheet=sheet)
+    # EXP-003: a setting changed by anyone since the preview is left out, so
+    # the confirm never overwrites what the preview did not show.
+    now = _recorded(r.get("key") for r in rows if isinstance(r, dict))
+    fresh, moved = [], []
+    for raw in rows:
+        if not isinstance(raw, dict):
+            continue
+        was = raw.get("was")
+        if isinstance(was, list) and now.get(raw.get("key"), ["", ""]) != was:
+            moved.append(raw)
+        else:
+            fresh.append(raw)
+    result = check_rows(fresh, sheet=sheet)
+    for raw in moved:
+        result.left_out.append(
+            Row(
+                row=int(raw.get("row") or 0),
+                key=str(raw.get("key") or ""),
+                label=_label(str(raw.get("key") or "")),
+                reason="Changed by someone since the preview: upload the workbook again.",
+            )
+        )
     saved = waiting = 0
     with transaction.atomic():
         for row in result.to_save:
@@ -533,6 +613,7 @@ def apply(token: str, *, actor, request=None) -> dict:
                 "waiting": waiting,
                 "left_out": len(result.left_out),
                 "unchanged": result.unchanged,
+                "changed_since_preview": len(moved),
             },
         )
     return {

@@ -2266,14 +2266,15 @@ def test_finishing_the_last_work_step_ends_initial_setup_mode(world, as_, effect
     client = as_("treasurer")
     client.post(reverse("setup_start"))
     # Setup: every other work step recorded as done (each is a page walked on its own).
-    for key in setup.active_work_steps():
-        if key not in ("collections", "homes"):
+    # Every step counts for setup mode, not only the required path (B5, 0.104.0).
+    for key in setup.step_keys():
+        if key not in ("collections", "homes") and not setup.BY_KEY[key].optional:
             setup.record_step(key, actor=world.user("treasurer"))
-    assert setup.steps_left(setup.current_run()) == 1
+    assert setup.every_step_left(setup.current_run()) == 1
     events = _count(SetupModeEvent)
     effects.mark()
     client.post(_step("collections"), {"action": "save"})
-    assert setup.steps_left(setup.current_run()) == 0
+    assert setup.every_step_left(setup.current_run()) == 0
     if mode == "on":
         assert not setup_mode.on()
         assert _count(SetupModeEvent, kind=SetupModeEvent.Kind.COMPLETED) == 1
@@ -2673,16 +2674,16 @@ DUTIES = "Keeps the minutes and signs certificates. Bylaws Art. V, Sec. 4 (perso
 @pytest.mark.parametrize("who", BOARD)
 def test_a_board_member_records_an_offices_duties_in_the_setup_guide(world, as_, effects, who):
     """D158: each office's duties from the Bylaws, "in a sentence or two, with
-    the article", with a citation, on the Records, resale and board offices
+    the article", with a citation, on the Board offices
     step (B084 fix: free text was refused as "one or two plain words", and
     Who can do what linked to the wrong step)."""
     from community.rules import rule
 
     client = as_(who)
-    assert _step("governance_records") in client.get(reverse("who_can_do_what")).content.decode()
+    assert _step("offices") in client.get(reverse("who_can_do_what")).content.decode()
     effects.mark()
     response = client.post(
-        _step("governance_records"),
+        _step("offices"),
         {
             "action": "save",
             "office-secretary_duties__value": DUTIES,
@@ -2706,7 +2707,7 @@ def test_nobody_off_the_board_records_an_offices_duties(world, as_, effects, who
     effects.mark()
     _assert_refused(
         client.post(
-            _step("governance_records"),
+            _step("offices"),
             {"action": "save", "office-secretary_duties__value": DUTIES},
         ),
         who,
@@ -2740,7 +2741,7 @@ def test_everyone_signed_in_reads_the_board_offices_and_their_duties(world, as_,
     text = page.content.decode()
     office = text.split('data-testid="office-secretary"', 1)[1].split("</section>", 1)[0]
     assert "Keeps the minutes and signs certificates" in office
-    assert (_step("governance_records") in text) is (who in BOARD), "only the board edits"
+    assert (_step("offices") in text) is (who in BOARD), "only the board edits"
 
 
 @pytest.mark.scenario("offices.read")

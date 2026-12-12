@@ -352,6 +352,11 @@ def _fold_group(form, group) -> None:
         else False
     )
     group["attention"] = sum(1 for r in rules if r["needs_attention"] or r["proposal"])
+    # B5 (0.104.0): "Use the defaults for this group" while any setting of the
+    # group still stands on an unrecorded default.
+    group["can_default"] = any(
+        r.get("use_default") is not None and r.get("origin") == "default" for r in rules
+    )
     group["open"] = bool(errors or group["attention"])
     shown = [f"{r['spec'].shown_label}: {r['current']}" for r in rules[:SUMMARY_VALUES]]
     if len(rules) > SUMMARY_VALUES:
@@ -781,6 +786,7 @@ def _step_list(states, current=None):
     from community.terms import term_text
 
     keys = setup.active_keys()
+    counts = setup.step_rule_counts()
     number = 0
     out = []
     for k in keys:
@@ -800,6 +806,10 @@ def _step_list(states, current=None):
             "state": states.get(k, ""),
             "url": reverse("setup_step", args=[k]),
             "current": k == current,
+            # B4: how many settings the step holds and how many need attention.
+            "settings": counts.get(k, {}).get("settings", 0),
+            "attention": counts.get(k, {}).get("attention", 0),
+            "later": section not in (setup.OPENING_SECTION, setup.FINISH),
         }
         for k, section, place in out
     ]
@@ -839,6 +849,8 @@ def setup_front() -> dict:
                 "title": title,
                 "count": _section_count(key, states),
                 "steps": [s for s in steps if s["part"] == key],
+                # B5: every section after the required path is "Review when ready".
+                "later": key != setup.OPENING_SECTION,
             }
             for key, title, _keys in setup.SECTIONS
             if any(s["part"] == key for s in steps)
@@ -846,6 +858,8 @@ def setup_front() -> dict:
         "resume_url": reverse("setup_step", args=[resume]),
         "last": setup.last_finished(),
         "total": len(setup.active_keys()),
+        "later_title": setup.LATER_TITLE,
+        "later_count": sum(1 for s in steps if s["later"]),
     }
 
 
@@ -984,6 +998,10 @@ def _key_rule(request, step) -> str:
 
 def _go_next(step_key):
     _prev, nxt = setup.neighbours(step_key)
+    if setup.BY_KEY[step_key].needed and nxt and not setup.BY_KEY[nxt].needed:
+        # B5 (0.104.0): the required path ends at Review; the steps after it
+        # are reviewed when ready, from the Setup guide's list.
+        nxt = "review"
     return redirect("setup_step", step=nxt or "review")
 
 
@@ -1007,6 +1025,9 @@ def setup_step(request, step):
         return _go_next(step)
     since = _since()
     data = request.POST if request.method == "POST" else None
+    group_defaults = (data.get("group_defaults") or "").strip() if data is not None else ""
+    if group_defaults:
+        data = _with_group_defaults(data, step, group_defaults)
 
     # Each kind of step: build the form(s), and on POST save through the
     # owning service. A response means "show this" (errors, a confirmation).
@@ -1038,11 +1059,39 @@ def setup_step(request, step):
         )
         if response is not None:
             return response
+        if group_defaults:
+            # The group's defaults are recorded; the step stays open.
+            messages.success(request, f"Saved the defaults for: {group_defaults}.")
+            return redirect("setup_step", step=step)
         run = setup.record_step(step, actor=request.user, request=request)
         messages.success(request, f"Saved: {s.title}.")
         return _go_next(step)
 
     return _render_step(request, s, run, states, since, profile_form, rule_form, area_form)
+
+
+def _with_group_defaults(data, step_key, group_title_shown):
+    """B5 (0.104.0): the posted step with "Use the default" ticked for every
+    setting of one group that is still empty and has a default. A setting the
+    documents govern is ticked only when it has a citation (recorded or typed),
+    so the button never trips the citation check; it stays flagged instead.
+    The save itself is the step's ordinary save (same checks and audit)."""
+    from community.rules import needs_citation
+
+    rows = _rule_rows()
+    data = data.copy()
+    for spec in setup.visible_rules(step_key):
+        if group_title(spec.group) != group_title_shown or default_of(spec) in (None, ""):
+            continue
+        slug = _slug(spec.key)
+        row = rows.get(spec.key)
+        if (row and row.value != "") or (data.get(f"{slug}__value") or "").strip():
+            continue
+        citation = (data.get(f"{slug}__citation") or "").strip() or (row.citation if row else "")
+        if needs_citation(spec) and not citation:
+            continue
+        data[f"{slug}__use_default"] = "on"
+    return data
 
 
 AREA_PLACEHOLDERS = {
@@ -1158,6 +1207,15 @@ def _render_step(
     extra["has_proposals"] = any(
         r["proposal"] for group in extra["rule_groups"] for r in group["rules"]
     )
+    # B5: the step's proposals whose words were found in the documents, for
+    # "Accept every proposal that matches the documents" (docread.confirm_shown
+    # checks each again).
+    extra["matching_proposals"] = [
+        r["proposal"]["obj"].pk
+        for group in extra["rule_groups"]
+        for r in group["rules"]
+        if r["proposal"] and r["proposal"]["high"]
+    ]
     if s.kind == setup.DOCUMENTS:
         extra["docs"] = _documents_status(request, docs_form, docs_error, proposal_errors)
     return render(
