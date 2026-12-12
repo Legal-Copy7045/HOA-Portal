@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22158
+# highest issued: UNIT-22167
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9728,7 +9728,16 @@ UNIT-22155: "ledger/tests/test_statements_month_end.py::test_page_pdf_and_csv_sh
 UNIT-22156: "ledger/tests/test_statements_month_end.py::test_owner_summaries_leave_out_the_month_end_sections"
 UNIT-22157: "ledger/tests/test_statements_month_end.py::test_closed_month_is_filed_board_only_and_refiled_as_a_new_version"
 UNIT-22158: "ledger/tests/test_statements_month_end.py::test_the_task_files_the_month"
+UNIT-22159: "community/tests/test_people_last_seen.py::test_login_column_shows_last_seen_date"
 UNIT-2216: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[WIRE FROM ACCT 000123456789 RTN 021000021-WIRE FROM ACCT \\u2022\\u2022\\u2022\\u20226789 RTN \\u2022\\u2022\\u2022\\u20220021]"
+UNIT-22160: "community/tests/test_people_last_seen.py::test_person_page_shows_last_seen"
+UNIT-22161: "community/tests/test_people_last_seen.py::test_last_seen_not_shown_outside_the_board[owner]"
+UNIT-22162: "community/tests/test_people_last_seen.py::test_last_seen_not_shown_outside_the_board[manager]"
+UNIT-22163: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[today]"
+UNIT-22164: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[yesterday]"
+UNIT-22165: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[2-days]"
+UNIT-22166: "community/tests/test_people_last_seen.py::test_last_seen_words_recent[13-days]"
+UNIT-22167: "community/tests/test_people_last_seen.py::test_last_seen_older_is_the_date_and_never_is_blank"
 UNIT-2217: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ACCT#0001-2345-6789 PMT-ACCT#\\u2022\\u2022\\u2022\\u20226789 PMT]"
 UNIT-2218: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ACH ID 1234 5678 9012-ACH ID \\u2022\\u2022\\u2022\\u20229012]"
 UNIT-2219: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[REF 123456-REF \\u2022\\u2022\\u2022\\u20223456]"
