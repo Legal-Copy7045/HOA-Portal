@@ -93,7 +93,6 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 ## Release queue (as of 2026-12-12)
 
-- From the 0.102.0 review (regression/reviews/release-01020.md), low: BUG-001 ledger migration 0072 moved the capital-contribution rule "operating" to "reserve" with a queryset update, so the rule's history has no row and its updated date and editor still name the old choice; record a history row and date in a new migration or release task (never edit 0072).
 - From the 0.101.0 review (regression/reviews/release-01010.md), info: SEC-001 `granted_for` lets a board member narrowed out of `mail.print` or `invoice.enter` (D170) still mail an ARC decision letter and enter its postage invoice through `arc.letter_mail`; accepted by design, document in security.md or refuse when narrowed if the owner prefers.
 - From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).
 - From the 0.94.0 review (regression/reviews/release-0940.md): BUG-004 (low) a required meeting whose proposed day has passed can't be moved on Base calendar (offer a later day); BUG-005 (low) changing the budget-days or cadence rule after confirming can offer a second budget meeting (link by kind and fiscal year).
@@ -103,6 +102,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.103.0 | Settings workbook import (D-RULESBOOK), vote thresholds per type of vote (G-02), 9 + 3 itemized accounting (G-03), Treasurer's disbursement register (G-11), Board's call settings and the wizard and citation fixes A1-A3, B1, B2, B6; the 0.102.0 review's BUG-001 (capital fund history row, community 0050). Wizard redesign B3-B5 is 0.104. | PR 155 |
 | 0.102.0 | One page width everywhere (1440 px), 290 px menu with "&" section headings, `navWraps` walk check (owner approved the screenshots 2026-12-12). | PR 153 |
 | 0.101.0 | Owner asks of 2026-12-12: letters by mail (D-LETTERS-MAIL), combined mailings (D-COMBINE), ARC permit box and decision email status, ARC acknowledgment first and appeal only denials and conditions (D-ARC-APPEAL), Possible double payments, setting links and resale answers per certificate (D-NEEDS), waiting approvals reach the board, button spacing and aligned tables, month-end financial statements filed in Documents, People "Last seen", budget assessment split, live meeting QR fixes, bring forward an item (D-FORWARD); guide pictures weekly. | PRs 138-142, 144-151 |
 | 0.100.0 | Released 2026-12-12 (v0.100.0): illustrated guides in Help by role (D-GUIDES), ARC menu switch wrap. | PR 136 |

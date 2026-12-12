@@ -6,6 +6,20 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.103.0 — 2026-12-12
+
+Governing settings with their citations, three Declaration duties and setup wizard fixes (owner, 2026-12-12).
+
+- New: Community settings > Import from a workbook (D-RULESBOOK): download every setting as an Excel workbook with a Needs column (settings needing attention first), fill values and citations, upload, check the preview (each change with its citation, loosenings waiting for the approval rules, left-out rows with a reason) and save. Board only; formulas are read as text, never run; large files, zip bombs and macros are refused.
+- New: vote thresholds per type of vote (G-02, D-VOTETYPES): a Voting thresholds group sets each type's share and whether it counts ballots cast or all homes (Declaration amendment 75% of all homes, Bylaws 51%, capital improvement 67%, termination 80%, director removal 67% of ballots, budget rejection 51%); a vote keeps its threshold from the moment voting opens.
+- New: itemized accounting, 9 + 3 (G-03, D-ACCT93, Declaration § 8.8): nine months actual and three budgeted per line, as a page and a PDF, published to every owner in Documents and on the base calendar (55 days by default).
+- New: the Treasurer's monthly disbursement register (G-11, D-REGISTER): Invoices > Disbursement register lists each month's payments out; the Treasurer signs it (another board member when there is none or the Treasurer was paid; nobody signs a month that pays them); signatures are append-only and a later change shows "Changed since it was signed".
+- Change: 31 operational settings are the Board's call under its general powers and need no resolution; three law-based settings carry their statute citation (A1-A3).
+- New: Setup guide > Settings that need attention lists every setting still missing a value or citation, linked from My items and the setup home; the law panel and long intros fold; the save bar has a clear edge (B1, B2, B6).
+- Fix: the capital contribution fund's move to reserve in 0.101.0 now shows in the setting's change history with its date (0.102.0 review BUG-001).
+- Checks: manual checks MAN-936 to MAN-940.
+- Action needed (owner): none. Migrations: governance 0044, operations 0026, community 0050 (run by the update).
+
 ## 0.102.0 — 2026-12-12
 
 One page width everywhere (owner approved the screenshots, 2026-12-12).
