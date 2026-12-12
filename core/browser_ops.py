@@ -639,6 +639,55 @@ def board_items(user) -> list:
     return items
 
 
+def update_items(user) -> list:
+    """My items: a newer release is ready to install (owner 2026-12-12: "add a
+    (1) to the system status or server tasks when there's a new version to
+    install"). One item, counted on System status, for whoever may install
+    it (``system.view_status``, as the install page asks). Nothing while an
+    install is asked for, running or scheduled, or when the release on offer
+    is older than the one running (D206). The state first: the permission is
+    only asked when there is a release to show, so ordinary pages never check
+    an operations permission (D97). Only a sysadmin's pages read the status
+    (their roles are already on the login), so other pages cost no query."""
+    if policy.SYSADMIN not in policy.roles_for(user).groups:
+        return []
+    from django.conf import settings
+    from django.urls import reverse
+
+    from core.my_items import Item
+    from core.server_task_views import release_is_older
+
+    status = host_tasks.status_row()
+    if status is None or not status.behind:
+        return []
+    if status.state in ("requested", "running", "scheduled"):
+        return []
+    latest = (status.latest_version or "").strip()
+    running = settings.APP_RELEASE
+    if not latest or latest == running or release_is_older(latest, running):
+        return []
+    if not policy.can(user, "system.view_status"):
+        return []
+    from core import auto_install
+
+    detail = (
+        "Installs automatically on this test system"
+        if auto_install.is_on(status)
+        else "Read the release notes, then install now or tonight"
+    )
+    return [
+        Item(
+            "Server tasks",
+            f"Version {latest} is ready to install",
+            f"{detail} · this server runs {running}",
+            reverse("system_status"),
+            "info",
+            nav="system_status",
+            icon="server",
+        )
+    ]
+
+
 # --- What System status shows ---------------------------------------------------------
 
 WATCHDOG_STALE = datetime.timedelta(minutes=25)

@@ -468,6 +468,19 @@ def person_name(user, default: str = "") -> str:
     return name or default
 
 
+@register.filter
+def audit_name(user, default: str = "") -> str:
+    """``person_name`` for audit and approval pages (board, staff, sysadmins):
+    a name two logins share adds the login's email, a login with no name on
+    record its login number (``core.people.audit_name``)."""
+    if user is None or not getattr(user, "pk", None):
+        return default
+    from core import request_cache
+    from core.people import audit_name as name_of
+
+    return request_cache.remember(f"audit_name:{user.pk}", lambda: name_of(user)) or default
+
+
 @register.simple_tag(takes_context=True)
 def actor_label(context, actor) -> str:
     """Who took a workflow step, as an owner may see it (review A4).

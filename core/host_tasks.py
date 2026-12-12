@@ -330,11 +330,22 @@ def current() -> HostTask | None:
     return HostTask.objects.filter(state__in=HostTask.ACTIVE).order_by("requested_at").first()
 
 
-def agent_seen():
-    """When the VM agent last ran, or None (not installed / no row yet)."""
+def status_row():
+    """The update agent's status row (or None), read once per page drawn
+    (``core.request_cache``): the dashboard's agent check and the release
+    count in My items share it (0.99.0)."""
+    from core import request_cache
     from core.models import UpdateStatus
 
-    return UpdateStatus.objects.filter(pk=1).values_list("agent_seen_at", flat=True).first()
+    return request_cache.remember(
+        "update_status_row", lambda: UpdateStatus.objects.filter(pk=1).first()
+    )
+
+
+def agent_seen():
+    """When the VM agent last ran, or None (not installed / no row yet)."""
+    row = status_row()
+    return row.agent_seen_at if row is not None else None
 
 
 def agent_ok(now=None) -> bool:

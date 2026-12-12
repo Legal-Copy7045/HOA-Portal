@@ -8,7 +8,7 @@
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
   <section class="card"><h2>Now</h2>
     <p data-testid="reboot-state">{% if not st.reported %}The server has not reported yet whether it needs a restart.{% elif st.needed %}<strong>Restart needed</strong>: kernel or security updates were installed{% if st.since %} on {{ st.since|date:"M j, Y" }}{% endif %} ({{ st.packages }} package{{ st.packages|pluralize }}).{% else %}No restart needed.{% endif %}</p>
-    {% if st.scheduled %}<p data-testid="reboot-scheduled">Scheduled for {{ st.scheduled.run_after|date:"M j, g:i A" }} by {{ st.scheduled.requested_by|person_name }}.</p>
+    {% if st.scheduled %}<p data-testid="reboot-scheduled">Scheduled for {{ st.scheduled.run_after|date:"M j, g:i A" }} by {{ st.scheduled.requested_by|audit_name }}.</p>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button type="submit" class="secondary small">Cancel the scheduled restart</button></form>{% endif %}
     {% if st.last %}<p class="small">Last restart: {{ st.last.requested_at|date:"M j, Y g:i A" }} · {% status st.last.state st.last.get_state_display %}{% if st.last.summary %} · {{ st.last.summary }}{% endif %}</p>{% endif %}
   </section>

@@ -1754,6 +1754,7 @@ def items_for(user) -> list[Item]:
     from core import browser_ops, recovery_kit
 
     out.extend(browser_ops.board_items(user))
+    out.extend(browser_ops.update_items(user))
     out.extend(recovery_kit.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}

@@ -14,9 +14,11 @@ available. Test only").
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess  # nosec B404 - runs the repository's own scripts
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -479,13 +481,21 @@ def _request(
         (app / ".env").write_text(env_text)
     sent = tmp_path / "sent"
     sent.write_text("")
-    # The release tag's commit time, as `git log --format=%ct` gives it.
-    made = "return 1" if age is None else f"echo $(( $(date +%s) - {age} ))"
+    # When the agent first saw the release (0.98.0 review, info: never the
+    # commit's own time): the seen file, written that long ago. No commit
+    # that can be read: nothing is asked for.
+    commit = "0" * 7 + "abc1234def"
+    seen = tmp_path / "seen"
+    seen.unlink(missing_ok=True)
+    if age is not None and age > 0:
+        seen.write_text(f"{commit} {int(time.time()) - age}\n")
+    made = "return 1" if age is None else f"echo {commit}"
     script = f"""
 set -euo pipefail
 source "{ROOT}/infra/poc/lib.sh"
 APP_DIR="{app}"
 LOG="{tmp_path}/log"
+AUTO_SEEN_FILE="{seen}"
 BRANCH="{branch}"; TRACK="{track}"
 psql_run() {{ cat >>"{sent}"; echo 0.97.0; }}
 update_target() {{ echo v0.97.0; }}
@@ -542,6 +552,28 @@ def test_a_release_is_asked_for_only_after_fifteen_quiet_minutes(tmp_path, age, 
     as one, the newest): a release tagged less than 15 minutes ago, or whose
     time can't be read, waits for a later check."""
     assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main", age) is asked
+
+
+def test_the_quiet_minutes_count_from_when_the_agent_first_saw_the_release(tmp_path):
+    """0.98.0 review, info: the commit's own time is set by its author, so a
+    backdated release would install at once. The clock starts when the agent
+    first sees the commit; a new commit starts it again."""
+    seen = tmp_path / "seen"
+
+    def run(commit, now):
+        done = _lib(f'first_seen "{commit}" "{now}" "{seen}"')
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
+
+    assert run("abc1234", 1000) == "1000"
+    assert run("abc1234", 5000) == "1000"  # the same release: its first sighting
+    assert run("def5678", 6000) == "6000"  # a newer one starts again
+    assert run("not-a-commit", 7000) == ""
+    assert run("def5678", 100) == "100"  # a clock gone back is not trusted
+    fn = _function(AGENT, "auto_install_request")
+    assert "--format=%ct" not in fn and "first_seen" in fn
+    # A fresh release is not asked for on its first check.
+    assert _request(tmp_path, "DEPLOYMENT_STAGE=poc\n", "main", "main", 0) is False
 
 
 def test_a_newer_release_tried_by_the_install_is_recorded_as_tried():
@@ -617,10 +649,33 @@ def test_a_refresh_that_stops_keeps_the_switch_for_its_re_run():
     """0.97.0 review BUG-004: the box's own values are saved in a root-only
     file before the database is emptied, used by a re-run, and removed only
     once they are back."""
-    keep = REFRESH.index("AUTO_KEEP=/root/.hoa-testcopy-auto-install")
+    keep = REFRESH.index('AUTO_KEEP="${AUTO_KEEP_FILE:-/root/.hoa-testcopy-auto-install}"')
     assert keep < REFRESH.index("==> Emptying the database")
     assert "(umask 077; printf" in REFRESH
     reread = REFRESH[REFRESH.index('if [ -f "$AUTO_KEEP" ]; then') :]
     assert reread.index("read -r AUTO_ON AUTO_COMMIT") < reread.index("SELECT auto_install FROM")
     put_back = REFRESH[REFRESH.index("UPDATE core_updatestatus SET auto_install = true") :]
     assert put_back.index('rm -f "$AUTO_KEEP"') < put_back.index("==> Starting the portal")
+
+
+@pytest.mark.parametrize("days,kept", [(1, True), (6, True), (8, False)])
+def test_a_refresh_ignores_settings_saved_more_than_a_week_ago(tmp_path, days, kept):
+    """0.98.0 review, info: a saved file from a refresh long past is not
+    used again; its date is shown either way."""
+    keep = tmp_path / "keep"
+    keep.write_text("t abc1234\n")
+    old = time.time() - days * 86400
+    os.utime(keep, (old, old))
+    start = REFRESH.index('AUTO_KEEP="${AUTO_KEEP_FILE:-')
+    block = REFRESH[start : REFRESH.index('if [ -f "$AUTO_KEEP" ]; then', start)]
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", f"set -euo pipefail\nAUTO_KEEP_FILE={keep}\n{block}\n"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        env=script_env({"PATH": "/usr/bin:/bin"}),
+    )
+    assert done.returncode == 0, done.stderr
+    assert keep.exists() is kept
+    assert ("Ignoring automatic-install settings" in done.stdout) is not kept

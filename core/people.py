@@ -34,3 +34,37 @@ def known_name(user) -> str:
     without a name than with the neutral label (0.96.0 review BUG-003)."""
     name = display_name(user)
     return "" if name == NO_NAME else name
+
+
+def _name_shared(name: str) -> bool:
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("audit name"):
+        return (
+            Person.objects.filter(display_name__iexact=name, user__isnull=False)
+            .values("user_id")
+            .distinct()
+            .count()
+            > 1
+        )
+
+
+def audit_name(user) -> str:
+    """Who did something, on audit and approval pages (board, staff and
+    sysadmins only): the community name, told apart where it alone is not
+    enough (0.93.0 review EXP-001, 0.96.0 review BUG-003; owner 2026-12-12).
+    A name two logins share adds the login's email; a login with no name on
+    record adds its login number, never any part of its email (0.96.0)."""
+    if user is None or not getattr(user, "pk", None):
+        return ""
+    cached = getattr(user, "_audit_name", None)
+    if cached is not None:
+        return cached
+    name = display_name(user)
+    if name == NO_NAME:
+        name = f"{NO_NAME} (login #{user.pk})"
+    elif _name_shared(name) and getattr(user, "email", ""):
+        name = f"{name} ({user.email})"
+    user._audit_name = name
+    return name

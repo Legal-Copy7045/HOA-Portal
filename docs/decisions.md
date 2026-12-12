@@ -3350,3 +3350,13 @@ Gaps (not met) reach the board's My items (`renewals.decide`: never the manager,
 **Counsel**: MAN-914 lists the readings to confirm.
 
 **Release review (0.95.0)**: only the board records a meeting adjourned for lack of a quorum (it can turn on the fallback); the § 5756(b)(2) sentence is promised only for a notice not yet drafted; a candidate never cancels the meet-the-candidates session, and nobody does once voting is set; a meeting with an open Bylaws amendment vote is not cancelled under it; the reviewer is a current owner, re-checked for independence when certifying; a board member records the reviewer's paper certificate only when the reviewer has no portal login (owner's choice 2026-12-11).
+
+## D-RELEASE-COUNT and audit names (0.99.0, owner 2026-12-12)
+
+**Owner**: "add a (1) to the system status or server tasks when there's a new version to install"; and "do that" to telling people apart on audit pages ("audit pages would also show their email or login ID").
+
+**A release to install**: one My items entry, counted on the System status menu entry (the Install now button is there and on Server tasks), for whoever may install (`system.view_status`, sysadmins). Not shown while an install is requested, running or scheduled, nor for a release older than the running one (D206), nor for newer commits of the same release.
+
+**Audit names**: audit and approval pages (Sysadmin activity, its CSV and Who filter, server tasks, Keys and connections changes, sign-in resets on Decisions) name people with `core.people.audit_name`. A name two logins share adds the login's email; a login with no name on record adds its login number, never any part of its email (0.96.0, owner). Other pages keep the plain name (`person_name`), so owners never see an email beside a name. Alternative not chosen: a role beside the name (two board members can share a role).
+
+**Release review (0.99.0)**: the Inbox, packets and board notices keep the plain name (`core.delayed.name`, `core.credentials._name` stay on `display_name`); only the listed pages use `audit_name`. The auditor (Sysadmin activity and its CSV) and sysadmins (a server task's decisions) can see a board member's login email when two logins share a name: accepted as the owner's ask for audit pages (review EXP-002, SEC-001). The late autopay charge counts only a failed payment for that month's own charges or a typed amount, and a decline it causes stops the same run's next charge.

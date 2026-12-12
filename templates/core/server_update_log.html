@@ -10,7 +10,7 @@
     <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked {{ current.task.requested_at|timesince }} ago.</p>
     <p class="small muted">Refresh the page to see the result.</p></section>{% endif %}
   <section class="card" id="update-log"><h2>The last update log</h2>
-    {% if last %}<p class="small">Fetched {{ last.task.requested_at|date:"M j, Y g:i A" }} · {% status last.task.state last.task.get_state_display %} · asked by {% if last.task.requested_by %}{{ last.task.requested_by|person_name }}{% else %}a login not in this data{% endif %}</p>
+    {% if last %}<p class="small">Fetched {{ last.task.requested_at|date:"M j, Y g:i A" }} · {% status last.task.state last.task.get_state_display %} · asked by {% if last.task.requested_by %}{{ last.task.requested_by|audit_name }}{% else %}a login not in this data{% endif %}</p>
       {% if log %}<div class="inline-form"><button type="button" class="secondary small" data-copy="update-log-text" data-testid="update-log-copy">Copy</button></div>
         <pre class="small task-output" id="update-log-text" data-testid="update-log-text">{{ log }}</pre>
         <p class="small muted">The text is cleared {{ keep_days }} days after it was fetched; fetch it again at any time.</p>

@@ -9,7 +9,7 @@ module.exports = {
   key: 'autopay',
   title: 'Autopay: an owner includes special assessments on a phone, Pay now, and takes them out',
   order: 180,
-  people: ['owner2', 'owner'],
+  people: ['owner2', 'owner', 'president'],
   async run(t, facts) {
     const account = `/my-account/?home=${facts.lot}`;
     await t.step('owner2', 'sees the installment is not paid by autopay, with a Pay now link', async () => {
@@ -47,5 +47,22 @@ module.exports = {
       await owner.go(account);
       await owner.see('not paid by autopay');
     });
+    // 0.98.0 review (info): the board switches back off what the scene switched on, so the
+    // later flows and the dark pass see the demo as it was.
+    const off = facts.switch_off || [];
+    if (off.length) {
+      await t.step('president', 'switches back off on the Features step what the scene switched on', async () => {
+        const pres = t.persons.get('president') || (await t.as('president'));
+        const page = '/board/community-setup/features/';
+        await pres.go(page);
+        const fields = Object.fromEntries(off.map((key) => [`feature__${key}`, false]));
+        await pres.submit(fields, { form: `main form:has([name="feature__${off[0]}"])` });
+        if (/please confirm/i.test(await pres.text())) await pres.submit({}, { button: /^Yes, save and continue$/ });
+        await pres.go(page);
+        for (const key of off) {
+          if (await pres.page.locator(`main input[name="feature__${key}"]`).isChecked()) fail(`${key} is still on`);
+        }
+      });
+    }
   },
 };

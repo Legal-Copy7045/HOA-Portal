@@ -20,6 +20,9 @@ def setup(scene) -> dict:
     from payments import autopay
     from payments.models import AutopaySetup, SetupState
 
+    # The flow's last step switches back off what was off here (0.98.0 review,
+    # info: they stayed on for the later flows and the dark pass).
+    were_off = [k for k in ("online_payments", "autopay") if not features.enabled(k)]
     for key in ("online_payments", "autopay"):
         features.set_feature(key, True, actor=scene.person("president").user)
     person = scene.person("owner2")
@@ -56,4 +59,4 @@ def setup(scene) -> dict:
                 "last4": "4242",
             },
         )
-    return {"lot": row.lot.pk}
+    return {"lot": row.lot.pk, "switch_off": were_off}

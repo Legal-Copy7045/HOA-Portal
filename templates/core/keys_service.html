@@ -109,5 +109,5 @@
   </section>{% endif %}
   {% endif %}
   {% if info.history %}<section class="card"><h2>History</h2>
-    <ul class="list">{% for cs in info.history %}<li><div class="grow"><a href="{% url 'keys_change' cs.change.pk %}">{{ cs.change.get_kind_display }}</a> · {{ cs.change.requested_at|date:"M j, Y g:i A" }} · {{ cs.change.requested_by|person_name:"the system" }}</div><span class="status">{{ cs.words }}</span></li>{% endfor %}</ul></section>{% endif %}
+    <ul class="list">{% for cs in info.history %}<li><div class="grow"><a href="{% url 'keys_change' cs.change.pk %}">{{ cs.change.get_kind_display }}</a> · {{ cs.change.requested_at|date:"M j, Y g:i A" }} · {{ cs.change.requested_by|audit_name:"the system" }}</div><span class="status">{{ cs.words }}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

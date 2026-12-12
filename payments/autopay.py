@@ -1749,6 +1749,16 @@ def charge_due(today: datetime.date | None = None) -> int:
                 st = state(account.pk)
                 if st.status != ON or st.method is None:
                     continue
+        # 0.96.0 review BUG-002: a one-time bank payment autopay counted for
+        # a month failed after the month's window; charge that month within
+        # a week of the failure instead of leaving it unpaid.
+        if _late_bank_failure(account, st, today) is not None:
+            count += 1
+            # The late charge may have paused or cancelled autopay (0.99.0
+            # review BUG-001), as the annual charge above may.
+            st = state(account.pk)
+            if st.status != ON or st.method is None:
+                continue
         due_on = datetime.date(today.year, today.month, due_day)
         if not (due_on <= today <= due_on + window):
             continue
@@ -1762,6 +1772,63 @@ def charge_due(today: datetime.date | None = None) -> int:
         if _charge(account, st, period, try_number=1) is not None:
             count += 1
     return count
+
+
+def _failed_after_window(
+    account, due_on: datetime.date, today: datetime.date, charge_ids: set[int]
+) -> bool:
+    """Whether a one-time bank payment on the account was still on its way
+    when the month's charge window closed (so autopay left the month to it)
+    and failed after that, within the last week (0.96.0 review BUG-002).
+    Only a payment for the month's own charges (``charge_ids``), or a typed
+    amount with none chosen, counts: one the owner chose for a fine or
+    another month never left this month to it (0.99.0 review BUG-002)."""
+    window_end = due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    rows = PendingCheckout.objects.unscoped("autopay late bank failure").filter(
+        account=account, method="bank", state=CheckoutState.FAILED
+    )
+    automatic = AutopayAttempt.objects.filter(checkout_id__in=rows.values("pk")).values(
+        "checkout_id"
+    )
+    since = today - datetime.timedelta(days=CHARGE_WINDOW_DAYS)
+    for created, failed, chosen in rows.exclude(pk__in=automatic).values_list(
+        "created_at", "state_changed_at", "charge_ids"
+    ):
+        if chosen and not set(chosen) & charge_ids:
+            continue
+        failed_on = timezone.localdate(failed)
+        if timezone.localdate(created) <= window_end < failed_on and failed_on >= since:
+            return True
+    return False
+
+
+def _late_bank_failure(account, st: State, today: datetime.date) -> AutopayAttempt | None:
+    """This month's (or last month's) charge when its window has passed with
+    no automatic charge because a one-time bank payment was on its way, and
+    that payment then failed (0.96.0 review BUG-002). One try per month, as
+    on the due day; nothing when the month was paid or credit covers it."""
+    due_day = _due_day()
+    for months_back in (0, 1):
+        year, month = _shift(today.year, today.month, -months_back)
+        due_on = datetime.date(year, month, due_day)
+        if today <= due_on + datetime.timedelta(days=CHARGE_WINDOW_DAYS):
+            continue  # still in the window (or not due yet): the normal run
+        if st.since and timezone.localdate(st.since) > due_on:
+            continue  # set up after that month's due date
+        period = _period(due_on)
+        if covered_by_annual(account.pk, period, st):
+            continue
+        if AutopayAttempt.objects.filter(account=account, period=period).exists():
+            continue
+        views, _ = month_amount(
+            account.lot_id, account.pk, period, installments=st.pays_installments
+        )
+        if not _failed_after_window(account, due_on, today, {v.entry.pk for v in views}):
+            continue
+        attempt = _charge(account, st, period, try_number=1)
+        if attempt is not None:
+            return attempt
+    return None
 
 
 @internal("autopay retries")

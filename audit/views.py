@@ -81,16 +81,17 @@ def sysadmin_activity(request):
         occurred_at__lt=_bounds(end + datetime.timedelta(days=1)),
     )
     # Choices come from the whole log, so a filter never offers an empty pick.
-    # Listed by community name, never the login's email (0.91 follow-up).
+    # Listed by community name (0.91 follow-up); a name two logins share adds
+    # the login's email, a login with no name its number (audit_name, 0.99.0).
     from django.contrib.auth import get_user_model
 
-    from core.people import display_name
+    from core.people import audit_name
 
     User = get_user_model()
     actor_ids = set(
         everything.filter(actor__isnull=False).order_by().values_list("actor_id", flat=True)
     )
-    people = {u.pk: display_name(u) for u in User.objects.filter(pk__in=actor_ids).order_by("pk")}
+    people = {u.pk: audit_name(u) for u in User.objects.filter(pk__in=actor_ids).order_by("pk")}
     actions = sorted(set(everything.order_by().values_list("action", flat=True).distinct()))
     who = request.GET.get("who", "")
     action = request.GET.get("action", "")
@@ -114,7 +115,7 @@ def sysadmin_activity(request):
             (
                 [
                     timezone.localtime(e.occurred_at).strftime("%Y-%m-%d %H:%M"),
-                    people.get(e.actor_id) or display_name(e.actor)
+                    people.get(e.actor_id) or audit_name(e.actor)
                     if e.actor_id
                     else e.get_actor_type_display(),
                     e.get_channel_display(),

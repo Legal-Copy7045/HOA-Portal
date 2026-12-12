@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.99.0 — 2026-12-12
+
+A small cleanup release, plus a count on System status for a release to install (owner's ask, 2026-12-12).
+
+- New: System status shows a **(1)** in the menu when a newer release is ready to install, with a My items entry ("Version X is ready to install") for sysadmins. It goes away once an install is asked for, running or scheduled, and never shows for a release older than the one running.
+- Fix: autopay now charges a month that it left to a one-time bank payment, if that payment fails after the week's charge window. It charges once, within a week of the failure, and only while the month is still owed (0.96.0 review BUG-002).
+- Fix: audit and approval pages (Sysadmin activity and its CSV and Who filter, server tasks, Keys and connections changes, sign-in resets) tell people apart. A name two logins share also shows the login's email; a login with no name on record shows its login number, never any part of its email (0.93.0 review EXP-001, 0.96.0 review BUG-003).
+- Review notes cleared (0.98.0 review, info): automatic installs on a test system count the 15 quiet minutes from when the server first saw the release, not the commit's own time; a test box refresh ignores automatic-install settings saved more than a week ago and shows their date; the autopay walk flow switches Online payments and Automatic payments back off at its end; `docs/claude/security.md` says what the sign-in rate limits keep in the cache.
+- Action needed (owner): none; no migrations.
+
 ## 0.98.0 — 2026-12-11
 
 Docs, demo data and walkthrough coverage brought up to date (the docs, tests and persona walk coverage audit; owner said yes on 2026-12-11). One change to the portal: the automatic-installs switch now asks for a fresh check (owner's choice).

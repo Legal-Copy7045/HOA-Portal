@@ -899,6 +899,7 @@
   "_online_payment_items": {uses: 1, reason: "treasurer exists"}
   "items_for": {uses: 1, reason: "seats without a home"}
 "core/people.py":
+  "_name_shared": {uses: 1, reason: "audit pages: whether a display name is shared (a count only)"}
   "display_name": {uses: 1, reason: "display name"}
 "core/policy.py":
   "_preview_roles": {uses: 2, reason: "policy: owner preview"}
@@ -1633,6 +1634,7 @@
   "_enrol": {uses: 1, reason: "autopay enrol"}
   "_enrolled_accounts": {uses: 1, reason: "autopay accounts"}
   "_failed": {uses: 1, reason: "autopay failed"}
+  "_failed_after_window": {uses: 1, reason: "autopay: a one-time bank payment that failed after the window (system task)"}
   "_monthly_held": {uses: 1, reason: "autopay monthly in flight"}
   "_payer_emails": {uses: 1, reason: "autopay emails"}
   "_read_back": {uses: 1, reason: "autopay check"}

@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs">{% if user|can:"system.view_status" %}<a href="{% url 'system_status' %}">System status</a>{% else %}System status{% endif %} / Keys and connections / Change</div>
   <div class="page-head"><div><h1>{{ svc.label|default:change.service }}: {{ change.get_kind_display|lower }}</h1>
-    <p class="subtitle">Made by {{ change.requested_by|person_name:"the system" }} on {{ change.requested_at|date:"M j, Y g:i A" }}. {{ cs.words }}{% if cs.active_at %} (from {{ cs.active_at|date:"M j, Y g:i A" }}){% endif %}.</p></div></div>
+    <p class="subtitle">Made by {{ change.requested_by|audit_name:"the system" }} on {{ change.requested_at|date:"M j, Y g:i A" }}. {{ cs.words }}{% if cs.active_at %} (from {{ cs.active_at|date:"M j, Y g:i A" }}){% endif %}.</p></div></div>
   {% workflow_stages change %}
   <section class="card"><h2>What changes</h2>
     <ul class="list">{% for n in names %}<li><div class="grow"><div class="title">{{ n.label }}</div><div class="small muted">{% if n.cleared %}Removed (the server's setting applies){% elif n.secret %}New value{% if n.last4 %} ending in {{ n.last4 }}{% endif %}{% else %}{{ n.shown }}{% endif %}</div></div></li>{% endfor %}</ul>
@@ -17,7 +17,7 @@
   {% if can_refuse %}<section class="card"><h2>Your decision</h2>
     <p class="small">{% if can_decide %}Approving or refusing{% else %}This change is approved and waits until {{ cs.active_at|date:"M j, Y g:i A" }}; until then any board member who has not decided on it can still refuse it. Refusing{% endif %} needs a fresh check with your passkey (or authenticator app if you have no passkey).</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
-      {% if can_decide and in_person %}<div class="alert warning" role="note" data-testid="keys-in-person">{% icon "alert" %}<span><strong>Confirm in person.</strong> A change of existing Stripe keys goes live as soon as you confirm it. Check it first with {{ change.requested_by|person_name:"the sysadmin who made it" }} face to face, or by a call you place to them on a number you already know.</span></div>
+      {% if can_decide and in_person %}<div class="alert warning" role="note" data-testid="keys-in-person">{% icon "alert" %}<span><strong>Confirm in person.</strong> A change of existing Stripe keys goes live as soon as you confirm it. Check it first with {{ change.requested_by|audit_name:"the sysadmin who made it" }} face to face, or by a call you place to them on a number you already know.</span></div>
       <label class="choice"><input type="checkbox" name="in_person" value="on" data-testid="in-person-tick"> I confirmed this change in person with the sysadmin who made it</label>{% endif %}
       <div class="inline-form">{% if can_decide %}<button type="submit" name="decision" value="approve">{% if in_person %}Confirm the change{% else %}Approve{% endif %}</button>{% endif %}
       <button type="submit" name="decision" value="reject" class="danger">Refuse</button></div></form></section>{% endif %}

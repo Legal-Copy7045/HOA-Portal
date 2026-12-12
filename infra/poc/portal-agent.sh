@@ -365,13 +365,17 @@ SQL
 auto_install_request() {
   auto_install_allowed "$(env_stage "$APP_DIR/.env")" || return 0
   [ "$BRANCH" = main ] && [ "$TRACK" = main ] || return 0
-  local asked made
+  local asked made commit now
   # Releases tagged less than 15 minutes apart install as one, the newest
   # (owner 2026-12-11; 0.97.0 review BUG-003): a release is asked for only
-  # once it has been out for 15 minutes, so a newer one tagged meanwhile is
-  # the one installed. When its time can't be read, it isn't asked for yet.
-  made="$(g log -1 --format=%ct "$(update_target)" 2>/dev/null | head -1 | tr -cd '0-9' | cut -c1-12)" || made=""
-  release_settled "$made" "$(date +%s)" || return 0
+  # once this machine has seen it for 15 minutes, so a newer one tagged
+  # meanwhile is the one installed. Counted from when the agent first saw
+  # the release, never the commit's own time, which its author sets (0.98.0
+  # review, info). When neither can be read, it isn't asked for yet.
+  commit="$(g rev-parse "$(update_target)^{commit}" 2>/dev/null | head -1 | tr -cd '0-9a-f' | cut -c1-40)" || commit=""
+  now="$(date +%s)"
+  made="$(first_seen "$commit" "$now" "${AUTO_SEEN_FILE:-/var/lib/hoa-portal/auto-install-seen}")"
+  release_settled "$made" "$now" || return 0
   asked="$(psql_run 2>/dev/null <<'SQL' || true
 UPDATE core_updatestatus
    SET state = 'requested', state_changed_at = now(), scheduled_for = NULL,
