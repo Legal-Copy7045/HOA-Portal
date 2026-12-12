@@ -24,7 +24,7 @@ project's own code; everything after them goes through regression/standard.py
     python3 regression/run.py log [--walkthrough | --full-check | --simulation | --security-review]  # the log rows
     python3 regression/run.py summary         # at most 40 lines (standard.py)
     python3 regression/run.py manual KEY pass|fail --note "..."   # manual-log.yaml (standard.py)
-    python3 regression/run.py guide-pictures [--check]   # retake the Help guides' pictures (every release)
+    python3 regression/run.py guide-pictures [--check]   # retake the Help guides' pictures (weekly)
 
 Stages run side by side in three lanes (ci | unit | page); live runs last, and only
 when asked. The walkthrough stage (every role and page on a desktop and a phone,

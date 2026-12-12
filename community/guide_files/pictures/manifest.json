@@ -1,7 +1,7 @@
 {
  "release": "0.98.0",
  "taken": "2026-12-12",
- "note": "Fictional demo community. Retaken before every release: python3 regression/run.py guide-pictures",
+ "note": "Fictional demo community. Retaken weekly (the first release more than 7 days after 'taken'): python3 regression/run.py guide-pictures",
  "pictures": {
   "arc-dashboard": {
    "guide": "arc",
