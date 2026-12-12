@@ -592,12 +592,19 @@ def record_mailed(
     discard=False,
     request=None,
     by_service: bool = False,
+    by_combined: Mailing | None = None,
 ) -> MailingEvent:
     """Mailed on a date (not in the future), or not sent: once, append-only.
     A mailing sent through the print-and-mail service is closed by the
     service's own record (``by_service``), never by hand: DocuPost letters are
-    still on their way to being accepted when the person clicks Send."""
+    still on their way to being accepted when the person clicks Send. A
+    mailing carried by a combined mailing (D-COMBINE) is closed with it
+    (``by_combined``), never alone."""
+    from comms import combine
+
     require(actor, "mail.print")
+    if by_combined is None:
+        combine.refuse_if_carried(mailing, error=PaperMailError)
     if not by_service:
         from comms.models import ProviderMailing
 
@@ -622,6 +629,7 @@ def record_mailed(
                 kind=MailingEventKind.DISCARDED if discard else MailingEventKind.MAILED,
                 mailed_on=None if discard else mailed_on,
                 recorded_by=actor,
+                combined=by_combined,
             )
             record_event(
                 "mailing.mailed",
@@ -632,6 +640,7 @@ def record_mailed(
                     "kind": event.kind,
                     "letters": mailing.letters_count,
                     "homes": mailing.homes_count,
+                    **({"combined": by_combined.pk} if by_combined is not None else {}),
                 },
             )
             if not discard:
@@ -640,6 +649,10 @@ def record_mailed(
                 # 0.88.0 review (C-N1): a document's step for "it went out"
                 # (the ARC neighbor form: those homes are asked from now).
                 document_send.mailing_mailed(mailing, _mailed_moment(mailed_on))
+            if combine.is_combined(mailing):
+                combine.close_parts(
+                    mailing, event, actor=actor, request=request, by_service=by_service
+                )
     except IntegrityError as exc:
         raise PaperMailError("This mailing is already marked.") from exc
     return event
@@ -671,10 +684,16 @@ def meeting_status(meeting) -> dict:
 
 
 def open_mailings() -> list[Mailing]:
-    """Mailings not yet marked mailed or not sent (for My items)."""
+    """Mailings not yet marked mailed or not sent (for My items); a mailing
+    in an open combined mailing is listed as that one (D-COMBINE)."""
+    from comms import combine
+
+    carried = combine.in_open_combined()
     with system_access("open mailings"):
         closed = MailingEvent.objects.values("mailing_id")
-        return list(Mailing.objects.exclude(pk__in=closed).order_by("created_at"))
+        return list(
+            Mailing.objects.exclude(pk__in=closed).exclude(pk__in=carried).order_by("created_at")
+        )
 
 
 def meeting_titles(ids) -> dict[int, str]:
@@ -976,6 +995,11 @@ def letters_pdf(
         from comms import paper_statements
 
         return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
+    if mailing.kind == MailingKind.COMBINED:
+        # D-COMBINE: each envelope's documents, as their own mailings make them.
+        from comms import combine
+
+        return combine.letters_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
     if document_spec(mailing):
         return _documents_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
     conf, profile = settings(), _profile()
@@ -1096,7 +1120,12 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
     the print-and-mail service prints (it adds its own address page and
     barcode). A mailing with an enclosure: the letter, then the enclosure's
     pages, in one piece. A document mailing: the document (``final``: the
-    copy the service prints, not an estimate)."""
+    copy the service prints, not an estimate). A combined mailing: the
+    envelope's documents one after another (D-COMBINE)."""
+    if mailing.kind == MailingKind.COMBINED:
+        from comms import combine
+
+        return combine.envelope_pdf(mailing, letter, final=final)
     if document_spec(mailing):
         data = _document_letter(mailing, letter, final=final)
         if data is None:
@@ -1120,7 +1149,9 @@ def has_enclosure(mailing: Mailing) -> bool:
     printed as the letter): a service that prints from text only cannot
     take it."""
     shared = mailing.shared_values or {}
-    return bool(shared.get(ENCLOSURE) or shared.get(DOCUMENT))
+    return bool(
+        shared.get(ENCLOSURE) or shared.get(DOCUMENT) or mailing.kind == MailingKind.COMBINED
+    )
 
 
 # Letters and certificates wording that encloses the home's account

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Combine mailings · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# D-COMBINE (owner 2026-12-12): several prepared mailings in one envelope per home. #}
+  <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / Combine mailings</div>
+  <div class="page-head"><div><h1>Combine mailings</h1><p class="subtitle">One envelope per home: each home gets every document it was due, and the postage is paid once.</p></div></div>
+  <div class="grid grid-3" data-testid="combine-summary">
+    <div class="stat"><div class="label">Envelopes</div><div class="value" data-testid="combine-envelopes">{{ combo.envelopes|length }}</div><div class="hint">instead of {{ combo.letters_alone }} sent separately</div></div>
+    {% if combo.priced %}<div class="stat"><div class="label">Estimated postage and printing</div><div class="value">{{ combo.cents_combined|cents }}</div><div class="hint">instead of {{ combo.cents_alone|cents }}</div></div>
+    <div class="stat tone-success"><div class="label">Estimated saving</div><div class="value" data-testid="combine-saved">{{ combo.saved_cents|cents }}</div><div class="hint">from the board's price rules for the mail service</div></div>{% else %}<div class="stat tone-success"><div class="label">Envelopes saved</div><div class="value" data-testid="combine-saved">{{ combo.saved_envelopes }}</div><div class="hint">each one a stamp you don't need</div></div>{% endif %}
+  </div>
+  <section class="card" data-testid="combine-mailings"><h2>What goes in</h2>
+    {% if combo.mailings %}<ol class="list">{% for m in combo.mailings %}<li><span class="grow"><a href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a><span class="small muted"> · {{ m.get_kind_display }} · {{ m.letters_count }} letter{{ m.letters_count|pluralize }}</span></span></li>{% endfor %}</ol>
+    <p class="small muted">Documents go in this order in every envelope: notices first, then letters, then statements. Each starts on a new sheet.</p>{% else %}<p class="muted">None of the ticked mailings can be combined.</p>{% endif %}
+    {% if combo.refused %}<h3>Left out</h3><ul class="list" data-testid="combine-refused">{% for m, why in combo.refused %}<li><span class="grow"><a href="{% url 'paper_mail_detail' m.pk %}">{{ m.subject }}</a><span class="small muted"> · {{ why }}</span></span></li>{% endfor %}</ul>{% endif %}
+  </section>
+  <section class="card" data-testid="combine-rules"><h2>Good to know</h2>
+    <ul class="small">
+      <li>Each home gets only what each mailing was already sending it, at the same names and mailing address. Letters to different names or addresses stay in separate envelopes.</li>
+      <li>An envelope holds at most {{ max_sheets }} sheets, the mail service's address sheet included. When a home's documents need more, they go in a second envelope.</li>
+      <li>Certified letters and collection notices always go alone.</li>
+      <li>Notices with a deadline (meetings, votes, budgets) go when you send this combined mailing, so send it in time.</li>
+      <li>Once the combined mailing is mailed, each mailing above shows as mailed the same day, with a link to it. Mark it "Not sending this" and the mailings can be sent alone again.</li>
+    </ul>
+  </section>
+  <section class="card" id="envelopes" data-testid="combine-homes"><h2>Envelope by home</h2>
+    {% if combo.shared %}<p class="small">{{ combo.shared|length }} home{{ combo.shared|length|pluralize }} get{{ combo.shared|length|pluralize:"s," }} more than one document in one envelope.</p>{% else %}<p class="alert warning" data-testid="combine-nothing">No home gets more than one of these mailings, so combining them saves nothing.</p>{% endif %}
+    <div class="field" data-list-filter-box hidden><label for="envelope-filter">Find a home</label><input id="envelope-filter" type="search" maxlength="100" autocomplete="off" data-list-filter="envelope-list" placeholder="Part of the address or name"></div>
+    <table class="stack-sm"><thead><tr><th>Home</th><th>To</th><th>In the envelope</th><th>Pages</th></tr></thead><tbody id="envelope-list">
+      {% for e in combo.envelopes %}<tr data-testid="combine-envelope"><td class="cell-title" data-label="Home">{{ e.lot.label }}</td><td data-label="To">{{ e.owner_names }}</td><td data-label="In the envelope">{% for i in e.items %}{{ i.mailing.subject }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td><td data-label="Pages">{{ e.pages }}</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  {% if ready %}<form method="post" class="form-actions" data-testid="combine-create">{% csrf_token %}{% for m in combo.mailings %}<input type="hidden" name="m" value="{{ m.pk }}">{% endfor %}
+    <button type="submit">{% icon "mail" %} Prepare the combined mailing</button><a class="btn secondary" href="{% url 'paper_mail' %}#mailings">Cancel</a>
+    <p class="small muted">Nothing is sent yet: on the next page you send it through the mail service or print it, as for any mailing.</p></form>
+  {% else %}<p><a class="btn secondary" href="{% url 'paper_mail' %}#mailings">Back to Paper mail</a></p>{% endif %}
+{% endblock %}

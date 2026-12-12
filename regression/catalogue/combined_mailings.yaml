@@ -1,0 +1,13 @@
+# Combined mailings: several mailings in one envelope per home (D-COMBINE, owner 2026-12-12). `match` runs over "<stage>:<check>".
+- feature: "Combine mailings: tick open mailings on Paper mail, preview each home's envelope with envelopes and postage before and after, prepare a combined mailing (board and manager only; owners 403/404)"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_combine\\.py::test_(two_mailings|a_letter_for_one_home|board_ticks|one_ticked|owners_cannot|only_the_board|prepared_once)", "^unit:core/tests/test_url_matrix\\.py::.*paper_mail_combine"]
+- feature: "Combined envelopes: same home, names and address only; notices first; at most 5 sheets with the address sheet, more start a second envelope; certified mail, collection notices and marked or sent mailings never combined"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_combine\\.py::test_(too_many_sheets|certified_letters|marked_or_sent|the_envelope_carries)"]
+- feature: "Sending a combined mailing: one piece per envelope through the service; mailed marks every mailing in it mailed that day with a link; test mode closes them as not sent; not sent by hand lets them go; a carried mailing is sent and marked only with its combined mailing; My items lists the combined mailing"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_combine\\.py::test_(test_mode_send|live_send|marked_mailed_by_hand|not_sending|my_items|partial_send)"]

@@ -389,6 +389,11 @@ def partial_ok(mailing: Mailing) -> bool:
     mailing's "mailed" record stays true for every home."""
     if papermail.certified(mailing) or case_letter(mailing) is not None:
         return False
+    if mailing.kind == MailingKind.COMBINED:
+        # D-COMBINE: only when every mailing in its envelopes may.
+        from comms import combine
+
+        return combine.partial_ok(mailing)
     if mailing.kind == MailingKind.STATEMENT:
         return True
     spec = (mailing.shared_values or {}).get(papermail.ENCLOSURE) or {}
@@ -486,6 +491,19 @@ class Result:
 
 
 def _refuse_own(mailing: Mailing, actor, request) -> None:
+    from comms import combine
+
+    # D-COMBINE: a part goes only with its combined mailing; a combined
+    # mailing is refused whatever one of its parts would refuse.
+    combine.refuse_if_carried(mailing, error=PrintMailError)
+    if combine.is_combined(mailing):
+        for part in combine.parts(mailing):
+            _refuse_own_one(part, actor, request)
+        return
+    _refuse_own_one(mailing, actor, request)
+
+
+def _refuse_own_one(mailing: Mailing, actor, request) -> None:
     from core import conflicts
 
     spec = papermail.document_spec(mailing)
