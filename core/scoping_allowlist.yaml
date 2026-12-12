@@ -1444,6 +1444,7 @@
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
+  "prefill": {uses: 3, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}

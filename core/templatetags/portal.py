@@ -1094,3 +1094,13 @@ def place(context, key, *args, anchor="", text=""):
     return format_html(
         '<a href="{}" class="need-link">{}</a>', f"{url}#{anchor}" if anchor else url, words
     )
+
+
+@register.simple_tag(takes_context=True)
+def linked(context, text):
+    """{% linked message %}: ``text`` with the places it names linked for the viewer (the
+    request's user, when the template has a request), as ``|place_links``."""
+    from core import needs
+
+    request = context.get("request")
+    return needs.link_places(text, getattr(request, "user", None))

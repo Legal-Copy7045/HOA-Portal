@@ -1,10 +1,10 @@
 {% load portal %}{% if messages %}{# Errors are announced at once (role="alert"); the rest politely (role="status"). #}
 {% with all=messages|list_messages %}
 {% if all.errors %}<div class="messages" role="alert">
-  {% for message in all.errors %}<div class="message {{ message.tags }}">{% icon "alert" %}<span>{{ message|place_links:request.user }}</span></div>{% endfor %}
+  {% for message in all.errors %}<div class="message {{ message.tags }}">{% icon "alert" %}<span>{% linked message %}</span></div>{% endfor %}
 </div>{% endif %}
 {% if all.others %}<div class="messages" role="status">
-  {% for message in all.others %}<div class="message {{ message.tags }}">{% if message.tags == "warning" %}{% icon "alert" %}{% elif message.tags == "success" %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %}<span>{{ message|place_links:request.user }}</span></div>{% endfor %}
+  {% for message in all.others %}<div class="message {{ message.tags }}">{% if message.tags == "warning" %}{% icon "alert" %}{% elif message.tags == "success" %}{% icon "check" %}{% else %}{% icon "info" %}{% endif %}<span>{% linked message %}</span></div>{% endfor %}
 </div>{% endif %}
 {% endwith %}
 {% endif %}

@@ -1,4 +1,4 @@
-{# Item 4: the vendor's onboarding status, with resend and expire, or "Send the onboarding form" for a vendor that has none open. #}{% if onboarding %}<section class="card" id="vendor-onboarding" aria-labelledby="vo-h"><h3 id="vo-h">Onboarding</h3>
+{% load portal %}{# Item 4: the vendor's onboarding status, with resend and expire, or "Send the onboarding form" for a vendor that has none open. #}{% if onboarding %}<section class="card" id="vendor-onboarding" aria-labelledby="vo-h"><h3 id="vo-h">Onboarding</h3>
   <p class="small">{{ onboarding.status }}.</p>
   {% if onboarding.needs_w9 %}<p class="small" data-testid="vendor-w9-missing">No W-9 on file: <a href="{% url 'vendor_onboarding_vendor' vendor.pk %}#w9">request or record one</a>.</p>{% endif %}
   {% if onboarding.round %}
