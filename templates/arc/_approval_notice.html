@@ -9,8 +9,8 @@
     <form method="post" action="{% url 'arc_approval_acknowledge' obj.pk %}" data-testid="approval-ack-form">{% csrf_token %}
       <input type="hidden" name="decision_id" value="{{ approval_decision.pk }}"><input type="hidden" name="notice_id" value="{{ approval_notice.pk }}">
       <p><label><input type="checkbox" name="read" required> {{ approval_checkbox }}</label></p>
-      <p class="help">One owner's acknowledgment covers your home. It does not change the approval or anything you need to do next.</p>
-      <div class="form-actions"><button type="submit">Acknowledge</button></div>
+      <p class="help">One owner's acknowledgment covers your home. Once you acknowledge, you may start the work as the approval allows.</p>
+      <div class="form-actions"><button type="submit">Acknowledge Approval</button></div>
     </form>
   {% else %}
     <p class="small muted" data-testid="approval-not-acknowledged">Not acknowledged yet. An owner of the home acknowledges it here, after signing in.</p>

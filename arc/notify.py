@@ -92,11 +92,16 @@ def send_decision_email(decision_id: int) -> int:
         data = letters.for_person(person_id) if letters is not None else None
         subject, body = decision_email(decision, req, attached=data is not None)
         with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
-            if data is None:
+            if notice is None:
                 sent += send_mail(subject, body, None, [address])
                 continue
             message = EmailMessage(subject, body, None, [address])
-            message.attach(approval_notice.letter_filename(req, decision), data, "application/pdf")
+            # Owner 2026-12-12: the link's button says what it is for.
+            message.portal_buttons = {ack_link(req): ACK_BUTTON}
+            if data is not None:
+                message.attach(
+                    approval_notice.letter_filename(req, decision), data, "application/pdf"
+                )
             # A failure raises, as send_mail does: the worker retries, and an
             # address that already got it is skipped then.
             sent += message.send()
@@ -118,6 +123,44 @@ NEXT_STEP = {
         "letter says how to appeal and by when."
     ),
 }
+
+
+# Owner 2026-12-12: an approval's email asks for the acknowledgment first.
+ACK_BUTTON = "Acknowledge Approval"  # = approval_notice.ACK_BUTTON (a test checks)
+ACK_STEP = {
+    "approved": (
+        "Acknowledge the approval. Once you acknowledge, you may start the work as approved. "
+        "Keep the decision letter."
+    ),
+    "approved_with_conditions": (
+        "Acknowledge the approval. Once you acknowledge, you may start the work as approved, "
+        "meeting the conditions in the decision letter. Keep the decision letter."
+    ),
+    "approved_pending_permit": (
+        "Acknowledge the approval. Do not start the work yet: get the township permit and "
+        "upload it on the request's page; the committee confirms it and gives the full "
+        "approval. Keep the decision letter."
+    ),
+}
+
+
+def ack_link(req) -> str:
+    return settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
+
+
+def _letter_holds(decision) -> str:
+    """What the decision letter holds beyond the outcome, for the email."""
+    from arc.models import APPEALABLE, ArcState
+
+    if decision.is_appeal:
+        return "the reasons and any conditions"
+    if decision.outcome == ArcState.DENIED:
+        return "the reasons and how to appeal"
+    if decision.outcome in APPEALABLE:
+        return "the conditions and how to appeal"
+    if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
+        return "the conditions, if any"
+    return ""
 
 
 def _home(req) -> str:
@@ -159,20 +202,27 @@ def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
 
     with system_access("ARC decision email: approval wording"):
         notice = approval_notice.notice_for(decision)
+    # D-ARC-APPEAL (owner 2026-12-12): only a denial or an approval with
+    # conditions may be appealed; a plain approval never mentions an appeal.
+    inside = _letter_holds(decision)
+    inside_colon = f": {inside}" if inside else ""
+    inside_paren = f" ({inside})" if inside else ""
     if notice is not None:
         # D-ARC-ACK: the letter is attached; the owner acknowledges the
         # wording on the request's page (sign-in needed, no one-click link).
+        # Owner 2026-12-12: "What to do" starts with the acknowledgment, and
+        # the button reads Acknowledge Approval (send_decision_email names it).
+        todo = ACK_STEP.get(decision.outcome, f"Acknowledge the approval. {todo}")
         body = (
             f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
             "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
             f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
-            f"Acknowledge:\n{link}#approval-notice\n\n"
+            f"{ACK_BUTTON}:\n{ack_link(req)}\n\n"
             f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
             + (
-                "The decision letter is attached (PDF): the conditions, if any, and how to appeal. "
+                f"The decision letter is attached (PDF){inside_colon}. "
                 if attached
-                else "The decision letter (the conditions, if any, and how to appeal) is on the "
-                "request's page. "
+                else f"The decision letter{inside_paren} is on the request's page. "
             )
             + "Until someone from your home acknowledges the approval, we will remind you every "
             f"few days.\n\n-- \n{settings.SITE_NAME}"
@@ -180,7 +230,7 @@ def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
         return subject[:200], body
     body = (
         f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
-        "Sign in to read the decision letter (the reasons, any conditions and how to appeal):\n"
+        f"Sign in to read the decision letter{inside_paren}:\n"
         f"{link}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject[:200], body

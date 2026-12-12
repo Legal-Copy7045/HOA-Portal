@@ -82,6 +82,7 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 
 - **Home change requests (ARC)** (also a chip on My requests): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
 - Two committee members must agree before a request is decided; the decision letter names them. If the committee **sends your request back for changes**, you get an email; open the request to read their comments, revise it (your earlier versions are kept), add plans or photos if needed and press **Send it again**. The review clock is paused meanwhile. Not sent again within 90 days (or your Declaration's period), it closes as withdrawn. A request sent back is not denied and has nothing to appeal.
+- **After an approval**, the request's page shows **About this approval** front and centre, right under your project's description and before the decision: read it, tick **I have read and understand this** and press **Acknowledge Approval** (once you acknowledge you may start the work as approved; one owner's acknowledgment covers your home; until then you get reminders). **Appeal to the board** appears only when the decision is a denial or an approval with conditions, until the appeal date shown on the page; a plain approval has nothing to appeal.
 - **Violation notices** (also a chip on My requests): notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
 
 ## Community pages
