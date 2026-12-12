@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.100.0 — 2026-12-12
+
+Illustrated guides in Help (owner's ask). 1.0.0 stays for go-live with real owners (D37).
+
+- New: illustrated guides in Help for each role (owners and residents, board, manager, ARC reviewers, auditor, sysadmin), printable, with pictures retaken every release (D-GUIDES).
+- Fix: an ARC member's menu switch ("Committee work" / "My home") no longer runs its words over each other at the desktop sidebar's width; long words wrap inside their segment.
+- Release step (owner's standing ask): every release retakes the guide pictures (`python3 regression/run.py guide-pictures`) after the version bump.
+- Action needed (owner): none; no migrations.
+
 ## 0.99.0 — 2026-12-12
 
 A small cleanup release, plus a count on System status for a release to install (owner's ask, 2026-12-12).

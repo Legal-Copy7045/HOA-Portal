@@ -866,11 +866,31 @@ def stage_walkthrough(st: Stage) -> None:
 GUIDE_PORT = int(os.environ.get("REGRESSION_GUIDE_PORT", "8014"))
 
 
+def guide_scene(env: dict) -> tuple[bool, str]:
+    """Switch on the optional features the guides picture (guide_shots.yaml ``features``:
+    online payments, autopay), on the demo site's database, before any picture is taken.
+    In the walk the flows may have switched them back off (0.100.0)."""
+    proc = subprocess.run(  # nosec B603
+        [PY, "regression/page_setup.py", "guide-scene", str(HERE / "guide_shots.yaml")],
+        cwd=ROOT,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0, (proc.stdout + proc.stderr).strip()[-2000:]
+
+
 def guide_checks(st: Stage, base: str, sessions: Path, env: dict) -> None:
     """The Help guides' pictures and words (owner 2026-12-12), in check mode: one check per
     picture taken and per guide task whose [[labels]] must still be on its pages. Saving is
     `run.py guide-pictures` (a release step)."""
     import guide_pictures
+
+    ok, text = guide_scene(env)
+    if not ok:
+        st.add("guide pictures: the scene was set", "fail", text, "regression/out/logs/")
+        return
 
     out = OUT / "guide-pictures"
     found = guide_pictures.capture(base, sessions, out, OUT / "guide-pictures.json", env=env)
@@ -909,6 +929,10 @@ def guide_pictures_cmd(argv: list[str]) -> int:
         return 1
     env, server = site
     try:
+        ok, text = guide_scene(env)
+        if not ok:
+            print(f"guide pictures: the scene could not be set:\n{text}")
+            return 1
         out = OUT / "guide-pictures"
         found = guide_pictures.capture(
             f"http://127.0.0.1:{GUIDE_PORT}", sessions, out, OUT / "guide-pictures.json", env=env

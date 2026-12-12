@@ -1,5 +1,5 @@
 {
- "release": "0.98.0",
+ "release": "0.100.0",
  "taken": "2026-12-12",
  "note": "Fictional demo community. Retaken before every release: python3 regression/run.py guide-pictures",
  "pictures": {

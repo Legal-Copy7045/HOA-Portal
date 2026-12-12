@@ -1345,6 +1345,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
 .mode-seg.active.mode-seg-board { background: var(--board); color: #fff; }
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
+/* Longer words (an ARC member's "Committee work" / "My home") wrap inside their segment instead of
+   running over the other one at the sidebar's width (0.100.0, found by the illustrated manual). */
+.mode-switch:not(.mode-switch-compact) .mode-seg { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; }
 .mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
 .mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
 /* Phone: the compact pill in the top bar, and the full pill stays in the slide-out menu too
