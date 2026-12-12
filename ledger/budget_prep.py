@@ -122,25 +122,56 @@ def _pick(budget_cents: int, actual_cents: int, basis: str) -> int:
     return budget_cents
 
 
-def per_home(budget: Budget, *, lines=None) -> dict:
-    """The monthly {term} per home this budget needs."""
+def capital_to_reserve() -> bool:
+    """True when the capital contribution buyers pay is income of the reserve
+    fund (rule ``resale.capital_contribution_fund``, the default): then a
+    budget's capital contributions line never lowers the operating {term}
+    (owner 2026-12-12)."""
+    value, _citation = rule_with_citation("resale.capital_contribution_fund")
+    return (value or "reserve") != "operating"
+
+
+def offsets_assessment(line) -> bool:
+    """An income line that lowers what the {term} must raise: income other
+    than the {term} itself and other than reserve-bound capital
+    contributions."""
+    if line.kind != LineKind.INCOME or line.income_source == IncomeSource.ASSESSMENTS:
+        return False
+    return not (line.income_source == IncomeSource.CAPITAL and capital_to_reserve())
+
+
+def per_home(budget: Budget | None, *, lines=None, keep: bool | None = None) -> dict:
+    """The monthly {term} per home this budget needs, and the amount adopting
+    it charges: the need, or today's amount when the board keeps it (a draft
+    whose box "keep today's amount" is ticked, owner 2026-12-12; ``keep``
+    overrides the budget's box)."""
+    from ledger.budget_versions import is_rest_line
+
     lines = list(budget.lines.all()) if lines is None else lines
+    draft = budget is None or budget.status == "draft"
+    if draft:
+        # On a draft the reserve contribution that takes the rest of the
+        # assessment (``budget_versions.sync_assessment``) follows the amount,
+        # never sets it; an adopted budget's lines are the amount.
+        lines = [line for line in lines if not is_rest_line(line)]
     expense = sum(line.annual_cents for line in lines if line.kind == LineKind.EXPENSE)
-    other = sum(
-        line.annual_cents
-        for line in lines
-        if line.kind == LineKind.INCOME and line.income_source != IncomeSource.ASSESSMENTS
-    )
+    other = sum(line.annual_cents for line in lines if offsets_assessment(line))
     count = homes()
     need = max(expense - other, 0)
     step, citation = rule_with_citation(ROUNDING_RULE)
     step = max(int(step or 1), 1)
     exact = -(-need // (count * 12)) if count else 0  # ceiling, whole cents
-    monthly = -(-exact // step) * step
+    needed = -(-exact // step) * step
     # Today's amount, the one in effect this month (D149).
     from ledger.dues import current_amount
 
     current = current_amount()
+    if keep is None:
+        keep = budget is not None and draft and budget.keep_current_assessment
+    # A draft with nothing to pay for yet (no need) has nothing to keep.
+    can_keep = bool(current and count and need and needed < current)
+    kept = bool(keep and can_keep)
+    monthly = current if kept else needed
     change = monthly - current if current is not None else None
     return {
         "expense_cents": expense,
@@ -148,7 +179,11 @@ def per_home(budget: Budget, *, lines=None) -> dict:
         "need_cents": need,
         "homes": count,
         "exact_cents": exact,
+        "needed_monthly_cents": needed,
         "monthly_cents": monthly,
+        # Today's amount kept above the need (the difference goes to the reserve).
+        "kept": kept,
+        "can_keep": can_keep,
         "rounding_cents": step,
         "citation": citation,
         "annual_total_cents": monthly * count * 12,
@@ -157,6 +192,137 @@ def per_home(budget: Budget, *, lines=None) -> dict:
         # Basis points of the change, for "+4.2%" (None without a current amount).
         "change_bp": (change * 10_000 // current) if current else None,
     }
+
+
+def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = None) -> dict:
+    """Where each home's monthly {term} goes (owner 2026-12-12: "very
+    transparent to the homeowners where the money is going ... and
+    accurate"): the one source for the budget page, the board pack, the
+    owners' budget page and the budget notices, so they always agree with
+    what adoption schedules (``per_home``, ``ledger.dues.budget_amount``).
+
+    The monthly amount per home is split in two that add up to it exactly:
+
+    * ``operating_month_cents``: operating expenses less the income that
+      lowers the {term} (``offsets_assessment``: fees, interest; never
+      reserve-bound capital contributions), per home per month, rounded UP to
+      the cent, so the running costs are always covered;
+    * ``reserve_month_cents``: the rest of the amount, the reserve
+      contribution: what the board set plus, when it keeps today's amount,
+      everything above the need (and any rounding).
+
+    The year's figures add up the same way: ``operating_year_cents`` is the
+    budget's own operating need and ``reserve_year_cents`` the rest of what
+    the amount collects, which is the budget's reserve contribution once the
+    draft balances to zero (``budget_versions.sync_assessment``).
+    ``capital_cents`` is the budget's capital contributions income and
+    ``capital_to_reserve`` whether it goes to the reserve fund (then it is
+    shown apart and lowers nothing). ``reserve_plan_cents`` is the adopted
+    reserve plan's suggested contribution (None without one) and
+    ``reserve_short_cents`` how far this budget's reserve contribution is
+    below it. ``unassigned_cents`` is the operating income less expenses
+    less the reserve contribution (0 when it balances, D115) and
+    ``needs_sync`` whether the assessment line is not yet what the amount
+    collects."""
+    from ledger import budget_versions
+    from ledger.models import LineRole
+
+    lines = list(budget.lines.all()) if lines is None else list(lines)
+    figures = per_home(budget, lines=lines, keep=keep)
+    board_reserve = sum(
+        line.annual_cents
+        for line in lines
+        if line.kind == LineKind.EXPENSE
+        and line.role == LineRole.RESERVE_CONTRIBUTION
+        and not budget_versions.is_rest_line(line)
+    )
+    capital = sum(
+        line.annual_cents
+        for line in lines
+        if line.kind == LineKind.INCOME and line.income_source == IncomeSource.CAPITAL
+    )
+    operating = sum(
+        line.annual_cents
+        for line in lines
+        if line.kind == LineKind.EXPENSE and line.role != LineRole.RESERVE_CONTRIBUTION
+    )
+    other = figures["other_income_cents"]
+    count = figures["homes"]
+    monthly = figures["monthly_cents"]
+    months = count * 12
+    operating_need = max(operating - other, 0)
+    operating_month = min(-(-operating_need // months), monthly) if months else 0
+    reserve_month = monthly - operating_month
+    collected = monthly * months
+    operating_year = min(operating_need, collected)
+    reserve_year = collected - operating_year
+    from ledger import reserve_plan
+
+    plan_cents = None
+    snapshot = reserve_plan.latest_snapshot()
+    if snapshot is not None:
+        plan_cents = snapshot.needed_contribution_cents
+    assessment_income = sum(
+        line.annual_cents
+        for line in lines
+        if line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
+    )
+    return {
+        **figures,
+        "operating_expense_cents": operating,
+        "operating_net_cents": operating - other,
+        "board_reserve_cents": board_reserve,
+        "kept_year_cents": collected - figures["need_cents"] if figures["kept"] else 0,
+        "capital_cents": capital,
+        "capital_to_reserve": capital_to_reserve(),
+        "operating_month_cents": operating_month,
+        "reserve_month_cents": reserve_month,
+        "operating_year_cents": operating_year,
+        "reserve_year_cents": reserve_year,
+        "monthly_year_cents": collected,
+        "reserve_plan": snapshot,
+        "reserve_plan_cents": plan_cents,
+        "reserve_plan_month_cents": (plan_cents // months)
+        if plan_cents is not None and months
+        else None,
+        "reserve_short_cents": max(plan_cents - reserve_year, 0) if plan_cents is not None else 0,
+        "unassigned_cents": budget_versions.summary(budget, lines)["net_total"] if lines else 0,
+        "needs_sync": bool(months)
+        and (
+            figures["kept"]
+            or (figures["can_keep"] and not getattr(budget, "keep_current_assessment", True))
+        )
+        and assessment_income != collected,
+    }
+
+
+SPENDING_WARN_PERCENT = 80  # budgeted operating spending under this share of last year's: warn
+
+
+def spending_check(budget: Budget, split: dict | None = None) -> dict | None:
+    """A draft whose operating expenses are well below the last full year's
+    actual operating spending (owner 2026-12-12: a $6,184 draft against
+    about $16,600 spent): lines are probably missing. The latest complete
+    fiscal year before the budget's with actuals (the portal's books, the
+    imported history before go-live: ``insights.budget_progress``); None when
+    there is none or the draft is within ``SPENDING_WARN_PERCENT``."""
+    from ledger import insights
+
+    if budget.status != "draft":
+        return None
+    split = split or assessment_split(budget)
+    for year in (budget.fiscal_year - 1, budget.fiscal_year - 2):
+        progress = insights.budget_progress(year)
+        if not progress.get("full_year"):
+            continue
+        actual = progress["totals"]["expense"]["actual"]
+        if actual <= 0:
+            continue
+        budgeted = split["operating_expense_cents"]
+        if budgeted * 100 >= actual * SPENDING_WARN_PERCENT:
+            return None
+        return {"year": year, "actual_cents": actual, "budgeted_cents": budgeted}
+    return None
 
 
 def prepare_next(
@@ -262,7 +428,7 @@ def prepare_next(
         )
         for p in plan
     ]
-    figures = per_home(source, lines=fake)
+    figures = per_home(None, lines=fake, keep=False)
     plan.append(
         {
             "kind": LineKind.INCOME,
@@ -304,6 +470,11 @@ def prepare_next(
             "basis": basis,
         },
     )
+    # Owner 2026-12-12: it starts balanced to zero, the assessment line what
+    # the monthly amount collects and the reserve contribution the rest.
+    from ledger import budget_versions
+
+    budget_versions.sync_assessment(budget, actor=actor, request=request)
     budget.refresh_from_db()
     return budget
 
@@ -380,6 +551,8 @@ def _income_source(account: str, setup_accounts: dict[str, str]) -> str:
         return IncomeSource.ASSESSMENTS
     if account == setup_accounts.get("resale_fee"):
         return IncomeSource.RESALE_FEES
+    if account == setup_accounts.get("capital_contrib"):
+        return IncomeSource.CAPITAL
     return IncomeSource.OTHER
 
 
@@ -560,7 +733,7 @@ def prepare_from_historic(
             )
             for p in plan
         ]
-        figures = per_home(None, lines=fake)
+        figures = per_home(None, lines=fake, keep=False)
         plan.append(
             {
                 "kind": LineKind.INCOME,
@@ -601,5 +774,10 @@ def prepare_from_historic(
             "chosen": len(chosen),
         },
     )
+    # Owner 2026-12-12: it starts balanced to zero, the assessment line what
+    # the monthly amount collects and the reserve contribution the rest.
+    from ledger import budget_versions
+
+    budget_versions.sync_assessment(budget, actor=actor, request=request)
     budget.refresh_from_db()
     return budget

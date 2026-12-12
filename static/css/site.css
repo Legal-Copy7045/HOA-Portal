@@ -1524,13 +1524,23 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 @media (max-width: 640px) {
   .mail-compose .form-actions button { width: 100%; justify-content: center; }
 }
-  last: ""
 /* Budget grid (owner, 2026-11-29: "can we get rid of the scroll bars"; ledger/budget_grid.py).
    One row per line: a month cell is its plan, with the actual under it. The grid's box is a
    container: twelve months show where they fit (the bg-need-N class is the width they need,
    from the amounts' length), quarters below that, and a stack-sm card per row on a phone. */
 .bgrid { container: bgrid / inline-size; }
 .bg-table { table-layout: auto; }
+/* Owner 2026-12-12: the budget's lines and its Operating budget summary line up: the same
+   box, the same fixed name and total columns, the months sharing the rest equally. */
+@container bgrid (min-width: 40rem) {
+  .bg-aligned { table-layout: fixed; width: 100%; }
+  .bg-aligned thead th.bg-name-h { width: 15rem; }
+  .bg-aligned thead th.bg-total-h { width: 7.5rem; }
+  .bg-aligned thead th.bg-var-h { width: 6.5rem; }
+}
+.budget-balance > h2 { margin: .5rem 0 .6rem; }
+.budget-balance-state { padding: .6rem 1.25rem; }
+.budget-balance-state > :last-child { margin-bottom: 0; }
 table.dense.bg-table th, table.dense.bg-table td { padding: .35rem .18rem; font-size: .74rem; }
 table.dense.bg-table td.bg-total { font-size: .78rem; padding-left: .45rem; }
 table.dense.bg-table th:first-child, table.dense.bg-table td:first-child { padding-left: .6rem; }
@@ -1628,7 +1638,6 @@ table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding
 /* Budget compared: the headers wrap so the Change column stays in view (no sideways scroll). */
 table.budget-compare thead th { white-space: normal; }
 table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding-right: .55rem; }
-  last: ""
 /* Make a Payment on My account (2026-11-29): three options, stacked on phones. */
 .make-payment { margin: 1rem 0; }
 .make-payment-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
