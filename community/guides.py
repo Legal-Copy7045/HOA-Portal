@@ -2,7 +2,7 @@
 
 One guide per audience, written as plain text files in ``community/guide_files/<slug>.txt``
 (the one source: the repository and the portal show the same words), with pictures the
-persona walkthrough takes on the fictional demo community before every release
+persona walkthrough takes on the fictional demo community once a week
 (``python3 regression/run.py guide-pictures``; spec ``regression/guide_shots.yaml``).
 Each guide has its own permission in ``core/policy.py`` (``guide.<slug>``): a person
 sees only the guides of the roles they hold. The board reads every guide, so it can help
