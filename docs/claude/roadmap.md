@@ -102,7 +102,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
-| 0.102.0 | Planned: the wider page layout on its own (owner approved the mockup 2026-12-12). | the spacing thread's layout PR |
+| 0.102.0 | One page width everywhere (1440 px), 290 px menu with "&" section headings, `navWraps` walk check (owner approved the screenshots 2026-12-12). | PR 153 |
 | 0.101.0 | Owner asks of 2026-12-12: letters by mail (D-LETTERS-MAIL), combined mailings (D-COMBINE), ARC permit box and decision email status, ARC acknowledgment first and appeal only denials and conditions (D-ARC-APPEAL), Possible double payments, setting links and resale answers per certificate (D-NEEDS), waiting approvals reach the board, button spacing and aligned tables, month-end financial statements filed in Documents, People "Last seen", budget assessment split, live meeting QR fixes, bring forward an item (D-FORWARD); guide pictures weekly. | PRs 138-142, 144-151 |
 | 0.100.0 | Released 2026-12-12 (v0.100.0): illustrated guides in Help by role (D-GUIDES), ARC menu switch wrap. | PR 136 |
 | 0.99.0 | Released 2026-12-12 (v0.99.0): owner 2026-12-12 ("do that"): autopay after a late bank failure (0.96.0 BUG-002), audit pages tell people apart (0.93.0 EXP-001, 0.96.0 BUG-003), the 0.98.0 review's info notes, and a (1) on System status for a release to install ("add a (1) to the system status or server tasks when there's a new version to install") | |
