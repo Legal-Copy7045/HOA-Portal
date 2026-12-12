@@ -97,7 +97,7 @@ module.exports = {
       await row.locator('summary').click();
       await chair.submit({ reason: 'Added by mistake (walk)' }, { form: row.locator('form'), button: 'Mark not present', expectPath: checkin });
       await chair.see('Marked not present');
-      await chair.see('Checked in (2)');
+      await chair.see('Checked in (3)'); // the secretary and two owners
       if ((await chair.text('[data-testid=checkin-list]')).includes(o3)) fail('the walk-in marked not present is still listed');
     });
 
