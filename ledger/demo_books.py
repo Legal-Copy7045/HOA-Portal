@@ -27,7 +27,7 @@ def _months(first: datetime.date, last: datetime.date):
     return periods.months_between(first, last)
 
 
-def seed(today: datetime.date | None = None) -> dict:
+def seed(today: datetime.date | None = None, *, activity: bool = False) -> dict:
     from community import demo
     from ledger.books import close, coding, funds, journal, package, periods
     from ledger.books.models import CloseHow, LineSign, PeriodClose, PeriodKind
@@ -118,7 +118,10 @@ def seed(today: datetime.date | None = None) -> dict:
         # The operating budget's spending, paid from operating each month
         # (owner 2026-12-12 via the coordinator: a realistic year of activity
         # for the statements, the walk and the guides).
-        spending = _spending_categories(cats)
+        # ``activity`` (the full demo, ``manage.py seed_demo_books``): owners'
+        # checks and the budget's spending too; tests that make their own
+        # payments leave it off.
+        spending = _spending_categories(cats) if activity else {}
         for text, category in spending.items():
             coding.save_rule(
                 name=f"{text.title()} (demo)",
@@ -131,7 +134,8 @@ def seed(today: datetime.date | None = None) -> dict:
         last_month_end = today.replace(day=1) - datetime.timedelta(days=1)
         n = 0
         keys = _months(start + datetime.timedelta(days=1), last_month_end)
-        n = _owner_payments(keys, op, board_user, n)
+        if activity:
+            n = _owner_payments(keys, op, board_user, n)
         this_year = periods.year_bounds(fy_now)[0]
         for key in keys:
             m_start, m_end = periods.month_bounds(key)
