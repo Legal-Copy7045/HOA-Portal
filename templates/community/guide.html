@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}{{ guide.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <nav class="crumbs no-print" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a>{% if others %} / <a href="{% url 'guides' %}">Guides</a>{% endif %} / {{ guide.title }}</nav>
+  <nav class="crumbs no-print" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / <a href="{% url 'guides' %}">Guides</a> / {{ guide.title }}</nav>
   <div class="page-head"><div><h1>{{ guide.title }}</h1>
     <p class="subtitle">{{ guide.summary }}</p></div>
     <div class="actions no-print"><button type="button" class="secondary" data-print data-testid="guide-print">{% icon "file" %} Print or save as PDF</button></div></div>

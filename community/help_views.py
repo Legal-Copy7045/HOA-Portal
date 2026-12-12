@@ -434,15 +434,14 @@ def _guide_or_refuse(request, slug):
 
 @login_required
 def guides_index(request):
-    """Guides: the illustrated guides of the person's roles; one guide opens directly."""
+    """Guides: the illustrated guides of the person's roles (a list even with one: the
+    guide's breadcrumb leads here, and a forward would read as a broken page)."""
     from community import guides
 
     policy.require(request.user, "help.view")
     found = guides.for_user(request.user)
     if not found:
         raise PermissionDenied
-    if len(found) == 1:
-        return redirect(reverse("guide", args=[found[0].slug]))
     return render(
         request,
         "community/guides.html",

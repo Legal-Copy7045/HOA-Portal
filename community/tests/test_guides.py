@@ -171,18 +171,16 @@ def test_each_role_reads_only_its_own_guides(client, people, who):
     # Help's tile and the guides list name only the person's own guides.
     help_page = client.get(reverse("help")).content.decode()
     assert 'data-testid="help-tile-guides"' in help_page
-    # The tile always opens the guides list, which forwards a one-guide person to
-    # their guide (0.100.0 readiness PAGE-2288: the owner's crawl must reach it).
-    assert f'href="{reverse("guides")}" data-testid="help-tile-guides"' in help_page
+    # The guides list opens as a page for everyone, even with one guide, and each
+    # guide's breadcrumb leads to it (0.100.0 readiness PAGE-2288/2232: a forward
+    # read as a broken page, and an owner never reached the list).
     listing = client.get(reverse("guides"))
-    if len(mine) == 1:
-        assert listing.status_code == 302
-        assert listing["Location"] == reverse("guide", args=[next(iter(mine))])
-    else:
-        assert listing.status_code == 200
-        body = listing.content.decode()
-        for slug in guides.SLUGS:
-            assert (reverse("guide", args=[slug]) in body) == (slug in mine), (who, slug)
+    assert listing.status_code == 200
+    body = listing.content.decode()
+    for slug in guides.SLUGS:
+        assert (reverse("guide", args=[slug]) in body) == (slug in mine), (who, slug)
+    first = client.get(reverse("guide", args=[next(iter(mine))])).content.decode()
+    assert f'<a href="{reverse("guides")}">Guides</a>' in first
 
 
 @pytest.mark.django_db
