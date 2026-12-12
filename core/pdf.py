@@ -998,6 +998,8 @@ POST_ONLY_KINDS = {
     "never mailed",
     "work_order": "work orders go to vendors",
     "check": "checks on pre-printed stock",
+    "combined": "a combined envelope (D-COMBINE) carries its parts' own letters, each "
+    "with its own box where its kind has one; the envelope adds none of its own",
 }
 PREFER_EMAIL_PAD = 6
 PREFER_EMAIL_GAP = 12  # space above the box

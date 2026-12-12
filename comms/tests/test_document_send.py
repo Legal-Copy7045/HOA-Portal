@@ -709,12 +709,13 @@ def test_a_reviewer_sees_send_by_mail_when_the_service_is_ready(w, service, clie
 # --- 0.101.0 release review fixes ---------------------------------------------------------------
 
 
-def test_the_email_request_letters_are_not_mailed_twice_in_a_month(w, service, client):
-    """Review BUG-003: a second press never pays for a second letter."""
+def test_the_email_request_letters_are_not_mailed_twice_in_a_month(w, client):
+    """Review BUG-003: a second press never pays for a second letter (a letter
+    closed as not sent, as the service's test mode closes it, does not count)."""
     from accounts import services as accounts
 
     first = accounts.mail_email_requests(actor=w["board"])
-    assert first["test"] + first["sent"] == 1
+    assert first["waiting"] == 1
     again = accounts.mail_email_requests(actor=w["board"])
     assert again["recent"] == 1 and not (again["test"] + again["sent"] + again["waiting"])
     client.force_login(w["board"])

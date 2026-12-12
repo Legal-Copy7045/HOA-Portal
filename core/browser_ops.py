@@ -619,10 +619,17 @@ def board_items(user) -> list:
         from core import approval_rules, release_preview
 
         # A sysadmin off the board: only a preview install can wait for them,
-        # and only while its rule asks for a second person.
-        if not policy.can(user, "system.run_task") or not approval_rules.needs_second(
-            release_preview.RULE
-        ):
+        # and only while its rule asks for a second person. The cheap state
+        # first (their roles are on the login, then whether anything waits):
+        # the operations permission is asked only when there is something to
+        # show, so ordinary pages never check one (D97; 0.101.0 integration).
+        if policy.SYSADMIN not in policy.roles_for(user).groups:
+            return []
+        if not approval_rules.needs_second(release_preview.RULE):
+            return []
+        if not pending().filter(state=State.APPROVAL).exists():
+            return []
+        if not policy.can(user, "system.run_task"):
             return []
     from django.urls import reverse
 
