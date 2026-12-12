@@ -45,6 +45,7 @@ urlpatterns = [
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
     path("paper-mail/new/", papermail_views.paper_mail_new, name="paper_mail_new"),
+    path("paper-mail/combine/", papermail_views.paper_mail_combine, name="paper_mail_combine"),
     path(
         "paper-mail/statements/",
         papermail_views.paper_mail_statements,

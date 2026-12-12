@@ -15,7 +15,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Resale certificates | Finance overview → Resale certificates; My items | Start preparing, issue the certificate | — |
 | Tasks and deadlines | Association → Tasks and deadlines | Create and close tasks; recurring deadlines | — |
 | Homes and owners | Association → Homes and owners | Read; add account contacts | Ownership, seats, roles, invitations |
-| Paper mail | Association → Paper mail | Prepare, print, mark as mailed | Paper mail settings |
+| Paper mail | Association → Paper mail | Prepare, print, combine mailings into one envelope per home, mark as mailed | Paper mail settings |
 | Board agenda | Publish and decide → Board agenda | Add and prepare items | Send for approval, decide, publish |
 | Announcements, calendar, documents | Publish and decide → Announcements, Calendar, Documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
 | Owner notices (0.83.0) | A meeting's notice step, the budget page, a special assessment, Announcements ("Also mail this to paper homes"); Paper mail → Owner notices | Draft the notice; print and mail its paper letters once approved, mark them mailed | Approve it (a board member other than the drafter): only then do the emails and letters go out |
