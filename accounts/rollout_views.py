@@ -79,6 +79,8 @@ def rollout_page(request):
         # service when it is ready, else into Paper mail.
         "can_mail_letters": features.enabled("paper_invitations", request)
         and policy.can(request.user, "mail.print"),
+        # Owner 2026-12-12: the letter asking for an email goes by mail too.
+        "can_mail_email_requests": policy.can(request.user, "mail.print"),
         "mail_service": _mail_service(),
         # Owner 2026-12-01: the welcome letter opens every invitation; a link
         # to its wording for whoever may edit it.
@@ -190,6 +192,31 @@ def rollout_letters_mail(request):
     except rollout.RolloutError as exc:
         messages.error(request, str(exc))
         return redirect("rollout")
+    messages.success(request, "Invitation letters: " + _mail_counts(out) + ".")
+    return redirect("rollout")
+
+
+@login_required
+@require_POST
+def rollout_email_requests_mail(request):
+    """Mail the letter asking for an email address to every owner without
+    one (owner 2026-12-12: every generated letter can go through the
+    print-and-mail service), each through the service when it is ready, else
+    into Paper mail. Board (``invite.send``) with ``mail.print``."""
+    from accounts import services
+
+    policy.require(request.user, "invite.send")
+    policy.require(request.user, "mail.print")
+    try:
+        out = services.mail_email_requests(actor=request.user, request=request)
+    except services.InvitationError as exc:
+        messages.error(request, str(exc))
+        return redirect("rollout")
+    messages.success(request, "Letters asking for an email address: " + _mail_counts(out) + ".")
+    return redirect("rollout")
+
+
+def _mail_counts(out: dict) -> str:
     parts = []
     if out["sent"]:
         parts.append(f"{out['sent']} sent through the print-and-mail service")
@@ -201,8 +228,7 @@ def rollout_letters_mail(request):
         parts.append(f"{out['failed']} could not go through the service: print from Paper mail")
     if out["skipped"]:
         parts.append(f"{out['skipped']} skipped (no letter possible now)")
-    messages.success(request, "Invitation letters: " + "; ".join(parts) + ".")
-    return redirect("rollout")
+    return "; ".join(parts) or "nothing to send"
 
 
 @login_required

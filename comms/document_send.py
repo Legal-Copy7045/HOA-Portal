@@ -38,6 +38,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMessage, get_connection
 from django.http import Http404
 
@@ -94,6 +95,12 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object], None] | None = field(repr=False, default=None)
+    # Owner 2026-12-12: who may Send by mail. ``mail.print`` (board and
+    # manager, through Paper mail) unless the kind names a narrower right of
+    # its own (ARC decision letters: ``arc.letter_mail``, ARC reviewers too).
+    # Someone who holds only that right never opens Paper mail: the letter
+    # goes straight to the print-and-mail service (``_mail_direct``).
+    mail_permission: str = "mail.print"
 
     @property
     def spec(self) -> dict:
@@ -135,8 +142,39 @@ def may_send(user, doc: Document) -> bool:
     return not conflicts.own_matter(user, doc.matter)
 
 
-def may_mail(user) -> bool:
-    return can(user, "mail.print")
+def may_mail(user, doc: Document | None = None) -> bool:
+    """Whether ``user`` may Send by mail (``doc``: its own mail right)."""
+    if can(user, "mail.print"):
+        return True
+    return doc is not None and doc.mail_permission != "mail.print" and _direct_ok(user, doc)
+
+
+def _direct_ok(user, doc: Document) -> bool:
+    """A narrower mail right (not ``mail.print``): the kind's right, and the
+    print-and-mail service ready (without Paper mail, nothing else could
+    print it)."""
+    from comms import print_mail
+
+    if not can(user, doc.mail_permission):
+        return False
+    ready, _why = print_mail.service_ready(enclosure=False)
+    return ready
+
+
+def _already_mailed(doc: Document) -> bool:
+    """A mailing of this document that was not closed as not sent."""
+    from comms import papermail
+    from comms.models import Mailing
+
+    with system_access("document send: mailed before"):
+        rows = Mailing.objects.filter(
+            shared_values__document__kind=doc.kind, shared_values__document__key=doc.key
+        )
+        for mailing in rows:
+            event = papermail.closing_event(mailing)
+            if event is None or event.kind != "discarded":
+                return True
+    return False
 
 
 # --- Who and how --------------------------------------------------------------------------
@@ -226,7 +264,10 @@ def offer(user, doc: Document) -> dict | None:
         "doc": doc,
         "preference": preference_lines(doc),
         "can_email": doc.email_ok and bool(email_targets(doc)),
-        "can_mail": may_mail(user) and bool(groups),
+        "can_mail": may_mail(user, doc) and bool(groups),
+        # Owner 2026-12-12: every letter can go by the mail service; someone
+        # who may send it but not mail is told who does.
+        "mail_by_others": not may_mail(user, doc) and bool(groups),
         "letters": len(groups),
         "classes": [(k, CLASS_LABELS[k]) for k in doc.classes],
         "default_class": doc.default_class,
@@ -320,6 +361,41 @@ def _mail(
     return mailing, outcome, service
 
 
+def _mail_direct(doc: Document, mail_class: str, *, actor, request) -> tuple[object, str, dict]:
+    """Send by mail for someone with the kind's own mail right but not Paper
+    mail (owner 2026-12-12: an ARC reviewer mails the ARC decision letter).
+    Only when the print-and-mail service is ready, never twice for one
+    document (unless an earlier mailing was closed as not sent), in this
+    request; the Paper mail steps run under a grant of exactly what they
+    check (``core.policy.granted_for``), and the reviewer is sent back to the
+    request's page, never to Paper mail, so no mailing address is shown.
+    The service's invoice still waits for the usual approval."""
+    from comms import print_mail
+    from core.policy import granted_for
+
+    if doc.mail_permission == "mail.print":
+        raise PermissionDenied("mail.print")
+    ready, why = print_mail.service_ready(enclosure=False, request=request)
+    if not ready:
+        raise SendError(
+            f"The print-and-mail service cannot take it now ({why}): the board or manager "
+            "sends it from this page."
+        )
+    if _already_mailed(doc):
+        raise SendError(
+            f"The {doc.title.lower()} was already sent by mail; the board or manager can "
+            "send it again."
+        )
+    with granted_for(actor, {"mail.print", "invoice.enter", "vendor.manage"}, because=doc.kind):
+        mailing, outcome, service = _mail(
+            doc, mail_class, actor=actor, request=request, background=False
+        )
+    if outcome == "paper":
+        # Cannot happen after the check above; never leave it unexplained.
+        service["problem"] = service.get("problem") or "the service was not ready"
+    return mailing, outcome, service
+
+
 def send(
     kind: str,
     key: str,
@@ -367,12 +443,16 @@ def send(
             raise SendError("Nobody this is addressed to has a portal login with an email.")
         emailed, failed = _email(doc, targets)
     elif channel == MAIL:
-        require(actor, "mail.print")
         if mail_class not in doc.classes:
             raise SendError("Choose how to mail it.")
-        mailing, outcome, service = _mail(
-            doc, mail_class, actor=actor, request=request, background=background
-        )
+        if doc.mail_permission == "mail.print" or can(actor, "mail.print"):
+            require(actor, "mail.print")
+            mailing, outcome, service = _mail(
+                doc, mail_class, actor=actor, request=request, background=background
+            )
+        else:
+            require(actor, doc.mail_permission)
+            mailing, outcome, service = _mail_direct(doc, mail_class, actor=actor, request=request)
     else:
         raise SendError("Choose email or mail.")
     if doc.after_send is not None and (emailed or mailing is not None):

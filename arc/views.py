@@ -974,14 +974,18 @@ def arc_letter(request, pk, decision_id):
     if decision is None:
         raise Http404
     record_event("arc.letter_downloaded", request=request, actor=request.user, target=req)
-    return attachments.pdf_response(
-        services.decision_letter(
+    from core import pdf
+
+    # The download is laid out like the print-and-mail service's copy (D180
+    # PLAIN; owner 2026-12-12: "the letter that goes through PostGrid is
+    # fine"): the recipient under the letterhead, no envelope-window gap.
+    with pdf.plain_layout():
+        data = services.decision_letter(
             req,
             decision,
             private_address=services.letter_shows_mailing_address(request.user, req),
-        ),
-        f"arc-decision-{req.pk}-{decision.pk}.pdf",
-    )
+        )
+    return attachments.pdf_response(data, f"arc-decision-{req.pk}-{decision.pk}.pdf")
 
 
 @login_required

@@ -39,7 +39,7 @@
   <section class="card" id="invite-one">
     <h2>Invite one person</h2>
     <p>Open the person's record and choose <strong>Invite</strong>{% if can_open_people %}: <a href="{% url 'people' %}">find the person</a>, or <a href="{% url 'people' %}?add=1#add-person">add a new one</a> first{% endif %}. Or check one or more owners in the list below and use <strong>Preview and send</strong>.</p>
-    {% if no_email_count %}<p class="small"><a href="{% url 'invitations' %}?letters=1">{% icon "download" %} Letters for owners without email ({{ no_email_count }})</a>: a letter that asks them for an email address.</p>{% endif %}
+    {% if no_email_count %}<p class="small"><a href="{% url 'invitations' %}?letters=1">{% icon "download" %} Letters for owners without email ({{ no_email_count }})</a>: a letter that asks them for an email address.</p>{% if can_mail_email_requests %}<form method="post" action="{% url 'rollout_email_requests_mail' %}" data-confirm="Send the letter asking for an email address by First-Class mail to each of the {{ no_email_count }} owner(s) without one? {% if mail_service.ready %}It goes through {{ mail_service.name }}{% if mail_service.test_mode %} in test mode: nothing is mailed{% endif %}.{% else %}It waits in Paper mail to print.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small" data-testid="rollout-mail-email-requests">{% icon "send" %} Send by mail ({{ no_email_count }})</button></form>{% endif %}{% endif %}
   </section>
 
   <h2 id="who-signed-up">Who has signed up</h2>
