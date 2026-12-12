@@ -101,6 +101,9 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 
 | Version | Content | Branches |
 |---|---|---|
+| 0.102.0 | Planned: the wider page layout on its own (owner approved the mockup 2026-12-12). | the spacing thread's layout PR |
+| 0.101.0 | Owner asks of 2026-12-12: letters by mail (D-LETTERS-MAIL), combined mailings (D-COMBINE), ARC permit box and decision email status, ARC acknowledgment first and appeal only denials and conditions (D-ARC-APPEAL), Possible double payments, setting links and resale answers per certificate (D-NEEDS), waiting approvals reach the board, button spacing and aligned tables, month-end financial statements filed in Documents, People "Last seen", budget assessment split; guide pictures weekly. | PRs 138, 139, 140, 141, 142, 144, 145, 146, 147, 149, 150 |
+| 0.100.0 | Released 2026-12-12 (v0.100.0): illustrated guides in Help by role (D-GUIDES), ARC menu switch wrap. | PR 136 |
 | 0.99.0 | Released 2026-12-12 (v0.99.0): owner 2026-12-12 ("do that"): autopay after a late bank failure (0.96.0 BUG-002), audit pages tell people apart (0.93.0 EXP-001, 0.96.0 BUG-003), the 0.98.0 review's info notes, and a (1) on System status for a release to install ("add a (1) to the system status or server tasks when there's a new version to install") | |
 | 0.98.0 | Released 2026-12-11 (v0.98.0): owner 2026-12-11 ("yes" to the docs and walk coverage audit): documentation refresh (roadmap, decisions, owner and manager guides, demo test guide), demo data for the 0.92-0.95 features, walk flows for the Act 115 rules, autopay with Pay now and the base calendar, the walk opens the lot map, a stored walk baseline, phone and no-manager versions of two flows, RUNS and WALKTHROUGHS logs | claude/project-thread-b6zlgp |
 | 0.97.0 | Released 2026-12-11 (v0.97.0, PR #133): test-system-only automatic release installs (D-AUTOINSTALL, PR #130) with review fixes | |
