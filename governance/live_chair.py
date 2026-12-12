@@ -114,7 +114,15 @@ def item_state(item, work, live_row) -> tuple[str, str]:
     """The item's state on the chair's and members' agenda: (label, tone)."""
     if work is not None and work.owner_vote_id:
         return owner_vote_line(work.owner_vote), "info"
-    if live_row is not None and live_row.ended_at is None and live_row.current_item_id == item.pk:
+    # Owner 2026-12-12: an item whose vote closed reads Approved / Not
+    # approved even while it is still the chair's current item.
+    decided = item.state in (AgendaState.ADOPTED, AgendaState.RECORDED, AgendaState.FAILED)
+    if (
+        live_row is not None
+        and live_row.ended_at is None
+        and live_row.current_item_id == item.pk
+        and not decided
+    ):
         return "Now", "info"
     if work is not None and work.outcome == LiveOutcome.TABLED:
         return "Tabled", "neutral"
@@ -249,7 +257,7 @@ def no_action(meeting, *, actor, request=None) -> LiveItemWork:
     """The current item was discussed and needs no action."""
     with transaction.atomic():
         live_row, item = _current(meeting, actor, request, "live_no_action")
-        if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED):
+        if item.state in (AgendaState.ADOPTED, AgendaState.RECORDED, AgendaState.FAILED):
             raise LiveMeetingError("This item has already been decided.")
         work = _work_locked(meeting, item, actor)
         work.outcome = LiveOutcome.NO_ACTION
@@ -710,6 +718,19 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["items"] = _item_rows(meeting, live_row, board=True)
     out["progress"] = _progress(out["items"])
     out["arrivals"] = checkin.arrivals(meeting) if checkin.applies(meeting) else []
+    # Board members who arrived by QR or were added are in the Who's here
+    # list itself (0.100.x); the line below it names everyone else.
+    board_ids = {a["person_id"] for a in out.get("attendance") or []}
+    out["other_arrivals"] = [r for r in out["arrivals"] if r["person_id"] not in board_ids]
+    me = agenda._person(user)
+    out["checkin_mode_qr"] = bool(
+        out.get("running")
+        and out.get("can_decide")
+        and out.get("serving")
+        and not out.get("checkin")
+        and me is not None
+        and any(r["person_id"] == me.pk for r in out["arrivals"])
+    )
     out["exec_times"] = executive_times(meeting) if live_row is not None else []
     out["general_notes"] = (
         (live_row.private_notes if live_row.executive else live_row.general_notes)
@@ -721,6 +742,7 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["current_work"] = None
     out["current_documents"] = []
     out["record_choices"] = []
+    out["current_result"] = None
     out["actions"] = meeting_actions(meeting)
     out["assignees"] = assignee_choices() if out.get("is_chair") else []
     out["may_owner_vote"] = False
@@ -737,6 +759,15 @@ def extend_board(out: dict, meeting, user, request) -> dict:
             out.get("is_chair") and current.needs_decision and not current.private
         )
         out["record_choices"] = outcome_choices(current)
+        # Owner 2026-12-12: once the item's vote is closed here, the chair
+        # sees the result read-only, not the motion box and item buttons.
+        last = (
+            live._closed_here(meeting, live_row)
+            .filter(decision__item=current)
+            .order_by("-decided_at", "-pk")
+            .first()
+        )
+        out["current_result"] = live._result_row(last, names=False) if last else None
     return out
 
 

@@ -189,7 +189,7 @@ def _attendance_lines(meeting, live_row) -> list[str]:
         lines.append(
             "Present (board): "
             + "; ".join(
-                f"{a['name']} ({'by phone' if a['by_phone'] else 'own device'}, {_time(a['at'])})"
+                f"{a['name']} ({_HOW_WORDS.get(a.get('mode'), 'own device')}, {_time(a['at'])})"
                 for a in present
             )
             + "."
@@ -213,6 +213,16 @@ def _attendance_lines(meeting, live_row) -> list[str]:
         f"needed: {'met' if q['met'] else 'not met'}."
     )
     return lines
+
+
+# How a board member was present, in the minutes (0.100.x: QR arrivals and
+# walk-ins count as present, owner 2026-12-12).
+_HOW_WORDS = {
+    "device": "own device",
+    "phone": "by phone",
+    "qr": "QR code",
+    "walk_in": "added by the chair",
+}
 
 
 def _previous_minutes_line(meeting) -> str:

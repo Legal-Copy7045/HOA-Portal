@@ -358,6 +358,10 @@ def meeting_here(request, pk, code):
                 if new
                 else f"You were already checked in at {at:%-I:%M %p}.",
             )
+            # Owner 2026-12-12: straight on to the meeting, for any role: the
+            # board and manager to the live page, everyone else to the
+            # meeting's own page (owners watching see "Now discussing").
+            return redirect(_after_checkin(request.user, meeting))
         return redirect("meeting_here", pk=meeting.pk, code=request.POST.get("code", "-")[:80])
     return render(
         request,
@@ -369,8 +373,17 @@ def meeting_here(request, pk, code):
             "open": checkin.is_open(meeting),
             "ended": checkin.ended(meeting),
             "arrival": checkin.my_arrival(meeting, request.user),
+            "meeting_url": _after_checkin(request.user, meeting),
         },
     )
+
+
+def _after_checkin(user, meeting) -> str:
+    """Where a check-in lands: the live meeting page for those who may open
+    it (board and manager, D-LIVE), else the meeting's page."""
+    if meeting.kind != "committee" and policy.can(user, "agenda.view"):
+        return reverse("meeting_live", args=[meeting.pk])
+    return reverse("meeting_detail", args=[meeting.pk])
 
 
 @login_required

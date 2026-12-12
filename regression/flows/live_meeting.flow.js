@@ -1,6 +1,7 @@
 // A live board meeting, end to end (D201; the chair's live meeting D195, QR check-in D196):
-// the president chairs from the live page; the treasurer (desktop) and the secretary (phone)
-// check in and vote on their own devices; the director is recused on the private item about
+// the president chairs from the live page; the treasurer (desktop) checks in on their own
+// device, the secretary scans the QR code on a phone (counted present, lands on the live
+// page), then checks in there to vote; the director is recused on the private item about
 // their own home; two owners scan the check-in QR code on their phones, sign in and tap
 // "I'm here"; the chair adds a walk-in and marks them "Not present"; the meeting ends, the
 // minutes are reviewed, approved by the board on their own devices and published; an owner
@@ -29,11 +30,10 @@ module.exports = {
       if (!/You're checked in/.test(await bar(chair))) fail('the chair is not shown as checked in');
     });
 
-    await t.step('treasurer, secretary, director', 'check in on their own devices (the secretary on a phone)', async () => {
+    await t.step('treasurer, director', 'check in on their own devices', async () => {
       treasurer = await t.as('treasurer');
-      secretary = await t.as('secretary', { width: 'phone' });
       director = await t.as('director');
-      for (const p of [treasurer, secretary, director]) {
+      for (const p of [treasurer, director]) {
         await p.go(live);
         await p.see('The chair chooses the next item');
         await p.notSee('End meeting and review minutes');
@@ -50,10 +50,25 @@ module.exports = {
       if (!here.startsWith(`/meetings/${f.meeting}/here/`)) fail(`the QR code leads to ${here.replace(/\d+\.[0-9a-f]+/, '{code}')}, not this meeting's check-in`);
     });
 
-    await t.step('owner', 'scans the code on a phone, signs in and taps "I\'m here"', async () => {
+    // Owner 2026-12-12: a board member who checks in by QR code is present (Who's here and the
+    // quorum) and lands on the live page; voting there still takes "I'm here" on the device.
+    await t.step('secretary', 'scans the code on a phone, taps "I\'m here", lands on the live page and is counted present', async () => {
+      secretary = await onPhoneFromQr(t, 'secretary', here, freshCode);
+      await secretary.submit({}, { button: "I'm here", expectPath: live });
+      await secretary.see("You're checked in");
+      await secretary.see('You\'re counted as present');
+      await chair.go(live);
+      const row = chair.page.locator('[data-testid=live-attendance-list] li').filter({ hasText: secretary.name }).first();
+      if ((await row.getAttribute('data-present')) !== 'yes') fail('the secretary checked in by QR code is not shown as present');
+      if (!/Checked in by QR code/.test(await row.innerText())) fail('the secretary\'s row does not say "Checked in by QR code"');
+      await secretary.submit({}, { button: "I'm here", expectPath: live });
+      if (!/You're checked in/.test(await bar(secretary))) fail('the secretary is not shown as checked in on the phone');
+    });
+
+    await t.step('owner', 'scans the code on a phone, signs in, taps "I\'m here" and lands on the meeting', async () => {
       owner = await onPhoneFromQr(t, 'owner', here, freshCode);
       await owner.see("Tap \"I'm here\"");
-      await owner.submit({}, { button: "I'm here" });
+      await owner.submit({}, { button: "I'm here", expectPath: `/meetings/${f.meeting}/` });
       await owner.see("You're checked in");
       await owner.refused(live);
       await owner.refused(checkin);
@@ -62,7 +77,7 @@ module.exports = {
 
     await t.step('owner2', 'scans the code on a phone, signs in and taps "I\'m here"', async () => {
       owner2 = await onPhoneFromQr(t, 'owner2', here, freshCode);
-      await owner2.submit({}, { button: "I'm here" });
+      await owner2.submit({}, { button: "I'm here", expectPath: `/meetings/${f.meeting}/` });
       await owner2.see("You're checked in");
       // A second tap records nothing new.
       await owner2.go(here);
@@ -116,6 +131,11 @@ module.exports = {
       await chair.see('Vote closed');
       const results = await chair.text('[data-testid=live-results]');
       if (!/For 2, against 1/.test(results)) fail(`the result reads "${results.slice(0, 160)}", expected For 2, against 1`);
+      // Owner 2026-12-12: a closed item shows its result, not the motion box and item buttons.
+      await chair.see('Vote closed: Adopted', { within: '[data-testid=live-current]' });
+      for (const name of ['Ask the board to approve', 'Table to next meeting', 'No action needed']) {
+        if (await chair.page.locator('[data-testid=live-current]').getByRole('button', { name }).count()) fail(`"${name}" still shows after the vote closed`);
+      }
     });
 
     await t.step('president', "starts the executive session and asks for a vote on the director's own home", async () => {
