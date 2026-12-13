@@ -108,12 +108,12 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Homes and owners, Sign-ups, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
-| Work orders | BM → Maintenance → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
-| Vendors, Vendor onboarding | BM → Maintenance → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |
-| Contracts | BM → Maintenance → Contracts | Contracts | board, manager | [manager](manager.md) |
+| Work orders | BM → Property & vendors → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
+| Vendors, Vendor onboarding | BM → Property & vendors → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |
+| Contracts | BM → Property & vendors → Contracts | Contracts | board, manager | [manager](manager.md) |
 | Renewals | BM → Property & vendors overview → Renewals | Renewals | board, manager, auditor | [operations](operations.md#records-retention-and-legal-holds) |
-| Capital projects | BM → Maintenance → Capital projects | Capital projects | board, manager | [finance](finance.md#other-finance-features) |
-| Insurance claims | BM → Maintenance → Insurance claims | Insurance claims | board, manager | [finance](finance.md#other-finance-features) |
+| Capital projects | BM → Property & vendors → Capital projects | Capital projects | board, manager | [finance](finance.md#other-finance-features) |
+| Insurance claims | BM → Property & vendors → Insurance claims | Insurance claims | board, manager | [finance](finance.md#other-finance-features) |
 | Finance overview, bank balance tiles | BM → Finance → Finance overview | core | board, manager, auditor | [finance](finance.md) |
 | Owner accounts, Record payments | BM → Finance → Owner accounts | core | board, manager | [finance](finance.md#owner-accounts-and-the-monthly-charge) |
 | Invoices | BM → Finance → Invoices | core | board approves; manager enters | [finance](finance.md#invoices-and-approvals) |
