@@ -1169,7 +1169,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                     "your bank sends it."
                 )
                 tone, url, step = "info", "", False
-            if not url and due is not None:
+            if not url and due is not None and not processing:
                 # Online payment not available (WD-HOME-001): say so plainly;
                 # how to pay is on the step below.
                 line += (" " if line else "") + (

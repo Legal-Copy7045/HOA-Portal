@@ -2305,6 +2305,14 @@ def _balance_items(user, roles) -> list[Item]:
         # since it (review BUG-005).
         upcoming = oldest is not None and oldest > timezone.localdate()
         when = f" · due {'by' if upcoming else 'since'} {short_date(oldest)}" if oldest else ""
+        # 0.106.0 (owner 2026-12-13): a charge past its date is tagged Overdue; a bank
+        # payment on its way that covers all of it is said, with no tag.
+        from payments.bank_status import covers_balance
+        from payments.bank_status import processing as bank_processing
+
+        tone = "info" if upcoming else ("danger" if oldest is not None else "warning")
+        if covers_balance(bank_processing(user, lot.pk, since), statement.balance):
+            tone, when = "info", " · a bank payment for it is processing"
         offline = {}
         if lot.pk in payable:
             label, url = _pay_shortcut(user, lot)
@@ -2317,7 +2325,7 @@ def _balance_items(user, roles) -> list[Item]:
                 f"{format_cents(statement.balance)} due for {lot.label}",
                 f"See your account and how to pay{when}",
                 reverse("my_account"),
-                "info" if upcoming else "warning",
+                tone,
                 oldest,
                 nav="my_account",
                 icon="wallet",
