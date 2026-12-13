@@ -12,3 +12,6 @@
 - feature: "The Base operational calendar page: board and manager read it (the manager cannot confirm), everyone else 404; linked from the Calendar and the setup wizard's Calendar step, where the timing is set; refused confirmations show the reason"
   since: "0.94.0"
   match: ["^unit:governance/tests/test_base_calendar\\.py::test_(the_page|the_board_reviews|the_calendar_links|the_timing_is)", "^unit:core/tests/test_url_matrix\\.py::test_.*base_calendar", "^scenarios:.*board\\.base_calendar", "^manual:base calendar"]
+- feature: "Calendar, Past meetings: the Minutes (or Draft minutes) button is the file's own download under the same document access check and the same 'Document downloaded' audit record; the document page still works for old links"
+  since: "0.105.0"
+  match: ["^unit:governance/tests/test_streamline.py::test_calendar_minutes_button_links_straight_to_the_file"]

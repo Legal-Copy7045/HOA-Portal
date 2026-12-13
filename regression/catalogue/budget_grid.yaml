@@ -17,3 +17,9 @@
   since: "0.53"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_budget_restate_lines\\.py::test_"]
+- feature: "Owners' Budget and money: the Compared column is a plain signed difference from the budget so far (+$1,200.00 or −$350.00), no commentary and no good/bad colors; the board's finance insights table matches"
+  since: "0.105.0"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_variance_filter_is_a_plain_signed_amount", "^unit:ledger/tests/test_historic_budgets.py::test_owner_budget_page_shows_actual_so_far_and_the_selector", "^manual:owner polish 2026-12-13"]
+- feature: "The Money in and Money out chart uses teal and amber tokens (--chart-in, --chart-out) with their own dark values, never red/green meaning"
+  since: "0.105.0"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_money_in_and_out_use_distinct_hues_in_light_and_dark", "^unit:core/tests/test_palettes.py::", "^unit:core/tests/test_css_dark_mode_guard.py::"]
