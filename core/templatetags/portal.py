@@ -39,6 +39,20 @@ def cents(value) -> str:
 
 
 @register.filter
+def variance(actual, budget) -> str:
+    """{{ actual_cents|variance:budget_cents }} -> +$1,200.00 or −$350.00: the
+    plain difference (actual minus budget), no judgement and no colour."""
+    from core.money import format_cents
+
+    if actual is None or budget is None:
+        return ""
+    diff = int(actual) - int(budget)
+    if diff == 0:
+        return "$0.00"
+    return ("+" if diff > 0 else "\u2212") + format_cents(abs(diff))
+
+
+@register.filter
 def dr_minutes(seconds) -> str:
     """{{ dr.restore_seconds|dr_minutes }} -> "14 min 05 s" (D137)."""
     from core.dr_test import minutes_text

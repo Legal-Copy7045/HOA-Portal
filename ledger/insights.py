@@ -890,8 +890,8 @@ def owner_view(
         ctx["chart_in_out"] = charts.paired_bars(
             [f"{m.month:%b}" for m in recent],
             [
-                ("Money in", "c-in", [m.total_income for m in recent]),
-                ("Money out", "c-out", [m.total_expense for m in recent]),
+                ("Money in", "c-flow-in", [m.total_income for m in recent]),
+                ("Money out", "c-flow-out", [m.total_expense for m in recent]),
             ],
             title=f"Money in and money out, FY{fy}"
             if past

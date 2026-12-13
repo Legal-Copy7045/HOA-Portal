@@ -1,4 +1,4 @@
-// The lot map (owner 2026-12-10): a lightbox on the Neighbor directory.
+// The lot map (owner 2026-12-10): shown at the top of the Neighbor directory.
 // Pointing at a lot shows its card beside the pointer; a click, a tap or
 // Enter keeps it in the panel. The cards are the list under the map, copied.
 (function () {
@@ -73,21 +73,4 @@
   }
 
   document.querySelectorAll("[data-lot-map]").forEach(setUp);
-
-  document.querySelectorAll("[data-lot-map-open]").forEach(function (link) {
-    var dialog = document.getElementById(link.getAttribute("data-lot-map-open"));
-    if (!dialog || typeof dialog.showModal !== "function") return;
-    link.addEventListener("click", function (e) {
-      e.preventDefault();
-      dialog.showModal();
-    });
-    dialog.querySelectorAll("[data-lot-map-close]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        dialog.close();
-      });
-    });
-    dialog.addEventListener("click", function (e) {
-      if (e.target === dialog) dialog.close();
-    });
-  });
 })();

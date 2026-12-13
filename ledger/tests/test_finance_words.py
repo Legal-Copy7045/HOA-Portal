@@ -103,7 +103,11 @@ def test_finance_pages_explain_their_words_where_they_first_appear(name):
     )
 
 
-@pytest.mark.parametrize("name", FINANCE_TEMPLATES)
+# Owner, 2026-12-13: the "What this page is for" box is gone from the budget pages.
+NO_PURPOSE_BOX = {"ledger/budgets.html", "ledger/budget_and_money.html"}
+
+
+@pytest.mark.parametrize("name", [n for n in FINANCE_TEMPLATES if n not in NO_PURPOSE_BOX])
 def test_finance_pages_say_what_they_are_for(name):
     source = (TEMPLATES / name).read_text()
     assert 'class="page-purpose"' in source and "What this page is for:" in source, name
@@ -335,3 +339,25 @@ def test_finance_page_keeps_the_strict_csp(client, person):
     page = response.content.decode()
     assert not re.search(r"<script(?![^>]*\bsrc=)", page)
     assert not re.search(r"\son[a-z]+=", page)
+
+
+def test_variance_filter_is_a_plain_signed_amount():
+    from core.templatetags.portal import variance
+
+    assert variance(120000 + 5000, 5000) == "+$1,200.00"
+    assert variance(5000, 40000) == "−$350.00"
+    assert variance(100, 100) == "$0.00"
+    assert variance(None, 100) == ""
+
+
+def test_money_in_and_out_use_distinct_hues_in_light_and_dark():
+    from pathlib import Path
+
+    from core import palettes
+
+    site = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".chart .c-flow-in { fill: var(--chart-in); }" in site
+    assert ".chart .c-flow-out { fill: var(--chart-out); }" in site
+    assert "--chart-in: #0f766e; --chart-out: #b45309;" in site
+    assert palettes.DARK_STATE_TOKENS["--chart-in"] != palettes.DARK_STATE_TOKENS["--chart-out"]
+    assert "--chart-in" in palettes.SCHEMES_CSS.read_text()

@@ -1,5 +1,5 @@
 # The lot map on the Neighbor directory (owner 2026-12-10, "All owner names").
-- feature: "The Neighbor directory has a Lot map button that opens our own drawing of the site plan in a lightbox (?map=1 shows it as the page without script); hover or focus shows a lot's card, a click, tap or Enter keeps it in the panel; the viewer's own home is marked"
+- feature: "The Neighbor directory shows our own drawing of the site plan, the lot map, at the top of the page above the owners, board and committees (no button or lightbox; an old ?map=1 link still works); hover or focus shows a lot's card, a click, tap or Enter keeps it in the panel; the viewer's own home is marked"
   since: "0.92.0"
   match: ["^unit:community/tests/test_lot_map.py::test_(the_directory_page_draws_the_map|the_drawing_has_44_lots)", "^manual:lot map: hover, tap and the lightbox"]
 - feature: "Each lot shows its address, lot number and every current owner's name to directory viewers; email and phone only for owners listed in the directory, each as they chose; former owners never; a buyer replaces the seller at once; viewers without directory.view are refused"

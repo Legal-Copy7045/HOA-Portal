@@ -13,6 +13,7 @@ Fictional data only."""
 from __future__ import annotations
 
 import datetime
+import re
 
 import pytest
 import time_machine
@@ -419,7 +420,9 @@ def test_owner_budget_page_shows_actual_so_far_and_the_selector(client, w):
     assert 'data-testid="budget-progress"' in page and 'data-testid="year-select"' in page
     assert "Through October 2026." in page
     assert "Actual so far" in page and "Budget for the year" in page
-    assert "Above the budget for the time of year" in page
+    # The compared column is a plain signed difference: no commentary, no good/bad colors.
+    assert "Above the budget for the time of year" not in page and "On track" not in page
+    assert re.search(r'data-testid="variance">[+\u2212$][\d,.$]*<', page)
     assert 'data-testid="progress-total-expense"' in page
     # Where the figures come from, once for the page (owner, 2026-12-02).
     assert 'data-testid="page-sources"' in page and 'data-testid="progress-unaudited"' not in page
