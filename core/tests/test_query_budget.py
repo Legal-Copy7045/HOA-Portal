@@ -137,7 +137,9 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
-    ("board", "home"): 244,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3
+    # Owner 2026-12-13: Join live meeting at the top of the Dashboard reads the
+    # running live meetings once (one query; owner home within its budget).
+    ("board", "home"): 245,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3; +1
     ("board", "my_items"): 189,  # see history note above BUDGETS; 0.88.0 +4
     ("board", "my_account"): 214,  # see history note above BUDGETS; 0.88.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
@@ -149,7 +151,7 @@ BUDGETS = {
     # apps in one query, phone codes in one, for the page's 25 people).
     ("board", "people"): 201,  # see history note above BUDGETS; 0.88.0 +4
     ("board", "my_lot"): 196,  # see history note above BUDGETS; 0.88.0 +5
-    ("manager", "home"): 120,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4
+    ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5

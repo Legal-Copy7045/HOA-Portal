@@ -102,7 +102,7 @@ After an approval, the request's page shows "About this approval" under your des
 ![Casting a ballot](owners-ballot)
 
 ### Meetings and events
-While a board meeting is live, [[Join live meeting]] is at the top of your Dashboard: it opens the meeting's page, where you can follow what is being discussed. [[Calendar]] lists meetings and events. [[Add to calendar]] puts one in your own calendar. On an event's page, answer for your whole household under [[RSVP]] and [[Save my RSVP]], or sign up to volunteer.
+While a board meeting is live, **Join live meeting** is at the top of your Dashboard: it opens the meeting's page, where you can follow what is being discussed. [[Calendar]] lists meetings and events. [[Add to calendar]] puts one in your own calendar. On an event's page, answer for your whole household under [[RSVP]] and [[Save my RSVP]], or sign up to volunteer.
 
 ![Answering an event's RSVP for your household on a phone](owners-rsvp-phone)
 
