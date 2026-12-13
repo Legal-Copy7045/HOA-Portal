@@ -16,11 +16,12 @@ health check. ``connections()`` is its own check: above 80% of
 Updates (0.88.0): an update builds a new portal image on the server and the
 clean-up after it (infra/poc/free-disk.sh, also Server tasks -> Free disk
 space) removes the older ones. A day-to-day stretch that spans an update or a
-clean-up and in which disk use went down is left out of the fit
-(``steady_points``): freeing space is not a change in the rate, and the card
-says how many were left out. Growth on an update day is kept (0.88.0 review,
-D-L1): an update that leaves more behind is real growth, and leaving it out
-could hide it.
+clean-up and in which disk use went down first takes back what earlier
+updates added (0.105.0), and any more it freed is left out of the fit
+(``steady_points``): freeing space is not a change in the rate. Growth on an
+update day is kept (0.88.0 review, D-L1): an update that leaves more behind
+is real growth, and leaving it out could hide it; only a later clean-up that
+removes it takes it back.
 """
 
 from __future__ import annotations
@@ -192,29 +193,47 @@ def update_times(since) -> list:
 
 
 def steady_points(rows, times) -> tuple[list[tuple[datetime.date, int]], int]:
-    """(points, left out): the disk in use per snapshot with every stretch
-    between two snapshots that has an update or a clean-up in it and in which
-    disk use went down taken out (both its change and its days, so the line
-    joins up), and how many such stretches there were. Growth in such a
-    stretch is kept. The first snapshot is taken as it is."""
+    """(points, freed): the disk in use per snapshot, fitted as a rate, and
+    how many stretches between two snapshots had an update or a clean-up in
+    them and freed space.
+
+    Growth in such a stretch is kept (0.88.0 review D-L1: an update that
+    leaves more behind is real growth) and remembered as what updates added.
+    Space freed in such a stretch is taken off that remembered amount first
+    (0.105.0, owner 2026-12-13: a new image counted as growth and then removed
+    by the clean-up after the next update is not growth; counting it made the
+    test system warn "Disk full in about 34 days" with a flat disk). Freed
+    space beyond what updates added is left out (both its change and its
+    days, so the line joins up): freeing space is not a change in the rate.
+    The first snapshot is taken as it is."""
     points: list[tuple[datetime.date, int]] = []
-    left_out = 0
+    freed = 0
+    added = 0  # growth in update or clean-up stretches not yet freed again
     level = day = prev = None
     for r in rows:
         used = r.disk_total_bytes - r.disk_free_bytes
-        before = None if prev is None else prev.disk_total_bytes - prev.disk_free_bytes
         if prev is None:
             level, day = used, r.taken_on
-        elif used < before and any(prev.taken_at < t <= r.taken_at for t in times):
-            left_out += 1
-            prev = r
-            continue
         else:
-            level += used - (prev.disk_total_bytes - prev.disk_free_bytes)
+            before = prev.disk_total_bytes - prev.disk_free_bytes
+            change = used - before
+            event = any(prev.taken_at < t <= r.taken_at for t in times)
+            if event and change < 0:
+                freed += 1
+                give_back = min(-change, added)
+                if give_back == 0:
+                    prev = r
+                    continue
+                added -= give_back
+                level -= give_back
+            else:
+                if event:
+                    added += change
+                level += change
             day += r.taken_on - prev.taken_on
         points.append((day, level))
         prev = r
-    return points, left_out
+    return points, freed
 
 
 def recent(days: int = TREND_DAYS, now=None) -> list:
@@ -252,7 +271,8 @@ def estimate(rows=None, times=None) -> dict:
         "db_per_day": slope_per_day(db_points),
         "points": len(rows),
         "warn_days": warn_days(),
-        # Days when an update or a clean-up freed space, left out.
+        # Days when an update or a clean-up freed space (taken off what
+        # earlier updates added; the rest left out).
         "updates_left_out": left_out,
     }
 

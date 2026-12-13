@@ -118,18 +118,35 @@ def named_type(*texts: str) -> str | None:
     return found[0] if found else None
 
 
+def required_type(*texts: str) -> str | None:
+    """The one type a vote with this wording must be filed under, or None
+    (no typed matter, or several: see :func:`wording_refusal`)."""
+    named = named_types(*texts)
+    return named[0] if len(named) == 1 else None
+
+
 def wording_refusal(vote_type: str, *texts: str) -> str:
     """Why a vote filed under ``vote_type`` is refused, or "" (BUG-005,
     0.104.0; 0.105.0 EXP-004, owner 2026-12-13). A vote whose wording names a
     typed matter is filed under that matter's type, whatever type was chosen:
     General or another specific type (a removal filed as "Reject the adopted
     budget" would otherwise pass on the lower share). Wording that names
-    several typed matters may be filed under any one of them."""
+    several typed matters is refused under every type (0.105.0 review
+    BUG-001: one extra phrase must never unlock a weaker share, and which of
+    two thresholds is stricter depends on turnout): a separate vote for
+    each, or wording that names only the matter decided."""
     named = named_types(*texts)
-    if not named or vote_type in named:
+    if not named:
         return ""
-    choices = " or ".join(f'"{LABELS[k]}"' for k in named)
+    if len(named) > 1:
+        words = " and ".join(f'"{LABELS[k]}"' for k in named)
+        return (
+            f"This vote's wording is about more than one matter with its own threshold ({words}): "
+            "hold a separate vote for each, or word it so it names only the one it decides."
+        )
+    if vote_type == named[0]:
+        return ""
     return (
         "This vote's wording is about a matter with its own threshold: choose the type "
-        f"{choices} so its share to pass applies."
+        f'"{LABELS[named[0]]}" so its share to pass applies.'
     )

@@ -286,3 +286,106 @@ def test_the_portal_does_not_offer_a_recovery_kit_restore_either(b1, b2):
     delayed.agree(_ask(b1), actor=b2, request=fresh(b2))
     assert setup_mode.on() and not recovery_kit.server_is_new()
     assert recovery_kit.restore_problem()
+
+
+# --- 0.105.0 review fixes and the owner's choice on payments -------------------------------
+
+
+def test_a_lapsed_request_cannot_be_agreed_before_the_worker_runs(b1, b2, monkeypatch):
+    action = _ask(b1)
+    later = timezone.now() + datetime.timedelta(days=7, minutes=1)
+    monkeypatch.setattr(delayed.timezone, "now", lambda: later)
+    with pytest.raises(delayed.DelayedError, match="lapsed"):
+        delayed.agree(action, actor=b2, request=fresh(b2))
+    assert not setup_mode.on()
+
+
+def test_a_request_from_someone_who_left_the_board_does_not_reopen(b1, b2):
+    action = _ask(b1)
+    b1.is_active = False
+    b1.save(update_fields=["is_active"])
+    delayed.agree(action, actor=b2, request=fresh(b2))
+    assert not setup_mode.on()
+    assert delayed.state(action).state == delayed.FAILED
+
+
+def test_agreeing_while_viewing_as_someone_else_is_refused(b1, b2, monkeypatch):
+    from core import demo_mode
+
+    action = _ask(b1)
+    monkeypatch.setattr(demo_mode, "switched", lambda request: True)
+    with pytest.raises(delayed.DelayedError, match="viewing as someone else"):
+        delayed.agree(action, actor=b2, request=fresh(b2))
+    assert not setup_mode.on()
+
+
+def test_it_is_decided_on_its_own_page_never_in_a_batch(b1, b2):
+    from core import batch_decisions
+
+    _ask(b1)
+    items = [i for i in delayed.board_items(b2) if "Reopen initial setup mode" in i.title]
+    assert items and items[0].decision[0] == "setup_reopen"
+    import core.decision_kinds  # noqa: F401  (registers the kinds)
+
+    assert batch_decisions.KINDS["setup_reopen"].batch is False
+
+
+def test_owner_payments_keep_working_when_reopened(b1, b2, settings):
+    """Owner 2026-12-13: Pay online, saved-bank and automatic payments keep
+    working; disbursement checks and new live keys stay refused."""
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.SEED_DEMO_ALLOWED = False
+    delayed.agree(_ask(b1), actor=b2, request=fresh(b2))
+    assert setup_mode.on() and setup_mode.reopened()
+    setup_mode.refuse_real_money("one_time_checkout", livemode=True)
+    setup_mode.refuse_real_money("autopay_charge", livemode=True)
+    assert not setup_mode.holds_owner_payments()
+    with pytest.raises(setup_mode.SetupModeError):
+        setup_mode.refuse_real_money("disbursement_check")
+    from core.credentials import CredentialError
+
+    with pytest.raises(CredentialError):
+        setup_mode.refuse_live_keys("stripe", {"STRIPE_SECRET_KEY": "rk_" + "live_TESTONLY000"})
+
+
+def test_a_fresh_install_still_holds_owner_payments(settings):
+    SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.STARTED, reason="fresh install")
+    settings.DEPLOYMENT_STAGE = "production"
+    assert setup_mode.holds_owner_payments() and not setup_mode.reopened()
+    with pytest.raises(setup_mode.SetupModeError):
+        setup_mode.refuse_real_money("one_time_checkout", livemode=True)
+
+
+# --- Owner 2026-12-13: only the two who reopened it, for at most 72 hours ------------------
+
+
+def test_only_the_two_who_reopened_it_act_alone(b1, b2):
+    b3 = make_member(board=True)
+    delayed.agree(_ask(b1), actor=b2, request=fresh(b2))
+    assert setup_mode.may_act_alone(b1, fresh(b1))
+    assert setup_mode.may_act_alone(b2, fresh(b2))
+    assert not setup_mode.may_act_alone(b3, fresh(b3))
+    assert approval_rules.fallback("security.lower", b3, fresh(b3)) == ""
+    assert approval_rules.fallback("security.lower", b2, fresh(b2)) == approval_rules.BASIS_SETUP
+
+
+def test_a_reopening_ends_after_72_hours(b1, b2, monkeypatch, django_capture_on_commit_callbacks):
+    delayed.agree(_ask(b1), actor=b2, request=fresh(b2))
+    assert setup_mode.on()
+    later = timezone.now() + datetime.timedelta(hours=setup_mode.REOPEN_HOURS, minutes=1)
+    monkeypatch.setattr(setup_mode.timezone, "now", lambda: later)
+    assert not setup_mode.on() and not setup_mode.may_act_alone(b1, fresh(b1))
+    with django_capture_on_commit_callbacks(execute=True):
+        delayed.apply_due(later)
+    assert setup_mode.latest().kind == SetupModeEvent.Kind.TIME_UP
+    assert AuditEvent.objects.filter(action="setup_mode.ended", metadata__how="time_up").exists()
+    assert any("Initial setup mode has ended" in m.subject for m in mail.outbox)
+    assert setup_mode.end_lapsed_reopen(later) is None  # once
+
+
+def test_a_fresh_install_has_no_time_limit_and_any_board_member_acts_alone(b1, monkeypatch):
+    SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.STARTED, reason="fresh install")
+    later = timezone.now() + datetime.timedelta(days=30)
+    monkeypatch.setattr(setup_mode.timezone, "now", lambda: later)
+    assert setup_mode.on() and setup_mode.may_act_alone(b1, fresh(b1))
+    assert setup_mode.end_lapsed_reopen(later) is None

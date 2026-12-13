@@ -92,6 +92,7 @@ SURFACED = {
     "security.lower": "core.delayed.board_items",
     "security.window_longer": "core.delayed.board_items",
     "rules.loosen": "core.delayed.board_items",
+    "setup_mode.reopen": "core.delayed.board_items",  # 0.105.0, D-SETUPREOPEN
     "approval_rules.loosen": "core.delayed.board_items",
 }
 

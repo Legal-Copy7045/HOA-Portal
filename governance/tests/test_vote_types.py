@@ -347,27 +347,32 @@ def test_a_typed_matter_in_the_description_under_another_type_is_refused(w):
     assert not Vote.objects.exists()
 
 
-def test_wording_naming_two_typed_matters_may_be_filed_under_either(w):
-    title = "Amend the Declaration and terminate the planned community"
-    with pytest.raises(services.GovernanceError) as refused:
-        _ = services.create_vote(
-            title=title,
-            kind=VoteKind.FORMAL,
-            options=["Yes", "No"],
-            vote_type="director_removal",
-            actor=w["board"],
-        )
-    words = str(refused.value)
-    assert '"Amend the Declaration" or "End (terminate) the planned community"' in words
-    for filed in ("declaration_amendment", "termination"):
-        vote = services.create_vote(
-            title=title,
+@pytest.mark.parametrize("filed", ["director_removal", "declaration_amendment", "termination"])
+def test_wording_naming_two_typed_matters_is_refused_under_every_type(w, filed):
+    """0.105.0 review BUG-001: one extra phrase never unlocks a weaker share."""
+    with pytest.raises(services.GovernanceError, match="separate vote for each"):
+        services.create_vote(
+            title="Amend the Declaration and terminate the planned community",
             kind=VoteKind.FORMAL,
             options=["Yes", "No"],
             vote_type=filed,
             actor=w["board"],
         )
-        assert vote.vote_type == filed
+    assert not Vote.objects.exists()
+
+
+@pytest.mark.parametrize("filed", ["budget_rejection", "director_removal"])
+def test_a_phrase_in_the_description_never_unlocks_a_weaker_type(w, filed):
+    with pytest.raises(services.GovernanceError, match="separate vote for each"):
+        services.create_vote(
+            title="Remove director Alex Sample",
+            description="Note: this is not a vote to reject the 2027 budget.",
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type=filed,
+            actor=w["board"],
+        )
+    assert not Vote.objects.exists()
 
 
 def test_a_specific_type_with_ordinary_wording_is_kept(w):

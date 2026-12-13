@@ -814,3 +814,28 @@ def test_a_bylaws_amendment_is_refused_before_the_board_votes(w):
     _post(c[0], m, "owner_vote")
     assert live_meeting.open_decision(m) is None
     assert not Vote.objects.exists()
+
+
+def test_an_item_naming_two_typed_matters_is_refused_before_the_board_votes(w):
+    """0.105.0 review BUG-002: never the first or the weaker of two types."""
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Reject the 2027 budget and approve the capital improvement")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    assert live_meeting.open_decision(m) is None
+    assert not Vote.objects.exists()
+
+
+def test_a_bylaws_amendment_named_only_in_the_motion_is_refused_too(w):
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Article 3 change")
+    item.motion_text = "Move to amend the Bylaws, Article 3."
+    item.save(update_fields=["motion_text"])
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    assert live_meeting.open_decision(m) is None
+    assert not Vote.objects.exists()

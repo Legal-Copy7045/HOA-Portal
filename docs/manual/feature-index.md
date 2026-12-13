@@ -111,7 +111,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Work orders | BM → Maintenance → Work orders | Work orders and vendors | board, manager | [manager](manager.md) |
 | Vendors, Vendor onboarding | BM → Maintenance → Vendors | Work orders and vendors / Vendor onboarding | board, manager; board approves | [finance](finance.md#other-finance-features) |
 | Contracts | BM → Maintenance → Contracts | Contracts | board, manager | [manager](manager.md) |
-| Renewals | BM → Maintenance → Renewals | Renewals | board, manager, auditor | [operations](operations.md#records-retention-and-legal-holds) |
+| Renewals | BM → Property & vendors overview → Renewals | Renewals | board, manager, auditor | [operations](operations.md#records-retention-and-legal-holds) |
 | Capital projects | BM → Maintenance → Capital projects | Capital projects | board, manager | [finance](finance.md#other-finance-features) |
 | Insurance claims | BM → Maintenance → Insurance claims | Insurance claims | board, manager | [finance](finance.md#other-finance-features) |
 | Finance overview, bank balance tiles | BM → Finance → Finance overview | core | board, manager, auditor | [finance](finance.md) |

@@ -19,6 +19,7 @@ class Migration(migrations.Migration):
                     ("ended_early", "Ended early by a board member"),
                     ("reentered", "Entered again for testing"),
                     ("reopened", "Reopened by two board members"),
+                    ("time_up", "Ended: 72 hours after reopening"),
                 ],
                 max_length=12,
             ),

@@ -363,7 +363,8 @@ def _owner_vote_type(item, motion: str = "") -> str:
     from governance import vote_types
 
     motion = motion or item.motion_text or ""
-    return vote_types.named_type(item.title, motion) or vote_types.GENERAL
+    # The one typed matter named (several are refused in ask_owner_vote).
+    return vote_types.required_type(item.title, motion) or vote_types.GENERAL
 
 
 def ask_owner_vote(meeting, *, actor, request=None):
@@ -371,6 +372,7 @@ def ask_owner_vote(meeting, *, actor, request=None):
     an owner vote (a board vote opens now, like "Ask the board to
     approve"); once adopted, the owner vote opens (``start_owner_vote``)."""
     from core import approval_rules
+    from governance import vote_types
 
     approval_rules.require_fresh(OWNER_VOTE_RULE, request, error=LiveMeetingError)
     require(actor, "vote.manage", request=request)
@@ -378,7 +380,11 @@ def ask_owner_vote(meeting, *, actor, request=None):
     item = live_row.current_item if live_row is not None else None
     if item is not None and item.private:
         raise LiveMeetingError("A private item can't go to an owner vote.")
-    if item is not None and _owner_vote_type(item) == "bylaws_amendment":
+    named = vote_types.named_types(item.title, item.motion_text or "") if item else []
+    if len(named) > 1:
+        # 0.105.0 review BUG-002: refused before the board votes, as create_vote would.
+        raise LiveMeetingError(vote_types.wording_refusal(named[0], item.title, item.motion_text))
+    if vote_types.BYLAWS in named:
         # § 5306(a)(6)(ii): a Bylaws amendment is voted only at a noticed
         # owners' meeting (0.104.0 review BUG-001: refused before the board votes).
         raise LiveMeetingError(

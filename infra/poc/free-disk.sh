@@ -29,9 +29,12 @@
 #    projects too. It is only a cache and is rebuilt when needed; image
 #    removal above is limited to this portal's own labeled images. The
 #    portal's server is dedicated to the portal, so nothing else loses cache.
-# Never: volumes (database, files, backups), containers, networks, the base
-# images pinned in the compose files (postgres, clamav, cloudflared, the file
-# store: they carry no compose project label), or another project's images.
+#  - Service images the compose files pinned before (0.105.0): for each
+#    pinned repository (postgres, clamav, cloudflared, the file store,
+#    mailpit) whose current pin is on this server, its other images that no
+#    container uses.
+# Never: volumes (database, files, backups), containers, networks, the
+# service images pinned in the compose files now, or another project's images.
 #
 # Prints one plain "Freed ..." line at the end (bytes, measured as the change
 # in free space where Docker keeps its data). Exit 0 even when an image could
@@ -42,7 +45,7 @@ DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -111,6 +114,51 @@ for id in "${OURS[@]}"; do
   fi
 done
 
+# Superseded base images (0.105.0, owner 2026-12-13: the test system still
+# warned "Disk full in about 34 days"). The compose files pin each service
+# image (postgres, clamav, the file store, cloudflared, mailpit) by tag and
+# digest, and the weekly pin refresh and dependency updates move those pins;
+# the image a pin pointed to before stayed on disk for ever. For each pinned
+# repository whose current pin is on this server, every other image of that
+# repository that no container uses goes (plain "docker image rm" by ID,
+# never --force). A repository whose current pin is not here is left alone.
+COMPOSE_DIR="${FREE_DISK_COMPOSE_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
+mapfile -t PINS < <(cat "$COMPOSE_DIR"/docker-compose*.yml 2>/dev/null \
+  | sed -nE 's/^[[:space:]]*image:[[:space:]]*([^[:space:]#]+).*/\1/p' | sort -u)
+base_removed=0
+declare -A BASE_REPOS=() PIN_MISSING=()
+for ref in "${PINS[@]}"; do
+  case "$ref" in "$REPO":*|*'$'*) continue ;; esac
+  [[ "$ref" == *@sha256:* ]] || continue  # only pinned references
+  repo="${ref%%@*}"; repo="${repo%:*}"
+  [[ "$repo" =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || continue
+  BASE_REPOS["$repo"]=1
+  pinned="$(image_id "$ref")"
+  if [ -z "$pinned" ]; then
+    PIN_MISSING["$repo"]=1
+  else
+    KEEP["$pinned"]=pinned
+  fi
+done
+for repo in "${!BASE_REPOS[@]}"; do
+  [ -z "${PIN_MISSING[$repo]:-}" ] || continue
+  mapfile -t THEIRS < <(docker image ls --no-trunc --quiet "$repo" 2>/dev/null | sort -u)
+  for id in "${THEIRS[@]}"; do
+    [[ "$id" =~ $ID_RE ]] || continue
+    [ -n "${KEEP[$id]:-}" ] && continue
+    short="${id#sha256:}"; short="${short:0:12}"
+    if [ "$DRY_RUN" -eq 1 ]; then
+      echo "Would remove superseded $repo image $short"
+      base_removed=$((base_removed + 1))
+    elif docker image rm "$id" >/dev/null 2>&1; then
+      echo "Removed superseded $repo image $short"
+      base_removed=$((base_removed + 1))
+    else
+      echo "Kept $repo image $short: Docker would not remove it (still in use or tagged elsewhere)"
+    fi
+  done
+done
+
 # The build cache: a cap of CACHE_KEEP on what stays (unused entries go, oldest
 # first). Chosen from this Docker's own help text, matching the flag as a whole
 # word: where "docker buildx prune --help" lists --max-used-space (a maximum),
@@ -130,7 +178,7 @@ else
 fi
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Would trim Docker's build cache to $CACHE_KEEP${CACHE_LINE:+ (now ${CACHE_LINE#Build Cache: })}"
-  echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept."
+  echo "Dry run: nothing removed. $removed old portal image(s) would go; $kept kept; $base_removed superseded service image(s) would go."
   exit 0
 fi
 # A refusal is told in plain words (no paths, sockets or command names reach the page: D117);
@@ -170,6 +218,6 @@ FREED=0
 if [ -n "$BEFORE" ] && [ -n "$AFTER" ] && [ "$AFTER" -gt "$BEFORE" ]; then
   FREED=$((AFTER - BEFORE))
 fi
-echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, $CACHE_NOTE.${AFTER:+ Free now: $(human "$AFTER").}"
+echo "Freed $(human "$FREED") ($FREED bytes): $removed old portal image(s) removed, $kept kept, $base_removed superseded service image(s) removed, $CACHE_NOTE.${AFTER:+ Free now: $(human "$AFTER").}"
 [ "$failed" -eq 0 ] || echo "($failed image(s) Docker would not remove were left as they are.)"
 exit 0

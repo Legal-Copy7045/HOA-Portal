@@ -73,6 +73,12 @@ class Handler:
     # The approval rule (D181, ``core.approval_rules``) whose fallbacks and
     # fresh check govern this kind; "" keeps initial setup mode's own rule.
     rule_key: str = ""
+    # Refuse agreeing while viewing as someone else (0.105.0 review EXP-005:
+    # a persona has another id, so the proposer could agree to their own).
+    refuse_switched: bool = False
+    # The decision kind on Decisions waiting ("" : delayed_agree(_sensitive),
+    # which may be decided in a batch).
+    decision_kind: str = ""
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -385,6 +391,16 @@ def agree(action, *, actor, request=None):
     st = state(action)
     if st.state != WAITING_AGREEMENT:
         raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")
+    end = expires_at(action)
+    if end is not None and end <= timezone.now():
+        # 0.105.0 review SEC-001: lapsed, even if the worker has not yet
+        # recorded it (it ends it at its next run).
+        raise DelayedError("This proposal lapsed: nobody agreed in time. It can be proposed again.")
+    if handler(action.kind).refuse_switched:
+        from core import demo_mode
+
+        if demo_mode.switched(request):
+            raise DelayedError("Stop viewing as someone else first.")
     alone = False
     key = handler(action.kind).rule_key
     if action.proposed_by_id == getattr(actor, "pk", None):
@@ -537,6 +553,10 @@ def apply_due(now=None) -> int:
     now = now or timezone.now()
     done = 0
     expire_due(now)
+    from core import setup_mode
+
+    # D-SETUPREOPEN: a reopening's 72 hours are up.
+    setup_mode.end_lapsed_reopen(now)
     for action in _actions().order_by("proposed_at", "id"):
         st = state(action)
         if st.state != WAITING or st.effective_at is None or st.effective_at > now:
@@ -576,7 +596,9 @@ def board_items(user) -> list:
                 detail += f" by {when(end)}, or it lapses"
                 due = timezone.localdate(end)
             # Decisions waiting for you (D134): agree or cancel with the others.
-            kind = "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
+            kind = handler(action.kind).decision_kind or (
+                "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
+            )
             decision = (kind, action.pk)
         else:
             title = action.summary

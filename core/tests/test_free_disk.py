@@ -62,6 +62,9 @@ case "$1" in
         case "$*" in
           *label=com.docker.compose.project=oak-creek-portal*label=com.docker.compose.service=web*)
             cat "$D/ours" ;;
+          *)
+            f="$D/base-$(printf '%s' "${@: -1}" | tr '/' '_')"
+            [ -f "$f" ] && cat "$f" ;;
         esac ;;
       rm)
         if grep -qx -- "$3" "$D/refuse" 2>/dev/null; then exit 1; fi
@@ -169,12 +172,15 @@ def _fake(tmp_path, *, builder_help=HELP_BUILDER, buildx_help=HELP_BUILDX_NEW, c
     return bin_dir, state
 
 
-def _run(bin_dir, *args):
+def _run(bin_dir, *args, compose_dir=None):
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "LC_ALL": "C"}
+    if compose_dir is not None:
+        env["FREE_DISK_COMPOSE_DIR"] = str(compose_dir)
     return subprocess.run(  # noqa: S603  # nosec B603
         [BASH, str(SCRIPT), *args],
         capture_output=True,
         text=True,
-        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "LC_ALL": "C"},
+        env=env,
         timeout=3 * 3600,
     )
 
@@ -198,7 +204,7 @@ def test_dry_run_lists_what_would_go_and_removes_nothing(tmp_path):
         assert f"Keeping portal image {kept[7:19]} ({why})" in out
         assert f"Would remove old portal image {kept[7:19]}" not in out
     assert "Would trim Docker's build cache to 2GB (now 3.1GB" in out
-    assert "Dry run: nothing removed. 2 old portal image(s) would go; 3 kept." in out
+    assert "Dry run: nothing removed. 2 old portal image(s) would go; 3 kept;" in out
     calls = _calls(state)
     assert not [
         c
@@ -386,6 +392,67 @@ def test_the_script_never_touches_volumes_containers_or_other_images():
     assert code.count("--force") == 2 and code.count("prune --force") == 2
 
 
+# --- Superseded service images (0.105.0) ---------------------------------------------------
+
+PG_NOW = "sha256:" + "1" * 64
+PG_OLD = "sha256:" + "2" * 64
+PG_USED = "sha256:" + "3" * 64
+AV_OLD = "sha256:" + "4" * 64
+SW_OLD = "sha256:" + "5" * 64
+PG_REF = "postgres:16.16-alpine@sha256:" + "9" * 64
+AV_REF = "clamav/clamav:1.5.5@sha256:" + "8" * 64
+SW_REF = "chrislusf/seaweedfs:4.57@sha256:" + "7" * 64
+
+
+def _services(tmp_path, state):
+    compose = tmp_path / "compose"
+    compose.mkdir()
+    (compose / "docker-compose.yml").write_text(
+        "services:\n  web:\n    image: oak-creek-portal:local\n"
+        f"  db:\n    image: {PG_REF}\n  files:\n    image: {SW_REF}\n"
+    )
+    (compose / "docker-compose.tunnel.yml").write_text(
+        f"services:\n  clamav:\n    image: {AV_REF}  # pinned\n"
+    )
+    with (state / "tags").open("a") as tags:
+        tags.write(f"{PG_REF} {PG_NOW}\n")  # postgres's pin is here; clamav's is not
+    (state / "base-postgres").write_text(f"{PG_NOW}\n{PG_OLD}\n{PG_USED}\n")
+    (state / "base-clamav_clamav").write_text(f"{AV_OLD}\n")
+    (state / "base-chrislusf_seaweedfs").write_text(f"{SW_OLD}\n")
+    (state / "container-images").write_text(f"{RUNNING}\n{IN_USE}\n{PG_USED}\n")
+    return compose
+
+
+@needs_bash
+def test_superseded_service_images_go_and_the_pinned_ones_stay(tmp_path):
+    """0.105.0 (owner 2026-12-13, the test system's "Disk full in about 34
+    days"): a pin refresh left the image the pin pointed to before. Only
+    images of a pinned repository whose current pin is on the server go,
+    never the pinned one or one a container uses."""
+    bin_dir, state = _fake(tmp_path)
+    compose = _services(tmp_path, state)
+    result = _run(bin_dir, compose_dir=compose)
+    assert result.returncode == 0, result.stderr
+    removed = [c.split()[-1] for c in _calls(state) if c.startswith("image rm")]
+    assert PG_OLD in removed
+    for kept in (PG_NOW, PG_USED, AV_OLD, SW_OLD):  # pinned, in use, pins not here
+        assert kept not in removed
+    assert f"Removed superseded postgres image {PG_OLD[7:19]}" in result.stdout
+    last = [ln for ln in result.stdout.splitlines() if ln.startswith("Freed ")]
+    assert "1 superseded service image(s) removed" in last[0]
+
+
+@needs_bash
+def test_a_dry_run_only_lists_superseded_service_images(tmp_path):
+    bin_dir, state = _fake(tmp_path)
+    compose = _services(tmp_path, state)
+    result = _run(bin_dir, "--dry-run", compose_dir=compose)
+    assert result.returncode == 0, result.stderr
+    assert f"Would remove superseded postgres image {PG_OLD[7:19]}" in result.stdout
+    assert "1 superseded service image(s) would go" in result.stdout
+    assert not [c for c in _calls(state) if c.startswith("image rm")]
+
+
 # --- The image kept for going back, and the update ----------------------------------------
 
 
@@ -559,9 +626,11 @@ def test_growth_on_update_days_counts_and_a_drop_is_left_out():
         _snap(day, used)
     est = growth.estimate()
     assert est["updates_left_out"] == 1  # only the drop
-    assert est["disk_per_day"] > 4 * MB  # the update's 900 MB counts as growth
-    _ok, detail = growth.growth_check()
-    assert "(1 day(s) when an update or a clean-up freed space left out)" in detail
+    # 0.105.0: the drop takes back what the earlier update added, so the
+    # rate is the database's own growth, not the image that came and went.
+    assert est["disk_per_day"] < 50 * MB
+    ok, detail = growth.growth_check()
+    assert ok and detail == "Disk use is not growing"
 
 
 @pytest.mark.django_db
@@ -629,4 +698,66 @@ def test_the_card_says_when_updates_are_left_out(client):
     page = client.get(reverse("system_status")).content.decode()
     assert 'data-testid="growth-updates-note"' in page
     assert "1 day when an update or a clean-up freed space is left out of this estimate" in page
+    assert "take back what earlier updates added" in page
     assert "free-disk" not in page and "docker" not in page.lower()
+
+
+@pytest.mark.django_db
+def test_an_update_that_leaves_more_behind_still_counts():
+    """D-L1 kept: growth on update days with no clean-up taking it back."""
+    days = _days(10)
+    used = 14 * GB
+    for day in days:
+        at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(1, 0)))
+        OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
+        used += 500 * MB
+        _snap(day, used)
+    est = growth.estimate()
+    assert est["updates_left_out"] == 0 and est["disk_per_day"] == 500 * MB
+
+
+@pytest.mark.django_db
+def test_daily_releases_then_a_clean_up_and_a_flat_disk_do_not_warn():
+    """0.105.0 (owner 2026-12-13, the test system's "Disk full in about 34
+    days"): releases add images for a week, one clean-up removes most of
+    them, then the disk is flat: no warning."""
+    days = _days(11)
+    used = 10 * GB
+    for i, day in enumerate(days):
+        at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(1, 0)))
+        if i in range(1, 7):
+            OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
+            used += 900 * MB
+        elif i == 7:
+            OpsEvent.objects.create(at=at, kind="updates", key="update", message="Update installed")
+            used -= 5 * GB
+        used += 4 * MB
+        _snap(day, used)
+    est = growth.estimate()
+    ok, _detail = growth.growth_check()
+    assert ok, est
+    assert est["days_left"] is None or est["days_left"] >= est["warn_days"]
+
+
+def test_freed_space_beyond_what_updates_added_is_left_out():
+    class Row:
+        def __init__(self, day, used, at):
+            self.taken_on, self.taken_at = day, at
+            self.disk_total_bytes, self.disk_free_bytes = 100, 100 - used
+
+    t0 = timezone.now()
+    rows = [
+        Row(datetime.date(2026, 12, d), u, t0 + datetime.timedelta(days=d))
+        for d, u in ((1, 10), (2, 15), (3, 5), (4, 6))
+    ]
+    update_2 = t0 + datetime.timedelta(days=1, hours=12)  # 10 -> 15 (an update)
+    update_3 = t0 + datetime.timedelta(days=2, hours=12)  # 15 -> 5 (a clean-up)
+    points, freed = growth.steady_points(rows, [update_2, update_3])
+    assert freed == 1
+    # The 5 the update added is taken back; the other 5 freed is left out.
+    assert points == [
+        (datetime.date(2026, 12, 1), 10),
+        (datetime.date(2026, 12, 2), 15),
+        (datetime.date(2026, 12, 3), 10),
+        (datetime.date(2026, 12, 4), 11),
+    ]
