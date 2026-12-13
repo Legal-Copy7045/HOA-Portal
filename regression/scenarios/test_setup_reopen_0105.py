@@ -62,8 +62,8 @@ def test_one_board_member_asks_and_a_different_one_agrees(world, as_, effects, w
     assert effects.audit("setup_mode.reopened")
     others = [b for b in P.BOARD if b not in (who, second)]
     for b in others:  # only the two who reopened it act alone
-        assert not setup_mode.may_act_alone(world.user(b), _fresh_request(as_, world, b))
-    assert setup_mode.may_act_alone(world.user(second), _fresh_request(as_, world, second))
+        assert not setup_mode.may_use_alone(world.user(b))
+    assert setup_mode.may_use_alone(world.user(second))
 
 
 @pytest.mark.scenario(FUNCTION)
