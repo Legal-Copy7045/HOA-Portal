@@ -95,10 +95,11 @@ def test_every_secret_taking_server_script_has_a_status_line(client, board):
     assert "infra/poc" not in page and "sudo" not in page
 
 
-def test_the_new_voting_rules_are_on_the_governance_step(client, board):
-    keys = {s.key for s in setup.rules_for("governance")}
+def test_the_new_voting_rules_are_on_the_votes_step(client, board):
+    # B4 (0.104.0): Votes and elections, split out of Meetings and voting.
+    keys = {s.key for s in setup.rules_for("votes")}
     assert {"vote.min_open_days", "vote.allow_early_close", "vote.show_turnout_to_owners"} <= keys
-    page = _page(client, "governance")
+    page = _page(client, "votes")
     assert "Shortest voting period" in page
     assert "close a formal vote or election before its deadline" in page
     assert "Show owners the turnout" in page
@@ -156,12 +157,12 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
     assert "On for 2 portal network(s)" in _page(client, "server")
 
 
-def test_the_board_permissions_wait_is_on_the_governance_step(client, board):
-    """D170: the fallback wait is a governing rule on the Governance step,
-    which links to Board permissions."""
-    keys = {s.key for s in setup.rules_for("governance_records")}
+def test_the_board_permissions_wait_is_on_the_offices_step(client, board):
+    """D170: the fallback wait is a governing rule on the Board offices step
+    (B4, 0.104.0), which links to Board permissions."""
+    keys = {s.key for s in setup.rules_for("offices")}
     assert "board.permission_fallback_days" in keys
-    page = _page(client, "governance_records")
+    page = _page(client, "offices")
     assert "before any board member may act" in page
     assert reverse("board_permissions") in page
 

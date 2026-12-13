@@ -785,3 +785,32 @@ def test_owner_vote_window_is_at_least_the_owners_notice_days():
         actor=governance.SYSTEM,
     )
     assert live_chair.owner_vote_days() == longer
+
+
+# --- 0.104.0 review BUG-001: the owner vote's type comes from its wording ---------------
+
+
+def test_an_owner_vote_on_a_typed_matter_opens_as_that_type(w):
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Remove director Pat Example")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    decision = live_meeting.open_decision(m)
+    for client in c:
+        _post(client, m, "cast", choice="approve", decision=decision.pk)
+    _post(c[0], m, "close_vote")
+    vote = LiveItemWork.objects.get(meeting=m, item=item).owner_vote
+    assert vote is not None and vote.vote_type == "director_removal"
+
+
+def test_a_bylaws_amendment_is_refused_before_the_board_votes(w):
+    b = w["board"]
+    _owner_rules()
+    m, c = _running(w)
+    item = _item(m, b[0], title="Amend the Bylaws, Article 3")
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "owner_vote")
+    assert live_meeting.open_decision(m) is None
+    assert not Vote.objects.exists()

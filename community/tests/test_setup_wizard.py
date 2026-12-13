@@ -122,13 +122,15 @@ def test_signed_out_visitors_go_to_sign_in(client):
 def test_settings_hub_offers_community_setup_to_the_board(client, board):
     """WT-004, WD-019: Settings has the "Change one thing" tiles first, then
     Community setup (where the run stands, the next step, and every step
-    folded under "See all steps")."""
+    folded under "See all steps"; B5 0.104.0: the required path first, the
+    rest folded under "Review when ready")."""
     page = client.get(reverse("settings_hub")).content.decode()
     assert "<h1>Settings</h1>" in page and 'id="setup"' in page
     assert page.index("Change one thing") < page.index('id="setup"')
     assert 'data-testid="setup-next-step"' in page
     steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "<summary>See all steps by section</summary>" in steps
+    assert "<summary>Review when ready (" in steps
+    assert 'data-testid="setup-required-path"' in page
     assert "Your community" in steps and "Server extras (for the sysadmin)" in steps
     assert "Optional, later" not in page
     for key in setup.active_keys():
@@ -316,8 +318,8 @@ def test_skip_records_and_moves_on_without_saving(client, board):
 
 
 def test_back_links_to_the_previous_step(client, board):
-    html = client.get(step_url("late_fees")).content.decode()
-    assert f'href="{step_url("payments")}">Back' in html
+    html = client.get(step_url("money_extra")).content.decode()
+    assert f'href="{step_url("late_fees")}">Back' in html
     html = client.get(step_url("community")).content.decode()
     assert f'href="{reverse("settings_hub")}#setup">Back' in html
 

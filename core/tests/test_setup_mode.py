@@ -111,13 +111,18 @@ def test_the_blank_dataset_starts_it_and_the_full_demo_ends_it():
 
 
 def test_it_ends_by_itself_when_every_step_is_complete(on, b1, django_capture_on_commit_callbacks):
-    for key in setup.WORK_STEPS[:-1]:
+    # Every step, not only the required path (B5, 0.104.0, owner 2026-12-12).
+    every = [k for k in setup.step_keys() if not setup.BY_KEY[k].optional]
+    for key in setup.WORK_STEPS:
+        setup.record_step(key, actor=b1)
+    assert setup_mode.on()  # the required path alone does not end it
+    for key in every[:-1]:
         setup.record_step(key, actor=b1)
     assert setup_mode.on()
-    setup.record_step(setup.WORK_STEPS[-1], skipped=True, actor=b1)
+    setup.record_step(every[-1], skipped=True, actor=b1)
     assert setup_mode.on()  # a skipped step is not done
     with django_capture_on_commit_callbacks(execute=True):
-        setup.record_step(setup.WORK_STEPS[-1], actor=b1)
+        setup.record_step(every[-1], actor=b1)
     assert not setup_mode.on()
     assert setup_mode.latest().kind == SetupModeEvent.Kind.COMPLETED
     assert AuditEvent.objects.filter(action="setup_mode.ended", metadata__how="complete").exists()

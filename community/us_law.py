@@ -465,6 +465,12 @@ SAME_LAW = {
     "reimbursements": "money_extra",
     "projects_claims": "finance_options",
     "governance_records": "governance",
+    # B4 (0.104.0): the meetings and records steps split in four and three.
+    "votes": "governance",
+    "board_decisions": "governance",
+    "governance_calendar": "governance",
+    "resale": "governance",
+    "offices": "governance",
 }
 
 

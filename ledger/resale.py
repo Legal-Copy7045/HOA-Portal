@@ -8,7 +8,7 @@ counsel's edits are a one-file change.
 
 * Items 1 to 17 follow § 5407(a) in its order (``docs/reference/pa-68-5407.txt``).
   Community-wide answers are governing rules (group "Resale", each with its
-  citation, on the setup wizard's Records, resale and board offices step);
+  citation, on the setup wizard's Resale step);
   item 11's answer for the home is on the request. None has a default:
   ``issue_problems`` names each missing answer and Issue is refused.
 * The issuer is the signatory (D192): no separate signing step. At Issue

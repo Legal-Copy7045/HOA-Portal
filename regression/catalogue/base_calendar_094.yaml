@@ -9,6 +9,6 @@
   since: "0.94.0"
   docs: docs/decisions.md
   match: ["^unit:governance/tests/test_base_calendar\\.py::test_(confirming|a_meeting_already|lines_already|moved_meetings|meetings_need|only_the_board|the_entries_are)", "^unit:core/tests/test_append_only_coverage\\.py::"]
-- feature: "The Base operational calendar page: board and manager read it (the manager cannot confirm), everyone else 404; linked from the Calendar and the setup wizard's Meetings and voting step, where the timing is set; refused confirmations show the reason"
+- feature: "The Base operational calendar page: board and manager read it (the manager cannot confirm), everyone else 404; linked from the Calendar and the setup wizard's Calendar step, where the timing is set; refused confirmations show the reason"
   since: "0.94.0"
   match: ["^unit:governance/tests/test_base_calendar\\.py::test_(the_page|the_board_reviews|the_calendar_links|the_timing_is)", "^unit:core/tests/test_url_matrix\\.py::test_.*base_calendar", "^scenarios:.*board\\.base_calendar", "^manual:base calendar"]

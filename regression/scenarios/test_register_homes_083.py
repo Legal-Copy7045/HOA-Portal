@@ -478,11 +478,17 @@ def test_the_setup_guide_runs_in_seven_sections_with_the_homes_step(world, as_, 
 
     client = as_(who)
     hub = client.get(reverse("settings_hub")).content.decode()
-    steps = hub.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
+    # B5 (0.104.0): the seven needed steps come first, open, as their own section;
+    # the seven topical sections fold under "Review when ready".
+    required, rest = hub.split('data-testid="setup-all-steps"', 1)
+    required = required.split('data-testid="setup-required-path"', 1)[1]
+    assert "Needed before opening" in required
+    assert required.count('data-testid="setup-step-item"') == 7
+    steps = rest.split("</details>", 1)[0]
     positions = [steps.find(title.replace("&", "&amp;")) for title in SECTIONS]
     assert all(p >= 0 for p in positions), dict(zip(SECTIONS, positions, strict=True))
     assert positions == sorted(positions), "sections out of order"
-    assert steps.count('data-testid="setup-needed-tag"') == 7
+    assert 'data-testid="setup-needed-tag"' not in steps
     assert "Optional, later" not in hub
     homes = client.get(reverse("setup_step", args=["homes"]))
     assert homes.status_code == 200

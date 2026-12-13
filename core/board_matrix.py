@@ -111,7 +111,18 @@ LOCKED: dict[str, str] = {
     "login.remove_approve": SECOND_PERSON,
     "login.lift": "Any board member may lift a suspension (never their own household's).",
     "login.suspend": "Any board member may suspend a login in an emergency.",
+    # 0.103 review SEC-003 (0.104.0): the register's office rule is shown and
+    # counted here (OFFICERS_ONLY), not narrowed again by the matrix.
+    "register.sign": (
+        "Set by the governing documents: the Treasurer signs; another officer signs as "
+        "acting Treasurer while the office is vacant, when the register pays the Treasurer, "
+        "or once the month's register has waited the fallback days."
+    ),
 }
+# Board actions an office rule of their own leaves to the officers (SEC-003):
+# coverage counts the officers (each can step in as acting), never the
+# directors holding no office.
+OFFICERS_ONLY = frozenset({"register.sign"})
 # Approvals where the first and the second approval share one permission: a
 # narrowing applies to the first; the second may come from any board member
 # (each service passes ``second``). Without that context (a page drawing a
@@ -373,6 +384,9 @@ def audit_refused(user, action: str, *, matter=None, request=None) -> None:
 def able_people(action: str, base: set[int]) -> set[int]:
     """Of ``base`` (people holding the action through the board), those the
     matrix leaves it to (the whole board while the fallback covers it)."""
+    if action in OFFICERS_ONLY:
+        officers = eligible([c for c in COLUMN_KEYS if c != DIRECTOR])
+        return base & set(officers)
     if action not in narrowable():
         return base
     ticked = _read_or_cached().get(action)

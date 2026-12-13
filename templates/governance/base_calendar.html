@@ -51,7 +51,7 @@
         <dl class="kv small">{% for t in timing %}
           <dt>{{ t.label }}</dt><dd>{{ t.value }}{% if t.citation %}<div class="small muted">{{ t.citation }}</div>{% elif t.confirm %}<div><span class="badge tone-warning">Confirm with your governing documents</span></div>{% endif %}</dd>
         {% endfor %}</dl>
-        {% if can_change_timing %}<p><a class="btn secondary small" href="{% url 'setup_step' 'governance' %}">Change the timing</a></p>{% endif %}
+        {% if can_change_timing %}<p><a class="btn secondary small" href="{% url 'setup_step' 'governance_calendar' %}">Change the timing</a></p>{% endif %}
       </section>
     </aside>
   </div>

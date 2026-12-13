@@ -303,6 +303,7 @@ def test_a_forged_payload_still_goes_through_every_check(board):
     token = signing.dumps(
         {
             "u": board.pk,
+            "n": "forged-once",
             "rows": [
                 {"row": 2, "key": "requests.household_staff_see_private", "value": "true"},
                 {"row": 3, "key": "dues.monthly_cents", "value": "1"},
@@ -340,7 +341,15 @@ def test_apply_saves_through_set_rule_with_citations(board):
     changed = AuditEvent.objects.filter(action="community.rule_changed")
     assert changed.count() == 2
     imported = AuditEvent.objects.get(action="community.rules_imported")
-    assert imported.metadata == {"saved": 2, "waiting": 0, "left_out": 0, "unchanged": 0}
+    preview = imported.metadata.pop("preview")
+    assert len(preview) == 24  # a hash of the preview's one-time id, nothing typed
+    assert imported.metadata == {
+        "saved": 2,
+        "waiting": 0,
+        "left_out": 0,
+        "unchanged": 0,
+        "changed_since_preview": 0,
+    }
 
 
 def test_a_loosening_waits_as_on_community_settings(board):
@@ -440,3 +449,68 @@ def test_a_long_run_of_empty_rows_ends_the_sheet(board):
     )
     result = rw.check(data, actor=board)
     assert [r.key for r in result.changes] == ["vote.min_open_days"]
+
+
+# --- 0.103 review EXP-003 (0.104.0) -------------------------------------------------------
+
+
+def _preview(board, rows):
+    return rw.sign(rw.check(_book(rows), actor=board), actor=board)
+
+
+def test_a_preview_is_confirmed_once(board):
+    token = _preview(board, [("vote.min_open_days", "10", "Bylaws § 2.11(a)", "")])
+    assert rw.apply(token, actor=board)["saved"] == 1
+    with pytest.raises(rw.WorkbookError, match="already confirmed"):
+        rw.apply(token, actor=board)
+
+
+def test_a_token_without_its_one_time_id_is_refused(board):
+    token = signing.dumps(
+        {"u": board.pk, "rows": [], "sheet": ""}, salt=rw.SIGN_SALT, compress=True
+    )
+    with pytest.raises(rw.WorkbookError, match="expired"):
+        rw.apply(token, actor=board)
+
+
+def test_a_preview_stays_used_when_the_cache_forgets_it(board):
+    from django.core.cache import cache
+
+    token = _preview(board, [("vote.min_open_days", "10", "Bylaws § 2.11(a)", "")])
+    assert rw.apply(token, actor=board)["saved"] == 1
+    cache.clear()  # culled or restarted
+    with pytest.raises(rw.WorkbookError, match="already confirmed"):
+        rw.apply(token, actor=board)
+
+
+def test_a_setting_changed_since_the_preview_is_left_out(board):
+    from community.services import set_rule
+
+    token = _preview(
+        board,
+        [
+            ("vote.min_open_days", "10", "Bylaws § 2.11(a)", ""),
+            ("payment_plan.default_days", "15", "Rules 5.7", ""),
+        ],
+    )
+    # Someone else records a value after the preview was shown.
+    set_rule(key="vote.min_open_days", value="12", citation="Bylaws § 2.11", actor=board)
+    out = rw.apply(token, actor=board)
+    assert out["saved"] == 1
+    assert [r.key for r in out["left_out"]] == ["vote.min_open_days"]
+    assert "since the preview" in out["left_out"][0].reason
+    assert GoverningRule.objects.get(key="vote.min_open_days").value == "12"
+
+
+def test_a_refused_confirm_can_be_tried_again(board, monkeypatch):
+    token = _preview(board, [("vote.min_open_days", "10", "Bylaws § 2.11(a)", "")])
+    real = rw._apply
+
+    def boom(*a, **k):
+        raise rw.WorkbookError("refused")
+
+    monkeypatch.setattr(rw, "_apply", boom)
+    with pytest.raises(rw.WorkbookError):
+        rw.apply(token, actor=board)
+    monkeypatch.setattr(rw, "_apply", real)
+    assert rw.apply(token, actor=board)["saved"] == 1

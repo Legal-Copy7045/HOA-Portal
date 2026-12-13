@@ -115,6 +115,8 @@ pytestmark = pytest.mark.django_db
 # estimates and draft contracts waiting for a board member (one query each, never
 # per row); sysadmin pages +2, the release preview's approval rule is read to
 # decide whether a preview can wait for another sysadmin.
+# 0.104.0 (B4): the board's home shows the Setup guide's steps with their settings and
+# how many need attention (setup.step_rule_counts: one pass, three queries): board home +3.
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -135,7 +137,7 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
-    ("board", "home"): 241,  # see history note above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3
+    ("board", "home"): 244,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3
     ("board", "my_items"): 189,  # see history note above BUDGETS; 0.88.0 +4
     ("board", "my_account"): 214,  # see history note above BUDGETS; 0.88.0 +3
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as

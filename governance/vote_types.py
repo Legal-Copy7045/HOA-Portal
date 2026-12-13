@@ -13,6 +13,8 @@ once a vote is open).
 
 from __future__ import annotations
 
+import re
+
 GENERAL = "general"
 CAST, ALL = "cast", "all"
 BASES = {CAST: "the ballots cast", ALL: "all homes that can vote"}
@@ -53,3 +55,60 @@ def threshold(vote_type: str) -> tuple[int | None, str, str]:
 def needed(percent: int, base: int) -> int:
     """The smallest whole number of votes that is at least ``percent`` of ``base``."""
     return -(-percent * base // 100)
+
+
+# 0.103 review BUG-005 (owner 2026-12-12, 0.104.0): a formal vote whose
+# wording names one of the typed matters cannot be filed as General, so its
+# own threshold always applies. The portal cannot know a vote's subject for
+# certain; these catch the plain wordings ("Amend the Declaration's section
+# 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
+# near each other, so "the special assessment vote under the Declaration" or
+# "amend the pool rules" stay General.
+_WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
+WORDING: tuple[tuple[str, re.Pattern], ...] = (
+    (
+        "declaration_amendment",
+        re.compile(
+            rf"\bamend\w*\s+{_WORDS}(?:the\s+)?declaration\b|\bdeclaration\s+amendments?\b",
+            re.I,
+        ),
+    ),
+    (
+        "bylaws_amendment",
+        re.compile(rf"\bamend\w*\s+{_WORDS}(?:the\s+)?by-?laws\b|\bby-?laws\s+amendments?\b", re.I),
+    ),
+    (
+        "termination",
+        re.compile(
+            r"\bterminat\w*\s+(?:of\s+)?(?:the\s+)?(?:planned\s+community|community)\b"
+            r"|\bend\s+(?:the\s+)?planned\s+community\b",
+            re.I,
+        ),
+    ),
+    (
+        "director_removal",
+        re.compile(
+            r"\bremov\w*\s+(?:of\s+)?(?:a\s+|the\s+)?(?:directors?|board\s+members?)\b",
+            re.I,
+        ),
+    ),
+    (
+        "budget_rejection",
+        re.compile(
+            r"\breject\w*\s+(?:of\s+)?(?:the\s+)?(?:\d{4}\s+)?(?:adopted\s+)?budget\b", re.I
+        ),
+    ),
+    (
+        "capital_improvement",
+        re.compile(r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\b)", re.I),
+    ),
+)
+
+
+def named_type(*texts: str) -> str | None:
+    """The typed matter a vote's wording names, or None (BUG-005)."""
+    text = "\n".join(t or "" for t in texts)
+    for key, pattern in WORDING:
+        if pattern.search(text):
+            return key
+    return None

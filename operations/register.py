@@ -95,9 +95,10 @@ def _person(user):
         return Person.objects.filter(user=user).first()
 
 
-def capacity_of(user, *, treasurer_paid: bool = False) -> str | None:
+def capacity_of(user, *, treasurer_paid: bool = False, waited: bool = False) -> str | None:
     """ "treasurer", "acting" (another officer while no Treasurer holds
-    office) or None (may not sign)."""
+    office, when the register pays the Treasurer, or once it has waited the
+    board's fallback days, SEC-003) or None (may not sign)."""
     from community.models import Office, OfficeHolding
     from core.scoping import system_access
 
@@ -115,7 +116,7 @@ def capacity_of(user, *, treasurer_paid: bool = False) -> str | None:
         treasurer_held = OfficeHolding.objects.active().filter(office=Office.TREASURER).exists()
     if Office.TREASURER in held:
         return "treasurer"
-    if held and (not treasurer_held or treasurer_paid):
+    if held and (not treasurer_held or treasurer_paid or waited):
         return "acting"
     return None
 
@@ -146,6 +147,37 @@ def _pays_treasurer(rows) -> bool:
     return user is not None and _pays_signer(rows, user)
 
 
+def _fallback_days() -> int:
+    from core import board_matrix
+
+    return board_matrix.fallback_days()
+
+
+def waited(month: str, today=None) -> bool:
+    """SEC-003 (0.104.0): the register as it stands has waited more than the
+    board's fallback days (``board.permission_fallback_days``, Board
+    permissions) since it needed signing, so another officer may sign as
+    acting Treasurer: two people can always sign. It needed signing from the
+    later of the month's end and the newest payment recorded in it (0.104.0
+    review BUG-004: a late payment gives the Treasurer the full wait again)."""
+    from core.scoping import system_access
+    from operations.models import InvoicePayment
+
+    start, end = month_bounds(month)
+    with system_access("finance: disbursement register"):
+        newest = (
+            InvoicePayment.objects.filter(paid_on__gte=start, paid_on__lte=end)
+            .order_by("-created_at")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+    since = end
+    if newest is not None:
+        since = max(end, timezone.localdate(newest))
+    today = today or timezone.localdate()
+    return today > since + datetime.timedelta(days=_fallback_days())
+
+
 def sign(month: str, *, actor, note: str = "", request=None):
     require(actor, SIGN)
     from operations.models import DisbursementRegisterSignature
@@ -157,11 +189,14 @@ def sign(month: str, *, actor, note: str = "", request=None):
         raise RegisterError("The month has not started yet.")
     if reg["signed"] is not None:
         raise RegisterError("This register is already signed as it stands.")
-    capacity = capacity_of(actor, treasurer_paid=_pays_treasurer(reg["payments"]))
+    capacity = capacity_of(
+        actor, treasurer_paid=_pays_treasurer(reg["payments"]), waited=waited(month)
+    )
     if capacity is None:
         raise RegisterError(
             "Only the Treasurer signs the register (or another officer while nobody holds "
-            "the Treasurer office). Record offices on Board offices."
+            "the Treasurer office, or once the month's register has waited "
+            f"{_fallback_days()} days). Record offices on Board offices."
         )
     # D65, in every capacity (0.103.0 review BUG-002): an acting Treasurer
     # whose own reimbursement is in the month does not sign it either.

@@ -101,8 +101,8 @@ def _item(**kw):
 
 
 def test_the_step_is_in_the_first_group_with_its_key_service():
-    # Documents follow Community details and Homes and owners.
-    assert setup.KEYS[:3] == ["community", "homes", "documents"]
+    # B5 (0.104.0): Documents open "Your community", after the required path.
+    assert setup.SECTIONS[1][2][0] == "documents"
     assert setup.BY_KEY["documents"].kind == setup.DOCUMENTS
     assert setup.KEY_SERVICES["documents"] == ("ai",)
 

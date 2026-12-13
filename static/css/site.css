@@ -1097,7 +1097,28 @@ details.list-filter > summary { width: max-content; }
 /* Community setup wizard (D51): one column, the Save button stays in view. */
 .setup-progress { margin: 0 0 .5rem; }
 .setup-progress progress { width: 100%; max-width: 32rem; height: 10px; accent-color: var(--green-700); }
-.setup-form { max-width: 48rem; }
+.setup-form { max-width: none; }
+/* B3 (0.104.0): one row per setting, the page's full width: value | citation | flags, proposal and "About this". */
+.setup-fold-body > .setup-rule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr); gap: .25rem 1.25rem; align-items: start; }
+.setup-fold-body > .setup-rule .field { margin: 0; }
+/* A list of choices runs long: it takes the whole row, its citation and notes beneath (walk: no empty gap beside a short column). */
+.setup-fold-body > .setup-rule[data-wide] .setup-row-value { grid-column: 1 / -1; }
+.setup-fold-body > .setup-rule .setup-default, .setup-fold-body > .setup-rule .setup-use-default { margin: .2rem 0 0; }
+.setup-row-none { margin: 1.9rem 0 0; }
+.setup-row-side .setup-flags { margin: 0 0 .25rem; }
+.setup-row-side .setup-proposal { margin: 0 0 .25rem; padding: 0 0 0 .6rem; }
+.setup-row-side .setup-proposal-actions { margin: .2rem 0 0; }
+.setup-row-side .setup-proposal-actions button { min-height: 40px; }
+.setup-fold-body > .setup-rule .setup-use-default { display: inline-flex; border: 0; padding: 0; background: none; min-height: 32px; box-shadow: none; font-size: .9rem; }
+.setup-row-side .setup-about, .setup-row-side .setup-proposal-more { margin: 0; }
+.setup-about > summary, .setup-proposal-more > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.setup-group-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0 0 .5rem; }
+.setup-later-title { margin: .75rem 0 0; }
+@media (max-width: 820px) {
+  .setup-fold-body > .setup-rule { grid-template-columns: 1fr; }
+  .setup-row-none { margin: 0; }
+  .setup-fold-body > .setup-rule .setup-use-default { min-height: 44px; }
+}
 .setup-group > legend { padding: 0; float: left; width: 100%; }
 .setup-group > legend h2 { margin: 0 0 .5rem; }
 .setup-group > legend + * { clear: both; }

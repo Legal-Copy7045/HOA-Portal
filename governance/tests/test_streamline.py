@@ -180,7 +180,13 @@ def test_vote_form_offers_formal_votes_only(client, w):
     assert "informal" not in html.lower().split('id="new-vote"')[1].split("</details>")[0]
     response = client.post(
         reverse("votes"),
-        {"title": "Adopt pet rules", "options": "Yes\nNo", "kind": "informal", **_window_post()},
+        {
+            "title": "Adopt pet rules",
+            "options": "Yes\nNo",
+            "kind": "informal",
+            "vote_type": "general",
+            **_window_post(),
+        },
     )
     vote = Vote.objects.get(title="Adopt pet rules")
     assert response.status_code == 302 and vote.kind == VoteKind.FORMAL
@@ -195,7 +201,13 @@ def test_service_refuses_new_informal_polls(w):
 def test_refused_vote_form_comes_back_with_what_was_typed(client, w):
     client.force_login(w["board"])
     response = client.post(
-        reverse("votes"), {"title": "Keep this title", "options": "Only one", **_window_post()}
+        reverse("votes"),
+        {
+            "title": "Keep this title",
+            "options": "Only one",
+            "vote_type": "general",
+            **_window_post(),
+        },
     )
     html = response.content.decode()
     assert response.status_code == 200

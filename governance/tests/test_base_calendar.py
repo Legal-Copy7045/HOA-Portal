@@ -277,10 +277,10 @@ def test_the_calendar_links_to_the_base_calendar_for_those_who_schedule(client, 
     )
 
 
-def test_the_timing_is_on_the_setup_wizards_meetings_step(client, w):
+def test_the_timing_is_on_the_setup_wizards_calendar_step(client, w):
     from community import setup
 
-    keys = {s.key for s in setup.rules_for("governance")}
+    keys = {s.key for s in setup.rules_for("governance_calendar")}
     assert {
         "opcal.board_meetings",
         "opcal.annual_meeting_month",
@@ -292,7 +292,7 @@ def test_the_timing_is_on_the_setup_wizards_meetings_step(client, w):
         "opcal.meeting_time",
     } <= keys
     client.force_login(w["board"])
-    page = client.get(reverse("setup_step", args=["governance"])).content.decode()
+    page = client.get(reverse("setup_step", args=["governance_calendar"])).content.decode()
     assert reverse("base_calendar") in page
     assert "How often the board meets" in page
 

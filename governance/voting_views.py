@@ -177,14 +177,17 @@ class VoteForm(forms.Form):
         empty_label="(none)",
         help_text="The coming owners' meeting this vote belongs to, if any.",
     )
+    # 0.103 review BUG-005 (owner 2026-12-12): no type is preselected; General
+    # is chosen on purpose, and refused when the wording names a typed matter.
     vote_type = forms.ChoiceField(
         label="Type of vote",
         choices=(),
-        initial="general",
-        required=False,  # left out: a general vote
+        error_messages={"required": "Choose the type of vote."},
         help_text=(
             "Picks the share needed to pass, set per type in Community settings (Voting "
-            "thresholds): of the ballots cast, or of all homes that can vote."
+            "thresholds): of the ballots cast, or of all homes that can vote. A vote about "
+            "amending the Declaration or Bylaws, ending the community, removing a director, "
+            "rejecting the budget or a capital improvement can't be General."
         ),
     )
     amends_bylaws = forms.BooleanField(
@@ -207,7 +210,7 @@ class VoteForm(forms.Form):
         self.fields["meeting"].queryset = _coming_owner_meetings(user)
         from governance import vote_types
 
-        self.fields["vote_type"].choices = [
+        self.fields["vote_type"].choices = [("", "Choose the type of vote")] + [
             (key, _type_label(key, label)) for key, label in vote_types.TYPES
         ]
         days = window.min_open_days()
@@ -221,8 +224,6 @@ class VoteForm(forms.Form):
         opens_at, closes_at = data.get("opens_at"), data.get("closes_at")
         if opens_at and closes_at and closes_at <= opens_at:
             self.add_error("closes_at", "Voting must close after it opens.")
-        if not data.get("vote_type"):
-            data["vote_type"] = "general"
         return data
 
 

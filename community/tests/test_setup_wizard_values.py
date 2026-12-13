@@ -126,7 +126,7 @@ def test_wizard_saves_a_typed_surcharge_in_basis_points(client, board, online_pa
 
 def test_vote_percents_show_a_suffix_and_read_as_percents_in_the_review(client, board):
     services.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2.7", actor=SYSTEM)
-    block = rule_block(step(client, "governance"), "vote.pass_percent")
+    block = rule_block(step(client, "votes"), "vote.pass_percent")
     assert "Share of votes cast needed to pass (%)" in block
     assert '<span class="unit" aria-hidden="true">%</span>' in block
     assert 'value="51"' in block
@@ -173,7 +173,7 @@ def test_wizard_boxes_carry_greyed_examples(client, board):
     for name in ("legal_name", "letterhead", "remit_to", "letter_contact", "signin_help_contact"):
         tag = re.search(rf'<(?:input|textarea)[^>]*name="{name}"[^>]*>', html).group(0)
         assert 'placeholder="e.g. ' in tag, name
-    governance = step(client, "governance")
+    governance = step(client, "votes")
     tag = re.search(r'<input[^>]*name="vote-pass_percent__value"[^>]*>', governance).group(0)
     assert 'placeholder="e.g. ' in tag
 
@@ -182,23 +182,23 @@ def test_the_demo_citation_shows_as_an_example_and_is_kept_when_left_empty(clien
     from community import setup
 
     services.set_rule(key="vote.pass_percent", value="51", citation=DEMO_CITATION, actor=SYSTEM)
-    block = rule_block(step(client, "governance"), "vote.pass_percent")
+    block = rule_block(step(client, "votes"), "vote.pass_percent")
     tag = re.search(r'<input[^>]*name="vote-pass_percent__citation"[^>]*>', block).group(0)
     assert DEMO_CITATION not in tag and 'placeholder="e.g. ' in tag
     assert "The demo data has no real citation here" in block
     data = {}
-    for spec in setup.rules_for("governance"):
+    for spec in setup.rules_for("votes"):
         row = GoverningRule.objects.filter(key=spec.key).first()
         slug = spec.key.replace(".", "-")
         data[f"{slug}__value"] = to_typed(spec, row.value if row else "")
         data[f"{slug}__citation"] = (
             "" if row is None or row.citation == DEMO_CITATION else row.citation
         )
-    page = step(client, "governance")
+    page = step(client, "votes")
     for name in re.findall(r'name="(feature__[a-z_]+)" value="on" checked', page):
         data[name] = "on"  # leave the step's switches as they are
     before = AuditEvent.objects.filter(action="community.rule_changed").count()
-    assert save(client, "governance", data).status_code == 302
+    assert save(client, "votes", data).status_code == 302
     assert GoverningRule.objects.get(key="vote.pass_percent").citation == DEMO_CITATION
     assert AuditEvent.objects.filter(action="community.rule_changed").count() == before
 

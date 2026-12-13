@@ -40,11 +40,12 @@ def test_every_step_is_in_exactly_one_section():
     assert len(listed) == len(set(listed)), "a step is in two sections"
     work = [s.key for s in setup.STEPS if s.kind != setup.REVIEW]
     assert sorted(listed) == sorted(work), "a step is in no section (or a section names a stranger)"
-    assert len(work) == 36
+    assert len(work) == 41  # B4 (0.104.0): two steps split into seven
 
 
 def test_sections_are_in_the_owners_order_with_plain_titles():
     assert [t for _, t, _ in setup.SECTIONS] == [
+        "Needed before opening",
         "Your community",
         "People and sign-in",
         "Email and notices",
@@ -53,7 +54,9 @@ def test_sections_are_in_the_owners_order_with_plain_titles():
         "Running the community",
         "Server extras (for the sysadmin)",
     ]
-    assert setup.SECTIONS[0][2] == ("community", "homes", "documents", "branding", "features")
+    # B5 (0.104.0): the required path first, in BEFORE_OPENING's order.
+    assert setup.SECTIONS[0][2] == setup.BEFORE_OPENING
+    assert setup.SECTIONS[1][2] == ("documents", "branding", "features")
     assert not any(
         "later" in t.lower() or "optional" in t.lower() for t in setup.SECTION_TITLES.values()
     )
@@ -122,7 +125,7 @@ def test_no_28_steps_then_step_30_sentence(board, client):
 
 def test_step_page_shows_section_position_tag_and_skip_note(board, client):
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
-    assert "Email and notices" in page and "Step 10 of" in page
+    assert "Needed before opening" in page and "Step 3 of" in page
     assert 'data-testid="setup-needed-tag"' in page and "Needed before opening" in page
     assert 'data-testid="setup-skip-note"' in page
     other = client.get(reverse("setup_step", args=["branding"])).content.decode()
@@ -130,10 +133,17 @@ def test_step_page_shows_section_position_tag_and_skip_note(board, client):
     assert 'data-testid="setup-needed-tag"' not in other
 
 
-def test_the_sections_list_marks_only_the_needed_steps(board, client):
+def test_the_required_path_lists_the_needed_steps_and_the_rest_wait(board, client):
+    """B5 (0.104.0): the needed steps are listed first as the required path;
+    the folded "Review when ready" list holds every other step."""
     page = client.get(reverse("settings_hub")).content.decode()
-    steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert steps.count('data-testid="setup-needed-tag"') == len(setup.BEFORE_OPENING)
+    required = page.split('data-testid="setup-required-path"', 1)[1].split("</ol>", 1)[0]
+    for key in setup.BEFORE_OPENING:
+        assert reverse("setup_step", args=[key]) in required, key
+    later = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
+    assert 'data-testid="setup-needed-tag"' not in later
+    for key in setup.BEFORE_OPENING:
+        assert reverse("setup_step", args=[key]) + '"' not in later, key
 
 
 def test_save_and_next_button(board, client):
@@ -150,7 +160,16 @@ def test_citation_is_explained_once(board, client):
 
 @pytest.mark.parametrize(
     "key",
-    ["reimbursements", "projects_claims", "governance_records"],
+    [
+        "reimbursements",
+        "projects_claims",
+        "governance_records",
+        "votes",
+        "board_decisions",
+        "governance_calendar",
+        "resale",
+        "offices",
+    ],
 )
 def test_split_steps_exist_with_their_own_rules(key):
     assert key in setup.BY_KEY
@@ -171,16 +190,26 @@ def test_split_steps_show_their_parents_law_notes():
     assert us_law.for_step("reimbursements") == us_law.for_step("money_extra")
     assert us_law.for_step("projects_claims") == us_law.for_step("finance_options")
     assert us_law.for_step("governance_records") == us_law.for_step("governance")
+    for key in setup.SPLIT_FROM:
+        assert us_law.for_step(key) == us_law.for_step("governance"), key
 
 
-def test_setup_mode_still_ends_only_when_every_work_step_is_done(board):
-    """The split changes how steps are counted for people, not what ends
-    initial setup mode (D112)."""
+def test_the_required_path_is_what_setup_needs(board):
+    """B5 (0.104.0, owner 2026-12-12): the needed steps are the work a run
+    must complete; the rest are reviewed when ready. Initial setup mode (D112)
+    still ends only when every step is done or a board member ends it."""
     setup.start_run(actor=board)
+    assert set(setup.WORK_STEPS) == set(setup.BEFORE_OPENING)
     for k in setup.needed_keys():
         setup.record_step(k, actor=board)
     assert setup.progress(setup.current_run())["needed"]["left"] == 0
-    assert setup.steps_left(setup.current_run()) > 0
+    assert setup.steps_left(setup.current_run()) == 0
+    assert setup.progress(setup.current_run())["all"]["left"] > 0
+    # Initial setup mode still waits for every step (D112, owner 2026-12-12).
+    assert setup.every_step_left(setup.current_run()) > 0
+    from core import setup_mode
+
+    assert not setup_mode.setup_complete()
 
 
 # --- Homes and owners (b083, coordinator addition) -----------------------------------------
@@ -189,7 +218,7 @@ def test_setup_mode_still_ends_only_when_every_work_step_is_done(board):
 def test_homes_step_is_second_in_the_first_section_and_needed():
     assert setup.KEYS[:2] == ["community", "homes"]
     step = setup.BY_KEY["homes"]
-    assert step.section == "community" and step.needed and step.title == "Homes and owners"
+    assert step.section == "opening" and step.needed and step.title == "Homes and owners"
     assert step.skip and "no one can be invited" in step.skip
 
 

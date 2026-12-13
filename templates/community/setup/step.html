@@ -10,7 +10,7 @@
   <div class="page-head"><div><h1>{{ heading }}</h1>{% if intro|length > 220 %}<details class="setup-intro" data-testid="setup-intro"><summary class="subtitle">{{ intro|truncatechars:160 }}</summary><p class="subtitle">{{ intro }}</p></details>{% else %}<p class="subtitle">{{ intro }}</p>{% endif %}{% if key_rule %}<p class="small" data-testid="setup-key-rule"><strong>Keys and connections:</strong> {{ key_rule }}</p>{% endif %}{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if needed %}Needed before owners are invited.{% else %}Can wait.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
   {# Owner 2026-12-02: every step by name, the current one marked; a switched-off feature's step is not listed. #}
   <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps: {{ progress.text }}</summary>
-    <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.needed %} <span class="status tone-info">Needed before opening</span>{% endif %}{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
+    <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}{% ifchanged item.later %}{% if item.later %}<p class="setup-later-title" data-testid="setup-later-title"><strong>Review when ready</strong> <span class="small muted">(defaults stand until you get to them)</span></p>{% endif %}{% endifchanged %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.settings %} <span class="small muted" data-testid="setup-step-counts">{{ item.settings }} setting{{ item.settings|pluralize }}</span>{% endif %}{% if item.attention %} <span class="status tone-warning">{{ item.attention }} to check</span>{% endif %}{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
   </details></nav>
   {% if not active %}<div class="alert info" role="status" data-testid="setup-step-off">{% icon "info" %}<span>{{ off_features|join:" and " }} {% if off_features|length > 1 %}are{% else %}is{% endif %} switched off, so this step is not part of setup. Switch it on below or on the <a href="{% url 'setup_step' 'features' %}">Features step</a> to set it up.</span></div>{% endif %}
 
@@ -56,23 +56,32 @@
     {% endif %}
 
     {% if rule_groups and step.key == "charge" %}<div class="alert info" role="note" data-testid="setup-citation-explained">{% icon "info" %}<span><strong>What is a citation?</strong> The place the rule comes from: an article and section of your Declaration or Bylaws, a board resolution, or a law (for example, "Declaration Article 5, Section 2"). It lets anyone check the rule later. Working choices such as reminder timing need none.</span></div>{% endif %}
-    {% if rule_groups %}<p class="small muted">Each setting shows where it usually comes from, what Pennsylvania law says and an example. Leave a value empty to keep the default shown in gray. Money is entered in dollars.</p>{% endif %}
+    {% if rule_groups %}<p class="small muted">One row per setting: its value, then the citation (where it is written). About this explains it, with what Pennsylvania law says and an example. Leave a value empty to keep the default shown in gray. Money is entered in dollars.</p>{% endif %}
+    {% if matching_proposals %}<div class="alert info setup-accept-all" role="note" data-testid="setup-accept-matching">{% icon "info" %}<span>{{ matching_proposals|length }} setting{{ matching_proposals|length|pluralize }} on this step {% if matching_proposals|length == 1 %}has a proposal{% else %}have proposals{% endif %} whose words were found in your documents.{% for pk in matching_proposals %}<input type="hidden" name="shown" value="{{ pk }}" form="setup-proposal-actions">{% endfor %} <button type="submit" form="setup-proposal-actions" name="proposal_action" value="confirm_shown" class="small">Accept every proposal that matches the documents</button></span></div>{% endif %}
     {% for group in rule_groups %}
       {# WT-022: one summary line per group (name, current values, Change); a group with a problem starts open. Folded fields are still in the form. #}
       <details class="card setup-group collapsible setup-fold" data-testid="setup-group"{% if group.open %} open{% endif %}><summary><h2>{{ group.title }}</h2>{% if group.attention %}<span class="status tone-warning" data-testid="setup-group-attention">{{ group.attention }} to check</span>{% endif %}<span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
-        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}">
-          <p class="setup-flags">{% if r.needs_attention %}<span class="status tone-warning">{% if r.spec.cited %}Needs a value or citation{% else %}Needs a value{% endif %}</span>{% elif r.citation_kind == "board_call" %}<span class="status tone-neutral" data-testid="board-call">Board's call</span>{% elif r.origin == "pa_law" %}<span class="status tone-info">PA law fallback</span>{% elif r.origin == "default" %}<span class="status tone-neutral">Default</span>{% endif %}{% if r.changed %} <span class="status tone-info">Changed since the last setup</span>{% endif %}</p>
-          {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
-          {% if r.help_short %}<p class="help">{{ r.help_short }}</p>{% endif %}
-          {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% if r.origin == "default" %} Left empty it stays unrecorded and Review lists it.{% endif %}{% endif %}</p>
-          {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}{% endif %}
-          {% if r.help_more or r.guide %}<details class="rule-guide"><summary class="small">More{% if r.guide %}: usually set in {{ r.guide.source }}, PA law and an example{% endif %}</summary>
-            {% if r.help_more %}<p class="small">{{ r.help_more }}</p>{% endif %}
-            {% if r.guide %}<dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd><dt>Example</dt><dd>{{ r.guide.example }}</dd></dl>{% endif %}
-          </details>{% endif %}
-          {% if r.spec.cited %}{% include "community/setup/_field.html" with f=r.citation %}{% else %}<p class="help" data-operational>A working choice: no citation needed.</p>{% endif %}
-          {% if r.proposal %}{% include "community/setup/_proposal.html" with p=r.proposal %}{% endif %}
+        {% if group.can_default %}<p class="setup-group-tools"><button type="submit" name="group_defaults" value="{{ group.title }}" class="small secondary" data-testid="setup-group-defaults">Use the defaults for this group</button> <span class="small muted">Records the default shown for each setting here that is still empty. A setting your documents govern still needs its citation.</span></p>{% endif %}
+        {# B3 (0.104.0): one row per setting: the value and its citation side by side, flags and the documents' proposal beside them; help, PA law and the example behind "About this". #}
+        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row"{% if r.spec.multiple %} data-wide{% endif %}>
+          <div class="setup-row-value">
+            {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
+            {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
+            {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}{% endif %}
+          </div>
+          <div class="setup-row-citation">
+            {% if r.spec.cited %}<div class="field{% if r.citation.errors %} has-error{% endif %}"><label for="{{ r.citation.id_for_label }}">Citation<span class="sr-only"> for {{ r.spec.shown_label }}</span></label>{{ r.citation }}{{ r.citation.errors }}{% if r.citation.help_text %}<div class="help" id="{{ r.citation.auto_id }}_helptext">{{ r.citation.help_text }}</div>{% endif %}</div>{% else %}<p class="help setup-row-none" data-operational>A working choice: no citation needed.</p>{% endif %}
+          </div>
+          <div class="setup-row-side">
+            <p class="setup-flags">{% if r.needs_attention %}<span class="status tone-warning">{% if r.spec.cited %}Needs a value or citation{% else %}Needs a value{% endif %}</span>{% elif r.citation_kind == "board_call" %}<span class="status tone-neutral" data-testid="board-call">Board's call</span>{% elif r.origin == "pa_law" %}<span class="status tone-info">PA law fallback</span>{% elif r.origin == "default" %}<span class="status tone-neutral">Default</span>{% endif %}{% if r.changed %} <span class="status tone-info">Changed since the last setup</span>{% endif %}</p>
+            {% if r.proposal %}{% include "community/setup/_proposal.html" with p=r.proposal %}{% endif %}
+            {% if r.help_short or r.help_more or r.guide %}<details class="rule-guide setup-about" data-testid="setup-about"><summary class="small">About this{% if r.guide %}: usually set in {{ r.guide.source }}{% endif %}</summary>
+              {% if r.help_short %}<p class="small">{{ r.help_short }}</p>{% endif %}
+              {% if r.help_more %}<p class="small">{{ r.help_more }}</p>{% endif %}
+              {% if r.guide %}<dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd><dt>Example</dt><dd>{{ r.guide.example }}</dd></dl>{% endif %}
+            </details>{% endif %}
+          </div>
         </div>{% endfor %}
       </fieldset></details>
     {% endfor %}

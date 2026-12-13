@@ -357,6 +357,15 @@ def owner_vote_days() -> int:
     return max(window.min_open_days(), int(notice or 0), 1)
 
 
+def _owner_vote_type(item, motion: str = "") -> str:
+    """The type of an owner vote sent from a live meeting: the typed matter
+    its title or motion names, else General (governance/vote_types.py)."""
+    from governance import vote_types
+
+    motion = motion or item.motion_text or ""
+    return vote_types.named_type(item.title, motion) or vote_types.GENERAL
+
+
 def ask_owner_vote(meeting, *, actor, request=None):
     """The board is asked to approve sending the current item's question to
     an owner vote (a board vote opens now, like "Ask the board to
@@ -369,6 +378,13 @@ def ask_owner_vote(meeting, *, actor, request=None):
     item = live_row.current_item if live_row is not None else None
     if item is not None and item.private:
         raise LiveMeetingError("A private item can't go to an owner vote.")
+    if item is not None and _owner_vote_type(item) == "bylaws_amendment":
+        # § 5306(a)(6)(ii): a Bylaws amendment is voted only at a noticed
+        # owners' meeting (0.104.0 review BUG-001: refused before the board votes).
+        raise LiveMeetingError(
+            "A Bylaws amendment is voted on only at a noticed owners' meeting: create the "
+            "vote on Votes and surveys for that meeting."
+        )
     for key in ("vote.quorum_percent", "vote.pass_percent"):
         value, _cite = rule_with_citation(key)
         if value is None:
@@ -424,6 +440,9 @@ def start_owner_vote(meeting, item, decision, *, actor, request=None) -> Vote | 
             title=item.title,
             kind=VoteKind.FORMAL,
             options=["For", "Against"],
+            # 0.104.0 review BUG-001: the type its wording names, so its own
+            # threshold applies (the wording check refuses General for it).
+            vote_type=_owner_vote_type(item, motion),
             description=(
                 f"{motion}\n\nSent to owners by the board at its meeting on "
                 f"{when:%B} {when.day}, {when.year}."

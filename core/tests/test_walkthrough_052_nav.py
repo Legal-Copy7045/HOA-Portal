@@ -78,7 +78,10 @@ def test_settings_puts_the_tiles_first_and_folds_the_steps(client):
     assert page.index('id="sg-setup"') < page.index('id="setup"') < page.index('id="sg-home"')
     assert 'data-testid="setup-next-step"' in page
     folded = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "See all " in folded and 'class="list setup-steps"' in folded
+    # B5 (0.104.0): the required path stands open; the rest fold under "Review when ready".
+    assert "Review when ready" in folded and 'class="list setup-steps"' in folded
+    required = page.index('data-testid="setup-required-path"')
+    assert required < page.index('data-testid="setup-all-steps"')
 
 
 def test_finance_overview_has_no_tab_strip_and_its_cards_cover_the_tabs(client):
