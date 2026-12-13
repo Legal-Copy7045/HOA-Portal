@@ -1,0 +1,7 @@
+# Live meetings (owner 2026-12-13): Join live meeting on the Dashboard,
+# no re-check during a live meeting (D-LIVE-SESSION), Make this a motion.
+# `match` runs over "<stage>:<check>".
+- feature: "Live meeting: Join live meeting is the first thing on the Dashboard for everyone who may join (board and manager to the live page, owners to the meeting's page, an executive session board only), gone when it ends; no passkey re-check for the meeting's own steps while it is live (a passkey or app sign-in in the last 12 hours, at most 6 hours from the start; otherwise and for every other step the fresh check asks); Make this a motion for a discussion-only item (the chair only, never their own matter, audited by ids, the minutes keep the not-in-the-notice mark)"
+  since: "0.105.0"
+  docs: docs/claude/security.md
+  match: ["^unit:governance/tests/test_live_now\\.py::", "^manual:live meeting: join from the dashboard"]

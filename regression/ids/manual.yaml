@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-940
+# highest issued: MAN-970
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -565,3 +565,4 @@ MAN-937: "needs attention page: fix citations a round at a time"
 MAN-938: "itemized accounting 9 + 3: read, print and publish"
 MAN-939: "disbursement register: the Treasurer signs a month"
 MAN-940: "vote types: an all-homes threshold on a real vote"
+MAN-970: "live meeting: join from the dashboard, no re-check, make this a motion"

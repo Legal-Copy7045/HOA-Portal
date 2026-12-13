@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22280
+# highest issued: UNIT-22616
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18324,3 +18324,20 @@ UNIT-22277: "governance/tests/test_vote_types.py::test_measuring_against_ballots
 UNIT-22278: "governance/tests/test_vote_types.py::test_switching_a_basis_to_ballots_cast_waits_for_a_second_board_member"
 UNIT-22279: "ledger/tests/test_itemized_accounting.py::test_it_is_not_published_before_the_nine_months_are_over"
 UNIT-22280: "operations/tests/test_disbursement_register.py::test_an_acting_treasurer_paid_in_the_month_does_not_sign_it"
+UNIT-22600: "governance/tests/test_live_now.py::test_join_live_meeting_is_first_on_the_dashboard_for_board_and_owners"
+UNIT-22601: "governance/tests/test_live_now.py::test_an_executive_session_is_shown_to_the_board_only"
+UNIT-22602: "governance/tests/test_live_now.py::test_a_meeting_left_running_stops_showing_after_twelve_hours"
+UNIT-22603: "governance/tests/test_live_now.py::test_the_join_link_only_offers_an_https_address"
+UNIT-22604: "governance/tests/test_live_now.py::test_i_m_here_takes_the_session_sign_in_while_the_meeting_is_live"
+UNIT-22605: "governance/tests/test_live_now.py::test_a_password_only_session_is_still_asked"
+UNIT-22606: "governance/tests/test_live_now.py::test_a_sign_in_older_than_twelve_hours_is_asked_again"
+UNIT-22607: "governance/tests/test_live_now.py::test_past_the_live_window_the_fresh_check_applies_again"
+UNIT-22608: "governance/tests/test_live_now.py::test_only_that_meeting_while_it_runs"
+UNIT-22609: "governance/tests/test_live_now.py::test_other_sensitive_steps_keep_their_fresh_check_during_the_meeting"
+UNIT-22610: "governance/tests/test_live_now.py::test_put_to_an_owner_vote_with_its_fresh_rule_on"
+UNIT-22611: "governance/tests/test_live_now.py::test_the_approval_rule_says_so"
+UNIT-22612: "governance/tests/test_live_now.py::test_a_discussion_item_brought_forward_becomes_a_motion_and_is_voted"
+UNIT-22613: "governance/tests/test_live_now.py::test_an_item_added_from_the_floor_without_a_motion_becomes_one"
+UNIT-22614: "governance/tests/test_live_now.py::test_only_the_chair_makes_a_motion"
+UNIT-22615: "governance/tests/test_live_now.py::test_an_empty_motion_or_an_item_with_one_is_refused"
+UNIT-22616: "governance/tests/test_live_now.py::test_never_on_the_chair_s_own_matter"
