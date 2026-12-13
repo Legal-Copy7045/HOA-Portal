@@ -13,6 +13,7 @@ Every document on its home's page, and corrected resale certificates with their 
 - New: Documents for this home on the home's page (board) and on My home (owners): library documents filed for the home, ARC plans, photos and decision letters, violation notices and photos, owner request files, resale certificates, recorded deeds, and for the board charge-back files and Paper mail to the home. The board sees every ownership period; an owner sees only their own period (and what goes with the home), never a previous owner's (D-HOME-DOCS).
 - New: Issue a corrected resale certificate. It supersedes the one issued, says what was corrected and that the buyer's five days under § 5407(d) start again (owner decision 2026-12-13), and is signed, sealed and stored as the next number; the original is kept exactly as issued, still downloadable and marked Superseded; no second fee; the requester is emailed; Verify recognizes a superseded copy and names its replacement (D-RESALE-CORRECT).
 - New: a resale certificate's History lists every email, mailing sent, mailing recorded as mailed and download: who, when and which certificate (D-RESALE-HISTORY).
+- Change: when nothing is owed, the owner Dashboard's balance card always offers My account, never Pay now, even when the next payment isn't covered by a credit (paying ahead stays on My account; owner, 2026-12-13).
 - Action needed (owner): none. Migration ledger 0073 (append-only certificate revisions; each certificate already issued becomes certificate 1).
 
 ## 0.106.0 — 2026-12-13

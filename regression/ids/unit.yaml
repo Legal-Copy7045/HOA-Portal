@@ -4070,7 +4070,7 @@ UNIT-17054: "payments/tests/test_pay_panel_077.py::test_a_view_only_contact_sees
 UNIT-17055: "payments/tests/test_pay_panel_077.py::test_autopay_off_reads_off_in_red_as_text"
 UNIT-17056: "payments/tests/test_pay_panel_077.py::test_autopay_monthly_and_yearly_read_their_schedule_in_green"
 UNIT-17057: "payments/tests/test_pay_panel_077.py::test_the_autopay_line_is_the_same_for_every_contact_and_never_another_homes"
-UNIT-17058: "payments/tests/test_pay_panel_077.py::test_dashboard_pay_now_while_the_credit_does_not_cover_the_next_payment"
+UNIT-17058: "payments/tests/test_pay_panel_077.py::test_dashboard_my_account_while_the_credit_does_not_cover_the_next_payment"
 UNIT-17059: "payments/tests/test_pay_panel_077.py::test_dashboard_my_account_when_the_credit_covers_the_next_payment"
 UNIT-1706: "governance/tests/test_surveys.py::test_opening_can_email_the_audience"
 UNIT-17060: "payments/tests/test_pay_panel_077.py::test_dashboard_pay_now_when_something_is_due"
