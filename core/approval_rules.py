@@ -1039,6 +1039,21 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D111, D168",
     ),
     _entry(
+        "setup_mode.reopen",
+        A_RULES,
+        "Reopen initial setup mode",
+        "One board member giving themselves every two-person power by reopening setup mode.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=None,
+        escalate=False,
+        fresh=True,
+        decision="D-SETUPREOPEN",
+        note="Owner 2026-12-13: one board member asks and a different board member agrees, "
+        "always (fixed: no setup-mode, sole-board-member or after-N-days fallback). Only the "
+        "fresh check is a setting here.",
+    ),
+    _entry(
         LOOSEN_KEY,
         A_RULES,
         "Loosen an approval rule (this page)",

@@ -320,7 +320,7 @@ A citation is asked for only where a document sets the rule. Settings the docume
 
 ## Votes by type (0.103, D-VOTETYPES)
 
-New vote > **Type of vote**: a general vote, or amending the Declaration or Bylaws, a capital improvement over the Declaration's limit, ending the community, removing a director or rejecting the budget. Each type has its own share and basis (of the ballots cast, or of all homes that can vote: a home that does not vote counts against), set in Community settings > Voting thresholds and fixed on the vote when it opens.
+New vote > **Type of vote**: a general vote, or amending the Declaration or Bylaws, a capital improvement over the Declaration's limit, ending the community, removing a director or rejecting the budget. Each type has its own share and basis (of the ballots cast, or of all homes that can vote: a home that does not vote counts against), set in Community settings > Voting thresholds and fixed on the vote when it opens. A vote whose title or description is about one of these matters must be filed under that type: General or any other type is refused with the type to choose (0.105.0). The type can't be changed once set; if a vote was filed wrongly and has not opened, create a new one with the right type.
 
 ## Itemized accounting (9 + 3) and the disbursement register (0.103)
 

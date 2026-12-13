@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.105.0 — 2026-12-13
+
+Setup mode reopened by two board members, and the typed-matter vote fix (owner, 2026-12-13).
+
+- New: initial setup mode can be reopened on any portal, the live one included (D-SETUPREOPEN). A board member asks on the Initial setup mode page with a reason; a different board member agrees there or from Decisions waiting. Both confirm with a passkey or app first, nobody agrees to their own request, and no fallback lets one person do it. Both are in the audit log, the board is emailed at each step, any board member may cancel, and a request lapses after 7 days. Reopening starts a new Setup guide run; setup mode ends when that run is complete or a board member ends it. While it is on, payments that move real money are refused, as in the first setup. A new row on Approval rules (Reopen initial setup mode); only its fresh check is a setting.
+- Change: a vote whose title or description is about a typed matter (amending the Declaration or Bylaws, ending the community, removing a director, rejecting the budget, a capital improvement) is refused under any other type, not only General, with the type to choose; wording naming two such matters may be filed under either (0.104.0 review EXP-004, owner 2026-12-13).
+- Security: a server with setup mode reopened is not a new server, so Restore from a recovery kit stays refused, in the portal and on the server.
+- Action needed (owner): none. One migration (core 0047, a new setup-mode record kind).
+
 ## 0.104.0 — 2026-12-12
 
 Setup wizard redesign (owner approved the screenshots, 2026-12-12) and the 0.103.0 review's fixes.

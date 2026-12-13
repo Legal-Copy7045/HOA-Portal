@@ -107,6 +107,9 @@ def _handlers() -> dict[str, Handler]:
         from core import approval_rules
 
         approval_rules.register()
+        from core import setup_mode
+
+        setup_mode.register_delayed()
     return HANDLERS
 
 

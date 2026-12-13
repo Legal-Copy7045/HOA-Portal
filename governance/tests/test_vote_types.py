@@ -303,3 +303,97 @@ def test_the_page_says_which_type_the_wording_needs(client, w):
     assert response.status_code == 200
     assert "Reject the adopted budget" in response.content.decode()
     assert not Vote.objects.exists()
+
+
+# --- 0.104.0 review EXP-004 (owner 2026-12-13, 0.105.0) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("title", "named", "filed"),
+    [
+        ("Remove director Pat Example", "director_removal", "budget_rejection"),
+        ("Reject the 2027 budget", "budget_rejection", "director_removal"),
+        ("Amend the Declaration, section 4.2", "declaration_amendment", "capital_improvement"),
+        ("Clubhouse roof: capital improvement", "capital_improvement", "director_removal"),
+        ("Terminate the planned community", "termination", "declaration_amendment"),
+    ],
+)
+def test_a_typed_matter_cannot_be_filed_under_another_type(w, title, named, filed):
+    """Whatever type it is filed under, a vote whose wording names a typed
+    matter takes that matter's type, so its own share to pass applies."""
+    import re
+
+    with pytest.raises(services.GovernanceError, match=re.escape(vote_types.LABELS[named])):
+        services.create_vote(
+            title=title,
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type=filed,
+            actor=w["board"],
+        )
+    assert not Vote.objects.exists()
+
+
+def test_a_typed_matter_in_the_description_under_another_type_is_refused(w):
+    with pytest.raises(services.GovernanceError, match="Remove a director"):
+        services.create_vote(
+            title="Proposal 4",
+            description="To remove a director for cause.",
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type="budget_rejection",
+            actor=w["board"],
+        )
+    assert not Vote.objects.exists()
+
+
+def test_wording_naming_two_typed_matters_may_be_filed_under_either(w):
+    title = "Amend the Declaration and terminate the planned community"
+    with pytest.raises(services.GovernanceError) as refused:
+        _ = services.create_vote(
+            title=title,
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type="director_removal",
+            actor=w["board"],
+        )
+    words = str(refused.value)
+    assert '"Amend the Declaration" or "End (terminate) the planned community"' in words
+    for filed in ("declaration_amendment", "termination"):
+        vote = services.create_vote(
+            title=title,
+            kind=VoteKind.FORMAL,
+            options=["Yes", "No"],
+            vote_type=filed,
+            actor=w["board"],
+        )
+        assert vote.vote_type == filed
+
+
+def test_a_specific_type_with_ordinary_wording_is_kept(w):
+    """Wording that names no typed matter may still be filed under a
+    specific type (the board chose the stricter share on purpose)."""
+    vote = services.create_vote(
+        title="Proposal 5: the clubhouse",
+        kind=VoteKind.FORMAL,
+        options=["Yes", "No"],
+        vote_type="capital_improvement",
+        actor=w["board"],
+    )
+    assert vote.vote_type == "capital_improvement"
+
+
+def test_the_page_names_the_type_when_another_type_was_chosen(client, w):
+    client.force_login(w["board"])
+    response = client.post(
+        reverse("votes"),
+        {
+            "title": "Remove director Pat Example",
+            "options": "Yes\nNo",
+            "vote_type": "budget_rejection",
+            **_window_post(),
+        },
+    )
+    assert response.status_code == 200
+    assert "Remove a director" in response.content.decode()
+    assert not Vote.objects.exists()

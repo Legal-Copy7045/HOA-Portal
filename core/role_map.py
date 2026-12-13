@@ -306,6 +306,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "approval_rules.change": "Make an approval rule stricter, or propose a looser one",
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
+            "setup_mode.reopen": "Ask to reopen initial setup mode (a second board member agrees)",
             "sole_board.view": "See the steps a sole board member completed alone",
             "sole_board.acknowledge": "Acknowledge the steps a sole board member completed alone",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",

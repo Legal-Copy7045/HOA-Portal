@@ -298,10 +298,15 @@ def server_is_new() -> bool:
     """A server is new while it is in initial setup mode (D112): a fresh
     install starts it and it ends for good when setup is complete (or early).
     A server set up before setup mode existed has no record and is not new.
-    The agent makes the same check (``host_task_server_is_new``)."""
+    The agent makes the same check (``host_task_server_is_new``). Setup mode
+    reopened by two board members (D-SETUPREOPEN) is a server in use: not new."""
     from core import setup_mode
+    from core.models import SetupModeEvent
 
-    return setup_mode.on()
+    if not setup_mode.on():
+        return False
+    row = setup_mode.latest()
+    return row is not None and row.kind != SetupModeEvent.Kind.REOPENED
 
 
 def restore_problem() -> str:

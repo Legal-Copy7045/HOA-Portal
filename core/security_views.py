@@ -5,7 +5,9 @@
   always two people, waiting changes and the history; a board member raises
   it or proposes lowering it (POST).
 * ``delayed_action``: a board member agrees to or cancels one waiting action.
-* ``setup_mode``: its state and history; a board member ends it early (POST).
+* ``setup_mode``: its state and history; a board member ends it early (POST),
+  or asks to reopen it (POST ``action=reopen``), which a different board
+  member agrees to or cancels here (``delayed_action``; D-SETUPREOPEN).
 * ``setup_mode_reenter``: a sysadmin enters it again, only where demo data is
   allowed (404 elsewhere), with a fresh second factor. Under ``/ops/`` so it
   is refused while demo-switched.
@@ -120,6 +122,21 @@ def delayed_action(request, pk, decision):
 @login_required
 def setup_mode_page(request):
     policy.require(request.user, "security.view")
+    if request.method == "POST" and request.POST.get("action") == "reopen":
+        # D-SETUPREOPEN: one board member asks; a different one agrees.
+        try:
+            setup_mode.request_reopen(
+                actor=request.user, request=request, reason=request.POST.get("reason", "")
+            )
+        except setup_mode.SetupModeError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Asked. Setup mode reopens when a different board member agrees; the board "
+                "has been told.",
+            )
+        return redirect("setup_mode")
     if request.method == "POST":
         try:
             setup_mode.end_early(actor=request.user, request=request)
@@ -128,6 +145,8 @@ def setup_mode_page(request):
         else:
             messages.success(request, "Initial setup mode has ended. Two-person rules apply.")
         return redirect("setup_mode")
+    delayed.apply_due()
+    pending = setup_mode.pending_reopen()
     return render(
         request,
         "core/setup_mode.html",
@@ -136,6 +155,11 @@ def setup_mode_page(request):
             "history": setup_mode.history(),
             "solo": setup_mode.solo_history(),
             "can_end": policy.can(request.user, "setup_mode.end"),
+            "can_reopen": policy.can(request.user, "setup_mode.reopen")
+            and not demo_mode.switched(request),
+            "can_decide": policy.can(request.user, "delayed.cancel"),
+            "pending": pending,
+            "pending_expires": delayed.expires_at(pending) if pending is not None else None,
             # Not policy.can: no operations permission is asked on this page,
             # so it stays open to a switched demo persona (D97); the button
             # posts under /ops/, which is refused while switched.

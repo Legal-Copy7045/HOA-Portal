@@ -28,10 +28,24 @@ owners' vote on a special assessment (Declaration section 8.6).
 Entering it again after it ended: only where demo data is allowed (the POC or
 local development, never production settings), by a sysadmin with a fresh
 second factor, audited and told to the board (:func:`reenter`).
+
+Reopening it on any portal, the live one included (D-SETUPREOPEN, owner
+2026-12-13: "Setup mode reopened by 2 board members (one of which can
+request, another approves)"): one board member requests it with a reason
+(:func:`request_reopen`), a DIFFERENT board member agrees on the Initial
+setup mode page or Decisions waiting (``core.delayed.agree``), both with a
+fresh passkey or app check (approval rule ``setup_mode.reopen``: no
+fallbacks, so neither setup mode nor a sole board member nor a wait lets one
+person do it). Both are audited by name and the board is emailed at each
+step; a request nobody agrees to lapses after 7 days. Reopening starts a new
+Setup guide run, so it ends again when that run is complete or a board
+member ends it. A restore from a recovery kit (a new server's step) stays
+refused: the record kind is ``reopened``, never ``started`` or ``reentered``.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 from django.conf import settings
@@ -46,6 +60,10 @@ BANNER = "Initial setup mode: one person can approve everything; ends when setup
 ALONE_WORDS = "approved alone in setup mode"
 LIVE_STRIPE_PREFIXES = ("sk_live_", "rk_live_")
 REENTRY_STAGES = ("poc", "local")
+# D-SETUPREOPEN: the approval rule and the notice kind of a reopening.
+REOPEN_RULE = "setup_mode.reopen"
+REOPEN_KIND = "setup_mode.reopen"
+REOPEN_EXPIRES_HOURS = 7 * 24
 
 
 class SetupModeError(Exception):
@@ -71,6 +89,7 @@ def on() -> bool:
     return row is not None and row.kind in (
         SetupModeEvent.Kind.STARTED,
         SetupModeEvent.Kind.REENTERED,
+        SetupModeEvent.Kind.REOPENED,
     )
 
 
@@ -354,6 +373,119 @@ def reenter(*, actor, request, reason: str = ""):
     return row
 
 
+# --- Reopening by two board members (D-SETUPREOPEN) --------------------------------------
+
+
+def pending_reopen():
+    """The request to reopen setup mode that is waiting for a second board
+    member, or None."""
+    from core import delayed
+
+    found = delayed.open_actions(REOPEN_KIND)
+    return found[0] if found else None
+
+
+def request_reopen(*, actor, request, reason: str):
+    """One board member asks to reopen setup mode; a different board member
+    must agree (``core.delayed.agree``). Nothing changes until then."""
+    from core import approval_rules, demo_mode
+
+    policy.require(actor, "setup_mode.reopen")
+    if demo_mode.switched(request):
+        raise SetupModeError("Stop viewing as someone else first.")
+    approval_rules.require_fresh(REOPEN_RULE, request, error=SetupModeError)
+    if on():
+        raise SetupModeError("Initial setup mode is already on.")
+    if pending_reopen() is not None:
+        raise SetupModeError(
+            "A request to reopen setup mode is already waiting for a second board member."
+        )
+    reason = " ".join((reason or "").split())[:200]
+    if not reason:
+        raise SetupModeError("Say why setup mode should be reopened.")
+    with transaction.atomic():
+        action = approval_rules.propose(
+            REOPEN_RULE,
+            REOPEN_KIND,
+            actor=actor,
+            request=request,
+            payload={"reason": reason},
+            summary=f"Reopen initial setup mode ({reason})",
+            delay_hours=0,
+        )
+        _audit("setup_mode.reopen_requested", actor, request, delayed_id=action.pk)
+    return action
+
+
+def _approver(action):
+    from core.models import DelayedActionEvent
+
+    row = (
+        action.events.filter(kind=DelayedActionEvent.Kind.APPROVED)
+        .select_related("by")
+        .order_by("at", "id")
+        .first()
+    )
+    return row.by if row is not None else None
+
+
+def _apply_reopen(action) -> str:
+    """The second board member agreed: setup mode is on again and a new
+    Setup guide run starts (so it does not end at the next step saved)."""
+    from django.core.exceptions import PermissionDenied
+
+    from community import setup
+    from core.models import SetupModeEvent
+
+    if on():
+        return "Initial setup mode is already on."
+    approver = _approver(action)
+    requester = action.proposed_by
+    if approver is None or requester is None or approver.pk == requester.pk:
+        return "A different board member must agree to reopen setup mode."
+    reason = str((action.payload or {}).get("reason") or "")[:300] or "reopened"
+    SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.REOPENED, by=requester, reason=reason)
+    run = setup.current_run()
+    if run is None or setup.every_step_left(run) == 0:
+        # Setup mode is on either way; without the permission the board
+        # starts the run from the Setup guide.
+        with contextlib.suppress(PermissionDenied):
+            setup.start_run(actor=approver)
+    _audit("setup_mode.reopened", approver, None, delayed_id=action.pk)
+    _tell_board(
+        "Initial setup mode was reopened",
+        f"{_name(requester)} asked to reopen initial setup mode ({reason}) and "
+        f"{_name(approver)} agreed, so it is on again. Until it ends, one board member with "
+        "a fresh passkey or app check can approve anything that needs a second person, "
+        "notice periods take effect at once, and payments that move real money (automatic "
+        "payment charges and disbursement checks) and live payment keys are refused. It ends "
+        "when the new Setup guide run is complete or a board member ends it.",
+    )
+    return ""
+
+
+def _reopen_url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("setup_mode")
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        REOPEN_KIND,
+        delayed.Handler(
+            apply=_apply_reopen,
+            url=_reopen_url,
+            area="Security",
+            agree_needs_fresh=True,
+            expires_hours=REOPEN_EXPIRES_HOURS,
+            rule_key=REOPEN_RULE,
+        ),
+    )
+
+
 def _name(user) -> str:
     try:
         from core.people import display_name
@@ -491,5 +623,6 @@ def status() -> dict:
         "since": row.at if row is not None else None,
         "complete": setup_complete(),
         "reentry_allowed": reentry_allowed(),
+        "pending_reopen": pending_reopen(),
         "at": timezone.now(),
     }
