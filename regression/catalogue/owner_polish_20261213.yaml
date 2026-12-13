@@ -1,0 +1,13 @@
+# Owner requests 2026-12-13: budget page figures and colors, the lot map on the directory page, calendar minutes, anchor landing.
+- feature: "Owners' Budget and money: the Compared column is a plain signed difference from the budget so far (+$1,200.00 or −$350.00), no commentary and no good/bad colors; the board's finance insights table matches"
+  since: "0.105.0"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_variance_filter_is_a_plain_signed_amount", "^unit:ledger/tests/test_historic_budgets.py::test_owner_budget_page_shows_actual_so_far_and_the_selector", "^manual:owner polish 2026-12-13"]
+- feature: "The Money in and Money out chart uses teal and amber tokens (--chart-in, --chart-out) with their own dark values, never red/green meaning"
+  since: "0.105.0"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_money_in_and_out_use_distinct_hues_in_light_and_dark", "^unit:core/tests/test_palettes.py::", "^unit:core/tests/test_css_dark_mode_guard.py::"]
+- feature: "Calendar, Past meetings: the Minutes (or Draft minutes) button is the file's own download under the same document access check and the same 'Document downloaded' audit record; the document page still works for old links"
+  since: "0.105.0"
+  match: ["^unit:governance/tests/test_streamline.py::test_calendar_minutes_button_links_straight_to_the_file"]
+- feature: "A waiting link that jumps to an anchor lands on the thing waiting: approving a person added to a household links to the request itself (#change-N, above the accounts list); every anchor in the waiting builders exists on a page; targets clear the sticky bar and are outlined"
+  since: "0.105.0"
+  match: ["^unit:core/tests/test_waiting_anchors.py::"]

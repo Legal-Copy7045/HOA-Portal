@@ -1039,6 +1039,10 @@ tr.row-link:hover .row-main { text-decoration: underline; }
 }
 [data-swap-region][aria-busy="true"] { opacity: .6; transition: opacity .1s; }
 .swap-anchor { scroll-margin-top: 4.5rem; }
+/* A link that jumps to an anchor (a waiting item, a notice) lands with the target at the top of the view,
+   clear of the phone's sticky top bar, and the target is outlined so the eye finds it (2026-12-13). */
+[id] { scroll-margin-top: 4.5rem; }
+li:target, section:target, details:target, form:target { outline: 2px solid var(--focus, #1f6b45); outline-offset: 2px; border-radius: var(--radius-sm); }
 
 /* List filters behind a disclosure on phones (WT-047). */
 details.list-filter { margin: 0 0 .75rem; }

@@ -13,6 +13,7 @@ from comms.models import Event
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features
+from core.scoping import system_access
 from core.tests.page_parts import without_waiting_strip
 from documents.models import Document
 from documents.tests.helpers import pdf
@@ -516,6 +517,10 @@ def test_calendar_minutes_button_links_straight_to_the_file(client, w):
         reverse("meeting_action", args=[meeting.pk, "minutes"]),
         {"how": "upload", "file": pdf()},
     )
+    with system_access("t"):
+        Meeting.objects.filter(pk=meeting.pk).update(
+            starts_at=timezone.now() - datetime.timedelta(days=3)
+        )
     meeting.refresh_from_db()
     doc_id = meeting.minutes_document_id
     page = client.get(reverse("calendar") + "?view=past").content.decode()
@@ -617,7 +622,6 @@ def test_existing_meetings_get_their_calendar_event_once(w):
     from django.apps import apps
 
     from comms.models import Event
-    from core.scoping import system_access
     from governance.models import Meeting
 
     mig = importlib.import_module(

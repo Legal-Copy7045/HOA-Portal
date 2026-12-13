@@ -558,7 +558,7 @@ def items_for(user) -> list[Item]:
                     "Homes and owners",
                     f"{ch.account.lot.label}: {ch.get_action_display().lower()} on the account",
                     "An owner asked for this change",
-                    reverse("lot_detail", args=[ch.account.lot_id]) + "#accounts",
+                    reverse("lot_detail", args=[ch.account.lot_id]) + f"#change-{ch.pk}",
                     "warning",
                     nav="lot_list",
                 )

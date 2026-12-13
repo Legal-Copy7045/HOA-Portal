@@ -345,7 +345,7 @@ def test_variance_filter_is_a_plain_signed_amount():
     from core.templatetags.portal import variance
 
     assert variance(120000 + 5000, 5000) == "+$1,200.00"
-    assert variance(5000, 40000) == "−$350.00"
+    assert variance(5000, 40000) == "\u2212$350.00"
     assert variance(100, 100) == "$0.00"
     assert variance(None, 100) == ""
 

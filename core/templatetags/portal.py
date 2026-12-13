@@ -40,8 +40,8 @@ def cents(value) -> str:
 
 @register.filter
 def variance(actual, budget) -> str:
-    """{{ actual_cents|variance:budget_cents }} -> +$1,200.00 or −$350.00: the
-    plain difference (actual minus budget), no judgement and no colour."""
+    """{{ actual|variance:budget }} (cents) -> "+$1,200.00" or "-$350.00" with a real
+    minus sign: the plain difference, no judgement and no colour."""
     from core.money import format_cents
 
     if actual is None or budget is None:

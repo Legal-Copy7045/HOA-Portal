@@ -90,7 +90,7 @@ def test_the_directory_page_draws_the_map(client, homes):
     listed, unlisted, sold = homes
     client.force_login(unlisted)
     page = client.get(reverse("directory")).content.decode()
-    # The map is on the page itself, above the owners list (owner 2026-12-13): no button, no lightbox.
+    # The map is on the page itself, above the owners list (owner 2026-12-13): no lightbox.
     assert 'data-testid="lot-map-page"' in page and "lot-map-dialog" not in page
     assert 'data-testid="lot-map-open"' not in page
     assert page.index('data-testid="lot-map-page"') < page.index('aria-label="Directory"')
