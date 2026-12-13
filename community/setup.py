@@ -22,7 +22,6 @@ side is on System status and Server tasks).
 
 from __future__ import annotations
 
-import datetime
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
@@ -102,11 +101,10 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 # B5: the first section is the required path; the rest are listed under this.
 OPENING_SECTION = "opening"
 LATER_TITLE = "Review when ready"
-# B4: a step split out of an older one keeps that step's Done or Skipped in a
-# run that recorded the older step before the split (progress is by key).
-# Only records made before the split carry over (0.104.0 review BUG-003): in a
-# later run, saving Meetings never marks Votes and elections done.
-SPLIT_BEFORE = datetime.datetime(2026, 12, 13, tzinfo=datetime.UTC)
+# B4: the steps split out of an older one. Migration community 0051 gave each
+# run that had recorded the older step the same record for each new step, so
+# progress stays as it was; from then on each step has records of its own
+# (0.104.0 review BUG-003: saving Meetings never marks Votes and elections done).
 SPLIT_FROM: dict[str, str] = {
     "votes": "governance",
     "board_decisions": "governance",
@@ -1171,24 +1169,16 @@ def step_states(run: int | None) -> dict[str, str]:
     if run is None:
         return {}
     out: dict[str, str] = {}
-    before_split: dict[str, str] = {}
-    for step, action, at in (
+    for step, action in (
         _records()
         .filter(
             run=run,
             action__in=[SetupStepRecord.Action.COMPLETED, SetupStepRecord.Action.SKIPPED],
         )
         .order_by("at", "id")
-        .values_list("step", "action", "at")
+        .values_list("step", "action")
     ):
         out[step] = action
-        if at < SPLIT_BEFORE:
-            before_split[step] = action
-    # B4: a step split out of an older one takes the older step's state, as
-    # recorded before the split, until it has a record of its own in this run.
-    for new_key, old_key in SPLIT_FROM.items():
-        if new_key not in out and old_key in before_split:
-            out[new_key] = before_split[old_key]
     return out
 
 

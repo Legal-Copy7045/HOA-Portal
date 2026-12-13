@@ -92,9 +92,23 @@ def test_each_split_step_holds_its_groups(key, group):
 
 
 def test_a_run_recorded_before_the_split_keeps_its_progress(board):
+    """Migration 0051 copies the old step's latest record to each new step,
+    at the same time and by the same person, once per run."""
+    import importlib
+
+    from django.apps import apps
+
+    from community.models import SetupStepRecord
+
+    carry_over = importlib.import_module("community.migrations.0051_setup_split_steps").carry_over
     setup.record_step("governance", actor=board)
     setup.record_step("governance_records", skipped=True, actor=board)
-    states = setup.step_states(setup.current_run())
+    carry_over(apps, None)
+    carry_over(apps, None)  # running again adds nothing
+    run = setup.current_run()
+    assert SetupStepRecord.objects.filter(run=run, step="votes").count() == 1
+    assert SetupStepRecord.objects.get(run=run, step="offices").by == board
+    states = setup.step_states(run)
     for key in ("votes", "board_decisions", "governance_calendar"):
         assert states[key] == "completed", key
     for key in ("resale", "offices"):
@@ -185,14 +199,25 @@ def test_a_board_member_only(client):
 
 
 def test_a_run_after_the_split_does_not_carry_meetings_over(board):
-    """0.104.0 review BUG-003: only records made before the split carry over."""
-    import datetime
-
-    import time_machine
-
-    with time_machine.travel(setup.SPLIT_BEFORE + datetime.timedelta(days=1), tick=False):
-        setup.start_run(actor=board)
-        setup.record_step("governance", actor=board)
-        states = setup.step_states(setup.current_run())
+    """0.104.0 review BUG-003: saving Meetings never marks the new steps done."""
+    setup.start_run(actor=board)
+    setup.record_step("governance", actor=board)
+    states = setup.step_states(setup.current_run())
     assert states["governance"] == "completed"
     assert "votes" not in states and "board_decisions" not in states
+
+
+def test_a_list_of_choices_takes_the_whole_row(client, board):
+    """Walk (0.104.0): a long list of choices beside a short citation left an
+    empty gap; such a setting's value takes the whole row, its citation and
+    notes beneath."""
+    page = _page(client, "resale")
+    row = page.split('id="rule-resale.capital_contribution_exemptions"', 1)[1].split(">", 1)[0]
+    assert "data-wide" in row
+    plain = page.split('id="rule-resale.capital_contribution_cents"', 1)[1].split(">", 1)[0]
+    assert "data-wide" not in plain
+    from pathlib import Path
+
+    css = Path("static/css/site.css").read_text()
+    wide = ".setup-fold-body > .setup-rule[data-wide] .setup-row-value { grid-column: 1 / -1; }"
+    assert wide in css

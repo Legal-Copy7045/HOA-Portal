@@ -64,7 +64,7 @@
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         {% if group.can_default %}<p class="setup-group-tools"><button type="submit" name="group_defaults" value="{{ group.title }}" class="small secondary" data-testid="setup-group-defaults">Use the defaults for this group</button> <span class="small muted">Records the default shown for each setting here that is still empty. A setting your documents govern still needs its citation.</span></p>{% endif %}
         {# B3 (0.104.0): one row per setting: the value and its citation side by side, flags and the documents' proposal beside them; help, PA law and the example behind "About this". #}
-        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row">
+        {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}" data-testid="setup-row"{% if r.spec.multiple %} data-wide{% endif %}>
           <div class="setup-row-value">
             {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
             {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% endif %}</p>
