@@ -14,13 +14,14 @@ modeled on standard declarations pages (ACORD/ISO style):
   Other), each with its limit in cents or as printed, what the limit is per,
   deductible, coinsurance, premium, valuation and location.
 
-The requirements check reads the Declaration's and Bylaws' insurance
-requirements recorded as governing rules with their citations (group
-"Insurance requirements", no starting values) against the policies in force
-and says, for each, met, not met or unknown. The fidelity formula uses the
-current reserve balance and the monthly assessments of every home
-(``ledger.services``). Gaps reach the board's My items (``renewals.my_items``)
-and the board packet's insurance renewal section.
+The requirements check compares any minimums the board noted (governing
+rules, group "Insurance requirements", all optional, no starting values)
+with the policies in force and says, for each, meets it, below the minimum
+you noted, or ask your agent: advisory only (owner 2026-12-13). The fidelity
+formula uses the current reserve balance and the monthly assessments of
+every home (``ledger.services``). A policy below a noted minimum is an info
+line in the board's My items (``renewals.my_items``) and the board packet's
+insurance renewal section.
 
 Recording stays data entry (``renewals.record``: board and manager); every
 change is kept in the change history and audited by field name only.
@@ -505,9 +506,28 @@ def best(
 # The wording follows the official text in docs/reference/pa-68-5312.txt
 # (checked 2026-12-11); counsel confirms the checks against it.
 
+# Owner 2026-12-13 ("way too confusing"; the intent was to see what is
+# covered, never to restrict anything): every comparison is advisory. A
+# minimum the board noted that a policy falls short of reads "Below the
+# minimum you noted" in an info tone; nothing is ever "Not met" in red, and
+# nothing blocks a step. Only § 5312(c)'s notice duty (a lapse) asks for
+# action, because the statute does.
 MET, NOT_MET, UNKNOWN, TO_DO = "met", "not_met", "unknown", "to_do"
-STATUS_LABELS = {MET: "Met", NOT_MET: "Not met", UNKNOWN: "Unknown", TO_DO: "To do"}
-TONES = {MET: "success", NOT_MET: "danger", UNKNOWN: "warning", TO_DO: "info"}
+STATUS_LABELS = {
+    MET: "Meets the minimum",
+    NOT_MET: "Below the minimum you noted",
+    UNKNOWN: "Ask your agent",
+    TO_DO: "Optional",
+}
+# The Act's lines (inside "What the law says"): plain, never alarming.
+ACT_LABELS = {
+    MET: "Looks covered",
+    NOT_MET: "Worth checking",
+    UNKNOWN: "Ask your agent",
+    TO_DO: "Optional",
+}
+TONES = {MET: "success", NOT_MET: "info", UNKNOWN: "neutral", TO_DO: "neutral"}
+BELOW = STATUS_LABELS[NOT_MET]
 CONFIRM = "Confirm with your agent."
 REQUIRED = "required"
 ACT = "68 Pa.C.S. § 5312"
@@ -524,8 +544,9 @@ RULE_KEYS = (
 DOCUMENTS_ANSWER = "insurance.req.documents"
 FACILITIES_VALUE = "insurance.common_facilities_value_cents"
 SILENT = (
-    "The Declaration sets no extra insurance requirements; the Act's requirements "
-    "(§ 5312) are shown below."
+    "No insurance minimums are noted. That's fine: nothing is required here. If the "
+    "Declaration, the Bylaws, the board or a lender set minimums, you can note them and the "
+    "portal will point out any policy below them."
 )
 COUNSEL_QUESTION = "Does § 5312 apply to this community, given when it was created?"
 # A required coverage the Act asks for with none in force: § 5312(c) asks for
@@ -588,8 +609,13 @@ class Requirement:
     act: bool = False
 
     @property
+    def minimum(self) -> bool:
+        """A minimum the board noted (a governing rule), not one of the Act's lines."""
+        return self.key.startswith("insurance.req.")
+
+    @property
     def status_label(self) -> str:
-        return STATUS_LABELS[self.status]
+        return (STATUS_LABELS if self.minimum else ACT_LABELS)[self.status]
 
     @property
     def tone(self) -> str:
@@ -598,6 +624,11 @@ class Requirement:
     @property
     def gap(self) -> bool:
         return self.status == NOT_MET
+
+    @property
+    def below(self) -> bool:
+        """Below a minimum the board noted: advisory, never blocking."""
+        return self.minimum and self.status == NOT_MET
 
     @property
     def to_do(self) -> bool:
@@ -900,25 +931,8 @@ def _act(on, policies) -> list[Requirement]:
                 True,
             )
         )
-    amount, amount_cite = _rule("insurance.req.gl_occurrence_cents")
-    label = "General liability amount the board sets"
-    if amount:
-        req = _compare("insurance.req.gl_occurrence_cents", label, amount_cite, int(amount), gl)
-        req.act = True
-        out.append(req)
-    else:
-        out.append(
-            Requirement(
-                "insurance.req.gl_occurrence_cents",
-                label,
-                cite,
-                TO_DO,
-                "an amount set by the board",
-                "The board hasn't set the amount (§ 5312(a)(2)).",
-                "The Act",
-                True,
-            )
-        )
+    # The amount the board sets (§ 5312(a)(2)) is optional (owner
+    # 2026-12-13): compared only once noted, among the noted minimums.
     # (d)(1)-(4): the policy terms, on the policies that carry the coverage.
     carrying = [p for p in policies if _covers(p, "property") or _covers(p, "liability")]
     if carrying:
@@ -949,6 +963,18 @@ def _recorded(on, policies) -> list[Requirement]:
     """The minimums the Declaration, the Bylaws, the board or a lender add
     (blank ones are left out)."""
     out: list[Requirement] = []
+    amount, amount_cite = _rule("insurance.req.gl_occurrence_cents")
+    if amount:
+        gl = best(policies, (LineKind.GL_OCCURRENCE,), PolicyKind.GENERAL_LIABILITY)
+        out.append(
+            _compare(
+                "insurance.req.gl_occurrence_cents",
+                "General liability, per occurrence",
+                amount_cite,
+                int(amount),
+                gl,
+            )
+        )
     agg, cite = _rule("insurance.req.gl_aggregate_cents")
     if agg:
         found = best(
@@ -1041,6 +1067,11 @@ class Check:
         return [*self.act, *self.recorded]
 
     @property
+    def below(self) -> list[Requirement]:
+        """The noted minimums a policy in force falls below (advisory)."""
+        return [r for r in self.recorded if r.below]
+
+    @property
     def info(self) -> tuple[str, ...]:
         """The information lines from the Act shown under the checks."""
         return INFO_LINES
@@ -1074,7 +1105,8 @@ def requirements(on: datetime.date | None = None) -> list[Requirement]:
 
 
 def gaps(on: datetime.date | None = None) -> list[Requirement]:
-    return [r for r in requirements(on) if r.gap]
+    """The noted minimums a policy in force falls below (advisory)."""
+    return [r for r in requirements(on) if r.below]
 
 
 def any_requirement_recorded() -> bool:
@@ -1156,3 +1188,84 @@ def lapse_step(chk: Check, today: datetime.date) -> LapseStep | None:
             waiting = open_[-1].mailing_id
     still = not notify and mailed_on is not None and (today - mailed_on).days >= STILL_MISSING_DAYS
     return LapseStep(notify, waiting, mailed, mailed_on, still)
+
+
+# --- What's covered: the plain summary (owner 2026-12-13) --------------------------------------
+# "Upload the declarations page -> a summary of coverage, limits, deductibles
+# and dates": short readable lines, from a recorded policy or a reading.
+
+
+@dataclass
+class CoverageSummary:
+    insurer: str = ""
+    policy_number: str = ""
+    kind_label: str = ""
+    starts_on: datetime.date | None = None
+    ends_on: datetime.date | None = None
+    premium_cents: int | None = None
+    lines: list[str] = field(default_factory=list)
+
+    @property
+    def any(self) -> bool:
+        return bool(self.insurer or self.lines or self.starts_on or self.premium_cents)
+
+
+def _summary_line(name: str, limit: str, deductible_cents) -> str:
+    text = f"{name}: {limit or 'limit not shown'}"
+    if deductible_cents:
+        text += f" · deductible {format_cents(deductible_cents)}"
+    return text
+
+
+def summary_for_policy(policy: InsurancePolicy) -> CoverageSummary:
+    """A recorded policy in short lines: each coverage line with its limit
+    and deductible; a policy without lines shows its main limit, aggregate
+    and deductible."""
+    out = CoverageSummary(
+        insurer=policy.carrier,
+        policy_number=policy.policy_number or "",
+        kind_label=policy.get_kind_display(),
+        starts_on=policy.starts_on,
+        ends_on=policy.ends_on,
+        premium_cents=policy.premium_cents,
+    )
+    lines = list(policy.coverage_lines.order_by("position", "id"))
+    for x in lines:
+        out.lines.append(_summary_line(x.name, limit_display(x), x.deductible_cents))
+    if not lines:
+        limit = format_cents(policy.coverage_cents)
+        if policy.aggregate_cents is not None:
+            limit += f" (aggregate {format_cents(policy.aggregate_cents)})"
+        out.lines.append(_summary_line(policy.get_kind_display(), limit, policy.deductible_cents))
+    return out
+
+
+def summary_for_reading(got: dict | None) -> CoverageSummary:
+    """What an AI reading found (``operations.declarations.prefill``), in the
+    same short lines; empty when nothing was read."""
+    out = CoverageSummary()
+    if not got:
+        return out
+    initial = got.get("initial") or {}
+    out.insurer = initial.get("carrier", "")
+    out.policy_number = initial.get("policy_number", "")
+    if initial.get("kind") in PolicyKind.values:
+        out.kind_label = PolicyKind(initial["kind"]).label
+    out.starts_on, out.ends_on = initial.get("starts_on"), initial.get("ends_on")
+    out.premium_cents = initial.get("premium_cents")
+    rows = (got.get("coverage_rows") or ([], []))[1]
+    for x in rows:
+        name = x.get("name") or (
+            LineKind(x["kind"]).label if x.get("kind") in LineKind.values else ""
+        )
+        out.lines.append(
+            _summary_line(name or "Coverage", limit_display(x), x.get("deductible_cents"))
+        )
+    if not rows and initial.get("coverage_cents") is not None:
+        limit = format_cents(initial["coverage_cents"])
+        if initial.get("aggregate_cents") is not None:
+            limit += f" (aggregate {format_cents(initial['aggregate_cents'])})"
+        out.lines.append(
+            _summary_line(out.kind_label or "Coverage", limit, initial.get("deductible_cents"))
+        )
+    return out

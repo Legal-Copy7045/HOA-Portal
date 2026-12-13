@@ -197,6 +197,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments.autopay import paying as autopay_paying
     from payments.autopay import pays_installments as autopay_pays_installments
     from payments.autopay import status_line as autopay_status_line
+    from payments.bank_status import covers_balance
     from payments.bank_status import processing as bank_processing
 
     policy.require(request.user, "ledger.view_own")
@@ -301,9 +302,14 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             and statement.balance > 0
             and owner_preview.current_for(request.user) is not None
         )
+        # Bank payments on their way that cover the whole amount due (owner
+        # 2026-12-13): "Payment processing" instead of "Past due", and the pay
+        # buttons stay but are not drawn as the urgent next step.
+        a["processing_full"] = covers_balance(a["bank_processing"], statement.balance)
         if a["make_payment"] is not None:
             # A payment already on its way: say so beside the form, never block.
             a["make_payment"]["processing"] = a["bank_processing"]
+            a["make_payment"]["calm"] = a["processing_full"]
     profile = CommunityProfile.get()
     return render(
         request,

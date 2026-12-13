@@ -547,11 +547,11 @@ def _contract(item, ctx):
 
 @details("govcal:insurance_renewals")
 def _insurance(item, ctx):
-    """D205: the policies in force and every insurance check (the Act's,
-    68 Pa.C.S. § 5312, and any the Declaration, Bylaws, board or a lender
-    add), gaps and to-dos flagged, a lapse (§ 5312(c)) and the question for
-    counsel. The board's packet only: an owner's copy gets the due date and
-    authority (as any calendar topic)."""
+    """D205: the policies in force, any minimums the board noted with how
+    the policies compare (advisory, owner 2026-12-13), a lapse (§ 5312(c))
+    and one short "what the law says" line with the question for counsel.
+    The board's packet only: an owner's copy gets the due date and authority
+    (as any calendar topic)."""
     if ctx.owner:
         return _govcal(item, ctx)
     from documents import insurance
@@ -568,13 +568,14 @@ def _insurance(item, ctx):
     if not policies:
         out.append(("normal", "No policy in force is recorded under Renewals."))
     chk = insurance.check(ctx.as_of)
-    out.append(("normal", "**Insurance requirements**"))
+    # Owner 2026-12-13: advisory. The minimums the board noted, each with how
+    # the policies compare; the Act's lines in one short paragraph.
+    out.append(("normal", "**Insurance minimums noted**"))
     if chk.silent:
-        out.append(("normal", insurance.SILENT))
-    for r in chk.all:
-        flag = "GAP: " if r.gap else "TO DO: " if r.to_do else ""
-        out.append(_row(f"{flag}{r.label}"[:40], r.status_label))
-        out.append(("small", pdf.plain(f"Needs {r.needed}; in force: {r.found}. {r.citation}")))
+        out.append(("normal", "None noted (nothing is required here)."))
+    for r in chk.recorded:
+        out.append(_row(r.label[:40], r.status_label))
+        out.append(("small", pdf.plain(f"Noted: {r.needed}; on file: {r.found}. {r.citation}")))
     if chk.lapsed:
         out.append(
             (
@@ -584,13 +585,29 @@ def _insurance(item, ctx):
                 "in Paper mail.",
             )
         )
-    out.append(("small", f"Question for counsel: {insurance.COUNSEL_QUESTION}"))
-    gaps = [r for r in chk.all if r.gap]
-    if gaps:
-        out.insert(0, ("normal", f"**{len(gaps)} insurance requirement(s) not met.**"))
+    looks = [r for r in chk.act if r.status != insurance.MET]
+    out.append(
+        (
+            "small",
+            pdf.plain(
+                "What the law says (68 Pa.C.S. \u00a7 5312): property insurance on the common "
+                "facilities and general liability with medical payments, to the extent "
+                "reasonably available"
+                + (
+                    f"; {len(looks)} point(s) worth checking with the agent (see Renewals)"
+                    if looks
+                    else ""
+                )
+                + f". Question for counsel: {insurance.COUNSEL_QUESTION}"
+            ),
+        )
+    )
+    below = chk.below
+    if below:
+        out.insert(0, ("normal", f"{len(below)} policy limit(s) below a minimum the board noted."))
     out.append(("small", _portal(_url("renewals"))))
-    return ("Insurance gaps flagged \u00b7 " if gaps else "") + summary + (
-        " \u00b7 policies and requirements"
+    return ("Below a noted minimum \u00b7 " if below else "") + summary + (
+        " \u00b7 policies and coverage"
     ), out
 
 

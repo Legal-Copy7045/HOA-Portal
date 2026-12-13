@@ -10,8 +10,19 @@ from django.core import validators
 _PATTERN = re.compile(r"^-?\d{1,9}(\.\d{1,2})?$")
 
 
+_GROUPED = re.compile(r"^-?\d{1,3}(,\d{3})+(\.\d{1,2})?$")
+
+
 def parse_cents(text: str) -> int:
-    raw = (text or "").strip().replace("$", "").replace(",", "")
+    """'1,234.56', '$1234.5', '$ 75', '-$5' -> cents. Commas only as thousands
+    separators and one leading "$" (0.106.0 review BUG-006: "12 34" and
+    "1,2,3" are refused, never read as 1234 or 123)."""
+    raw = (text or "").strip()
+    raw = re.sub(r"^(-?)\s*\$\s*", r"\1", raw)
+    if "," in raw:
+        if not _GROUPED.match(raw):
+            raise ValueError("Enter an amount like 125.00")
+        raw = raw.replace(",", "")
     if not _PATTERN.match(raw):
         raise ValueError("Enter an amount like 125.00")
     negative = raw.startswith("-")
@@ -42,6 +53,12 @@ class MoneyField(forms.CharField):
         self.validators = [
             v for v in self.validators if not isinstance(v, validators.MaxLengthValidator)
         ]
+
+    def widget_attrs(self, widget):
+        # static/js/currency.js adds thousands separators while typing.
+        attrs = super().widget_attrs(widget)
+        attrs.update({"data-currency": "", "inputmode": "decimal"})
+        return attrs
 
     def to_python(self, value):
         value = super().to_python(value)

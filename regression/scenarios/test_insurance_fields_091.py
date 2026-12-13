@@ -3,8 +3,9 @@ coverage lines on a policy, and the Declaration's insurance requirements
 checked against the policies in force.
 
 The manager records a package policy with its coverage lines through the
-real Record a policy page; each board member sees the gap the requirements
-check finds in My items (the manager records but never decides, so not);
+real Record a policy page; each board member sees, in My items, an info
+line for a policy below a minimum the board noted (advisory since the
+owner's 2026-12-13 simplification) (the manager records but never decides, so not);
 the auditor reads the policy and its requirements and records nothing; an
 owner and a visitor reach nothing. Every scenario runs in the shared persona
 world's savepoint and asserts what changed, and that a refusal changed
@@ -88,11 +89,13 @@ def test_the_manager_records_a_package_with_its_lines(world, as_, effects, requi
     }
     page = as_("manager").get(reverse("renewal_policy", args=[policy.pk])).content.decode()
     assert 'data-testid="requirement-insurance.req.gl_aggregate_cents"' in page
-    assert "Not met" in page and "Declaration §11.2 (persona)" in page
-    # The manager records; deciding is the board's: no gap item for the manager.
+    # Advisory wording (owner 2026-12-13), never "Not met".
+    assert "Below the minimum you noted" in page and "Declaration §11.2 (persona)" in page
+    assert "Not met" not in page
+    # The manager records; deciding is the board's: no item for the manager.
     from core.my_items import items_for
 
-    assert not [i for i in items_for(world.user("manager")) if "below the requirement" in i.title]
+    assert not [i for i in items_for(world.user("manager")) if "minimum you noted" in i.title]
 
 
 @pytest.mark.scenario(FUNCTION)
@@ -101,15 +104,14 @@ def test_each_board_member_sees_the_gap_in_my_items(world, as_, requirement, who
     from core.my_items import items_for
 
     as_("manager").post(reverse("renewal_policy_new"), _form())
-    mine = [i for i in items_for(world.user(who)) if "below the requirement" in i.title]
+    mine = [i for i in items_for(world.user(who)) if "minimum you noted" in i.title]
     [item] = [i for i in mine if "General liability aggregate" in i.title]
-    assert item.tone == "danger"
-    # The Act's property check (§ 5312(a)(1)): this package records no property.
-    assert any(
-        "Property insurance on the common and controlled facilities" in i.title for i in mine
-    )
+    # Advisory (owner 2026-12-13): an info line, never a danger item, and the
+    # Act's own lines stay on the Renewals page, not in My items.
+    assert item.tone == "info"
+    assert not any("Property insurance" in i.title for i in mine)
     page = as_(who).get(reverse("my_items")).content.decode()
-    assert "Insurance below the requirement" in page
+    assert "Below the minimum you noted" in page
 
 
 @pytest.mark.scenario(FUNCTION, persona="auditor")

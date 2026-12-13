@@ -5,7 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Disbursements</nav>
   {% include "ledger/finance_nav.html" %}
   <div class="page-head">
-    <div><h1>Disbursements</h1><p class="page-purpose"><strong>What this page is for:</strong> paying money back to owners: each {% explain "disbursement" "disbursement" %} (a refund of a {% explain "credit_balance" "credit balance" %} or a share of a surplus) is proposed, approved by other board members, then paid.</p>
+    <div><h1>Disbursements</h1>
       <p class="subtitle">Money the association pays back to owners: a surplus distribution to every home, or a refund of an account's credit (usually a former owner's, after a sale). Paid by statement credit or by check, after a board member other than the one who proposed it approves.</p></div>
     <div class="actions">
       {% if can_propose %}<a class="btn" href="{% url 'disbursement_new' %}?kind=surplus">{% icon "plus" %} Propose a surplus distribution</a>{% endif %}
@@ -34,3 +34,4 @@
     {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="dollar" title="No disbursements yet" text="Surplus distributions and refunds of owners' credit appear here." %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
 {% endblock %}
+{# no-explain disbursement: a heading, label or column name; the page text around it carries the plain wording (owner 2026-12-13, the page-intro box is gone) #}

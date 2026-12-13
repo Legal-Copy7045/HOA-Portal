@@ -24,7 +24,7 @@ On a phone, tap the menu button at the top left to open the menu. The bar along 
 ## Your account and paying
 
 ### See what you owe
-Open [[My account]] from the menu (under My home). It shows your balance for each home, [[Open charges]], your [[Statement]] and [[Upcoming charges (next 90 days)]]. A special assessment has its own card with [[Show the schedule]].
+Open [[My account]] from the menu (under My home). It shows, top to bottom, your balance for each home (with whether it is past due, or "Payment processing" while a bank payment that covers all of it is on its way, and what it is made of), your autopay line, [[Make a payment]], [[How to pay]], [[Open charges]], your [[Statement]] and [[Upcoming charges (next 90 days)]]. A special assessment has its own card with [[Show the schedule]]. If you owe money, the dashboard shows it once, in the card at the top, with Pay now.
 
 ![My account: the balance, ways to pay, and the statement](owners-my-account)
 
@@ -44,7 +44,7 @@ Choose [[Set up monthly auto-pay]] on My account. Auto-pay pays each monthly ass
 ![Setting up monthly auto-pay](owners-autopay)
 
 ### Statements and yearly summaries
-[[Download statement (PDF)]] gives your current statement. Open [[Statement for…]] for a whole year or the dates you choose, for taxes, escrow or a refinance, and [[Open yearly summary]] for everything about your home in one year.
+Below [[Open charges]], the [[Statement]] section has [[Download statement (PDF)]] for your current statement. Open [[Statement for…]] for a whole year or the dates you choose, for taxes, escrow or a refinance; inside it, [[Open yearly summary]] shows everything about your home in one year.
 
 ![Choosing a statement for a year or for dates you choose](owners-statement)
 
@@ -102,7 +102,7 @@ After an approval, the request's page shows "About this approval" under your des
 ![Casting a ballot](owners-ballot)
 
 ### Meetings and events
-[[Calendar]] lists meetings and events. [[Add to calendar]] puts one in your own calendar. On an event's page, answer for your whole household under [[RSVP]] and [[Save my RSVP]], or sign up to volunteer.
+While a board meeting is live, **Join live meeting** is at the top of your Dashboard: it opens the meeting's page, where you can follow what is being discussed. [[Calendar]] lists meetings and events. [[Add to calendar]] puts one in your own calendar. On an event's page, answer for your whole household under [[RSVP]] and [[Save my RSVP]], or sign up to volunteer.
 
 ![Answering an event's RSVP for your household on a phone](owners-rsvp-phone)
 

@@ -558,7 +558,7 @@ def items_for(user) -> list[Item]:
                     "Homes and owners",
                     f"{ch.account.lot.label}: {ch.get_action_display().lower()} on the account",
                     "An owner asked for this change",
-                    reverse("lot_detail", args=[ch.account.lot_id]) + "#accounts",
+                    reverse("lot_detail", args=[ch.account.lot_id]) + f"#change-{ch.pk}",
                     "warning",
                     nav="lot_list",
                 )
@@ -2305,6 +2305,18 @@ def _balance_items(user, roles) -> list[Item]:
         # since it (review BUG-005).
         upcoming = oldest is not None and oldest > timezone.localdate()
         when = f" · due {'by' if upcoming else 'since'} {short_date(oldest)}" if oldest else ""
+        # 0.106.0 (owner 2026-12-13): a charge past its date is tagged Overdue; a bank
+        # payment on its way that covers all of it is said, with no tag.
+        from payments.bank_status import covers_balance
+        from payments.bank_status import processing as bank_processing
+
+        today = timezone.localdate()
+        tone = "danger" if oldest is not None and oldest < today else "warning"
+        tone = "info" if upcoming else tone
+        due_on = oldest
+        if covers_balance(bank_processing(user, lot.pk, since), statement.balance):
+            # 0.106.0 review BUG-003: money on its way for all of it is not overdue.
+            tone, when, due_on = "info", " · a bank payment for it is processing", None
         offline = {}
         if lot.pk in payable:
             label, url = _pay_shortcut(user, lot)
@@ -2317,8 +2329,8 @@ def _balance_items(user, roles) -> list[Item]:
                 f"{format_cents(statement.balance)} due for {lot.label}",
                 f"See your account and how to pay{when}",
                 reverse("my_account"),
-                "info" if upcoming else "warning",
-                oldest,
+                tone,
+                due_on,
                 nav="my_account",
                 icon="wallet",
                 action_label=label,

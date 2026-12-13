@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -136,6 +137,34 @@ class PolicyForm(forms.Form):
     )
     # D199: the declarations page uploaded above the form, filed on save.
     reading = forms.IntegerField(required=False, widget=forms.HiddenInput)
+
+    # Owner 2026-12-13 ("way too confusing"): the few fields a person checks
+    # first; every other declarations detail sits in a collapsed "Edit
+    # details" panel (no required field is ever hidden there).
+    SHORT = (
+        "kind",
+        "carrier",
+        "policy_number",
+        "starts_on",
+        "ends_on",
+        "coverage_cents",
+        "deductible_cents",
+        "premium_cents",
+        "file",
+    )
+
+    def short_fields(self):
+        return [self[n] for n in self.SHORT if n in self.fields]
+
+    def more_fields(self):
+        return [
+            self[n]
+            for n, f in self.fields.items()
+            if n not in self.SHORT and not f.widget.is_hidden
+        ]
+
+    def more_errors(self) -> bool:
+        return self.is_bound and any(f.errors for f in self.more_fields())
 
 
 class DeclarationsForm(forms.Form):
@@ -329,9 +358,13 @@ def _apply_reading(form, reading, *, kind=None, coverage=None, notes="", blank_m
 
 
 def _declarations_context(request, reading, got, **hidden):
+    from documents import insurance
     from operations import declarations
 
+    read = reading is not None and reading.state == "read"
     return {
+        # Owner 2026-12-13: what the AI read, in short lines, above the form.
+        "reading_summary": insurance.summary_for_reading(got) if read else None,
         "declarations_form": DeclarationsForm(initial=hidden),
         "ai_ready": declarations.ai_ready(),
         "reading": reading,
@@ -605,6 +638,11 @@ def policy_detail(request, pk):
             "insurance_check": insurance.check(),
             "can_mail": policy.can(request.user, "mail.print"),
             "requirements_url": _requirements_url(request.user),
+            # Owner 2026-12-13: what is covered at a glance, first on the page.
+            "summary": insurance.summary_for_policy(obj),
+            "summary_file_url": (
+                reverse("document_detail", args=[obj.document_id]) if obj.document_id else ""
+            ),
             **(_declarations_context(request, reading, got, policy=obj.pk) if can_record else {}),
         },
     )

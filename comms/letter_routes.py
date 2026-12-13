@@ -75,7 +75,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "comms/papermail.py:_documents_pdf": (MAILER, ""),
     "comms/papermail.py:_letter_pages": (MAILER, ""),
     "comms/papermail.py:letters_pdf": (MAILER, ""),
-    "comms/papermail.py:one_letter_pdf": (MAILER, ""),
+    "comms/papermail.py:_one_letter_pdf": (MAILER, ""),
     "comms/papermail.py:envelopes_pdf": (MAILER, ""),
     "comms/papermail.py:labels_pdf": (MAILER, ""),
     "comms/papermail.py:test_pdf": (MAILER, ""),

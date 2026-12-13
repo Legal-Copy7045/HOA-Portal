@@ -9,5 +9,6 @@
   <section class="card"><form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}
     {% if renews %}<input type="hidden" name="renews" value="{{ renews.pk }}">{% endif %}
     {% if reading %}<p class="small muted">{% if reading_file %}The declarations page is filed with the policy unless you choose another file below.{% endif %}</p>{% endif %}
-    {{ form }}{% include "documents/_coverage_form.html" %}<div class="form-actions"><button type="submit">Record policy</button></div></form></section>
+    {% if not reading %}<p class="small muted">No declarations page? Fill in the short form by hand.</p>{% endif %}
+    {% include "documents/_policy_fields.html" %}{% include "documents/_coverage_form.html" %}<div class="form-actions"><button type="submit">Record policy</button></div></form></section>
 {% endblock %}

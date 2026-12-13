@@ -85,9 +85,13 @@ def test_offline_with_checks_not_accepted_asks_the_board(client, monkeypatch):
 def test_online_payment_keeps_pay_now_and_its_time(client, monkeypatch):
     lot, owner = _owing_lot()
     monkeypatch.setattr(my_items, "_payable_online", lambda user: frozenset({lot.pk}))
-    banner = _part(_home(client, owner), "owner-banner")
-    assert ">Pay now</a>" in banner and "It takes about" in banner
-    assert "Pay by check" not in banner
+    html = _home(client, owner)
+    # Owner 2026-12-13: the You owe card's Pay now is the one route; For you to
+    # do does not draw "Pay $X ... Pay now" a second time.
+    assert html.count(">Pay now</a>") == 1
+    assert 'data-testid="owner-pay-now"' in _part(html, "owner-balance")
+    assert "Pay $308.38" not in html and 'data-testid="pay-now"' not in html
+    assert "Pay by check" not in html
 
 
 def test_view_only_contact_reads_the_balance_for_information(client):

@@ -451,12 +451,12 @@ def my_items(user, today=None) -> list:
 
 
 def _insurance_gap_items(user, today=None) -> list:
-    """D205: for the board, each insurance requirement (the Act's, § 5312,
-    and any the Declaration, the Bylaws, the board or a lender add) the
-    policies in force do not meet, the fidelity formula against the current
-    reserve balance included; the general liability amount while the board
-    has not set it (§ 5312(a)(2)); and, when required coverage has lapsed,
-    the task to notify every owner (§ 5312(c)) with a draft letter in Paper
+    """D205, advisory since the owner's 2026-12-13 simplification: for the
+    board, an info line for each minimum the board noted that the policies
+    in force fall below (the fidelity formula against the current reserve
+    balance included); nothing for an empty minimum and never a danger item.
+    When required coverage has lapsed, the task to notify every owner
+    (§ 5312(c), the statute's own notice duty) with a draft letter in Paper
     mail (never sent by itself). Nothing before the first policy is
     recorded. Shown while each lasts."""
     from core import policy
@@ -471,36 +471,20 @@ def _insurance_gap_items(user, today=None) -> list:
         return []
     page = reverse("renewals") + "#insurance-requirements"
     out = []
-    for r in chk.all:
-        if r.gap:
-            out.append(
-                Item(
-                    "Renewals",
-                    f"Insurance below the requirement: {r.label}",
-                    f"Needs {r.needed}; in force: {r.found}"
-                    + (f" ({r.citation})" if r.citation else "")
-                    + ". Ask the agent for the coverage, or check the requirement.",
-                    page,
-                    "danger",
-                    today,
-                    nav="renewals",
-                    icon="shield",
-                )
+    for r in chk.below:
+        out.append(
+            Item(
+                "Renewals",
+                f"{insurance.BELOW}: {r.label}",
+                f"You noted {r.needed}; on file: {r.found}. Worth a word with the agent at "
+                "renewal, or change the minimum if it no longer applies.",
+                page,
+                "info",
+                today,
+                nav="renewals",
+                icon="shield",
             )
-        elif r.to_do:
-            out.append(
-                Item(
-                    "Renewals",
-                    "Set the general liability amount (§ 5312(a)(2))",
-                    "The board hasn't set the amount. Adopt it by resolution and record it under "
-                    "Insurance requirements, with the resolution's date.",
-                    page,
-                    "info",
-                    today,
-                    nav="renewals",
-                    icon="shield",
-                )
-            )
+        )
     step = insurance.lapse_step(chk, today) if policy.can(user, "mail.print") else None
     words = " and ".join(insurance.LAPSE_WORDS[c] for c, _d in chk.lapsed)
     if step is not None and step.notify:
@@ -524,7 +508,7 @@ def _insurance_gap_items(user, today=None) -> list:
                 "Notify all owners (§ 5312(c))",
                 detail,
                 url,
-                "danger",
+                "warning",
                 today,
                 nav="renewals",
                 icon="shield",
@@ -540,7 +524,7 @@ def _insurance_gap_items(user, today=None) -> list:
                 f"{words} is still not in force. Record the new policy under Renewals; no new "
                 "letter is needed.",
                 page,
-                "danger",
+                "warning",
                 today,
                 nav="renewals",
                 icon="shield",

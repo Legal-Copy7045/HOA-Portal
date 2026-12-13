@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ close_url }}">Month and year close</a> / Find the difference</nav>
-  <div class="page-head"><div><h1>Find the difference</h1><p class="page-purpose"><strong>What this page is for:</strong> finding why one bank account's month is not {% explain "reconciled" "reconciled" %} yet, so the {% explain "close" "month close" %} can go ahead.</p>
+  <div class="page-head"><div><h1>Find the difference</h1>
     <p class="subtitle">{{ bench.setup.connection.label }}, {{ bench.start|date:"F Y" }}: the bank's lines and the books' items side by side. Unmatched ones are marked on both sides.</p></div>
     <div class="actions"><a class="btn secondary" href="{{ close_url }}">Back to the close checklist</a></div></div>
   {% if double_payments %}<p class="alert warning" role="status" data-testid="double-payments-notice">{% icon "alert" %}<span><a href="{% url 'double_payments' %}">Possible double payments ({{ double_payments }})</a>: owners who may have paid twice in the first weeks on the portal. Refund or mark each checked.</span></p>{% endif %}
@@ -25,7 +25,7 @@
   <form method="get" class="card inline-form"><input type="hidden" name="period" value="{{ bench.period }}">
     <label class="small"><input type="checkbox" name="unmatched" value="1"{% if filters.unmatched_only %} checked{% endif %}> Unmatched only</label>
     <div><label for="fmin">Amount from ($)</label><input id="fmin" name="min" inputmode="decimal" size="7" value="{{ request.GET.min|default:'' }}"></div>
-    <div><label for="fmax">to</label><input id="fmax" name="max" inputmode="decimal" size="7" value="{{ request.GET.max|default:'' }}"></div>
+    <div><label for="fmax">to</label><input id="fmax" name="max" inputmode="decimal" data-currency size="7" value="{{ request.GET.max|default:'' }}"></div>
     <div><label for="fs">Dates from</label><input id="fs" type="date" name="since" value="{{ request.GET.since|default:'' }}"></div>
     <div><label for="fu">to</label><input id="fu" type="date" name="until" value="{{ request.GET.until|default:'' }}"></div>
     <div><label for="fsrc">Source</label><select id="fsrc" name="source"><option value="">Any</option>{% for s in bench.sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
@@ -45,3 +45,4 @@
     </section>
   </div>
 {% endblock %}
+{# no-explain reconciled: a heading, label or column name; the page text around it carries the plain wording (owner 2026-12-13, the page-intro box is gone) #}

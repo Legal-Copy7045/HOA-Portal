@@ -1589,6 +1589,8 @@ _SPECS = [
         "how",
         "fresh_method",
         "person_id",
+        # D-LIVE-SESSION: "live_session" (the session's sign-in) or "fresh".
+        "basis",
     ),
     _spec("meeting.live_item", "Live meeting: item taken up", "meeting_id", "item_id"),
     _spec(
@@ -1680,12 +1682,23 @@ _SPECS = [
         "item_id",
         "from_meeting_id",
     ),
+    # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item made a motion.
+    _spec(
+        "meeting.item_made_motion",
+        "Live meeting: discussion item made a motion",
+        "meeting_id",
+        "item_id",
+        "brought_forward",
+        "added_at_meeting",
+        "private",
+    ),
     _spec(
         "meeting.owner_vote_asked",
         "Live meeting: board asked to send a question to an owner vote",
         "meeting_id",
         "item_id",
         "decision_id",
+        "basis",
     ),
     _spec(
         "meeting.owner_vote_opened",

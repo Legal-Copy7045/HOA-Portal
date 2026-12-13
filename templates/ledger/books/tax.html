@@ -3,8 +3,8 @@
 {% block title %}Tax worksheet · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Tax worksheet</nav>
-  <div class="page-head"><div><h1>Tax worksheet</h1><p class="page-purpose"><strong>What this page is for:</strong> the yearly tax return's figures for the {% explain "fiscal_year" "fiscal year" %} and the {% explain "form_1099" "1099" %} forms for vendors, worked out from the books.</p>
-    <p class="subtitle">Fiscal year {{ year }}{% if w and not w.closed %} · <strong>not closed</strong>{% endif %}. Worksheets for the tax preparer, from the books: Form 1120-H line by line, the 1099 totals with an IRS IRIS upload file and recipient copies, and the filing deadlines. Nothing is filed by the portal; confirm the form and every figure with your tax preparer.</p></div>
+  <div class="page-head"><div><h1>Tax worksheet</h1>
+    <p class="subtitle">{% explain "fiscal_year" "Fiscal year" %} {{ year }}{% if w and not w.closed %} · <strong>not closed</strong>{% endif %}. Worksheets for the tax preparer, from the books: Form 1120-H line by line, the {% explain "form_1099" "1099" %} totals with an IRS IRIS upload file and recipient copies, and the filing deadlines. Nothing is filed by the portal; confirm the form and every figure with your tax preparer.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'tax_download' %}?year={{ year }}&amp;format=worksheet_pdf">{% icon "download" %} Worksheet PDF</a><a class="btn secondary" href="{% url 'tax_download' %}?year={{ year }}&amp;format=worksheet_csv">{% icon "download" %} CSV</a></div></div>
   <form method="get" class="inline-form"><div><label for="ty">Fiscal year</label><select id="ty" name="year">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show</button></form>
   {% if w %}<section class="card" id="form-1120h" data-testid="form-1120h"><h2>Form 1120-H</h2>

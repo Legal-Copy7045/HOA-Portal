@@ -1,0 +1,9 @@
+{% load portal live_tags %}{# Owner 2026-12-13: while a meeting is live, joining it is the first thing on the Dashboard for everyone who may join (board, manager, owners); gone when it ends. Self-contained: home.html includes it at the very top. #}{% live_meetings_now as live_now %}
+{% if live_now %}<section class="card tone-info live-now" id="live-now" aria-labelledby="live-now-title" data-testid="dash-live-meeting">
+  {% for r in live_now %}<div class="card-head">
+    <div><p class="eyebrow">{% icon "activity" %} {% if forloop.first %}<span id="live-now-title">Live now</span>{% else %}Live now{% endif %}</p>
+      <h2>{{ r.meeting.title }}</h2>
+      <p class="small muted">Started {{ r.started_at|time:"g:i A" }}{% if r.meeting.location %} · {{ r.meeting.location }}{% endif %}</p></div>
+    <div class="actions"><a class="btn" href="{{ r.url }}" data-testid="dash-live-join">{% icon "arrow-right" %} Join live meeting</a>{% if r.join_url %}<a class="btn secondary" href="{{ r.join_url }}" target="_blank" rel="noopener noreferrer" data-testid="dash-live-online">Join online</a>{% endif %}</div>
+  </div>{% if r.board %}<p class="small">Board members tap I'm here on the live screen to vote.</p>{% endif %}{% endfor %}
+</section>{% endif %}

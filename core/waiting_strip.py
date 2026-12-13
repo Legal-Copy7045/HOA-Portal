@@ -153,6 +153,8 @@ def strip(request, nav: dict) -> dict | None:
         where_url = "" if own else (navigation._url(key) or "")
         mine = [i for i in items if i.nav == key]
         for it in mine:
+            # 0.106.0 review BUG-001: the tag comes from the item's date, never its tone
+            # (many undated items use the warning or danger tone).
             lines.append(
                 {
                     "n": 1,
@@ -160,6 +162,7 @@ def strip(request, nav: dict) -> dict | None:
                     "detail": it.detail,
                     "url": it.url,
                     "tone": it.tone,
+                    "status": due_status(it.due),
                     "icon": it.icon,
                     "where": where,
                     "where_url": where_url,
@@ -175,9 +178,32 @@ def strip(request, nav: dict) -> dict | None:
                     "detail": "",
                     "url": navigation._url(key) or "",
                     "tone": "info",
+                    "status": "",
                     "icon": "",
                     "where": where,
                     "where_url": where_url,
                 }
             )
     return {"count": entry["count"], "listed": sum(line["n"] for line in lines), "lines": lines}
+
+
+DUE_SOON_DAYS = 2
+
+
+def due_status(due) -> str:
+    """ "overdue" (its date has passed), "due_soon" (within two days) or "" (no
+    date, or later): the Waiting for you row's small tag (owner 2026-12-13)."""
+    import datetime
+
+    from django.utils import timezone
+
+    if not isinstance(due, datetime.date):
+        return ""
+    if isinstance(due, datetime.datetime):
+        due = timezone.localdate(due) if timezone.is_aware(due) else due.date()
+    today = timezone.localdate()
+    if due < today:
+        return "overdue"
+    if due <= today + datetime.timedelta(days=DUE_SOON_DAYS):
+        return "due_soon"
+    return ""

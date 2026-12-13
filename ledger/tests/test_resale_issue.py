@@ -682,3 +682,39 @@ def test_the_page_lists_what_issue_needs(client, w):
     page = client.get(reverse("resale_detail", args=[obj.pk])).content.decode()
     assert 'data-testid="resale-issue-needs"' in page
     assert "Item 9 needs the insurance: add the policy under Renewals" in page
+
+
+def _landscape_pdf(name: str, text: str) -> SimpleUploadedFile:
+    """A governing document whose second page is a wide (landscape) plat."""
+    from pypdf import PdfWriter
+
+    portrait = pdf.render([("heading", text)], title=text)
+    writer = PdfWriter()
+    writer.append(PdfReader(io.BytesIO(portrait)))
+    writer.add_blank_page(width=792, height=612)
+    out = io.BytesIO()
+    writer.write(out)
+    return SimpleUploadedFile(name, out.getvalue(), content_type="application/pdf")
+
+
+def test_a_landscape_page_in_a_document_is_turned_onto_a_letter_sheet(ready, monkeypatch):
+    """0.106.0 (owner 2026-12-13): PostGrid refused the certificate for a page
+    11 inches wide among 8.5 x 11 pages. Every page is letter portrait."""
+    from core import pdf_pages
+
+    doc = documents.create_document(
+        title="Site plan (test)",
+        category="governing",
+        visibility="owners",
+        file=_landscape_pdf("plan.pdf", "Site plan (test)"),
+        actor=ready["board"],
+    )
+    monkeypatch.setattr(
+        resale,
+        "governing_documents",
+        lambda: [("Site plan", doc, None)],
+    )
+    monkeypatch.setattr(resale, "_cleared", lambda d: True)
+    data = services.resale_certificate(ready["obj"])
+    assert (792.0, 612.0) not in pdf_pages.sizes(data)
+    assert pdf_pages.is_uniform_letter(data)

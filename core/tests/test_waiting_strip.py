@@ -194,3 +194,53 @@ def test_every_subpage_that_can_carry_a_count_has_a_name():
     assert "access_review" in counted
     unnamed = sorted(n for n in counted if n not in waiting_strip._labels())
     assert not unnamed, unnamed
+
+
+def test_a_late_item_is_tagged_inside_its_row_never_a_coloured_band():
+    """Owner 2026-12-13: the overdue row was a beige band across the card. The
+    status is a small tag inside the row (Overdue, Due soon); the row itself
+    carries no tone class, so nothing paints it edge to edge."""
+    from django.template.loader import render_to_string
+
+    def line(status, tone="danger"):
+        return {
+            "n": 1,
+            "title": "Vote",
+            "detail": "",
+            "url": "/x/",
+            "tone": tone,
+            "status": status,
+            "where": "",
+        }
+
+    # The tag follows the date (status), never the tone (0.106.0 review BUG-001).
+    nav = {"waiting_strip": {"count": 3, "lines": [line("overdue"), line("due_soon"), line("")]}}
+    html = render_to_string("partials/waiting_strip.html", {"nav": nav})
+    rows = re.findall(r'<li [^>]*data-testid="waiting-strip-line".*?</li>', html, flags=re.S)
+    assert len(rows) == 3
+    assert all("class=" not in r.split(">", 1)[0] for r in rows)
+    assert 'class="status tone-danger" data-testid="waiting-strip-status">Overdue<' in rows[0]
+    assert 'class="status tone-warning" data-testid="waiting-strip-status">Due soon<' in rows[1]
+    assert "waiting-strip-status" not in rows[2]
+    from pathlib import Path
+
+    css = Path("static/css/site.css").read_text()
+    rule = [r for r in css.split("}") if r.strip().endswith(".waiting-strip-list li {")] or []
+    assert not any("background" in r for r in rule)
+
+
+def test_the_tag_follows_the_date_not_the_tone():
+    """0.106.0 review BUG-001: an undated danger item (a disputed phone vote)
+    carries no Overdue tag; a date in the past does, within two days Due soon."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core.waiting_strip import due_status
+
+    today = timezone.localdate()
+    assert due_status(None) == ""
+    assert due_status(today - datetime.timedelta(days=1)) == "overdue"
+    assert due_status(today) == "due_soon"
+    assert due_status(today + datetime.timedelta(days=2)) == "due_soon"
+    assert due_status(today + datetime.timedelta(days=3)) == ""

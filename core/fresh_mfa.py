@@ -115,8 +115,10 @@ def accepted_types(user) -> frozenset[str]:
     return frozenset({PASSKEY}) if has_passkey(user) else frozenset({PASSKEY, APP})
 
 
-def last_factor_at(request) -> float | None:
-    """When an accepted second factor was last used in this session."""
+def last_factor(request) -> tuple[float, str] | None:
+    """(when, type) of the newest accepted second factor used in this
+    session (a passkey, or an app code for a login without a passkey; the
+    sign-in itself counts), or None."""
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return None
@@ -132,8 +134,15 @@ def last_factor_at(request) -> float | None:
             at = float(entry.get("at"))
         except (TypeError, ValueError):
             continue
-        best = at if best is None else max(best, at)
+        if best is None or at > best[0]:
+            best = (at, str(entry.get("type")))
     return best
+
+
+def last_factor_at(request) -> float | None:
+    """When an accepted second factor was last used in this session."""
+    found = last_factor(request)
+    return None if found is None else found[0]
 
 
 def _switched(request) -> bool:
@@ -379,7 +388,13 @@ REGISTRY: dict[str, str] = {
     "community.config_views:_import_page": "Import a configuration (its page)",
     # D-LIVE (owner 2026-12-04): I'm here at a live board meeting; covers that
     # member's votes in that meeting on that browser session only (6 h at most).
-    "governance.live_meeting:check_in": "Check in at a live board meeting (I'm here)",
+    # D-LIVE-SESSION (owner 2026-12-13): while the meeting is live (6 h from its
+    # start at most) a session that used a passkey or app in the last 12 hours
+    # stands in for the check; otherwise it asks as before.
+    "governance.live_meeting:require_fresh_unless_live": "Check in at a live board meeting "
+    "(I'm here), and a live meeting's own steps whose approval rule asks for a fresh check: "
+    "asked only when the session's passkey or app use is older than 12 hours or the meeting "
+    "is not live",
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",

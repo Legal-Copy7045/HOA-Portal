@@ -915,7 +915,11 @@ def build(obj, today: datetime.date | None = None, *, seal_sha256: str = "") -> 
     # B-11: a draft says so in its title, so Verify can tell it from the issued copy.
     title = f"Resale certificate {obj.pk}" if f.signed else f"Resale certificate draft {obj.pk}"
     data = pdf.render_parts(parts, title=title)
-    return _append_documents(data)
+    # 0.106.0: an accompanying document's landscape or A4 page is put on a
+    # letter portrait sheet, so the certificate prints and mails as one size.
+    from core import pdf_pages
+
+    return pdf_pages.letter_portrait(_append_documents(data))
 
 
 def flow(blocks: list[list]) -> list:

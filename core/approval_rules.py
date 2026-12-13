@@ -985,7 +985,9 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D195",
         note="The board approves sending it by its vote at the meeting (a majority of the "
         "members present, with a quorum), then the owner vote opens with the governing rules' "
-        "notice and voting period. Only the fresh check is a setting here.",
+        "notice and voting period. Only the fresh check is a setting here. While the meeting "
+        "is live (at most 6 hours from its start), a session that used a passkey or app in the "
+        "last 12 hours stands in for the fresh check.",
     ),
     _entry(
         "live.minutes_publish",

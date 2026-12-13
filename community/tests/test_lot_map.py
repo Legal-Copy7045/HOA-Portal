@@ -90,15 +90,22 @@ def test_the_directory_page_draws_the_map(client, homes):
     listed, unlisted, sold = homes
     client.force_login(unlisted)
     page = client.get(reverse("directory")).content.decode()
-    assert 'data-testid="lot-map-open"' in page and 'id="lot-map-dialog"' in page
+    # The map is on the page itself, above the owners list (owner 2026-12-13): no lightbox.
+    assert 'data-testid="lot-map-page"' in page and "lot-map-dialog" not in page
+    assert 'data-testid="lot-map-open"' not in page
+    assert page.index('data-testid="lot-map-page"') < page.index('aria-label="Directory"')
     assert listed.person.display_name in page and unlisted.person.display_name in page
     assert listed.person.email in page
     assert unlisted.person.email not in page and "555-0102" not in page
     assert sold.person.display_name not in page
     assert "js/lot-map.js" in page
-    # Without script, ?map=1 is the map as the page.
+    # An old ?map=1 link still lands on the same page, map at the top.
     page = client.get(reverse("directory") + "?map=1").content.decode()
-    assert 'data-testid="lot-map-page"' in page and 'id="lot-map-dialog"' not in page
+    assert 'data-testid="lot-map-page"' in page
+    # Every tab keeps the map above it; a tap on a lot is still the script's job.
+    for tab in ("board", "committees"):
+        page = client.get(reverse("directory") + f"?tab={tab}").content.decode()
+        assert 'data-testid="lot-map-page"' in page and "lot-map-dialog" not in page
 
 
 def test_the_map_needs_the_directory_permission(homes):

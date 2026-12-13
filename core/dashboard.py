@@ -538,6 +538,7 @@ def _zones(data, user, roles, items, request) -> None:
         # card: the most urgent step on top, the next ones as lighter rows,
         # then the five large task buttons.
         data["home"]["balances"] = zones.owner_balances(user, homes, items)
+        zones.drop_pay_rows(data["home"]["steps"], data["home"]["balances"])
         data["home"]["banner"] = zones.owner_banner(data["home"]["steps"])
         data["home"]["tasks"] = zones.owner_tasks(user, request=request)
         if data["home"]["balances"]:

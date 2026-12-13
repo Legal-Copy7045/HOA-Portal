@@ -105,8 +105,10 @@ def test_finance_pages_explain_their_words_where_they_first_appear(name):
 
 @pytest.mark.parametrize("name", FINANCE_TEMPLATES)
 def test_finance_pages_say_what_they_are_for(name):
+    # Owner 2026-12-13: the "What this page is for" boxes are gone portal-wide.
+    # The name is kept (its check IDs are stable); it now checks the box is gone.
     source = (TEMPLATES / name).read_text()
-    assert 'class="page-purpose"' in source and "What this page is for:" in source, name
+    assert "page-purpose" not in source and "What this page is for" not in source, name
 
 
 def test_the_check_finds_an_unexplained_word_and_honours_the_opt_out(tmp_path):
@@ -256,24 +258,22 @@ def test_the_toggle_persists_and_is_per_login(client, person):
 
     other = make_member(board=True)
     client.force_login(person)
-    response = client.post(
-        reverse("explain_terms"), {"on": "0", "next": reverse("finance_overview")}
-    )
-    assert response.status_code == 302 and response["Location"] == reverse("finance_overview")
+    response = client.post(reverse("explain_terms"), {"on": "0", "next": reverse("accounting")})
+    assert response.status_code == 302 and response["Location"] == reverse("accounting")
     person.refresh_from_db()
     other.refresh_from_db()
     assert person.explain_finance_terms is False and other.explain_finance_terms is True
-    page = client.get(reverse("finance_overview")).content.decode()
+    page = client.get(reverse("accounting")).content.decode()
     assert 'role="tooltip"' not in page and 'aria-checked="false"' in page
     # Another device: a new session of the same login keeps the choice.
     client.logout()
     client.force_login(person)
-    page = client.get(reverse("finance_overview")).content.decode()
+    page = client.get(reverse("accounting")).content.decode()
     assert 'role="tooltip"' not in page
-    client.post(reverse("explain_terms"), {"on": "1", "next": reverse("finance_overview")})
+    client.post(reverse("explain_terms"), {"on": "1", "next": reverse("accounting")})
     person.refresh_from_db()
     assert person.explain_finance_terms is True
-    page = client.get(reverse("finance_overview")).content.decode()
+    page = client.get(reverse("accounting")).content.decode()
     assert 'role="tooltip"' in page and 'aria-checked="true"' in page
     assert 'data-testid="explain-toggle"' in page
 
@@ -323,8 +323,8 @@ def test_owner_sees_explained_words_on_my_account(client, db):
     owner = make_member(lots=[LotFactory(street_address="9 Test Lane")])
     client.force_login(owner)
     page = client.get(reverse("my_account")).content.decode()
-    assert "What this page is for:" in page
-    assert 'class="explain-term"' in page and 'data-testid="explain-toggle"' in page
+    assert "What this page is for" not in page and "page-purpose" not in page
+    assert "My account" in page
 
 
 def test_finance_page_keeps_the_strict_csp(client, person):
@@ -335,3 +335,25 @@ def test_finance_page_keeps_the_strict_csp(client, person):
     page = response.content.decode()
     assert not re.search(r"<script(?![^>]*\bsrc=)", page)
     assert not re.search(r"\son[a-z]+=", page)
+
+
+def test_variance_filter_is_a_plain_signed_amount():
+    from core.templatetags.portal import variance
+
+    assert variance(120000 + 5000, 5000) == "+$1,200.00"
+    assert variance(5000, 40000) == "\u2212$350.00"
+    assert variance(100, 100) == "$0.00"
+    assert variance(None, 100) == ""
+
+
+def test_money_in_and_out_use_distinct_hues_in_light_and_dark():
+    from pathlib import Path
+
+    from core import palettes
+
+    site = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".chart .c-flow-in { fill: var(--chart-in); }" in site
+    assert ".chart .c-flow-out { fill: var(--chart-out); }" in site
+    assert "--chart-in: #0f766e; --chart-out: #b45309;" in site
+    assert palettes.DARK_STATE_TOKENS["--chart-in"] != palettes.DARK_STATE_TOKENS["--chart-out"]
+    assert "--chart-in" in palettes.SCHEMES_CSS.read_text()

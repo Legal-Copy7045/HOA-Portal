@@ -1163,7 +1163,7 @@ def letter_cost_words() -> str:
         return ""
     if cents <= 0:
         return ""
-    return f"${cents // 100}.{cents % 100:02d}"
+    return f"${cents // 100:,}.{cents % 100:02d}"
 
 
 def invite_address() -> str:
