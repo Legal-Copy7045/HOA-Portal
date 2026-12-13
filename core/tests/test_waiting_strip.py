@@ -194,3 +194,27 @@ def test_every_subpage_that_can_carry_a_count_has_a_name():
     assert "access_review" in counted
     unnamed = sorted(n for n in counted if n not in waiting_strip._labels())
     assert not unnamed, unnamed
+
+
+def test_a_late_item_is_tagged_inside_its_row_never_a_coloured_band():
+    """Owner 2026-12-13: the overdue row was a beige band across the card. The
+    status is a small tag inside the row (Overdue, Due soon); the row itself
+    carries no tone class, so nothing paints it edge to edge."""
+    from django.template.loader import render_to_string
+
+    def line(tone):
+        return {"n": 1, "title": "Vote", "detail": "", "url": "/x/", "tone": tone, "where": ""}
+
+    nav = {"waiting_strip": {"count": 3, "lines": [line("danger"), line("warning"), line("info")]}}
+    html = render_to_string("partials/waiting_strip.html", {"nav": nav})
+    rows = re.findall(r'<li [^>]*data-testid="waiting-strip-line".*?</li>', html, flags=re.S)
+    assert len(rows) == 3
+    assert all("class=" not in r.split(">", 1)[0] for r in rows)
+    assert 'class="status tone-danger" data-testid="waiting-strip-status">Overdue<' in rows[0]
+    assert 'class="status tone-warning" data-testid="waiting-strip-status">Due soon<' in rows[1]
+    assert "waiting-strip-status" not in rows[2]
+    from pathlib import Path
+
+    css = Path("static/css/site.css").read_text()
+    rule = [r for r in css.split("}") if r.strip().endswith(".waiting-strip-list li {")] or []
+    assert not any("background" in r for r in rule)

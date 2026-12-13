@@ -100,7 +100,8 @@ def test_my_account_puts_how_to_pay_before_charges_and_statement(client, w):  # 
     charges = html.index("<h3>Open charges</h3>")
     statement = html.index("<h3>Statement</h3>")
     pdf = html.index(reverse("my_statement_pdf", args=[w["lot"].pk]))
-    assert due < pdf < how < charges < statement
+    # Owner 2026-12-13: the statement downloads moved into the Statement section.
+    assert due < how < charges < statement < pdf
     assert "PO Box 12" in html[how:charges]
 
 

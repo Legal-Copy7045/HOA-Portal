@@ -1,0 +1,22 @@
+# Owner's My account and dashboard tidy-up (2026-12-13): the Waiting for you tag
+# instead of a coloured band, no "What this page is for" boxes, My account's order
+# and the processing state, one Pay now on the dashboard. Look-and-feel checks are
+# person-only (manual.yaml, "My account order: ").
+- feature: "Waiting for you: an overdue or soon-due item carries a small Overdue or Due soon tag inside its row, never a coloured band across the card (light and dark)"
+  since: "0.105.0"
+  match: ["^unit:core/tests/test_waiting_strip.py::test_a_late_item_is_tagged"]
+- feature: "The What this page is for boxes are gone from every finance page and My account"
+  since: "0.105.0"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_finance_pages_say_what_they_are_for"]
+- feature: "My account runs: amount due and status, autopay, bank payment on its way, Make a payment (three solid buttons), How to pay, Open charges, then the Statement section holding the downloads, Statement for... and the yearly summary"
+  since: "0.105.0"
+  match: ["^unit:payments/tests/test_processing_state.py::test_my_account_sections", "^unit:payments/tests/test_processing_state.py::test_past_due_with_solid", "^unit:ledger/tests/test_money_067.py::test_my_account_puts_how_to_pay"]
+- feature: "A bank payment covering the whole amount due shows Payment processing instead of Past due and calms the pay buttons (still available); a part payment keeps Past due"
+  since: "0.105.0"
+  match: ["^unit:payments/tests/test_processing_state.py::test_a_full_payment", "^unit:payments/tests/test_processing_state.py::test_a_part_payment"]
+- feature: "The dashboard shows Pay now once (the You owe card), says the payment is processing while a full payment is on its way, and For you to do does not repeat the pay row"
+  since: "0.105.0"
+  match: ["^unit:payments/tests/test_processing_state.py::test_the_dashboard", "^unit:payments/tests/test_pay_shortcut.py::test_balance_todo_has_pay_x", "^unit:core/tests/test_dashboard_pay_067.py::test_online_payment_keeps"]
+- feature: "The tidy-up reads right on desktop and a phone, in light and dark (person-only)"
+  since: "0.105.0"
+  match: ["^manual:My account order: "]

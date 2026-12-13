@@ -3,7 +3,7 @@
 {% block title %}Itemized accounting · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'financial_statements' %}">Financial statements</a> / Itemized accounting</div>
-  <div class="page-head"><div><h1>Itemized accounting (9 + 3)</h1><p class="page-purpose"><strong>What this page is for:</strong> the accounting owners receive before the next fiscal year starts, while the year is still running: nine months of actual income and expenses from the books and the last three months from the adopted budget, line by line.</p>
+  <div class="page-head"><div><h1>Itemized accounting (9 + 3)</h1>
     <p class="subtitle">{{ title }}. Nothing per home is shown. The base calendar reminds the board when it is due (Community settings, Operational calendar).</p></div>
     {% if a %}<div class="actions"><a class="btn secondary" href="{% url 'itemized_accounting_pdf' %}?year={{ year }}" data-testid="itemized-pdf">{% icon "download" %} PDF</a></div>{% endif %}</div>
   <form method="get" class="inline-form"><div><label for="iy">Fiscal year</label><select id="iy" name="year">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show year</button></form>

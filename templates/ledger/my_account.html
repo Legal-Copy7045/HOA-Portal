@@ -2,7 +2,7 @@
 {% load help_tags portal finance_options %}
 {% block title %}My account · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My account</h1><p class="page-purpose"><strong>What this page is for:</strong> your home's account with the association: what is charged, what you paid, and what you owe now. Money paid early shows as {% explain "prepaid" "prepaid" %} or as a {% explain "credit_balance" "credit balance" %}.</p><p class="subtitle">{% term "Terms" %} are charged on the 1st of each month. Payments made in advance are kept as a credit and used up month by month. {% how_it_works "paying" %}</p></div></div>
+  <div class="page-head"><div><h1>My account</h1><p class="subtitle">{% term "Terms" %} are charged on the 1st of each month. Payments made in advance are kept as a credit and used up month by month. {% how_it_works "paying" %}</p></div></div>
   {% include "payments/_test_banner.html" %}
   {% interest_notice %}{# D80: the interest policy, only with the feature on #}
   {% for a in accounts %}
@@ -11,18 +11,12 @@
         <div class="balance {% if a.statement.balance > 0 %}is-due{% else %}is-clear{% endif %}">
           <div class="small muted">{% if a.statement.balance > 0 %}Amount due{% elif a.statement.balance < 0 %}Credit on account{% else %}Balance{% endif %}</div>
           <div class="amount-big">{% if a.statement.balance > 0 %}{{ a.statement.balance|cents }}{% elif a.statement.balance < 0 %}{{ a.statement.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</div>
-          {% if a.statement.balance > 0 and a.due.due_on %}<div class="small" data-testid="due-by">{% if a.due.past_due %}<span class="status tone-danger">Past due since {{ a.due.due_on|date:"M j, Y" }}</span>{% else %}Due by {{ a.due.due_on|date:"M j, Y" }}{% endif %}</div>{% endif %}
+          {% if a.processing_full %}<div class="small" data-testid="payment-processing-status"><span class="status tone-info">Payment processing</span></div>{% elif a.statement.balance > 0 and a.due.due_on %}<div class="small" data-testid="due-by">{% if a.due.past_due %}<span class="status tone-danger">Past due since {{ a.due.due_on|date:"M j, Y" }}</span>{% else %}Due by {{ a.due.due_on|date:"M j, Y" }}{% endif %}</div>{% endif %}
           {% if a.made_of %}<div class="small" data-testid="due-made-of">{{ a.made_of.text }}{% if a.made_of.terms_paid %}; your {% term "terms" %} are paid{% endif %}.</div>{% endif %}
         </div>
       </div>
-      <div class="form-actions account-actions">
-        {# Online payments off (owner, 2026-12-02): How to pay, mailing a check to the remit-to address from the community settings, is the page's next step. #}
-        {% if not online and checks_ok and remit_lines and user|can:"payments.pay" %}<a class="btn" href="#how-to-pay-{{ a.lot.pk }}" data-testid="how-to-pay-link">How to pay</a>{% endif %}
-        <a class="btn secondary" href="{% url 'my_statement_pdf' a.lot.pk %}">{% icon "download" %} Download statement (PDF)</a>
-        {% if checks_ok %}<a class="btn secondary" href="{% url 'my_payment_slips' a.lot.pk %}" data-testid="payment-slips-link">{% icon "download" %} Payment slips for paying by check (PDF)</a>{% endif %}
-      </div>
-      {% url 'my_statement_pdf' a.lot.pk as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=a.period_years prefix=a.lot.pk limit_note="It covers your own time as owner, up to today." %}
-      {% url 'my_yearly_summary' a.lot.pk as summary_action %}{% include "ledger/_yearly_summary_picker.html" with action=summary_action years=a.period_years prefix=a.lot.pk note="Your own time as owner in that year: money, requests, violations and documents, on screen or as a PDF." %}
+      {# Owner 2026-12-13, top to bottom: the home and amount due (status, what it is made of), Autopay, the bank payment on its way, Make a payment, How to pay; open charges, then the Statement section (download, a statement for a period, the yearly summary). #}
+      {% if not online and checks_ok and remit_lines and user|can:"payments.pay" %}<div class="form-actions account-actions"><a class="btn" href="#how-to-pay-{{ a.lot.pk }}" data-testid="how-to-pay-link">How to pay</a></div>{% endif %}
       {% if a.autopay_line %}<p class="autopay-line" data-testid="autopay-line"><span class="status tone-{{ a.autopay_line.tone }}" data-testid="autopay-chip">{{ a.autopay_line.chip }}</span>{% if a.autopay_line.text %} {{ a.autopay_line.text }}{% endif %}{% if a.autopay_line.fix_url %} <a href="{{ a.autopay_line.fix_url }}">Fix it</a>{% endif %}</p>{% endif %}
       {% if a.bank_processing %}<div class="bank-processing" data-testid="bank-processing">{% for b in a.bank_processing %}<p class="alert info" role="status">{% icon "info" %}<span>{% if b.automatic %}Automatic bank payment{% else %}Bank payment{% endif %} of <strong>{{ b.amount_cents|cents }}</strong> processing, started {{ b.started|date:"M j" }}. Banks usually take 3–5 business days. It shows on your account once your bank sends it.</span></p>{% endfor %}</div>{% endif %}
       {% if a.make_payment %}{% include "payments/_make_payment.html" with mp=a.make_payment %}{% endif %}
@@ -41,7 +35,12 @@
       {# WP-HOME-026 (0.68.0): selling is a visible card right under amount due and how to pay (once, on the first home). #}
       {% if forloop.first and can_request_resale %}<aside class="selling-card" data-testid="selling-card">{% icon "home" %}<div class="grow"><strong>Selling your home?</strong> <span class="small">The buyer must get a resale certificate from the association. We fill in your home and name for you.</span></div><a class="btn secondary small" href="{% url 'resales' %}">Request a resale certificate</a></aside>{% endif %}
       {% include "ledger/_open_charges.html" with open_charges=a.open_charges open_before=a.open_before unapplied=a.unapplied %}
-      <h3>Statement</h3>
+      <section class="statement-section" data-testid="statement-section"><h3>Statement</h3>
+      <div class="form-actions account-actions">
+        <a class="btn secondary" href="{% url 'my_statement_pdf' a.lot.pk %}">{% icon "download" %} Download statement (PDF)</a>
+        {% if checks_ok %}<a class="btn secondary" href="{% url 'my_payment_slips' a.lot.pk %}" data-testid="payment-slips-link">{% icon "download" %} Payment slips for paying by check (PDF)</a>{% endif %}
+      </div>
+      {% url 'my_statement_pdf' a.lot.pk as period_action %}{% url 'my_yearly_summary' a.lot.pk as summary_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=a.period_years prefix=a.lot.pk limit_note="It covers your own time as owner, up to today." summary_action=summary_action summary_note="Your own time as owner in that year: money, requests, violations and documents, on screen or as a PDF." %}
       {# Newest first: the last three months, the rest behind Show full year (0.67.0, WD-HOME-002). #}
       <p class="small muted">Newest first.{% if a.older_rows %} Showing {{ a.recent_from|date:"F j" }} to today.{% endif %}</p>
       <div class="table-wrap"><table class="stack-sm statement" data-testid="statement-recent">
@@ -56,6 +55,7 @@
         <thead><tr><th>Date</th><th>Description</th><th class="num">Charges</th><th class="num">Payments</th><th class="num">Balance</th></tr></thead>
         <tbody>{% for r in a.older_rows %}{% include "ledger/_statement_row.html" %}{% endfor %}</tbody>
       </table></div></details>{% endif %}
+      </section>
       {% if a.chargebacks %}<h3>Costs charged to your account</h3>
       <ul class="list small" data-testid="chargebacks">{% for c in a.chargebacks %}<li><div class="grow"><div><strong>{{ c.description }}</strong> · {{ c.amount_cents|cents }}</div><div class="muted">Under {{ c.citation_text }}</div></div></li>{% endfor %}</ul>
       <p class="small">Disagree with a charge? <a href="{% url 'requests' %}?mine=1&amp;about=billing">Ask the board (Billing question)</a>.</p>{% endif %}

@@ -1121,6 +1121,8 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     from core.money import format_cents
     from core.my_items import payer_lot_ids
     from ledger.services import amount_due
+    from payments.bank_status import covers_balance
+    from payments.bank_status import processing as bank_processing
 
     today = today or timezone.localdate()
     owe = [i for i in items if i.kind == "owe"]
@@ -1133,6 +1135,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         due = next((i for i in owe if i.lot_id == lot.pk), None)
         nxt = h.get("next")
         line = ""
+        processing = False
         # The step under the card ("For you to do") carries the one pay
         # button (0.67.0, WP-HOME-004: the amount owed has one route).
         step = due is not None
@@ -1153,6 +1156,19 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             elif when:
                 line = f"It is due {_long_date(when, today)}."
             tone, url = "warning", h.get("pay_now")
+            # A bank payment on its way that covers all of it (owner
+            # 2026-12-13): say so instead of urging Pay now.
+            on_way = bank_processing(user, lot.pk, policy.roles_for(user).lot_since.get(lot.pk))
+            if covers_balance(on_way, balance):
+                processing = True
+                started = min(b["started"] for b in on_way)
+                line = (
+                    f"A bank payment of {format_cents(sum(b['amount_cents'] for b in on_way))}"
+                    f" is processing (started {timezone.localtime(started):%b} "
+                    f"{timezone.localtime(started).day}). It shows on your account once "
+                    "your bank sends it."
+                )
+                tone, url, step = "info", "", False
             if not url and due is not None:
                 # Online payment not available (WD-HOME-001): say so plainly;
                 # how to pay is on the step below.
@@ -1213,6 +1229,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "tone": tone,
                 "pay_url": url or "",
                 "pay_label": "Pay now",
+                "processing": processing,
                 # No second route to My account beside the step's button.
                 "account_url": "" if step else reverse("my_account"),
                 "account_label": "See the account" if lot.pk in looks else "My account",
@@ -1287,6 +1304,25 @@ def auditor_start(user, items, request) -> dict:
     # The login's own sign-in step (a backup method) is theirs to act on.
     signin = [i for i in items if i.area == "Sign-in and security"][:2]
     return {"pages": pages, "signin": signin}
+
+
+def drop_pay_rows(steps: Week, balances: list[dict]) -> None:
+    """The "You owe" card is the one route to paying (owner 2026-12-13): the
+    money-owed step ("Pay $X ... Pay now") is not drawn again in "For you to
+    do" when the card has Pay now, or says a payment is processing. Without
+    an online route (pay by check) the step stays: it carries the check
+    instructions. The count under the heading drops with the rows."""
+    covered = {b["lot"].pk for b in balances if b["pay_url"] or b["processing"]}
+
+    def kept(row) -> bool:
+        item = row.item
+        return not (item.kind == "owe" and item.lot_id in covered)
+
+    gone = [r for r in list(steps.rows) + list(steps.more) if not kept(r)]
+    steps.rows = [r for r in steps.rows if kept(r)]
+    steps.more = [r for r in steps.more if kept(r)]
+    steps.total = max(steps.total - sum(r.stands_for for r in gone), 0)
+    steps.shown = sum(r.stands_for for r in steps.rows)
 
 
 def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:

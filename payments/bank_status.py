@@ -91,6 +91,14 @@ def processing(user, lot_id: int, since=None) -> list[dict]:
     ]
 
 
+def covers_balance(rows: list[dict], balance_cents: int) -> bool:
+    """Whether the bank payments on their way (``processing``) already cover
+    the whole amount due (owner 2026-12-13): then My account and the
+    dashboard say "Payment processing" instead of "Past due" and do not urge
+    paying again. Part of it only: still due (paying is never blocked)."""
+    return balance_cents > 0 and sum(r["amount_cents"] for r in rows) >= balance_cents
+
+
 def _pay_url(lot_id: int) -> str:
     from payments import hub
 

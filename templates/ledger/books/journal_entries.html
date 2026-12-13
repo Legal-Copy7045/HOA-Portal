@@ -3,8 +3,8 @@
 {% block title %}Journal entries · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Journal entries</h1><p class="page-purpose"><strong>What this page is for:</strong> the treasurer's own corrections to the books. Each {% explain "journal_entry" "journal entry" %} is an {% explain "adjusting_entry" "adjusting entry" %}: it moves an amount between accounts, in one {% explain "fund" "fund" %} or between two, with a reason, and is never edited afterwards.</p>
-    <p class="subtitle">Adjusting entries in the books: each one balances, gives its reason and is a proposal until a board member other than the one who entered it approves it. Approved entries are in the journal, the statements, the {% explain "trial_balance" "trial balance" %} and the {% explain "close" "month close" %}; a correction is a reversing entry, approved the same way.</p></div></div>
+  <div class="page-head"><div><h1>Journal entries</h1>
+    <p class="subtitle">{% explain "adjusting_entry" "Adjusting entries" %} in the books: each one balances, gives its reason and is a proposal until a board member other than the one who entered it approves it. Approved entries are in the journal, the statements, the {% explain "trial_balance" "trial balance" %} and the {% explain "close" "month close" %}; a correction is a reversing entry, approved the same way.</p></div></div>
   <nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}">Overview</a><a href="{% url 'journal_entries' %}" aria-current="page">Journal entries</a>{% if can_setup %}<a href="{% url 'accounting' %}?tab=setup">Setup</a>{% endif %}<a href="{% url 'chart_of_accounts' %}">Chart of accounts</a><a href="{% url 'general_ledger' %}">General ledger</a></nav>
   {% if can_enter %}<section class="card" data-testid="journal-new"><h2>Enter a journal entry</h2>
     <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
@@ -36,3 +36,5 @@
     </tbody></table></div>{% else %}<p class="muted small">No journal entries yet.</p>{% endif %}
   </section>
 {% endblock %}
+{# no-explain fund: a heading, label or column name; the page text around it carries the plain wording (owner 2026-12-13, the page-intro box is gone) #}
+{# no-explain journal_entry: a heading, label or column name; the page text around it carries the plain wording (owner 2026-12-13, the page-intro box is gone) #}

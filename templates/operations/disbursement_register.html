@@ -3,7 +3,7 @@
 {% block title %}Disbursement register · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'invoices' %}">Invoices</a> / Disbursement register</div>
-  <div class="page-head"><div><h1>Monthly disbursement register</h1><p class="page-purpose"><strong>What this page is for:</strong> every payment out in a month, for the Treasurer to sign: the signed register stands for the Treasurer's memorandum on each expense.</p>
+  <div class="page-head"><div><h1>Monthly disbursement register</h1>
     <p class="subtitle">{{ r.start|date:"F Y" }}: {{ r.payments|length }} payment{{ r.payments|length|pluralize }}, {{ r.total_cents|cents }}.</p></div></div>
   <form method="get" class="inline-form"><div><label for="rm">Month</label><select id="rm" name="month">{% for m in months %}<option value="{{ m }}"{% if m == month %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show month</button></form>
   <section class="card" data-testid="register-state">

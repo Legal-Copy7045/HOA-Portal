@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22280
+# highest issued: UNIT-22287
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18324,3 +18324,10 @@ UNIT-22277: "governance/tests/test_vote_types.py::test_measuring_against_ballots
 UNIT-22278: "governance/tests/test_vote_types.py::test_switching_a_basis_to_ballots_cast_waits_for_a_second_board_member"
 UNIT-22279: "ledger/tests/test_itemized_accounting.py::test_it_is_not_published_before_the_nine_months_are_over"
 UNIT-22280: "operations/tests/test_disbursement_register.py::test_an_acting_treasurer_paid_in_the_month_does_not_sign_it"
+UNIT-22281: "core/tests/test_waiting_strip.py::test_a_late_item_is_tagged_inside_its_row_never_a_coloured_band"
+UNIT-22282: "payments/tests/test_processing_state.py::test_past_due_with_solid_buttons_before_any_payment"
+UNIT-22283: "payments/tests/test_processing_state.py::test_a_full_payment_on_its_way_replaces_past_due_and_calms_the_buttons"
+UNIT-22284: "payments/tests/test_processing_state.py::test_a_part_payment_keeps_past_due"
+UNIT-22285: "payments/tests/test_processing_state.py::test_my_account_sections_run_in_the_owners_order"
+UNIT-22286: "payments/tests/test_processing_state.py::test_the_dashboard_has_one_pay_route_and_says_processing"
+UNIT-22287: "payments/tests/test_processing_state.py::test_the_dashboard_part_payment_still_urges_pay_now"
