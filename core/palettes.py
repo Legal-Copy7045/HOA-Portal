@@ -513,6 +513,8 @@ DARK_STATE_TOKENS = {
     "--notice-bg": "var(--danger-bg)",
     "--notice-ink": "var(--danger)",
     "--notice-inline": "var(--danger)",
+    "--chart-in": "#2dd4bf",
+    "--chart-out": "#fbbf24",
 }
 
 

@@ -649,13 +649,12 @@ def directory(request):
     else:
         context["tab"] = "owners"
         context["entries"] = services.directory_entries()
-    # The lot map (owner 2026-12-10): a lightbox on every tab; ?map=1 opens it
-    # as the page itself without script.
+    # The lot map (owner 2026-12-10): the map sits at the top of every tab
+    # (owner 2026-12-13), under the same access rules as before.
     from community import lot_map
     from core import features
 
     if features.enabled("lot_map", request):
         context["lot_map"] = lot_map.map_for(request.user)
-        context["map_page"] = request.GET.get("map") == "1"
         context["can_name_streets"] = policy.can(request.user, "lot_map.manage")
     return render(request, "community/directory.html", context)

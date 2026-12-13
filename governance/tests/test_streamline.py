@@ -13,6 +13,7 @@ from comms.models import Event
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features
+from core.scoping import system_access
 from core.tests.page_parts import without_waiting_strip
 from documents.models import Document
 from documents.tests.helpers import pdf
@@ -505,6 +506,31 @@ def test_board_uploads_minutes_from_the_meeting_page(client, w):
     assert Document.objects.unscoped("t").count() == 1
 
 
+def test_calendar_minutes_button_links_straight_to_the_file(client, w):
+    # Owner 2026-12-13: the past meetings' Minutes button is the file's own
+    # download (same for_user check and "document.downloaded" audit record),
+    # not the stub page; the stub stays for old links.
+    meeting = _meeting(w, kind="board", title="Board meeting")
+    gov.set_meeting_status(meeting, "held", actor=w["board"])
+    client.force_login(w["manager"])
+    client.post(
+        reverse("meeting_action", args=[meeting.pk, "minutes"]),
+        {"how": "upload", "file": pdf()},
+    )
+    with system_access("t"):
+        Meeting.objects.filter(pk=meeting.pk).update(
+            starts_at=timezone.now() - datetime.timedelta(days=3)
+        )
+    meeting.refresh_from_db()
+    doc_id = meeting.minutes_document_id
+    page = client.get(reverse("calendar") + "?view=past").content.decode()
+    assert f'href="{reverse("document_download", args=[doc_id])}"' in page
+    assert f'href="{reverse("document_detail", args=[doc_id])}"' not in page
+    assert client.get(reverse("document_detail", args=[doc_id])).status_code == 200
+    response = client.get(reverse("document_download", args=[doc_id]))
+    assert response.status_code in (200, 302)
+
+
 def test_executive_session_minutes_are_board_only(client, w):
     meeting = _meeting(w, kind="executive", title="Executive session")
     client.force_login(w["board"])
@@ -596,7 +622,6 @@ def test_existing_meetings_get_their_calendar_event_once(w):
     from django.apps import apps
 
     from comms.models import Event
-    from core.scoping import system_access
     from governance.models import Meeting
 
     mig = importlib.import_module(

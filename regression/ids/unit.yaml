@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22421
+# highest issued: UNIT-22505
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18353,3 +18353,9 @@ UNIT-22418: "community/tests/test_free_citations_and_currency.py::test_the_wizar
 UNIT-22419: "community/tests/test_free_citations_and_currency.py::test_the_script_is_loaded_without_inline_code"
 UNIT-22420: "community/tests/test_free_citations_and_currency.py::test_the_pdf_amount_has_separators"
 UNIT-22421: "community/tests/test_free_citations_and_currency.py::test_the_wizard_row_grid_aligns_controls"
+UNIT-22500: "ledger/tests/test_finance_words.py::test_variance_filter_is_a_plain_signed_amount"
+UNIT-22501: "ledger/tests/test_finance_words.py::test_money_in_and_out_use_distinct_hues_in_light_and_dark"
+UNIT-22502: "governance/tests/test_streamline.py::test_calendar_minutes_button_links_straight_to_the_file"
+UNIT-22503: "core/tests/test_waiting_anchors.py::test_every_anchor_a_waiting_link_uses_exists_on_a_page"
+UNIT-22504: "core/tests/test_waiting_anchors.py::test_the_css_lets_a_jumped_to_target_clear_the_sticky_bar"
+UNIT-22505: "core/tests/test_waiting_anchors.py::test_the_household_approval_link_lands_on_the_request_itself"
