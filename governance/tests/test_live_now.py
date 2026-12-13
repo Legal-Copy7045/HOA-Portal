@@ -271,7 +271,7 @@ def test_put_to_an_owner_vote_with_its_fresh_rule_on(w, monkeypatch):
 
 
 def test_the_approval_rule_says_so():
-    assert "D-LIVE-SESSION" in approval_rules.REGISTRY["live.owner_vote"].note
+    assert "stands in for the fresh check" in approval_rules.REGISTRY["live.owner_vote"].note
     assert "governance.live_meeting:require_fresh_unless_live" in fresh_mfa.REGISTRY
     assert "governance.live_meeting:check_in" not in fresh_mfa.REGISTRY
 
