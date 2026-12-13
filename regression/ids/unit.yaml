@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22713
+# highest issued: UNIT-22723
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18390,3 +18390,13 @@ UNIT-22710: "documents/tests/test_insurance_simplified.py::test_a_policy_without
 UNIT-22711: "documents/tests/test_insurance_simplified.py::test_a_reading_is_summarized_above_the_form"
 UNIT-22712: "documents/tests/test_insurance_simplified.py::test_ai_off_says_the_file_is_kept_and_the_form_is_by_hand"
 UNIT-22713: "documents/tests/test_insurance_simplified.py::test_who_may_record_is_unchanged"
+UNIT-22714: "core/tests/test_waiting_strip.py::test_the_tag_follows_the_date_not_the_tone"
+UNIT-22715: "governance/tests/test_live_now.py::test_a_meeting_marked_held_or_canceled_is_not_live_for_the_exemption"
+UNIT-22716: "governance/tests/test_live_now.py::test_a_check_in_on_the_session_sign_in_ends_with_the_live_window"
+UNIT-22717: "governance/tests/test_live_now.py::test_an_owner_vote_rule_with_no_fresh_check_is_recorded_as_none"
+UNIT-22718: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[space]"
+UNIT-22719: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[ones]"
+UNIT-22720: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[short-group]"
+UNIT-22721: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[three-decimals]"
+UNIT-22722: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[exponent]"
+UNIT-22723: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[parens]"

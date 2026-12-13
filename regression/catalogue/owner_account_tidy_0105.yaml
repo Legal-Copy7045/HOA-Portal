@@ -4,7 +4,7 @@
 # person-only (manual.yaml, "My account order: ").
 - feature: "Waiting for you: an overdue or soon-due item carries a small Overdue or Due soon tag inside its row, never a coloured band across the card (light and dark)"
   since: "0.105.0"
-  match: ["^unit:core/tests/test_waiting_strip.py::test_a_late_item_is_tagged"]
+  match: ["^unit:core/tests/test_waiting_strip.py::test_a_late_item_is_tagged", "^unit:core/tests/test_waiting_strip.py::test_the_tag_follows_the_date"]
 - feature: "The What this page is for boxes are gone from every finance page and My account"
   since: "0.105.0"
   match: ["^unit:ledger/tests/test_finance_words.py::test_finance_pages_say_what_they_are_for"]

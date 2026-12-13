@@ -674,7 +674,7 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
     gate_values = {
         e.get("key"): e.get("value")
         for e in (data["rules"] if isinstance(data["rules"], list) else [])
-        if isinstance(e, dict) and e.get("key") in SILENT_GATES
+        if isinstance(e, dict) and isinstance(e.get("key"), str) and e.get("key") in SILENT_GATES
     }
     for entry in _list(data["rules"], "rules", len(REGISTRY)):
         entry = _object(entry, ("key", "value", "citation", "notes"), "a rule")

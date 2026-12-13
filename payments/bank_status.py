@@ -84,6 +84,8 @@ def processing(user, lot_id: int, since=None) -> list[dict]:
     return [
         {
             "amount_cents": r.total_cents,
+            # What reaches the account (never the surcharge): 0.106.0 review BUG-004.
+            "base_cents": r.base_cents,
             "started": r.created_at,
             "automatic": r.pk in automatic,
         }
@@ -96,7 +98,8 @@ def covers_balance(rows: list[dict], balance_cents: int) -> bool:
     the whole amount due (owner 2026-12-13): then My account and the
     dashboard say "Payment processing" instead of "Past due" and do not urge
     paying again. Part of it only: still due (paying is never blocked)."""
-    return balance_cents > 0 and sum(r["amount_cents"] for r in rows) >= balance_cents
+    paid = sum(r.get("base_cents", r["amount_cents"]) for r in rows)
+    return balance_cents > 0 and paid >= balance_cents
 
 
 def _pay_url(lot_id: int) -> str:

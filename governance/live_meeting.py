@@ -457,6 +457,9 @@ def live_session_covers(meeting, request, now=None) -> bool:
     live = live_of(meeting)
     if not is_running(live):
         return False
+    # 0.106.0 review EXP-004: a meeting marked held or canceled is not live for this.
+    if getattr(meeting, "status", MeetingStatus.SCHEDULED) != MeetingStatus.SCHEDULED:
+        return False
     now = timezone.now() if now is None else now
     if now - live.started_at >= datetime.timedelta(hours=LIVE_WINDOW_HOURS):
         return False
@@ -477,17 +480,29 @@ def require_fresh_unless_live(meeting, request, *, rule: str = "", error=None) -
     rule asks for none). Raises ``error`` when the check is needed and not
     fresh; the page then asks for it as before."""
     error = error or LiveMeetingError
-    if live_session_covers(meeting, request):
-        return LIVE_SESSION
     if rule:
         from core import approval_rules
 
+        # 0.106.0 review EXP-005: a rule asking for no fresh check is recorded as such.
         if not approval_rules.fresh_on(rule):
             return ""
+    if live_session_covers(meeting, request):
+        return LIVE_SESSION
+    if rule:
         approval_rules.require_fresh(rule, request, error=error)
         return FRESH
     fresh_mfa.require(request, error=error)
     return FRESH
+
+
+def _checkin_ends(live, now, basis: str):
+    """A check-in lasts CHECKIN_HOURS; one let through on the session's own
+    sign-in (D-LIVE-SESSION) ends with the meeting's live window too (0.106.0
+    review EXP-002: never hours past it)."""
+    ends = now + datetime.timedelta(hours=CHECKIN_HOURS)
+    if basis == LIVE_SESSION:
+        ends = min(ends, live.started_at + datetime.timedelta(hours=LIVE_WINDOW_HOURS))
+    return ends
 
 
 def check_in(meeting, *, actor, request) -> MeetingCheckIn:
@@ -514,7 +529,7 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
             token_hash=_token_hash(token),
             fresh_method=method,
             checked_in_at=now,
-            expires_at=now + datetime.timedelta(hours=CHECKIN_HOURS),
+            expires_at=_checkin_ends(live, now, basis),
             recorded_by=actor,
         )
         _touch(live)

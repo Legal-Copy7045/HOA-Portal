@@ -34,7 +34,12 @@
   }
 
   // The text with separators, from any typed text; null when it holds no digit.
+  // Only plain amounts are reshaped; anything else is left exactly as typed, for
+  // the server to refuse (0.106.0 review BUG-005: never "1e5" -> "15").
+  var PLAIN = /^\s*[-\u2212]?\s*\$?\s*[-\u2212]?[\d,]*(\.\d{0,2})?\s*$/;
+
   function format(raw) {
+    if (!PLAIN.test(raw)) return raw;
     var neg = /^\s*[-−]/.test(raw) || /^\s*\$\s*[-−]/.test(raw);
     var cleaned = raw.replace(/[^0-9.]/g, "");
     var dot = cleaned.indexOf(".");

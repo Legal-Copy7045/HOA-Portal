@@ -385,3 +385,51 @@ def test_never_on_the_chair_s_own_matter(w):
     # The refusal is audited (outside the step's transaction), never the motion.
     assert AuditEvent.objects.filter(outcome="denied", metadata__action="live_make_motion").exists()
     assert not AuditEvent.objects.filter(action="meeting.item_made_motion").exists()
+
+
+def test_a_meeting_marked_held_or_canceled_is_not_live_for_the_exemption(w):
+    """0.106.0 review EXP-004: the status counts, as on the Dashboard."""
+    from governance.models import Meeting, MeetingStatus
+
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    req = _request(_client(b[1], age=3600), b[1])
+    assert live_meeting.live_session_covers(m, req)
+    Meeting.objects.filter(pk=m.pk).update(status=MeetingStatus.CANCELLED)
+    m.refresh_from_db()
+    assert not live_meeting.live_session_covers(m, req)
+
+
+def test_a_check_in_on_the_session_sign_in_ends_with_the_live_window(w):
+    """0.106.0 review EXP-002: never hours past the meeting's live window."""
+    import datetime
+
+    from governance.models_live import LiveMeeting
+
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    LiveMeeting.objects.filter(meeting=m).update(
+        started_at=timezone.now() - datetime.timedelta(hours=5)
+    )
+    _post(_client(b[1], age=3600), m, "check_in")
+    row = MeetingCheckIn.objects.get(person=b[1].person)
+    live = LiveMeeting.objects.get(meeting=m)
+    assert row.expires_at <= live.started_at + datetime.timedelta(
+        hours=live_meeting.LIVE_WINDOW_HOURS
+    )
+
+
+def test_an_owner_vote_rule_with_no_fresh_check_is_recorded_as_none(w):
+    """0.106.0 review EXP-005: "live_session" only when a check was waived."""
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    req = _request(_client(b[1], age=3600), b[1])
+    original = approval_rules.fresh_on
+    try:
+        approval_rules.fresh_on = lambda key: False
+        assert live_meeting.require_fresh_unless_live(m, req, rule="live.owner_vote") == ""
+    finally:
+        approval_rules.fresh_on = original

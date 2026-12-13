@@ -3476,3 +3476,16 @@ The owner, on a resale certificate's "Before it can be issued" list: "This needs
 ## D-DISKEST. The disk estimate takes back what a clean-up removes, and old service images go (owner, 2026-12-13; 0.105.0)
 
 **Asked**: "I'm still getting disk warnings too" (the test system: "Disk full in about 34 days" with 25 GB free and a flat disk). **Cause**: the estimate counted every update's new image as growth (D-L1) but left the clean-up's freed space out entirely, so images that came and went read as permanent growth; and `free-disk.sh` never removed the service images (postgres, clamav, the file store, cloudflared, mailpit) a moved pin left behind. **Decision**: `growth.steady_points` remembers what update days added and lets a later freeing stretch take that back first (only the rest is left out); D-L1 holds for an update whose leftovers are never removed. `free-disk.sh` also removes, per pinned repository whose current pin is on the server, its other images no container uses (plain `docker image rm` by ID).
+
+## D-LIVE-SESSION. No re-check during a live meeting for its own steps (owner, 2026-12-13; 0.106.0)
+
+**Asked**: "no one (chair or any attendee) should have to reauthenticate during a live meeting." **Decision**: while a meeting runs (started, not ended, still scheduled, under 6 hours since its start), check-in and the live screen's steps accept the session's own passkey or app use from the last 12 hours instead of a new prompt; every other sensitive action keeps its fresh check (details and the accepted risks: `docs/claude/security.md`). A check-in let through this way ends with the live window. The owner was given the trade-offs (unattended device, stolen session, a board session can start a meeting itself) with alternatives before merge.
+
+## D-INSURANCE-ADVISORY. Insurance is upload-first and its minimums advisory (owner, 2026-12-13; 0.106.0)
+
+**Asked**: insurance "way too confusing"; the intent was to upload a document showing what's covered, not to restrict operations. **Decision**: Add a policy starts with the declarations page; a policy opens with What's covered; every insurance minimum in the setup wizard is optional with an optional source; a policy below a noted minimum is information ("Below the minimum you noted"), never a danger item or a block; the § 5312 lines are one folded What the law says. Kept: the § 5312(c) lapse notice to owners (the Act's duty), in a warning tone. Supersedes the "not met"/danger wording of D205 and the citation format of the 0.103 citation kinds.
+
+## D-OWNER-POLISH. My account order, one Pay now, waiting tags (owner, 2026-12-13; 0.106.0)
+
+**Asked** (with a mockup): My account reads amount due and its breakdown, Autopay, the processing notice, Make a payment (solid primary buttons), How to pay; statements and the yearly summary below Open charges; Pay now once on the Dashboard; the beige overdue band looked accidental; "What this page is for" boxes unnecessary. **Decision**: as asked; a bank payment that covers the whole amount shows "Payment processing" (not Past due) and is not listed as overdue; Waiting for you rows carry a small Overdue or Due soon tag from the item's date; the boxes are removed portal-wide.
+

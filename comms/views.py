@@ -405,17 +405,29 @@ def _past_meetings(user) -> list[dict]:
     the meeting; the board and manager also see draft minutes (D34-fixgov)."""
     from django.utils import timezone
 
+    from documents.models import Document
     from governance import services as governance
 
     staff = policy.can(user, "meeting.manage")
     out = []
-    for row in governance.past_meetings(user, timezone.now()):
+    rows = governance.past_meetings(user, timezone.now())
+    with_file = set(
+        Document.objects.for_user(user)
+        .filter(
+            pk__in=[r["meeting"].minutes_document_id for r in rows],
+            current_version__isnull=False,
+        )
+        .values_list("pk", flat=True)
+    )
+    for row in rows:
         m = row["meeting"]
         out.append(
             {
                 "meeting": m,
                 "approval": row["approval"],
                 "minutes_id": m.minutes_document_id if (row["approval"] or staff) else None,
+                # 0.106.0 review BUG-011: straight to the file only when it has one.
+                "minutes_file": m.minutes_document_id in with_file,
             }
         )
     return out

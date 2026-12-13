@@ -2310,9 +2310,13 @@ def _balance_items(user, roles) -> list[Item]:
         from payments.bank_status import covers_balance
         from payments.bank_status import processing as bank_processing
 
-        tone = "info" if upcoming else ("danger" if oldest is not None else "warning")
+        today = timezone.localdate()
+        tone = "danger" if oldest is not None and oldest < today else "warning"
+        tone = "info" if upcoming else tone
+        due_on = oldest
         if covers_balance(bank_processing(user, lot.pk, since), statement.balance):
-            tone, when = "info", " · a bank payment for it is processing"
+            # 0.106.0 review BUG-003: money on its way for all of it is not overdue.
+            tone, when, due_on = "info", " · a bank payment for it is processing", None
         offline = {}
         if lot.pk in payable:
             label, url = _pay_shortcut(user, lot)
@@ -2326,7 +2330,7 @@ def _balance_items(user, roles) -> list[Item]:
                 f"See your account and how to pay{when}",
                 reverse("my_account"),
                 tone,
-                oldest,
+                due_on,
                 nav="my_account",
                 icon="wallet",
                 action_label=label,

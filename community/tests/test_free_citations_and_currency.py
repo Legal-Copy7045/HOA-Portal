@@ -191,3 +191,16 @@ def test_the_pdf_amount_has_separators():
 def test_the_wizard_row_grid_aligns_controls():
     css = (ROOT / "static/css/site.css").read_text()
     assert "grid-template-rows: subgrid" in css
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["12 34", "1,2,3", "1,23", "12.345", "1e5", "(125.00)"],
+    ids=["space", "ones", "short-group", "three-decimals", "exponent", "parens"],
+)
+def test_a_malformed_amount_is_refused_not_reread(text):
+    """0.106.0 review BUG-006: commas only as thousands separators."""
+    from core.money import parse_cents
+
+    with pytest.raises(ValueError):
+        parse_cents(text)
