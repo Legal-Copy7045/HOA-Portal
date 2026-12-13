@@ -7,6 +7,7 @@
   <p class="muted">This portal is for owners and board members of {{ SITE_NAME }}. Accounts are by invitation from the board.</p>
   <p><a class="btn" href="{% url 'account_login' %}">Sign in</a></p>
 {% else %}
+  {% include "partials/dash_live_meeting.html" %}
   {% with v=dash.variant hd=dash.head name=nav.display_name|cut:" (demo)" fname=nav.display_name|first_name %}
   {# Plain-language dashboards (owner, 2026-12-02): Board Mode welcomes back by first name and says when the person last signed in (the previous sign-in from the audit log; a shorter line when it was today); Homeowner Mode says hello with the home. The counts are My items' own (side_stats), on the tiles below. #}
   <div class="page-head hub-head" data-testid="hub-head" data-variant="{{ v|default:'other' }}">

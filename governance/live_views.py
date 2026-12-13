@@ -61,6 +61,8 @@ ACTIONS = (
     "action_add",
     "walk_in",
     "end_review",
+    # D-LIVE-MOTION (owner 2026-12-13): a discussion-only item becomes a motion
+    "make_motion",
 )
 # Autosaves answer the page's script in JSON instead of redirecting.
 AUTOSAVE = ("save_item", "save_general")
@@ -148,6 +150,7 @@ def meeting_live_action(request, pk, action):
         "action_add": "Action item added.",
         "walk_in": "Added to the attendance.",
         "end_review": "The meeting has ended. Review the minutes.",
+        "make_motion": "It's a motion now: ask the board to approve it once it is seconded.",
     }[action]
     target = reverse("meeting_live", args=[meeting.pk]) + "#live"
     try:
@@ -236,6 +239,8 @@ def meeting_live_action(request, pk, action):
             )
         elif action == "walk_in":
             checkin.add_walk_in(meeting, post.get("person"), actor=user, request=request)
+        elif action == "make_motion":
+            live_chair.make_motion(meeting, post.get("motion", ""), actor=user, request=request)
         elif action == "end_review":
             live_chair.end_and_review(meeting, actor=user, request=request)
             target = reverse("live_minutes", args=[meeting.pk])
