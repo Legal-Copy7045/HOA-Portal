@@ -777,7 +777,9 @@ def test_former_owner_sees_the_refund_check_in_my_history(w, client):
     # Another owner sees nothing of it.
     client.force_login(w["owners"][1])
     page = client.get(reverse("my_account")).content.decode()
-    assert "1042" not in page and "Elsewhere" not in page
+    # The check number, not "1042" alone: a factory name ("Test Person 1042")
+    # can carry the same digits (0.105.0 readiness run).
+    assert "#1042" not in page and "Elsewhere" not in page
 
 
 # --- Pages, cross-owner and feature switch -------------------------------------------------------
