@@ -498,11 +498,32 @@ def _nonce(token: str) -> str:
     return str(payload.get("n") or "") if isinstance(payload, dict) else ""
 
 
+def _preview_id(nonce: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"rules_workbook:{nonce}".encode()).hexdigest()[:24]
+
+
 def _claim(nonce: str) -> bool:
-    """Mark a preview used; False when it was used already (EXP-003)."""
+    """Mark a preview used; False when it was used already (EXP-003). The
+    cache stops two presses at once; the import's own audit row (which
+    carries the preview's id) is the record that lasts (0.104.0 review
+    EXP-003: a culled cache entry never lets a preview be confirmed twice)."""
     from django.core.cache import cache
 
-    return bool(nonce) and cache.add(f"rules_workbook:used:{nonce}", 1, timeout=SIGN_MAX_AGE + 60)
+    if not nonce:
+        return False
+    if _confirmed_before(_preview_id(nonce)):
+        return False
+    return cache.add(f"rules_workbook:used:{nonce}", 1, timeout=SIGN_MAX_AGE + 60)
+
+
+def _confirmed_before(preview: str) -> bool:
+    from audit.models import AuditEvent
+
+    return AuditEvent.objects.filter(
+        action="community.rules_imported", metadata__preview=preview
+    ).exists()
 
 
 def _release(nonce: str) -> None:
@@ -542,10 +563,12 @@ def apply(token: str, *, actor, request=None) -> dict:
     _require(actor)
     sheet, rows = unsign(token, actor=actor)
     nonce = _nonce(token)
+    if not nonce:
+        raise WorkbookError("The preview has expired: upload the workbook again.")
     if not _claim(nonce):
         raise WorkbookError("This preview was already confirmed: upload the workbook again.")
     try:
-        return _apply(sheet, rows, actor=actor, request=request)
+        return _apply(sheet, rows, actor=actor, request=request, preview=_preview_id(nonce))
     except Exception:
         _release(nonce)  # nothing was saved: the same preview may be confirmed again
         raise
@@ -558,7 +581,7 @@ def _label(key: str) -> str:
     return spec.shown_label if spec else key
 
 
-def _apply(sheet: str, rows: list[dict], *, actor, request=None) -> dict:
+def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = "") -> dict:
     from community.models import GoverningRule
     from community.services import CommunityError, set_rule
 
@@ -614,6 +637,7 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None) -> dict:
                 "left_out": len(result.left_out),
                 "unchanged": result.unchanged,
                 "changed_since_preview": len(moved),
+                "preview": preview,
             },
         )
     return {

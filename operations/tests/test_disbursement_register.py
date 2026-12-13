@@ -185,7 +185,10 @@ def test_another_officer_signs_once_the_register_has_waited(w):
     """Two people can always sign: once the month has been over longer than
     the board's fallback days, another officer signs as acting Treasurer; a
     director holding no office still cannot."""
-    _pay(w, 12_500)
+    import time_machine
+
+    with time_machine.travel(datetime.datetime(2026, 10, 5, 12), tick=False):
+        _pay(w, 12_500)  # recorded soon after the month ended
     _start, end = register.month_bounds(MONTH)
     days = register._fallback_days()
     assert not register.waited(MONTH, today=end + datetime.timedelta(days=days))
@@ -206,3 +209,19 @@ def test_register_signing_is_counted_by_coverage_and_shown_on_board_permissions(
     able = policy.people_able_to("register.sign")
     assert w["treasurer"].person.pk in able and w["president"].person.pk in able
     assert w["director"].person.pk not in able
+
+
+def test_a_late_payment_gives_the_treasurer_the_whole_wait_again(w):
+    """0.104.0 review BUG-004: the wait runs from the newest payment recorded
+    in the month, not only from the month's end."""
+    import time_machine
+
+    _start, end = register.month_bounds(MONTH)
+    days = register._fallback_days()
+    later = end + datetime.timedelta(days=days + 30)
+    with time_machine.travel(datetime.datetime.combine(later, datetime.time(12)), tick=False):
+        _pay(w, 12_500)  # recorded today, dated in the month
+        assert not register.waited(MONTH)
+        with pytest.raises(register.RegisterError, match="Only the Treasurer"):
+            register.sign(MONTH, actor=w["president"])
+    assert register.waited(MONTH, today=later + datetime.timedelta(days=days + 1))

@@ -154,12 +154,28 @@ def _fallback_days() -> int:
 
 
 def waited(month: str, today=None) -> bool:
-    """SEC-003 (0.104.0): the month ended more than the board's fallback days
-    ago (``board.permission_fallback_days``, Board permissions), so another
-    officer may sign as acting Treasurer: two people can always sign."""
-    _start, end = month_bounds(month)
+    """SEC-003 (0.104.0): the register as it stands has waited more than the
+    board's fallback days (``board.permission_fallback_days``, Board
+    permissions) since it needed signing, so another officer may sign as
+    acting Treasurer: two people can always sign. It needed signing from the
+    later of the month's end and the newest payment recorded in it (0.104.0
+    review BUG-004: a late payment gives the Treasurer the full wait again)."""
+    from core.scoping import system_access
+    from operations.models import InvoicePayment
+
+    start, end = month_bounds(month)
+    with system_access("finance: disbursement register"):
+        newest = (
+            InvoicePayment.objects.filter(paid_on__gte=start, paid_on__lte=end)
+            .order_by("-created_at")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+    since = end
+    if newest is not None:
+        since = max(end, timezone.localdate(newest))
     today = today or timezone.localdate()
-    return today > end + datetime.timedelta(days=_fallback_days())
+    return today > since + datetime.timedelta(days=_fallback_days())
 
 
 def sign(month: str, *, actor, note: str = "", request=None):

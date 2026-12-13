@@ -241,6 +241,12 @@ def test_the_wording_in_the_description_counts_too(w):
         "Amend the pool rules",
         "Adopt the 2027 budget",
         "Elect two board members",
+        # 0.104.0 review BUG-002: ordinary wordings near the typed words.
+        "Terminate the association's landscaping contract",
+        "Approve the 2027 pool capital improvement (under the Declaration limit)",
+        "Should we reject the late bid and keep the budget as adopted?",
+        "Remove the playground; directors recommend it",
+        "Amend the parking rules adopted under the Declaration",
     ],
 )
 def test_ordinary_wording_stays_general(w, title):

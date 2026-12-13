@@ -182,3 +182,17 @@ def test_a_board_member_only(client):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     assert client.post(_url("votes"), {"group_defaults": "Voting"}).status_code in (403, 404)
+
+
+def test_a_run_after_the_split_does_not_carry_meetings_over(board):
+    """0.104.0 review BUG-003: only records made before the split carry over."""
+    import datetime
+
+    import time_machine
+
+    with time_machine.travel(setup.SPLIT_BEFORE + datetime.timedelta(days=1), tick=False):
+        setup.start_run(actor=board)
+        setup.record_step("governance", actor=board)
+        states = setup.step_states(setup.current_run())
+    assert states["governance"] == "completed"
+    assert "votes" not in states and "board_decisions" not in states

@@ -17,6 +17,7 @@ Setup wizard redesign (owner approved the screenshots, 2026-12-12) and the 0.103
 - Change: a new formal vote has no type preselected, and a vote whose title or description is about amending the Declaration or the Bylaws, ending the community, removing a director, rejecting the budget or a capital improvement cannot be filed as General, so its own threshold applies (0.103.0 review BUG-005, owner 2026-12-12).
 - Security: a settings workbook preview can be confirmed once only, and leaves out any setting someone changed after the preview (0.103.0 review EXP-003).
 - Security: signing the disbursement register is shown on Board permissions and counted in the two-person coverage; another officer signs as acting Treasurer once a month's register has waited the board's fallback days, so two people can always sign (0.103.0 review SEC-003).
+- Security review fixes (regression/reviews/release-01040.md): a live meeting's owner vote takes the type its wording names (a Bylaws amendment is refused before the board votes); the wording check no longer matches ordinary wordings; only progress recorded before the split carries over to the new steps; the register's wait counts from its newest payment; a confirmed workbook preview is recorded on its audit row.
 - Action needed (owner): none. No migrations.
 
 ## 0.103.0 — 2026-12-12

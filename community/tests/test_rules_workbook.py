@@ -341,6 +341,8 @@ def test_apply_saves_through_set_rule_with_citations(board):
     changed = AuditEvent.objects.filter(action="community.rule_changed")
     assert changed.count() == 2
     imported = AuditEvent.objects.get(action="community.rules_imported")
+    preview = imported.metadata.pop("preview")
+    assert len(preview) == 24  # a hash of the preview's one-time id, nothing typed
     assert imported.metadata == {
         "saved": 2,
         "waiting": 0,
@@ -467,7 +469,17 @@ def test_a_token_without_its_one_time_id_is_refused(board):
     token = signing.dumps(
         {"u": board.pk, "rows": [], "sheet": ""}, salt=rw.SIGN_SALT, compress=True
     )
-    with pytest.raises(rw.WorkbookError):
+    with pytest.raises(rw.WorkbookError, match="expired"):
+        rw.apply(token, actor=board)
+
+
+def test_a_preview_stays_used_when_the_cache_forgets_it(board):
+    from django.core.cache import cache
+
+    token = _preview(board, [("vote.min_open_days", "10", "Bylaws § 2.11(a)", "")])
+    assert rw.apply(token, actor=board)["saved"] == 1
+    cache.clear()  # culled or restarted
+    with pytest.raises(rw.WorkbookError, match="already confirmed"):
         rw.apply(token, actor=board)
 
 

@@ -401,6 +401,7 @@ _SPECS = [
         "left_out",
         "unchanged",
         "changed_since_preview",
+        "preview",
     ),
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).

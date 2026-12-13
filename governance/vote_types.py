@@ -64,30 +64,44 @@ def needed(percent: int, base: int) -> int:
 # 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
 # near each other, so "the special assessment vote under the Declaration" or
 # "amend the pool rules" stay General.
-_NEAR = r"[\s\S]{0,80}?"
+_WORDS = r"(?:[\w.'§-]+\s+){0,3}?"  # at most three words between
 WORDING: tuple[tuple[str, re.Pattern], ...] = (
     (
         "declaration_amendment",
-        re.compile(rf"\bamend\w*\b{_NEAR}\bdeclaration\b|\bdeclaration\b{_NEAR}\bamend\w*", re.I),
+        re.compile(
+            rf"\bamend\w*\s+{_WORDS}(?:the\s+)?declaration\b|\bdeclaration\s+amendments?\b",
+            re.I,
+        ),
     ),
     (
         "bylaws_amendment",
-        re.compile(rf"\bamend\w*\b{_NEAR}\bby-?laws\b|\bby-?laws\b{_NEAR}\bamend\w*", re.I),
+        re.compile(rf"\bamend\w*\s+{_WORDS}(?:the\s+)?by-?laws\b|\bby-?laws\s+amendments?\b", re.I),
     ),
     (
         "termination",
-        re.compile(rf"\bterminat\w*\b{_NEAR}\b(planned community|community|association)\b", re.I),
+        re.compile(
+            r"\bterminat\w*\s+(?:of\s+)?(?:the\s+)?(?:planned\s+community|community)\b"
+            r"|\bend\s+(?:the\s+)?planned\s+community\b",
+            re.I,
+        ),
     ),
     (
         "director_removal",
         re.compile(
-            rf"\bremov\w*\b{_NEAR}\b(directors?|board members?)\b"
-            rf"|\b(directors?|board members?)\b{_NEAR}\bremov\w*",
+            r"\bremov\w*\s+(?:of\s+)?(?:a\s+|the\s+)?(?:directors?|board\s+members?)\b",
             re.I,
         ),
     ),
-    ("budget_rejection", re.compile(rf"\breject\w*\b{_NEAR}\bbudget\b", re.I)),
-    ("capital_improvement", re.compile(r"\bcapital improvements?\b", re.I)),
+    (
+        "budget_rejection",
+        re.compile(
+            r"\breject\w*\s+(?:of\s+)?(?:the\s+)?(?:\d{4}\s+)?(?:adopted\s+)?budget\b", re.I
+        ),
+    ),
+    (
+        "capital_improvement",
+        re.compile(r"\bcapital\s+improvements?\b(?![^.;]*\b(?:under|below|within)\b)", re.I),
+    ),
 )
 
 
