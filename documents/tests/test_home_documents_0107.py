@@ -74,14 +74,14 @@ def _arc(lot, person, title, day, board, *, decided=True):
     return r
 
 
-def _violation(lot, board, text, day):
+def _violation(lot, board, text, day, state="cured"):
     with system_access("t"):
         v = Violation.objects.create(
             lot=lot,
             category="trash",
             description=text,
             reported_by=board,
-            state="cured",
+            state=state,
             created_at=_at(day),
             noticed_at=_at(day),
         )
@@ -253,3 +253,14 @@ def test_an_auditor_sees_the_documents_but_never_the_mail_list(w):
     auditor = make_member(roles=[Role.AUDITOR])
     groups = {key for key, _l, _d in for_home(w["lot"], auditor)}
     assert "library" in groups and "mail" not in groups
+
+
+def test_a_sellers_open_violation_stays_off_the_buyers_list(client, w):
+    """Release review EXP-001: the buyer inherits an open violation to cure
+    (its own page), but the seller's notice and photos are not the buyer's
+    documents; the board still sees them."""
+    v = _violation(w["lot"], w["board"], "Seller shed", days_ago(60), state="noticed")
+    assert "Seller shed photo" not in _titles(w["lot"], w["buyer"])
+    assert "Seller shed photo" in _titles(w["lot"], w["board"])
+    client.force_login(w["buyer"])
+    assert client.get(reverse("violation_detail", args=[v.pk])).status_code == 200

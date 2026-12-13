@@ -1835,7 +1835,7 @@ def _five_days(revision) -> dict:
     2026-12-13)."""
     import datetime
 
-    start = timezone.localtime(revision.issued_at).date()
+    start = max(timezone.localtime(revision.issued_at).date(), timezone.localdate())
     return {"from": start, "until": start + datetime.timedelta(days=5)}
 
 
@@ -1871,7 +1871,13 @@ def resale_pdf(request, pk):
     on an issued one, a draft of a corrected certificate (those who prepare
     it). Every download is on the certificate's history (D-RESALE-HISTORY)."""
     obj = get_object_or_404(ResaleRequest.objects.for_user(request.user), pk=pk)
-    can_manage = policy.can(request.user, "resale.manage")
+    from core import conflicts
+
+    # Drafts as the page offers them (review SEC-001): never on one's own
+    # home's certificate (D65).
+    can_manage = policy.can(request.user, "resale.manage") and not conflicts.own_matter(
+        request.user, obj
+    )
     if obj.state != "issued" and not can_manage:
         raise Http404
     issued = obj.state == "issued"
@@ -1886,24 +1892,32 @@ def resale_pdf(request, pk):
                 raise Http404
         elif revisions:
             revision = revisions[-1]
-    record_event(
-        "resale.certificate_downloaded",
-        request=request,
-        actor=request.user,
-        target=obj,
-        metadata={
-            "lot_id": obj.lot_id,
-            "revision": revision.number if revision is not None else None,
-            "preview": preview,
-        },
-    )
+
+    def downloaded():
+        record_event(
+            "resale.certificate_downloaded",
+            request=request,
+            actor=request.user,
+            target=obj,
+            metadata={
+                "lot_id": obj.lot_id,
+                "revision": revision.number if revision is not None else None,
+                "preview": preview,
+            },
+        )
+
     if not preview:
         if revision is not None:
-            return attachments.serve(request, obj, revision.attachment_id)
-        stored = services.issued_certificate(obj)
-        if stored is None:
-            raise Http404
-        return attachments.serve(request, obj, stored.pk)
+            response = attachments.serve(request, obj, revision.attachment_id)
+        else:
+            stored = services.issued_certificate(obj)
+            if stored is None:
+                raise Http404
+            response = attachments.serve(request, obj, stored.pk)
+        # Only a download actually served is on the history (review SEC-002).
+        downloaded()
+        return response
+    downloaded()
     if issued:
         return pdf_response(
             services.corrected_certificate_preview(obj),

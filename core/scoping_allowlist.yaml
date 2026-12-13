@@ -946,6 +946,7 @@
 "documents/home_documents.py":
   "_arc": {uses: 1, reason: "home documents: ARC decisions of requests read through the reader's scoped queryset"}
   "_files": {uses: 1, reason: "home documents: files of matters read through the reader's scoped queryset"}
+  "_resale": {uses: 1, reason: "home documents: certificates of resale requests read through the reader's scoped queryset"}
 "documents/management/commands/rescan_files.py":
   "Command.handle": {uses: 1, reason: "rescan files"}
 "documents/models.py":
@@ -1468,7 +1469,7 @@
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
-  "prefill": {uses: 3, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
+  "prefill": {uses: 4, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}

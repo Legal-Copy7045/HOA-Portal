@@ -2285,7 +2285,7 @@ def _correct(obj, actor):
         .first()
     )
     reason = event.note if event is not None else ""
-    revision = _sign_and_store(obj, actor, reason=reason)
+    revision = _sign_and_store(obj, actor, reason=reason, correcting=True)
     _tell_resale_requester(obj, "corrected", revision=revision)
 
 
@@ -2309,7 +2309,7 @@ def _answers_snapshot(obj: ResaleRequest) -> dict:
     return {f: getattr(obj, f) for f in (*fields, "unit_conditions")}
 
 
-def _sign_and_store(obj, actor, *, reason: str = ""):
+def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
     """Sign, seal, store and record one certificate for ``obj`` (the first
     issue, or a correction when ``reason`` is given); returns its
     ``ResaleCertificateRevision``."""
@@ -2329,14 +2329,16 @@ def _sign_and_store(obj, actor, *, reason: str = ""):
     earlier = certificate_revisions(obj)
     number = (earlier[-1].number + 1) if earlier else 1
     correction = None
-    if earlier:
+    if earlier or correcting:
         if not reason.strip():
             raise WorkflowError("Say what was corrected: it is printed on the certificate.")
+        # A certificate issued before 0.107.0 without a stored copy has no
+        # revision row: the correction is still its number 2 (review BUG-004).
+        number = max(number, 2)
         correction = {
             "number": number,
-            "supersedes_number": earlier[-1].number,
-            "supersedes_at": earlier[-1].issued_at,
-            "first_at": earlier[0].issued_at,
+            "supersedes_number": earlier[-1].number if earlier else 1,
+            "supersedes_at": earlier[-1].issued_at if earlier else obj.issued_at,
             "reason": " ".join(reason.split())[:1000],
         }
     who = resale.signatory(actor)

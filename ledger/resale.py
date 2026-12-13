@@ -137,8 +137,20 @@ def prefill(obj) -> tuple[dict[str, str], str]:
             .first()
         )
     if last is not None and answered(last):
+        # The answers as the newest certificate printed them (0.107.0 review
+        # BUG-005): answers saved for a correction never issued are not used.
+        from ledger.models import ResaleCertificateRevision
+
+        with system_access("resale: prefill from the last certificate"):
+            printed = (
+                ResaleCertificateRevision.objects.filter(resale_id=last.pk)
+                .order_by("-number")
+                .values_list("answers", flat=True)
+                .first()
+            )
+        source = printed or {}
         return (
-            {f: getattr(last, f) for f in PER_CERT_FIELDS},
+            {f: source.get(f, getattr(last, f)) for f in PER_CERT_FIELDS},
             f"certificate #{last.pk}, issued {_local_day(last.issued_at)}",
         )
     profile = CommunityProfile.get()

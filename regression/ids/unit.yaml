@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22746
+# highest issued: UNIT-22749
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -9999,6 +9999,9 @@ UNIT-22743: "documents/tests/test_home_documents_0107.py::test_each_link_opens_f
 UNIT-22744: "documents/tests/test_home_documents_0107.py::test_a_board_member_on_their_own_home_sees_the_homeowners_view"
 UNIT-22745: "documents/tests/test_home_documents_0107.py::test_a_file_taken_off_a_draft_and_board_only_files_are_not_listed"
 UNIT-22746: "documents/tests/test_home_documents_0107.py::test_an_auditor_sees_the_documents_but_never_the_mail_list"
+UNIT-22747: "ledger/tests/test_resale_correct_0107.py::test_a_mailing_prepared_before_a_correction_records_the_certificate_it_holds"
+UNIT-22748: "ledger/tests/test_resale_correct_0107.py::test_no_correction_draft_on_ones_own_homes_certificate"
+UNIT-22749: "documents/tests/test_home_documents_0107.py::test_a_sellers_open_violation_stays_off_the_buyers_list"
 UNIT-2275: "core/tests/test_infra_scripts.py::test_falco_key_is_pinned_to_the_published_fingerprint"
 UNIT-2276: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[ENTRY 11.15.26 CHECK 1001-ENTRY 11.15.26 CHECK 1001]"
 UNIT-2277: "ledger/tests/test_bank_feed_redaction.py::test_redact_numbers[CHECK 1001 11/15/2026-CHECK 1001 11/15/2026]"

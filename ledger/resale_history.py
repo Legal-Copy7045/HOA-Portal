@@ -54,7 +54,7 @@ def history(obj, user) -> list[Entry]:
     from core.templatetags.portal import state_label, step_label
     from ledger import services
 
-    staff = policy.can(user, "lot.view_all") and not conflicts.own_matter(user, obj)
+    staff = policy.can(user, "lot.view_all") and not conflicts.is_own(user, obj)
     out: list[Entry] = []
     for e in WorkflowEvent.objects.filter(workflow="resale", object_id=str(obj.pk)).select_related(
         "actor"

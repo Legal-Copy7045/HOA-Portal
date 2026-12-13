@@ -273,25 +273,33 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
     if stored is None:
         return None
     number = revisions[-1].number if revisions else 1
+    by_number = {r.number: r for r in revisions}
 
     def render(final=False):
-        # The certificate as issued (stored, sealed): never made again.
-        with system_access("document send: issued certificate"), stored.file.open("rb") as fh:
+        # The certificate as issued (stored, sealed): never made again. A
+        # prepared mailing prints the certificate it was made for (``pin``).
+        wanted = by_number.get(doc.audit.get("revision"))
+        attachment = wanted.attachment if wanted is not None else stored
+        with system_access("document send: issued certificate"), attachment.file.open("rb") as fh:
             return fh.read()
 
     def mailed(lots, when):
         # D-RESALE-HISTORY (owner 2026-12-13): the certificate's own history
-        # shows each time it was actually mailed, and which certificate.
+        # shows each time it was actually mailed, which certificate (the one
+        # the mailing was made for) and the day it was mailed.
+        import datetime
+
         from audit.services import record_event
 
         record_event(
             "resale.certificate_mailed",
             actor=None,
             target=obj,
-            metadata={"revision": number, "homes": len(lots)},
+            metadata={"revision": doc.audit.get("revision", number), "homes": len(lots)},
+            occurred_at=when if isinstance(when, datetime.datetime) else None,
         )
 
-    return Document(
+    doc = Document(
         kind="resale_certificate",
         key=str(obj.pk),
         title="Resale certificate" if number == 1 else "Corrected resale certificate",
@@ -307,6 +315,7 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         after_mailed=mailed,
         audit={"revision": number},
     )
+    return doc
 
 
 # --- Payment plan agreement, board side (ledger) ----------------------------------------------

@@ -253,3 +253,39 @@ def test_a_download_before_issue_reads_as_a_draft(client, ready, no_network):
     _issue(ready["obj"], ready["treasurer"])
     whats = [e.what for e in resale_history.history(_fresh(ready["obj"]), ready["board"])]
     assert "Draft downloaded (before issue)" in whats
+
+
+# --- Review fixes (0.107.0 release review) -------------------------------------------------
+
+
+def test_a_mailing_prepared_before_a_correction_records_the_certificate_it_holds(issued):
+    """SEC-003/BUG-003: Paper mail prints and records the certificate the
+    mailing was made for, even when a correction is issued meanwhile."""
+    obj = issued["obj"]
+    result = document_send.send(
+        "resale_certificate", str(obj.pk), channel="mail", actor=issued["board"]
+    )
+    _correct(obj, issued["treasurer"])
+    with system_access("test"):
+        from comms.models import Mailing
+
+        mailing = Mailing.objects.get(pk=result["mailing_id"])
+    assert papermail.document_spec(mailing)["revision"] == 1
+    letter = papermail.letters(mailing)[0]
+    printed = document_send.render_letter(papermail.document_spec(mailing), letter, final=True)
+    assert "Corrected certificate (certificate 2" not in _text(printed)
+    papermail.record_mailed(mailing, actor=issued["board"], mailed_on=days_ago(0))
+    whats = [e.what for e in resale_history.history(_fresh(obj), issued["board"])]
+    assert "Mailed certificate 1" in whats and "Mailed certificate 2" not in whats
+
+
+def test_no_correction_draft_on_ones_own_homes_certificate(client, issued):
+    """SEC-001: the draft is offered as the page offers it, never on one's own home."""
+    seller = issued["treasurer"]
+    community.record_ownership(
+        person=_person(seller), lot=issued["lot"], start_date=days_ago(400), actor=SYSTEM
+    )
+    client.force_login(seller)
+    response = client.get(reverse("resale_pdf", args=[issued["obj"].pk]) + "?preview=1")
+    data = b"".join(response.streaming_content) if response.streaming else response.content
+    assert "Corrected certificate (certificate 2" not in _text(data)

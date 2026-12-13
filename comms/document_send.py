@@ -108,8 +108,15 @@ class Document:
 
     @property
     def spec(self) -> dict:
-        """What a Paper mail mailing keeps: ids only."""
-        return {"kind": self.kind, "key": self.key}
+        """What a Paper mail mailing keeps: ids only (with ``audit``'s ids,
+        so the mailing prints and records the copy it was made for, e.g. the
+        resale certificate's number; 0.107.0 review SEC-003)."""
+        return {"kind": self.kind, "key": self.key, **self.audit}
+
+    def pin(self, spec: dict) -> Document:
+        """The copy a prepared mailing was made for (``spec``'s ids)."""
+        self.audit = {**self.audit, **{k: spec[k] for k in self.audit if k in spec}}
+        return self
 
 
 # --- Finding a document -------------------------------------------------------------------
@@ -568,7 +575,7 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
     from core import pdf
 
     try:
-        doc = load(str(spec["kind"]), str(spec["key"]), None, final=final)
+        doc = load(str(spec["kind"]), str(spec["key"]), None, final=final).pin(spec)
     except (Http404, KeyError, TypeError):
         return None
     lines = [letter["owner_names"], *[x for x in letter["address"].splitlines() if x.strip()]]
@@ -592,7 +599,7 @@ def mailing_mailed(mailing, when) -> None:
     if not spec:
         return
     try:
-        doc = load(str(spec["kind"]), str(spec["key"]), None)
+        doc = load(str(spec["kind"]), str(spec["key"]), None).pin(spec)
     except (Http404, KeyError, TypeError):
         return
     if doc.after_mailed is None:

@@ -182,9 +182,15 @@ def _arc(v: View) -> list[HomeDocument]:
 def _violations(v: View) -> list[HomeDocument]:
     from compliance.models import Violation
 
-    items = list(v.scoped(Violation).filter(lot=v.lot))
+    items = v.scoped(Violation).filter(lot=v.lot)
     if not v.staff:
-        items = [x for x in items if x.noticed_at is not None]
+        # Only the owner's own period (review EXP-001): an open violation a
+        # buyer inherits stays on its own page, but the seller's notice and
+        # photos are not listed among the buyer's documents.
+        from core.scoping import owner_era_q
+
+        items = items.filter(owner_era_q(policy.roles_for(v.user)), noticed_at__isnull=False)
+    items = list(items)
     out = []
     for x in items:
         if x.noticed_at is not None:
@@ -234,12 +240,18 @@ def _requests(v: View) -> list[HomeDocument]:
 
 
 def _resale(v: View) -> list[HomeDocument]:
-    from ledger import services as ledger
-    from ledger.models import ResaleRequest
+    from ledger.models import ResaleCertificateRevision, ResaleRequest
 
     out = []
-    for r in v.scoped(ResaleRequest).filter(lot=v.lot, state="issued"):
-        revisions = ledger.certificate_revisions(r)
+    issued = list(v.scoped(ResaleRequest).filter(lot=v.lot, state="issued"))
+    by_request: dict[int, list] = {}
+    with system_access("home documents: certificates of requests already in scope"):
+        for rev in ResaleCertificateRevision.objects.filter(
+            resale_id__in=[r.pk for r in issued]
+        ).order_by("number"):
+            by_request.setdefault(rev.resale_id, []).append(rev)
+    for r in issued:
+        revisions = by_request.get(r.pk, [])
         for rev in revisions:
             current = rev.number == revisions[-1].number
             out.append(
@@ -347,7 +359,9 @@ def for_home(lot, user) -> list[tuple[str, str, list[HomeDocument]]]:
     """(group key, label, documents newest first) for each group with any,
     in ``GROUPS`` order. ``lot`` was fetched through the reader's scoped
     queryset."""
-    staff = policy.can(user, "lot.view_all") and not conflicts.own_matter(user, lot)
+    # One's own home is the homeowner's view, the sole board member too (a
+    # read, not a step: no D177 override; review SEC-004).
+    staff = policy.can(user, "lot.view_all") and not conflicts.is_own(user, lot)
     view = View(user=user, lot=lot, staff=staff)
     rows: list[HomeDocument] = []
     for source in SOURCES:
