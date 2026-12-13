@@ -6,16 +6,6 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.105.0 — 2026-12-13
-
-Owner's My account and dashboard tidy-up (owner review, 2026-12-13).
-
-- Change: "Waiting for you" no longer paints a beige band across the card for an overdue item; the row carries a small Overdue or Due soon tag instead, in light and dark.
-- Change: the "What this page is for:" boxes are gone from every finance page and My account (the first use of each finance word is explained in the page text; the budget page keeps its own for now). My account keeps its "How this works" link.
-- Change: My account reads top to bottom: the home and the amount due (status and what it is made of), Autopay, the bank payment on its way, Make a payment (all three buttons solid), How to pay, Open charges, then the Statement section, which now holds the statement downloads, "Statement for…" and, inside it, the yearly summary.
-- Change: while a bank payment that covers the whole amount due is processing, My account shows "Payment processing" instead of "Past due", and the dashboard's "You owe" card says the payment is processing instead of urging Pay now; the pay buttons stay, outlined. A part payment keeps "Past due".
-- Fix: the dashboard no longer shows Pay now twice when an owner owes money: the "You owe" card keeps it and "For you to do" no longer repeats the pay row (a home without online payment keeps its Pay by check step).
-
 ## 0.104.0 — 2026-12-12
 
 Setup wizard redesign (owner approved the screenshots, 2026-12-12) and the 0.103.0 review's fixes.
