@@ -438,6 +438,60 @@ class ResaleRequest(ScopedModel):
         raise PermissionError("Resale requests are canceled, not deleted.")
 
 
+class ResaleCertificateRevision(ScopedAppendOnlyModel):
+    """Each certificate issued for a resale request (D-RESALE-CORRECT, owner
+    2026-12-13): number 1 is the first issue, each later number a corrected
+    certificate that supersedes the one before. Never changed or removed:
+    the superseded certificate's stored file, signer and answers stay. The
+    buyer's five days under 68 Pa.C.S. § 5407(d) start again with a
+    corrected certificate (owner 2026-12-13)."""
+
+    scope_lot_path = "resale__lot"
+    conflict_noun = "resale certificate"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        from core.scoping import owner_era_q
+
+        return queryset.filter(
+            owner_era_q(roles, lot_path="resale__lot", created_field="resale__created_at")
+        )
+
+    resale = models.ForeignKey(ResaleRequest, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveSmallIntegerField()
+    # The stored PDF exactly as issued (documents.Attachment on the request).
+    attachment = models.ForeignKey(
+        "documents.Attachment", on_delete=models.PROTECT, related_name="+"
+    )
+    issued_at = models.DateTimeField()
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    issuer_name = models.CharField(max_length=150, blank=True)
+    issuer_capacity = models.CharField(max_length=300, blank=True)
+    issuer_capacity_kind = models.CharField(max_length=12, blank=True)
+    issuer_authority = models.CharField(max_length=300, blank=True)
+    issued_method = models.CharField(max_length=16, blank=True)
+    sha256 = models.CharField(max_length=64, db_index=True)
+    sealed = models.BooleanField(default=False)
+    seal_certificate_sha256 = models.CharField(max_length=64, blank=True)
+    # The certificate's own answers as printed (ledger.resale.PER_CERT_FIELDS,
+    # other disclosures and item 11 for the home).
+    answers = models.JSONField(default=dict, blank=True)
+    # What a correction changed, in the issuer's words ("" for number 1).
+    reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["resale_id", "number"]
+        constraints = [
+            models.UniqueConstraint(fields=["resale", "number"], name="resale_revision_number_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"Resale #{self.resale_id} certificate {self.number}"
+
+
 # --- Letter templates (Milestone 4) ------------------------------------------------------
 
 

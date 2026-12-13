@@ -38,6 +38,8 @@ Your **balance** in plain words, with **Pay now** where you may pay online; **Fo
 
 **Where:** My home → **My home**. Your home, the people on your account and changes you asked the board to make.
 
+**Documents for this home** (0.107.0). Under your home, every document about it from your own time as its owner, newest first in groups: documents the board filed for your home (and any marked "goes with the home"), your architectural requests' plans, photos and decision letters, violation notices and their photos, your requests' files, resale certificates (a corrected one and the one it replaced), and a recorded deed you sent. A previous owner's documents are never listed, and yours are never shown to a later owner. Each opens with the same checks as on its own page.
+
 - **Household members** (0.88.0): everyone on the account in one list, each with their role: **Owner on the deed** (with how they hold it, such as Joint owner), **Household member**, **View-only contact** or **Tenant**. To correct your own name, use **Change my name** on My profile.
 - **Ask to add someone**: a contact or tenant. Give their email, or check "They don't use email" (a record only). Once a board member approves, they get an email invitation.
 - **Ask to change the owners on the deed**: for corrections, and for adding or removing a co-owner with a deed recorded with the county (a spouse or a trust; an owner removed after a death or a quitclaim). Not for a sale. **Add an owner** or **Remove an owner** needs the deed date and the recorded deed. The account keeps at least one owner. The approver is a board member other than you, and never the person added or removed (D41).

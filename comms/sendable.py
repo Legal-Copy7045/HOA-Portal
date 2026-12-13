@@ -269,18 +269,32 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         return None
     with system_access("document send: issued certificate"):
         stored = services.issued_certificate(obj)
+        revisions = services.certificate_revisions(obj)
     if stored is None:
         return None
+    number = revisions[-1].number if revisions else 1
 
     def render(final=False):
         # The certificate as issued (stored, sealed): never made again.
         with system_access("document send: issued certificate"), stored.file.open("rb") as fh:
             return fh.read()
 
+    def mailed(lots, when):
+        # D-RESALE-HISTORY (owner 2026-12-13): the certificate's own history
+        # shows each time it was actually mailed, and which certificate.
+        from audit.services import record_event
+
+        record_event(
+            "resale.certificate_mailed",
+            actor=None,
+            target=obj,
+            metadata={"revision": number, "homes": len(lots)},
+        )
+
     return Document(
         kind="resale_certificate",
         key=str(obj.pk),
-        title="Resale certificate",
+        title="Resale certificate" if number == 1 else "Corrected resale certificate",
         filename="resale-certificate.pdf",
         lot=_lot(obj.lot_id),
         people=owners_on(obj.lot_id),
@@ -290,6 +304,8 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         page_url=reverse("resale_detail", args=[obj.pk]),
         source_url="resale_pdf",
         render=render,
+        after_mailed=mailed,
+        audit={"revision": number},
     )
 
 

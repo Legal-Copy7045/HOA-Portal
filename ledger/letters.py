@@ -1301,6 +1301,29 @@ def _policy_line(p: dict) -> str:
     return f"{p['kind']} with {p['carrier']}, {limits}, {term}"
 
 
+def _correction_lines(f) -> list[tuple[str, str]]:
+    """D-RESALE-CORRECT (owner 2026-12-13): a corrected certificate says so
+    at its top: which certificate it replaces, what was corrected, and that
+    the purchaser's five days under § 5407(d) start again when it is
+    provided."""
+    c = getattr(f, "correction", None)
+    if not c:
+        return []
+    from django.utils.timezone import localtime
+
+    before = localtime(c["supersedes_at"]).date()
+    return [
+        ("gap", ""),
+        (
+            "form_note",
+            f"Corrected certificate (certificate {c['number']} for this request). It corrects "
+            f"and replaces the certificate issued on {_long(before)}, which no longer applies. "
+            f"What was corrected: {_rb(c['reason'].rstrip('. '))}. The purchaser's five days under "
+            "68 Pa.C.S. § 5407(d) start again when this corrected certificate is provided.",
+        ),
+    ]
+
+
 def resale_certificate_blocks(f) -> list[list]:
     """The certificate as blocks, each kept whole on a page where it fits:
     its top, each numbered item, the additional information, the
@@ -1447,6 +1470,7 @@ def resale_certificate_blocks(f) -> list[list]:
             f'"Association") represents the following with respect to {_rb(f.home)} '
             f'(hereinafter "Unit"), as of {_rb(_long(f.as_of))}.',
         ),
+        *_correction_lines(f),
         (
             "form",
             "1. The sale of the Unit is not subject to any right of first refusal or any other "

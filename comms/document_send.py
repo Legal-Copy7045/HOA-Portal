@@ -102,6 +102,9 @@ class Document:
     # Someone who holds only that right never opens Paper mail: the letter
     # goes straight to the print-and-mail service (``_mail_direct``).
     mail_permission: str = "mail.print"
+    # Extra ids for the audit event of a send (the resale certificate's
+    # number, D-RESALE-HISTORY); ids only, never names or addresses.
+    audit: dict = field(default_factory=dict)
 
     @property
     def spec(self) -> dict:
@@ -508,6 +511,7 @@ def send(
             "letters": mailing.letters_count if mailing else 0,
             "mailing_id": mailing.pk if mailing else None,
             "post": outcome,
+            **doc.audit,
         },
     )
     return {

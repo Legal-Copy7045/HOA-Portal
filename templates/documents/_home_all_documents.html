@@ -1,0 +1,17 @@
+{% load portal %}{# D-HOME-DOCS (0.107.0): every document about one home. Expects: lot, all_home_docs [(key, label, [HomeDocument])] (documents.home_documents.for_home). #}
+<section class="card home-docs" id="home-docs-{{ lot.pk }}" data-testid="home-docs" aria-labelledby="home-docs-h-{{ lot.pk }}">
+  <h2 id="home-docs-h-{{ lot.pk }}">Documents for this home</h2>
+  {% if all_home_docs %}
+    {% for key, label, docs in all_home_docs %}
+      <details class="home-docs-group" data-group="{{ key }}"{% if forloop.first or docs|length <= 5 %} open{% endif %}>
+        <summary><span class="home-docs-label">{{ label }}</span> <span class="count">{{ docs|length }}</span></summary>
+        <ul class="list">{% for d in docs %}
+          <li data-testid="home-doc"><div class="todo-icon">{% icon "file" %}</div>
+            <div class="grow"><div class="title"><a href="{{ d.url }}">{{ d.title }}</a>{% if d.note %} <span class="muted small">· {{ d.note }}</span>{% endif %}</div>
+              {% if d.source %}<div class="small muted"><a href="{{ d.source_url }}">{{ d.source }}</a></div>{% endif %}</div>
+            <span class="small muted nowrap">{{ d.at|date:"M j, Y" }}</span></li>
+        {% endfor %}</ul>
+      </details>
+    {% endfor %}
+  {% else %}<p class="muted">No documents for this home yet.</p>{% endif %}
+</section>

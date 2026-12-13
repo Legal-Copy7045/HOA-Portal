@@ -1071,6 +1071,7 @@ _SPECS = [
         "letters",
         "mailing_id",
         "post",
+        "revision",
     ),
     _spec(
         "ledger.opening_statement_resent",
@@ -1976,7 +1977,15 @@ _SPECS = [
     _spec("budget.line_added", "Budget line added", "kind", "annual_cents"),
     _spec("budget.adopted", "Budget adopted", "fiscal_year"),
     _spec("resale.requested", "Resale certificate requested", "lot_id"),
-    _spec("resale.certificate_downloaded", "Resale certificate downloaded", "lot_id"),
+    # D-RESALE-HISTORY (0.107.0): which certificate (its number) and whether
+    # it was a preview before issue.
+    _spec(
+        "resale.certificate_downloaded",
+        "Resale certificate downloaded",
+        "lot_id",
+        "revision",
+        "preview",
+    ),
     _spec("resale.disclosures_saved", "Resale disclosures saved"),
     # D192 (0.89.0): the issuer signed the certificate. Ids and the capacity
     # kind only, never a name.
@@ -1984,10 +1993,26 @@ _SPECS = [
         "resale.certificate_signed",
         "Resale certificate signed by its issuer",
         "resale_id",
+        "revision",
         "capacity_kind",
         "method",
         "sealed",
     ),
+    # D-RESALE-CORRECT (0.107.0): a corrected certificate superseding the one
+    # before; ids, its number and the capacity kind only.
+    _spec(
+        "resale.certificate_corrected",
+        "Corrected resale certificate issued",
+        "resale_id",
+        "revision",
+        "capacity_kind",
+        "method",
+        "sealed",
+    ),
+    # A mailing of the certificate was mailed (Paper mail marked it mailed, or
+    # the print-and-mail service took it): which certificate and how many
+    # homes it went to.
+    _spec("resale.certificate_mailed", "Resale certificate mailed", "revision", "homes"),
     _spec("report.viewed", "Report viewed", "report", "rows"),
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),

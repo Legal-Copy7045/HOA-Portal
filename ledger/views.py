@@ -1759,7 +1759,7 @@ def resale_detail(request, pk):
     # member's (or the manager's) to prepare and issue.
     own = conflicts.page_context(request.user, obj, services.RESALE)
     can_manage = policy.can(request.user, "resale.manage") and not own["own_matter"]
-    from ledger import resale
+    from ledger import resale, resale_history
 
     if request.method == "POST" and policy.can(request.user, "resale.manage"):
         _flash(
@@ -1777,12 +1777,19 @@ def resale_detail(request, pk):
                     else None
                 ),
             ),
-            "Answers saved.",
+            "Answers saved."
+            + (" They print on a corrected certificate." if obj.state == "issued" else ""),
         )
+        if obj.state == "issued":
+            return redirect(reverse("resale_detail", args=[obj.pk]) + "?correct=1#correct")
         return redirect("resale_detail", pk=obj.pk)
     from documents import esign_seal
 
     issuing = can_manage and obj.state in ("submitted", "in_progress")
+    # D-RESALE-CORRECT: an issued certificate can be corrected by those who
+    # prepare it (never on their own home's, D65).
+    correcting = can_manage and obj.state == "issued"
+    revisions = services.certificate_revisions(obj) if obj.state == "issued" else []
     # D-NEEDS: the certificate's own answers, prefilled from the last certificate
     # until the board saves them here.
     start, start_from = ({}, "")
@@ -1797,11 +1804,19 @@ def resale_detail(request, pk):
             "obj": obj,
             "can_manage": can_manage,
             # D192: what Issue still needs, who signs and whether it is sealed.
-            "issue_needs": resale.issue_problems(obj, request.user) if issuing else [],
-            "signs_as": resale.signatory(request.user) if issuing else None,
+            "issue_needs": (
+                resale.issue_problems(obj, request.user) if issuing or correcting else []
+            ),
+            "signs_as": resale.signatory(request.user) if issuing or correcting else None,
+            "correcting": correcting,
+            "revisions": revisions,
+            "current_revision": revisions[-1] if revisions else None,
+            "five_days": _five_days(revisions[-1]) if revisions else None,
+            # D-RESALE-HISTORY: steps, certificates, sends, mailings, downloads.
+            "cert_history": resale_history.history(obj, request.user),
             "cert_answers": cert_answers,
             "cert_prefilled_from": start_from,
-            "seal_ready": esign_seal.configured() is not None if issuing else False,
+            "seal_ready": esign_seal.configured() is not None if issuing or correcting else False,
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
@@ -1811,6 +1826,17 @@ def resale_detail(request, pk):
             "capital_contribution": _capital_contribution_text(),
         },
     )
+
+
+def _five_days(revision) -> dict:
+    """The buyer's five days under 68 Pa.C.S. § 5407(d) run from when the
+    certificate is provided; the earliest that can be is the day the current
+    certificate was issued (a corrected one starts them again, owner
+    2026-12-13)."""
+    import datetime
+
+    start = timezone.localtime(revision.issued_at).date()
+    return {"from": start, "until": start + datetime.timedelta(days=5)}
 
 
 def _capital_contribution_text() -> str:
@@ -1839,21 +1865,50 @@ def resale_action(request, pk, action):
 
 @login_required
 def resale_pdf(request, pk):
+    """The certificate: before issue a draft (those who prepare it); once
+    issued the stored copy, the newest unless ``?certificate=N`` names an
+    earlier one (D-RESALE-CORRECT, kept and marked superseded); ``?preview=1``
+    on an issued one, a draft of a corrected certificate (those who prepare
+    it). Every download is on the certificate's history (D-RESALE-HISTORY)."""
     obj = get_object_or_404(ResaleRequest.objects.for_user(request.user), pk=pk)
-    if obj.state != "issued" and not policy.can(request.user, "resale.manage"):
+    can_manage = policy.can(request.user, "resale.manage")
+    if obj.state != "issued" and not can_manage:
         raise Http404
+    issued = obj.state == "issued"
+    preview = not issued or (can_manage and request.GET.get("preview") == "1")
+    revision = None
+    if issued and not preview:
+        revisions = services.certificate_revisions(obj)
+        wanted = request.GET.get("certificate", "")
+        if wanted:
+            revision = next((r for r in revisions if str(r.number) == wanted), None)
+            if revision is None:
+                raise Http404
+        elif revisions:
+            revision = revisions[-1]
     record_event(
         "resale.certificate_downloaded",
         request=request,
         actor=request.user,
         target=obj,
-        metadata={"lot_id": obj.lot_id},
+        metadata={
+            "lot_id": obj.lot_id,
+            "revision": revision.number if revision is not None else None,
+            "preview": preview,
+        },
     )
-    if obj.state == "issued":
+    if not preview:
+        if revision is not None:
+            return attachments.serve(request, obj, revision.attachment_id)
         stored = services.issued_certificate(obj)
         if stored is None:
             raise Http404
         return attachments.serve(request, obj, stored.pk)
+    if issued:
+        return pdf_response(
+            services.corrected_certificate_preview(obj),
+            f"resale-certificate-{obj.pk}-correction-draft.pdf",
+        )
     return pdf_response(services.resale_certificate(obj), f"resale-certificate-{obj.pk}.pdf")
 
 

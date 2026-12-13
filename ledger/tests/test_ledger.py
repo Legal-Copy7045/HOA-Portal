@@ -332,9 +332,9 @@ def test_issued_resale_certificate_is_stored_and_served_unchanged(w, client):
     req = services.RESALE.apply(req, "issue", actor=w["manager"])
     stored = services.issued_certificate(req)
     assert stored is not None
-    with pytest.raises(services.LedgerError):
-        services.save_disclosures(req, "changed later", actor=w["manager"])
-    # Something changes after issue: the certificate given to the buyer does not.
+    # Answers saved for a correction (0.107.0) and something else changing
+    # after issue: the certificate given to the buyer does not change.
+    services.save_disclosures(req, "changed later", actor=w["manager"])
     services.post_charge(
         lot=w["lot"], kind="other_charge", amount_cents=999, description="Later", actor=SYSTEM
     )

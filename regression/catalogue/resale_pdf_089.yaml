@@ -66,3 +66,12 @@
 - feature: "Notice dates on the certificate are the community's dates; Verify a signed document calls a draft certificate a draft, not the issued copy"
   since: "0.89.0"
   match: ["^unit:ledger/tests/test_resale_fixes_089\\.py::test_(notice_dates_are|verify_calls_a_draft)"]
+# 0.107.0 (owner 2026-12-13): corrected certificates (D-RESALE-CORRECT) and the certificate's own history (D-RESALE-HISTORY).
+- feature: "A corrected resale certificate supersedes the one issued: issued by those who prepare certificates (never the seller or on their own home), with a required note printed on it, made from that day's figures and the saved answers, signed, sealed and stored as the next number; the original is kept exactly as issued (append-only revisions with signer and answers) and still downloadable, marked Superseded; no second fee; the requester is emailed that the buyer's five days under § 5407(d) start again; the draft is unsigned; Verify recognizes a superseded copy and names its replacement"
+  since: "0.107.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_correct_0107\\.py::test_(the_first_issue|a_correction|the_seller_and_owners|a_board_member_never|the_requester_is_told|download_serves|the_page_lists|the_correction_draft|verify_knows)", "^unit:ledger/tests/test_resale_needs\\.py::test_answers_change_after_issue"]
+- feature: "A resale certificate's history shows each step, each certificate issued and every email (how many people), mailing sent (letters, class), mailing recorded as mailed and download: who, when and which certificate (a draft before issue says so); staff and the auditor see every download, the seller only their own"
+  since: "0.107.0"
+  docs: docs/manual/finance.md
+  match: ["^unit:ledger/tests/test_resale_correct_0107\\.py::test_(history_shows|an_owner_sees_sends|a_download_before_issue)"]

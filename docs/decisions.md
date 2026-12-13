@@ -3489,3 +3489,15 @@ The owner, on a resale certificate's "Before it can be issued" list: "This needs
 
 **Asked** (with a mockup): My account reads amount due and its breakdown, Autopay, the processing notice, Make a payment (solid primary buttons), How to pay; statements and the yearly summary below Open charges; Pay now once on the Dashboard; the beige overdue band looked accidental; "What this page is for" boxes unnecessary. **Decision**: as asked; a bank payment that covers the whole amount shows "Payment processing" (not Past due) and is not listed as overdue; Waiting for you rows carry a small Overdue or Due soon tag from the item's date; the boxes are removed portal-wide.
 
+
+## D-HOME-DOCS. Every document about a home on that home's page (owner, 2026-12-13; 0.107.0)
+
+Owner: "the board should see every document, a homeowner should see those they are entitled to - so not previous owner's documents". `documents/home_documents.py` gathers, per home, the library documents filed for it and the files and letters of its matters (ARC, violations, owner requests, resale certificates, account-change deeds; for the board also charge-back files and Paper mail to the home), each read through the reader's scoped queryset and linked to its existing download, which checks access again and audits. Staff (`lot.view_all`) see every period; owners only their own (`owner_era_q`, D194 goes-with-home), and a board member's own home is the homeowner's view (D65). Collection legal files and statements stay on their own pages (account and collections). Why: one place for everything about a home without a second permission model.
+
+## D-RESALE-CORRECT. A corrected resale certificate supersedes the issued one (owner, 2026-12-13; 0.107.0)
+
+Owner: a regenerated certificate is a corrected revision that supersedes the original, keeping the original; and (13:28) a corrected certificate restarts the buyer's five days under § 5407(d). Built as a same-state workflow step (`correct`, `resale.manage`, note required, the Issue guard) and an append-only `ResaleCertificateRevision` per certificate (stored file, signer, answers, reason). Answers may be saved after issue for a correction; the issued file never changes. No second fee. Verify matches every revision's SHA-256.
+
+## D-RESALE-HISTORY. A resale certificate's own history (owner, 2026-12-13; 0.107.0)
+
+Owner: an entry each time it is emailed or mailed, and each download by anyone. Read from workflow events, revisions and audit events (`document.sent` with the certificate's number, `resale.certificate_mailed` from Paper mail's mailed hook, `resale.certificate_downloaded` with number and preview). Staff and the auditor see all downloads; others see sends, mailings and their own downloads, since `actor_label` cannot name every staff role to an owner.

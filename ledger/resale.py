@@ -334,6 +334,9 @@ class Facts:
     requester: str = ""
     requested_on: datetime.date | None = None
     signed: dict | None = None  # the issuer's signature block, once issued
+    # D-RESALE-CORRECT: a corrected certificate's number, the one it
+    # supersedes (number and when issued) and what was corrected.
+    correction: dict | None = None
 
 
 def _text(value) -> str:
@@ -394,8 +397,16 @@ def _due_now(lot, account, today) -> tuple[int, list[tuple[str, int]]]:
 
 
 @internal("resale certificate facts")
-def facts(obj, today: datetime.date | None = None) -> Facts:
-    """Everything the certificate states for ``obj``'s home on ``today``."""
+def facts(
+    obj,
+    today: datetime.date | None = None,
+    *,
+    correction: dict | None = None,
+    preview: bool = False,
+) -> Facts:
+    """Everything the certificate states for ``obj``'s home on ``today``.
+    ``correction``: a corrected certificate (D-RESALE-CORRECT); ``preview``:
+    a draft of one before it is signed (no signature block)."""
     from compliance.models import Violation
     from ledger import capital_contribution, money, services
     from ledger import dues as dues_schedule
@@ -493,7 +504,8 @@ def facts(obj, today: datetime.date | None = None) -> Facts:
         ],
         requester=_text(obj.requester_name),
         requested_on=timezone.localtime(obj.created_at).date(),
-        signed=_signed_block(obj),
+        signed=None if preview else _signed_block(obj),
+        correction=correction,
     )
 
 
@@ -875,7 +887,14 @@ def signing_method(request) -> str:
 # --- The PDF --------------------------------------------------------------------------------------
 
 
-def build(obj, today: datetime.date | None = None, *, seal_sha256: str = "") -> bytes:
+def build(
+    obj,
+    today: datetime.date | None = None,
+    *,
+    seal_sha256: str = "",
+    correction: dict | None = None,
+    preview: bool = False,
+) -> bytes:
     """The certificate and its attachments, one PDF: the certificate (page 1,
     flowing onto page 2 when it must, the signature block kept whole), then
     A the account statement, B the financial statements (or the cash
@@ -885,7 +904,7 @@ def build(obj, today: datetime.date | None = None, *, seal_sha256: str = "") -> 
     from ledger import letters, money
 
     today = today or timezone.localdate()
-    f = facts(obj, today)
+    f = facts(obj, today, correction=correction, preview=preview)
     if seal_sha256 and f.signed is not None:
         f.signed["seal_sha256"] = seal_sha256
     with pdf.house_name(f.association):
