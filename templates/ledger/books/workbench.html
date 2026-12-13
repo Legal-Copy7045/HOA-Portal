@@ -25,7 +25,7 @@
   <form method="get" class="card inline-form"><input type="hidden" name="period" value="{{ bench.period }}">
     <label class="small"><input type="checkbox" name="unmatched" value="1"{% if filters.unmatched_only %} checked{% endif %}> Unmatched only</label>
     <div><label for="fmin">Amount from ($)</label><input id="fmin" name="min" inputmode="decimal" size="7" value="{{ request.GET.min|default:'' }}"></div>
-    <div><label for="fmax">to</label><input id="fmax" name="max" inputmode="decimal" size="7" value="{{ request.GET.max|default:'' }}"></div>
+    <div><label for="fmax">to</label><input id="fmax" name="max" inputmode="decimal" data-currency size="7" value="{{ request.GET.max|default:'' }}"></div>
     <div><label for="fs">Dates from</label><input id="fs" type="date" name="since" value="{{ request.GET.since|default:'' }}"></div>
     <div><label for="fu">to</label><input id="fu" type="date" name="until" value="{{ request.GET.until|default:'' }}"></div>
     <div><label for="fsrc">Source</label><select id="fsrc" name="source"><option value="">Any</option>{% for s in bench.sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>

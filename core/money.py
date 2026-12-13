@@ -11,7 +11,7 @@ _PATTERN = re.compile(r"^-?\d{1,9}(\.\d{1,2})?$")
 
 
 def parse_cents(text: str) -> int:
-    raw = (text or "").strip().replace("$", "").replace(",", "")
+    raw = re.sub(r"[\s$,]", "", text or "")
     if not _PATTERN.match(raw):
         raise ValueError("Enter an amount like 125.00")
     negative = raw.startswith("-")
@@ -42,6 +42,12 @@ class MoneyField(forms.CharField):
         self.validators = [
             v for v in self.validators if not isinstance(v, validators.MaxLengthValidator)
         ]
+
+    def widget_attrs(self, widget):
+        # static/js/currency.js adds thousands separators while typing.
+        attrs = super().widget_attrs(widget)
+        attrs.update({"data-currency": "", "inputmode": "decimal"})
+        return attrs
 
     def to_python(self, value):
         value = super().to_python(value)

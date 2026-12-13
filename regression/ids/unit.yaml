@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22280
+# highest issued: UNIT-22421
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18324,3 +18324,25 @@ UNIT-22277: "governance/tests/test_vote_types.py::test_measuring_against_ballots
 UNIT-22278: "governance/tests/test_vote_types.py::test_switching_a_basis_to_ballots_cast_waits_for_a_second_board_member"
 UNIT-22279: "ledger/tests/test_itemized_accounting.py::test_it_is_not_published_before_the_nine_months_are_over"
 UNIT-22280: "operations/tests/test_disbursement_register.py::test_an_acting_treasurer_paid_in_the_month_does_not_sign_it"
+UNIT-22400: "community/tests/test_free_citations_and_currency.py::test_any_non_empty_text_is_a_citation[2,000,000 aggregate: Lender]"
+UNIT-22401: "community/tests/test_free_citations_and_currency.py::test_any_non_empty_text_is_a_citation[per the treasurer]"
+UNIT-22402: "community/tests/test_free_citations_and_currency.py::test_any_non_empty_text_is_a_citation[Board resolution]"
+UNIT-22403: "community/tests/test_free_citations_and_currency.py::test_any_non_empty_text_is_a_citation[Declaration \\xa76.3]"
+UNIT-22404: "community/tests/test_free_citations_and_currency.py::test_an_empty_citation_is_still_asked_for_when_the_documents_govern"
+UNIT-22405: "community/tests/test_free_citations_and_currency.py::test_the_wizard_saves_a_free_text_citation"
+UNIT-22406: "community/tests/test_free_citations_and_currency.py::test_a_citation_is_escaped_on_the_page"
+UNIT-22407: "community/tests/test_free_citations_and_currency.py::test_the_gate_is_registered"
+UNIT-22408: "community/tests/test_free_citations_and_currency.py::test_silent_documents_make_the_amounts_the_boards_call"
+UNIT-22409: "community/tests/test_free_citations_and_currency.py::test_without_the_silent_answer_an_amount_needs_its_source"
+UNIT-22410: "community/tests/test_free_citations_and_currency.py::test_the_wizard_shows_the_boards_call_not_needs_a_citation"
+UNIT-22411: "community/tests/test_free_citations_and_currency.py::test_the_wizard_saves_amounts_with_silent_documents_and_no_citation"
+UNIT-22412: "community/tests/test_free_citations_and_currency.py::test_the_server_accepts_commas_and_a_dollar_sign[1,000,000-100000000]"
+UNIT-22413: "community/tests/test_free_citations_and_currency.py::test_the_server_accepts_commas_and_a_dollar_sign[$1,250.50-125050]"
+UNIT-22414: "community/tests/test_free_citations_and_currency.py::test_the_server_accepts_commas_and_a_dollar_sign[1250-125000]"
+UNIT-22415: "community/tests/test_free_citations_and_currency.py::test_the_server_accepts_commas_and_a_dollar_sign[$ 75.00-7500]"
+UNIT-22416: "community/tests/test_free_citations_and_currency.py::test_money_shows_separators"
+UNIT-22417: "community/tests/test_free_citations_and_currency.py::test_money_widgets_carry_the_currency_marker"
+UNIT-22418: "community/tests/test_free_citations_and_currency.py::test_the_wizard_money_box_is_marked"
+UNIT-22419: "community/tests/test_free_citations_and_currency.py::test_the_script_is_loaded_without_inline_code"
+UNIT-22420: "community/tests/test_free_citations_and_currency.py::test_the_pdf_amount_has_separators"
+UNIT-22421: "community/tests/test_free_citations_and_currency.py::test_the_wizard_row_grid_aligns_controls"

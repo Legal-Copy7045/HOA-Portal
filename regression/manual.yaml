@@ -2231,3 +2231,7 @@
   check: "Votes and surveys > New vote offers each type with its share (e.g. Amend the Declaration (75% of all homes that can vote)); a Declaration amendment vote's page states the share of all homes with the number needed; when fewer than that vote yes, even all yes of those voting, it does not pass (MAN-940, G-02)."
   steps: "POC demo data; a board login and a few owner logins."
   last: "not done yet"
+- key: "setup wizard: aligned boxes and dollar separators while typing"
+  check: "Setup guide > Renewals and records retention: on a desktop, each setting row's value box and Citation box sit on one line even when a setting's label wraps to two lines; on a phone they stack. Type 1000000 in a dollar box (for example General liability amount, aggregate): it shows 1,000,000 as you type and the caret stays where you are; the same on Community settings and a payment box. Type a citation such as 2,000,000 aggregate: Lender: it saves. Choose None: the governing documents are silent: the amounts show Board's call, with no Needs a value or citation (MAN-950)."
+  steps: "POC demo data; a board login; a desktop and a phone-width window; light and dark appearance."
+  last: "not done yet"

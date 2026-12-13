@@ -1104,7 +1104,18 @@ details.list-filter > summary { width: max-content; }
 /* A list of choices runs long: it takes the whole row, its citation and notes beneath (walk: no empty gap beside a short column). */
 .setup-fold-body > .setup-rule[data-wide] .setup-row-value { grid-column: 1 / -1; }
 .setup-fold-body > .setup-rule .setup-default, .setup-fold-body > .setup-rule .setup-use-default { margin: .2rem 0 0; }
-.setup-row-none { margin: 1.9rem 0 0; }
+.setup-row-none { margin: 0; align-self: center; }
+/* Owner 2026-12-13: a label that wraps to two lines must not push its box out of line with the neighbors: every row has a label track, a control track and a rest track shared by the value and citation columns (subgrid), so the boxes line up whatever the labels do. */
+.setup-fold-body > .setup-rule { grid-template-rows: auto auto 1fr; }
+.setup-fold-body > .setup-rule > .setup-row-value,
+.setup-fold-body > .setup-rule > .setup-row-citation { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; }
+.setup-fold-body > .setup-rule > .setup-row-side { grid-row: 1 / span 3; }
+.setup-fold-body > .setup-rule .setup-row-value > .field,
+.setup-fold-body > .setup-rule .setup-row-citation > .field { display: contents; }
+.setup-fold-body > .setup-rule .setup-row-value > .field > label,
+.setup-fold-body > .setup-rule .setup-row-citation > .field > label { align-self: end; }
+.setup-fold-body > .setup-rule[data-wide] > .setup-row-value,
+.setup-fold-body > .setup-rule[data-wide] > .setup-row-citation { display: block; grid-row: auto; }
 .setup-row-side .setup-flags { margin: 0 0 .25rem; }
 .setup-row-side .setup-proposal { margin: 0 0 .25rem; padding: 0 0 0 .6rem; }
 .setup-row-side .setup-proposal-actions { margin: .2rem 0 0; }
@@ -1115,7 +1126,10 @@ details.list-filter > summary { width: max-content; }
 .setup-group-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: 0 0 .5rem; }
 .setup-later-title { margin: .75rem 0 0; }
 @media (max-width: 820px) {
-  .setup-fold-body > .setup-rule { grid-template-columns: 1fr; }
+  .setup-fold-body > .setup-rule { grid-template-columns: 1fr; grid-template-rows: none; }
+  .setup-fold-body > .setup-rule > .setup-row-value,
+  .setup-fold-body > .setup-rule > .setup-row-citation { display: block; grid-row: auto; }
+  .setup-fold-body > .setup-rule > .setup-row-side { grid-row: auto; }
   .setup-row-none { margin: 0; }
   .setup-fold-body > .setup-rule .setup-use-default { min-height: 44px; }
 }

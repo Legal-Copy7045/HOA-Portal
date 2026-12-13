@@ -59,7 +59,7 @@ def to_typed(spec: RuleSpec, stored: str | None) -> str:
     if spec.kind == CENTS and stored.lstrip("-").isdigit():
         cents = int(stored)
         sign = "-" if cents < 0 else ""
-        return f"{sign}{abs(cents) // 100}.{abs(cents) % 100:02d}"
+        return f"{sign}{abs(cents) // 100:,}.{abs(cents) % 100:02d}"
     if spec.kind == BASIS_POINTS and stored.isdigit():
         return bp_display(stored)
     return stored

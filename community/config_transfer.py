@@ -669,6 +669,13 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
     for name in LETTER_FIELDS:
         _text(letters[name], "letters", _model_max(CommunityProfile, name))
     seen = set()
+    from community.rules import SILENT_GATES
+
+    gate_values = {
+        e.get("key"): e.get("value")
+        for e in (data["rules"] if isinstance(data["rules"], list) else [])
+        if isinstance(e, dict) and e.get("key") in SILENT_GATES
+    }
     for entry in _list(data["rules"], "rules", len(REGISTRY)):
         entry = _object(entry, ("key", "value", "citation", "notes"), "a rule")
         key = entry["key"]
@@ -684,7 +691,11 @@ def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
             value = validate_value(key, entry["value"])
         except ValueError as exc:
             raise _bad(f"the value of {REGISTRY[key].shown_label}") from exc
-        if citation_problem(key, value, entry["citation"]):
+        silent = None
+        for gate, (answer, group) in SILENT_GATES.items():
+            if REGISTRY[key].group == group and gate in gate_values:
+                silent = gate_values[gate] == answer
+        if citation_problem(key, value, entry["citation"], silent=silent):
             raise _bad(f"the citation of {REGISTRY[key].shown_label}")
     feats = data["features"]
     if not isinstance(feats, dict) or len(feats) > len(features.BY_KEY):

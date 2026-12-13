@@ -362,6 +362,23 @@ def check_rows(raw_rows: list[dict], *, sheet: str = "") -> Check:
     result = Check(sheet=sheet)
     recorded = {r.key: r for r in GoverningRule.objects.filter(key__in=list(REGISTRY))}
     seen: set[str] = set()
+    # A "documents are silent" answer in this workbook (else the recorded one)
+    # frees the settings it governs from needing a citation.
+    gate_answers = {
+        single_line(r.get("key", ""))[:80]: (r.get("value") or "").strip() for r in raw_rows
+    }
+
+    def silent_for(spec):
+        from community.rules import SILENT_GATES
+
+        for gate, (answer, group) in SILENT_GATES.items():
+            if spec.group == group:
+                if gate_answers.get(gate):
+                    return gate_answers[gate] == answer
+                cur = recorded.get(gate)
+                return bool(cur and cur.value == answer)
+        return None
+
     for raw in raw_rows:
         key = single_line(raw.get("key", ""))[:80]
         typed = (raw.get("value") or "").strip()
@@ -422,7 +439,7 @@ def check_rows(raw_rows: list[dict], *, sheet: str = "") -> Check:
             row.reason = str(exc)
             result.left_out.append(row)
             continue
-        problem = citation_problem(key, value, citation)
+        problem = citation_problem(key, value, citation, silent=silent_for(spec))
         if problem:
             row.reason = problem
             result.left_out.append(row)

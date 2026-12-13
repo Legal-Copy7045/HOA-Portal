@@ -1153,7 +1153,7 @@ def _typed(spec, raw: str) -> str:
 def _dollars(cents_text: str) -> str:
     cents = int(cents_text)
     sign = "-" if cents < 0 else ""
-    return f"{sign}{abs(cents) // 100}.{abs(cents) % 100:02d}"
+    return f"{sign}{abs(cents) // 100:,}.{abs(cents) % 100:02d}"
 
 
 @login_required

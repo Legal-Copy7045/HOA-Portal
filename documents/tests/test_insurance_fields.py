@@ -643,8 +643,9 @@ def test_recorded_requirements_carry_their_source(board):
         ("Board resolution of March 3, 2026", True),
         ("Lender: Sample Bank, letter of 2026-01-05", True),
         ("Other: master lease §3", True),
-        ("Board resolution", False),  # no date
-        ("per the treasurer", False),  # no source
+        ("Board resolution", True),  # free text, no date needed (owner 2026-12-13)
+        ("per the treasurer", True),
+        ("2,000,000 aggregate: Lender", True),
         ("", False),
     ],
 )

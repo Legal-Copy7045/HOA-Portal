@@ -1,0 +1,11 @@
+# Owner 2026-12-13: free-text citations, "the documents are silent" answers,
+# aligned wizard rows and dollar boxes with thousands separators.
+- feature: "Citation boxes accept any non-empty free text (wizard, Community settings, settings workbook, configuration import); a recognized start such as Declaration is only a label"
+  since: "0.105"
+  match: ["^unit:community/tests/test_free_citations_and_currency\\.py::test_any_non_empty", "^unit:community/tests/test_free_citations_and_currency\\.py::test_an_empty", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_wizard_saves_a_free", "^unit:community/tests/test_free_citations_and_currency\\.py::test_a_citation_is_escaped"]
+- feature: "A documents-are-silent answer (insurance minimums: None) makes its settings the board's call: no citation asked, no Needs a value or citation badge"
+  since: "0.105"
+  match: ["^unit:community/tests/test_free_citations_and_currency\\.py::test_the_gate", "^unit:community/tests/test_free_citations_and_currency\\.py::test_silent", "^unit:community/tests/test_free_citations_and_currency\\.py::test_without_the_silent", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_wizard_shows", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_wizard_saves_amounts"]
+- feature: "Dollar boxes show thousands separators while typing (static/js/currency.js), the server accepts commas and a leading $, money displays use separators; wizard rows keep value and citation boxes aligned"
+  since: "0.105"
+  match: ["^unit:community/tests/test_free_citations_and_currency\\.py::test_the_server", "^unit:community/tests/test_free_citations_and_currency\\.py::test_money", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_wizard_money", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_script", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_pdf", "^unit:community/tests/test_free_citations_and_currency\\.py::test_the_wizard_row", "^manual:setup wizard: aligned boxes and dollar separators while typing$"]
