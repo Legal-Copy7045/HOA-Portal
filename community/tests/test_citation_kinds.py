@@ -29,9 +29,11 @@ def test_every_board_call_and_law_key_is_a_governing_setting():
 
 def test_a_resolution_the_documents_require_stays_required():
     # The Bylaws allow a late charge only by resolution; the resale fee is set
-    # by resolution; insurance requirements have their own source rules.
-    for key in ("late_fee.cents", "resale.fee_cents", "insurance.req.d_and_o"):
+    # by resolution. Insurance minimums are advisory (owner 2026-12-13): a
+    # source is optional.
+    for key in ("late_fee.cents", "resale.fee_cents"):
         assert citation_kind(REGISTRY[key]) == "documents"
+    assert citation_kind(REGISTRY["insurance.req.d_and_o"]) == "optional"
 
 
 def test_a_board_call_value_without_citation_is_not_flagged():

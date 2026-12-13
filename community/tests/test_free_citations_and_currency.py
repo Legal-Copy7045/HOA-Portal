@@ -67,8 +67,10 @@ def test_any_non_empty_text_is_a_citation(board, citation):
     assert GoverningRule.objects.get(key=AMOUNT).citation == citation
 
 
-def test_an_empty_citation_is_still_asked_for_when_the_documents_govern(board):
-    assert citation_problem(AMOUNT, "200000000", "   ")
+def test_an_insurance_minimum_never_needs_a_citation(board):
+    # Owner 2026-12-13: the minimums are optional and advisory; a source is
+    # welcome but never asked for (it was until then when not silent).
+    assert citation_problem(AMOUNT, "200000000", "   ") == ""
 
 
 def test_the_wizard_saves_a_free_text_citation(client, board):
@@ -111,10 +113,12 @@ def test_silent_documents_make_the_amounts_the_boards_call(board):
     assert citation_problem(AMOUNT, "100000000", "") == ""
 
 
-def test_without_the_silent_answer_an_amount_needs_its_source(board):
+def test_without_the_silent_answer_a_source_is_optional(board):
     services.set_rule(key=GATE, value="recorded", actor=board)
-    assert citation_kind(REGISTRY[AMOUNT]) == "documents"
-    assert citation_problem(AMOUNT, "100000000", "")
+    assert citation_kind(REGISTRY[AMOUNT]) == "optional"
+    assert citation_problem(AMOUNT, "100000000", "") == ""
+    services.set_rule(key=AMOUNT, value="100000000", actor=board)
+    assert AMOUNT not in {s.key for s in rules_needing_attention()}
 
 
 def test_the_wizard_shows_the_boards_call_not_needs_a_citation(client, board):
