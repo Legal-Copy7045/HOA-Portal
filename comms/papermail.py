@@ -1116,6 +1116,17 @@ def _documents_pdf(mailing: Mailing, *, duplex: bool, first_only: bool, only) ->
 
 
 def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
+    """(PDF, pages) of one letter alone, every page on a US letter portrait
+    sheet (``core.pdf_pages``, 0.106.0: print-and-mail services refuse mixed
+    page sizes; a landscape page is turned on its own sheet). The pages: see
+    ``_one_letter_pdf``."""
+    from core import pdf_pages
+
+    data, pages = _one_letter_pdf(mailing, letter, final=final)
+    return pdf_pages.letter_portrait(data), pages
+
+
+def _one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
     """(PDF, pages) of one letter alone, without the tracking barcode: what
     the print-and-mail service prints (it adds its own address page and
     barcode). A mailing with an enclosure: the letter, then the enclosure's
