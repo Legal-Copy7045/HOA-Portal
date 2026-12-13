@@ -94,6 +94,7 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 ## Release queue (as of 2026-12-13)
 
 - 0.105.0 (owner 2026-12-13): setup mode reopened by two board members on any portal (D-SETUPREOPEN), and the 0.104.0 review's EXP-004 (a vote whose wording names a typed matter is refused under any other type).
+- 0.106.0 (owner 2026-12-13): portal polish from the owner's testing: mailed PDFs letter portrait (PostGrid fix), My account per the owner's mockup, one Pay now, waiting tags, no page-purpose boxes, wizard alignment and dollar separators, free-text citations, insurance upload-first and advisory, budget Difference, lot map on the directory, Join live meeting, no re-check during a live meeting, Make this a motion.
 - From the 0.103.0 review (regression/reviews/release-01030.md): EXP-003, SEC-003 and BUG-005 fixed in 0.104.0.
 - From the 0.101.0 review (regression/reviews/release-01010.md), info: SEC-001 `granted_for` lets a board member narrowed out of `mail.print` or `invoice.enter` (D170) still mail an ARC decision letter and enter its postage invoice through `arc.letter_mail`; accepted by design, document in security.md or refuse when narrowed if the owner prefers.
 - From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).

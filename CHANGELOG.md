@@ -6,6 +6,24 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.106.0 — 2026-12-13
+
+Portal polish and fixes from the owner's testing (owner, 2026-12-13; screenshots approved before merge).
+
+- Fix: every PDF sent to the print-and-mail service is US letter portrait: a landscape page (a wide table, a plat) is turned a quarter turn on its own sheet, never shrunk, and other sizes are centered; PostGrid refused a resale certificate for mixed page sizes. The resale certificate PDF is made the same way (`core/pdf_pages.py`, guard tests).
+- Change: My account follows the owner's mockup: amount due and what it is made of, Autopay, the bank payment processing notice, Make a payment (solid primary buttons), How to pay; the statement and the yearly summary sit together below Open charges. A bank payment that covers the whole amount shows "Payment processing" instead of Past due and the buttons turn outlined.
+- Change: the owner Dashboard shows Pay now once (the You owe card; the pay row is gone from For you to do); while a full payment processes the card says so.
+- Change: Waiting for you rows carry a small Overdue or Due soon tag instead of a colored band; the "What this page is for" boxes are gone portal-wide.
+- Change: setup wizard rows line up when a label wraps; dollar boxes show thousands separators as you type and accept commas and $ everywhere; citation boxes take any text; when the documents are silent on insurance minimums, the amounts are the board's call and need no citation.
+- Change: insurance is upload-first: Add a policy starts with the declarations page, a policy opens with What's covered (insurer, period, limits, deductibles, premium, the stored page); insurance minimums are optional and advisory ("Below the minimum you noted", never a danger item); the § 5312 lines are one folded What the law says; the § 5312(c) lapse notice to owners stays.
+- Change: the owner budget page's Difference column is a plain +/- amount against the budget so far (now its own column), with no status words or colors; money in and money out are teal and amber.
+- Change: the Neighbor directory shows the lot map on the page above Owners, Board and Committees; past meetings' Minutes button opens the file directly (same checks and audit).
+- Change: while a meeting is live, Join live meeting is the first thing on the Dashboard for the board and owners.
+- New: Make this a motion on the chair's live screen for an item without one (an item brought forward from the floor keeps its flag in the minutes).
+- Change (owner decision pending at writing): during a live meeting, check-in and the meeting's own steps accept the session's passkey or app sign-in from the last 12 hours (meeting started under 6 hours ago) instead of a new prompt; every other sensitive action keeps its fresh check (D-LIVE-SESSION).
+- Fix: the household approval link lands on the request itself; link targets clear the phone's top bar.
+- Action needed (owner): none. No migrations.
+
 ## 0.105.0 — 2026-12-13
 
 Setup mode reopened by two board members, and the typed-matter vote fix (owner, 2026-12-13).
