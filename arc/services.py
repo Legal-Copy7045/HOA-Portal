@@ -1747,6 +1747,19 @@ def removed_file_ids(req: ArcRequest) -> set[int]:
         )
 
 
+def removed_file_ids_for(reqs) -> set[int]:
+    """``removed_file_ids`` for several requests at once (one query; the
+    home's documents list, D-HOME-DOCS)."""
+    from arc.models import ArcFileRemoval
+
+    with system_access("arc removed files"):
+        return set(
+            ArcFileRemoval.objects.filter(request__in=[r.pk for r in reqs]).values_list(
+                "attachment_id", flat=True
+            )
+        )
+
+
 def may_remove_files(user, req: ArcRequest) -> bool:
     """Only the applicant's side (an owner of the home who may submit, as
     for editing the draft), and only while the request is a draft."""

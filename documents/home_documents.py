@@ -148,9 +148,7 @@ def _arc(v: View) -> list[HomeDocument]:
     if not reqs:
         return []
     out = []
-    removed: set[int] = set()
-    for r in reqs:
-        removed |= arc.removed_file_ids(r)
+    removed = arc.removed_file_ids_for(reqs)
     for r, a in _files(reqs, exclude_ids=removed):
         out.append(
             HomeDocument(

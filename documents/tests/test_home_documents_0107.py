@@ -33,9 +33,9 @@ from operations.models import OwnerRequest
 
 pytestmark = pytest.mark.django_db
 
-SALE = days_ago(30)
-SELLER_DAY = days_ago(90)
-BUYER_DAY = days_ago(10)
+# Days before today (read when each test runs): the seller's matters, the
+# sale and the buyer's.
+SELLER_DAYS, SALE_DAYS, BUYER_DAYS = 90, 30, 10
 
 
 def _at(day: datetime.date) -> datetime.datetime:
@@ -122,17 +122,19 @@ def w():
     board = make_member(board=True)
     seller = make_member(lots=[lot], since=days_ago(400))
     neighbor = make_member(lots=[other], since=days_ago(400))
-    _arc(lot, _person(seller), "Seller fence", SELLER_DAY, board)
-    _violation(lot, board, "Seller trash", SELLER_DAY)
-    _request(lot, seller, "Seller question", SELLER_DAY)
-    _library(lot, board, "Seller approval letter", SELLER_DAY)
-    _library(lot, board, "Survey of the lot", SELLER_DAY, goes=True)
+    _arc(lot, _person(seller), "Seller fence", days_ago(SELLER_DAYS), board)
+    _violation(lot, board, "Seller trash", days_ago(SELLER_DAYS))
+    _request(lot, seller, "Seller question", days_ago(SELLER_DAYS))
+    _library(lot, board, "Seller approval letter", days_ago(SELLER_DAYS))
+    _library(lot, board, "Survey of the lot", days_ago(SELLER_DAYS), goes=True)
     buyer = make_member()
-    community.transfer_lot(lot, new_owners=[_person(buyer)], transfer_date=SALE, actor=SYSTEM)
-    _arc(lot, _person(buyer), "Buyer shed", BUYER_DAY, board)
-    _violation(lot, board, "Buyer weeds", BUYER_DAY)
-    _request(lot, buyer, "Buyer question", BUYER_DAY)
-    _library(lot, board, "Buyer welcome letter", BUYER_DAY)
+    community.transfer_lot(
+        lot, new_owners=[_person(buyer)], transfer_date=days_ago(SALE_DAYS), actor=SYSTEM
+    )
+    _arc(lot, _person(buyer), "Buyer shed", days_ago(BUYER_DAYS), board)
+    _violation(lot, board, "Buyer weeds", days_ago(BUYER_DAYS))
+    _request(lot, buyer, "Buyer question", days_ago(BUYER_DAYS))
+    _library(lot, board, "Buyer welcome letter", days_ago(BUYER_DAYS))
     return {
         "lot": lot,
         "other": other,

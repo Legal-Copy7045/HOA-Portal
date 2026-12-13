@@ -19,14 +19,14 @@
   {% endif %}
   {% if revisions %}
     <section class="card" data-testid="resale-certificates" aria-labelledby="certs-h"><h2 id="certs-h">Certificates issued</h2>
-      <div class="table-wrap"><table class="list">
-        <thead><tr><th scope="col">Certificate</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">What was corrected</th><th scope="col"><span class="visually-hidden">Download</span></th></tr></thead>
+      <div class="table-wrap"><table class="list stack-sm">
+        <thead><tr><th scope="col">Certificate</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">What was corrected</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead>
         <tbody>{% for r in revisions reversed %}
           <tr data-testid="resale-certificate-{{ r.number }}"><td>{% if r.number == 1 %}Certificate 1{% else %}Corrected certificate {{ r.number }}{% endif %} {% if forloop.first %}{% status "issued" "Current" %}{% else %}{% status "superseded" "Superseded" %}{% endif %}</td>
-            <td>{{ r.issued_at|date:"M j, Y g:i A" }}</td>
-            <td>{{ r.issuer_name }}{% if r.issuer_capacity %}<span class="muted small">, {{ r.issuer_capacity }}</span>{% endif %}</td>
-            <td>{{ r.reason|default:"" }}</td>
-            <td><a class="btn secondary small" href="{% url 'resale_pdf' obj.pk %}?certificate={{ r.number }}">{% icon "download" %} PDF</a></td></tr>
+            <td data-label="Issued">{{ r.issued_at|date:"M j, Y g:i A" }}</td>
+            <td data-label="Signed by">{{ r.issuer_name }}{% if r.issuer_capacity %}<span class="muted small">, {{ r.issuer_capacity }}</span>{% endif %}</td>
+            <td data-label="Corrected">{{ r.reason|default:"" }}</td>
+            <td class="actions"><a class="btn secondary small" href="{% url 'resale_pdf' obj.pk %}?certificate={{ r.number }}">{% icon "download" %} PDF</a></td></tr>
         {% endfor %}</tbody>
       </table></div>
     </section>

@@ -272,6 +272,7 @@ _RESET = {
     "analytics": "DailyCount SearchWord",
     "ledger": """
         LedgerEntry EntryMoveNotice Budget BudgetLine CollectionCase ResaleRequest
+        ResaleCertificateRevision
         DepositBatch DepositItem BankReconciliation ReconciledItem
         CourtesyReminder StatementEmail CollectionLetter FormerOwnerNotice ReserveComponent
         ReservePlanSettings ReserveStudySnapshot BankTransaction BankBalance
