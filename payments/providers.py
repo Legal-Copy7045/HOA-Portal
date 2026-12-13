@@ -106,10 +106,13 @@ def live_allowed() -> bool:
     Keys and connections, which one sysadmin switches on with a fresh second
     factor, the board told (D135). A later change of the Stripe keys in use
     needs one other board member to confirm it in person (D135). Never in
-    setup mode, whatever is set."""
-    from core import browser_ops, credentials
+    setup mode, whatever is set, except one two board members reopened."""
+    from core import browser_ops, credentials, setup_mode
 
-    if browser_ops.setup_mode():
+    if browser_ops.setup_mode() and not setup_mode.reopened():
+        # Owner 2026-12-13: a setup mode two board members reopened keeps
+        # live payments (owners pay, the sync records it); new live keys
+        # stay refused (setup_mode.refuse_live_keys).
         return False
     raw = str(getattr(settings, "PAYMENTS_LIVE_ALLOWED_ENV", "") or "").strip().lower()
     if raw:

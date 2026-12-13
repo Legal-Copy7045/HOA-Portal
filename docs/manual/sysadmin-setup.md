@@ -922,7 +922,9 @@ Setup mode ends by itself when every wizard step except Review is **completed**.
 - the recovery kit;
 - the security level.
 
-To end it early: the setup mode page (System status → Security level and setup mode → **Details**) → the **End it now** card → **End initial setup mode** (one board member, at once, for good; the board is told). From then on every two-person rule applies, and live payments can be allowed. Only a sysadmin on a test portal can enter it again (**Enter setup mode again**, with a fresh check); on production settings it is refused.
+To end it early: the setup mode page (System status → Security level and setup mode → **Details**) → the **End it now** card → **End initial setup mode** (one board member, at once; the board is told). From then on every two-person rule applies, and live payments can be allowed.
+
+**Reopening it** (0.105.0, any portal, production included): two board members are needed. One opens the setup mode page, confirms it's them and presses **Ask to reopen setup mode** with a reason; a **different** board member agrees on the same page or from Decisions waiting, also after confirming it's them. Nobody agrees to their own request, and no fallback lets one person do it. The board is emailed at each step, both names are in the audit log, any board member may cancel the request, and it lapses after 7 days. Once reopened, a new Setup guide run starts; only the two board members who reopened it may approve steps alone, and setup mode ends by itself after 72 hours (or sooner when that run is complete or a board member ends it). While it is on, owners' payments keep working; disbursement checks and new live payment keys are refused. A sysadmin on a test portal can still enter it alone (**Enter setup mode again**, with a fresh check).
 
 ---
 

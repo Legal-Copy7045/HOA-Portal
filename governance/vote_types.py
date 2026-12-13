@@ -59,7 +59,8 @@ def needed(percent: int, base: int) -> int:
 
 # 0.103 review BUG-005 (owner 2026-12-12, 0.104.0): a formal vote whose
 # wording names one of the typed matters cannot be filed as General, so its
-# own threshold always applies. The portal cannot know a vote's subject for
+# own threshold always applies; 0.105.0 (EXP-004, owner 2026-12-13): nor
+# under any other type than the one(s) it names. The portal cannot know a vote's subject for
 # certain; these catch the plain wordings ("Amend the Declaration's section
 # 4.2", "Remove director Smith", "Reject the 2027 budget"). Both words must be
 # near each other, so "the special assessment vote under the Declaration" or
@@ -105,10 +106,47 @@ WORDING: tuple[tuple[str, re.Pattern], ...] = (
 )
 
 
+def named_types(*texts: str) -> list[str]:
+    """Every typed matter a vote's wording names, in WORDING's order."""
+    text = "\n".join(t or "" for t in texts)
+    return [key for key, pattern in WORDING if pattern.search(text)]
+
+
 def named_type(*texts: str) -> str | None:
     """The typed matter a vote's wording names, or None (BUG-005)."""
-    text = "\n".join(t or "" for t in texts)
-    for key, pattern in WORDING:
-        if pattern.search(text):
-            return key
-    return None
+    found = named_types(*texts)
+    return found[0] if found else None
+
+
+def required_type(*texts: str) -> str | None:
+    """The one type a vote with this wording must be filed under, or None
+    (no typed matter, or several: see :func:`wording_refusal`)."""
+    named = named_types(*texts)
+    return named[0] if len(named) == 1 else None
+
+
+def wording_refusal(vote_type: str, *texts: str) -> str:
+    """Why a vote filed under ``vote_type`` is refused, or "" (BUG-005,
+    0.104.0; 0.105.0 EXP-004, owner 2026-12-13). A vote whose wording names a
+    typed matter is filed under that matter's type, whatever type was chosen:
+    General or another specific type (a removal filed as "Reject the adopted
+    budget" would otherwise pass on the lower share). Wording that names
+    several typed matters is refused under every type (0.105.0 review
+    BUG-001: one extra phrase must never unlock a weaker share, and which of
+    two thresholds is stricter depends on turnout): a separate vote for
+    each, or wording that names only the matter decided."""
+    named = named_types(*texts)
+    if not named:
+        return ""
+    if len(named) > 1:
+        words = " and ".join(f'"{LABELS[k]}"' for k in named)
+        return (
+            f"This vote's wording is about more than one matter with its own threshold ({words}): "
+            "hold a separate vote for each, or word it so it names only the one it decides."
+        )
+    if vote_type == named[0]:
+        return ""
+    return (
+        "This vote's wording is about a matter with its own threshold: choose the type "
+        f'"{LABELS[named[0]]}" so its share to pass applies.'
+    )

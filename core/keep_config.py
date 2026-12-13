@@ -324,6 +324,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "rules.loosen",
         "rules.household_private",
         "approval_rules.loosen",
+        "setup_mode.reopen",  # kept with the setup mode history it explains
     }
 )
 DATA_DELAYED_KINDS = frozenset(

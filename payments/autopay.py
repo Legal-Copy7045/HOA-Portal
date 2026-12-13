@@ -1351,10 +1351,11 @@ def _charge(
     cfg = config()
     from core import setup_mode
 
-    if setup_mode.on() and setup_mode.moves_real_money(cfg.livemode):
+    if setup_mode.holds_owner_payments() and setup_mode.moves_real_money(cfg.livemode):
         # Initial setup mode (D112): no real money moves while one person can
         # approve everything. Nothing is recorded, so the charge runs once
-        # setup mode has ended.
+        # setup mode has ended. Not when two board members reopened it
+        # (owner 2026-12-13: owners' payments keep working).
         try:
             setup_mode.refuse_real_money("autopay_charge", livemode=cfg.livemode)
         except setup_mode.SetupModeError:

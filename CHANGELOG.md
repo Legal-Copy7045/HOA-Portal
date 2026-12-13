@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.105.0 — 2026-12-13
+
+Setup mode reopened by two board members, and the typed-matter vote fix (owner, 2026-12-13).
+
+- New: initial setup mode can be reopened on any portal, the live one included (D-SETUPREOPEN). A board member asks on the Initial setup mode page with a reason; a different board member agrees there or from Decisions waiting. Both confirm with a passkey or app first, nobody agrees to their own request, and no fallback lets one person do it. Both are in the audit log, the board is emailed at each step, any board member may cancel, and a request lapses after 7 days. Reopening starts a new Setup guide run. Only the two who reopened it may approve steps alone, and it ends by itself after 72 hours, or sooner when that run is complete or a board member ends it. While it is reopened, owners' payments (Pay online, automatic payments) keep working; disbursement checks and new live payment keys are refused (owner's choice). A new row on Approval rules (Reopen initial setup mode); only its fresh check is a setting.
+- Change: a vote whose title or description is about a typed matter (amending the Declaration or Bylaws, ending the community, removing a director, rejecting the budget, a capital improvement) is refused under any other type, not only General, with the type to choose; wording naming two such matters is refused with "hold a separate vote for each", on Votes and surveys and in a live meeting (0.104.0 review EXP-004, owner 2026-12-13).
+- Fix: the disk warning on System status no longer counts an update's image that the clean-up after a later update removed, and Free disk space (run after every update) now also removes the database, scanner and other service images that an image update left behind (owner 2026-12-13, the test system's "Disk full in about 34 days").
+- Security: a server with setup mode reopened is not a new server, so Restore from a recovery kit stays refused, in the portal and on the server.
+- Security review fixes (regression/reviews/release-01050.md): a lapsed request can't be agreed before the worker records it; a request from someone who has left the board does not reopen; one request at a time; agreeing is refused while viewing as someone else and is never in a batch.
+- Action needed (owner): none. One migration (core 0047, a new setup-mode record kind). The test system's warning clears once its next update runs the clean-up.
+
 ## 0.104.0 — 2026-12-12
 
 Setup wizard redesign (owner approved the screenshots, 2026-12-12) and the 0.103.0 review's fixes.

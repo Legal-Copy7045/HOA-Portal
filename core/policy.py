@@ -416,6 +416,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "board_permissions.view": frozenset({BOARD}),
     "board_permissions.change": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
+    # D-SETUPREOPEN (0.105.0): a board member asks to reopen setup mode; a
+    # different board member agrees (delayed.cancel, approval rule
+    # setup_mode.reopen).
+    "setup_mode.reopen": frozenset({BOARD}),
     # The sole board member (D177): the list of steps done alone, and the
     # next board member's acknowledgement of it.
     "sole_board.view": frozenset({BOARD}),

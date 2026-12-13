@@ -28,10 +28,25 @@ owners' vote on a special assessment (Declaration section 8.6).
 Entering it again after it ended: only where demo data is allowed (the POC or
 local development, never production settings), by a sysadmin with a fresh
 second factor, audited and told to the board (:func:`reenter`).
+
+Reopening it on any portal, the live one included (D-SETUPREOPEN, owner
+2026-12-13: "Setup mode reopened by 2 board members (one of which can
+request, another approves)"): one board member requests it with a reason
+(:func:`request_reopen`), a DIFFERENT board member agrees on the Initial
+setup mode page or Decisions waiting (``core.delayed.agree``), both with a
+fresh passkey or app check (approval rule ``setup_mode.reopen``: no
+fallbacks, so neither setup mode nor a sole board member nor a wait lets one
+person do it). Both are audited by name and the board is emailed at each
+step; a request nobody agrees to lapses after 7 days. Reopening starts a new
+Setup guide run, so it ends again when that run is complete or a board
+member ends it. A restore from a recovery kit (a new server's step) stays
+refused: the record kind is ``reopened``, never ``started`` or ``reentered``.
 """
 
 from __future__ import annotations
 
+import contextlib
+import datetime
 import logging
 
 from django.conf import settings
@@ -46,6 +61,13 @@ BANNER = "Initial setup mode: one person can approve everything; ends when setup
 ALONE_WORDS = "approved alone in setup mode"
 LIVE_STRIPE_PREFIXES = ("sk_live_", "rk_live_")
 REENTRY_STAGES = ("poc", "local")
+# D-SETUPREOPEN: the approval rule and the notice kind of a reopening.
+REOPEN_RULE = "setup_mode.reopen"
+REOPEN_KIND = "setup_mode.reopen"
+REOPEN_EXPIRES_HOURS = 7 * 24
+# Owner 2026-12-13 (decision card): a reopening ends by itself after 72 hours,
+# and only the two board members who reopened it may complete steps alone.
+REOPEN_HOURS = 72
 
 
 class SetupModeError(Exception):
@@ -68,6 +90,10 @@ def on() -> bool:
 
     # Read once per page (core.request_cache; a form sent always reads it).
     row = request_cache.remember("setup_mode.latest", latest)
+    if row is not None and row.kind == SetupModeEvent.Kind.REOPENED:
+        # D-SETUPREOPEN: a reopening lasts REOPEN_HOURS at most (the worker
+        # records the end: :func:`end_lapsed_reopen`).
+        return timezone.now() < row.at + datetime.timedelta(hours=REOPEN_HOURS)
     return row is not None and row.kind in (
         SetupModeEvent.Kind.STARTED,
         SetupModeEvent.Kind.REENTERED,
@@ -160,11 +186,46 @@ def may_act_alone(actor, request) -> bool:
         # The sole board member (D177): the same completion, recorded as
         # approved alone by the sole board member (``record_alone``).
         return True
-    if not on() or not _board(actor):
+    if not may_use_alone(actor):
         return False
     from core import fresh_mfa
 
     return fresh_mfa.is_fresh(request)
+
+
+def reopen_pair() -> tuple[int | None, int | None]:
+    """(requester id, approver id) of the reopening in force, or (None, None)."""
+    from core import request_cache
+
+    return request_cache.remember("setup_mode.reopen_pair", _read_reopen_pair)
+
+
+def _read_reopen_pair():
+    from core.models import DelayedAction, DelayedActionEvent
+
+    if not reopened():
+        return None, None
+    # One reopening at a time: the newest one that took effect is in force.
+    action = (
+        DelayedAction.objects.filter(kind=REOPEN_KIND, events__kind=DelayedActionEvent.Kind.APPLIED)
+        .order_by("-proposed_at", "-id")
+        .first()
+    )
+    if action is None:
+        return None, None
+    approver = _approver(action)
+    return action.proposed_by_id, getattr(approver, "pk", None)
+
+
+def may_use_alone(actor) -> bool:
+    """``actor`` may complete steps alone in setup mode (a fresh check still
+    needed): setup mode is on and they are a board member; when it was
+    reopened, only the two board members who reopened it (owner 2026-12-13)."""
+    if actor is None or actor is policy.SYSTEM or not on() or not _board(actor):
+        return False
+    if reopened():
+        return getattr(actor, "pk", None) in reopen_pair()
+    return True
 
 
 def fresh_needed_words() -> str:
@@ -354,6 +415,159 @@ def reenter(*, actor, request, reason: str = ""):
     return row
 
 
+# --- Reopening by two board members (D-SETUPREOPEN) --------------------------------------
+
+
+def pending_reopen():
+    """The request to reopen setup mode that is waiting for a second board
+    member, or None."""
+    from core import delayed
+
+    found = delayed.open_actions(REOPEN_KIND)
+    return found[0] if found else None
+
+
+def request_reopen(*, actor, request, reason: str):
+    """One board member asks to reopen setup mode; a different board member
+    must agree (``core.delayed.agree``). Nothing changes until then."""
+    from core import approval_rules, demo_mode
+
+    policy.require(actor, "setup_mode.reopen")
+    if demo_mode.switched(request):
+        raise SetupModeError("Stop viewing as someone else first.")
+    approval_rules.require_fresh(REOPEN_RULE, request, error=SetupModeError)
+    reason = " ".join((reason or "").split())[:200]
+    if not reason:
+        raise SetupModeError("Say why setup mode should be reopened.")
+    from core.locks import lock
+
+    with transaction.atomic():
+        # One request at a time (0.105.0 review BUG-005): two board members
+        # asking at once take turns here.
+        lock("setup_mode.reopen", 1)
+        if on():
+            raise SetupModeError("Initial setup mode is already on.")
+        if pending_reopen() is not None:
+            raise SetupModeError(
+                "A request to reopen setup mode is already waiting for a second board member."
+            )
+        action = approval_rules.propose(
+            REOPEN_RULE,
+            REOPEN_KIND,
+            actor=actor,
+            request=request,
+            payload={"reason": reason},
+            summary=f"Reopen initial setup mode ({reason})",
+            delay_hours=0,
+        )
+        _audit("setup_mode.reopen_requested", actor, request, delayed_id=action.pk)
+    return action
+
+
+def _approver(action):
+    from core.models import DelayedActionEvent
+
+    row = (
+        action.events.filter(kind=DelayedActionEvent.Kind.APPROVED)
+        .select_related("by")
+        .order_by("at", "id")
+        .first()
+    )
+    return row.by if row is not None else None
+
+
+def _apply_reopen(action) -> str:
+    """The second board member agreed: setup mode is on again and a new
+    Setup guide run starts (so it does not end at the next step saved)."""
+    from django.core.exceptions import PermissionDenied
+
+    from community import setup
+    from core.models import SetupModeEvent
+
+    if on():
+        return "Initial setup mode is already on."
+    approver = _approver(action)
+    requester = action.proposed_by
+    if approver is None or requester is None or approver.pk == requester.pk:
+        return "A different board member must agree to reopen setup mode."
+    if not (requester.is_active and _board(requester)):
+        # 0.105.0 review EXP-003: the one who asked has left the board since.
+        return "The board member who asked is no longer on the board; ask again."
+    reason = str((action.payload or {}).get("reason") or "")[:300] or "reopened"
+    SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.REOPENED, by=requester, reason=reason)
+    run = setup.current_run()
+    if run is None or setup.every_step_left(run) == 0:
+        # Setup mode is on either way; without the permission the board
+        # starts the run from the Setup guide.
+        with contextlib.suppress(PermissionDenied):
+            setup.start_run(actor=approver)
+    _audit("setup_mode.reopened", approver, None, delayed_id=action.pk)
+    _tell_board(
+        "Initial setup mode was reopened",
+        f"{_name(requester)} asked to reopen initial setup mode ({reason}) and "
+        f"{_name(approver)} agreed, so it is on again for at most {REOPEN_HOURS} hours. Until "
+        "it ends, either of them, with a fresh passkey or app check, can approve anything that "
+        "needs a second person, and notice periods take effect at once. Disbursement checks "
+        "and new live payment keys are refused; owners' payments keep working. It ends after "
+        f"{REOPEN_HOURS} hours, when the new Setup guide run is complete, or when a board "
+        "member ends it.",
+    )
+    return ""
+
+
+def end_lapsed_reopen(now=None):
+    """Record the end of a reopening whose REOPEN_HOURS have passed (called
+    with the notices every 15 minutes, ``core.delayed.apply_due``). Returns
+    the record or None."""
+    from core.locks import lock
+    from core.models import SetupModeEvent
+
+    now = now or timezone.now()
+    row = latest()
+    if row is None or row.kind != SetupModeEvent.Kind.REOPENED:
+        return None
+    if now < row.at + datetime.timedelta(hours=REOPEN_HOURS):
+        return None
+    with transaction.atomic():
+        lock("setup_mode.reopen", 1)
+        if latest() != row:
+            return None
+        ended = SetupModeEvent.objects.create(
+            kind=SetupModeEvent.Kind.TIME_UP, reason=f"{REOPEN_HOURS} hours after reopening"
+        )
+        _audit("setup_mode.ended", how="time_up")
+        _tell_board(
+            "Initial setup mode has ended",
+            f"Initial setup mode, reopened {REOPEN_HOURS} hours ago, ended by itself. Actions that "
+            "need two people need two board members again.",
+        )
+    return ended
+
+
+def _reopen_url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("setup_mode")
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        REOPEN_KIND,
+        delayed.Handler(
+            apply=_apply_reopen,
+            url=_reopen_url,
+            area="Security",
+            agree_needs_fresh=True,
+            expires_hours=REOPEN_EXPIRES_HOURS,
+            rule_key=REOPEN_RULE,
+            refuse_switched=True,
+            decision_kind="setup_reopen",
+        ),
+    )
+
+
 def _name(user) -> str:
     try:
         from core.people import display_name
@@ -428,6 +642,29 @@ def refuse_live_simplefin(value: str) -> None:
         )
 
 
+# Owner 2026-12-13 (decision card): while setup mode is REOPENED on a live
+# portal, owners' payments keep working (Pay online, saved-bank payments,
+# automatic payments, and the payment sync that records them). Disbursement
+# checks and new live keys stay refused, as in the first setup.
+OWNER_PAYMENTS = ("one_time_checkout", "autopay_charge")
+
+
+def reopened() -> bool:
+    """Setup mode is on because two board members reopened it
+    (D-SETUPREOPEN), not a fresh install or the test server's re-entry."""
+    from core.models import SetupModeEvent
+
+    if not on():
+        return False
+    row = latest()
+    return row is not None and row.kind == SetupModeEvent.Kind.REOPENED
+
+
+def holds_owner_payments() -> bool:
+    """Owners' payments wait: setup mode is on and was not reopened."""
+    return on() and not reopened()
+
+
 def moves_real_money(livemode: bool | None = None) -> bool:
     return bool(livemode) or getattr(settings, "DEPLOYMENT_STAGE", "local") == "production"
 
@@ -435,6 +672,8 @@ def moves_real_money(livemode: bool | None = None) -> bool:
 def refuse_real_money(what: str, *, livemode: bool | None = None) -> None:
     """Refuse a payment that would move real money while setup mode is on:
     a live Stripe key, or the production deployment."""
+    if what in OWNER_PAYMENTS and reopened():
+        return
     if on() and moves_real_money(livemode):
         _audit("setup_mode.refused", what=what[:40])
         raise SetupModeError(
@@ -491,5 +730,7 @@ def status() -> dict:
         "since": row.at if row is not None else None,
         "complete": setup_complete(),
         "reentry_allowed": reentry_allowed(),
+        "pending_reopen": pending_reopen(),
+        "reopened": reopened(),
         "at": timezone.now(),
     }

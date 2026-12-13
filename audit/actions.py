@@ -3106,6 +3106,12 @@ _SPECS = [
     _spec("setup_mode.ended", "Initial setup mode ended", "how"),
     _spec("setup_mode.reentered", "Initial setup mode entered again (POC only)"),
     _spec(
+        "setup_mode.reopen_requested",
+        "Asked to reopen initial setup mode (a second board member agrees)",
+        "delayed_id",
+    ),
+    _spec("setup_mode.reopened", "Agreed: initial setup mode reopened", "delayed_id"),
+    _spec(
         "setup_mode.approved_alone",
         "A step needing two people completed by one board member in setup mode",
         "action",

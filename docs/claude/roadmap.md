@@ -91,9 +91,9 @@ From 0.92.0. The steps that run one after another were the day: four to six hour
 - Shared files (CHANGELOG, `regression/manual.yaml`, `regression/ids/`, docs lists): builders list their lines in the hand-back; only the integrator edits them.
 - Put the whole scope in a builder's first brief; a follow-up that widens it may be refused.
 
-## Release queue (as of 2026-12-12)
+## Release queue (as of 2026-12-13)
 
-- From the 0.104.0 review (regression/reviews/release-01040.md), info: EXP-004 the vote wording check refuses only General; a typed matter filed under another, lower type is not caught (owner decision: refuse any type but the one named?).
+- 0.105.0 (owner 2026-12-13): setup mode reopened by two board members on any portal (D-SETUPREOPEN), and the 0.104.0 review's EXP-004 (a vote whose wording names a typed matter is refused under any other type).
 - From the 0.103.0 review (regression/reviews/release-01030.md): EXP-003, SEC-003 and BUG-005 fixed in 0.104.0.
 - From the 0.101.0 review (regression/reviews/release-01010.md), info: SEC-001 `granted_for` lets a board member narrowed out of `mail.print` or `invoice.enter` (D170) still mail an ARC decision letter and enter its postage invoice through `arc.letter_mail`; accepted by design, document in security.md or refuse when narrowed if the owner prefers.
 - From the 0.100.0 review (regression/reviews/release-01000.md), info: EXP-002 a `[[Label]]` inside a guide link's address breaks its markup (substitute labels in text segments only); BUG-004 the guide word check is a substring test over the whole page (match labels exactly, then by word).

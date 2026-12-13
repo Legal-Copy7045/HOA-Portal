@@ -2288,6 +2288,18 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sole_owner", "anonymous"),
     ),
 )
+# 0.105.0: setup mode reopened by two board members, typed-matter votes
+# (test_setup_reopen_0105.py)
+FUNCTIONS += (
+    F(
+        "security.setup_reopen",
+        "Security",
+        "Reopen initial setup mode: one board member asks, a different board member agrees, "
+        "both fresh; only those two act alone; a vote naming a typed matter takes its type",
+        ("setup_reopen_0105.yaml",),
+        (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner"),
+    ),
+)
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role (test_guides_d_guides.py)
 FUNCTIONS += (
     F(
@@ -5555,6 +5567,12 @@ DECISIONS["settings.citations_0103"] = D(
     "none of them (access.permission_rules); no login of their own (sole_no_login, "
     "paper_no_login, household_no_login, vendor, unenrolled)",
     ("community.manage_rules", "budget.adopt", "register.sign"),
+)
+
+DECISIONS["security.setup_reopen"] = D(
+    ("manager", "auditor", "sysadmin", "sole_owner"),
+    _NOT_WALKED,
+    ("setup_mode.reopen", "delayed.cancel", "vote.manage"),
 )
 
 # 0.95.0: the Act 115 of 2022 meeting rules.
