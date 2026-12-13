@@ -47,8 +47,9 @@ def test_every_page_ends_up_letter_portrait():
 
 def test_a_letter_landscape_page_is_turned_not_shrunk():
     """A wide table on its own sheet, turned 90°: its own scale (owner)."""
-    writer = PdfWriter()
-    writer.add_blank_page(width=792, height=612)
+    letter = pdf.render([("heading", "Wide table (test)")], title="t")
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(letter)))
+    writer.pages[0].mediabox.upper_right = (792, 612)
     out = io.BytesIO()
     writer.write(out)
     page = PdfReader(io.BytesIO(pdf_pages.letter_portrait(out.getvalue()))).pages[0]
@@ -78,7 +79,7 @@ def test_the_copy_every_service_prints_is_made_letter_portrait():
     """Guard: ``one_letter_pdf`` (listed in letter_routes as the mailer) calls
     ``pdf_pages.letter_portrait``, and every PDF print_mail hands a service
     comes from ``service_pdf``, which is ``one_letter_pdf``."""
-    assert lr.GENERATORS["comms/papermail.py:one_letter_pdf"][0] == lr.MAILER
+    assert lr.GENERATORS["comms/papermail.py:_one_letter_pdf"][0] == lr.MAILER
     body = ast.dump(_function("comms/papermail.py", "one_letter_pdf"))
     assert "letter_portrait" in body
     service = ast.dump(_function("comms/print_mail.py", "service_pdf"))

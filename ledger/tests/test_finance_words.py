@@ -103,17 +103,10 @@ def test_finance_pages_explain_their_words_where_they_first_appear(name):
     )
 
 
-# Owner, 2026-12-13: the "What this page is for" box is gone from the budget pages.
-NO_PURPOSE_BOX = {"ledger/budgets.html", "ledger/budget_and_money.html"}
-
-
-@pytest.mark.parametrize("name", [n for n in FINANCE_TEMPLATES if n not in NO_PURPOSE_BOX])
+@pytest.mark.parametrize("name", FINANCE_TEMPLATES)
 def test_finance_pages_say_what_they_are_for(name):
     # Owner 2026-12-13: the "What this page is for" boxes are gone portal-wide.
     # The name is kept (its check IDs are stable); it now checks the box is gone.
-    # (The budget page is another change's and still carries its own.)
-    if name == "ledger/budgets.html":
-        pytest.skip("budget page is handled separately")
     source = (TEMPLATES / name).read_text()
     assert "page-purpose" not in source and "What this page is for" not in source, name
 
