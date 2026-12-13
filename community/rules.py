@@ -80,8 +80,8 @@ class RuleSpec:
 # D205: the Declaration's or Bylaws' insurance requirements.
 INSURANCE_REQ_GROUP = "Insurance requirements"
 INSURANCE_SOURCE_HELP = (
-    "Say where it comes from, in your own words (for example Declaration §6.3, a lender's "
-    "requirement or a board resolution); not needed when the documents are silent."
+    "Optional: where it comes from, in your own words (for example Declaration §6.3, a "
+    "lender's requirement or a board resolution)."
 )
 # The citation's first words name the source (documents.insurance.source_of).
 INSURANCE_SOURCES = (
@@ -1580,17 +1580,18 @@ REGISTRY: dict[str, RuleSpec] = {
         # starting values and no assumed minimums.
         RuleSpec(
             "insurance.req.documents",
-            "Do the governing documents or the board set insurance minimums?",
+            "Do the Declaration, the Bylaws or the board set insurance minimums?",
             TEXT,
             None,
             INSURANCE_REQ_GROUP,
-            "Answer None when the Declaration, the Bylaws and the board set no insurance "
-            "minimums (many Declarations are silent): that is a complete answer. The Act's "
-            "requirements are checked either way.",
+            "Optional. Many Declarations set none: answer No, or leave it blank. Yes only if "
+            "you want to note the minimums below so the portal can point out a policy that "
+            "falls short. Nothing is ever blocked.",
             choices=(
-                ("none", "None: the governing documents are silent"),
-                ("recorded", "Yes: recorded below"),
+                ("none", "No: the documents set no minimums"),
+                ("recorded", "Yes: I'll note them below"),
             ),
+            optional=True,
         ),
         RuleSpec(
             "insurance.req.gl_occurrence_cents",
@@ -1598,8 +1599,8 @@ REGISTRY: dict[str, RuleSpec] = {
             CENTS,
             None,
             INSURANCE_REQ_GROUP,
-            "The amount the board sets (68 Pa.C.S. § 5312(a)(2)), and not less than any amount "
-            "in the Declaration. " + INSURANCE_SOURCE_HELP,
+            "Only if you want it compared: the Act leaves the amount to the board (68 Pa.C.S. "
+            "§ 5312(a)(2)), not less than any amount in the Declaration. " + INSURANCE_SOURCE_HELP,
             optional=True,
         ),
         RuleSpec(
@@ -2573,18 +2574,9 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
     whether the documents-are-silent answer is in force when the caller holds
     values not saved yet (a form, an import); None reads what is recorded."""
     spec = REGISTRY.get(key)
-    if (
-        spec is not None
-        and spec.group == INSURANCE_REQ_GROUP
-        and spec.optional
-        and (value or "") != ""
-    ):
-        # Owner 2026-12-13: a citation is free text, never refused for its
-        # form; none is asked when the documents are silent (the board's call).
-        if not (citation or "").strip() and not (
-            documents_silent(spec) if silent is None else silent
-        ):
-            return f"{spec.shown_label}: {INSURANCE_SOURCE_HELP}"
+    if spec is not None and spec.group == INSURANCE_REQ_GROUP:
+        # Owner 2026-12-13 ("way too confusing"): insurance minimums are
+        # optional and advisory; where one comes from is optional too.
         return ""
     if spec is not None and spec.citation_required and (value or "") != "":
         if not (citation or "").strip():
@@ -2919,7 +2911,8 @@ def documents_silent(spec: RuleSpec, rows: dict | None = None) -> bool:
 
 def citation_kind(spec: RuleSpec, rows: dict | None = None) -> str:
     """ "documents" (a citation is needed), "board_call" (optional), "law"
-    (filled from the statute) or "operational" (none asked)."""
+    (filled from the statute), "optional" (a source is welcome, never needed:
+    the insurance minimums) or "operational" (none asked)."""
     if not spec.cited:
         return "operational"
     if spec.key in LAW_CITATIONS:
@@ -2928,6 +2921,10 @@ def citation_kind(spec: RuleSpec, rows: dict | None = None) -> str:
         return "board_call"
     if spec.key in SILENT_GATES or documents_silent(spec, rows):
         return "board_call"
+    if spec.group == INSURANCE_REQ_GROUP:
+        # Owner 2026-12-13: the insurance minimums are advisory; a source is
+        # welcome but never needed.
+        return "optional"
     return "documents"
 
 

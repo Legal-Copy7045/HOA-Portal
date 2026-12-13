@@ -130,6 +130,7 @@ NEEDS_WORDS = {
     "documents": "Citation needed (a document sets it)",
     "board_call": "Board's call (citation optional)",
     "law": "Set by law (cited for you)",
+    "optional": "Optional (a source is welcome, never needed)",
     "operational": "Working choice (no citation)",
 }
 INSTRUCTIONS = [

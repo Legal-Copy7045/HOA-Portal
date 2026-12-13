@@ -181,11 +181,11 @@ GROUP_NOTES: dict[str, str] = {
     ),
     # D205
     "Insurance requirements": (
-        f"The Act's insurance requirements ({ACT} § 5312) are built into the check and shown on "
-        f"each policy. Record here only what the Declaration, the Bylaws, the board (by "
-        f"resolution, with its date) or a lender add, each with its source; many Declarations "
-        f"are silent, and None is then the answer. Counsel should confirm that § 5312 applies "
-        f"to this community, given when it was created."
+        "Optional. If the Declaration, the Bylaws, the board or a lender set insurance "
+        "minimums, you can note them here. The portal compares them with the policies on file "
+        "and only points out a difference; nothing is blocked. Leave everything blank if the "
+        f"documents set none (many don't). What the Act says ({ACT} § 5312) is shown on "
+        "Renewals."
     ),
     "Document retention": (
         f"The association must keep financial and other records sufficiently detailed to "

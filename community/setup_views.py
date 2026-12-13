@@ -59,6 +59,8 @@ def _citation_help(spec) -> str:
         )
     if kind == "law":
         return f"Optional: left empty, the law is cited ({LAW_CITATIONS[spec.key]})."
+    if kind == "optional":
+        return "Optional: where it comes from, if you want it on record."
     return ""
 
 

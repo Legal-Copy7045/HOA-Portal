@@ -1,0 +1,6 @@
+{# Owner 2026-12-13: the short form first; every other declarations detail optional, collapsed. #}
+{% for f in form.hidden_fields %}{{ f }}{% endfor %}
+{% for f in form.short_fields %}{{ f.as_field_group }}{% endfor %}
+<details class="panel" data-testid="policy-more-details"{% if form.more_errors %} open{% endif %}><summary>Edit details (optional): agency, named insured, terms and endorsements</summary><div class="panel-body">
+  {% for f in form.more_fields %}{{ f.as_field_group }}{% endfor %}
+</div></details>
