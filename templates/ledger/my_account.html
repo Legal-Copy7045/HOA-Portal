@@ -4,7 +4,6 @@
 {% block content %}
   <div class="page-head"><div><h1>My account</h1><p class="subtitle">{% term "Terms" %} are charged on the 1st of each month. Payments made in advance are kept as a credit and used up month by month. {% how_it_works "paying" %}</p></div></div>
   {% include "payments/_test_banner.html" %}
-  {% interest_notice %}{# D80: the interest policy, only with the feature on #}
   {% for a in accounts %}
     <section class="card account-card">
       <div class="card-head"><div>{% home_title a.lot "h2" %}</div>
@@ -71,5 +70,6 @@
       {% if a.account %}<p class="small muted" data-testid="account-people-link">Account number {{ a.account.number }} · <a href="{% url 'my_lot' %}#people-{{ a.lot.pk }}">People on this account</a></p>{% endif %}
     </section>
   {% endfor %}
+  {% interest_notice %}{# D80: the interest policy, only with the feature on; a quiet note at the foot of the page (owner 2026-12-13) #}
   {% if not can_request_resale and accounts %}<p class="small muted" data-testid="resale-owner-only">Selling the home? Only an owner on the deed can ask for a resale certificate.</p>{% endif %}
 {% endblock %}

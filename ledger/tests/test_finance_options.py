@@ -255,6 +255,9 @@ def test_owner_sees_the_policy_on_my_account_only_while_on(client, w):
     _interest_setup()
     page = client.get(reverse("my_account")).content.decode()
     assert "earn simple interest of 1% a month" in page
+    # Owner 2026-12-13: a quiet note at the foot of the page, not a box up top.
+    assert page.index('data-testid="interest-policy"') > page.index('data-testid="statement-section"')
+    assert 'class="alert info" id="interest-policy"' not in page
 
 
 def test_interest_page_board_manager_and_owner(client, w):
