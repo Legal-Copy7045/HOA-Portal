@@ -1,0 +1,14 @@
+# 0.105 (owner 2026-12-13): setup mode reopened by two board members
+# (D-SETUPREOPEN), and the typed-matter vote check under any type (EXP-004).
+- feature: "Reopen initial setup mode (D-SETUPREOPEN): a board member asks with a reason and a fresh check, a different board member agrees with a fresh check, on any portal including production; nobody agrees to their own request (no setup-mode, sole-board or escalation fallback); both audited, the board told; lapses after 7 days; a new Setup guide run; never a new server for a recovery-kit restore"
+  since: "0.105"
+  match: ["^unit:core/tests/test_setup_mode_reopen\\.py"]
+- feature: "A vote whose wording names a typed matter is refused under any other type, General or specific; wording naming two typed matters may be filed under either (0.104.0 review EXP-004)"
+  since: "0.105"
+  match: ["^unit:governance/tests/test_vote_types\\.py::test_a_typed_matter_cannot_be_filed_under_another_type", "^unit:governance/tests/test_vote_types\\.py::test_a_typed_matter_in_the_description_under_another_type_is_refused", "^unit:governance/tests/test_vote_types\\.py::test_wording_naming_two_typed_matters_may_be_filed_under_either", "^unit:governance/tests/test_vote_types\\.py::test_a_specific_type_with_ordinary_wording_is_kept", "^unit:governance/tests/test_vote_types\\.py::test_the_page_names_the_type_when_another_type_was_chosen"]
+- feature: "Vote wording naming two typed matters is refused under every type, on Votes and surveys and in a live meeting's owner vote; a Bylaws amendment named only in the motion is caught (0.105.0 review BUG-001, BUG-002)"
+  since: "0.105"
+  match: ["^unit:governance/tests/test_vote_types\\.py::test_wording_naming_two_typed_matters_is_refused_under_every_type", "^unit:governance/tests/test_vote_types\\.py::test_a_phrase_in_the_description_never_unlocks_a_weaker_type", "^unit:governance/tests/test_live_meeting_090\\.py::test_an_item_naming_two_typed_matters_is_refused_before_the_board_votes", "^unit:governance/tests/test_live_meeting_090\\.py::test_a_bylaws_amendment_named_only_in_the_motion_is_refused_too"]
+- feature: "Disk estimate (D-DISKEST): space a clean-up frees takes back what earlier updates added, the rest is left out; growth no clean-up removes still counts; Free disk space removes service images a moved pin left behind, never the pinned or an in-use one"
+  since: "0.105"
+  match: ["^unit:core/tests/test_free_disk\\.py::test_an_update_that_leaves_more_behind_still_counts", "^unit:core/tests/test_free_disk\\.py::test_daily_releases_then_a_clean_up_and_a_flat_disk_do_not_warn", "^unit:core/tests/test_free_disk\\.py::test_freed_space_beyond_what_updates_added_is_left_out", "^unit:core/tests/test_free_disk\\.py::test_superseded_service_images_go_and_the_pinned_ones_stay", "^unit:core/tests/test_free_disk\\.py::test_a_dry_run_only_lists_superseded_service_images"]

@@ -928,6 +928,9 @@ class SetupModeEvent(AppendOnlyModel):
         COMPLETED = "completed", "Ended: setup complete"
         ENDED_EARLY = "ended_early", "Ended early by a board member"
         REENTERED = "reentered", "Entered again for testing"
+        # D-SETUPREOPEN (0.105.0): one board member asked, another agreed.
+        REOPENED = "reopened", "Reopened by two board members"
+        TIME_UP = "time_up", "Ended: 72 hours after reopening"
 
     kind = models.CharField(max_length=12, choices=Kind.choices)
     by = models.ForeignKey(

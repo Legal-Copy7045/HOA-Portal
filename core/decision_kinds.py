@@ -137,3 +137,8 @@ batch_decisions.register(
 # Owner report 2026-12-12: a proposed write-off waited unseen; decided on its
 # own page (never in a batch: D203 keeps write-offs one at a time).
 batch_decisions.register("write_off", None, label="Write-offs to approve", batch=False)
+# 0.105.0 review EXP-006: reopening initial setup mode is agreed on its own
+# page (with its confirmation), never in a batch.
+batch_decisions.register(
+    "setup_reopen", None, label="Requests to reopen initial setup mode", batch=False
+)

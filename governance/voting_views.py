@@ -178,7 +178,8 @@ class VoteForm(forms.Form):
         help_text="The coming owners' meeting this vote belongs to, if any.",
     )
     # 0.103 review BUG-005 (owner 2026-12-12): no type is preselected; General
-    # is chosen on purpose, and refused when the wording names a typed matter.
+    # is chosen on purpose, and refused when the wording names a typed matter
+    # (0.105.0 EXP-004: as is any other type than the one the wording names).
     vote_type = forms.ChoiceField(
         label="Type of vote",
         choices=(),
@@ -187,7 +188,8 @@ class VoteForm(forms.Form):
             "Picks the share needed to pass, set per type in Community settings (Voting "
             "thresholds): of the ballots cast, or of all homes that can vote. A vote about "
             "amending the Declaration or Bylaws, ending the community, removing a director, "
-            "rejecting the budget or a capital improvement can't be General."
+            "rejecting the budget or a capital improvement is filed under that type, never "
+            "General or another type."
         ),
     )
     amends_bylaws = forms.BooleanField(

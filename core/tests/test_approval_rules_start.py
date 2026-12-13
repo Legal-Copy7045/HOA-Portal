@@ -143,6 +143,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "server.auto_install",  # D-AUTOINSTALL (0.98.0): automatic installs on a test system
         "live.owner_vote",  # 0.90.0, D195
         "live.minutes_publish",  # 0.90.0, D195
+        "setup_mode.reopen",  # 0.105.0, D-SETUPREOPEN
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 

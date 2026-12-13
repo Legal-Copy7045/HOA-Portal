@@ -2231,3 +2231,7 @@
   check: "Votes and surveys > New vote offers each type with its share (e.g. Amend the Declaration (75% of all homes that can vote)); a Declaration amendment vote's page states the share of all homes with the number needed; when fewer than that vote yes, even all yes of those voting, it does not pass (MAN-940, G-02)."
   steps: "POC demo data; a board login and a few owner logins."
   last: "not done yet"
+- key: "setup mode reopened by two board members"
+  check: "With setup mode off, board member A opens Settings > Initial setup mode, confirms with a passkey or app and asks to reopen with a reason; the board gets an email; A sees no Agree button; board member B sees the request on the page and in Decisions waiting, confirms and agrees; setup mode is on, the banner shows, the board gets an email naming both, and the Setup guide starts a new run (MAN-941, D-SETUPREOPEN)."
+  steps: "POC demo data (oak_creek, setup complete); two board logins with passkeys or apps."
+  last: "not done yet"

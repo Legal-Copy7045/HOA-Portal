@@ -186,6 +186,9 @@ variants:
   security.window_longer:
     persona: "board member"
     variant: "Keep a fresh check valid longer than the level's preset: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+  setup_mode.reopen:
+    persona: "board member"
+    variant: "Reopen initial setup mode: switch the fresh check off (a loosening: a second board member agrees); asking to reopen then no longer asks for a passkey or app check, and a different board member must still agree."
   rules.loosen:
     persona: "board member"
     variant: "Loosen a control threshold (ARC votes, anomaly checks, recovery waits): set Who approves to 'one board member who did not start it'; the one who started it is refused."

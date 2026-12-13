@@ -1039,6 +1039,21 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D111, D168",
     ),
     _entry(
+        "setup_mode.reopen",
+        A_RULES,
+        "Reopen initial setup mode",
+        "One board member giving themselves every two-person power by reopening setup mode.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        setup=None,
+        escalate=False,
+        fresh=True,
+        decision="D-SETUPREOPEN",
+        note="Owner 2026-12-13: one board member asks and a different board member agrees, "
+        "always (fixed: no setup-mode, sole-board-member or after-N-days fallback). Only the "
+        "fresh check is a setting here.",
+    ),
+    _entry(
         LOOSEN_KEY,
         A_RULES,
         "Loosen an approval rule (this page)",
@@ -1227,7 +1242,8 @@ def _setup_alone(actor, request) -> bool:
 
     if actor is None or actor is policy.SYSTEM or request is None:
         return False
-    return setup_mode.on() and _board(actor) and fresh_mfa.is_fresh(request)
+    # Reopened setup mode: only the two who reopened it (owner 2026-12-13).
+    return setup_mode.may_use_alone(actor) and fresh_mfa.is_fresh(request)
 
 
 def _fresh_any(request) -> bool:
@@ -1345,7 +1361,11 @@ def starter_could_finish(key: str, actor, *, started_at=None, amount_cents=None)
     e = REGISTRY[key]
     if not _board(actor):
         return False
-    if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():
+    if (
+        FALLBACK_SETUP in e.settings
+        and value(key, FALLBACK_SETUP)
+        and setup_mode.may_use_alone(actor)
+    ):
         return True
     if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
         try:

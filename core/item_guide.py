@@ -89,6 +89,9 @@ DECISIONS: dict[str, Guide] = {
         3, "a security change another board member made waits for a second board member."
     ),
     "disbursement": Guide(2, "a payment cannot go out until board members approve it."),
+    "setup_reopen": Guide(
+        2, "reopening setup mode needs a board member other than the one who asked."
+    ),
     "invoice": Guide(2, "every bill needs board approval before the manager can pay it."),
     "key_change": Guide(3, "a change to a service key needs a second board member."),
     "mfa_reset": Guide(3, "a sign-in reset needs two board members, and you are one of them."),
