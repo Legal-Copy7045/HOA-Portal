@@ -159,6 +159,8 @@ class RuleStepForm(djforms.Form):
                 initial = ("true" if _bool_text(recorded) == "Yes" else "false") if recorded else ""
             else:
                 attrs = {"inputmode": "decimal" if spec.kind == CENTS else "numeric"}
+                if spec.kind == CENTS:
+                    attrs["data-currency"] = ""  # static/js/currency.js
                 if spec.kind == TEXT:
                     attrs = {}
                 elif spec.kind == DATE:
@@ -245,12 +247,27 @@ class RuleStepForm(djforms.Form):
             citation = (cleaned.get(f"{slug}__citation") or "").strip()
             if not citation and row and is_demo_citation(row.citation):
                 citation = row.citation  # left empty: the demo citation stays as it was
-            problem = citation_problem(spec.key, value, citation)
+            problem = citation_problem(
+                spec.key, value, citation, silent=self._documents_silent(cleaned, spec)
+            )
             if problem:
                 self.add_error(f"{slug}__citation", problem)
                 continue
             self.stored[spec.key] = (value, citation)
         return cleaned
+
+    def _documents_silent(self, cleaned, spec) -> bool | None:
+        """Whether the documents-are-silent answer on this very form (or, if
+        it is not on this step, the recorded one) covers this setting."""
+        from community.rules import SILENT_GATES
+
+        for gate, (answer, group) in SILENT_GATES.items():
+            if spec.group != group:
+                continue
+            posted = self.stored.get(gate)
+            if posted is not None:
+                return posted[0] == answer
+        return None
 
     def changed_keys(self) -> list[str]:
         """Rules whose value or citation differs from what is recorded: only
