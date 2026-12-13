@@ -1622,6 +1622,7 @@
   "_person": {uses: 1, reason: "the signer's own person record, looked up by the signed-in user"}
   "capacity_of": {uses: 1, reason: "the association's office holdings (public roles), to name the Treasurer"}
   "payments": {uses: 1, reason: "the association's own vendor payments for the month; the view checks the register view permission first"}
+  "waited": {uses: 1, reason: "only the newest record time of the association's own vendor payments in the month, for the acting-signer wait; sign() requires register.sign first"}
 "operations/reimbursements.py":
   "_board_person_ids": {uses: 1, reason: "board people"}
   "approve": {uses: 1, reason: "claim lock"}
