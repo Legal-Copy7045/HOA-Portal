@@ -2254,19 +2254,93 @@ def _issue(obj, actor):
     signature block; the PDF is sealed with the document seal when one is
     set up (else issued unsealed, and the page says so); its SHA-256 is kept
     for Verify a signed document; the copy is stored and served unchanged
-    (review D5)."""
+    (review D5). It is the certificate's number 1 (D-RESALE-CORRECT)."""
+    _sign_and_store(obj, actor)
+    if obj.fee_cents:
+        LedgerEntry.objects.create(
+            lot_id=obj.lot_id,
+            posted_on=timezone.localdate(),
+            kind=EntryKind.RESALE_FEE,
+            amount_cents=obj.fee_cents,
+            description=f"Resale certificate #{obj.pk}",
+            posted_by=_user(actor),
+        )
+    _tell_resale_requester(obj, "issued")
+
+
+@internal("ledger service")
+def _correct(obj, actor):
+    """A corrected certificate (D-RESALE-CORRECT, owner 2026-12-13): made
+    again from today's figures and the certificate's saved answers, signed
+    by the person correcting it, sealed and stored as the next number. The
+    one before stays exactly as issued, marked superseded; no fee is charged
+    again. The certificate says what was corrected (the step's note) and
+    that the buyer's five days under § 5407(d) start again (owner
+    2026-12-13: a corrected certificate restarts them)."""
+    from core.models import WorkflowEvent
+
+    event = (
+        WorkflowEvent.objects.filter(workflow="resale", object_id=str(obj.pk), action="correct")
+        .order_by("-pk")
+        .first()
+    )
+    reason = event.note if event is not None else ""
+    revision = _sign_and_store(obj, actor, reason=reason, correcting=True)
+    _tell_resale_requester(obj, "corrected", revision=revision)
+
+
+def certificate_revisions(obj: ResaleRequest) -> list:
+    """Every certificate issued for ``obj``, oldest first (the request was
+    fetched through the reader's scoped queryset)."""
+    from ledger.models import ResaleCertificateRevision
+
+    with system_access("resale: certificates of a request already in scope"):
+        return list(
+            ResaleCertificateRevision.objects.filter(resale_id=obj.pk)
+            .select_related("issued_by")
+            .order_by("number")
+        )
+
+
+def _answers_snapshot(obj: ResaleRequest) -> dict:
+    from ledger import resale
+
+    fields = (*resale.PER_CERT_FIELDS, "other_disclosures", "unit_conditions_answer")
+    return {f: getattr(obj, f) for f in (*fields, "unit_conditions")}
+
+
+def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
+    """Sign, seal, store and record one certificate for ``obj`` (the first
+    issue, or a correction when ``reason`` is given); returns its
+    ``ResaleCertificateRevision``."""
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     from core.workflow import WorkflowError
     from documents import esign_seal
     from documents.attachments import attach
     from ledger import resale
+    from ledger.models import ResaleCertificateRevision
 
     if actor is SYSTEM:
         raise WorkflowError("A person issues the certificate: it is their signature.")
     problems = resale.issue_problems(obj, actor)
     if problems:
         raise WorkflowError(problems[0])
+    earlier = certificate_revisions(obj)
+    number = (earlier[-1].number + 1) if earlier else 1
+    correction = None
+    if earlier or correcting:
+        if not reason.strip():
+            raise WorkflowError("Say what was corrected: it is printed on the certificate.")
+        # A certificate issued before 0.107.0 without a stored copy has no
+        # revision row: the correction is still its number 2 (review BUG-004).
+        number = max(number, 2)
+        correction = {
+            "number": number,
+            "supersedes_number": earlier[-1].number if earlier else 1,
+            "supersedes_at": earlier[-1].issued_at if earlier else obj.issued_at,
+            "reason": " ".join(reason.split())[:1000],
+        }
     who = resale.signatory(actor)
     method = resale.signing_method(resale.current_request())
     cert = esign_seal.configured()
@@ -2278,11 +2352,13 @@ def _issue(obj, actor):
     obj.issuer_authority = who.authority[:300]
     obj.issued_method = method
     obj.seal_certificate_sha256 = cert.sha256 if cert else ""
-    data = resale.build(obj)
+    data = resale.build(obj, correction=correction)
     if cert:
         try:
             data, obj.seal_certificate_sha256 = esign_seal.seal(
-                data, reason=f"Resale certificate #{obj.pk} issued"
+                data,
+                reason=f"Resale certificate #{obj.pk} "
+                + (f"corrected (certificate {number})" if correction else "issued"),
             )
         except esign_seal.SealError as exc:
             raise WorkflowError(
@@ -2306,43 +2382,57 @@ def _issue(obj, actor):
         ]
     )
     # Keep the certificate exactly as issued (review D5): later downloads serve
-    # this stored copy, never a fresh rendering from today's data.
-    attach(
+    # this stored copy, never a fresh rendering from today's data. A
+    # correction is a new file; the one before is kept (D-RESALE-CORRECT).
+    stored = attach(
         obj,
-        SimpleUploadedFile(f"resale-certificate-{obj.pk}.pdf", data, "application/pdf"),
+        SimpleUploadedFile(
+            f"resale-certificate-{obj.pk}" + (f"-{number}" if number > 1 else "") + ".pdf",
+            data,
+            "application/pdf",
+        ),
         actor=actor,
         label=ISSUED_CERTIFICATE_LABEL,
         allowed={"pdf"},
     )
+    revision = ResaleCertificateRevision.objects.create(
+        resale=obj,
+        number=number,
+        attachment=stored,
+        issued_at=obj.issued_at,
+        issued_by=actor,
+        issuer_name=obj.issuer_name,
+        issuer_capacity=obj.issuer_capacity,
+        issuer_capacity_kind=obj.issuer_capacity_kind,
+        issuer_authority=obj.issuer_authority,
+        issued_method=method,
+        sha256=obj.issued_sha256,
+        sealed=obj.sealed,
+        seal_certificate_sha256=obj.seal_certificate_sha256,
+        answers=_answers_snapshot(obj),
+        reason=correction["reason"] if correction else "",
+    )
     # Ids and the capacity kind only (no names, D192 (e)).
     record_event(
-        "resale.certificate_signed",
+        "resale.certificate_corrected" if correction else "resale.certificate_signed",
         actor=actor,
         target=obj,
         metadata={
             "resale_id": obj.pk,
+            "revision": number,
             "capacity_kind": obj.issuer_capacity_kind,
             "method": method,
             "sealed": obj.sealed,
         },
     )
-    if obj.fee_cents:
-        LedgerEntry.objects.create(
-            lot_id=obj.lot_id,
-            posted_on=timezone.localdate(),
-            kind=EntryKind.RESALE_FEE,
-            amount_cents=obj.fee_cents,
-            description=f"Resale certificate #{obj.pk}",
-            posted_by=_user(actor),
-        )
-    _tell_resale_requester(obj, "issued")
+    return revision
 
 
 def _resale_cancelled(obj, actor):
     _tell_resale_requester(obj, "cancelled")
 
 
-def _tell_resale_requester(obj: ResaleRequest, what: str) -> None:
+def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> None:
     """0.88.0 (owner 2026-12-08, end-to-end hand-offs): the person who asked
     (their login) and the form's "Email for updates" learn the certificate
     was issued or the request canceled. No PDF in the email (comms.md: the
@@ -2367,6 +2457,15 @@ def _tell_resale_requester(obj: ResaleRequest, what: str) -> None:
         subject = f"Resale certificate #{obj.pk} issued"
         body = (
             f"The resale certificate for {home} (68 Pa.C.S. § 5407) was issued.\n\n"
+            f"The seller downloads it after signing in to the portal:\n{link}"
+        )
+    elif what == "corrected":
+        subject = f"Corrected resale certificate #{obj.pk} issued"
+        body = (
+            f"A corrected resale certificate for {home} (68 Pa.C.S. § 5407) was issued. It "
+            "replaces the certificate issued before, which no longer applies. Give the buyer "
+            "the corrected certificate: the buyer's five days to cancel under § 5407(d) start "
+            "again when they receive it.\n\n"
             f"The seller downloads it after signing in to the portal:\n{link}"
         )
     else:
@@ -2402,6 +2501,22 @@ RESALE = Workflow(
             after=_issue,
             confirm="Issue and sign the certificate? You sign it as yourself, in your office or "
             "role; it is sealed and stored, and the seller is told.",
+        ),
+        # D-RESALE-CORRECT (owner 2026-12-13): a corrected certificate
+        # supersedes the one issued; the note says what was corrected and is
+        # printed on it.
+        Transition(
+            "correct",
+            {"issued"},
+            "issued",
+            "resale.manage",
+            "Issue a corrected certificate",
+            guard=lambda obj, actor: _resale_issue_guard(obj, actor),
+            note_required=True,
+            after=_correct,
+            confirm="Issue a corrected certificate? You sign it as yourself; it replaces the "
+            "certificate issued before (which is kept), the buyer's five days to cancel start "
+            "again, and the seller is told.",
         ),
         Transition(
             "cancel",
@@ -2491,6 +2606,23 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     from ledger import resale
 
     return resale.build(obj)
+
+
+def corrected_certificate_preview(obj: ResaleRequest) -> bytes:
+    """A draft of the corrected certificate (D-RESALE-CORRECT): today's
+    figures and the saved answers, unsigned, titled as a draft, with the
+    correction note's place shown."""
+    from ledger import resale
+
+    earlier = certificate_revisions(obj)
+    last = earlier[-1] if earlier else None
+    correction = {
+        "number": (last.number + 1) if last else 2,
+        "supersedes_number": last.number if last else 1,
+        "supersedes_at": last.issued_at if last else obj.issued_at,
+        "reason": "[what was corrected: the note given when it is issued]",
+    }
+    return resale.build(obj, correction=correction, preview=True)
 
 
 def resale_source_clause(pos) -> str:
@@ -2611,8 +2743,10 @@ def save_disclosures(
             fields[details] = text if value == needs_details else ""
     with transaction.atomic():
         locked = ResaleRequest.objects.select_for_update().get(pk=obj.pk)
-        if locked.state not in ("submitted", "in_progress"):
-            raise LedgerError("Disclosures can be changed only before the certificate is issued.")
+        # D-RESALE-CORRECT: an issued certificate's answers may be changed for
+        # a corrected certificate; the issued one keeps what it printed.
+        if locked.state not in ("submitted", "in_progress", "issued"):
+            raise LedgerError("This request was canceled: its answers can no longer change.")
         ResaleRequest.objects.filter(pk=obj.pk).update(**fields)
         record_event("resale.disclosures_saved", actor=actor, request=request, target=obj)
 

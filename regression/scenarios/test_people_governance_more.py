@@ -307,6 +307,43 @@ def test_after_a_sale_the_buyer_sees_only_what_goes_with_the_home(world, as_, ef
         assert all(opens(who, d) for d in (sellers, survey, buyers)), who
 
 
+@pytest.mark.scenario("document.visibility", persona="buyer")
+def test_documents_for_this_home_follow_the_ownership_era(world, as_, effects):
+    """D-HOME-DOCS (0.107.0, owner 2026-12-13): the sold home's page lists
+    every document of every period for the board, manager and auditor; the
+    buyer's My home lists only the buyer's own period (and what goes with the
+    home), never the seller's; reading the lists changes nothing."""
+    import datetime
+
+    from django.utils import timezone
+
+    from core.scoping import system_access
+    from documents.models import Document
+
+    def added(title, days_ago):
+        doc = _document(world, visibility="lot", lot_name="sold", title=title)
+        with system_access("persona: when the document was added"):
+            Document.objects.filter(pk=doc.pk).update(
+                created_at=timezone.now() - datetime.timedelta(days=days_ago)
+            )
+        return doc
+
+    added("Fence permit (persona seller)", 60)
+    added("Gate code note (persona buyer)", 5)
+    home = reverse("lot_detail", args=[world.lots["sold"].pk])
+    as_("buyer").get(reverse("my_lot"))
+    effects.mark()
+    page = as_("buyer").get(reverse("my_lot")).content.decode()
+    assert 'data-testid="home-docs"' in page
+    assert "Gate code note (persona buyer)" in page
+    assert "Fence permit (persona seller)" not in page
+    for who in (*P.BOARD, "manager", "auditor"):
+        page = as_(who).get(home).content.decode()
+        assert "Fence permit (persona seller)" in page, who
+        assert "Gate code note (persona buyer)" in page, who
+    assert effects.nothing_changed(), effects.changes()
+
+
 BOARD_DOC_READERS = [*P.BOARD, "manager", "auditor"]
 BOARD_DOC_REFUSED = [
     "sole_owner",

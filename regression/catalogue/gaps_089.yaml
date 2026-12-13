@@ -31,3 +31,8 @@
   since: "0.89.0"
   docs: docs/manual/board.md
   match: ["^unit:documents/tests/test_home_documents_at_a_sale_089\\.py::"]
+# 0.107.0 (owner 2026-12-13): every document about a home on its page (D-HOME-DOCS).
+- feature: "Documents for this home: the board's home page lists every document of every ownership period (library, ARC files and decision letters, violation notices and photos, owner request files, resale certificates and corrections, recorded deeds, charge-back files, Paper mail to the home); an owner's My home lists only their own period's (and what goes with the home), never a previous owner's; another home's owner never reaches it; a file taken off a draft or failing its scan is never listed; each link re-checks access; a board member's own home reads as the homeowner's view"
+  since: "0.107.0"
+  docs: docs/manual/board.md
+  match: ["^unit:documents/tests/test_home_documents_0107\\.py::", "^scenarios:scenarios: people_governance_more::test_documents_for_this_home_follow_the_ownership_era"]

@@ -1363,6 +1363,10 @@ class Verification:
     pages: int = 0
     # A resale certificate issued in the portal (D192, 0.89.0).
     resale: object = None
+    # D-RESALE-CORRECT (0.107.0): the certificate it matched (number, when
+    # issued, who signed) and, when a corrected one replaced it, the newest.
+    resale_revision: object = None
+    superseded_by: object = None
 
 
 def _rate_ok(user) -> bool:
@@ -1431,9 +1435,30 @@ def _resale_check(data: bytes, digest: str) -> Verification | None:
     """A resale certificate issued here (D192): exactly the issued file
     (its SHA-256), or a copy naming one in its title that differs from it."""
     from documents import esign_seal
-    from ledger.models import ResaleRequest
+    from ledger.models import ResaleCertificateRevision, ResaleRequest
 
     with system_access("verify: resale certificates"):
+        # Every certificate issued, a superseded one too (D-RESALE-CORRECT):
+        # still genuine, and the page says which one replaced it.
+        revision = (
+            ResaleCertificateRevision.objects.filter(sha256=digest, resale__state="issued")
+            .select_related("resale")
+            .first()
+        )
+        if revision is not None:
+            newest = (
+                ResaleCertificateRevision.objects.filter(resale_id=revision.resale_id)
+                .order_by("-number")
+                .first()
+            )
+            return Verification(
+                "resale_genuine",
+                resale=revision.resale,
+                resale_revision=revision,
+                superseded_by=newest if newest.number != revision.number else None,
+                fingerprint_matches=True,
+                seal=esign_seal.validate(data) if revision.sealed else None,
+            )
         issued = ResaleRequest.objects.filter(issued_sha256=digest, state="issued").first()
         if issued is not None:
             return Verification(

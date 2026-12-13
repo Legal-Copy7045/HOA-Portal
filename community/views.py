@@ -76,6 +76,8 @@ def render_my_lot(request, bound=None):
     from community.name_views import OWNERSHIP_PREFILL
 
     prefill = request.session.pop(OWNERSHIP_PREFILL, None) if bound is None else None
+    from documents.home_documents import for_home
+
     return render(
         request,
         "community/my_lot.html",
@@ -85,6 +87,8 @@ def render_my_lot(request, bound=None):
                     lot,
                     [o for o in owners if o.lot_id == lot.pk],
                     owner_account_panel(request.user, lot.pk, bound, prefill),
+                    # D-HOME-DOCS: the documents of this owner's own time.
+                    for_home(lot, request.user),
                 )
                 for lot in lots
             ],
@@ -208,10 +212,14 @@ def lot_detail(request, pk):
         account_context(request.user, lot) if policy.can(request.user, "account.manage") else {}
     )
     current = [o for o in ownerships if o.is_active()]
+    from documents.home_documents import for_home
+
     return render(
         request,
         "community/lot_detail.html",
         {
+            # D-HOME-DOCS (owner 2026-12-13): every document about the home.
+            "all_home_docs": for_home(lot, request.user),
             **accounts,
             **own,
             "lot": lot,

@@ -14,8 +14,33 @@
   {% if obj.state == "issued" and obj.issuer_name %}
     <p class="small" data-testid="resale-signed">Issued and signed electronically by {{ obj.issuer_name }}, {{ obj.issuer_capacity }}, on {{ obj.issued_at|date:"M j, Y g:i A" }}. {% if obj.sealed %}Sealed with the association's document seal: check a copy with <a href="{% url 'signature_verify' %}">Verify a signed document</a>.{% else %}Not sealed (no document seal was set up when it was issued): a signature in ink may be added on a printed copy.{% endif %}</p>
   {% endif %}
-  {% if can_manage and obj.state != "issued" and obj.state != "cancelled" %}
+  {% if five_days %}
+    <p class="small" data-testid="resale-five-days">{% if current_revision.number > 1 %}This is corrected certificate {{ current_revision.number }}: it replaces the certificate issued before. {% endif %}The buyer may cancel until the certificate is provided and for five days after (68 Pa.C.S. § 5407(d)){% if current_revision.number > 1 %}; a corrected certificate starts the five days again{% endif %}. Provided today, the five days end {{ five_days.until|date:"M j, Y" }}.</p>
+  {% endif %}
+  {% if revisions %}
+    <section class="card" data-testid="resale-certificates" aria-labelledby="certs-h"><h2 id="certs-h">Certificates issued</h2>
+      <div class="table-wrap"><table class="list stack-sm">
+        <thead><tr><th scope="col">Certificate</th><th scope="col">Issued</th><th scope="col">Signed by</th><th scope="col">What was corrected</th><th scope="col"><span class="sr-only">Download</span></th></tr></thead>
+        <tbody>{% for r in revisions reversed %}
+          <tr data-testid="resale-certificate-{{ r.number }}"><td>{% if r.number == 1 %}Certificate 1{% else %}Corrected certificate {{ r.number }}{% endif %} {% if forloop.first %}{% status "issued" "Current" %}{% else %}{% status "superseded" "Superseded" %}{% endif %}</td>
+            <td data-label="Issued">{{ r.issued_at|date:"M j, Y g:i A" }}</td>
+            <td data-label="Signed by">{{ r.issuer_name }}{% if r.issuer_capacity %}<span class="muted small">, {{ r.issuer_capacity }}</span>{% endif %}</td>
+            <td data-label="Corrected">{{ r.reason|default:"" }}</td>
+            <td class="actions"><a class="btn secondary small" href="{% url 'resale_pdf' obj.pk %}?certificate={{ r.number }}">{% icon "download" %} PDF</a></td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </section>
+  {% endif %}
+  {% if correcting %}
+    <details class="card" id="correct" data-testid="resale-correct"{% if request.GET.correct %} open{% endif %}><summary><h2>Correct this certificate</h2></summary>
+      <p class="help">Something wrong on the issued certificate? Fix the answers below and save, check the draft, then choose <strong>Issue a corrected certificate</strong> under What do you want to do?, with a note saying what was corrected (it is printed on the certificate). Figures are taken again as of the day it is issued. The certificate issued before is kept and marked superseded, no fee is charged again, the seller is told, and the buyer's five days to cancel start again.</p>
+      <p><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}?preview=1" data-testid="resale-correct-preview">{% icon "download" %} Draft of the corrected certificate</a></p>
     {% if issue_needs %}
+      <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before a corrected certificate can be issued</strong><ul>{% for need in issue_needs %}<li>{% need need %}</li>{% endfor %}</ul></div></div>
+    {% endif %}
+  {% endif %}
+  {% if can_manage and obj.state != "cancelled" %}
+    {% if issue_needs and not correcting %}
       <div class="alert warning" data-testid="resale-issue-needs">{% icon "alert" %}<div><strong>Before it can be issued</strong><ul>{% for need in issue_needs %}<li>{% need need %}</li>{% endfor %}</ul></div></div>
     {% endif %}
     {% if signs_as and not signs_as.problem %}
@@ -47,7 +72,20 @@
         <label><input type="radio" name="termination_answer" value="outstanding"{% if cert_answers.termination_answer == "outstanding" %} checked{% endif %}> One was submitted and remains outstanding</label>
         <textarea id="cert-termination" name="termination" rows="2" aria-label="What was submitted and when">{{ cert_answers.termination }}</textarea></fieldset>
       <div class="form-actions"><button type="submit">Save answers</button></div></form></section>
+    {% if correcting %}</details>{% endif %}
   {% endif %}
   {% include "partials/put_on_agenda.html" with put=put_agenda %}
-  {% include "partials/workflow.html" with obj=obj %}
+  {% include "partials/workflow.html" with obj=obj no_history=True %}
+  <section class="card" data-testid="resale-history" aria-labelledby="resale-history-h">
+    <h2 id="resale-history-h">History</h2>
+    {% if cert_history %}
+      <ol class="timeline">
+        {% for e in cert_history %}
+          <li data-kind="{{ e.kind }}"><div class="what">{{ e.what }}{% if e.detail %} <span class="muted small">{{ e.detail }}</span>{% endif %}</div>
+            <div class="when">{{ e.at|date:"M j, Y g:i A" }} · {% actor_label e.who %}</div>
+            {% if e.note %}<div class="note">{{ e.note }}</div>{% endif %}</li>
+        {% endfor %}
+      </ol>
+    {% else %}<p class="muted">No steps yet.</p>{% endif %}
+  </section>
 {% endblock %}

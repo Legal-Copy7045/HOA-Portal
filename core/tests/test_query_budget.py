@@ -125,7 +125,10 @@ BUDGETS = {
     ("owner", "home"): 73,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
     ("owner", "my_account"): 80,  # 0.55.0: 113, 0.56.0: 73
-    ("owner", "my_lot"): 60,  # 0.55.0: 56, 0.56.0: 53
+    # 0.107.0 (D-HOME-DOCS): +6, Documents for this home reads each source once
+    # (library, ARC requests, violations, owner requests, resale certificates,
+    # account changes), never per row.
+    ("owner", "my_lot"): 66,  # 0.55.0: 56, 0.56.0: 53
     # 0.58.0 (D166): +2 on board pages, the getting-started checklist's "Review
     # the welcome letter" step asks whether the member may edit letters and
     # whether the board saved its own wording (two real queries).
@@ -150,7 +153,7 @@ BUDGETS = {
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
     ("board", "people"): 201,  # see history note above BUDGETS; 0.88.0 +4
-    ("board", "my_lot"): 196,  # see history note above BUDGETS; 0.88.0 +5
+    ("board", "my_lot"): 203,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS)
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
     ("manager", "finance_overview"): 126,  # 0.55.0: 120, 0.56.0: 109

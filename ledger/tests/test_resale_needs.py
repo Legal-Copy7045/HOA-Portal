@@ -222,10 +222,28 @@ def test_the_first_certificate_starts_from_the_old_settings(w):  # noqa: F811
     assert source
 
 
-def test_answers_only_while_open(ready, no_network):  # noqa: F811
+def test_answers_change_after_issue_only_for_a_correction(ready, no_network):  # noqa: F811
+    """0.107.0 (D-RESALE-CORRECT): an issued certificate's answers may be
+    changed for a corrected certificate; the issued copy never changes, and
+    a canceled request's answers never do."""
     obj = ready["obj"]
     _issue(obj, ready["treasurer"])
-    with pytest.raises(services.LedgerError):
-        services.save_disclosures(obj, "", actor=ready["treasurer"], answers={"judgments": "None"})
+    stored = services.issued_certificate(obj)
+    with stored.file.open("rb") as fh:
+        before = fh.read()
+    services.save_disclosures(
+        obj, "", actor=ready["treasurer"], answers={"judgments": "Changed (test)"}
+    )
     obj.refresh_from_db()
-    assert obj.state == "issued" and obj.judgments == "None"
+    assert obj.state == "issued" and obj.judgments == "Changed (test)"
+    assert services.issued_certificate(obj).pk == stored.pk
+    with stored.file.open("rb") as fh:
+        assert fh.read() == before
+    other = services.request_resale(
+        lot=ready["lot"], requester_name="Again (test)", actor=ready["owner"]
+    )
+    services.RESALE.apply(other, "cancel", actor=ready["treasurer"], note="Duplicate (test)")
+    with pytest.raises(services.LedgerError):
+        services.save_disclosures(
+            other, "", actor=ready["treasurer"], answers={"judgments": "None"}
+        )

@@ -232,14 +232,15 @@ def _pay_by_check(aw, cents):
     )
 
 
-def test_dashboard_pay_now_while_the_credit_does_not_cover_the_next_payment(client, aw):
+def test_dashboard_my_account_while_the_credit_does_not_cover_the_next_payment(client, aw):
     # $150.00 open, paid by check with $50.00 over: a $50.00 credit, and the
-    # next $200.00 dues are not covered, so Pay now stays.
+    # next $200.00 dues are not covered. Nothing is owed now, so the call to
+    # action is My account, not Pay now (owner 2026-12-13).
     _pay_by_check(aw, 20_000)
     card = _balance_card(client, aw["owner"])
     assert "$50.00 credit" in card
-    assert ">Pay now</a>" in card and 'data-testid="owner-pay-now"' in card
-    assert 'data-testid="owner-see-account"' not in card
+    assert 'data-testid="owner-pay-now"' not in card
+    assert ">My account</a>" in card and 'data-testid="owner-see-account"' in card
 
 
 def test_dashboard_my_account_when_the_credit_covers_the_next_payment(client, aw):
@@ -277,15 +278,16 @@ def test_owner_balances_buttons_by_coverage(aw):
     covered = SimpleNamespace(amount_cents=3_000, due_on=jan, covered_by_credit=True)
     owner = aw["owner"]
     (row,) = zones.owner_balances(owner, [{**home, "next": uncovered}], [])
-    assert (row["pay_url"], row["pay_label"]) == ("/pay/ahead/", "Pay now")
+    assert row["pay_url"] == "" and row["account_url"] == reverse("my_account")
     (row,) = zones.owner_balances(owner, [{**home, "next": covered}], [])
     assert row["pay_url"] == "" and row["account_url"] == reverse("my_account")
     assert row["account_label"] == "My account"
     (row,) = zones.owner_balances(owner, [{**home, "balance": 0, "next": None}], [])
     assert row["pay_url"] == "" and row["account_label"] == "My account"
-    # Nothing owed and the next payment not covered: Pay now (a payer only).
+    # Nothing owed and the next payment not covered: still "My account"
+    # (owner 2026-12-13), never a Pay button.
     (row,) = zones.owner_balances(owner, [{**home, "balance": 0, "next": uncovered}], [])
-    assert row["pay_url"] == "/pay/ahead/"
+    assert row["pay_url"] == "" and row["account_label"] == "My account"
     (row,) = zones.owner_balances(
         owner, [{**home, "balance": 0, "next": uncovered, "pay_ahead": ""}], []
     )

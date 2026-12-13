@@ -1183,10 +1183,10 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 if balance < 0
                 else f"{format_cents(0)}: nothing due."
             )
-            # Owner, 2026-12-05: "Pay now" only when something is upcoming that
-            # the account's credit does not cover; otherwise "My account".
-            covered = nxt is None or getattr(nxt, "covered_by_credit", False)
-            tone, url = "success", "" if covered else h.get("pay_ahead")
+            # Owner 2026-12-13 (replacing 2026-12-05's pay-ahead button): with
+            # nothing owed the call to action is always "My account", which
+            # still offers paying ahead.
+            tone, url = "success", ""
             step = False
         if nxt is not None:
             line += (" " if line else "") + (

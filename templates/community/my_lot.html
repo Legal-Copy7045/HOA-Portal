@@ -3,7 +3,7 @@
 {% block title %}My home · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>My home</h1><p class="subtitle">Your home, the people on your account, and changes you have asked the board to make.</p></div></div>
-  {% for lot, ownerships, acct in lots %}
+  {% for lot, ownerships, acct, all_home_docs in lots %}
     <section class="card" id="people-{{ lot.pk }}">
       {% url "timeline_lot" lot.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="home" %}
       <div class="card-head"><div>{% home_title lot "h2" %}</div>{% if acct.account %}<span class="small muted">Account number {{ acct.account.number }}</span>{% endif %}</div>
@@ -61,6 +61,7 @@
             {% if ch.state == "pending" and ch.requested_by_id == user.pk %}<form method="post" action="{% url 'account_change_withdraw' ch.pk %}">{% csrf_token %}<button type="submit" class="secondary small">Withdraw</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
       {% endif %}
     </section>
+    {% include "documents/_home_all_documents.html" %}
   {% endfor %}
   <div class="grid grid-3">
     {% if user|can:"arc.submit" %}<a class="stat" href="{% url 'arc_list' %}?mine=1"><div class="label">{% icon "pencil" %} Home change requests (ARC)</div><div class="hint">Apply for exterior changes and track decisions</div></a>{% endif %}

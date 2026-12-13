@@ -459,6 +459,9 @@ def _unsaved(
             shared[RECEIPT] = bool(receipt)
     if document:
         shared[DOCUMENT] = {"kind": str(document["kind"]), "key": str(document["key"])}
+        # Which copy it was made for (a resale certificate's number, 0.107.0).
+        if isinstance(document.get("revision"), int):
+            shared[DOCUMENT]["revision"] = document["revision"]
 
     return Mailing(
         kind=defaults["kind"],

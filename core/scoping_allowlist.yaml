@@ -199,6 +199,7 @@
   "remind_voter": {uses: 2, reason: "arc remind"}
   "remove_file": {uses: 2, reason: "arc remove file"}
   "removed_file_ids": {uses: 1, reason: "arc removed files"}
+  "removed_file_ids_for": {uses: 1, reason: "arc removed files (several requests already in scope)"}
   "reviewer_shortfalls": {uses: 1, reason: "arc reviewer coverage"}
   "roles_for_person": {uses: 1, reason: "arc owner check"}
   "set_affected_lots": {uses: 2, reason: "affected lots: own-matter check; set affected lots"}
@@ -942,6 +943,10 @@
   "standing_sweep": {uses: 1, reason: "esign: seats for standing acknowledgements"}
 "documents/esign_views.py":
   "signature_action": {uses: 1, reason: "esign: replacement person"}
+"documents/home_documents.py":
+  "_arc": {uses: 1, reason: "home documents: ARC decisions of requests read through the reader's scoped queryset"}
+  "_files": {uses: 1, reason: "home documents: files of matters read through the reader's scoped queryset"}
+  "_resale": {uses: 1, reason: "home documents: certificates of resale requests read through the reader's scoped queryset"}
 "documents/management/commands/rescan_files.py":
   "Command.handle": {uses: 1, reason: "rescan files"}
 "documents/models.py":
@@ -1464,10 +1469,12 @@
   "facts": {uses: 2, reason: "resale certificate; resale certificate facts"}
   "governing_documents": {uses: 1, reason: "resale certificate governing documents"}
   "issue_problems": {uses: 1, reason: "resale certificate: what issue needs"}
-  "prefill": {uses: 3, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
+  "prefill": {uses: 4, reason: "resale certificate: the board's form starts from the last issued certificate's answers (or the old standing settings); shown only on a page for resale.manage"}
   "signatory": {uses: 1, reason: "resale: signatory"}
   "special_assessment_schedule": {uses: 2, reason: "resale: special assessments; resale certificate special assessments"}
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
+"ledger/resale_history.py":
+  "history": {uses: 1, reason: "resale history: audit events about a request the reader opened through its scoped queryset"}
 "ledger/reserve_views.py":
   "_lot_count": {uses: 1, reason: "reserve plan per-lot figure"}
 "ledger/returned_checks.py":
@@ -1475,6 +1482,7 @@
   "returnable": {uses: 1, reason: "returned check"}
 "ledger/services.py":
   "_actual_for": {uses: 1, reason: "ledger service"}
+  "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
   "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
@@ -1487,6 +1495,7 @@
   "balance": {uses: 1, reason: "ledger service"}
   "balances": {uses: 1, reason: "ledger service"}
   "budget_vs_actual": {uses: 1, reason: "ledger service"}
+  "certificate_revisions": {uses: 1, reason: "resale: certificates of a request the caller fetched through its scoped queryset"}
   "charges_began": {uses: 1, reason: "charges began"}
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
