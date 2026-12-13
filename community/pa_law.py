@@ -184,8 +184,8 @@ GROUP_NOTES: dict[str, str] = {
         "Optional. If the Declaration, the Bylaws, the board or a lender set insurance "
         "minimums, you can note them here. The portal compares them with the policies on file "
         "and only points out a difference; nothing is blocked. Leave everything blank if the "
-        f"documents set none (many don't). What the Act says ({ACT} § 5312) is shown on "
-        "Renewals."
+        f"documents set none (many don't). What the Act says ({ACT} § 5312) is shown with "
+        "each policy."
     ),
     "Document retention": (
         f"The association must keep financial and other records sufficiently detailed to "

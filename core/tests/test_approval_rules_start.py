@@ -258,6 +258,9 @@ def test_every_row_with_a_fresh_setting_is_enforced_by_its_site():
             re.search(r"approval_rules\.(alone|require_fresh|fresh_on|is_fresh|propose)\(", t)
             or "_alone_ok(" in t
             or "_require_fresh(" in t
+            # A live meeting's own steps (D-LIVE-SESSION, 0.106.0): the rule's check
+            # unless the session's own sign-in stands in for it.
+            or "require_fresh_unless_live(" in t
             or "rule_key=" in t
             for t in readers
         ), key

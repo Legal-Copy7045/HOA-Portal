@@ -123,10 +123,12 @@ def test_money_tables_stack_on_phones_with_labels(client, w):
 
 
 def test_main_actions_come_first(client, w):
-    """WT-043: Pay online / statement before the statement; the lot account's
-    payment, charge and credit forms before the entries."""
+    """WT-043: the statement's download before its entries (since 0.106.0, owner
+    2026-12-13, inside the Statement section below Open charges); the lot
+    account's payment, charge and credit forms before the entries."""
     page = _page(client, w["owner"], reverse("my_account"))
-    assert page.index("Download statement (PDF)") < page.index("<h3>Statement</h3>")
+    start = page.index("<h3>Statement</h3>")
+    assert start < page.index("Download statement (PDF)") < page.index("Newest first", start)
     page = _page(client, w["board"], reverse("lot_ledger", args=[w["lot_a"].pk]))
     assert page.index("<summary>Record a payment</summary>") < page.index("All entries")
 
