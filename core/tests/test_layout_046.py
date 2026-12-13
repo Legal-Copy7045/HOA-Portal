@@ -493,10 +493,13 @@ def test_finance_cards_carry_no_menu_shortcut_note(client, w):
 def test_setup_count_names_the_review_step(client, w):
     html = _html(client, w["board"], reverse("settings_hub"))
     if "Setup has not been run yet" in html:
-        # b083: setup in sections, six steps marked, then the review.
-        assert re.search(r"\d+ steps in \d+ sections", html)
+        # B5 (0.104.0): the needed steps first, the rest under "Review when ready",
+        # and the review of every decision stays the last step.
+        assert re.search(r"the portal needs \d+ steps", html)
         assert "Needed before opening" in html
-        assert "then a review of every decision" in html
+        later = r"The other \d+ steps are listed under <strong>Review when ready</strong>"
+        assert re.search(later, html)
+        assert "Review of every decision</a> (the last step)" in html
 
 
 def test_setup_review_folds_unflagged_steps(client, w):

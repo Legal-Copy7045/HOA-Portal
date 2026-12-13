@@ -1121,7 +1121,7 @@
   last: "not done yet"
 - key: setup parts and progress on a phone
   check: "As a board member on a phone and a desktop: Settings > Setup guide shows its sections with 'Needed before opening' tags and the same count as the My items card (0.83.0: seven sections, no 'Optional, later'); a step's page shows its section, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
-  steps: "Sign in as a board member; open Settings; start setup; step through the needed steps; skip a step that is not needed and check its note and that the needed count does not change; open Features, Books and Meetings and voting on a phone."
+  steps: "Sign in as a board member; open Settings; start setup; step through the needed steps; skip a step that is not needed and check its note and that the needed count does not change; open Features, Books and Votes and elections on a phone."
   last: "not done yet"
 - key: menus invitations and help read well on a phone (0.69.0)
   check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
@@ -2153,11 +2153,11 @@
   last: "not done yet"
 - key: "base calendar 094: the proposed year reads right on a phone and desktop"
   check: "As a board member on a phone and on a desktop, open Calendar → Base calendar for next year: the meetings, publications and deadlines read clearly, each with its date and citation, the Confirm with your governing documents marks are visible, and the date and time fields are easy to change (0.94.0, D-BASECAL)."
-  steps: "POC: set the timing on Community setup → Meetings and voting; open Calendar → Base calendar; switch FY; change one meeting's date; do not confirm."
+  steps: "POC: set the timing on Community setup → Calendar; open Calendar → Base calendar; switch FY; change one meeting's date; do not confirm."
   last: "not done yet"
 - key: "base calendar 094: counsel or the board confirms the dates against the Bylaws"
   check: "The board checks the proposed annual meeting month, the board meeting schedule, the budget meeting lead time and the proposed-budget lead time against the community's Bylaws and records each with its citation; counsel confirms the § 5303(b), § 5308, § 5314(a) and § 5316(b) summaries against the current official text (0.94.0, D-BASECAL)."
-  steps: "Community setup → Meetings and voting: Operational calendar rules; the Base calendar page's Your timing card shows no Confirm marks afterwards."
+  steps: "Community setup → Calendar: Operational calendar rules; the Base calendar page's Your timing card shows no Confirm marks afterwards."
   last: "not done yet"
 - key: "meeting statute 095: counsel confirms the four Act 115 readings"
   check: "Counsel confirms against the current official text: § 5308(d) counted from the day voting opens; § 5308(e) covers owners' meetings only and a link the board keeps working for six months satisfies 'maintained and available'; § 5306(a)(6)(ii) online ballots are the absentee ballots and a board-named owner who is not on the board or the manager is an independent reviewer; § 5309(a)(2) 'two subsequent meetings' means two in a row, each adjourned to the next (0.95.0, D-STATUTE-0.95)."

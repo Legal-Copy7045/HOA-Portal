@@ -1099,7 +1099,7 @@ details.list-filter > summary { width: max-content; }
 .setup-progress progress { width: 100%; max-width: 32rem; height: 10px; accent-color: var(--green-700); }
 .setup-form { max-width: none; }
 /* B3 (0.104.0): one row per setting, the page's full width: value | citation | flags, proposal and "About this". */
-.setup-fold-body > .setup-rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr); gap: .25rem 1.25rem; align-items: start; }
+.setup-fold-body > .setup-rule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr); gap: .25rem 1.25rem; align-items: start; }
 .setup-fold-body > .setup-rule .field { margin: 0; }
 .setup-fold-body > .setup-rule .setup-default, .setup-fold-body > .setup-rule .setup-use-default { margin: .2rem 0 0; }
 .setup-row-none { margin: 1.9rem 0 0; }
