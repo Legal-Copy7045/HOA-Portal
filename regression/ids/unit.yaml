@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22723
+# highest issued: UNIT-22724
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18400,3 +18400,4 @@ UNIT-22720: "community/tests/test_free_citations_and_currency.py::test_a_malform
 UNIT-22721: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[three-decimals]"
 UNIT-22722: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[exponent]"
 UNIT-22723: "community/tests/test_free_citations_and_currency.py::test_a_malformed_amount_is_refused_not_reread[parens]"
+UNIT-22724: "ledger/tests/test_finance_options.py::test_no_interest_wording_for_owners_when_nothing_is_charged"

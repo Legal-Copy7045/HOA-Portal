@@ -349,7 +349,9 @@ def owner_notice(request=None) -> str:
     if not features.enabled(FEATURE, request):
         return ""
     policy = current_policy()
-    if policy.problem:
+    # Owner 2026-12-13: shown only while interest is on and actually charging;
+    # at 0% (or no valid rate) owners see nothing about interest.
+    if policy.problem or not policy.rate_bp or policy.rate_bp <= 0:
         return ""
     text = (
         f"Overdue {{terms}} earn simple interest of {monthly_rate_text(policy.rate_bp)}% a month "
