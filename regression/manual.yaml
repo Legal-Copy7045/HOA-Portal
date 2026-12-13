@@ -2243,3 +2243,7 @@
   check: "Budget and money (owner): the Compared column shows only a plus or minus amount, in plain ink; the Money in and money out chart uses teal and amber (clearly different) in light and dark. Neighbor directory: the lot map is at the top, tapping a lot on a phone shows its card, owners, board and committees below. Calendar > Past meetings: Minutes opens the file directly. As a board member, My items > approve adding a person to a household lands with the request at the top of the screen, outlined, on a phone too (MAN-960)."
   steps: "POC demo data; an owner asks to add a person to their home; sign in as an owner, then a board member, on desktop and phone."
   last: "not done yet"
+- key: "live meeting: join from the dashboard, no re-check, make this a motion"
+  check: "With a board meeting started live, Join live meeting is the first thing on the Dashboard on a desktop and a phone, without scrolling, for a board member (opens the live page) and an owner (opens the meeting's page); a board member signed in earlier that day taps I'm here and is not asked for the passkey again; the chair adds an item from the floor without a motion, sees Make this a motion, writes one, asks the board to approve, the board votes; the minutes say the item was not in the posted notice when it was brought forward; after End meeting the Dashboard card is gone (MAN-970)."
+  steps: "POC demo data; a scheduled board meeting starting now; two board logins (one on a phone) and an owner login."
+  last: "not done yet"

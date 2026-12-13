@@ -10,12 +10,20 @@ A member whose own matter it is (core/conflicts.py) is recused and cannot
 vote; the manager never votes. A checked-in member who does not vote is
 "present, did not vote": counted for the quorum, not for the result.
 
-The owner-approved trade-off (D-LIVE): the one fresh check at "I'm here"
+The owner-approved trade-off (D-LIVE): the one check at "I'm here"
 covers that member's votes in that meeting, on that browser session only,
 until the chair ends the meeting or 6 hours pass, whichever is first.
 Signing out or another device needs a new check-in. The audit marks votes
 cast under the meeting check-in. Nothing else is covered: money, keys and
 permissions keep their own checks.
+
+No re-check during a live meeting (D-LIVE-SESSION, owner 2026-12-13): while
+the meeting is live, "I'm here" and the live screen's steps whose approval
+rule asks for a fresh check (Put to an owner vote) take the session's own
+sign-in instead of a new prompt, when that session used a passkey or app in
+the last :data:`LIVE_SESSION_HOURS` hours, is not demo-switched, and the
+meeting started at most :data:`LIVE_WINDOW_HOURS` hours ago
+(:func:`live_session_covers`). Outside that, the fresh check asks as before.
 
 Present by phone: the chair marks a member present by phone and records
 the votes they say aloud (``how="recorded"``, recorded by the chair). Never
@@ -69,6 +77,10 @@ from governance.models import (
 )
 
 CHECKIN_HOURS = 6
+# D-LIVE-SESSION (owner 2026-12-13): no new prompt for the live meeting's own
+# steps while it is live; the bounds that stand in for the fresh check.
+LIVE_SESSION_HOURS = 12  # the session's passkey or app use at most this old (the session's age)
+LIVE_WINDOW_HOURS = CHECKIN_HOURS  # never more than this long after the meeting started
 START_EARLY_MINUTES = 30
 SESSION_KEY = "live_meeting_checkins"
 CHOICES = {
@@ -427,16 +439,70 @@ def take_chair(meeting, *, actor, request=None) -> None:
         _audit("meeting.live_chair_taken", actor, request, meeting, from_user_id=before)
 
 
+def live_session_covers(meeting, request, now=None) -> bool:
+    """Whether this request's own sign-in stands in for a fresh check on a
+    step of ``meeting`` (D-LIVE-SESSION): the meeting is live (started, not
+    ended, at most ``LIVE_WINDOW_HOURS`` since its start), the person is
+    signed in, not demo-switched, and this session used a passkey or
+    authenticator app (never a password, an emailed or phone code, a
+    recovery code or a method still in its 24-hour wait) within the last
+    ``LIVE_SESSION_HOURS`` hours. Only the meeting's own steps ask this."""
+    from core import demo_mode
+
+    if request is None or meeting is None:
+        return False
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated or demo_mode.switched(request):
+        return False
+    live = live_of(meeting)
+    if not is_running(live):
+        return False
+    now = timezone.now() if now is None else now
+    if now - live.started_at >= datetime.timedelta(hours=LIVE_WINDOW_HOURS):
+        return False
+    found = fresh_mfa.last_factor(request)
+    if found is None:
+        return False
+    age = now.timestamp() - found[0]
+    return 0 <= age < LIVE_SESSION_HOURS * 3600
+
+
+LIVE_SESSION, FRESH = "live_session", "fresh"
+
+
+def require_fresh_unless_live(meeting, request, *, rule: str = "", error=None) -> str:
+    """A live meeting step's check (D-LIVE-SESSION): "live_session" when
+    :func:`live_session_covers`, else the fresh check (the approval
+    ``rule``'s, when given and on; else always) and "fresh" ("" when the
+    rule asks for none). Raises ``error`` when the check is needed and not
+    fresh; the page then asks for it as before."""
+    error = error or LiveMeetingError
+    if live_session_covers(meeting, request):
+        return LIVE_SESSION
+    if rule:
+        from core import approval_rules
+
+        if not approval_rules.fresh_on(rule):
+            return ""
+        approval_rules.require_fresh(rule, request, error=error)
+        return FRESH
+    fresh_mfa.require(request, error=error)
+    return FRESH
+
+
 def check_in(meeting, *, actor, request) -> MeetingCheckIn:
-    """ "I'm here": a serving board member, on their own device, after a fresh
-    passkey or authenticator check. Covers their votes in this meeting, on
-    this browser session only, for 6 hours or until the meeting ends."""
+    """ "I'm here": a serving board member, on their own device, signed in
+    with a passkey or app (while the meeting is live the session's sign-in
+    counts, D-LIVE-SESSION; else a fresh check). Covers their votes in this
+    meeting, on this browser session only, for 6 hours or until the meeting
+    ends."""
     require(actor, "meeting.check_in", request=request)
     me = _serving_person(actor)
     if request is None:
         raise LiveMeetingError("Check in from your own device.")
-    fresh_mfa.require(request, error=LiveMeetingError)
-    method = fresh_mfa.fresh_type(request) or ""
+    basis = require_fresh_unless_live(meeting, request)
+    found = fresh_mfa.last_factor(request)
+    method = (fresh_mfa.fresh_type(request) or (found[1] if found else ""))[:16]
     token = secrets.token_urlsafe(32)
     now = timezone.now()
     with transaction.atomic():
@@ -460,6 +526,7 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
             checkin_id=checkin.pk,
             how=CheckInHow.DEVICE,
             fresh_method=method,
+            basis=basis,
         )
     store = request.session.get(SESSION_KEY)
     store = dict(store) if isinstance(store, dict) else {}
@@ -1261,6 +1328,53 @@ def board_view(meeting, user, request) -> dict:
             out["may_vote"] = (
                 out["can_decide"] and me.pk in decision.eligible and checkin is not None
             )
+    return out
+
+
+# The dashboard's "Join live meeting" (owner 2026-12-13): a meeting left
+# running by mistake stops showing this long after it started.
+DASHBOARD_HOURS = 12
+
+
+def joinable_now(user, now=None) -> list[dict]:
+    """The live meetings ``user`` may join now, for the top of the
+    Dashboard: running (started, not ended, at most ``DASHBOARD_HOURS``
+    old), scheduled, and visible to them (``Meeting.objects.for_user``:
+    owners never see an executive session). The board and the manager
+    (``agenda.view``) go to the live screen, everyone else to the meeting's
+    page, where owners watch. Presentation only: each page checks again."""
+    from django.urls import reverse
+
+    if (
+        user is None
+        or not getattr(user, "is_authenticated", False)
+        or not can(user, "meeting.view")
+    ):
+        return []
+    now = timezone.now() if now is None else now
+    visible = Meeting.objects.for_user(user).filter(status=MeetingStatus.SCHEDULED)
+    lives = (
+        LiveMeeting.objects.filter(
+            ended_at__isnull=True,
+            started_at__gte=now - datetime.timedelta(hours=DASHBOARD_HOURS),
+            meeting__in=visible,
+        )
+        .select_related("meeting")
+        .order_by("started_at", "pk")
+    )
+    board = can(user, "agenda.view")
+    out = []
+    for row in lives:
+        m = row.meeting
+        out.append(
+            {
+                "meeting": m,
+                "started_at": row.started_at,
+                "url": reverse("meeting_live" if board else "meeting_detail", args=[m.pk]),
+                "join_url": m.join_url if m.join_url.startswith("https://") else "",
+                "board": board,
+            }
+        )
     return out
 
 

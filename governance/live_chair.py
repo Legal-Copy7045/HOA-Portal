@@ -269,6 +269,43 @@ def no_action(meeting, *, actor, request=None) -> LiveItemWork:
     return work
 
 
+def make_motion(meeting, motion, *, actor, request=None):
+    """The chair makes the current discussion-only item a motion (an item
+    added or brought forward from the floor without one): it then goes to
+    the board like any other ("Ask the board to approve", seconded and
+    voted on the live screen). Same people as amending a motion: the chair
+    of the running meeting, never on their own matter. The item keeps its
+    marks ("brought forward from the floor; not in the posted notice", or
+    "added at the meeting"), so the minutes still say so. Only a board
+    meeting or executive session runs live; 68 Pa.C.S. § 5308(a) (a notice
+    lists the agenda) covers owners' meetings (agenda.FORWARD_NOTE)."""
+    text = (motion or "").strip()[:5000]
+    if not text:
+        raise LiveMeetingError("Write the motion.")
+    # The own-matter refusal is audited outside the transaction.
+    live._refuse_own_first(meeting, actor, request, "live_make_motion", current=True)
+    with transaction.atomic():
+        live_row, item = _current(meeting, actor, request, "live_make_motion")
+        if item.needs_decision:
+            raise LiveMeetingError("This item already has a motion.")
+        if item.state not in (AgendaState.PROPOSED, AgendaState.SENT):
+            raise LiveMeetingError("This item has already been decided.")
+        agenda._items().filter(pk=item.pk).update(needs_decision=True, motion_text=text)
+        item.needs_decision, item.motion_text = True, text
+        live._touch(live_row)
+        live._audit(
+            "meeting.item_made_motion",
+            actor,
+            request,
+            meeting,
+            item_id=item.pk,
+            brought_forward=bool(item.brought_forward),
+            added_at_meeting=bool(item.added_at_meeting),
+            private=bool(item.private),
+        )
+    return item
+
+
 def add_from_floor(meeting, *, title, motion="", actor, request=None):
     """An item raised at the meeting: on the agenda now ("added at the
     meeting"); private in the executive session, public in the open one."""
@@ -369,10 +406,12 @@ def _owner_vote_type(item, motion: str = "") -> str:
 def ask_owner_vote(meeting, *, actor, request=None):
     """The board is asked to approve sending the current item's question to
     an owner vote (a board vote opens now, like "Ask the board to
-    approve"); once adopted, the owner vote opens (``start_owner_vote``)."""
-    from core import approval_rules
-
-    approval_rules.require_fresh(OWNER_VOTE_RULE, request, error=LiveMeetingError)
+    approve"); once adopted, the owner vote opens (``start_owner_vote``).
+    Its approval rule's fresh check, when on, is met by the session's own
+    sign-in while the meeting is live (D-LIVE-SESSION)."""
+    basis = live.require_fresh_unless_live(
+        meeting, request, rule=OWNER_VOTE_RULE, error=LiveMeetingError
+    )
     require(actor, "vote.manage", request=request)
     live_row = live.live_of(meeting)
     item = live_row.current_item if live_row is not None else None
@@ -410,6 +449,7 @@ def ask_owner_vote(meeting, *, actor, request=None):
         meeting,
         item_id=decision.item_id,
         decision_id=decision.pk,
+        basis=basis,
     )
     return decision
 

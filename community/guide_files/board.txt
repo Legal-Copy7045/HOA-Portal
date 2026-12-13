@@ -48,7 +48,7 @@ A meeting's page walks you through five steps: [[Notice]], [[Agenda]], [[Packet]
 1. [[Draft the notice]]: another board member approves it before it goes to owners.
 2. Build the agenda: add suggested items, or [[Add an item to this meeting]].
 3. Build the packet: the board packet and an owner packet without private items.
-4. On the day, run the meeting from its page: check-in code, motions and votes.
+4. On the day, run the meeting from its page: check-in code, motions and votes. While it is live, **Join live meeting** is at the top of your Dashboard, and you are not asked to confirm with your passkey again for the meeting's own steps. An item raised from the floor without a motion gets **Make this a motion** so the board can vote on it.
 5. Afterwards, draft the minutes for the board to approve.
 
 ![A board meeting's five steps, from notice to minutes](board-meeting)

@@ -723,9 +723,10 @@ FRESH_MFA_ACTIONS = {
     # The association inbox (0.70.0 part 3): a second board member agreeing
     # to save an emailed address for a person (core.delayed, agree_needs_fresh).
     "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
-    "meeting.check_in": "checking in at a live board meeting (I'm here); that one check covers "
-    "the member's votes in that meeting on that browser session until the meeting ends or 6 "
-    "hours pass (D-LIVE), nothing else",
+    "meeting.check_in": "checking in at a live board meeting (I'm here); while the meeting is "
+    "live a passkey or app sign-in in the last 12 hours counts (D-LIVE-SESSION); it covers the "
+    "member's votes in that meeting on that browser session until the meeting ends or 6 hours "
+    "pass (D-LIVE), nothing else",
     # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
     "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }
