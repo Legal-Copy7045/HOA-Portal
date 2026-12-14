@@ -579,7 +579,7 @@ SECTION_HUBS = {
                 "Sends and deliveries",
                 "sends",
                 "send",
-                "comms.view_sends",
+                "comms.view_deliveries",
                 "Every email and letter sent, with the service's reference and delivery.",
                 False,
             ),

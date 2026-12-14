@@ -192,7 +192,7 @@ _RESET = {
         RecoveryShorteningDecision RecoveryLink PhoneSignIn PhoneCodeEvent AuthenticatorHold
         ReminderDismissal LoginStatusEvent
     """,
-    "audit": "AuditEvent AuditEventNetwork BackgroundRun BackgroundDay",
+    "audit": "AuditEvent AuditEventNetwork WorkerJob WorkerDay",
     "community": """
         Lot Person Account Ownership BoardSeat OfficeHolding RoleAssignment SysadminNomination
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest

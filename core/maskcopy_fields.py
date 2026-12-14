@@ -294,8 +294,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "accounts.PhoneSignIn": {"number": PHONE, "previous_number": PHONE},
     # --- audit: the structure is kept; ids only (CLAUDE.md), addresses dropped -----------
     # 0.109.0 (D-ACTIVITY): background job runs, task names and states only.
-    "audit.BackgroundRun": {"task": K, "status": K},
-    "audit.BackgroundDay": {"task": K},
+    "audit.WorkerJob": {"task": K, "status": K},
+    "audit.WorkerDay": {"task": K},
     "audit.AuditEvent": {
         "action": K,
         "outcome": K,

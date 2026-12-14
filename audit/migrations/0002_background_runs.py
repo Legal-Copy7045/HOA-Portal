@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.CreateModel(
-            name="BackgroundRun",
+            name="WorkerJob",
             fields=[
                 (
                     "id",
@@ -37,7 +37,7 @@ class Migration(migrations.Migration):
             },
         ),
         migrations.CreateModel(
-            name="BackgroundDay",
+            name="WorkerDay",
             fields=[
                 (
                     "id",
@@ -58,10 +58,10 @@ class Migration(migrations.Migration):
             options={
                 "ordering": ["-day", "task"],
                 "constraints": [
-                    models.UniqueConstraint(fields=("day", "task"), name="background_day_once")
+                    models.UniqueConstraint(fields=("day", "task"), name="worker_day_once")
                 ],
             },
         ),
-        *append_only_trigger_operations("audit_backgroundrun"),
-        *append_only_trigger_operations("audit_backgroundday"),
+        *append_only_trigger_operations("audit_workerjob"),
+        *append_only_trigger_operations("audit_workerday"),
     ]

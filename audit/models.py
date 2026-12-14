@@ -89,7 +89,7 @@ class AuditEventNetwork(models.Model):
 # can hold ids or tokens.
 
 
-class BackgroundRun(AppendOnlyModel):
+class WorkerJob(AppendOnlyModel):
     """One background job that finished: every job started from a page or
     by another job, and every failed one. Copied from the worker's own job
     table (which removes finished jobs after two weeks) by
@@ -111,7 +111,7 @@ class BackgroundRun(AppendOnlyModel):
         return f"background run #{self.pk}"
 
 
-class BackgroundDay(AppendOnlyModel):
+class WorkerDay(AppendOnlyModel):
     """How often a scheduled task ran on one day and how many runs failed,
     written once the day is over (``audit.background.summarise``)."""
 
@@ -125,7 +125,7 @@ class BackgroundDay(AppendOnlyModel):
     class Meta:
         ordering = ["-day", "task"]
         constraints = [
-            models.UniqueConstraint(fields=["day", "task"], name="background_day_once"),
+            models.UniqueConstraint(fields=["day", "task"], name="worker_day_once"),
         ]
 
     def __str__(self) -> str:

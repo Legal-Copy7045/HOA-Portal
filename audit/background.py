@@ -5,7 +5,7 @@ the background tasks").
 The worker's own job table (``procrastinate_jobs`` and its events) says what
 ran and how it ended, but it removes finished jobs after two weeks
 (``core.tasks.remove_old_jobs``). Every ten minutes ``collect`` copies each
-newly finished job into the append-only ``BackgroundRun``:
+newly finished job into the append-only ``WorkerJob``:
 
 * every job started from a page or by another job (sending a notice,
   statements, an email to the board, a scan), succeeded or not;
@@ -13,7 +13,7 @@ newly finished job into the append-only ``BackgroundRun``:
 
 The scheduled jobs that ran fine (the heartbeat every five minutes, the
 delivery reports, the daily checks) are counted per task and day instead
-(``BackgroundDay``, written once the day is over by ``summarise``), so the
+(``WorkerDay``, written once the day is over by ``summarise``), so the
 log says they ran without hundreds of identical rows.
 
 Only the task's name, its status, attempts and times are read: never its
@@ -61,14 +61,12 @@ def _finished_since(since: datetime.datetime) -> list[tuple]:
 def collect(now: datetime.datetime | None = None) -> int:
     """Copy the finished jobs the log keeps one by one; returns how many
     were added. Safe to run again: a job is copied once (``job_id``)."""
-    from audit.models import BackgroundRun
+    from audit.models import WorkerJob
     from core.job_health import short_name
 
     now = now or timezone.now()
     since = now - datetime.timedelta(days=LOOK_BACK_DAYS)
-    known = set(
-        BackgroundRun.objects.filter(finished_at__gte=since).values_list("job_id", flat=True)
-    )
+    known = set(WorkerJob.objects.filter(finished_at__gte=since).values_list("job_id", flat=True))
     added = 0
     for job_id, name, status, attempts, queued, started, finished, is_periodic in _finished_since(
         since
@@ -79,7 +77,7 @@ def collect(now: datetime.datetime | None = None) -> int:
             continue  # counted per day by summarise
         try:
             with transaction.atomic():
-                BackgroundRun.objects.create(
+                WorkerJob.objects.create(
                     job_id=job_id,
                     task=short_name(name),
                     status=status[:12],
@@ -109,10 +107,10 @@ def summarise(day: datetime.date | None = None) -> int:
 
 
 def _summarise_day(day: datetime.date) -> int:
-    from audit.models import BackgroundDay
+    from audit.models import WorkerDay
     from core.job_health import short_name
 
-    if BackgroundDay.objects.filter(day=day).exists():
+    if WorkerDay.objects.filter(day=day).exists():
         return 0
     start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
     end = start + datetime.timedelta(days=1)
@@ -136,7 +134,7 @@ def _summarise_day(day: datetime.date) -> int:
     for task, (runs, failed, first, last) in sorted(counts.items()):
         try:
             with transaction.atomic():
-                BackgroundDay.objects.create(
+                WorkerDay.objects.create(
                     day=day, task=task, runs=runs, failed=failed, first_at=first, last_at=last
                 )
         except IntegrityError:
@@ -146,10 +144,10 @@ def _summarise_day(day: datetime.date) -> int:
 
 
 def runs_between(start: datetime.datetime, end: datetime.datetime) -> list:
-    from audit.models import BackgroundRun
+    from audit.models import WorkerJob
 
     return list(
-        BackgroundRun.objects.filter(finished_at__gte=start, finished_at__lt=end).order_by(
+        WorkerJob.objects.filter(finished_at__gte=start, finished_at__lt=end).order_by(
             "-finished_at", "-id"
         )
     )
@@ -157,9 +155,9 @@ def runs_between(start: datetime.datetime, end: datetime.datetime) -> list:
 
 def days_between(first: datetime.date, last: datetime.date) -> dict:
     """day -> its scheduled tasks' rows."""
-    from audit.models import BackgroundDay
+    from audit.models import WorkerDay
 
     out: dict = {}
-    for row in BackgroundDay.objects.filter(day__gte=first, day__lte=last).order_by("task"):
+    for row in WorkerDay.objects.filter(day__gte=first, day__lte=last).order_by("task"):
         out.setdefault(row.day, []).append(row)
     return out

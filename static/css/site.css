@@ -221,8 +221,6 @@ form.inline, form.inline-block { display: inline-flex; align-items: center; gap:
 /* ---------- Badges ---------- */
 .status, .badge { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 99px; font-size: .78rem; font-weight: 600; background: var(--line-2); color: var(--ink-2); white-space: nowrap; line-height: 1.5; }
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
-.status.status-wrap { white-space: normal; align-items: flex-start; border-radius: .5rem; }
-.status.status-wrap::before { margin-top: .5em; flex: none; }
 .tone-info { background: var(--info-bg); color: var(--info); }
 .tone-success { background: var(--success-bg); color: var(--success); }
 .tone-warning { background: var(--warning-bg); color: var(--warning); }

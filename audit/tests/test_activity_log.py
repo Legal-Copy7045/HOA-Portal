@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit import background
-from audit.models import AuditEvent, BackgroundDay, BackgroundRun, Channel
+from audit.models import AuditEvent, Channel, WorkerDay, WorkerJob
 from audit.services import record_event
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -105,7 +105,7 @@ def test_background_jobs_are_copied_once_and_scheduled_successes_counted(monkeyp
     by_hand = _job("core.tasks.worker_heartbeat", "succeeded", now - datetime.timedelta(hours=2))
     assert background.collect(now) == 3
     assert background.collect(now) == 0  # once
-    runs = {r.job_id: r for r in BackgroundRun.objects.all()}
+    runs = {r.job_id: r for r in WorkerJob.objects.all()}
     # A scheduled task started by hand is listed like any one-off job (review BUG-007).
     assert set(runs) == {sent, broke, by_hand} and beat not in runs
     assert not runs[by_hand].periodic
@@ -134,7 +134,7 @@ def test_a_day_of_scheduled_jobs_is_summarised_once(monkeypatch):
     _job("comms.tasks.email_announcement", "succeeded", noon)  # not scheduled: a run row
     assert background.summarise(day) == 1
     assert background.summarise(day) == 0
-    row = BackgroundDay.objects.get()
+    row = WorkerDay.objects.get()
     assert (row.task, row.runs, row.failed) == ("worker_heartbeat", 4, 1)
 
 
@@ -144,7 +144,7 @@ def test_missed_nights_are_caught_up():
     noon = timezone.make_aware(datetime.datetime.combine(three_ago, datetime.time(12)))
     _job("core.tasks.worker_heartbeat", "succeeded", noon, scheduled=True)
     assert background.summarise() == 1
-    assert BackgroundDay.objects.get().day == three_ago
+    assert WorkerDay.objects.get().day == three_ago
     assert background.summarise() == 0
 
 

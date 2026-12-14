@@ -71,7 +71,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # 0.109.0 (D-ACTIVITY): everything the portal did, background tasks too.
     "audit.view_activity": frozenset({BOARD, AUDITOR}),
     # 0.109.0 (D-SENDS): every email and letter sent, with the service's reference.
-    "comms.view_sends": frozenset({BOARD, MANAGER, AUDITOR}),
+    "comms.view_deliveries": frozenset({BOARD, MANAGER, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.

@@ -23,7 +23,7 @@ to reconcile the send on the portal with the third party."
   payments, where each difference is explained and closed.
 
 Addresses, subjects and texts are never stored, so they are never shown. The
-page is the board's, the manager's and the auditor's (``comms.view_sends``).
+page is the board's, the manager's and the auditor's (``comms.view_deliveries``).
 Every day ``reconcile`` counts what is still unconfirmed and records it in
 the audit log (``comms.sends_reconciled``).
 """
@@ -102,6 +102,24 @@ class Send:
     @property
     def flagged(self) -> bool:
         return self.state in (UNCONFIRMED, FAILED)
+
+    @property
+    def chip(self) -> str:
+        """The status chip's few words (chips never wrap, 0.88): the label
+        up to its first colon or bracket; the rest is :attr:`detail`."""
+        return self._split()[0]
+
+    @property
+    def detail(self) -> str:
+        return self._split()[1]
+
+    def _split(self) -> tuple[str, str]:
+        for sep, tail in ((": ", ""), (" (", ")")):
+            head, found, rest = self.label.partition(sep)
+            if found:
+                rest = rest[: -len(tail)] if tail and rest.endswith(tail) else rest
+                return head, rest[:1].upper() + rest[1:]
+        return self.label, ""
 
 
 def about_words(about: str) -> str:

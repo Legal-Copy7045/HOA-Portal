@@ -471,7 +471,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     rest = above - amount
     credit = rest if rule("reserves.year_end_credit") else 0
     if rest and not credit:
-        working.append(["Left in operating (owner credits are off in Community settings)", rest])
+        working.append(["Left in operating (owner credits are switched off)", rest])
     working.append(
         ["Credit to owners (Declaration § 8.10: in proportion to what each paid)", credit]
     )

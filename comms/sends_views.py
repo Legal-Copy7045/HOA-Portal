@@ -27,7 +27,7 @@ def sends_page(request):
     days (the last week by default), newest first, with the service's
     reference and whether it confirmed it; filtered by channel and state;
     an audited CSV export; and the Stripe reconciliation's last result."""
-    policy.require(request.user, "comms.view_sends")
+    policy.require(request.user, "comms.view_deliveries")
     today = timezone.localdate()
     end = min(_day(request.GET.get("to")) or today, today)
     start = _day(request.GET.get("from")) or end - datetime.timedelta(days=WINDOW_DAYS - 1)
