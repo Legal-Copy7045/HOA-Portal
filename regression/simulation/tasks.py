@@ -59,7 +59,12 @@ def periodic_tasks() -> list[Periodic]:
 
 # Checks that only read and alert (no community record changes): a few runs a
 # day are enough on simulated time, where nothing happens between them.
-THIN = {"core.tasks.health_alerts": 2, "core.tasks.worker_heartbeat": 2}
+THIN = {
+    "core.tasks.health_alerts": 2,
+    "core.tasks.worker_heartbeat": 2,
+    # 0.109.0: copies finished jobs every 10 minutes; a few copies a day suffice here.
+    "audit.tasks.record_background_runs": 2,
+}
 
 
 def schedule_for(day: datetime.date, tasks: list[Periodic], *, max_per_day: int):
