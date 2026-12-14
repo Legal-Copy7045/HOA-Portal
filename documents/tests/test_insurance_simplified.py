@@ -296,3 +296,17 @@ def test_who_may_record_is_unchanged(client, board, manager):
     client.force_login(manager)
     assert client.get(reverse("renewal_policy_new")).status_code == 200
     assert InsurancePolicy.objects.count() == 1
+
+
+def test_only_not_required_answers_say_nothing_is_required(client, board):
+    """0.106.0 review BUG-010: answers of only "Not required" leave no
+    minimum to compare, so the card says so instead of "Advisory only"
+    over an empty list."""
+    _policy(board)
+    community.set_rule(key="insurance.req.d_and_o", value="not_required", actor=board)
+    chk = insurance.check(TODAY)
+    assert not chk.silent and chk.recorded == []
+    client.force_login(board)
+    page = client.get(reverse("renewals")).content.decode()
+    card = page.split('data-testid="insurance-requirements"')[1].split("</section>")[0]
+    assert 'data-testid="insurance-silent"' in card and "Advisory only" not in card

@@ -2578,6 +2578,16 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
         # Owner 2026-12-13 ("way too confusing"): insurance minimums are
         # optional and advisory; where one comes from is optional too.
         return ""
+    # 0.106.0 review BUG-009: the documents-are-silent answer (this form's or
+    # import's own, else the recorded one) makes the governed settings the
+    # board's call, needing no citation.
+    if spec is not None:
+        if silent is None:
+            silent = any(spec.group == group for _a, group in SILENT_GATES.values()) and (
+                documents_silent(spec)
+            )
+        if silent:
+            return ""
     if spec is not None and spec.citation_required and (value or "") != "":
         if not (citation or "").strip():
             return (
