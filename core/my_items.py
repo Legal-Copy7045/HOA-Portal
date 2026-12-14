@@ -1027,12 +1027,14 @@ def items_for(user) -> list[Item]:
     if can(user, "resale.manage"):
         from ledger.models import ResaleRequest
 
-        for r in (
+        waiting = list(
             ResaleRequest.objects.for_user(user)
             .filter(state__in=["submitted", "in_progress"])
             .select_related("lot")
             .order_by("due_on", "created_at")
-        ):
+        )
+        ResaleRequest.fill_numbers(waiting)
+        for r in waiting:
             if own(r):
                 continue
             step = "Start preparing it" if r.state == "submitted" else "Issue the certificate"
@@ -1044,7 +1046,7 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Resale certificates",
-                    f"Resale certificate #{r.pk} ({_asked(r.requester_name, r.lot.label)})",
+                    f"Resale certificate {r.number_label} ({_asked(r.requester_name, r.lot.label)})",
                     f"{step} · {when}",
                     reverse("resale_detail", args=[r.pk]),
                     _due_tone(r.due_on, today),

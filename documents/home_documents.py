@@ -244,6 +244,7 @@ def _resale(v: View) -> list[HomeDocument]:
 
     out = []
     issued = list(v.scoped(ResaleRequest).filter(lot=v.lot, state="issued"))
+    ResaleRequest.fill_numbers(issued)
     by_request: dict[int, list] = {}
     with system_access("home documents: certificates of requests already in scope"):
         for rev in ResaleCertificateRevision.objects.filter(
@@ -262,7 +263,7 @@ def _resale(v: View) -> list[HomeDocument]:
                     else f"Corrected certificate {rev.number}",
                     rev.issued_at,
                     reverse("resale_pdf", args=[r.pk]) + f"?certificate={rev.number}",
-                    f"Resale certificate #{r.pk}",
+                    f"Resale certificate {r.number_label}",
                     reverse("resale_detail", args=[r.pk]),
                     note="" if current else "Superseded",
                 )
@@ -274,7 +275,7 @@ def _resale(v: View) -> list[HomeDocument]:
                     "Resale certificate",
                     r.issued_at,
                     reverse("resale_pdf", args=[r.pk]),
-                    f"Resale certificate #{r.pk}",
+                    f"Resale certificate {r.number_label}",
                     reverse("resale_detail", args=[r.pk]),
                 )
             )

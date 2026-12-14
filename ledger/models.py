@@ -348,6 +348,44 @@ class ResaleRequest(ScopedModel):
 
     objects = ScopedQuerySet.as_manager()
 
+    @property
+    def number_label(self) -> str:
+        """The certificate request's number: the lot number and its place
+        among that home's requests, "117-01" for lot 117's first (owner
+        2026-12-14). Requests are never deleted, so the number never moves."""
+        label = self.__dict__.get("_number_label")
+        if label is None:
+            ResaleRequest.fill_numbers([self])
+            label = self.__dict__["_number_label"]
+        return label
+
+    @classmethod
+    def fill_numbers(cls, rows) -> None:
+        """Work out :attr:`number_label` for ``rows`` in one query."""
+        from community.models import Lot
+
+        rows = [r for r in rows if r.pk is not None]
+        lot_ids = {r.lot_id for r in rows}
+        if not lot_ids:
+            return
+        by_lot: dict[int, list[int]] = {}
+        for pk, lot_id in (
+            cls.objects.unscoped("resale certificate numbers")
+            .filter(lot_id__in=lot_ids)
+            .order_by("pk")
+            .values_list("pk", "lot_id")
+        ):
+            by_lot.setdefault(lot_id, []).append(pk)
+        numbers = dict(
+            Lot.objects.unscoped("resale certificate numbers")
+            .filter(pk__in=lot_ids)
+            .values_list("pk", "number")
+        )
+        for r in rows:
+            order = by_lot.get(r.lot_id, [])
+            seq = order.index(r.pk) + 1 if r.pk in order else 1
+            r.__dict__["_number_label"] = f"{numbers.get(r.lot_id, 0)}-{seq:02d}"
+
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
     # The selling owners' ownership account when the request was made (0.89.0
     # review C-1): every figure and Attachment A come from it, never from a

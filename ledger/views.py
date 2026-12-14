@@ -397,6 +397,13 @@ def _checks_to_you(lot_id: int) -> list[dict]:
     return disbursements.checks_for_account(ledger_accounts.current_account_id(lot_id))
 
 
+def _numbered(rows) -> list:
+    """Resale requests with their lot-based numbers (117-01) in one query."""
+    rows = list(rows)
+    ResaleRequest.fill_numbers(rows)
+    return rows
+
+
 @login_required
 def my_statement_pdf(request, lot_id):
     policy.require(request.user, "ledger.view_own")
@@ -1758,7 +1765,7 @@ def resales(request):
         request,
         "ledger/resales.html",
         {
-            "rows": ResaleRequest.objects.for_user(request.user).select_related("lot"),
+            "rows": _numbered(ResaleRequest.objects.for_user(request.user).select_related("lot")),
             "form": form,
             "can_manage": policy.can(request.user, "resale.manage"),
         },
