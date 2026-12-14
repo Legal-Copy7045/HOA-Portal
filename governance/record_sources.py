@@ -575,8 +575,8 @@ register(
         get=_resale_get,
         title=lambda r: f"Resale certificate {r.number_label}: what it still needs",
         motion=lambda r: (
-            f"Resolved, that the board answers what resale certificate {r.number_label} still needs, as "
-            "recorded at the meeting."
+            f"Resolved, that the board answers what resale certificate {r.number_label} "
+            "still needs, as recorded at the meeting."
         ),
         url=lambda r: reverse("resale_detail", args=[r.pk]),
         on_adopted=_resale_adopted,

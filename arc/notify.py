@@ -357,6 +357,41 @@ def notify_permit_returned(req) -> None:
     threads.notify_owner_side("arc", req, event="permit_returned")
 
 
+def notify_permit_requested(req) -> None:
+    """Owner 2026-12-14: the committee needs the township permit(s) before
+    it approves. The applicant is emailed after commit (a link only)."""
+    from django.db import transaction
+
+    transaction.on_commit(lambda: send_permit_requested_email(req.pk))
+
+
+def send_permit_requested_email(request_id: int) -> int:
+    from arc.models import ArcRequest
+    from core.text import single_line
+
+    with system_access("ARC permit requested email"):
+        req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
+        if req is None:
+            return 0
+        addresses = _addresses(req.applicant)
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    title = single_line(req.title)
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    subject = f"[{short_name()}] Township permit needed: \u201c{short_title}\u201d"[:200]
+    body = (
+        f"The architectural committee needs the township permit(s) for your request "
+        f"\u201c{title}\u201d{at} before it can approve it.\n\nNothing has been approved yet: "
+        "please do not start the work.\n\nWhat to do: sign in, upload the permit(s) the "
+        f"committee asked for and press Submit all Permits:\n{link}\n\n-- \n{settings.SITE_NAME}"
+    )
+    sent = 0
+    for address in addresses:
+        sent += send_mail(subject, body, None, [address])
+    return sent
+
+
 def late_acknowledgement(req) -> None:
     """0.48.0: a neighbor answered after the deadline, once the request had
     gone to the committee: the committee (not recused) is told, and the

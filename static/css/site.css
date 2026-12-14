@@ -2998,3 +2998,7 @@ p > label > :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),
 .form-actions + details, .account-actions + details { margin-top: 1rem; }
 .decide-row + p, .signoff-actions + p { margin-top: .75rem; }
 .request-pair { margin-bottom: 1.25rem; }
+/* The ARC decision's Letter, Send by email and Send by mail in one row under the decision
+   (owner 2026-12-14: "these buttons need arranging properly"); the notes under them. */
+.decision-letter { margin-top: .6rem; }
+.decision-letter > .send-document { max-width: none; flex: 1 1 18rem; }

@@ -185,18 +185,22 @@ class PermitDecisionForm(forms.Form):
 
     outcome = forms.ChoiceField(
         choices=[
-            (ArcState.APPROVED, "Permit confirmed: give the full approval"),
-            ("returned", "Return: the permit does not match (the owner uploads another)"),
+            (ArcState.APPROVED, "Permit confirmed: approve the project"),
+            ("returned", "Return to the owner: not the permit asked for (they upload another)"),
             (ArcState.DENIED, "Deny"),
         ]
     )
     reasons = forms.CharField(
         required=False,
+        label="Comments for the owner",
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="Needed to return or deny: what does not match.",
+        help_text="Needed to return or deny: what is wrong with what was uploaded.",
     )
     citation = forms.CharField(
-        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+        max_length=200,
+        required=False,
+        label="Governing section (needed to deny)",
+        help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
     )
 
 
@@ -679,6 +683,9 @@ def arc_detail(request, pk):
     # Owner 2026-12-12 (D-ARC-APPEAL): an acknowledgment to do goes front and
     # centre instead (main column, after the description), and the next steps
     # and the permit card follow it there (templates/arc/detail.html).
+    # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
+    submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
+    actions = [t for t in actions if t.action != "submit_permit"]
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
         can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
@@ -691,6 +698,10 @@ def arc_detail(request, pk):
             **own,
             "obj": req,
             "actions": actions,
+            "submit_permit_step": submit_permit_step,
+            "permits_requested": services.permits_requested(req)
+            if req.state in services.PERMIT_STATES
+            else "",
             "blocked_steps": blocked,
             "checklist": checklist,
             "can_edit": services.can_edit(user, req),

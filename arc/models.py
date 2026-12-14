@@ -316,6 +316,14 @@ class Decision(AppendOnlyModel):
 
 
 SEND_BACK = "send_back"
+# How each vote reads on the page (owner 2026-12-14: never the stored value).
+VOTE_WORDS = {
+    "approved": "Approve",
+    "approved_with_conditions": "Approve with conditions",
+    "approved_pending_permit": "Approve pending township permit",
+    "denied": "Deny",
+    SEND_BACK: "Send back for changes",
+}
 
 
 class VoteStage(models.TextChoices):
@@ -341,6 +349,10 @@ class DecisionVote(AppendOnlyModel):
     affects_neighbors = models.BooleanField(default=False)
     at_board_meeting = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+
+    @property
+    def outcome_label(self) -> str:
+        return VOTE_WORDS.get(self.outcome, self.outcome.replace("_", " ").capitalize())
 
     class Meta:
         ordering = ["created_at", "id"]

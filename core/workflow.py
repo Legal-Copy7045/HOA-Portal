@@ -324,7 +324,12 @@ class Stage:
     outside the work never see (a violation before its notice), left out for
     a viewer without the path's ``staff_permission``. ``who``: who acts while
     the item is here ("The committee"), or a function (obj, viewer) -> text,
-    for the "Next:" line.
+    for the "Next:" line. ``again``: a branch the item comes back to after a
+    step before it (the ARC permit check after the owner uploads a new
+    permit): ahead of the item it is shown as still to come, never ticked
+    (owner 2026-12-14: "if the permit is returned, it shouldn't show a check
+    mark"). ``note``: (obj) -> words under the stage while the item is in it
+    (the ARC approval waiting for the owner's acknowledgment).
     """
 
     label: str
@@ -332,6 +337,8 @@ class Stage:
     branch: bool = False
     staff_only: bool = False
     who: str | WhoFn = ""
+    again: bool = False
+    note: Callable | None = None
 
 
 @dataclass(frozen=True)
@@ -344,8 +351,16 @@ class Outcome:
     who: str | WhoFn = ""
 
 
-def stage(label: str, *states: str, branch=False, staff_only=False, who: str | WhoFn = "") -> Stage:
-    return Stage(label, frozenset(str(s) for s in states), branch, staff_only, who)
+def stage(
+    label: str,
+    *states: str,
+    branch=False,
+    staff_only=False,
+    who: str | WhoFn = "",
+    again=False,
+    note=None,
+) -> Stage:
+    return Stage(label, frozenset(str(s) for s in states), branch, staff_only, who, again, note)
 
 
 def outcome(label: str, *states: str, who: str | WhoFn = "") -> Outcome:
@@ -574,6 +589,8 @@ def strip(obj, viewer=None) -> Strip | None:
                 status = "skipped"
         elif i == at:
             status = "current"
+        elif s.branch and been & s.states and s.again:
+            status = "future"  # comes again: still ahead, not done
         elif s.branch and been & s.states:
             # A detour the item took and came back from (a payment plan that
             # ended, the case back at its reminder): behind it, not ahead
@@ -591,6 +608,8 @@ def strip(obj, viewer=None) -> Strip | None:
 
                 label = state_label(current)
             detail = "" if label == s.label else label
+        if i == at and s.note is not None:
+            detail = s.note(obj) or detail
         view = StageView(s.label, status, detail)
         items.append(view)
         if i == at:

@@ -10,8 +10,9 @@ def arc_deemed_approvals(timestamp: int) -> int:
     """Deemed approvals, then (owner 2026-12-01) requests sent back and not
     resubmitted in time close as withdrawn, and requests too few people may
     decide go onto the next board meeting's agenda."""
-    from arc.services import lapse_unresubmitted, refer_short_requests
+    from arc.services import lapse_unresubmitted, refer_short_requests, settle_returns
 
+    settle_returns()  # owner 2026-12-14: one return vote sends it back (before deemed)
     done = apply_deemed_approvals()
     lapse_unresubmitted()
     refer_short_requests()

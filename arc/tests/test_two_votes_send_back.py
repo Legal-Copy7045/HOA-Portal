@@ -37,6 +37,9 @@ def w():
         ("arc.review_days", "45", "Declaration §9.3"),
         ("arc.appeal_days", "30", "Declaration §9.5"),
         ("arc.deemed_approval", "true", "Declaration §9.4"),
+        # These tests cover two matching send-back votes; one vote returning
+        # it (the owner's default, 2026-12-14) is in test_one_vote_returns_0108.
+        ("arc.return_votes_required", "2", "Board resolution 2026-12"),
     ):
         community.set_rule(key=key, value=value, citation=cite, actor=board)
     return {
