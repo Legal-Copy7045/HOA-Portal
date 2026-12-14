@@ -51,6 +51,8 @@ class ProfileForm(djforms.Form):
             ("weekly", "A weekly summary, only sent in weeks when there is something new"),
         ],
         coerce=lambda v: v == "weekly",
+        # 0.108: the choice in force shows picked, also before a profile exists.
+        initial="now",
         widget=djforms.RadioSelect(attrs=_described("weekly_digest")),
         help_text="Official notices always come straight away.",
     )

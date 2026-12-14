@@ -847,7 +847,12 @@ ARC = Workflow(
                 # A denial is an outcome (below); listed here too so an appeal
                 # after it shows the decision as done.
                 ArcState.DENIED,
-                who="The committee: mark it complete once the work is done",
+                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: mark it complete once the work is done",
+                    "You: mark your project complete once the work is done",
+                ),
                 note=_acknowledgment_note,
             ),
             stage("Appeal", ArcState.APPEAL, branch=True, who="The board: decide the appeal"),
@@ -855,7 +860,12 @@ ARC = Workflow(
                 "Appeal decided",
                 ArcState.APPEAL_DECIDED,
                 branch=True,
-                who="The committee: mark it complete once the work is done",
+                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: mark it complete once the work is done",
+                    "You: mark your project complete once the work is done",
+                ),
             ),
             stage("Completed", ArcState.COMPLETED),
         ],

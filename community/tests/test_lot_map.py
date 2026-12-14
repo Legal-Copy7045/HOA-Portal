@@ -288,3 +288,14 @@ def test_email_updates_show_open_with_the_saved_choice_picked(client):
     weekly = card.split('value="weekly"')[1].split(">")[0]
     assert "checked" in weekly
     assert "data-autosubmit-button" in card and "Save email updates" in card
+
+
+def test_email_updates_show_the_choice_in_force_before_any_is_saved(client):
+    """0.108 screenshots: with nothing saved yet, "One email per update" (the
+    choice in force) shows picked, not two empty circles."""
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page.split('data-testid="notifications-card"')[1].split("</section>")[0]
+    now = card.split('name="weekly_digest" value="now"')[1].split(">")[0]
+    assert "checked" in now
