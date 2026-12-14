@@ -992,7 +992,9 @@ def test_a_removed_passkey_no_longer_lifts_the_guard():
 
     user = make_member()
     key = Authenticator.objects.filter(user=user).first() or Authenticator.objects.create(
-        user=user, type=Authenticator.Type.TOTP, data={"secret": "fictional"}
+        user=user,
+        type=Authenticator.Type.TOTP,
+        data={"secret": "fictional"},  # nosec B105 - test-only
     )
     session = {
         "account_authentication_methods": [
