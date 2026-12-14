@@ -373,7 +373,10 @@ def send_permit_requested_email(request_id: int) -> int:
         req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
         if req is None:
             return 0
-        addresses = _addresses(req.applicant)
+    # 0.108 review EXP-002: only while the applicant still owns the home.
+    from arc.completion import _addresses as owner_addresses
+
+    addresses = owner_addresses(req)
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
     title = single_line(req.title)
     short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"

@@ -289,8 +289,13 @@ def _permit_submitted(obj, actor):
 
 def _ask_for_permit(obj, actor):
     """Owner 2026-12-14: the owner is emailed that the committee needs the
-    township permit(s) before it can approve (no decision letter)."""
+    township permit(s) before it can approve (no decision letter). A deemed
+    approval pending the permit (SYSTEM) has its own decision letter and
+    email, so nothing more is sent (0.108 review BUG-003)."""
     from arc.notify import notify_permit_requested
+
+    if actor is SYSTEM:
+        return
 
     notify_permit_requested(obj)
 
@@ -2431,6 +2436,25 @@ def _return_if_enough(req, stage, need, *, actor, request=None):
     return None
 
 
+def permit_askers(req: ArcRequest) -> set[int]:
+    """Who voted "approve pending township permit" in the current review
+    round (their votes returned the request for the permit)."""
+    return {
+        v.voter_id
+        for v in votes_now(req, VoteStage.REVIEW)
+        if v.outcome == ArcState.APPROVED_PENDING_PERMIT
+    }
+
+
+def may_confirm_permit(req: ArcRequest, actor) -> bool:
+    """0.108 review BUG-001 (owner 2026-12-14): the member whose vote asked
+    for the permit does not confirm it alone; another member does, unless
+    the board set ``arc.approvals_required`` to 1 (one member decides)."""
+    if int(rule("arc.approvals_required") or 2) <= 1:
+        return True
+    return getattr(actor, "pk", None) not in permit_askers(req)
+
+
 def permits_requested(req: ArcRequest) -> str:
     """The township permit(s) the committee asked the owner for: the
     conditions of this round's "approve pending township permit" votes, each
@@ -2820,6 +2844,14 @@ def decide_permit(
     if outcome == ArcState.DENIED and not citation:
         raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
     _refuse_recused(actor, req, action, request, WorkflowError)
+    if outcome == ArcState.APPROVED and not may_confirm_permit(req, actor):
+        # 0.108 review BUG-001 (owner 2026-12-14): one vote asks for the
+        # permit, so a different member confirms it: a full approval always
+        # involves two people unless the board set arc.approvals_required to 1.
+        raise ArcError(
+            "A different committee member confirms the permit: you asked for it. "
+            "Return it with comments if it isn't the permit."
+        )
     _require_permit_on_file(req, outcome, appeal=False, confirming=True)
     with transaction.atomic():
         req = ARC.apply(req, action, actor=actor, note=reasons, request=request)

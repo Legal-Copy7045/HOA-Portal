@@ -294,3 +294,26 @@ def test_verify_calls_a_draft_not_the_issued_copy(client, ready):
     page = _verify(client, ready["board"], draft)
     assert 'data-testid="verify-resale-draft"' in page
     assert 'data-testid="verify-resale-tampered"' not in page
+
+
+def test_verify_tells_a_neighbor_nothing_about_a_made_up_title(client, ready):
+    """0.108 review EXP-001: a PDF that only names a certificate in its title
+    (lot-numbered, so easy to guess) tells someone who does not prepare
+    certificates nothing about whether that home has a resale request; the
+    exact issued file still reads Genuine for anyone."""
+    from community.tests.factories import LotFactory, make_member
+
+    draft = services.resale_certificate(_fresh(ready["obj"]))
+    neighbor = make_member(lots=[LotFactory()])
+    page = _verify(client, neighbor, draft)
+    assert 'data-testid="verify-resale-draft"' not in page
+    assert _fresh(ready["obj"]).number_label not in page
+    _issue(_fresh(ready["obj"]), ready["treasurer"])
+    from ledger.services import issued_certificate
+
+    with issued_certificate(_fresh(ready["obj"])).file.open("rb") as fh:
+        issued = fh.read()
+    page = _verify(client, neighbor, issued)
+    assert 'data-testid="verify-resale-genuine"' in page
+    page = _verify(client, neighbor, issued + b"\n%%EOF\n")
+    assert 'data-testid="verify-resale-tampered"' not in page

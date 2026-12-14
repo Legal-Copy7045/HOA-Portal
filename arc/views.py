@@ -734,6 +734,9 @@ def arc_detail(request, pk):
                 )
             ),
             "permit_form": PermitDecisionForm(),
+            # 0.108 review BUG-001: the member who asked for the permit does not confirm it.
+            "permit_asked_by_me": bool(can_decide_permit)
+            and not services.may_confirm_permit(req, user),
             "can_upload_permit": can_upload_permit,
             "permit_state": permit_state,
             "size_items": size_items,
@@ -833,6 +836,13 @@ def arc_decide(request, pk, kind):
         messages.success(request, "Decision made. The decision letter is ready.")
     elif req.state == ArcState.CHANGES_REQUESTED:
         messages.success(request, "Sent back to the owner with your comments.")
+    elif req.state == ArcState.APPROVED_PENDING_PERMIT:
+        # 0.108 review BUG-002: the vote already returned it to the owner.
+        messages.success(
+            request,
+            "Returned to the owner to upload the township permit. Another committee "
+            "member confirms it once it is in.",
+        )
     else:
         messages.success(
             request,

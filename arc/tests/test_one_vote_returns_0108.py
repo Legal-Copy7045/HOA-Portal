@@ -118,3 +118,69 @@ def test_the_rules_are_in_the_setup_wizard(client, w):  # noqa: F811
     page = client.get(reverse("setup_step", args=["arc"])).content.decode()
     assert "send an ARC request back to the owner" in page
     assert "one member votes to deny and another to send the request back" in page
+
+
+# --- 0.108 release review --------------------------------------------------------------------
+
+
+def _asked_for_permit(w):  # noqa: F811
+    _one(w)
+    req = in_review(w)
+    services.decide(
+        req, outcome=ArcState.APPROVED_PENDING_PERMIT, conditions="Building permit", actor=w["r1"]
+    )
+    req.refresh_from_db()
+    return req
+
+
+def test_the_member_who_asked_for_the_permit_does_not_confirm_it_alone(w):  # noqa: F811
+    """BUG-001 (high; owner card 2026-12-14): one vote asks for the permit, so
+    a different member confirms it; a full approval always involves two
+    members while arc.approvals_required is above 1."""
+    from arc.tests.test_permit_required import _upload
+
+    req = _asked_for_permit(w)
+    _upload(req, w["owner"])
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    assert not services.may_confirm_permit(req, w["r1"])
+    with pytest.raises(services.ArcError, match="different committee member"):
+        services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["r1"])
+    assert not Decision.objects.filter(request=req).exists()
+    # The asker may still return it with comments.
+    assert services.may_confirm_permit(req, w["r2"])
+    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["r2"])
+    assert final.outcome == ArcState.APPROVED
+
+
+def test_the_permit_vote_message_says_it_went_to_the_owner(client, w):  # noqa: F811
+    """BUG-002: the voter is told it went back to the owner, not "1 of 2"."""
+    _one(w)
+    req = in_review(w)
+    client.force_login(w["r1"])
+    response = client.post(
+        reverse("arc_decide", args=[req.pk, "decision"]),
+        {"outcome": ArcState.APPROVED_PENDING_PERMIT, "permits_needed": "Building permit"},
+        follow=True,
+    )
+    page = response.content.decode()
+    req.refresh_from_db()
+    assert req.state == ArcState.APPROVED_PENDING_PERMIT
+    assert "Returned to the owner to upload the township permit" in page
+    assert "Your vote is recorded" not in page
+
+
+def test_the_permit_email_never_goes_to_a_former_owner(w):  # noqa: F811
+    """EXP-002: after the sale the seller is not emailed about the permit."""
+    from django.core import mail
+
+    from arc import notify
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    req = _asked_for_permit(w)
+    mail.outbox.clear()
+    with system_access("t"):
+        ownership = Ownership.objects.get(person__user=w["owner"], lot=w["lot"])
+    community.end_ownership(ownership, actor=SYSTEM)
+    assert notify.send_permit_requested_email(req.pk) == 0
+    assert mail.outbox == []

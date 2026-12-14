@@ -979,3 +979,26 @@ def test_a_first_sign_in_phone_needs_no_fresh_check_but_a_change_does(client, fa
     r = client.post(reverse("mfa_phone_setup"), {"number": "+12155550177", "channel": "sms"})
     assert r.status_code == 302 and r["Location"] != reverse("mfa_phone_confirm")
     assert not fake.sent
+
+
+def test_a_removed_passkey_no_longer_lifts_the_guard():
+    """0.108 review EXP-003: a session entry for a passkey or app that has
+    since been removed does not count as a strong sign-in (the same rule as
+    the fresh check, core.fresh_mfa)."""
+    from allauth.mfa.models import Authenticator
+
+    from community.tests.factories import make_member
+    from core import elevation
+
+    user = make_member()
+    key = Authenticator.objects.filter(user=user).first() or Authenticator.objects.create(
+        user=user, type=Authenticator.Type.TOTP, data={"secret": "fictional"}
+    )
+    session = {
+        "account_authentication_methods": [
+            {"method": "mfa", "type": key.type, "id": key.pk, "at": time.time()}
+        ]
+    }
+    assert elevation.strong_used(session, user) is True
+    Authenticator.objects.filter(pk=key.pk).delete()
+    assert elevation.strong_used(session, user) is False
