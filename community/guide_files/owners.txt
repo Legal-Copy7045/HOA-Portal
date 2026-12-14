@@ -85,7 +85,9 @@ A fence, shed, paint color, tree removal or any other outside change needs appro
 
 The committee may approve it, approve it with conditions, deny it, or send it back for changes. You get an email at each step.
 
-After an approval, the request's page shows "About this approval" under your description: tick "I have read and understand this" and choose "Acknowledge Approval". A denial or an approval with conditions can be appealed with "Appeal to the board".
+If the committee needs a township permit first, nothing is approved yet: upload the permit on the request's page and choose "Submit all Permits". If it is sent back, change the request and send it again.
+
+After an approval, the request's page shows "About this approval" under your description: tick "I have read and understand this" and choose "Acknowledge Approval". A denial or an approval with conditions can be appealed with "Appeal to the board". When the work is done, mark the project complete; until then you get a reminder every few months.
 
 ![Starting a home change request](owners-arc-new)
 
@@ -109,12 +111,12 @@ While a board meeting is live, **Join live meeting** is at the top of your Dashb
 ## Documents and community pages
 
 ### Find a document
-[[Documents]] has the governing documents, rules and policies, approved minutes and meeting packets. Type in [[Search documents]], or open a folder.
+[[Documents]] has the governing documents, rules and policies, approved minutes and meeting packets. Type in [[Search documents]], or open a folder. "Documents related to my Property" at the top leads to everything about your home in one place.
 
 ![The documents page](owners-documents)
 
 ### Our community
-[[Our community]] shows what is going on: coming events, open votes, the board and committees, and the Neighbor directory.
+[[Our community]] shows what is going on: coming events, open votes, the board and committees, and the Neighbor directory. The directory and lot map list every owner's name and address unless they choose "Hide my details in the Directory" on My profile.
 
 ## Your profile
 

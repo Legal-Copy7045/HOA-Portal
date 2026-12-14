@@ -6,6 +6,26 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.108.0 — 2026-12-14
+
+The owner's overnight testing batch, the passkey fix and the review lows, with every Help guide picture retaken (owner, 2026-12-13 and 2026-12-14; screenshots skipped).
+
+- Change (ARC): one Send back or Approve pending permit vote returns the request to the owner (rule `arc.return_votes_required`, default 1); while any reviewer voted Deny it waits for the full committee (`arc.deny_and_return`, default wait). The flow shows "Pending Homeowner Update" (D-ARC-RETURN).
+- Change (ARC): pending a permit is no longer an approval: no decision or letter; the owner is emailed "Township permit needed", sees only the upload and a blue **Submit all Permits** in the permit box; one committee member checks it, confirming without a citation or returning it with comments; a returned permit step shows no tick; then "Approved pending Homeowner Acknowledgment".
+- Change (ARC): votes read in words; Send by mail is on the latest decision only and the letter buttons sit in one row; "Ask the neighbors again after the owner's changes" explains itself.
+- New (ARC): the owner marks a project complete; reminders from the day after the planned completion date (or 3 months after approval), then every 3 months; complete by itself after 18 months (D-ARC-COMPLETE).
+- Change: neighbor sign-off "Send a reminder" waits 3 days between sends and says when the next one may go.
+- Change (directory): owners on the deed are listed (name and address) unless they tick "Hide my details in the Directory (I understand property ownership is public information)."; hidden owners are off the lot map and listing for neighbors, the board, manager and auditor still see them marked; household members and tenants never appear; email, phone and photo stay opt-in (D-DIRECTORY-HIDE). The Homeowners, Board and Committees tabs sit above the map; no subtitle.
+- Fix: a chosen lot on the map shows its heavy border on all four sides.
+- New: Documents has "Documents related to my Property", a tile per home leading to everything about it on My home.
+- Change: resale certificate numbers start with the lot number (117-01).
+- Change: My account shows whether a special assessment is in the monthly autopay, with an "Include in monthly payment" link; statement buttons, the deed-change request and paper form fields are spaced and aligned.
+- Change: Also bringing is laid out as the What to bring table; Email updates choices show open, the saved one picked, and save as picked; the Board zone's "More: everything waiting for the association, finance at a glance" is gone from the Dashboard.
+- Security: removing a passkey or authenticator ends the sign-in it gave at once, the live-meeting 12-hour window included (0.106 review EXP-003); EXP-001 accepted as designed.
+- Fix (review lows): who marked a mailing as mailed is on a certificate's history (BUG-002); citations follow "documents are silent" everywhere (BUG-009) and the insurance card without minimums (BUG-010); a live check-in records its basis (EXP-006); very long PDFs are not reworked past 300 pages (EXP-007); a recovery or emailed code never counts for the live window (EXP-009). EXP-002 moves to 0.109.
+- Docs: every Help guide picture retaken off-cycle; decisions D-ARC-RETURN, D-ARC-COMPLETE, D-DIRECTORY-HIDE, D-RELEASE-0108; roadmap and area files brought current.
+- Action needed (owner): none. Migrations arc 0025 (completion reminders), community 0052 (directory listed by default; lists existing profiles once), governance 0045 (check-in basis).
+
 ## 0.107.0 — 2026-12-13
 
 Every document on its home's page, and corrected resale certificates with their own history (owner, 2026-12-13).
