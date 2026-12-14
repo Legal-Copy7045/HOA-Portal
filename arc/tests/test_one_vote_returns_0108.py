@@ -184,3 +184,41 @@ def test_the_permit_email_never_goes_to_a_former_owner(w):  # noqa: F811
     community.end_ownership(ownership, actor=SYSTEM)
     assert notify.send_permit_requested_email(req.pk) == 0
     assert mail.outbox == []
+
+
+def test_the_asker_is_not_offered_confirm_on_the_page(client, w):  # noqa: F811
+    """0.108 screenshots: the member who asked for the permit sees Return and
+    Deny only; another member is offered Confirm."""
+    from arc.tests.test_permit_required import _upload
+
+    req = _asked_for_permit(w)
+    _upload(req, w["owner"])
+    services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    client.force_login(w["r1"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="arc-permit-other-member"' in page
+    assert "Permit confirmed: approve the project" not in page
+    client.force_login(w["r2"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "Permit confirmed: approve the project" in page
+
+
+def test_the_owner_sees_submit_all_permits_in_the_permit_box_only(client, w):  # noqa: F811
+    """0.108 screenshots: before an upload the owner's Submit all Permits
+    waits, disabled with its reason, in the permit box; no recusal note, and
+    the badge reads as the owner's step, not an approval."""
+    from arc.tests.test_permit_required import _upload
+
+    req = _asked_for_permit(w)
+    client.force_login(w["owner"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="arc-submit-permits-waiting"' in page
+    assert "Upload the township permit first." in page
+    assert page.count("Submit all Permits</button>") == 1
+    assert 'data-testid="own-home-note"' not in page
+    assert "Pending Homeowner Update: township permit</span>" in page
+    assert "Approved pending township permit" not in page
+    _upload(req, w["owner"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="arc-submit-permits"' in page
+    assert 'data-testid="arc-submit-permits-waiting"' not in page

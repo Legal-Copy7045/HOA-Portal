@@ -252,9 +252,13 @@ def test_board_member_with_a_home_sees_board_work_then_your_home(client, board):
     client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
     html = client.get(reverse("home")).content.decode()
     # The dashboard follows the mode (D116): Board Mode draws the work part.
-    assert 'id="part-board"' in html and 'id="part-home"' not in html
-    board_part = html.split('id="part-board"')[1]
-    assert "Invoice PP-7" in board_part and "Record payments received" in board_part
+    # 0.108 (owner 2026-12-14: "Drop this from the dashboard: More: everything
+    # waiting for the association, finance at a glance"): the Board zone is its
+    # hub; the waiting work is on My items.
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
+    assert 'id="part-board"' not in html and 'data-testid="more-board"' not in html
+    items = client.get(reverse("my_items")).content.decode()
+    assert "Invoice PP-7" in items and "Record payments received" in items
     assert 'id="todos"' not in html  # no third list
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     assert 'id="part-home"' in client.get(reverse("home")).content.decode()

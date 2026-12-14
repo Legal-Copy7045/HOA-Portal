@@ -203,6 +203,14 @@ class PermitDecisionForm(forms.Form):
         help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
     )
 
+    def __init__(self, *args, may_confirm: bool = True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not may_confirm:
+            # 0.108 review BUG-001: the member who asked for it returns or denies only.
+            self.fields["outcome"].choices = [
+                c for c in self.fields["outcome"].choices if c[0] != ArcState.APPROVED
+            ]
+
 
 class NewRequestForm(ProjectForm):
     lot = _AddressChoice(queryset=Lot.objects.none(), label="Property", empty_label="Choose...")
@@ -686,6 +694,13 @@ def arc_detail(request, pk):
     # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
     submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
     actions = [t for t in actions if t.action != "submit_permit"]
+    # Until a permit is uploaded the button shows there disabled, with the
+    # reason, rather than in What do you want to do?.
+    submit_permit_blocked = next((r for t, r in blocked if t.action == "submit_permit"), "")
+    blocked = [(t, r) for t, r in blocked if t.action != "submit_permit"]
+    # The recusal note is for a step barred as one's own matter, never for an
+    # owner's own step that is merely not ready yet.
+    own_blocked = any(isinstance(r, conflicts.OwnMatter) for _, r in blocked)
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
         can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
@@ -703,6 +718,8 @@ def arc_detail(request, pk):
             if req.state in services.PERMIT_STATES
             else "",
             "blocked_steps": blocked,
+            "own_note_hidden": not own_blocked,
+            "submit_permit_blocked": submit_permit_blocked,
             "checklist": checklist,
             "can_edit": services.can_edit(user, req),
             "owner_view": req.lot_id in roles.owned_lot_ids or not policy.can(user, "arc.view_all"),
@@ -733,8 +750,10 @@ def arc_detail(request, pk):
                     can_decide_appeal and services.needs_meeting_reference(req, stage, user)
                 )
             ),
-            "permit_form": PermitDecisionForm(),
             # 0.108 review BUG-001: the member who asked for the permit does not confirm it.
+            "permit_form": PermitDecisionForm(
+                may_confirm=not can_decide_permit or services.may_confirm_permit(req, user)
+            ),
             "permit_asked_by_me": bool(can_decide_permit)
             and not services.may_confirm_permit(req, user),
             "can_upload_permit": can_upload_permit,

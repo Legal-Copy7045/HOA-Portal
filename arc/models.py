@@ -190,6 +190,15 @@ class ArcRequest(ScopedModel):
             cached = self._permit_summary = services.permit_summary(self)
         return cached
 
+    @property
+    def state_label(self) -> str:
+        """The state as the pages show it. Owner 2026-12-14: pending a permit is
+        no longer an approval, so it reads as the step it is; the stored label
+        stays for decisions recorded before 0.108."""
+        if self.state == ArcState.APPROVED_PENDING_PERMIT:
+            return "Pending Homeowner Update: township permit"
+        return self.get_state_display()
+
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65) include the ARC recusal rule: an owner of an
         affected or neighboring home takes no staff step on it either."""
