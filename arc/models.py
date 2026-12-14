@@ -1048,3 +1048,20 @@ class ApprovalReminderStop(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"approval reminders stopped #{self.pk}"
+
+
+class CompletionReminder(AppendOnlyModel):
+    """A reminder to the owner to mark an approved ARC project complete
+    (owner 2026-12-14): after the planned completion date, or three months
+    after the approval when none was given, then every three months. Also
+    the record that keeps them three months apart."""
+
+    request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
+    emailed = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"ARC completion reminder #{self.pk}"

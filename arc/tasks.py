@@ -16,6 +16,9 @@ def arc_deemed_approvals(timestamp: int) -> int:
     done = apply_deemed_approvals()
     lapse_unresubmitted()
     refer_short_requests()
+    from arc import completion
+
+    completion.auto_complete()  # owner 2026-12-14: 18 months after the approval
     return done
 
 
@@ -49,6 +52,9 @@ def arc_approval_reminders(timestamp: int) -> int:
 
     if environment.paused("arc_approval_reminders"):
         return 0
+    from arc import completion
     from arc.approval_notice import run_reminders
 
-    return run_reminders()["emailed"]
+    emailed = run_reminders()["emailed"]
+    # Owner 2026-12-14: remind owners to mark an approved project complete.
+    return emailed + completion.run_reminders()

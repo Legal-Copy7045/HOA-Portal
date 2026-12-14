@@ -158,6 +158,25 @@ def _may_complete(obj, actor):
     return None
 
 
+def _owner_may_complete(obj, actor):
+    problem = _lot_owner(obj, actor)
+    if problem:
+        return problem
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "A denied project cannot be marked complete."
+    return None
+
+
+def _automatic_complete(obj, actor):
+    if actor is not SYSTEM:
+        return NotForYou("The portal does this 18 months after the approval.")
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "A denied project cannot be marked complete."
+    return None
+
+
 def _within_appeal_window(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
@@ -748,6 +767,25 @@ ARC = Workflow(
             "Mark project complete",
             guard=_may_complete,
             confirm="Mark the project complete? This closes the request.",
+        ),
+        # Owner 2026-12-14 (0.108.0): the owner marks their own approved
+        # project complete; the portal does it 18 months after the approval.
+        Transition(
+            "complete_owner",
+            {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.APPEAL_DECIDED},
+            ArcState.COMPLETED,
+            "arc.submit",
+            "Mark my project complete",
+            guard=_owner_may_complete,
+            confirm="Is the work finished? Marking it complete closes the request.",
+        ),
+        Transition(
+            "auto_complete",
+            {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.APPEAL_DECIDED},
+            ArcState.COMPLETED,
+            "arc.intake",
+            "Marked complete automatically",
+            guard=_automatic_complete,
         ),
     ],
     # The stage tracker (D99): the usual way through, and how it can end early.
