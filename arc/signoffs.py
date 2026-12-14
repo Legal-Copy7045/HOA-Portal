@@ -598,7 +598,16 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
         subject, body = neighbor_request_email(
             req, signoff, name=name, where=where, link=link, reminder=not first_ask
         )
-        send_update({email}, subject=subject, body=body, link=link, buttons={link: REVIEW_BUTTON})
+        # 0.109.0 (D-SENDS): tagged with the acknowledgement, so the ARC
+        # request shows who sent it, when, and whether it was delivered.
+        send_update(
+            {email},
+            subject=subject,
+            body=body,
+            link=link,
+            buttons={link: REVIEW_BUTTON},
+            about=("arc_signoff", signoff.pk),
+        )
     record_event(
         "arc.signoffs_sent",
         actor=_user(actor),
@@ -1316,7 +1325,12 @@ def _remind(signoff, number: int, by) -> str:
                 due=by,
             )
             send_update(
-                {email}, subject=subject, body=body, link=link, buttons={link: REVIEW_BUTTON}
+                {email},
+                subject=subject,
+                body=body,
+                link=link,
+                buttons={link: REVIEW_BUTTON},
+                about=("arc_signoff", signoff.pk),
             )
     record_event(
         "arc.signoff_reminded",

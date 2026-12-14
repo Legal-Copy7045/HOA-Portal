@@ -178,6 +178,7 @@ def on_procrastinate_ready(app) -> None:
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
     "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
+    "arc_signoff": ("arc.SignoffRequest", "arc_request"),  # 0.109.0: neighbor asks
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
     "work_order": ("operations.WorkOrder", ""),

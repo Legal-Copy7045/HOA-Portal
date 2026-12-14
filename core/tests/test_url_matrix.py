@@ -492,6 +492,10 @@ PROTECTED = {
     "sysadmin_activity": ("GET", None),
     # What happened (owner 2026-12-02): the board-wide activity feed; owners 404.
     "board_activity": ("GET", None),
+    # 0.109.0 (D-ACTIVITY, D-SENDS): the full activity log (board, auditor)
+    # and sends and deliveries (board, manager, auditor); owners are refused.
+    "activity_log": ("GET", None),
+    "sends": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -2352,7 +2356,7 @@ def test_owner_sees_own_lot_detail(client, world):
     [
         (
             "auditor",
-            ["lot_list", "sysadmin_activity"],
+            ["lot_list", "sysadmin_activity", "activity_log", "sends"],
             [
                 "board_home",
                 "people",
@@ -2397,6 +2401,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "people",
                 "people_signin_methods",
                 "sysadmin_activity",
+                "activity_log",
+                "sends",
                 "my_lot",
                 "board_permissions",
             ],
@@ -2477,6 +2483,8 @@ def test_board_pages_load(client, world):
         "decisions",
         "lot_list",
         "sysadmin_activity",
+        "activity_log",
+        "sends",
         "server_tasks",
         "backup_schedule",
         "board_permissions",

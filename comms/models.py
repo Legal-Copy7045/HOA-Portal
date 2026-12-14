@@ -1123,6 +1123,11 @@ class OutgoingEmail(ScopedAppendOnlyModel):
     address_hashes = models.TextField(blank=True)
     recipients = models.PositiveSmallIntegerField(default=1)
     sent_at = models.DateTimeField(default=timezone.now)
+    # Who caused the send (0.109.0, D-SENDS): the signed-in person whose page
+    # sent it; empty for the portal's own background tasks.
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["-sent_at", "-id"]
@@ -1133,6 +1138,41 @@ class OutgoingEmail(ScopedAppendOnlyModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.none()  # shown through comms.delivery only
+
+
+class EmailSendFailure(ScopedAppendOnlyModel):
+    """An email the relay did not take (0.109.0, D-SENDS, owner 2026-12-14:
+    "I've no idea if that actually happened"): before, a failed send was only
+    the relay's last failure on System status. What it was about, the kind,
+    the recipients by keyed hash, why (a short code) and who caused it.
+    Never the address, subject or text."""
+
+    scope_person_path = "person"
+
+    ref = models.CharField(max_length=64, db_index=True)
+    provider = models.CharField(max_length=10)
+    mail_kind = models.CharField(max_length=10, choices=MailKind.choices)
+    about = models.CharField(max_length=40, blank=True, db_index=True)
+    person = models.ForeignKey(
+        "community.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    address_hashes = models.TextField(blank=True)
+    recipients = models.PositiveSmallIntegerField(default=1)
+    reason = models.CharField(max_length=40, blank=True)
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    failed_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-failed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Email send failure #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
 
 
 class DeliveryEventKind(models.TextChoices):

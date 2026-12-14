@@ -280,3 +280,14 @@ def owner_comm_reminders(timestamp: int) -> int:
     if environment.paused("owner_comm_reminders"):  # the test box (D132)
         return 0
     return owner_comms.send_reminders()
+
+
+@schedule.local("43 6 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="reconcile_sends")
+def reconcile_sends(timestamp: int) -> int:
+    """Sends and deliveries (0.109.0, D-SENDS): count the last week's sends
+    still unconfirmed by their service or refused, in the audit log."""
+    from comms import sends
+
+    counts = sends.reconcile()
+    return counts["unconfirmed"] + counts["failed"]

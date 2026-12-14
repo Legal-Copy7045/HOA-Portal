@@ -2017,6 +2017,15 @@ _SPECS = [
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
     _spec("list.exported", "List exported (CSV)", "list", "rows"),
+    # 0.109.0 (D-SENDS): the daily check of sends against their services.
+    _spec(
+        "comms.sends_reconciled",
+        "Sends checked against the email and mail services",
+        "emails",
+        "letters",
+        "unconfirmed",
+        "failed",
+    ),
     _spec("invite.link_issued", "Invitation link printed on the server (bootstrap)", "person_id"),
     _spec(
         "system.bootstrap", "First officer created on the server", "person_id", "sysadmin_person_id"

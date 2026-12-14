@@ -1,6 +1,3 @@
-# Stable check IDs for the manual stage (regression/run.py). Append-only: never
-# renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-981
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -571,3 +568,5 @@ MAN-960: "owner polish 2026-12-13: budget colors, directory map, calendar minute
 MAN-970: "live meeting: join from the dashboard, no re-check, make this a motion"
 MAN-980: "insurance simplified: upload the declarations page, read the coverage summary, minimums advisory"
 MAN-981: "My account order"
+MAN-982: "november sweep and owner credit"
+MAN-983: "sends and deliveries against smtp2go"

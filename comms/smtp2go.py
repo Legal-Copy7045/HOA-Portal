@@ -374,8 +374,10 @@ class Smtp2goBackend(BaseEmailBackend):
                 continue
             try:
                 message.provider_message_id = send(message)
-            except Smtp2goError:
+            except Smtp2goError as exc:
                 if self.fail_silently:
+                    # Kept for the send record (core.email, D-SENDS).
+                    message.send_refused = exc.code or "refused"
                     continue
                 raise
             message.provider = PROVIDER

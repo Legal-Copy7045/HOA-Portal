@@ -77,6 +77,15 @@ def panel_context(user, req: ArcRequest) -> dict:
         "signoff_board": signoffs.is_board_side(user, req),
         "signoff_max_extra": signoffs.MAX_EXTRA,
     }
+    # 0.109.0 (D-SENDS, owner 2026-12-14): who emailed each neighbor, when,
+    # and whether the email service confirmed it; never to the homeowner's side.
+    if (staff or policy.can(user, "comms.view_sends")) and not is_recused(user, req):
+        from comms import sends
+
+        found = sends.for_abouts([f"arc_signoff:{s.pk}" for s in summary["rows"]])
+        for s in summary["rows"]:
+            s.sends = found.get(f"arc_signoff:{s.pk}", [])
+        data["signoff_sends_shown"] = True
     if staff:
         data["signoff_readings"] = ScanReading.objects.filter(arc_request=req).order_by("-id")[:5]
         data["signoff_proposals"] = SignoffProposal.objects.filter(

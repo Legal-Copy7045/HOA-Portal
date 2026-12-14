@@ -201,3 +201,197 @@ def _server_tasks(user) -> dict:
         "server_backups": host_tasks.backups_overview(),
         "server_tasks_more": HostTask.objects.count() > SERVER_TASK_ROWS,
     }
+
+
+# --- Activity log (0.109.0, D-ACTIVITY, owner 2026-12-14) -------------------------------------
+# "there needs to be a full audit log of everything the portal has done,
+# including the background tasks". Every audit event, whoever or whatever
+# caused it, a window of days at a time; each day also lists the background
+# jobs that ran (audit.background). Board and auditor (``audit.view_activity``).
+
+SYSTEM_WHO = "portal"  # the "Who" filter's value for the portal's own work
+
+
+def area_of(action: str) -> str:
+    return (action or "").split(".", 1)[0]
+
+
+AREA_WORDS = {
+    "arc": "ARC",
+    "comms": "Email and mail",
+    "ledger": "Owner accounts",
+    "year_end": "Reserve and year end",
+    "reserves": "Reserve and year end",
+    "disbursement": "Disbursements",
+    "agenda": "Board agenda",
+    "auth": "Sign-in",
+    "role": "Roles",
+    "payments": "Online payments",
+}
+
+
+def area_label(area: str) -> str:
+    return AREA_WORDS.get(area, area.replace("_", " ").capitalize())
+
+
+@login_required
+def activity_log(request):
+    """Everything the portal did, newest first: every audit event (people,
+    the portal's background tasks and server commands) with Older/Newer,
+    filtered by who, area or action, the background jobs of each day, and
+    an audited CSV export of what is shown."""
+    policy.require(request.user, "audit.view_activity")
+    from audit import background
+
+    today = timezone.localdate()
+    end = min(_day(request.GET.get("to")) or today, today)
+    start = _day(request.GET.get("from")) or end - datetime.timedelta(days=WINDOW_DAYS - 1)
+    if start > end:
+        start, end = end, start
+    window_start, window_end = _bounds(start), _bounds(end + datetime.timedelta(days=1))
+    everything = AuditEvent.objects.select_related("actor")
+    events = everything.filter(occurred_at__gte=window_start, occurred_at__lt=window_end)
+    from django.contrib.auth import get_user_model
+
+    from core.people import audit_name
+
+    User = get_user_model()
+    actor_ids = set(
+        events.filter(actor__isnull=False).order_by().values_list("actor_id", flat=True)
+    )
+    people = {u.pk: audit_name(u) for u in User.objects.filter(pk__in=actor_ids).order_by("pk")}
+    actions = sorted(set(events.order_by().values_list("action", flat=True).distinct()))
+    areas = sorted({area_of(a) for a in actions}, key=lambda a: area_label(a).lower())
+    who = request.GET.get("who", "")
+    area = request.GET.get("area", "")
+    action = request.GET.get("action", "")
+    if who == SYSTEM_WHO:
+        events = events.filter(actor__isnull=True)
+    elif who.isdigit() and int(who) in people:
+        events = events.filter(actor_id=int(who))
+    else:
+        who = ""
+    if area in areas:
+        events = events.filter(action__startswith=area + ".")
+    else:
+        area = ""
+    if action in actions:
+        events = events.filter(action=action)
+    else:
+        action = ""
+    events = list(events.order_by("-occurred_at", "-id"))
+    show_jobs = not (who and who != SYSTEM_WHO) and not area and not action
+    runs = background.runs_between(window_start, window_end) if show_jobs else []
+    job_days = background.days_between(start, end) if show_jobs else {}
+
+    from core.job_health import what
+    from core.lists import csv_response, wants_csv
+
+    def by(e):
+        if e.actor_id:
+            return people.get(e.actor_id) or audit_name(e.actor)
+        if e.channel == "worker":
+            return "The portal (background task)"
+        if e.channel == "cli":
+            return "Server command"
+        return e.get_actor_type_display()
+
+    if wants_csv(request):
+        rows = [
+            [
+                timezone.localtime(e.occurred_at).strftime("%Y-%m-%d %H:%M"),
+                by(e),
+                e.get_channel_display(),
+                e.action,
+                e.get_outcome_display(),
+                f"{e.target_type}:{e.target_id}" if e.target_type else "",
+                " ".join(f"{k}={v}" for k, v in (e.metadata or {}).items()),
+            ]
+            for e in events
+        ]
+        rows += [
+            [
+                timezone.localtime(r.finished_at).strftime("%Y-%m-%d %H:%M"),
+                "The portal (background task)",
+                "Background worker",
+                f"job.{r.task}",
+                r.status,
+                "",
+                f"attempts={r.attempts}",
+            ]
+            for r in runs
+        ]
+        return csv_response(
+            request,
+            "activity-log",
+            ["When", "Who", "Channel", "What", "Outcome", "Record", "Details"],
+            rows,
+            audit_kind="activity_log",
+        )
+    rows = _collapse(events)
+    for row in rows:
+        row["by"] = by(row["event"])
+    pages = max(1, -(-len(rows) // ROWS_PER_PAGE))
+    page = int(request.GET["page"]) if request.GET.get("page", "").isdigit() else 1
+    page = min(max(page, 1), pages)
+    shown = rows[(page - 1) * ROWS_PER_PAGE : page * ROWS_PER_PAGE]
+    days: dict[datetime.date, dict] = {}
+    for row in shown:
+        days.setdefault(row["day"], {"rows": [], "jobs": [], "scheduled": []})["rows"].append(row)
+    if page == 1:
+        for r in runs:
+            day = timezone.localtime(r.finished_at).date()
+            r.words = what(r.task)
+            days.setdefault(day, {"rows": [], "jobs": [], "scheduled": []})["jobs"].append(r)
+        for day, scheduled in job_days.items():
+            for s in scheduled:
+                s.words = what(s.task)
+            days.setdefault(day, {"rows": [], "jobs": [], "scheduled": []})["scheduled"] = scheduled
+    days = dict(sorted(days.items(), reverse=True))
+    span = (end - start).days + 1
+
+    def page_url(n):
+        query = request.GET.copy()
+        query.pop("export", None)
+        query["page"] = str(n)
+        return "?" + query.urlencode()
+
+    def window(new_end):
+        query = request.GET.copy()
+        for key in ("from", "export", "page"):
+            query.pop(key, None)
+        query["to"] = new_end.isoformat()
+        return "?" + query.urlencode()
+
+    export = request.GET.copy()
+    export.pop("page", None)
+    export["from"], export["to"], export["export"] = start.isoformat(), end.isoformat(), "csv"
+    return render(
+        request,
+        "audit/activity_log.html",
+        {
+            "days": days,
+            "count": len(events),
+            "row_count": len(rows),
+            "job_count": len(runs),
+            "page": page,
+            "pages": pages,
+            "prev_page_url": page_url(page - 1) if page > 1 else "",
+            "next_page_url": page_url(page + 1) if page < pages else "",
+            "start": start,
+            "end": end,
+            "who": who,
+            "area": area,
+            "action": action,
+            "system_who": SYSTEM_WHO,
+            "people": sorted(people.items(), key=lambda p: p[1].lower()),
+            "areas": [(a, area_label(a)) for a in areas],
+            "actions": actions,
+            "older_url": window(start - datetime.timedelta(days=1)),
+            "newer_url": window(min(end + datetime.timedelta(days=span), today))
+            if end < today
+            else "",
+            "export_url": "?" + export.urlencode(),
+            "older_exists": everything.filter(occurred_at__lt=window_start).exists(),
+        },
+    )

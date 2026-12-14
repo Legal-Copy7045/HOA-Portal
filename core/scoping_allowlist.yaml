@@ -1610,6 +1610,7 @@
   "year_rows": {uses: 1, reason: "write-offs by year"}
 "ledger/year_end.py":
   "operating_available": {uses: 1, reason: "year end: operating account"}
+  "sweep_blocked": {uses: 1, reason: "Adoption re-checks the sweep against prepayments held for every home's owners, a whole-association total no single viewer's scope covers; only the sum is used"}
   "sweep_working": {uses: 1, reason: "year end: operating surplus"}
 "ledger/yearly_summary.py":
   "_board_windows": {uses: 1, reason: "yearly summary: the home's ownership accounts, after the caller's finance.view check and scoped home fetch"}

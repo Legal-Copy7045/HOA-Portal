@@ -68,6 +68,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Site use (built-in analytics, owner 2026-12-05): counts only, board only.
     "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),
+    # 0.109.0 (D-ACTIVITY): everything the portal did, background tasks too.
+    "audit.view_activity": frozenset({BOARD, AUDITOR}),
+    # 0.109.0 (D-SENDS): every email and letter sent, with the service's reference.
+    "comms.view_sends": frozenset({BOARD, MANAGER, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
     # The email usage counter's daily and monthly limits (0.87.0): a board
     # member or a sysadmin, audited; not an elevated action.
@@ -813,6 +817,11 @@ class Roles:
     # the dormant accounts they were on (read-only history).
     former_periods: tuple[tuple[int, datetime.date, datetime.date], ...] = ()
     former_account_ids: frozenset[int] = frozenset()
+    # (lot_id, day, moment): where a sale day splits between the two owners
+    # (0.109, review EXP-002): records made on that day before the transfer
+    # was recorded are the seller's, from it on the buyer's. A day with no
+    # entry splits at midnight (the buyer's day).
+    era_moments: tuple[tuple[int, datetime.date, datetime.datetime], ...] = ()
     # View as a person (test systems only, core.preview): the previewed
     # person, whose own filed requests the preview reads. None otherwise; the
     # viewer stays ``person_id``/``user_id`` (nothing is done as them).
@@ -981,7 +990,7 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         lots = frozenset(
             Ownership.objects.filter(person=person).active(on).values_list("lot_id", flat=True)
         )
-        since = _continuous_ownership_starts(person, lots)
+        since, moments = _continuous_ownership_starts(person, lots)
         groups = set()
         if lots:
             groups.add(OWNER)
@@ -995,6 +1004,8 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         )
         contacts = _account_contacts(person, on)
         former = _former_ownerships(person, lots | frozenset(contacts["account"]), on)
+        if former["periods"]:
+            moments.update(_sale_recorded_moments(person, former["periods"]))
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1019,6 +1030,7 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         authorized_lot_ids=frozenset(contacts["authorized"]),
         former_periods=tuple(sorted(former["periods"])),
         former_account_ids=frozenset(former["accounts"]),
+        era_moments=tuple(sorted((lot, day, at) for (lot, day), at in moments.items())),
         user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
@@ -1076,33 +1088,80 @@ def _former_ownerships(person, current_lots, on) -> dict:
     return {"periods": periods, "accounts": accounts}
 
 
-def _continuous_ownership_starts(person, lots) -> dict[int, datetime.date]:
-    """For each currently owned lot, when this person's *unbroken* ownership began.
+def _continuous_ownership_starts(person, lots) -> tuple[dict, dict]:
+    """For each currently owned lot, when this person's *unbroken* ownership
+    began, and when that start was recorded (for the sale-day split).
 
     Re-recording an ownership (adding a spouse, a deed into a trust) ends one
     record and starts another the same day; the owner's history must not
     disappear because of it (re-audit of the 2026-11 review).
     """
+    from django.db.models import Q
+
     from community.models import Ownership
 
     since: dict[int, datetime.date] = {}
+    moments: dict[tuple[int, datetime.date], datetime.datetime] = {}
     if not lots:
-        return since
-    periods: dict[int, list[tuple[datetime.date, datetime.date | None]]] = {}
-    for lot_id, start, end in Ownership.objects.filter(person=person, lot_id__in=lots).values_list(
-        "lot_id", "start_date", "end_date"
+        return since, moments
+    periods: dict[int, list[tuple]] = {}
+    others_ended: set[tuple[int, datetime.date]] = set()
+    rows = Ownership.objects.filter(lot_id__in=lots).filter(
+        Q(person=person) | Q(end_date__isnull=False)
+    )
+    for person_id, lot_id, start, end, created in rows.values_list(
+        "person_id", "lot_id", "start_date", "end_date", "created_at"
     ):
-        periods.setdefault(lot_id, []).append((start, end))
+        if person_id == person.pk:
+            periods.setdefault(lot_id, []).append((start, end, created))
+        else:
+            others_ended.add((lot_id, end))
     for lot_id, spans in periods.items():
         spans.sort(key=lambda p: p[0], reverse=True)  # newest first
-        start = spans[0][0]
-        for earlier_start, earlier_end in spans[1:]:
+        start, created = spans[0][0], spans[0][2]
+        for earlier_start, earlier_end, earlier_created in spans[1:]:
             if earlier_end is None or earlier_end >= start - datetime.timedelta(days=1):
-                start = min(start, earlier_start)
+                start, created = min(start, earlier_start), earlier_created
             else:
                 break
         since[lot_id] = start
-    return since
+        # Split the sale day only where a seller's ownership ended that day
+        # and the buyer was recorded on it (recorded later: the buyer keeps
+        # the whole day, and the seller does too; EXP-002).
+        if (lot_id, start) in others_ended and timezone.localtime(created).date() == start:
+            moments[(lot_id, start)] = created
+    return since, moments
+
+
+def _sale_recorded_moments(person, periods) -> dict:
+    """(lot, end day) -> when each former period's end was recorded (its first
+    history row with that end date). One query, only for former owners."""
+    from django.db.models import Min
+
+    from community.models import Ownership
+
+    rows = (
+        Ownership.history.filter(person_id=person.pk, end_date__isnull=False)
+        .values("lot_id", "start_date", "end_date")
+        .annotate(at=Min("history_date"))
+    )
+    recorded = {(r["lot_id"], r["start_date"], r["end_date"]): r["at"] for r in rows}
+    out = {}
+    for lot_id, start, end in periods:
+        at = recorded.get((lot_id, start, end))
+        if at is not None:
+            out[(lot_id, end)] = _split_moment(end, at)
+    return out
+
+
+def _split_moment(day: datetime.date, recorded: datetime.datetime) -> datetime.datetime:
+    """Where ``day`` splits between seller and buyer: the moment the change was
+    recorded, kept within that day (recorded ahead: midnight, the buyer's whole
+    day; recorded afterwards: the end of the day, the seller's whole day)."""
+    tz = timezone.get_current_timezone()
+    first = datetime.datetime.combine(day, datetime.time.min, tzinfo=tz)
+    last = first + datetime.timedelta(days=1)
+    return min(max(recorded, first), last)
 
 
 def refused_while_switched(action: str) -> bool:

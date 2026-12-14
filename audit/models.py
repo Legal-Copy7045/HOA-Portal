@@ -79,3 +79,54 @@ class AuditEventNetwork(models.Model):
 
     def __str__(self) -> str:
         return f"network for event #{self.event_id}"
+
+
+# --- Background tasks (0.109.0, D-ACTIVITY, owner 2026-12-14) ---------------------------------
+# "there needs to be a full audit log of everything the portal has done,
+# including the background tasks". What each task did is in AuditEvent (its
+# services record events with channel "worker"); these say that it ran, when
+# and how it ended. Only the task's name is kept: never its arguments, which
+# can hold ids or tokens.
+
+
+class BackgroundRun(AppendOnlyModel):
+    """One background job that finished: every job started from a page or
+    by another job, and every failed one. Copied from the worker's own job
+    table (which removes finished jobs after two weeks) by
+    ``audit.background.collect``."""
+
+    job_id = models.BigIntegerField(unique=True)
+    task = models.CharField(max_length=80, db_index=True)  # short task name
+    status = models.CharField(max_length=12)  # succeeded / failed / cancelled / aborted
+    periodic = models.BooleanField(default=False)
+    attempts = models.PositiveIntegerField(default=0)
+    queued_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ["-finished_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"background run #{self.pk}"
+
+
+class BackgroundDay(AppendOnlyModel):
+    """How often a scheduled task ran on one day and how many runs failed,
+    written once the day is over (``audit.background.summarise``)."""
+
+    day = models.DateField(db_index=True)
+    task = models.CharField(max_length=80)
+    runs = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    first_at = models.DateTimeField(null=True, blank=True)
+    last_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-day", "task"]
+        constraints = [
+            models.UniqueConstraint(fields=["day", "task"], name="background_day_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"background day #{self.pk}"

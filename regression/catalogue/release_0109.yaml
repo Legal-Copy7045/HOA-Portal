@@ -1,0 +1,15 @@
+# 0.109.0: the November sweep and owner credit (D-NOVEMBER), the Activity log
+# (D-ACTIVITY), Sends and deliveries (D-SENDS) and the sale-day split (EXP-002).
+# `match` runs over "<stage>:<check>".
+- feature: "November sweep (D-NOVEMBER): the board records a reserve target and an operating minimum by resolution; in the sweep month (rule reserves.sweep_month, 11) once the month before is closed the daily run proposes one resolution per fiscal year: usable operating money (less owners' prepayments) above the minimum moves to the reserve up to the target, the rest is credited to owners (rule reserves.year_end_credit) by share paid (Declaration § 8.10) through the surplus distribution's own approvals; the transfer waits for the bank lines; nothing is ever credited out of the reserve (the old reserve credit, books.surplus_from_reserve and reserve.excess_margin_pct retired); owners and the manager cannot propose"
+  since: "0.109.0"
+  match: ["^unit:ledger/tests/test_year_end_resolutions\\.py::test_", "^unit:ledger/tests/test_budget_049\\.py::test_(year_end_reserve_above|a_recorded_reserve_excess|reserve_page)", "^manual:november sweep and owner credit"]
+- feature: "Activity log (D-ACTIVITY): board and auditor (audit.view_activity) see every audit event filtered by who (a person or the portal), area and action, seven days a page, CSV export audited; background jobs copied from the worker's tables every 10 minutes before they are removed (one-off and failed jobs one by one as append-only BackgroundRun, routine successes as one append-only BackgroundDay row per task per day), never their arguments; the manager, owners and sysadmins are refused"
+  since: "0.109.0"
+  match: ["^unit:audit/tests/test_activity_log\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[activity_log"]
+- feature: "Sends and deliveries (D-SENDS): board, manager and auditor (comms.view_sends) see each email and letter of seven days with who sent it (the signed-in person or the portal), what it was about, the relay's reference and its state from the relay's reports (Delivered, Waiting, Not confirmed after 24 h email / 48 h mail, Failed, Not tracked for SMTP); refused sends recorded as append-only EmailSendFailure with address hashes only; a daily reconciliation audited as comms.sends_reconciled; CSV export audited; an ARC request's neighbor acknowledgment rows show their own emails' delivery to staff and the committee, never to the recused"
+  since: "0.109.0"
+  match: ["^unit:comms/tests/test_sends\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[sends", "^manual:sends and deliveries against smtp2go"]
+- feature: "Sale-day owner era split (EXP-002 of the 0.107.0 review): on the day of a sale, a record made before the transfer was recorded is the seller's and not the buyer's; a transfer recorded on another day leaves the whole sale day to both sides; a home's first owner keeps their whole first day"
+  since: "0.109.0"
+  match: ["^unit:core/tests/test_sale_day_era_0109\\.py::test_", "^unit:documents/tests/test_lot_documents_era_089\\.py::test_"]

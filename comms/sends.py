@@ -1,0 +1,353 @@
+"""Sends and deliveries (0.109.0, D-SENDS, owner 2026-12-14): every message
+the portal handed to an outside service, with that service's own reference,
+whether the service confirmed it, and who caused it.
+
+The owner's words: "I sent neighbor acknowledgements on an ARC, but I've no
+idea if that actually happened. if someone else does it, I would want a way
+to reconcile the send on the portal with the third party."
+
+* **Email**: each message the relay took (``OutgoingEmail``: when, the kind,
+  what it was about, the person it went to when known, who caused it, the
+  relay and the relay's message id, which the relay's own dashboard
+  searches by) and each one it refused (``EmailSendFailure``). Confirmed
+  once the relay reported it delivered or bounced (``EmailDelivery``, read
+  every five minutes). An API relay (SMTP2Go, Amazon SES) that has said
+  nothing a day later is flagged "Not confirmed"; plain SMTP gives no
+  reports, so its messages read "Sent (no delivery reports with SMTP)".
+* **Paper mail by the mail service**: each letter the service took
+  (``ProviderPiece``: its order id, the service's reference) and the
+  statuses it reported (``ProviderPieceEvent``). A live letter with no
+  status two days later is flagged.
+* **Online payments**: the daily Stripe reconciliation's last run and its
+  open differences (``payments.differences``), with a link to Online
+  payments, where each difference is explained and closed.
+
+Addresses, subjects and texts are never stored, so they are never shown. The
+page is the board's, the manager's and the auditor's (``comms.view_sends``).
+Every day ``reconcile`` counts what is still unconfirmed and records it in
+the audit log (``comms.sends_reconciled``).
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass, field
+
+from django.utils import timezone
+
+from core.scoping import system_access
+
+EMAIL_CONFIRM_HOURS = 24
+MAIL_CONFIRM_HOURS = 48
+WINDOW_DAYS = 7
+
+# What an email or letter was about (core.email.mail_about), in words.
+ABOUT_WORDS = {
+    "arc_decision": "ARC decision",
+    "arc_ack": "ARC approval acknowledgement",
+    "arc_signoff": "Neighbor acknowledgement request",
+    "meeting_notice": "Meeting notice",
+    "work_order": "Work order",
+    "owner_comm": "Owner notice",
+    "action_item": "Action item",
+    "live_minutes": "Meeting minutes",
+    "presidents_letter": "Annual Board Letter",
+}
+
+CONFIRMED, WAITING, UNCONFIRMED, FAILED, UNTRACKED, TEST = (
+    "confirmed",
+    "waiting",
+    "unconfirmed",
+    "failed",
+    "untracked",
+    "test",
+)
+TONES = {
+    CONFIRMED: "success",
+    WAITING: "neutral",
+    UNCONFIRMED: "warning",
+    FAILED: "danger",
+    UNTRACKED: "neutral",
+    TEST: "neutral",
+}
+
+
+@dataclass
+class Send:
+    channel: str  # "email" or "mail"
+    at: datetime.datetime
+    what: str
+    about: str
+    to: str
+    by: str
+    service: str
+    reference: str
+    state: str
+    label: str
+    reported_at: datetime.datetime | None = None
+    about_key: str = ""
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def tone(self) -> str:
+        return TONES[self.state]
+
+    @property
+    def flagged(self) -> bool:
+        return self.state in (UNCONFIRMED, FAILED)
+
+
+def about_words(about: str) -> str:
+    area, _sep, pk = (about or "").partition(":")
+    if not area:
+        return ""
+    words = ABOUT_WORDS.get(area, area.replace("_", " ").capitalize())
+    return f"{words} #{pk}" if pk else words
+
+
+def _by(user) -> str:
+    if user is None:
+        return "The portal (background task)"
+    from core.people import audit_name
+
+    return audit_name(user)
+
+
+def _service(provider: str) -> str:
+    from comms import email_api
+
+    if email_api.is_api(provider):
+        from comms import ses, smtp2go
+
+        return {"smtp2go": smtp2go.LABEL, "ses": ses.LABEL}.get(provider, provider)
+    return {"smtp": "SMTP server", "other": "Email server"}.get(provider, provider)
+
+
+def _people(ids) -> dict:
+    from community.models import Person
+
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    with system_access("sends: recipient names"):
+        return {p.pk: p.display_name for p in Person.objects.filter(pk__in=ids)}
+
+
+def emails(
+    start: datetime.datetime | None,
+    end: datetime.datetime | None,
+    now=None,
+    *,
+    about_in=None,
+) -> list[Send]:
+    from comms import email_api
+    from comms.delivery import BOUNCED, DELIVERED, _message_status
+    from comms.models import EmailDelivery, EmailSendFailure, OutgoingEmail
+
+    now = now or timezone.now()
+    sent = OutgoingEmail.objects.all()
+    failed = EmailSendFailure.objects.all()
+    if about_in is not None:
+        sent, failed = sent.filter(about__in=about_in), failed.filter(about__in=about_in)
+    else:
+        sent = sent.filter(sent_at__gte=start, sent_at__lt=end)
+        failed = failed.filter(failed_at__gte=start, failed_at__lt=end)
+    with system_access("sends: emails"):
+        rows = list(sent.select_related("sent_by"))
+        reports: dict[int, list] = {}
+        for d in EmailDelivery.objects.filter(outgoing__in=rows).order_by("occurred_at"):
+            reports.setdefault(d.outgoing_id, []).append(d)
+        failures = list(failed.select_related("sent_by"))
+    names = _people([r.person_id for r in rows] + [f.person_id for f in failures])
+    out = []
+    for row in rows:
+        mine = reports.get(row.pk, [])
+        status = _message_status(row, mine)
+        tracked = email_api.is_api(row.provider)
+        if status in (DELIVERED, BOUNCED):
+            state = CONFIRMED
+            label = "Delivered" if status == DELIVERED else "Bounced (confirmed by the service)"
+        elif status == "held":
+            state, label = UNTRACKED, "Held (pre-launch mail hold)"
+        elif not tracked:
+            state, label = UNTRACKED, "Sent (no delivery reports with SMTP)"
+        elif now - row.sent_at > datetime.timedelta(hours=EMAIL_CONFIRM_HOURS):
+            state, label = UNCONFIRMED, f"Not confirmed by {_service(row.provider)}"
+        else:
+            state, label = WAITING, "Sent, waiting for the delivery report"
+        out.append(
+            Send(
+                channel="email",
+                at=row.sent_at,
+                what=row.get_mail_kind_display(),
+                about=about_words(row.about),
+                about_key=row.about,
+                to=_to(names.get(row.person_id), row.recipients),
+                by=_by(row.sent_by),
+                service=_service(row.provider),
+                reference=row.provider_message_id,
+                state=state,
+                label=label,
+                reported_at=mine[-1].occurred_at if mine else None,
+            )
+        )
+    for f in failures:
+        out.append(
+            Send(
+                channel="email",
+                at=f.failed_at,
+                what=f.get_mail_kind_display(),
+                about=about_words(f.about),
+                about_key=f.about,
+                to=_to(names.get(f.person_id), f.recipients),
+                by=_by(f.sent_by),
+                service=_service(f.provider),
+                reference="",
+                state=FAILED,
+                label=f"Not sent: the service refused it ({f.reason or 'no reason given'})",
+            )
+        )
+    return out
+
+
+def _to(name: str | None, count: int) -> str:
+    if name:
+        return name
+    return f"{count} recipients" if count and count > 1 else "One recipient"
+
+
+def letters(start: datetime.datetime, end: datetime.datetime, now=None) -> list[Send]:
+    from comms.models import Mailing, ProviderMailing, ProviderPiece, ProviderPieceEvent
+
+    now = now or timezone.now()
+    with system_access("sends: letters"):
+        mailings = list(
+            ProviderMailing.objects.filter(sent_at__gte=start, sent_at__lt=end).select_related(
+                "sent_by"
+            )
+        )
+        pieces = list(ProviderPiece.objects.filter(provider_mailing__in=mailings).order_by("id"))
+        events: dict[int, list] = {}
+        for e in ProviderPieceEvent.objects.filter(piece__in=pieces).order_by("recorded_at"):
+            events.setdefault(e.piece_id, []).append(e)
+        kinds = dict(
+            Mailing.objects.filter(pk__in=[m.mailing_id for m in mailings]).values_list(
+                "pk", "kind"
+            )
+        )
+    by_id = {m.pk: m for m in mailings}
+    from comms.models import MailingKind
+
+    out = []
+    for piece in pieces:
+        pm = by_id[piece.provider_mailing_id]
+        mine = events.get(piece.pk, [])
+        statuses = [e for e in mine if e.field in ("status", "imb", "carrier")]
+        errors = [e for e in mine if e.field == "error"]
+        if not pm.live:
+            state, label = TEST, "Test letter (nothing mailed)"
+        elif errors:
+            state, label = FAILED, f"The service could not send it ({errors[-1].value})"
+        elif statuses:
+            state, label = CONFIRMED, f"Reported by the service: {statuses[-1].value}"
+        elif now - pm.sent_at > datetime.timedelta(hours=MAIL_CONFIRM_HOURS):
+            state, label = UNCONFIRMED, "No status from the service yet"
+        else:
+            state, label = WAITING, "Taken by the service, waiting for its first status"
+        kind = kinds.get(pm.mailing_id, "")
+        out.append(
+            Send(
+                channel="mail",
+                at=pm.sent_at,
+                what=(MailingKind(kind).label if kind in MailingKind.values else "Letter")
+                + (" (certified copy)" if piece.copy == piece.CERTIFIED else ""),
+                about=f"Mailing #{pm.mailing_id}",
+                about_key=f"mailing:{pm.mailing_id}",
+                to=f"Home #{piece.lot_id}",
+                by=_by(pm.sent_by),
+                service=pm.provider.capitalize() if pm.provider else "Mail service",
+                reference=piece.order_id,
+                state=state,
+                label=label,
+                reported_at=statuses[-1].recorded_at if statuses else None,
+                extra={"mailing_id": pm.mailing_id},
+            )
+        )
+    return out
+
+
+def payments_summary() -> dict | None:
+    """The daily Stripe reconciliation: its last run and the open
+    differences; None when online payments were never reconciled."""
+    from payments import differences
+    from payments.models import StripeReconciliation
+
+    run = StripeReconciliation.objects.order_by("-ran_at", "-id").first()
+    if run is None:
+        return None
+    open_ = differences.open_problems(run)
+    return {
+        "ran_at": run.ran_at,
+        "ok": not open_,
+        "open": len(open_),
+        "checked_payments": run.checked_payments,
+        "checked_payouts": run.checked_payouts,
+    }
+
+
+def window(start: datetime.date, end: datetime.date):
+    a = timezone.make_aware(datetime.datetime.combine(start, datetime.time.min))
+    b = timezone.make_aware(
+        datetime.datetime.combine(end + datetime.timedelta(days=1), datetime.time.min)
+    )
+    return a, b
+
+
+def all_sends(start: datetime.date, end: datetime.date, now=None) -> list[Send]:
+    a, b = window(start, end)
+    rows = emails(a, b, now) + letters(a, b, now)
+    rows.sort(key=lambda s: s.at, reverse=True)
+    return rows
+
+
+def for_abouts(abouts) -> dict[str, list[Send]]:
+    """Every email about each of these records, oldest first, in one pass
+    (the caller has checked that the viewer may see the records)."""
+    abouts = [a for a in abouts if a]
+    if not abouts:
+        return {}
+    out: dict[str, list[Send]] = {}
+    for row in sorted(emails(None, None, about_in=abouts), key=lambda s: s.at):
+        out.setdefault(row.about_key, []).append(row)
+    return out
+
+
+def for_about(about: str) -> list[Send]:
+    return for_abouts([about]).get(about, [])
+
+
+def reconcile(now=None) -> dict:
+    """The daily check: what is still unconfirmed or failed over the last
+    week, counted and audited (ids and counts only)."""
+    from audit.services import record_event
+
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    rows = all_sends(today - datetime.timedelta(days=WINDOW_DAYS), today, now)
+    counts = {
+        "emails": sum(1 for s in rows if s.channel == "email"),
+        "letters": sum(1 for s in rows if s.channel == "mail"),
+        "unconfirmed": sum(1 for s in rows if s.state == UNCONFIRMED),
+        "failed": sum(1 for s in rows if s.state == FAILED),
+    }
+    record_event("comms.sends_reconciled", metadata=counts)
+    return counts
+
+
+def flagged_count(now=None) -> int:
+    """For the board's My items: sends of the last week to look at."""
+    now = now or timezone.now()
+    today = timezone.localdate(now)
+    return sum(
+        1 for s in all_sends(today - datetime.timedelta(days=WINDOW_DAYS), today, now) if s.flagged
+    )

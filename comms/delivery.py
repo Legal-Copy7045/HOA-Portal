@@ -58,6 +58,15 @@ STATUS_TONES = {DELIVERED: "success", BOUNCED: "danger", PENDING: "neutral", HEL
 # --- Sending ------------------------------------------------------------------------------
 
 
+def _current_sender():
+    """The signed-in person whose page is sending (None in the worker)."""
+    from core.sole_board import current_request
+
+    request = current_request()
+    user = getattr(request, "user", None) if request is not None else None
+    return user if user is not None and getattr(user, "is_authenticated", False) else None
+
+
 def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
     """One OutgoingEmail per message the relay accepted. A message carries
     ``portal_ref`` etc. from core.email.tag; SMTP2Go's backend adds
@@ -67,6 +76,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
 
     now = now or timezone.now()
     recorded, known = 0, None
+    sender = _current_sender()
     for message in messages:
         ref = getattr(message, "portal_ref", "")
         if not ref:
@@ -104,6 +114,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
                     address_hashes=" ".join(hashes),
                     recipients=min(len(intended), 32767),
                     sent_at=now,
+                    sent_by=sender,
                 )
         except IntegrityError:  # the same message recorded already
             continue
@@ -115,6 +126,43 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
             state.last_send_provider = provider[:10]
             state.save(update_fields=["last_send_at", "last_send_provider"])
     return recorded
+
+
+def record_failed(messages, *, provider: str, reason: str, now=None) -> int:
+    """One EmailSendFailure per message the relay did not take (0.109.0,
+    D-SENDS). Never the address, subject or text. Never fails the caller."""
+    from comms import bounces
+    from comms.models import EmailSendFailure
+
+    now = now or timezone.now()
+    sender = _current_sender()
+    known, written = None, 0
+    for message in messages:
+        ref = getattr(message, "portal_ref", "")
+        if not ref or getattr(message, "provider_message_id", ""):
+            continue
+        intended = getattr(message, "portal_intended", None) or message.recipients()
+        hashes = [bounces.address_hash(a) for a in intended[:50] if a]
+        person_id = None
+        if len(hashes) == 1:
+            if known is None:
+                known = bounces._known_addresses()
+            found = known.get(hashes[0])
+            person_id = found[0] if found else None
+        EmailSendFailure.objects.create(
+            ref=ref[:64],
+            provider=provider[:10],
+            mail_kind=getattr(message, "portal_kind", "") or "other",
+            about=getattr(message, "portal_about", "") or "",
+            person_id=person_id,
+            address_hashes=" ".join(hashes),
+            recipients=min(len(intended), 32767),
+            reason=(reason or "")[:40],
+            sent_by=sender,
+            failed_at=now,
+        )
+        written += 1
+    return written
 
 
 def note_send_failure(code: str, now=None) -> None:
