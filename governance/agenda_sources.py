@@ -422,18 +422,25 @@ def _year_end_source(step: str, label: str, blocked, on_adopted) -> ApprovalSour
             url=lambda prop: reverse("reserve_plan") + "#year-end",
             on_adopted=on_adopted,
             blocked=blocked,
-            fingerprint=lambda prop: f"{prop.pk}:{prop.amount_cents}",
+            fingerprint=_year_end_fingerprint,
             feature="reserves",
             describe=describe,
         )
     )
 
 
+def _year_end_fingerprint(prop) -> str:
+    # 0.109.0: the November sweep carries its owner credit too.
+    if prop.credit_cents:
+        return f"{prop.pk}:{prop.amount_cents}:{prop.credit_cents}"
+    return f"{prop.pk}:{prop.amount_cents}"
+
+
 def _apply(name):
     def apply(prop, resolution, actor, request, fingerprint=""):
         from ledger import year_end
 
-        if fingerprint and fingerprint != f"{prop.pk}:{prop.amount_cents}":
+        if fingerprint and fingerprint != _year_end_fingerprint(prop):
             raise ValueError("The proposal changed after the board was asked.")
         return getattr(year_end, name)(prop, resolution, actor, request)
 
@@ -449,12 +456,18 @@ def _blocked(name):
     return blocked
 
 
-_year_end_source("minimum", "New reserve minimum", _blocked(""), _apply("apply_minimum"))
 _year_end_source(
-    "sweep", "Year-end sweep to reserve", _blocked("sweep_blocked"), _apply("apply_sweep")
+    "minimum", "Reserve target and operating minimum", _blocked(""), _apply("apply_minimum")
 )
 _year_end_source(
-    "credit", "Owner credit of reserve", _blocked("credit_blocked"), _apply("apply_credit")
+    "sweep", "November sweep and owner credit", _blocked("sweep_blocked"), _apply("apply_sweep")
+)
+# Retired in 0.109.0 (D-NOVEMBER): kept so earlier items still read; never applies.
+_year_end_source(
+    "credit",
+    "Owner credit of reserve (retired)",
+    _blocked("credit_blocked"),
+    _apply("apply_credit"),
 )
 
 

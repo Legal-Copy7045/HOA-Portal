@@ -57,9 +57,14 @@ class BudgetVersion(AppendOnlyModel):
 
 class ReserveMinimum(AppendOnlyModel):
     """The reserve balance the board decided to hold (D115); the latest row
-    is in force. Zero ends the minimum."""
+    is in force. Zero ends the minimum. From 0.109.0 (owner 2026-12-14,
+    D-NOVEMBER) the amount is the year's reserve target: the November sweep
+    fills the reserve up to it and never pays anything out of it. The same
+    resolution sets the operating minimum kept back in the operating account
+    before any owner credit (blank: the board's operating cash floor rule)."""
 
     amount_cents = models.BigIntegerField()
+    operating_minimum_cents = models.BigIntegerField(null=True, blank=True)
     resolution = models.ForeignKey(
         "governance.Resolution", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

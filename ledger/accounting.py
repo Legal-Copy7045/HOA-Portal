@@ -335,8 +335,9 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     with its fund (D69): owner money is the operating fund's; cash is the
     fund of the bank account it is in (a match to a line of another account
     moves it there); a coded bank line is its category's and its account's;
-    a surplus distribution is paid from the reserve fund unless the rule
-    ``books.surplus_from_reserve`` is off.
+    a surplus distribution is the operating fund's (0.109.0, D-NOVEMBER: nothing
+    is paid out of the reserve; the rule ``books.surplus_from_reserve`` is
+    retired).
 
     ``basis`` (D138): "modified_cash" (the default, unchanged) or "accrual",
     which adds the vendor invoice accruals and prepaid spreading
@@ -349,7 +350,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     lines: list = []
     locate = cash_locator()
     OP = "operating"
-    surplus_fund = "reserve" if rule("books.surplus_from_reserve") else OP
+    surplus_fund = OP
 
     def pair(
         date,

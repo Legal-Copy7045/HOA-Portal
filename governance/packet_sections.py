@@ -332,13 +332,20 @@ def _reserves(item, ctx):
         out += _more(due)
     else:
         out.append(("normal", "None."))
-    out += [("normal", ""), ("normal", "**Reserve minimum: now and proposed**")]
+    out += [("normal", ""), ("normal", "**Reserve target: now and proposed**")]
     now = reserve_minimum.current()
-    out.append(_row("Minimum in force now", format_cents(now.amount_cents) if now else "none"))
+    out.append(
+        _row("Reserve target in force now", format_cents(now.amount_cents) if now else "none")
+    )
     from ledger import year_end
 
     for prop in year_end.waiting():
-        out.append(_row(pdf.plain(year_end.title(prop)), format_cents(prop.amount_cents)))
+        out.append(
+            _row(
+                pdf.plain(year_end.title(prop)),
+                format_cents(prop.amount_cents + prop.credit_cents),
+            )
+        )
         if not ctx.owner:
             for line in (year_end.working_text(prop) or "").splitlines()[:MAX_ROWS]:
                 if line.strip():
@@ -347,7 +354,7 @@ def _reserves(item, ctx):
         out.append(("small", _portal(_url("reserve_plan"))))
     return (
         "Reserve balance \u00b7 the plan \u00b7 components due in 3 years \u00b7 "
-        "current minimum and the proposal",
+        "current target and the proposal",
         out,
     )
 

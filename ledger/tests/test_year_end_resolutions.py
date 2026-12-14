@@ -1,10 +1,10 @@
-"""The year-end reserve process as three board resolutions (0.48.0; D115,
-D124): the coming year's minimum, the sweep from operating to reserve with
-its working (operating cash floor, never more than the operating account
-holds), expected transfer lines matched when the bank lines arrive, and the
-owner credit proposed only when it qualifies, then through the disbursement
-approvals. Also BUG-006: the minimum in force at the year end, recorded only
-once the year is closed."""
+"""The reserve target and the November sweep as board resolutions (0.48.0;
+D115, D124; reworked in 0.109.0, D-NOVEMBER, owner 2026-12-14): the coming
+year's reserve target and operating minimum; in November the operating money
+above the operating minimum moves to the reserve up to the target and the
+rest is credited to the owners (Declaration § 8.10), never anything out of
+the reserve; the transfer waits for the bank (expected lines matched when
+the real ones arrive) and the credit for its disbursement approvals."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import pytest
 import time_machine
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import services as community
@@ -96,14 +97,23 @@ def test_the_board_sets_the_coming_years_minimum_by_resolution(w):
     with time_machine.travel(JAN, tick=False):
         with pytest.raises(PermissionDenied):
             year_end.propose_minimum(fiscal_year=2026, amount_cents=1, actor=w["owners"][0])
-        prop = year_end.propose_minimum(fiscal_year=2026, amount_cents=150000, actor=w["board"][0])
+        prop = year_end.propose_minimum(
+            fiscal_year=2026,
+            amount_cents=150000,
+            operating_minimum_cents=40000,
+            actor=w["board"][0],
+        )
         item = _adopt_through_the_agenda(w, prop)
     assert item.state == "recorded" and item.resolution is not None
     m = ReserveMinimum.objects.get(amount_cents=150000)
     assert m.resolution == item.resolution and m.effective_on == datetime.date(2027, 1, 1)
+    assert m.operating_minimum_cents == 40000
     assert YearEndOutcome.objects.get(proposal=prop).minimum == m
     assert AuditEvent.objects.filter(action="year_end.applied").exists()
-    assert "Set the reserve minimum for FY2027 at $1,500.00" in item.title
+    assert (
+        "Set the reserve target for FY2027 at $1,500.00 and the operating minimum at $400.00"
+        in item.title
+    )
 
 
 # --- 2. The sweep ---------------------------------------------------------------------------
@@ -146,74 +156,174 @@ def test_the_floor_defaults_to_next_months_budgeted_operating_expenses(w, books)
     assert year_end.operating_floor(2026)[0] == 250000
 
 
-def test_the_sweep_is_worked_out_and_never_empties_the_operating_account(w, books):
-    with time_machine.travel(JAN, tick=False):
-        bank.store_balance(
-            books["op"], BalanceInfo(datetime.date(2027, 1, 9), 1_000_000), "entered"
-        )
-        work = year_end.sweep_working(2026)
-        assert work["amount"] == 900000 and not work["problem"]
-        labels = [row[0] for row in work["working"]]
-        assert "Operating cash at the end of FY2026" in labels
-        assert any("operating cash floor" in label for label in labels)
-        # The bank holds less now (counting uncleared items): limited to it.
-        bank.store_balance(books["op"], BalanceInfo(datetime.date(2027, 1, 10), 400_000), "entered")
-        work = year_end.sweep_working(2026)
-        assert work["amount"] == 400000
-        assert "Limited to what the operating account holds now" in [r[0] for r in work["working"]]
+NOV = datetime.datetime(2027, 11, 5, 15, tzinfo=datetime.UTC)
 
 
-def test_an_adopted_sweep_is_in_transit_until_the_bank_lines_arrive(w, books):
-    with time_machine.travel(JAN, tick=False):
-        bank.store_balance(
-            books["op"], BalanceInfo(datetime.date(2027, 1, 9), 1_000_000), "entered"
-        )
-        prop = year_end.propose_sweep(2026)
-        assert prop.amount_cents == 900000 and prop.proposed_by is None
-        item = AgendaItem.objects.unscoped("t").get(source_key="year_end_sweep")
-        assert "Operating cash at the end of FY2026: $10,000.00" in item.description
-        assert item.kind == "reserve_plan" and agenda.consent_offered(item)  # asynchronous
+def _target(w, target, operating_min, on=datetime.date(2027, 1, 1)):
+    reserve_minimum.adopt(
+        amount_cents=target,
+        operating_minimum_cents=operating_min,
+        resolution_ref="Resolution 2027-01",
+        effective_on=on,
+        actor=w["board"][0],
+    )
+
+
+def _balances(books, operating, reserve):
+    from ledger.books.models import BankAccountSetup
+
+    BankAccountSetup.objects.filter(connection=books["op"]).update(opening_balance_cents=operating)
+    BankAccountSetup.objects.filter(connection=books["rs"]).update(opening_balance_cents=reserve)
+    bank.store_balance(books["op"], BalanceInfo(datetime.date(2027, 11, 4), operating), "entered")
+    bank.store_balance(books["rs"], BalanceInfo(datetime.date(2027, 11, 4), reserve), "entered")
+
+
+def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
+    # The owner's example (2026-12-14): $21,000 in operating in November, $5,000 in
+    # reserve, target $20,000, operating minimum $4,000.
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        work = year_end.sweep_working(2027)
+    assert work["amount"] == 1_500_000 and work["credit"] == 200_000 and not work["problem"]
+    labels = [r[0] for r in work["working"]]
+    assert "Reserve target" in labels and "Room under the reserve target" in labels
+    assert any("§ 8.10" in label for label in labels)
+
+
+def test_stevens_second_year_moves_nothing_and_credits_18000(w, books):
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_200_000, 2_000_000)
+        work = year_end.sweep_working(2027)
+    assert work["amount"] == 0 and work["credit"] == 1_800_000
+
+
+def test_the_sweep_never_takes_operating_below_its_minimum(w, books):
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 1_000_000, 500_000)
+        work = year_end.sweep_working(2027)
+    # $6,000 above the minimum, $15,000 of room: all of it moves, no credit.
+    assert work["amount"] == 600_000 and work["credit"] == 0
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 300_000, 500_000)
+        work = year_end.sweep_working(2027)
+    assert work["amount"] == 0 and work["credit"] == 0 and "Nothing is above" in work["problem"]
+
+
+def test_prepayments_owed_to_owners_are_not_surplus(w, books):
+    _target(w, 500_000, 400_000)
+    from community.models import Lot
+
+    lot = Lot.objects.unscoped("t").get(street_address="1 Alpha Way")
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 1_000_000, 500_000)
+        ledger.record_payment(
+            lot=lot, amount_cents=30_000, received_on=datetime.date(2027, 11, 1),
+            actor=w["board"][0],
+        )  # fmt: skip
+        work = year_end.sweep_working(2027)
+    assert ["Less prepayments and credits already owed to owners", -30_000] in work["working"]
+    assert work["amount"] == 0 and work["credit"] == 1_000_000 - 30_000 - 400_000
+
+
+def test_with_owner_credits_off_the_rest_stays_in_operating(w, books):
+    community.set_rule(key="reserves.year_end_credit", value="false", citation="t", actor=SYSTEM)
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        work = year_end.sweep_working(2027)
+    assert work["amount"] == 1_500_000 and work["credit"] == 0
+
+
+def test_the_daily_run_proposes_in_november_once_october_is_closed(w, books, monkeypatch):
+    from ledger.books import periods
+
+    _target(w, 2_000_000, 400_000)
+    closed = {"yes": False}
+    monkeypatch.setattr(periods, "is_closed", lambda day: closed["yes"])
+    with time_machine.travel(datetime.datetime(2027, 10, 20, 15, tzinfo=datetime.UTC)):
+        assert year_end.run()["sweep"] == 0  # not November yet
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        assert year_end.run()["sweep"] == 0  # October not closed
+        assert "October 2027 is closed" in year_end.not_yet_words("sweep", 2027)
+        closed["yes"] = True
+        out = year_end.run()
+        assert out["sweep"] == 1 and out["credit"] == 1
+        assert year_end.run()["sweep"] == 0  # once a year
+    prop = YearEndProposal.objects.get(step="sweep")
+    assert (prop.fiscal_year, prop.amount_cents, prop.credit_cents) == (2027, 1_500_000, 200_000)
+    item = AgendaItem.objects.unscoped("t").get(source_key="year_end_sweep")
+    assert "move $15,000.00 to reserve and credit owners $2,000.00" in item.title
+    assert "Nothing is paid out of the reserve" in year_end.motion(prop)
+
+
+def test_adopting_the_sweep_waits_for_the_bank_and_proposes_the_credit(w, books):
+    from ledger import disbursements
+
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
         item = _adopt_through_the_agenda(w, prop)
-        sweep = ReserveSweep.objects.get()
-        assert sweep.resolution == item.resolution and sweep.amount_cents == 900000
-        lines = {x.connection_id: x.amount_cents for x in sweep.lines.all()}
-        assert lines == {books["op"].pk: -900000, books["rs"].pk: 900000}
-        assert len(year_end.open_expected()) == 2
-        # Nothing else matches; the real lines do, as a transfer.
+    assert item.state == "recorded", item.outcome_note
+    sweep = ReserveSweep.objects.get()
+    assert sweep.resolution == item.resolution and sweep.amount_cents == 1_500_000
+    lines = {x.connection_id: x.amount_cents for x in sweep.lines.all()}
+    assert lines == {books["op"].pk: -1_500_000, books["rs"].pk: 1_500_000}
+    outcome = YearEndOutcome.objects.get(proposal=prop)
+    batch = outcome.credit_batch
+    assert batch.total_cents == 200_000 and batch.resolution == item.resolution
+    assert "§ 8.10" in batch.note
+    # The resolution credits nothing by itself: the disbursement needs its approvals.
+    assert disbursements.batch_state(batch).status == "awaiting"
+    assert "waiting" in year_end.title(prop) or "bank" in item.outcome_note
+    # While the transfer is on its way, the next working counts it in the reserve.
+    with time_machine.travel(NOV, tick=False):
+        reserve, _rows = year_end.reserve_now()
+    assert reserve == 2_000_000
+
+
+def test_an_adopted_sweep_is_matched_when_the_bank_lines_arrive(w, books):
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
+        _adopt_through_the_agenda(w, prop)
         bank.store_lines(
             books["op"],
-            [TransactionInfo("csv:o", datetime.date(2027, 1, 11), -900000, "TRANSFER TO RESERVE")],
+            [TransactionInfo("csv:o", datetime.date(2027, 11, 6), -1_500_000, "TO RESERVE")],
             source="csv",
             actor=w["board"][0],
         )
         bank.store_lines(
             books["rs"],
             [
-                TransactionInfo("csv:x", datetime.date(2027, 1, 11), 1000, "INTEREST"),
-                TransactionInfo("csv:r", datetime.date(2027, 1, 12), 900000, "TRANSFER IN"),
+                TransactionInfo("csv:x", datetime.date(2027, 11, 6), 1000, "INTEREST"),
+                TransactionInfo("csv:r", datetime.date(2027, 11, 7), 1_500_000, "TRANSFER IN"),
             ],
             source="csv",
             actor=w["board"][0],
         )
-    with time_machine.travel(JAN + datetime.timedelta(days=3), tick=False):
+    with time_machine.travel(NOV + datetime.timedelta(days=3), tick=False):
         assert year_end.match_expected_transfers() == 2
         assert year_end.match_expected_transfers() == 0
     assert ExpectedTransferMatch.objects.count() == 2 and not year_end.open_expected()
     coded = GLEntry.objects.filter(category__key="transfer")
-    assert sorted(g.amount_cents for g in coded) == [-900000, 900000]
+    assert sorted(g.amount_cents for g in coded) == [-1_500_000, 1_500_000]
     assert not GLEntry.objects.filter(transaction__description="INTEREST").exists()
-    assert AuditEvent.objects.filter(action="year_end.transfer_matched").count() == 2
 
 
 def test_a_sweep_the_account_no_longer_covers_is_refused_at_adoption(w, books):
-    with time_machine.travel(JAN, tick=False):
-        bank.store_balance(
-            books["op"], BalanceInfo(datetime.date(2027, 1, 9), 1_000_000), "entered"
-        )
-        prop = year_end.propose_sweep(2026)
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
         item = AgendaItem.objects.unscoped("t").get(source_key="year_end_sweep")
         decision = agenda.send(item, path="consent", actor=w["board"][0])
-        bank.store_balance(books["op"], BalanceInfo(datetime.date(2027, 1, 10), 100_000), "entered")
+        bank.store_balance(books["op"], BalanceInfo(datetime.date(2027, 11, 5), 100_000), "entered")
         for member in w["board"]:
             agenda.sign(decision, approve=True, fresh=True, actor=member)
     item.refresh_from_db()
@@ -221,64 +331,35 @@ def test_a_sweep_the_account_no_longer_covers_is_refused_at_adoption(w, books):
     assert not ReserveSweep.objects.exists() and not hasattr(prop, "outcome")
 
 
-# --- 3. The owner credit --------------------------------------------------------------------
+# --- Nothing out of the reserve (0.109.0) ------------------------------------------------------
 
 
-def test_the_credit_is_proposed_when_it_qualifies_and_goes_through_the_approvals(w):
-    from ledger import disbursements
-
+def test_the_reserve_is_never_credited_to_owners(client, w):
     _typed_reserve(w, 200000)
     with time_machine.travel(JAN, tick=False):
         out = year_end.run()
-        assert out["excess"] == 1 and out["credit"] == 1
-        assert year_end.run()["credit"] == 0  # once a year
-        prop = YearEndProposal.objects.get(step="credit")
-        assert prop.amount_cents == 100000
-        assert reserve_minimum.waiting() == []  # the agenda handles it, not My items
-        item = _adopt_through_the_agenda(w, prop)
-    row = ReserveExcessProposal.objects.get()
-    assert row.batch.resolution == item.resolution and row.batch.total_cents == 100000
-    # The resolution credits nothing: the disbursement still needs its approvals.
-    assert disbursements.batch_state(row.batch).status == "awaiting"
-    assert "approvals" in item.outcome_note
-
-
-def test_no_credit_within_the_margin(w):
-    _typed_reserve(w, 105000)
-    with time_machine.travel(JAN, tick=False):
-        year_end.run()
-        prop = YearEndProposal.objects.get(step="credit")
-        item = AgendaItem.objects.unscoped("t").get(source_key="year_end_credit")
-        reason = agenda.agenda_sources.blocked_reason(item)
-        assert "10% margin" in reason and prop.amount_cents == 0
-        assert "not proposed" in item.title
-        with pytest.raises(agenda.AgendaError, match="margin"):
-            agenda.send(item, path="consent", actor=w["board"][0])
-
-
-def test_a_planned_project_that_would_take_the_reserve_below_the_minimum_stops_it(client, w):
-    from operations.models_options import CapitalProject
-
-    _typed_reserve(w, 200000)
-    CapitalProject.objects.create(
-        title="Pond dredging (demo)",
-        budget_cents=150000,
-        funding="reserve",
-        state="planned",
-        created_by=w["board"][0],
+        assert out["credit"] == 0 and out["excess"] == 0
+        assert reserve_minimum.find_year_end() is None
+    assert not ReserveExcess.objects.exists() and not YearEndProposal.objects.exists()
+    assert reserve_minimum.board_items(w["board"][0]) == []
+    # An earlier year's figure cannot be proposed any more either.
+    excess = ReserveExcess.objects.create(
+        fiscal_year=2025,
+        year_end=datetime.date(2025, 12, 31),
+        balance_cents=200000,
+        minimum_cents=100000,
+        excess_cents=100000,
+        minimum=ReserveMinimum.objects.first(),
+        source="typed",
     )
-    with time_machine.travel(JAN, tick=False):
-        year_end.run()
-        item = AgendaItem.objects.unscoped("t").get(source_key="year_end_credit")
-        reason = agenda.agenda_sources.blocked_reason(item)
-        assert "below the minimum" in reason and "Pond dredging (demo)" in reason
-        client.force_login(w["board"][0])
-        page = client.get(reverse("agenda_item", args=[item.pk])).content.decode()
-        assert (
-            'data-testid="item-blocked"' in page and 'data-testid="send-for-approval"' not in page
-        )
-        page = client.get(reverse("reserve_plan")).content.decode()
-        assert 'data-testid="year-end"' in page and "Pond dredging (demo)" in page
+    with pytest.raises(reserve_minimum.ReserveMinimumError, match="no longer credited"):
+        reserve_minimum.propose(excess, actor=w["board"][0])
+    assert not ReserveExcessProposal.objects.exists()
+    assert "Retired" in year_end.credit_blocked(None)
+    # Surplus distributions are the operating fund's on the statements.
+    from community.rules import RETIRED
+
+    assert "books.surplus_from_reserve" in RETIRED
 
 
 def test_owners_and_the_manager_cannot_propose(client, w):
@@ -294,43 +375,13 @@ def test_owners_and_the_manager_cannot_propose(client, w):
     assert not YearEndProposal.objects.exists()
 
 
-# --- BUG-006 --------------------------------------------------------------------------------
-
-
-def test_the_minimum_in_force_at_the_year_end_is_used(w):
-    _typed_reserve(w, 200000)
-    with time_machine.travel(JAN, tick=False):
-        reserve_minimum.adopt(
-            amount_cents=180000,
-            resolution_ref="Resolution 2027-01",
-            effective_on=datetime.date(2027, 1, 10),
-            actor=w["board"][0],
-        )
-        row = reserve_minimum.find_year_end()
-    assert row.fiscal_year == 2026 and row.minimum_cents == 100000 and row.excess_cents == 100000
-
-
-def test_nothing_is_recorded_before_the_year_is_closed(w, books):
-    reserve_minimum.adopt(
-        amount_cents=100,
-        resolution_ref="Resolution 2026-04",
-        effective_on=datetime.date(2026, 1, 1),
-        actor=w["board"][0],
-    )
-    with time_machine.travel(JAN, tick=False):
-        assert not year_end.year_closed(2026)
-        assert reserve_minimum.find_year_end() is None
-        assert year_end.run()["sweep"] == 0  # the sweep waits for the close too
-    assert not ReserveExcess.objects.exists() and not YearEndProposal.objects.exists()
-
-
 def test_the_governance_calendar_topic(w):
     from governance import govcal
 
     with time_machine.travel(JAN, tick=False):
         (due,) = govcal.TOPICS["year_end_reserve"].due(datetime.date(2027, 1, 10))
-    assert due.cycle == 2026 and due.due_on == datetime.date(2027, 1, 30)
-    assert "three resolutions" in due.title and due.url.endswith("#year-end")
+    assert due.cycle == 2027 and due.due_on == datetime.date(2027, 11, 30)
+    assert "November sweep" in due.title and due.url.endswith("#year-end")
 
 
 def test_budget_versions_helper_used_by_the_demo(w):
@@ -350,12 +401,12 @@ def test_unproposed_steps_say_when_they_will_be_proposed(client):
 
     board = make_member(board=True)
     features.set_feature("reserves", True, actor=board)
-    fy = year_end.ended_year()
-    _start, end = year_end._bounds(fy)
-    if not year_end.year_closed(fy):
-        expected = f"proposed automatically once {end:%B %Y} is closed in the books"
+    fy = year_end.current_year()
+    when = year_end.sweep_date(fy)
+    if timezone.localdate() < when:
+        expected = f"proposed automatically in {when:%B %Y}"
         assert year_end.not_yet_words(YearEndStep.SWEEP, fy) == expected
-    assert "enters the minimum" in year_end.not_yet_words(YearEndStep.MINIMUM, fy)
+    assert "enters the reserve target" in year_end.not_yet_words(YearEndStep.MINIMUM, fy)
     client.force_login(board)
     page = client.get(reverse("reserve_plan")).content.decode()
     assert "not proposed yet" not in page and 'data-testid="year-end-when"' in page

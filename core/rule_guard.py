@@ -184,7 +184,7 @@ NOT_CONTROLS = frozenset(
         "tax.hoa_rate_bp",
         "budget.assessment_rounding_cents",
         "finance.operating_cash_floor_cents",
-        "reserve.excess_margin_pct",
+        "reserves.sweep_month",
         "vendor.onboarding_link_days",
         "vendor.w9_retention_years",
     }

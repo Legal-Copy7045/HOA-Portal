@@ -632,7 +632,7 @@ def reserves(y: Years) -> list[dict]:
     minimum = reserve_minimum_cents()
     if minimum is not None and closing is not None:
         out.append(
-            _item("reserve_minimum", "Reserve minimum set by the board", money(minimum), "money")
+            _item("reserve_minimum", "Reserve target set by the board", money(minimum), "money")
         )
         out.append(
             _item(

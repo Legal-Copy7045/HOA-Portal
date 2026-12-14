@@ -1126,15 +1126,6 @@ REGISTRY: dict[str, RuleSpec] = {
             "shortfall is a warning on the close.",
         ),
         RuleSpec(
-            "books.surplus_from_reserve",
-            "Surplus distributions are paid from the reserve fund",
-            BOOL,
-            "true",
-            "Books and close",
-            "On: the statements show a surplus distribution as paid out of the reserve fund "
-            '(the "Surplus distributions paid from" account). Off: from the operating fund.',
-        ),
-        RuleSpec(
             "books.auto_match",
             "Confirm unambiguous bank matches by itself",
             BOOL,
@@ -2219,36 +2210,41 @@ REGISTRY.update(
         for key, label, kind, default, help_, minimum in _A
     }
 )
-# D115: the reserve above the board's minimum at the end of a fiscal year.
+# D115, reworked in 0.109.0 (D-NOVEMBER, owner 2026-12-14): the November
+# sweep fills the reserve up to its target from operating above the operating
+# minimum; what is left is credited to the owners. Never out of the reserve.
 REGISTRY["reserves.year_end_credit"] = RuleSpec(
     "reserves.year_end_credit",
-    "At year end, propose crediting the reserve above the board's minimum to the homes",
+    "In November, credit owners what is left in operating once the reserve reaches its target",
     BOOL,
     "true",
     "Disbursements",
-    "Only when the board has recorded a minimum reserve balance. The proposal is split like a "
-    "surplus distribution and credited only after the board approves it.",
+    "On: the November sweep proposes crediting the operating money above the operating minimum "
+    "that the reserve target does not take, in proportion to what each owner paid, against "
+    "their next {terms}. Off: it stays in operating. Nothing is ever paid out of the reserve. "
+    "The board approves it, and the credits post only after the disbursement approvals.",
 )
-# 0.48.0: the year-end process as three board resolutions (ledger/year_end.py).
+REGISTRY["reserves.sweep_month"] = RuleSpec(
+    "reserves.sweep_month",
+    "Month of the yearly sweep to reserve and owner credit",
+    INT,
+    "11",
+    "Disbursements",
+    "From the first day of this month (11 = November), once the month before is closed in the "
+    "books, the portal puts the sweep to reserve and the owner credit on the board agenda.",
+    maximum=12,
+    minimum=1,
+)
 REGISTRY["finance.operating_cash_floor_cents"] = RuleSpec(
     "finance.operating_cash_floor_cents",
-    "Operating cash floor kept back from the year-end sweep to reserve",
+    "Operating minimum when the reserve target resolution sets none",
     CENTS,
     "",
     "Disbursements",
-    "The year-end sweep moves the operating surplus above this amount to the reserve account "
-    "(never more than the operating account holds counting uncleared items). Blank: next "
-    "month's budgeted operating expenses, else a twelfth of the year's.",
-)
-REGISTRY["reserve.excess_margin_pct"] = RuleSpec(
-    "reserve.excess_margin_pct",
-    "Margin above the reserve minimum before an owner credit is proposed (%)",
-    PERCENT,
-    "10",
-    "Disbursements",
-    "At year end the portal proposes crediting owners the reserve above the minimum only when "
-    "the reserve is above the minimum by more than this, and no planned spending within the "
-    "plan's horizon would take it below the minimum.",
+    "The November sweep moves only the operating money above the operating minimum (after "
+    "prepayments and credits owed to owners). The board normally sets the minimum with the "
+    "reserve target each year; this is the fallback. Blank: next month's budgeted operating "
+    "expenses, else a twelfth of the year's.",
 )
 
 # --- Board decisions (D124): how the board decides agenda items without a
@@ -2261,7 +2257,7 @@ BOARD_GROUP = "Board decisions"
 UNANIMOUS, MAJORITY = "unanimous", "majority"
 BOARD_ITEM_KINDS: tuple[tuple[str, str], ...] = (
     ("budget", "Annual budget adoption"),
-    ("reserve_plan", "Reserve plan and reserve minimum"),
+    ("reserve_plan", "Reserve plan and reserve target"),
     ("policy", "Policies and rules changes"),
     ("contract", "Contracts above the invoice two-approver limit"),
     ("special_assessment", "Special assessments"),
@@ -2355,7 +2351,7 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("annual_meeting", "Annual owners' meeting and its notice", "90"),
     ("board_terms", "Board terms ending (elections)", "120"),
     ("officer_appointments", "Appoint officers after an election", "30"),
-    ("reserve_review", "Yearly review of the reserve plan and reserve minimum", "60"),
+    ("reserve_review", "Yearly review of the reserve plan and reserve target", "60"),
     ("insurance_renewals", "Insurance renewals", "60"),
     ("contract_renewals", "Contract renewals and notice deadlines", "60"),
     ("financial_review", "Annual financial review or audit", "60"),
@@ -2601,6 +2597,14 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.
 RETIRED: dict[str, str] = {
+    "books.surplus_from_reserve": (
+        "D-NOVEMBER (owner 2026-12-14): nothing is paid out of the reserve; a surplus "
+        "distribution is always the operating fund's."
+    ),
+    "reserve.excess_margin_pct": (
+        "D-NOVEMBER (owner 2026-12-14): the owner credit of the reserve above the minimum is "
+        "retired; the November sweep credits what is left in operating."
+    ),
     "disbursement.surplus_equal_shares": (
         "D67: replaced by disbursement.surplus_by_share_paid (off = equal shares) and "
         "disbursement.surplus_cash_allowed."
@@ -2848,7 +2852,6 @@ BOARD_CALL_KEYS: frozenset[str] = frozenset(
         "payments.credit_card_surcharge_bp",
         "payments.autopay_review_cents",
         "disbursement.second_approval_cents",
-        "books.surplus_from_reserve",
         "special_assessment.late_fees",
         "payment_plan.suspend_late_fees",
         "reimbursement.second_approval_cents",
@@ -2865,7 +2868,7 @@ BOARD_CALL_KEYS: frozenset[str] = frozenset(
         "insurance.second_approval_cents",
         "collections.min_balance_cents",
         "finance.operating_cash_floor_cents",
-        "reserve.excess_margin_pct",
+        "reserves.sweep_month",
         "board.consent_days",
     }
 )

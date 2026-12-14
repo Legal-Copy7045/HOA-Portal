@@ -1168,12 +1168,12 @@ def _reserve_minimum_tile(request) -> list[dict]:
         return []
     return [
         {
-            "label": "Reserve against its minimum",
+            "label": "Reserve against its target",
             "value": cents(st["balance_cents"]),
             "hint": (
-                f"{cents(-st['above_cents'])} below the minimum of "
+                f"{cents(-st['above_cents'])} under the target of "
                 if st["below"]
-                else f"{cents(st['above_cents'])} above the minimum of "
+                else "At the target of "
             )
             + cents(st["minimum"].amount_cents),
             "source": st["label"],

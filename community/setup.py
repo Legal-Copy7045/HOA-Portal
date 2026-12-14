@@ -402,12 +402,11 @@ STEPS: list[Step] = [
         "What happens to a year's surplus, as your Declaration and Bylaws say: whether it is "
         "split by what each owner paid or equally per home, whether the credit stays with the "
         "home or goes with the owner who paid (a seller), and whether the board may pay it by "
-        "check instead of a credit against future charges, and whether it is paid from the "
-        "reserve fund; at year end, the reserve credit, the operating cash kept back and the "
-        "margin above the reserve minimum. Also the amount at which a disbursement needs a "
+        "check instead of a credit against future charges; in November, whether what is left "
+        "in operating once the reserve reaches its target is credited to owners, the month, "
+        "and the operating cash kept back. Also the amount at which a disbursement needs a "
         "second board approval.",
         groups=("Disbursements",),
-        keys=("books.surplus_from_reserve",),
         features=("disbursements",),
         requires=("disbursements",),
     ),

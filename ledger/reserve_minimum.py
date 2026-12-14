@@ -1,4 +1,11 @@
-"""The reserve minimum and the year-end credit of the reserve above it (D115).
+"""The reserve target (D115; the "reserve minimum" until 0.109.0).
+
+0.109.0 (owner 2026-12-14, D-NOVEMBER): the amount the board adopts is the
+reserve target the November sweep fills the reserve up to
+(``ledger.year_end``), with the operating minimum kept back in operating
+before any owner credit. Nothing is ever credited to owners out of the
+reserve: the year-end figure below is no longer recorded and the credit of
+the reserve above the minimum is retired. What follows is the 0.48.0 text.
 
 The owner's words: "A reserve plan shouldn't need a component. The reserve
 should be able to set a minimum reserve amount to be held, and disbursements
@@ -22,15 +29,10 @@ from __future__ import annotations
 
 import datetime
 
-from django.db import IntegrityError, transaction
-from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from community.rules import rule
-from core import features
-from core.money import format_cents
-from core.policy import SYSTEM, can, require
+from core.policy import SYSTEM, require
 from ledger.models import ReserveExcess, ReserveExcessProposal, ReserveMinimum
 
 
@@ -50,6 +52,7 @@ def current() -> ReserveMinimum | None:
 def adopt(
     *,
     amount_cents: int,
+    operating_minimum_cents: int | None = None,
     resolution=None,
     resolution_ref: str = "",
     effective_on: datetime.date | None = None,
@@ -59,14 +62,17 @@ def adopt(
     """Record the minimum the board decided (zero ends it)."""
     require(actor, "reserves.manage")
     if actor is SYSTEM:
-        raise ReserveMinimumError("A board member adopts the reserve minimum.")
+        raise ReserveMinimumError("A board member adopts the reserve target.")
     if amount_cents is None or amount_cents < 0:
-        raise ReserveMinimumError("Enter the minimum reserve balance (0 to end it).")
+        raise ReserveMinimumError("Enter the reserve target (0 to end it).")
+    if operating_minimum_cents is not None and operating_minimum_cents < 0:
+        raise ReserveMinimumError("The operating minimum cannot be negative.")
     ref = (resolution_ref or "").strip()[:120]
     if resolution is None and not ref:
         raise ReserveMinimumError("Choose the board resolution or type its reference.")
     row = ReserveMinimum.objects.create(
         amount_cents=amount_cents,
+        operating_minimum_cents=operating_minimum_cents,
         resolution=resolution,
         resolution_ref=ref,
         effective_on=effective_on or timezone.localdate(),
@@ -77,7 +83,10 @@ def adopt(
         actor=actor,
         request=request,
         target=row,
-        metadata={"amount_cents": amount_cents},
+        metadata={
+            "amount_cents": amount_cents,
+            "operating_minimum_cents": operating_minimum_cents,
+        },
     )
     return row
 
@@ -112,6 +121,18 @@ def status() -> dict | None:
     }
 
 
+def in_force_row(on: datetime.date | None) -> ReserveMinimum | None:
+    """The latest row in force on ``on``, a zero target included (its
+    operating minimum still holds)."""
+    if on is None:
+        return None
+    return (
+        ReserveMinimum.objects.filter(effective_on__lte=on)
+        .order_by("-effective_on", "-adopted_at", "-id")
+        .first()
+    )
+
+
 def in_force(on: datetime.date) -> ReserveMinimum | None:
     """The minimum in force on ``on``: the latest adopted with an effective
     date on or before it (0.48.0, BUG-006); None for none or a zero one."""
@@ -123,60 +144,13 @@ def in_force(on: datetime.date) -> ReserveMinimum | None:
     return row if row and row.amount_cents > 0 else None
 
 
-YEARS_BACK = 3  # ended years examined for a missing year-end figure
 
 
 def find_year_end(today: datetime.date | None = None) -> ReserveExcess | None:
-    """Record an ended fiscal year's reserve above the minimum in force at
-    its end, once, and only after the year is closed in the books (so a late
-    December correction counts; 0.48.0, BUG-006). Every recent ended year
-    without a figure is examined, the oldest first."""
-    from ledger import year_end
-    from ledger.books.periods import fiscal_year_of, year_bounds
-
-    if not features.enabled("reserves") or not rule("reserves.year_end_credit"):
-        return None
-    today = today or timezone.localdate()
-    last = fiscal_year_of(today) - 1
-    for fy in range(last - YEARS_BACK + 1, last + 1):
-        if ReserveExcess.objects.filter(fiscal_year=fy).exists():
-            continue
-        _start, end = year_bounds(fy)
-        minimum = in_force(end)
-        if minimum is None or not year_end.year_closed(fy):
-            continue
-        row = _record_year(fy, end, minimum)
-        if row is not None:
-            return row
+    """Retired in 0.109.0 (D-NOVEMBER): the year's reserve above the minimum
+    is no longer recorded, because nothing is credited to owners out of the
+    reserve. Rows recorded before stay as they are."""
     return None
-
-
-def _record_year(fy, end, minimum) -> ReserveExcess | None:
-    cents, source, _as_of = balance(end)
-    try:
-        with transaction.atomic():
-            row = ReserveExcess.objects.create(
-                fiscal_year=fy,
-                year_end=end,
-                balance_cents=cents,
-                minimum_cents=minimum.amount_cents,
-                excess_cents=max(0, cents - minimum.amount_cents),
-                minimum=minimum,
-                source=source,
-            )
-    except IntegrityError:
-        return None
-    record_event(
-        "reserves.year_end_found",
-        target=row,
-        metadata={
-            "fiscal_year": fy,
-            "balance_cents": cents,
-            "minimum_cents": minimum.amount_cents,
-            "excess_cents": row.excess_cents,
-        },
-    )
-    return row
 
 
 def waiting() -> list[ReserveExcess]:
@@ -195,74 +169,19 @@ def waiting() -> list[ReserveExcess]:
     )
 
 
-def propose(
-    excess: ReserveExcess,
-    *,
-    actor,
-    request=None,
-    resolution=None,
-    amount_cents: int | None = None,
-) -> ReserveExcessProposal:
-    """Propose the year's excess as statement credits through the surplus
-    distribution (its split, resolution and approvals). From the year-end
-    resolution (0.48.0): that resolution and the amount it adopted."""
-    from ledger import disbursements
+RETIRED = (
+    "Owners are no longer credited out of the reserve (owner 2026-12-14): the November sweep "
+    "credits what is left in operating instead."
+)
 
+
+def propose(excess: ReserveExcess, *, actor, request=None, **_old) -> ReserveExcessProposal:
+    """Retired in 0.109.0 (D-NOVEMBER): refuses."""
     require(actor, "disbursement.propose")
-    if actor is SYSTEM:
-        raise ReserveMinimumError("A person proposes the credit; the board approves it.")
-    if excess.excess_cents <= 0:
-        raise ReserveMinimumError("Nothing is above the minimum for that year.")
-    if ReserveExcessProposal.objects.filter(excess=excess).exists():
-        raise ReserveMinimumError("That year's credit is already proposed.")
-    m = excess.minimum
-    ref = m.resolution_ref or (f"Resolution {m.resolution.number}" if m.resolution else "")
-    if resolution is not None:
-        ref = ""
-    total = excess.excess_cents if amount_cents is None else int(amount_cents)
-    if not 0 < total <= excess.excess_cents:
-        raise ReserveMinimumError("The credit must be more than zero and at most the excess.")
-    with transaction.atomic():
-        batch = disbursements.propose_surplus(
-            total_cents=total,
-            year=excess.fiscal_year,
-            resolution=resolution or m.resolution,
-            resolution_ref=ref,
-            note=(
-                f"Reserve above the board's minimum of {format_cents(m.amount_cents)} at the "
-                f"end of fiscal year {excess.fiscal_year} (D115)."
-            ),
-            title=f"Reserve above the minimum \u2013 FY{excess.fiscal_year}",
-            actor=actor,
-            request=request,
-        )
-        row = ReserveExcessProposal.objects.create(excess=excess, batch=batch, proposed_by=actor)
-    record_event(
-        "reserves.excess_proposed",
-        actor=actor,
-        request=request,
-        target=row,
-        metadata={"fiscal_year": excess.fiscal_year, "batch_id": batch.pk},
-    )
-    return row
+    raise ReserveMinimumError(RETIRED)
 
 
 def board_items(user) -> list:
-    from core.my_items import Item
-
-    if not features.enabled("reserves") or not can(user, "disbursement.propose"):
-        return []
-    url = reverse("reserve_plan") + "#minimum"
-    return [
-        Item(
-            "Finance overview",
-            f"Propose crediting {format_cents(r.excess_cents)} of reserve above the minimum "
-            f"(FY{r.fiscal_year})",
-            "The reserve ended the year above the board's minimum; the credits post only "
-            "after the board approves them.",
-            url,
-            "info",
-            nav="reserve_plan",
-        )
-        for r in waiting()
-    ]
+    """Nothing since 0.109.0 (D-NOVEMBER): owner credits come from operating
+    with the November sweep, on the board agenda."""
+    return []

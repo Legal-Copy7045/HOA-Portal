@@ -2347,19 +2347,22 @@ _SPECS = [
     # 0.48.0: the year-end reserve process as three board resolutions.
     _spec(
         "year_end.proposed",
-        "Year-end reserve resolution proposed",
+        "Reserve target or November sweep resolution proposed",
         "proposal_id",
         "step",
         "fiscal_year",
         "amount_cents",
+        "credit_cents",
     ),
     _spec(
         "year_end.applied",
-        "Year-end reserve resolution applied",
+        "Reserve target or November sweep resolution applied",
         "proposal_id",
         "step",
         "resolution_id",
         "amount_cents",
+        "credit_cents",
+        "batch_id",
     ),
     _spec(
         "year_end.sweep_recorded",

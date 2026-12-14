@@ -39,7 +39,12 @@ SPECS = [
         "lines",
         "effective_on",
     ),
-    _spec("reserves.minimum_adopted", "Reserve minimum recorded", "amount_cents"),
+    _spec(
+        "reserves.minimum_adopted",
+        "Reserve target recorded",
+        "amount_cents",
+        "operating_minimum_cents",
+    ),
     _spec(
         "reserves.contribution_from_budget",
         "Reserve contribution set from the budget",
