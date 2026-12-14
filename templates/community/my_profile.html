@@ -192,23 +192,19 @@
     <section class="card" id="choices" data-testid="notifications-card">
       <h2>Email updates</h2>
       {% with form=forms.updates %}
-      <p>Community updates: <strong>{% if profile.weekly_digest %}one weekly summary{% else %}one email per update{% endif %}</strong></p>
-      {% if form.board_email_mode %}<p class="small" id="board-emails">Board emails: <strong>{% if profile.board_email_mode == "daily" %}a daily digest{% elif profile.board_email_mode == "weekly" %}a weekly digest{% else %}as they happen{% endif %}</strong></p>{% endif %}
+      {# 0.108 (owner 2026-12-14): the choices show open, the saved one picked; each saves as it is picked (forms.js data-autosubmit; the Save button stays without JavaScript). #}
       {% if has_account %}<p class="small muted" data-testid="statement-follows-choice">Your monthly statement comes the way you chose under <a href="#notices">Notices, statements and letters</a>.</p>{% endif %}
-      <details class="edit-updates"{% if form.is_bound %} open{% endif %}>
-        <summary class="btn secondary">Change email updates</summary>
-        {% include "partials/form_errors.html" %}
-        <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
-          <fieldset><legend>{{ form.weekly_digest.label }}</legend>
-            {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
-            <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
-          </fieldset>
-          {% if form.board_email_mode %}<fieldset><legend>{{ form.board_email_mode.label }}</legend>
-            {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
-            <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
-          <div class="form-actions"><button type="submit">Save email updates</button></div>
-        </form>
-      </details>
+      {% include "partials/form_errors.html" %}
+      <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form" data-autosubmit data-testid="updates-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
+        <fieldset><legend>{{ form.weekly_digest.label }}</legend>
+          {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
+        </fieldset>
+        {% if form.board_email_mode %}<fieldset id="board-emails"><legend>{{ form.board_email_mode.label }}</legend>
+          {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
+        <div class="form-actions" data-autosubmit-button><button type="submit">Save email updates</button></div>
+      </form>
       {% endwith %}
       {% app_alerts_panel %}
     </section>

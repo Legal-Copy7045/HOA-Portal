@@ -270,3 +270,21 @@ def test_ticking_hide_my_details_takes_the_owner_off_the_map_and_listing(client)
     )
     client.post(reverse("my_profile"), {"section": "directory"})
     assert name in {e["name"] for e in services.directory_entries(neighbor)}
+
+
+def test_email_updates_show_open_with_the_saved_choice_picked(client):
+    """My profile's Email updates (0.108, owner 2026-12-14): the radio
+    choices show without opening anything, the saved one picked, and the
+    form saves as a choice is picked (data-autosubmit); the Save button
+    stays for a browser without JavaScript."""
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    client.post(reverse("my_profile"), {"section": "updates", "weekly_digest": "weekly"})
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page.split('data-testid="notifications-card"')[1].split("</section>")[0]
+    assert "<details" not in card.split('data-testid="updates-form"')[0]
+    form = card.split('data-testid="updates-form"')[0].rsplit("<form", 1)[1]
+    assert "data-autosubmit" in form
+    weekly = card.split('value="weekly"')[1].split(">")[0]
+    assert "checked" in weekly
+    assert "data-autosubmit-button" in card and "Save email updates" in card
