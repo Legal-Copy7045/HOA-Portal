@@ -32,7 +32,7 @@
     </tbody></table>
   </section>
   {% if ready %}<form method="post" class="form-actions" data-testid="combine-create">{% csrf_token %}{% for m in combo.mailings %}<input type="hidden" name="m" value="{{ m.pk }}">{% endfor %}
-    <button type="submit">{% icon "mail" %} Prepare the combined mailing</button><a class="btn secondary" href="{% url 'paper_mail' %}#mailings">Cancel</a>
+    <button type="submit">{% icon "paper-mail" %} Prepare the combined mailing</button><a class="btn secondary" href="{% url 'paper_mail' %}#mailings">Cancel</a>
     <p class="small muted">Nothing is sent yet: on the next page you send it through the mail service or print it, as for any mailing.</p></form>
   {% else %}<p><a class="btn secondary" href="{% url 'paper_mail' %}#mailings">Back to Paper mail</a></p>{% endif %}
 {% endblock %}

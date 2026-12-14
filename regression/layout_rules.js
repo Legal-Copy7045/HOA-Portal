@@ -1,0 +1,363 @@
+// Layout rules learned from the owner's own reports (0.110, owner 2026-12-14: "How do we get to
+// a place where these UI elements don't keep reoccurring, or that I don't have to keep finding
+// them and reporting them?"). Each rule names the report it comes from; the corpus of those
+// reports, rebuilt as small pages, is regression/tests/test_reported_layouts.py, so a rule that
+// stops catching its report fails the unit stage. Run in the page (page.evaluate(rule, args));
+// every function is self-contained because Playwright serializes it.
+//
+// The walkthrough runs them on every page it opens (desktop and phone, light and dark) and on
+// every page a multi-person flow lands on (so pages in states the crawl never sees, such as an
+// ARC request waiting on a township permit or a live meeting with people checked in, are
+// checked too). One call, `allLayoutRules`, returns every finding by rule.
+
+// --- squeezed: words broken letter by letter ---------------------------------------------------
+// Report 2026-12-12 (live meeting, Who's here): "Test BoardMember" was squeezed into a column a
+// few letters wide beside "Checked in on their own device" and broke as "Test / Boa / rdM / em /
+// ber". A word broken over lines because its box is too narrow (not a long address or code that
+// is allowed to break) is a squeezed column.
+function squeezed() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const seen = new Set();
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n && found.length < 20; n = walker.nextNode()) {
+    const text = n.textContent;
+    if (!text || text.trim().length < 4) continue;
+    const el = n.parentElement;
+    if (!el || seen.has(el) || el.closest('pre, code, textarea, .sr-only, script, style, svg, .break-ok')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    // A word that breaks is one whose letters land on more than one line.
+    const re = /[A-Za-z]{4,}/g;
+    let m;
+    while ((m = re.exec(text))) {
+      // Long tokens (an email address, a file name, a URL) may wrap where they must.
+      const word = m[0];
+      const around = text.slice(Math.max(0, m.index - 1), m.index + word.length + 1);
+      if (/[@/._\\]/.test(around) || word.length > 24) continue;
+      const range = document.createRange();
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + word.length);
+      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+      if (tops.size > 1) {
+        seen.add(el);
+        const box = el.getBoundingClientRect();
+        found.push(`"${word}" breaks over ${tops.size} lines in a ${Math.round(box.width)}px-wide ${el.tagName.toLowerCase()}: the column is squeezed`);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+// --- fieldRows: fields side by side whose boxes do not line up ---------------------------------
+// Report 2026-12-13 (setup wizard, Insurance requirements): when "Do the governing documents or
+// the board set insurance minimums?" wrapped onto two lines, its select sat lower than the
+// Citation box beside it. Fields laid out side by side in one row must start their inputs at
+// one height.
+function fieldRows() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (el.closest('details:not([open])') && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const CONTROL = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), select, textarea';
+  // Each field: the nearest wrapper of a label and its control.
+  const fields = [];
+  for (const c of main.querySelectorAll(CONTROL)) {
+    if (!shown(c)) continue;
+    let w = c.parentElement;
+    while (w && w !== main && !w.querySelector('label')) w = w.parentElement;
+    if (!w || w === main || w.tagName === 'FORM') continue;
+    const label = w.querySelector('label');
+    if (!label || !shown(label)) continue;
+    const lr = label.getBoundingClientRect();
+    const cr = c.getBoundingClientRect();
+    if (lr.bottom > cr.top + 2) continue; // label beside the control, not above it
+    fields.push({ w, c, cr });
+  }
+  // Fields that sit side by side (their wrappers overlap vertically, not horizontally) and share
+  // a parent row should have their controls at one top.
+  const byParent = new Map();
+  for (const f of fields) {
+    const p = f.w.parentElement;
+    if (!byParent.has(p)) byParent.set(p, []);
+    byParent.get(p).push(f);
+  }
+  for (const [, list] of byParent) {
+    if (list.length < 2) continue;
+    // Group by visual row: wrappers whose tops are within 4px.
+    const rows = [];
+    for (const f of list) {
+      const t = f.w.getBoundingClientRect().top;
+      let row = rows.find((r) => Math.abs(r.top - t) <= 4);
+      if (!row) rows.push((row = { top: t, items: [] }));
+      row.items.push(f);
+    }
+    for (const r of rows) {
+      if (r.items.length < 2) continue;
+      const tops = r.items.map((f) => f.cr.top);
+      const off = Math.max(...tops) - Math.min(...tops);
+      if (off > 3) {
+        const name = (f) => (f.w.querySelector('label').textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        found.push(`fields "${r.items.map(name).join('", "')}" sit side by side but their boxes are ${Math.round(off)}px apart in height (a label wrapped?): give the row one label height or align the boxes to the bottom`);
+      }
+    }
+  }
+  return found;
+}
+
+// --- bands: a tinted strip that runs to one edge of its card ------------------------------------
+// Report 2026-12-13 ("Waiting for you" on the dashboard): the overdue row was a beige band that
+// ran to the right edge of the card but not the left, which "looks accidental and amateurish".
+// A child with its own background inside a padded box keeps the box's padding on both sides, or
+// fills the box edge to edge on both sides; never one side only.
+function bands() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const bg = (el) => {
+    const c = getComputedStyle(el).backgroundColor;
+    return c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c) ? c : '';
+  };
+  const BOX = '.card, .panel, .alert, section, .waiting, .todo, aside, dialog';
+  for (const box of main.querySelectorAll(BOX)) {
+    const bcs = getComputedStyle(box);
+    if (bcs.display === 'none' || bcs.visibility === 'hidden') continue;
+    const br = box.getBoundingClientRect();
+    if (br.width < 120 || br.height < 20) continue;
+    const borderL = parseFloat(bcs.borderLeftWidth) || 0;
+    const borderR = parseFloat(bcs.borderRightWidth) || 0;
+    const innerL = br.left + borderL;
+    const innerR = br.right - borderR;
+    const boxBg = bg(box);
+    for (const el of box.querySelectorAll('*')) {
+      if (el.closest(BOX) !== box || el.matches('button, a.btn, input, select, textarea, .status, .badge, .chip, svg, svg *, img, td, th, tr, table, thead, tbody, summary, label, .badge-count, code')) continue;
+      const c = bg(el);
+      if (!c || c === boxBg) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < br.width * 0.5 || r.height < 8) continue;
+      const l = r.left - innerL;
+      const rr = innerR - r.right;
+      // One side flush (or past the edge), the other inset by the padding.
+      if ((l <= 1 && rr > 6) || (rr <= 1 && l > 6)) {
+        const t = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        found.push(`a tinted ${el.tagName.toLowerCase()} "${t}" runs to the ${l <= 1 ? 'left' : 'right'} edge of its box but sits ${Math.round(l <= 1 ? rr : l)}px in on the other side`);
+      }
+    }
+  }
+  return found;
+}
+
+// --- rawCodes: program names shown as words -----------------------------------------------------
+// Report 2026-12-14 (ARC "Who can vote"): the votes read "approved_pending_permit" and
+// "approved" instead of "Approved pending township permit". Text a person reads never shows a
+// code with underscores.
+function rawCodes() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n && found.length < 10; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || el.closest('pre, code, kbd, samp, textarea, script, style, .sr-only, .code-ok, [data-code]')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if (el.closest('details:not([open])') && !el.closest('summary')) continue;
+    const m = n.textContent.match(/(^|[\s(:"'])([a-z]{2,}(?:_[a-z0-9]{2,})+)(?=$|[\s).,:;"'])/);
+    if (m) found.push(`"${m[2]}" is a program name shown to people (in ${el.tagName.toLowerCase()} "${n.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)}")`);
+  }
+  return found;
+}
+
+// --- twice: the same action offered twice on one screen -----------------------------------------
+// Report 2026-12-13 (owner Dashboard): "Pay now" sat in the You owe card and again in the For you
+// to do row below it. The same button (same words, same destination) is offered once per page.
+function twice() {
+  const main = document.querySelector('#main') || document.body;
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (el.closest('details:not([open])') && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const seen = new Map();
+  const found = [];
+  for (const el of main.querySelectorAll('a.btn, button')) {
+    if (!shown(el) || el.closest('table, ul.list, .list, nav, .tabbar, form[data-row], .twice-ok')) continue;
+    const words = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!words) continue;
+    const dest = el.tagName === 'A' ? el.getAttribute('href') || '' : (el.form && el.form.getAttribute('action')) || '';
+    const key = `${words.toLowerCase()}|${dest}`;
+    if (seen.has(key)) found.push(`"${words}" is offered twice on the page: keep one`);
+    else seen.set(key, el);
+  }
+  return [...new Set(found)];
+}
+
+// --- ragged: a row of buttons that wraps with its second line indented ---------------------------
+// Report 2026-12-14 (ARC decision letters): "Letter" and "Send by email" on one line, then the
+// mail class picker and "Send by mail" on a second line starting under "Send by email": the
+// buttons for one thing should form one tidy row or one tidy column. Every row of actions that
+// wraps starts each line at the row's left edge; and a set of buttons side by side belongs in one
+// of the shared action rows (.form-actions, .actions), not a one-off layout.
+function ragged(args) {
+  const phone = args && args.phone;
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (el.closest('details:not([open])') && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const ROW = '.form-actions, .actions, .actions-row, .quick-row, .row-actions, .decision-actions, .button-row, .stack-actions, .send-document';
+  // A row: the parent of buttons (or of small forms holding one button) laid out as flex/inline.
+  const rows = new Set();
+  for (const b of main.querySelectorAll('button, a.btn')) {
+    if (!shown(b) || b.closest('summary, nav, .crumbs, .page-head, table, .segmented, .tabbar, .pager')) continue;
+    let unit = b;
+    while (unit.parentElement && unit.parentElement.tagName === 'FORM' && unit.parentElement.querySelectorAll('button, a.btn').length === 1) unit = unit.parentElement;
+    if (unit.parentElement) rows.add(unit.parentElement);
+  }
+  for (const row of rows) {
+    const units = [...row.children].filter((c) => shown(c) && (c.matches('button, a.btn, select') || c.querySelector('button, a.btn')));
+    if (units.length < 2) continue;
+    const rects = units.map((u) => u.getBoundingClientRect());
+    // Lines: units grouped by top.
+    const lines = [];
+    for (const r of rects) {
+      let line = lines.find((l) => Math.abs(l.top - r.top) < r.height / 2);
+      if (!line) lines.push((line = { top: r.top, left: r.left }));
+      line.left = Math.min(line.left, r.left);
+    }
+    if (lines.length > 1 && !phone) {
+      const lefts = lines.map((l) => l.left);
+      const off = Math.max(...lefts) - Math.min(...lefts);
+      if (off > 4) {
+        const t = (units[0].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+        found.push(`the buttons starting "${t}" wrap onto ${lines.length} lines that start ${Math.round(off)}px apart: one tidy row or one column`);
+      }
+    }
+  }
+  return found;
+}
+
+// --- labelSides: one form, labels both above and beside their boxes ------------------------------
+// Report 2026-12-14 (ARC paper acknowledgment form): "Name as signed" sat beside its box while
+// "Date signed" and "Comments" sat above theirs. In one form, labels go one way.
+function labelSides() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  for (const form of main.querySelectorAll('form')) {
+    let above = 0;
+    let beside = [];
+    for (const label of form.querySelectorAll('label[for]')) {
+      const c = form.querySelector(`#${CSS.escape(label.getAttribute('for'))}`);
+      if (!c || !c.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea')) continue;
+      const lr = label.getBoundingClientRect();
+      const cr = c.getBoundingClientRect();
+      if (!(lr.width > 0 && cr.width > 0)) continue;
+      if (lr.bottom <= cr.top + 2) above += 1;
+      else if (lr.right <= cr.left + 2 && lr.top < cr.bottom && cr.top < lr.bottom) beside.push(label.textContent.replace(/\s+/g, ' ').trim().slice(0, 30));
+    }
+    if (above && beside.length) found.push(`in one form, "${beside[0]}" sits beside its box while ${above} other label${above > 1 ? 's sit' : ' sits'} above: labels go one way`);
+  }
+  return found;
+}
+
+// --- crowded: a box sitting on the heading below it --------------------------------------------
+// Report 2026-12-14 (My home, owners on the deed): the "Ask to change the owners on the deed"
+// fold sat right on the "Changes you asked for" heading. A heading starts a new section: it keeps
+// at least `min` px from the box above it.
+function crowded(args) {
+  const min = (args && args.min) || 12;
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  const boxed = (el) => {
+    const cs = getComputedStyle(el);
+    const bg = cs.backgroundColor;
+    return (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none')
+      || (bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg))
+      || (cs.boxShadow && cs.boxShadow !== 'none');
+  };
+  for (const h of main.querySelectorAll('h2, h3, h4')) {
+    const hcs = getComputedStyle(h);
+    if (hcs.display === 'none' || hcs.visibility === 'hidden') continue;
+    if (h.closest('details:not([open])') && !h.closest('summary')) continue;
+    let prev = h.previousElementSibling;
+    while (prev && (getComputedStyle(prev).display === 'none' || prev.tagName === 'SCRIPT')) prev = prev.previousElementSibling;
+    if (!prev || !boxed(prev)) continue;
+    const a = prev.getBoundingClientRect();
+    const b = h.getBoundingClientRect();
+    if (!(a.width > 0 && b.width > 0) || !(a.left < b.right && b.left < a.right)) continue;
+    const gap = b.top - a.bottom;
+    if (gap >= -1 && gap < min) found.push(`heading "${h.textContent.replace(/\s+/g, ' ').trim().slice(0, 30)}" sits ${Math.round(gap)}px under the ${prev.tagName.toLowerCase()} above it (at least ${min}px)`);
+  }
+  return found;
+}
+
+// --- narrowCells: a table column squeezed into a tall thin strip --------------------------------
+// Report 2026-12-12 (Possible double payments): the Payments column was a strip a few words wide,
+// so one row ran to a dozen lines while the Why column had room to spare.
+function narrowCells() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  for (const td of main.querySelectorAll('td')) {
+    const cs = getComputedStyle(td);
+    if (cs.display !== 'table-cell' || cs.visibility === 'hidden') continue;
+    const r = td.getBoundingClientRect();
+    const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+    const lines = Math.round((r.height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)) / line);
+    if (r.width > 0 && r.width < 140 && lines > 6 && (td.textContent || '').trim().length > 60) {
+      const th = td.closest('table').tHead;
+      const col = th && th.rows[0] && th.rows[0].cells[td.cellIndex] ? th.rows[0].cells[td.cellIndex].textContent.trim() : `column ${td.cellIndex + 1}`;
+      found.push(`the "${col}" column is ${Math.round(r.width)}px wide and runs to ${lines} lines: give it room or list the items another way`);
+    }
+  }
+  return [...new Set(found)];
+}
+
+// Every rule in one call (the walkthrough and the flows run this). tightBelow lives in
+// walk_rules.js; it is run beside these with the stricter gap from 0.110.
+function allLayoutRules(args) {
+  return {
+    squeezed: squeezed(),
+    fields: fieldRows(),
+    bands: bands(),
+    codes: rawCodes(),
+    twice: twice(),
+    ragged: ragged(args),
+    labels: labelSides(),
+    crowded: crowded(args),
+    cells: narrowCells(),
+  };
+}
+
+// Node side: run every rule in a Playwright page in one round trip. The rules are sent as source
+// (they call each other, so one serialized function is not enough); CDP evaluation is not
+// subject to the page's CSP.
+const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, allLayoutRules]
+  .map((f) => f.toString()).join('\n');
+async function runLayoutRules(page, args) {
+  return page.evaluate(`(() => { ${RULES_SOURCE}\n return allLayoutRules(${JSON.stringify(args || {})}); })()`);
+}
+
+// The walkthrough's check words for each rule (stable: they become WALK- check IDs).
+const RULE_CHECKS = [
+  ['squeezed', 'no word is broken letter by letter in a squeezed column'],
+  ['fields', 'fields side by side line up their boxes'],
+  ['bands', 'no tinted strip runs to one edge of its box only'],
+  ['codes', 'shows no program names such as approved_pending_permit'],
+  ['twice', 'offers each button once'],
+  ['ragged', 'rows of buttons wrap into tidy lines'],
+  ['labels', 'labels in one form go one way'],
+  ['crowded', 'headings keep a gap under the box above'],
+  ['cells', 'no table column is squeezed into a tall strip'],
+];
+
+module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, allLayoutRules, runLayoutRules, RULES_SOURCE };

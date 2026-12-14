@@ -2261,7 +2261,7 @@ def _contact_items(user, roles) -> list[Item]:
                 "must send you",
                 reverse("notice_choice"),
                 "info",
-                icon="mail",
+                icon="paper-mail",
             )
         )
     if (
@@ -2276,7 +2276,7 @@ def _contact_items(user, roles) -> list[Item]:
                 "Re-enter it in the new address fields so letters reach you",
                 reverse("my_profile") + "#mailing",
                 "info",
-                icon="mail",
+                icon="paper-mail",
             )
         )
     return out

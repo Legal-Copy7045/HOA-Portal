@@ -5,7 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / {{ topic.title }}</nav>
   <div class="page-head"><div><h1>{{ topic.title }}</h1>
     <p class="subtitle">{{ summary }} The numbers are today's rules, each with where it comes from.</p></div>
-    <div class="actions">{% if section %}<a class="btn secondary" href="{{ section.1 }}">{{ section.0 }}</a>{% endif %}<a class="btn" href="{{ ask_url }}">{% icon "mail" %} Ask the board</a></div></div>
+    <div class="actions">{% if section %}<a class="btn secondary" href="{{ section.1 }}">{{ section.0 }}</a>{% endif %}<a class="btn" href="{{ ask_url }}">{% icon "message" %} Ask the board</a></div></div>
 
   <div class="split">
     <div>
@@ -36,7 +36,7 @@
     <aside>
       <section class="card"><h3>Still not sure?</h3>
         <p class="small muted">{% if can_ask %}Ask the board: your question goes to them as a request, and the reply comes here and by email.{% else %}The board answers questions through requests from owners, household members and tenants.{% endif %}</p>
-        <a class="btn" href="{{ ask_url }}">{% icon "mail" %} Ask the board</a></section>
+        <a class="btn" href="{{ ask_url }}">{% icon "message" %} Ask the board</a></section>
       {% if others %}<section class="card"><h3>More help</h3>
         <ul class="list">{% for c in others %}<li><a class="title" href="{{ c.url }}">{{ c.topic.title }}</a></li>{% endfor %}</ul></section>{% endif %}
     </aside>

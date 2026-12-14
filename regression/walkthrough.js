@@ -42,11 +42,14 @@ const fs = require('fs');
 // server address, a path or a page's own words (0.89.0 security review, E-5).
 const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
 const { isReauthLanding, isDownloadError, isDownloadOk, emptyGaps, tightBelow, splitColumns, navWraps } = require('./walk_rules.js');
+// 0.110: the rules learned from the owner's own reports (regression/tests/test_reported_layouts.py).
+const { runLayoutRules, RULE_CHECKS } = require('./layout_rules.js');
 // Large empty gaps (owner 2026-12-11): a column as wide as its neighbour ending this far above it,
 // with the page going on below, is a hole (walk_rules.js emptyGaps).
 const GAP_MIN = 320;
 // Buttons on the next section (owner 2026-12-12): at least this far above what follows them.
-const TIGHT_MIN = 8;
+const CROWDED_MIN = 12;
+const TIGHT_MIN = 16; // 0.110 (was 8): the gaps the owner reported were 4-14px
 const path = require('path');
 
 const [base, sessionsFile, inventoryFile, shotsDir, checksFile] = process.argv.slice(2);
@@ -106,6 +109,8 @@ function progress(event, role, extra = {}) {
   process.stderr.write(`WALK-PROGRESS ${JSON.stringify(line)}\n`);
 }
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
+// Records of one page type opened in different states (0.110): the first and up to SAMPLES - 1 more.
+const SAMPLES = Math.max(1, Number(process.env.WALK_SAMPLES || 3));
 const TAP = 40;
 
 const pattern = (p) => {
@@ -191,6 +196,13 @@ function readPage() {
     label: clean(a.querySelector('strong')), href: a.getAttribute('href'), text: clean(a.querySelector('span')),
   }));
   return {
+    // The page's shape (0.110): which parts are on it and in what state, so the sample pass
+    // can tell a record in a new state from another record in a state already checked.
+    shape: uniq([
+      ...[...main.querySelectorAll('[data-testid]')].map((e) => e.getAttribute('data-testid').replace(/\d+/g, '#')),
+      ...[...main.querySelectorAll('.status, .badge, .step-tag')].map((e) => txt(e).replace(/[\d,.$]+/g, '#')),
+      ...[...main.querySelectorAll('form')].map((f) => (f.getAttribute('action') || '').replace(/\d+/g, '#')),
+    ]).sort().join('|'),
     title: document.title,
     h1: clean(main.querySelector('h1')),
     h1_count: main.querySelectorAll('h1').length,
@@ -421,7 +433,7 @@ async function menuFor(view, role, width, add) {
   return menu;
 }
 
-async function visit(view, role, width, p) {
+async function visit(view, role, width, p, tag = '') {
   const { page, errors } = view;
   errors.length = 0;
   let status = 0;
@@ -456,9 +468,10 @@ async function visit(view, role, width, p) {
     layout.tight = await page.evaluate(tightBelow, { min: TIGHT_MIN });
     layout.columns = await page.evaluate(splitColumns);
     if (width === 'desktop') layout.navwrap = await page.evaluate(navWraps);
+    layout.rules = await runLayoutRules(page, { phone: width === 'phone', min: CROWDED_MIN });
   } catch (e) { errors.push(errName(e)); }
   const key = pattern(p);
-  const file = path.join(shotsDir, role, width, `${slug(key)}.png`);
+  const file = path.join(shotsDir, role, width, `${slug(key)}${tag}.png`);
   try { await page.screenshot({ path: file, fullPage: true }); } catch (e) { /* page gone: recorded by status */ }
   return {
     key, path: p, final, status, redirects, ...info, layout,
@@ -629,10 +642,53 @@ async function modePass(views, role, add, inv) {
   }
 }
 
+// The checks on one opened page (one width). Shared by the first record of a page type and by
+// the further records the sample pass opens in other states (0.110).
+function addPageChecks(rec, role, width, key, add) {
+  const ev = rec.screenshot;
+  add(`${role} ${width}: ${key} has no sideways scroll`, rec.layout.scroll <= 1, `${rec.layout.scroll}px wider than the screen`, ev);
+  add(`${role} ${width}: ${key} nothing runs off screen or out of its box`, rec.layout.overflow.length === 0,
+    rec.layout.overflow.slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} buttons and boxes do not overlap or touch`, (rec.layout.touch || []).length === 0,
+    (rec.layout.touch || []).slice(0, 6).join('; '), ev);
+  const list = (k) => (rec.layout[k] || []);
+  add(`${role} ${width}: ${key} every circle is round (width equals height)`, list('round').length === 0, list('round').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} has no large empty gap beside a short column`, list('gaps').length === 0, list('gaps').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} buttons keep a gap above the next section`, list('tight').length === 0, list('tight').slice(0, 6).join('; '), ev);
+  add(`${role} ${width}: ${key} tables compared side by side line up their columns`, list('columns').length === 0, list('columns').slice(0, 6).join('; '), ev);
+  for (const [rule, words] of RULE_CHECKS) {
+    const got = (rec.layout.rules && rec.layout.rules[rule]) || [];
+    add(`${role} ${width}: ${key} ${words}`, got.length === 0, got.slice(0, 6).join('; '), ev);
+  }
+  if (width === 'desktop') add(`${role} desktop: ${key} menu items stay on one line`, list('navwrap').length === 0, list('navwrap').slice(0, 6).join('; '), ev);
+  if (width === 'phone') {
+    add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
+      `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);
+  }
+  add(`${role} ${width}: ${key} has no console or CSP errors`, rec.console.length === 0, rec.console.join(' | '), ev);
+}
+
 async function walkRole(browser, role) {
   progress('start', role);
   const results = [];
-  const add = (check, ok, detail = '', evidence = '') => results.push({ check, status: ok ? 'pass' : 'fail', detail, evidence });
+  // One result per check name: a page type opened more than once (0.110: up to WALK_SAMPLES
+  // records of one type, in different states) fails when any of them fails.
+  const byCheck = new Map();
+  const add = (check, ok, detail = '', evidence = '') => {
+    const had = byCheck.get(check);
+    if (!had) {
+      const r = { check, status: ok ? 'pass' : 'fail', detail: ok ? detail : detail, evidence };
+      byCheck.set(check, r);
+      results.push(r);
+      return;
+    }
+    if (ok) return;
+    if (had.status === 'pass') Object.assign(had, { status: 'fail', detail, evidence });
+    else if (detail && !had.detail.includes(detail)) had.detail = `${had.detail}; ${detail}`.slice(0, 1200);
+  };
   const views = {};
   const inv = {};
   for (const width of Object.keys(WIDTHS)) {
@@ -642,11 +698,19 @@ async function walkRole(browser, role) {
   const via = new Map(); // pattern -> how it was reached
   const queue = [];
   const downloads = new Map(); // pattern -> href
+  const samples = new Map(); // pattern -> other real addresses of that type (0.110)
   const push = (href, how, from) => {
     if (!href || !href.startsWith('/') || href.startsWith('//')) return;
     const key = pattern(href);
     if (DOWNLOADS.some((d) => d.re.test(href)) && !downloads.has(key)) downloads.set(key, href);
-    if (via.has(key) || SKIP.some((re) => re.test(href))) return;
+    if (SKIP.some((re) => re.test(href))) return;
+    if (via.has(key)) {
+      if (key !== href.split('?')[0] && SAMPLES > 1) {
+        const list = samples.get(key) || samples.set(key, new Set()).get(key);
+        if (list.size < 40) list.add(href);
+      }
+      return;
+    }
     via.set(key, { how, from });
     queue.push(href);
   };
@@ -657,42 +721,60 @@ async function walkRole(browser, role) {
   }
   const pages = {};
   let count = 0;
-  while (queue.length && count < MAX_PAGES) {
+  const shapes = new Map(); // pattern -> page shapes seen (0.110)
+  // The sample pass (0.110, owner 2026-12-14): after every page type has been opened once, up
+  // to WALK_SAMPLES - 1 more records of each type, spread over the list (first, last, middle),
+  // so a page is also checked in the states the first record was not in (an ARC request
+  // waiting on its permit as well as a decided one). A record that shows a shape already seen
+  // (the same parts on the page) is not opened on the phone and adds nothing.
+  let sampled = SAMPLES <= 1;
+  const refill = () => {
+    if (sampled) return false;
+    sampled = true;
+    for (const [key, set] of samples) {
+      const list = [...set];
+      const pick = [list[list.length - 1], list[Math.floor(list.length / 2)], list[0]].filter(Boolean);
+      for (const href of [...new Set(pick)].slice(0, SAMPLES - 1)) queue.push(href);
+    }
+    return queue.length > 0;
+  };
+  while ((queue.length || refill()) && count < MAX_PAGES) {
     const p = queue.shift();
     count += 1;
     if (count % PROGRESS_EVERY === 0) progress('page', role, { page: count, pages: count + queue.length });
     const key = pattern(p);
-    for (const width of Object.keys(WIDTHS)) {
-      const rec = await visit(views[width], role, width, p);
+    // A second or third record of a type already opened (queued by the sample pass below):
+    // opened only when it shows the page in a state not seen yet.
+    const sample = pages[key] !== undefined;
+    // Desktop and phone side by side (0.110): two browser contexts, one page each.
+    const tag = sample ? `--${(shapes.get(key) || new Set()).size + 1}` : '';
+    const widths = Object.keys(WIDTHS);
+    const recs = await Promise.all(widths.map((width) => visit(views[width], role, width, p, tag)));
+    {
+      const seen = shapes.get(key) || shapes.set(key, new Set()).get(key);
+      const shape = recs[0].shape || '';
+      if (sample && seen.has(shape)) continue; // a state already checked
+      seen.add(shape);
+    }
+    for (const [i, width] of widths.entries()) {
+      const rec = recs[i];
+      if (sample) {
+        // Checks only: the inventory keeps the first record of each type.
+        addPageChecks(rec, role, width, key, add);
+        for (const href of rec.hrefs || []) push(href, 'link', key);
+        continue;
+      }
       rec.via = via.get(key).how;
       rec.from = via.get(key).from;
       inv[width].pages.push(rec);
       (pages[key] = pages[key] || {})[width] = rec;
-      const ev = rec.screenshot;
-      add(`${role} ${width}: ${key} has no sideways scroll`, rec.layout.scroll <= 1, `${rec.layout.scroll}px wider than the screen`, ev);
-      add(`${role} ${width}: ${key} nothing runs off screen or out of its box`, rec.layout.overflow.length === 0,
-        rec.layout.overflow.slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} buttons and boxes do not overlap or touch`, (rec.layout.touch || []).length === 0,
-        (rec.layout.touch || []).slice(0, 6).join('; '), ev);
-      const list = (k) => (rec.layout[k] || []);
-      add(`${role} ${width}: ${key} every circle is round (width equals height)`, list('round').length === 0, list('round').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} status chips stay on one line`, list('wrapped').length === 0, list('wrapped').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} buttons in a row share height and top`, list('misaligned').length === 0, list('misaligned').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} event titles are not underlined at rest`, list('underlined').length === 0, list('underlined').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} has no large empty gap beside a short column`, list('gaps').length === 0, list('gaps').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} buttons keep a gap above the next section`, list('tight').length === 0, list('tight').slice(0, 6).join('; '), ev);
-      add(`${role} ${width}: ${key} tables compared side by side line up their columns`, list('columns').length === 0, list('columns').slice(0, 6).join('; '), ev);
-      if (width === 'desktop') add(`${role} desktop: ${key} menu items stay on one line`, list('navwrap').length === 0, list('navwrap').slice(0, 6).join('; '), ev);
-      if (width === 'phone') {
-        add(`${role} phone: ${key} tap targets at least ${TAP}x${TAP} px`, rec.layout.small.length === 0,
-          `${rec.layout.small.length} small: ${rec.layout.small.slice(0, 6).join('; ')}`, ev);
-      }
-      add(`${role} ${width}: ${key} has no console or CSP errors`, rec.console.length === 0, rec.console.join(' | '), ev);
+      addPageChecks(rec, role, width, key, add);
       if (rec.tiles && rec.tiles.length) {
         inv[width].hubs[key] = { h1: rec.h1, tiles: rec.tiles };
         for (const t of rec.tiles) push(t.href, 'hub', rec.h1 || key);
       }
     }
+    if (sample) continue;
     const d = pages[key].desktop;
     // A sensitive server-task page first asks to confirm it's you (a fresh
     // passkey or authenticator check, D136): landing on the re-authentication

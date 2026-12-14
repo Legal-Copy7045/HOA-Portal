@@ -15,7 +15,7 @@
     </ul>
   </section>
   <form method="post" data-testid="mail-hold-review">{% csrf_token %}<input type="hidden" name="shown" value="{{ review.shown }}">
-    <section class="card" data-testid="mail-hold-waiting"><h2>{% icon "mail" %} Waiting to be sent</h2>
+    <section class="card" data-testid="mail-hold-waiting"><h2>{% icon "lock" %} Waiting to be sent</h2>
       {% if review.total == 0 %}<p data-testid="mail-hold-nothing">Nothing is waiting.</p>{% endif %}
       {% if review.oldest_days is not None %}<p class="small" data-testid="mail-hold-oldest">The oldest waiting message was held {{ review.oldest_days }} day{{ review.oldest_days|pluralize }} ago.</p>{% endif %}
       <p class="small muted" data-testid="mail-hold-expiry">Held messages over {{ review.expire_days }} days old are discarded automatically and never sent, so personal details aren't kept for long.</p>

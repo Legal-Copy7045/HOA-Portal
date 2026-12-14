@@ -20,7 +20,7 @@
       <div class="form-actions"><a class="btn" href="{{ resume_url }}">Continue</a><a class="btn secondary" href="{% url 'setup_step' 'review' %}">Review and finish</a>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div>
     {% endif %}
     {# WD-019: the step that is next, then every step folded under "See all steps". #}
-    {% if mail_hold_banner %}<p class="small" data-testid="setup-mail-hold">{% icon "mail" %} Before opening: the pre-launch mail hold is on, so owners get nothing yet. A board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> once the register is checked.</p>{% endif %}
+    {% if mail_hold_banner %}<p class="small" data-testid="setup-mail-hold">{% icon "lock" %} Before opening: the pre-launch mail hold is on, so owners get nothing yet. A board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> once the register is checked.</p>{% endif %}
     <p data-testid="setup-needs-link"><a href="{% url 'setup_needs' %}">Settings that need attention</a>: every setting still missing a value or citation, on one page.</p>
     {% if next_step %}<p data-testid="setup-next-step">Next step: <a href="{{ next_step.url }}">{{ next_step.number }}. {{ next_step.step.title }}</a></p>{% endif %}
     {# B5 (0.104.0): the required path first, open; every other section under "Review when ready", folded. Each step says how many settings it holds and how many need attention (B4). #}

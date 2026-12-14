@@ -220,8 +220,11 @@ function splitColumns() {
     if (!head || head.cells.length < 3) continue;
     // A table stacked into cards on a phone (no header row shown) has no columns to line up.
     if (!shown(head)) continue;
-    const box = t.closest('.card, section, details') || main;
     const cells = [...head.cells].slice(1);
+    // Tables of four or more like columns (months, years) are one comparison across the whole
+    // page, card or not (owner 2026-12-12, Budget: the monthly lines and the Operating budget
+    // cards put JAN..DEC at different places; 0.110).
+    const box = cells.length >= 4 ? main : (t.closest('.card, section, details') || main);
     const key = cells.map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|');
     if (!key.replace(/\|/g, '')) continue;
     const k = groups.get(box) || new Map();

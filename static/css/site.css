@@ -479,6 +479,12 @@ details:not(.panel) > summary:where(:not(.btn)) { cursor: pointer; color: var(--
 .wf-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .wf-row input { flex: 1 1 14rem; max-width: none; }
 
+/* ========== Page-specific styles ==========
+   Everything above is the shared design system: page frame, cards, grids, lists, buttons and
+   button rows (.form-actions, .actions), forms (.field, .form-grid, .stack), panels, tables.
+   New pages lay themselves out with those. The spacing and layout declarations below this line
+   are one-offs from before 0.110; their number may only go down (owner 2026-12-14: "How do we
+   get to a place where these UI elements don't keep reoccurring"; core/tests/test_layout_one_offs.py). */
 /* Page polish */
 .page-head .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .page-head .actions form { margin: 0; }

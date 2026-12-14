@@ -49,7 +49,7 @@
   <form method="post">{% csrf_token %}<input type="hidden" name="confirm_token" value="{{ confirm_token }}">
   <section class="card" data-testid="transfer-invites"><h2>Inviting the new owners</h2>
     <label class="choice"><input type="checkbox" name="invite" value="1" checked data-testid="transfer-invite"> Invite the new owners now</label>
-    <ul class="list">{% for b in plan.buyers %}<li><div class="todo-icon">{% icon "mail" %}</div><div class="grow"><div class="title">{{ b.name }}</div><div class="small" data-testid="transfer-buyer-how">{{ b.text }}.</div></div></li>{% empty %}<li class="muted">Nobody new: the same household carries on.</li>{% endfor %}</ul>
+    <ul class="list">{% for b in plan.buyers %}<li><div class="todo-icon">{% icon "paper-mail" %}</div><div class="grow"><div class="title">{{ b.name }}</div><div class="small" data-testid="transfer-buyer-how">{{ b.text }}.</div></div></li>{% empty %}<li class="muted">Nobody new: the same household carries on.</li>{% endfor %}</ul>
     <p class="small muted">The invitation email says only that the welcome letter waits on the Welcome page after sign-up; it never names the person or the home. A printed invitation carries the welcome letter itself. Up to {{ plan.cap }} invitation emails go out a day ({{ plan.remaining }} left today).{% if plan.future %} Their access to the home starts on the transfer date.{% endif %}</p>
   </section>
   <section class="card" data-testid="transfer-tell"><h2>Telling the previous owners</h2>

@@ -596,7 +596,7 @@ SECTION_HUBS = {
             (
                 "Paper mail",
                 "paper_mail",
-                "printer",
+                "paper-mail",
                 "mail.print",
                 "Letters, envelopes and labels for owners who get paper.",
                 False,
@@ -833,7 +833,7 @@ SECTIONS = [
             # D179 (owner 2026-12-08): one Inbox for owners' questions (the old
             # "Owner questions and problems") and the association's email; ARC
             # reviewers see the ARC email only.
-            ("Inbox", "inbox", "mail", INBOX_PERMISSION),
+            ("Inbox", "inbox", "inbox", INBOX_PERMISSION),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),

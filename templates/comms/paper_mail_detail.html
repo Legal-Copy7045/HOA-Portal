@@ -32,7 +32,7 @@
         <div class="form-actions"><button type="submit">{% icon "file" %} Letters (PDF)</button><a class="btn secondary small" href="{% url 'paper_mail_letters' m.pk %}?first=1">First letter only</a></div></form>{% endif %}
       <h3>Envelopes or labels</h3>
       <p class="small muted">{% if statement_letters is not None %}Needed for statements: the address on a statement does not sit in an envelope window.{% else %}Not needed with window envelopes.{% endif %}</p>
-      <p><a class="btn secondary" href="{% url 'paper_mail_envelopes' m.pk %}">{% icon "mail" %} #10 envelopes (PDF)</a></p>
+      <p><a class="btn secondary" href="{% url 'paper_mail_envelopes' m.pk %}">{% icon "paper-mail" %} #10 envelopes (PDF)</a></p>
       <form method="get" action="{% url 'paper_mail_labels' m.pk %}" class="stack"><p><label for="label-start">Start at label (1 to 30, across then down)</label><input id="label-start" type="number" name="start" min="1" max="30" value="1" aria-describedby="label-help"></p><p class="help" id="label-help">Avery 5160 or compatible, 30 labels of 1 x 2-5/8 inches. Use a later number to finish a partly used sheet. Labels have no tracking barcode (it does not fit).</p>
         <div><button type="submit" class="secondary">Address labels (PDF)</button></div></form>
     </section>
