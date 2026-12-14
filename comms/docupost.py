@@ -128,7 +128,7 @@ FAILURE_WORDS = {
     "not_cancellable": "DocuPost can no longer cancel this letter",
     "busy": "DocuPost is submitting this letter right now; try again in a few seconds",
     "mail_held": (
-        "the pre-launch mail hold is on: live paper mail is sent only once a board "
+        "the pre-launch message hold is on: live paper mail is sent only once a board "
         "member opens mail to the community"
     ),
 }
@@ -421,7 +421,7 @@ def create_letter(
         raise DocuPostError("too_large")
     from comms import mailhold
 
-    # The pre-launch mail hold (D173): no live letter leaves while it is on.
+    # The pre-launch message hold (D173): no live letter leaves while it is on.
     mailhold.refuse_paper(live=True, service="docupost", error=lambda: DocuPostError("mail_held"))
     payload = {
         "to": _address(to, sender=False),

@@ -682,7 +682,7 @@ def make_production_page(request):
             return redirect("make_production")
         messages.success(
             request,
-            "Requested: the pre-launch mail hold is on and the server starts the switch within "
+            "Requested: the pre-launch message hold is on and the server starts the switch within "
             "a minute. This page shows the result; the board was told.",
         )
         return redirect("host_task_detail", pk=task.pk)

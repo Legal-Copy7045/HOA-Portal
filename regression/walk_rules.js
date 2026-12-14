@@ -2,7 +2,7 @@
 'use strict';
 
 // A landing on the re-authentication step is the expected fresh second-factor prompt (D136), for
-// any page that asks for one (Mail hold, server tasks, Keys and connections), not a dead end.
+// any page that asks for one (Message hold, server tasks, Keys and connections), not a dead end.
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 function isReauthLanding(finalPath) {
   return REAUTH_LANDING.test(String(finalPath || ''));

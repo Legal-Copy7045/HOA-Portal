@@ -543,7 +543,7 @@ FUNCTIONS: tuple[Function, ...] = (
         ("security_level.yaml",),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "committee_chair"),
     ),
-    # 0.83.0: owner communications and the mail hold (test_owner_comms_083.py)
+    # 0.83.0: owner communications and the message hold (test_owner_comms_083.py)
     F(
         "comms.approval",
         "Notices",
@@ -1829,7 +1829,7 @@ FUNCTIONS += (
     #     (no vote opens), 3 of 4 (opens); fresh check: recent, not recent.
     #   board.meeting_workspace: security level: high (2 approvers), medium, low (1);
     #     rule meeting.owner_notice_days: unset, 10 with citation; notice delivery per owner:
-    #     email, paper; pre-launch mail hold: off, on (production stage).
+    #     email, paper; pre-launch message hold: off, on (production stage).
     #   governance.voting_page: features votes, elections, surveys: on, off each; feature
     #     consents: on, off; rule vote.quorum_percent citation: real, demo placeholder.
     #   board.actions: feature renewals: on, off.

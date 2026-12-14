@@ -3,6 +3,8 @@ found that walk results were never kept, so a walk could not say what got worse)
 
     python3 regression/walk_baseline.py save      # after a whole walk: keep its results
     python3 regression/walk_baseline.py compare   # print what changed since the baseline
+    python3 regression/walk_baseline.py gate      # the release gate (0.110): exit 1 on a layout
+                                                  # failure or any failure new since the baseline
 
 ``save`` reads the walkthrough stage's results (``regression/out/walkthrough-checks.json``)
 and writes ``regression/baselines/walk.json``: the version, commit and date, the count of
@@ -111,7 +113,59 @@ def compare_results(results: list[dict], baseline: Path | None = None) -> dict:
     }
 
 
+# The layout checks the release never tolerates (0.110, owner 2026-12-14: fail the release on
+# spacing, alignment, button rows, overflow and full-width bands). Words from the check names in
+# regression/walkthrough.js and layout_rules.js RULE_CHECKS, and the flows' "flow layout:" checks.
+LAYOUT_WORDS = (
+    "has no sideways scroll",
+    "nothing runs off screen or out of its box",
+    "buttons and boxes do not overlap or touch",
+    "buttons in a row share height and top",
+    "has no large empty gap beside a short column",
+    "buttons keep a gap above the next section",
+    "tables compared side by side line up their columns",
+    "menu items stay on one line",
+    "status chips stay on one line",
+    "no word is broken letter by letter in a squeezed column",
+    "fields side by side line up their boxes",
+    "no tinted strip runs to one edge of its box only",
+    "shows no program names",
+    "offers each button once",
+    "rows of buttons wrap into tidy lines",
+    "labels in one form go one way",
+    "headings keep a gap under the box above",
+    "no table column is squeezed into a tall strip",
+    "every icon draws",
+    "flow layout: ",
+)
+
+
+def gate(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
+    """What stops a release (0.110): every failing layout check, and every check that passes in
+    the baseline and fails now. Empty when the walk may pass."""
+    results = _results(results_path)
+    stops = [
+        f"layout: {r['check']}"
+        for r in results
+        if r["status"] == "fail" and any(w in r["check"] for w in LAYOUT_WORDS)
+    ]
+    diff = compare_results(results, baseline)
+    now_failing = {r["check"] for r in results if r["status"] == "fail"}
+    stops += [
+        f"new: {c}"
+        for c in diff.get("new", [])
+        if c in now_failing and not any(w in c for w in LAYOUT_WORDS)
+    ]
+    return stops
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["gate"]:
+        stops = gate()
+        for line in stops[:200]:
+            print(f"  {line}")
+        print(f"walk gate: {len(stops)} problem(s)" if stops else "walk gate: clear")
+        return 1 if stops else 0
     if argv[:1] == ["save"]:
         data = save()
         print(f"saved {BASELINE.relative_to(HERE.parent)}: {data['counts']}")

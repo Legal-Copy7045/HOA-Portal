@@ -2,8 +2,8 @@
 {% load portal %}
 {% block title %}Open mail to the community · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> / Open mail</nav>
-  <div class="page-head"><div><h1>Open mail to the community</h1><p class="subtitle">This switches the pre-launch mail hold off. First decide what happens to the messages waiting to be sent.</p></div></div>
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'mail_hold' %}">Pre-launch message hold</a> / Open mail</nav>
+  <div class="page-head"><div><h1>Open mail to the community</h1><p class="subtitle">This switches the pre-launch message hold off. First decide what happens to the messages waiting to be sent.</p></div></div>
   <section class="card" data-testid="mail-hold-before">
     <h2>{% icon "alert" %} Before you go on</h2>
     <ul class="list">

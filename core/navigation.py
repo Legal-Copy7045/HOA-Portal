@@ -87,21 +87,21 @@ HUBS = {
         (
             "Letters and certificates",
             "letters_settings",
-            "mail",
+            "paper-mail",
             "letters.manage",
             "Wording of collection letters and resale certificates, and where to send checks.",
         ),
         (
             "Paper mail settings",
             "paper_mail_settings",
-            "mail",
+            "paper-mail",
             "mail.print",
             "Where the address prints for window envelopes, and the USPS tracking barcode.",
         ),
         (
-            "Pre-launch mail hold",
+            "Pre-launch message hold",
             "mail_hold",
-            "mail",
+            "lock",
             "mail_hold.view",
             "Before opening: only the board and the sysadmins get email, texts and push; "
             "open mail to the community here.",
@@ -498,7 +498,7 @@ SECTION_HUBS = {
             (
                 "Inbox",
                 "inbox",
-                "mail",
+                "message",
                 INBOX_PERMISSION,
                 "Owners' questions from the portal and email to the association, in one list.",
                 True,
@@ -783,7 +783,7 @@ SECTIONS = [
             # 2026-12-02): one entry for one's requests, ARC requests and
             # violations (filter chips on the page); Home change requests (ARC) and My
             # violations left the menu and open from it (SUBPAGES).
-            ("My requests", "requests?mine=1", "mail", ("lot.view_own", "request.submit")),
+            ("My requests", "requests?mine=1", "message", ("lot.view_own", "request.submit")),
             # 0.69.0 (owner 2026-12-03): asking for a home change and the
             # violation notices have their own entries (they were hidden
             # inside My requests); each counts its own waiting items.
@@ -833,7 +833,7 @@ SECTIONS = [
             # D179 (owner 2026-12-08): one Inbox for owners' questions (the old
             # "Owner questions and problems") and the association's email; ARC
             # reviewers see the ARC email only.
-            ("Inbox", "inbox", "inbox", INBOX_PERMISSION),
+            ("Inbox", "inbox", "message", INBOX_PERMISSION),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),

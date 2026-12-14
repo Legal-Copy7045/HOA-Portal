@@ -307,7 +307,7 @@ def unsent_for(req, user) -> dict:
                     "text": (
                         "no email goes out, because the owners of the home get official "
                         "notices on paper. Mail the letter once: it waits in My items for "
-                        "whoever sends Paper mail (or use Send by mail here)."
+                        "whoever sends Paper mail (or use Send by paper mail here)."
                         if notice is not None
                         else "no email goes out, because the applicant has no email address "
                         "on record. Mail or hand over the letter instead."

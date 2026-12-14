@@ -116,17 +116,17 @@ REPORTS = [
     ),
     (
         "arc-letter-buttons",
-        "2026-12-14 ARC decision letters: Letter and Send by email on one line, the mail picker and Send by mail indented below",
+        "2026-12-14 ARC decision letters: Letter and Send by email on one line, the mail picker and Send by paper mail indented below",
         "ragged",
         1280,
         '<div style="width:520px"><div class="actions" style="display:flex;flex-wrap:wrap;gap:8px">'
         '<a class="btn secondary" href="#">Letter</a><form><button type="submit" class="secondary">Send by email</button></form>'
         '<form style="display:flex;gap:8px;margin-left:126px"><select><option>First-Class</option></select>'
-        '<button type="submit" class="secondary">Send by mail</button></form></div></div>',
+        '<button type="submit" class="secondary">Send by paper mail</button></form></div></div>',
         "",
         '<div style="width:520px"><div class="actions" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'
         '<a class="btn secondary" href="#">Letter</a><form><button type="submit" class="secondary">Send by email</button></form>'
-        '<form><button type="submit" class="secondary">Send by mail</button></form></div></div>',
+        '<form><button type="submit" class="secondary">Send by paper mail</button></form></div></div>',
     ),
     (
         "arc-paper-form-labels",
@@ -205,6 +205,17 @@ REPORTS = [
         None,
     ),
     (
+        "icon-not-in-sprite",
+        "2026-12-14 email and paper mail icons: an icon name missing from the sprite draws an empty square",
+        "icons",
+        1280,
+        '<svg style="display:none"><symbol id="email" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol></svg>'
+        '<p><svg class="icon"><use href="#mail"></use></svg> jordan@example.com</p>',
+        "",
+        '<svg style="display:none"><symbol id="email" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol></svg>'
+        '<p><svg class="icon"><use href="#email"></use></svg> jordan@example.com</p>',
+    ),
+    (
         "arc-record-decision",
         "2026-12-12 ARC vote form: Record decision sat on the 'Give a private opinion first' panel",
         "tight",
@@ -277,6 +288,7 @@ def test_every_report_names_its_date_and_rule():
         "labels",
         "crowded",
         "cells",
+        "icons",
         "tight",
         "columns",
         "gaps",

@@ -287,7 +287,7 @@ def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
 
 
 def test_the_mail_hold_is_on_the_notices_step(client, board):
-    """D173: the pre-launch mail hold is a setting, so the Setup guide links
+    """D173: the pre-launch message hold is a setting, so the Setup guide links
     to it on the notices step (its state also shows on the Review step on
     the production stage, comms/tests/test_mailhold.py)."""
     links = {name for _label, name, _perm in setup.BY_KEY["notices"].links}

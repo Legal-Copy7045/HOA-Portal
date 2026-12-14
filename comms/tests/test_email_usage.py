@@ -55,7 +55,7 @@ def test_counts_follow_the_communitys_midnight_and_month_end(new_york):
     _sent(_local(2026, 12, 1, 0, 0), recipients=3)  # first minute of December
     _sent(_local(2026, 12, 1, 23, 59))
     _sent(_local(2026, 12, 2, 0, 1))
-    _sent(_local(2026, 12, 1, 9), provider="held")  # the mail hold kept it: not sent
+    _sent(_local(2026, 12, 1, 9), provider="held")  # the message hold kept it: not sent
     now = _local(2026, 12, 1, 18)
     assert usage.counts(now) == {"today": 4, "month": 5}  # the month includes Dec 2
     assert usage.counts(_local(2026, 11, 30, 23, 59)) == {"today": 1, "month": 1}

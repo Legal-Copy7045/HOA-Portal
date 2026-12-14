@@ -44,7 +44,7 @@ STALE_MINUTES = 60  # no successful read for this long after a failure: health f
 BURST = 5
 
 DELIVERED, BOUNCED, PENDING = "delivered", "bounced", "pending"
-# D173: an email the pre-launch mail hold kept back (never sent).
+# D173: an email the pre-launch message hold kept back (never sent).
 HELD = "held"
 STATUS_LABELS = {
     DELIVERED: "Delivered",

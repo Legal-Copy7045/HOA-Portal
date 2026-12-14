@@ -200,7 +200,7 @@ function twice() {
 
 // --- ragged: a row of buttons that wraps with its second line indented ---------------------------
 // Report 2026-12-14 (ARC decision letters): "Letter" and "Send by email" on one line, then the
-// mail class picker and "Send by mail" on a second line starting under "Send by email": the
+// mail class picker and "Send by paper mail" on a second line starting under "Send by email": the
 // buttons for one thing should form one tidy row or one tidy column. Every row of actions that
 // wraps starts each line at the row's left edge; and a set of buttons side by side belongs in one
 // of the shared action rows (.form-actions, .actions), not a one-off layout.
@@ -322,6 +322,23 @@ function narrowCells() {
   return [...new Set(found)];
 }
 
+// --- icons: an icon that draws nothing --------------------------------------------------------
+// 0.110 (the email / paper mail icons): an icon name that is not in the sprite draws an empty
+// square, silently. Every icon on the page draws something.
+function missingIcons() {
+  const main = document.querySelector('#main') || document.body;
+  const found = new Set();
+  for (const use of document.querySelectorAll('svg.icon use')) {
+    const svg = use.closest('svg');
+    const cs = getComputedStyle(svg);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || !(svg.getBoundingClientRect().width > 0)) continue;
+    let box;
+    try { box = use.getBBox(); } catch (e) { continue; }
+    if (!(box.width > 0 || box.height > 0)) found.add(`icon "${(use.getAttribute('href') || '').split('#')[1]}" draws nothing (not in the sprite)`);
+  }
+  return main ? [...found] : [];
+}
+
 // Every rule in one call (the walkthrough and the flows run this). tightBelow lives in
 // walk_rules.js; it is run beside these with the stricter gap from 0.110.
 function allLayoutRules(args) {
@@ -335,13 +352,14 @@ function allLayoutRules(args) {
     labels: labelSides(),
     crowded: crowded(args),
     cells: narrowCells(),
+    icons: missingIcons(),
   };
 }
 
 // Node side: run every rule in a Playwright page in one round trip. The rules are sent as source
 // (they call each other, so one serialized function is not enough); CDP evaluation is not
 // subject to the page's CSP.
-const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, allLayoutRules]
+const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, allLayoutRules]
   .map((f) => f.toString()).join('\n');
 async function runLayoutRules(page, args) {
   return page.evaluate(`(() => { ${RULES_SOURCE}\n return allLayoutRules(${JSON.stringify(args || {})}); })()`);
@@ -358,6 +376,7 @@ const RULE_CHECKS = [
   ['labels', 'labels in one form go one way'],
   ['crowded', 'headings keep a gap under the box above'],
   ['cells', 'no table column is squeezed into a tall strip'],
+  ['icons', 'every icon draws'],
 ];
 
-module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, allLayoutRules, runLayoutRules, RULES_SOURCE };
+module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, allLayoutRules, runLayoutRules, RULES_SOURCE };

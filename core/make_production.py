@@ -15,7 +15,7 @@ a guarded server task (D136):
   with a plain fix: demo data refuses it; saved Stripe test keys, the
   Testers list, a short HSTS setting, the admin and debug pages are warned
   about or changed;
-* the pre-launch mail hold (D173) is switched on in the same transaction
+* the pre-launch message hold (D173) is switched on in the same transaction
   that asks the server, so nothing reaches the community before a board
   member opens mail (``mailhold.ensure_on``);
 * the server agent runs one fixed script (``infra/poc/make-production.sh``)
@@ -174,7 +174,7 @@ def checks() -> list[Check]:
     out.append(
         Check(
             "mail_hold",
-            "Pre-launch mail hold",
+            "Pre-launch message hold",
             OK if hold else CHANGE,
             "On: only the board and the sysadmins will get messages."
             if hold
@@ -231,7 +231,7 @@ def checks() -> list[Check]:
                 "Email redirect",
                 CHANGE,
                 "Email is no longer redirected to one test inbox: it goes as addressed "
-                "(the mail hold still holds it).",
+                "(the message hold still holds it).",
             )
         )
     return out
@@ -253,7 +253,7 @@ def preflight_problem() -> str:
 def request_switch(actor, *, request=None, confirmation: str = "") -> HostTask:
     """A sysadmin asks the server to become the production site.
     ``browser_ops.request`` checks the role, the fresh second factor, the
-    typed word and the preflight; the mail hold goes on in the same
+    typed word and the preflight; the message hold goes on in the same
     transaction, so the agent never sees the request with the hold off."""
     from audit.services import record_event
     from comms import mailhold
@@ -285,7 +285,7 @@ def _tell_board_before(task, actor) -> None:
         task,
         "Server task: Make this the production site",
         f"{_name(actor)} asked on {_when(task.requested_at)} for this server to become the "
-        "production site. The pre-launch mail hold is on, so nothing reaches owners until a "
+        "production site. The pre-launch message hold is on, so nothing reaches owners until a "
         "board member opens mail to the community and decides which held messages to send. "
         "If you did not expect this, talk to the sysadmins.",
     )

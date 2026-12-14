@@ -77,3 +77,15 @@ def test_the_paper_mail_page_and_ask_the_board_use_their_icons():
     assert re.search(r'"Paper mail",\s*"paper_mail",\s*"paper-mail"', nav)
     dash = (ROOT / "core/dashboard.py").read_text(encoding="utf-8")
     assert re.search(r'"label": "Ask the board",\s*"url": [^\n]+\n\s*"icon": "message"', dash)
+
+
+def test_the_words_say_paper_mail_and_message_hold():
+    # Owner 2026-12-14 chose the scheme with its words: "Send by paper mail", never a bare
+    # "Send by mail"; the hold that keeps back email, texts and paper is the message hold.
+    bad = []
+    for path in [*TEMPLATES, *PY]:
+        text = path.read_text(encoding="utf-8")
+        for phrase in ("Send by mail", "re-launch mail hold"):
+            if phrase in text:
+                bad.append(f"{path.relative_to(ROOT).as_posix()}: {phrase}")
+    assert bad == []

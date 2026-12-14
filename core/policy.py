@@ -438,7 +438,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # page (D163 addendum, owner 2026-12-02): the board already reads their
     # contact details; the sysadmin's role still opens no owner data.
     "testers.add_person": frozenset({BOARD}),
-    # The pre-launch mail hold (D173, owner 2026-12-07, comms/mailhold.py):
+    # The pre-launch message hold (D173, owner 2026-12-07, comms/mailhold.py):
     # board and staff see it; only a board member opens mail to the community
     # (never the manager, never a sysadmin not on the board); a board member
     # or a sysadmin switches the hold back on.

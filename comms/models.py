@@ -2341,11 +2341,11 @@ class InboxDigestChoice(models.Model):
         return f"inbox digest choice #{self.pk}"
 
 
-# --- Pre-launch mail hold (D173, owner 2026-12-07) -------------------------
+# --- Pre-launch message hold (D173, owner 2026-12-07) -------------------------
 
 
 class MailHold(models.Model):
-    """The pre-launch mail hold on the production stage (one row,
+    """The pre-launch message hold on the production stage (one row,
     ``comms/mailhold.py``). While ``on``, only logins holding a board seat
     and sysadmins receive email, texts and push; everything else is held and
     never sent, and live paper mail is refused. On for a fresh install and
@@ -2361,7 +2361,7 @@ class MailHold(models.Model):
     )
 
     def __str__(self) -> str:
-        return "Pre-launch mail hold"
+        return "Pre-launch message hold"
 
     @classmethod
     def get(cls) -> "MailHold":
@@ -2369,11 +2369,11 @@ class MailHold(models.Model):
         return found
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("The mail hold setting is kept.")
+        raise PermissionError("The message hold setting is kept.")
 
 
 class HeldMessage(models.Model):
-    """One message the pre-launch mail hold kept back: the channel, the
+    """One message the pre-launch message hold kept back: the channel, the
     kind and the area only. No address, number, name, subject or text
     (``comms/mailhold.py``). Since D178 its content waits, sealed, in a
     ``HeldPayload`` until the board decides (``HeldOutcome``)."""
@@ -2434,7 +2434,7 @@ class HeldPayload(models.Model):
 
 
 class HeldRelease(AppendOnlyModel):
-    """The board's decision on the messages held while the mail hold was on
+    """The board's decision on the messages held while the message hold was on
     (D178): opening mail to the community with none, all or some of them
     sent. Append-only; what became of each message is its ``HeldOutcome``,
     and the sending (a background job) is followed by counting those."""
