@@ -255,7 +255,13 @@ class DecisionForm(forms.Form):
     )
     affects_neighbors = forms.BooleanField(
         required=False,
-        label="The changes asked for affect the neighbors (ask them again)",
+        label="Ask the neighbors again after the owner's changes",
+        help_text=(
+            "Only when sending back for changes: tick it if the changes you ask for affect the "
+            "neighbors (a new location or size, for example). When the owner resubmits, the "
+            "neighbors are asked to acknowledge the changed project before the committee reviews "
+            "it again."
+        ),
     )
     at_meeting = forms.CharField(
         max_length=200,

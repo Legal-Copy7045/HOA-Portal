@@ -70,6 +70,8 @@ def panel_context(user, req: ArcRequest) -> dict:
         "signoff_not_asked": sum(
             1 for s in summary["rows"] if s.state == SignoffState.PENDING and not s.sent_at
         ),
+        # Owner 2026-12-14: a reminder at most every three days per neighbor.
+        "signoff_next_reminder": signoffs.next_reminder_at(summary["rows"]),
         "signoff_can_arrange": can_arrange and req.state in signoffs.OPEN_FOR_SIGNOFF,
         "signoff_staff": staff,
         "signoff_neighbors": signoffs.neighbors_of(req.lot),
@@ -167,9 +169,9 @@ def arc_signoff_action(request, pk, action):
             if sent["recent"]:
                 messages.info(
                     request,
-                    f"{sent['recent']} neighbor(s) were emailed in the last day, so no "
-                    "reminder went to them now: a neighbor gets at most one email a day. "
-                    "Try again tomorrow.",
+                    f"{sent['recent']} neighbor(s) were emailed in the last three days, so "
+                    "no reminder went to them now: a neighbor gets at most one reminder "
+                    "every three days.",
                 )
             if sent["no_contact"]:
                 messages.warning(
