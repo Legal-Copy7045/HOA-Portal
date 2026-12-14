@@ -268,9 +268,13 @@ def test_my_profile_is_six_cards_without_install_the_app(world, as_, effects, wh
     assert positions == sorted(positions)
     assert "Install the app" not in page and "data-install-app" not in page
     assert reverse("my_name_change") in page and reverse("mfa_index") in page
-    # The Owner directory card is for owners on the deed only.
+    # The Owner directory card is for owners on the deed only; residents
+    # (household, tenant) get the opt-in card for their home (0.108.0).
     owner = who in ("sole_owner", "paper_owner", "president")
-    assert ('id="directory"' in page) is owner, who
+    resident = who in ("authorized", "tenant")
+    assert ('id="directory"' in page) is (owner or resident), who
+    assert ('data-testid="directory-card"' in page) is owner, who
+    assert ('data-testid="resident-directory-card"' in page) is resident, who
     assert effects.nothing_changed(), effects.changes()
 
 

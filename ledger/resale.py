@@ -151,7 +151,7 @@ def prefill(obj) -> tuple[dict[str, str], str]:
         source = printed or {}
         return (
             {f: source.get(f, getattr(last, f)) for f in PER_CERT_FIELDS},
-            f"certificate #{last.pk}, issued {_local_day(last.issued_at)}",
+            f"certificate {last.number_label}, issued {_local_day(last.issued_at)}",
         )
     profile = CommunityProfile.get()
     values = {f: getattr(profile, name) or "" for f, name in _LEGACY_PROFILE.items()}
@@ -944,7 +944,11 @@ def build(
         e = [*pdf.letterhead(), ("heading", ""), *letters.accompanying_paragraphs(f)]
         parts.append(("flow", letters.resale_attachment(e, "E", f), pdf.HOUSE_MARGIN))
     # B-11: a draft says so in its title, so Verify can tell it from the issued copy.
-    title = f"Resale certificate {obj.pk}" if f.signed else f"Resale certificate draft {obj.pk}"
+    title = (
+        f"Resale certificate {obj.number_label}"
+        if f.signed
+        else f"Resale certificate draft {obj.number_label}"
+    )
     data = pdf.render_parts(parts, title=title)
     # 0.106.0: an accompanying document's landscape or A4 page is put on a
     # letter portrait sheet, so the certificate prints and mails as one size.

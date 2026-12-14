@@ -429,3 +429,24 @@ def test_what_a_chosen_bank_payment_leaves_over_still_counts(client, aw):
     fine = _fine(aw, 5_000)
     _processing_bank_payment(aw, charge_ids=[fine.pk, dues.pk])
     assert autopay.next_charge(_account(aw["lot"]))[1] == 0
+
+
+def test_my_account_says_under_autopay_whether_it_pays_the_special_assessment(client, aw):
+    """Owner 2026-12-14 (0.108): with a special assessment still to pay, a
+    line under "Autopay: Monthly" says whether autopay includes it; when it
+    doesn't, an "Include in monthly payment" link (not a button) opens the
+    choice."""
+    _enrol(client, aw, "card", funding="debit")
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="special-autopay"' not in page  # no special assessment yet
+    _levy(aw, aw["due"] + datetime.timedelta(days=20))
+    page = client.get(reverse("my_account")).content.decode()
+    line = page.split('data-testid="special-autopay"')[1].split("</p>")[0]
+    include = hub.option_url(aw["lot"].pk, hub.MONTHLY, include=1).replace("&", "&amp;")
+    assert "not" in line.lower()
+    assert f'href="{include}"' in line and "Include in monthly payment" in line
+    assert '<a class="btn' not in line
+    autopay.set_installments(aw["owner"], aw["lot"], include=True)
+    page = client.get(reverse("my_account")).content.decode()
+    line = page.split('data-testid="special-autopay"')[1].split("</p>")[0]
+    assert 'data-testid="special-autopay-include"' not in line

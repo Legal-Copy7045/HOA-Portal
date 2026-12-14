@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 from audit.services import record_event
-from core.policy import require
+from core.policy import can, require
 from core.scoping import system_access
 
 LAYOUT_FILE = Path(__file__).with_name("lot_map_layout.json")
@@ -124,11 +124,13 @@ def _homes():
     owners: dict[int, list] = {}
     for o in ownerships:
         p = profiles.get(o.person_id)
-        listed = bool(p and p.in_directory)
+        # 0.108 (owner 2026-12-14): listed unless they hid their details.
+        listed = p is None or p.in_directory
         entry = {
             "name": o.person.display_name,
-            "email": o.person.email if listed and p.directory_show_email else "",
-            "phone": p.phone if listed and p.directory_show_phone else "",
+            "hidden": not listed,
+            "email": o.person.email if p and listed and p.directory_show_email else "",
+            "phone": p.phone if p and listed and p.directory_show_phone else "",
         }
         if entry not in owners.setdefault(o.lot_id, []):
             owners[o.lot_id].append(entry)
@@ -139,6 +141,11 @@ def map_for(user) -> dict:
     """Everything the map template draws, for one viewer."""
     require(user, "directory.view")
     lots, owners = _homes()
+    # A hidden owner's name is left off for neighbors; the board, the
+    # manager and the auditor still see who owns each home.
+    hidden = {lot_id: sum(1 for o in rows if o["hidden"]) for lot_id, rows in owners.items()}
+    if not can(user, "lot.view_all"):
+        owners = {lot_id: [o for o in rows if not o["hidden"]] for lot_id, rows in owners.items()}
     person = getattr(user, "person", None)
     mine = set()
     if person is not None:
@@ -159,6 +166,7 @@ def map_for(user) -> dict:
                 "number": lot.number,
                 "address": lot.label,
                 "owners": owners.get(lot.pk, []),
+                "hidden": hidden.get(lot.pk, 0),
                 "mine": lot.pk in mine,
                 "points": _points(spot["points"]),
                 "cx": f"{cx:.1f}",

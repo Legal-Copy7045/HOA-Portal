@@ -1536,12 +1536,12 @@ def test_a_the_owner_removes_a_wrong_file_from_the_draft_only(world, as_, effect
 def test_a_send_back_for_changes_emails_the_owner_who_resubmits_the_same_request(
     world, as_, effects, a_review, a_second_reviewer
 ):
-    reviewer, chair, owner = as_("arc_reviewer"), as_("committee_chair"), as_("sole_owner")
+    reviewer, owner = as_("arc_reviewer"), as_("sole_owner")
     _a_vote(reviewer, a_review, outcome="send_back", reasons="")
     assert _a_votes(a_review) == []  # comments are required
-    _a_vote(reviewer, a_review, outcome="send_back", reasons="Show the gate on the plan.")
     effects.mark()
-    _a_vote(chair, a_review, outcome="send_back", reasons="Show the gate on the plan.")
+    # Owner 2026-12-14 (0.108.0): one member's send-back returns it at once.
+    _a_vote(reviewer, a_review, outcome="send_back", reasons="Show the gate on the plan.")
     a_review.refresh_from_db()
     assert a_review.state == "changes_requested" and not a_review.decisions.exists()
     (message,) = effects.emails

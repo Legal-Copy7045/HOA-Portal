@@ -2894,6 +2894,7 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .lot-map-lot.is-mine polygon { fill: var(--notice-bg); stroke: var(--notice-line); stroke-width: 1.4; }
 .lot-map-lot.is-chosen polygon { fill: var(--green-700); stroke: var(--ink); stroke-width: 1.6; }
 .lot-map-lot.is-chosen text { fill: #fff; font-weight: 700; }
+.lot-map-outline { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
 .lot-map-tip { position: absolute; z-index: 5; max-width: 16rem; padding: .6rem .75rem; pointer-events: none; box-shadow: var(--shadow-lg); }
 .lot-map-panel { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem; min-height: 6rem; }
 .lot-map-panel .title, .lot-map-tip .title { font-weight: 700; }
@@ -2988,3 +2989,32 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .home-docs-group > summary { display: flex; align-items: center; gap: .5rem; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .home-docs-group > summary .count { color: var(--muted); font-weight: 500; font-size: .85rem; border: 1px solid var(--line-2); border-radius: 99px; padding: 0 .45rem; line-height: 1.5; }
 .home-docs-group > .list { margin: 0 0 .5rem; }
+/* Owner 2026-12-14 (0.108.0): spacing and alignment.
+   A field written as <p><label>Words <input></label></p> always has its box under its words, so a
+   short box no longer sits beside its label while the next one wraps under (the paper form check). */
+p > label > :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea) { display: block; margin-top: .3rem; }
+/* Buttons never touch the panel or note under them: Download statement then "Statement for...";
+   the neighbor reminder buttons then their note; "Ask to change the owners on the deed" then
+   "Changes you asked for". */
+.form-actions + details, .account-actions + details { margin-top: 1rem; }
+.decide-row + p, .signoff-actions + p { margin-top: .75rem; }
+.request-pair { margin-bottom: 1.25rem; }
+/* The ARC decision's Letter, Send by email and Send by mail in one row under the decision
+   (owner 2026-12-14: "these buttons need arranging properly"); the notes under them. */
+/* Owner 2026-12-14 (screenshots): still "all over the place", so the three actions are
+   three even columns of full-width buttons (the mail class picker under Send by mail), the
+   notes one block below them across the full width. */
+div.decision-letter { margin-top: .75rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .5rem; align-items: start; }
+div.decision-letter > .send-document, div.decision-letter > .send-document > .actions { display: contents; }
+div.decision-letter .actions form { display: flex; flex-direction: column; align-items: stretch; gap: .4rem; margin: 0; }
+div.decision-letter .actions form button { order: -1; }
+div.decision-letter :is(.btn, button, select) { box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; padding: .35rem .75rem; font-size: .9rem; width: 100%; max-width: none; display: inline-flex; align-items: center; justify-content: center; }
+div.decision-letter .actions form select { display: block; width: 100%; flex: none; }
+div.decision-letter > .send-document > p { order: 2; grid-column: 1 / -1; margin: .15rem 0 0; }
+
+/* Neighbor directory, one card per home (owner 2026-12-14): owners, then residents who show. */
+.house-card { display: flex; flex-direction: column; gap: .6rem; }
+.house-card .house-address { font-weight: 600; color: var(--ink-2); }
+.house-card .person-row { display: flex; gap: .6rem; align-items: flex-start; }
+.house-card .person-row .avatar { width: 40px; height: 40px; flex: none; }
+.house-card .house-residents { margin-top: .2rem; border-top: 1px solid var(--control-line); padding-top: .5rem; }

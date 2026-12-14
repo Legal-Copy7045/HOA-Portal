@@ -82,6 +82,11 @@ class MeetingCheckIn(AppendOnlyModel):
     token_hash = models.CharField(max_length=64, blank=True)
     # The fresh second factor used at a device check-in (passkey or app).
     fresh_method = models.CharField(max_length=16, blank=True)
+    # What let the check-in through (0.106.0 review EXP-006): "fresh" (a new
+    # check) or "live_session" (the session's own sign-in while the meeting
+    # was live, D-LIVE-SESSION); empty for a phone check-in or a row from
+    # before 0.108.0.
+    basis = models.CharField(max_length=16, blank=True, default="")
     checked_in_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField(null=True, blank=True)
     recorded_by = models.ForeignKey(

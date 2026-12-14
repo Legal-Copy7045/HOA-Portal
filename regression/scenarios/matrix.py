@@ -2782,6 +2782,11 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         ),
     },
     "arc.two_votes": {
+        # 0.108 (D-ARC-RETURN): each value and branch is walked in arc/tests.
+        "rule:arc.return_votes_required": "how many matching send-back or pending-permit votes "
+        "return a request to the owner (1 and 2 walked in arc/tests)",
+        "rule:arc.deny_and_return": "whether a Deny vote holds a return for the full committee "
+        "(wait and return walked in arc/tests/test_one_vote_returns_0108.py)",
         "rule:arc.appeal_days": (
             "the last day to appeal, a date on the decision; appeals inside it are walked, "
             "the lapse is a unit test (arc/tests/test_two_votes_send_back)"

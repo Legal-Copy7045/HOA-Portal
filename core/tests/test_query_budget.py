@@ -57,6 +57,10 @@ pytestmark = pytest.mark.django_db
 # replies and vendors' papers: one aggregate each, never per row).
 # 0.64.0 (owner 2026-12-02): every board page reads one more: My items asks for
 # person merges waiting for a second board member (community.merges.waiting_for).
+# 0.108.0 (EXP-003, owner 2026-12-13): +1 on board pages that show the sole
+# board member's banner (core.sole_board, its fresh state): a recorded passkey
+# or app use counts only while that authenticator still exists, read once per
+# request (core.fresh_mfa._current_ids).
 # 0.64.1: board paper_mail, work_orders and opening_statements +1 each in the whole suite
 # (the homes' town line is read once per page).
 # 0.89.0: the "order-dependent" +1s of 0.64.0 to 0.88.0 were one cause, not the order: the
@@ -142,17 +146,20 @@ BUDGETS = {
     # 100 -> 110 manager, owner 68 unchanged.
     # Owner 2026-12-13: Join live meeting at the top of the Dashboard reads the
     # running live meetings once (one query; owner home within its budget).
-    ("board", "home"): 245,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3; +1
-    ("board", "my_items"): 189,  # see history note above BUDGETS; 0.88.0 +4
-    ("board", "my_account"): 214,  # see history note above BUDGETS; 0.88.0 +3
+    (
+        "board",
+        "home",
+    ): 246,  # history above BUDGETS; D-PLAIN +5; b084 +5; 0.88.0 +3; 0.104.0 +3; +1; 0.108.0 +1
+    ("board", "my_items"): 190,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ("board", "my_account"): 215,  # see history note above BUDGETS; 0.88.0 +3; 0.108.0 +1
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
     # 111 -> 123 manager.
-    ("board", "finance_overview"): 237,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "finance_overview"): 238,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
-    ("board", "people"): 201,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "people"): 202,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
     ("board", "my_lot"): 203,  # see history note above BUDGETS; 0.88.0 +5; 0.107.0 +7 (D-HOME-DOCS)
     ("manager", "home"): 121,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110; 0.88.0 +4; live +1
     ("manager", "my_items"): 78,  # 0.55.0: 68, 0.56.0: 64; 0.88.0 +5
@@ -164,17 +171,26 @@ BUDGETS = {
     ("sysadmin", "people"): 34,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
-    ("board", "lot_list"): 193,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order
+    (
+        "board",
+        "lot_list",
+    ): 194,  # history note above BUDGETS; 0.88.0 +3; 0.89.0: 187 in any order; 0.108.0 +1
     ("board", "paper_mail"): 207,  # 0.89.0: measured 198, lowered from 209 (see note above BUDGETS)
-    ("board", "print_mail_choice"): 189,  # see history note above BUDGETS; 0.88.0 +4
-    ("board", "chart_of_accounts"): 228,  # see history note above BUDGETS; 0.88.0 +4
+    ("board", "print_mail_choice"): 190,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
+    ("board", "chart_of_accounts"): 229,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 221,  # 0.88.0 +4; 0.89.0: 215 in any order (_fixed_start)
+    (
+        "board",
+        "board_agenda",
+    ): 222,  # 0.88.0 +4; 0.89.0: 215 in any order (_fixed_start); 0.108.0 +1
     # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone. Root
     # cause (0.89.0): Keys and connections' 15-second copy ran out part way
     # through this test, so whichever page came next read it again; see
     # _fixed_start. 186 in any order now.
-    ("board", "work_orders"): 192,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187)
+    (
+        "board",
+        "work_orders",
+    ): 193,  # history note above; 0.88.0 +4; 0.89.0 186 (was 187); 0.108.0 +1
     ("manager", "lot_list"): 82,  # new budget in 0.56.0: 68; 0.88.0 +5
     ("manager", "paper_mail"): 96,  # 0.89.0: measured 92, lowered from 104
     ("manager", "print_mail_choice"): 78,  # new budget in 0.56.0: 64; 0.88.0 +5
@@ -182,22 +198,22 @@ BUDGETS = {
     ("manager", "board_agenda"): 110,  # new budget in 0.56.0: 96; 0.88.0 +5
     ("manager", "work_orders"): 81,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
-    ("board", "collections"): 195,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start)
+    ("board", "collections"): 196,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1
     (
         "board",
         "opening_statements",
-    ): 201,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2
+    ): 202,  # 0.88.0 +3; 0.89.0: 195 in any order (was 199, _fixed_start); 0.90.0 +2; 0.108.0 +1
     (
         "board",
         "double_payments",
-    ): 189,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2
+    ): 190,  # 0.78.0 +1 (Settings, Server and Committees menus); 0.88.0 +3; 0.90.0 +2; 0.108.0 +1
     ("manager", "opening_statements"): 78,  # refused (403), the menu still drawn; 0.88.0 +5
     # Our community (0.81.0): every card's rows read once, never per row.
     ("owner", "our_community"): 64,  # 0.81.0 review: hidden announcements, bookable homes
     (
         "board",
         "our_community",
-    ): 199,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4; 0.90.0 +2
+    ): 200,  # 0.81.0 review: hidden announcements, bookable homes; 0.88.0 +4; 0.90.0 +2; 0.108.0 +1
     # 0.89.0: Board and committees with photos and directory-shared contacts.
     ("owner", "board_and_committees"): 60,  # 57 measured with fixed data
     ("board", "board_and_committees"): 196,  # 187 measured with fixed data

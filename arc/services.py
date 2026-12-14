@@ -158,6 +158,25 @@ def _may_complete(obj, actor):
     return None
 
 
+def _owner_may_complete(obj, actor):
+    problem = _lot_owner(obj, actor)
+    if problem:
+        return problem
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "A denied project cannot be marked complete."
+    return None
+
+
+def _automatic_complete(obj, actor):
+    if actor is not SYSTEM:
+        return NotForYou("The portal does this 18 months after the approval.")
+    latest = obj.decisions.order_by("-decided_at", "-id").first()
+    if latest is None or latest.outcome == ArcState.DENIED:
+        return "A denied project cannot be marked complete."
+    return None
+
+
 def _within_appeal_window(obj, actor):
     problem = _lot_owner(obj, actor)
     if problem:
@@ -266,6 +285,19 @@ def _permit_submitted(obj, actor):
     from arc.notify import notify_permit_submitted
 
     notify_permit_submitted(obj)
+
+
+def _ask_for_permit(obj, actor):
+    """Owner 2026-12-14: the owner is emailed that the committee needs the
+    township permit(s) before it can approve (no decision letter). A deemed
+    approval pending the permit (SYSTEM) has its own decision letter and
+    email, so nothing more is sent (0.108 review BUG-003)."""
+    from arc.notify import notify_permit_requested
+
+    if actor is SYSTEM:
+        return
+
+    notify_permit_requested(obj)
 
 
 def _pause_clock(obj, actor):
@@ -382,6 +414,19 @@ def _automatic(obj, actor):
 # 2026-12-08, 0.88.0: "If there's no manager, all Manager activities should
 # default to all board members"; it was the committee before); else, when
 # every board member is recused on the request, the committee.
+
+
+def _acknowledgment_note(obj) -> str:
+    """Owner 2026-12-14: an approval the owner has not acknowledged yet reads
+    "Approved pending Homeowner Acknowledgment" on the stage strip."""
+    if obj.state not in (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS):
+        return ""
+    from arc import approval_notice
+
+    with system_access("arc stage strip: acknowledgment"):
+        waiting = approval_notice.waiting(obj)
+    return "Approved pending Homeowner Acknowledgment" if waiting is not None else ""
+
 
 INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "board": "The board"}
 INTAKE_STEP = "confirm the application has everything"
@@ -591,20 +636,21 @@ ARC = Workflow(
             "Approve pending township permit",
             guard=_not_recused,
             confirm=(
-                "Approve pending the township permit? The owner gets a conditional decision "
-                "letter and uploads the permit; the committee then confirms it."
+                "Ask the owner for the township permit? It goes back to them to upload it (no "
+                "approval yet); one committee member then checks it and approves."
             ),
+            after=_ask_for_permit,
         ),
         Transition(
             "submit_permit",
             {ArcState.APPROVED_PENDING_PERMIT},
             ArcState.PERMIT_REVIEW,
             "arc.submit",
-            "Send the permit to the committee",
+            "Submit all Permits",
             guard=_permit_uploaded,
             confirm=(
-                "Send the uploaded permit to the committee? They check it matches the "
-                "approved project and give the full approval."
+                "Submit your permits to the committee? A committee member checks them and "
+                "approves the project, or tells you what is still needed."
             ),
             after=_permit_submitted,
         ),
@@ -727,6 +773,25 @@ ARC = Workflow(
             guard=_may_complete,
             confirm="Mark the project complete? This closes the request.",
         ),
+        # Owner 2026-12-14 (0.108.0): the owner marks their own approved
+        # project complete; the portal does it 18 months after the approval.
+        Transition(
+            "complete_owner",
+            {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.APPEAL_DECIDED},
+            ArcState.COMPLETED,
+            "arc.submit",
+            "Mark my project complete",
+            guard=_owner_may_complete,
+            confirm="Is the work finished? Marking it complete closes the request.",
+        ),
+        Transition(
+            "auto_complete",
+            {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.APPEAL_DECIDED},
+            ArcState.COMPLETED,
+            "arc.intake",
+            "Marked complete automatically",
+            guard=_automatic_complete,
+        ),
     ],
     # The stage tracker (D99): the usual way through, and how it can end early.
     stages=Stages(
@@ -748,7 +813,7 @@ ARC = Workflow(
             stage("Submitted", ArcState.SUBMITTED, who=_intake_who),
             stage("In review", ArcState.IN_REVIEW, who="The committee: decide"),
             stage(
-                "Changes requested",
+                "Pending Homeowner Update",
                 ArcState.CHANGES_REQUESTED,
                 branch=True,
                 who=you_or(
@@ -759,7 +824,7 @@ ARC = Workflow(
             ),
             # D119: only when the committee approves pending a township permit.
             stage(
-                "Township permit",
+                "Pending Homeowner Update: township permit",
                 ArcState.APPROVED_PENDING_PERMIT,
                 branch=True,
                 who=you_or(
@@ -772,7 +837,8 @@ ARC = Workflow(
                 "Permit check",
                 ArcState.PERMIT_REVIEW,
                 branch=True,
-                who="The committee: confirm the permit and give the full approval",
+                again=True,
+                who="A committee member: check the permit and approve, or return it",
             ),
             stage(
                 "Decided",
@@ -781,14 +847,25 @@ ARC = Workflow(
                 # A denial is an outcome (below); listed here too so an appeal
                 # after it shows the decision as done.
                 ArcState.DENIED,
-                who="The committee: mark it complete once the work is done",
+                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: mark it complete once the work is done",
+                    "You: mark your project complete once the work is done",
+                ),
+                note=_acknowledgment_note,
             ),
             stage("Appeal", ArcState.APPEAL, branch=True, who="The board: decide the appeal"),
             stage(
                 "Appeal decided",
                 ArcState.APPEAL_DECIDED,
                 branch=True,
-                who="The committee: mark it complete once the work is done",
+                # Owner 2026-12-14 (D-ARC-COMPLETE): the owner marks it complete.
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: mark it complete once the work is done",
+                    "You: mark your project complete once the work is done",
+                ),
             ),
             stage("Completed", ArcState.COMPLETED),
         ],
@@ -1988,6 +2065,9 @@ def _vote(
             v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
         ]
         need = required_votes(locked, stage)
+        returned = _return_if_enough(locked, stage, need, request=request, actor=actor)
+        if returned is not None:
+            return returned
         if len(matching) < need and just_referred:
             # B5: the referral lowered the votes required; earlier votes
             # for another outcome may now be enough on their own.
@@ -2340,6 +2420,79 @@ def settle_after_referral(req: ArcRequest, stage: str, *, request=None):
     return _apply_agreed(req, stage, enough[0], need, actor=SYSTEM, request=request)
 
 
+RETURN_OUTCOMES = (SEND_BACK, ArcState.APPROVED_PENDING_PERMIT)
+
+
+def _return_if_enough(req, stage, need, *, actor, request=None):
+    """Owner 2026-12-14: in a review, ``arc.return_votes_required`` (1)
+    members voting "send back for changes" or "approve pending township
+    permit" return the request to the owner at once ("Pending Homeowner
+    Update"); a vote to deny goes to the full committee instead (holds it
+    in review) unless ``arc.deny_and_return`` is "return". Send back comes first when both were
+    voted (the owner revises; the committee asks for any permit after).
+    Returns a Pending once it has gone back, else None."""
+    if stage != VoteStage.REVIEW:
+        return None
+    votes = _counting_votes(req, stage)
+    want = max(1, min(int(rule("arc.return_votes_required") or 1), need))
+    if (rule("arc.deny_and_return") or "wait") == "wait" and any(
+        v.outcome == ArcState.DENIED for v in votes
+    ):
+        return None
+    for wanted in RETURN_OUTCOMES:
+        group = [v for v in votes if v.outcome == wanted]
+        if len(group) >= want:
+            return _apply_agreed(req, stage, group, want, actor=actor, request=request)
+    return None
+
+
+def permits_requested(req: ArcRequest) -> str:
+    """The township permit(s) the committee asked the owner for: the
+    conditions of this round's "approve pending township permit" votes, each
+    once (a request returned for a permit before 0.108.0 keeps its
+    decision's conditions)."""
+    seen, out = set(), []
+    for v in votes_now(req, VoteStage.REVIEW):
+        if v.outcome == ArcState.APPROVED_PENDING_PERMIT and v.conditions:
+            key = normalized_conditions(v.conditions)
+            if key not in seen:
+                seen.add(key)
+                out.append(v.conditions)
+    if not out:
+        with system_access("arc permit conditions"):
+            last = (
+                req.decisions.filter(outcome=ArcState.APPROVED_PENDING_PERMIT)
+                .order_by("-decided_at", "-pk")
+                .first()
+            )
+        if last is not None and last.conditions:
+            out.append(last.conditions)
+    return " ".join(out)
+
+
+def settle_returns() -> int:
+    """Daily: requests in review whose votes already return them to the
+    owner under the rules above (votes cast before 0.108.0, or after the
+    rule changed) go back now, applied by the system with the voters named."""
+    with system_access("arc return sweep"):
+        pks = list(ArcRequest.objects.filter(state=ArcState.IN_REVIEW).values_list("pk", flat=True))
+    count = 0
+    for pk in pks:
+        with transaction.atomic():
+            locked = (
+                ArcRequest.objects.unscoped("arc return sweep")
+                .select_for_update()
+                .filter(pk=pk, state=ArcState.IN_REVIEW)
+                .first()
+            )
+            if locked is None:
+                continue
+            need = required_votes(locked, VoteStage.REVIEW)
+            if _return_if_enough(locked, VoteStage.REVIEW, need, actor=SYSTEM) is not None:
+                count += 1
+    return count
+
+
 def _apply_agreed(req, stage, matching, need, *, actor, request=None):
     """Apply the decision the ``matching`` votes agree on (BUG-001 rules)."""
     outcome = matching[0].outcome
@@ -2354,6 +2507,11 @@ def _apply_agreed(req, stage, matching, need, *, actor, request=None):
     if outcome == SEND_BACK:
         ArcRequest.objects.unscoped("send back").filter(pk=req.pk).update(neighbors_again=neighbors)
         return Pending(outcome, len(matching), need)  # no decision letter: not a decision
+    if outcome == ArcState.APPROVED_PENDING_PERMIT and stage == VoteStage.REVIEW:
+        # Owner 2026-12-14: waiting for the township permit is not an
+        # approval: no decision, letter or appeal; the owner is asked for the
+        # permit(s) and the committee approves once one member has checked it.
+        return Pending(outcome, len(matching), need)
     return _record_decision(
         req,
         outcome=outcome,
@@ -2673,9 +2831,13 @@ def decide_permit(
     if outcome != ArcState.APPROVED and not reasons.strip():
         raise ArcError("Give the reasons (what does not match).")
     citation = citation.strip() or _default_citation()
-    if outcome != "returned" and not citation:
-        raise ArcError("Cite the governing section (e.g. Declaration §9.3).")
+    # Owner 2026-12-14: confirming a permit needs no citation; a denial does.
+    if outcome == ArcState.DENIED and not citation:
+        raise ArcError("Cite the governing section the denial rests on (e.g. Declaration §9.3).")
     _refuse_recused(actor, req, action, request, WorkflowError)
+    # Owner 2026-12-14 (card, after the 0.108 review's BUG-001): any committee
+    # member checks and confirms a submitted permit, also the one whose vote
+    # asked for it (D-ARC-RETURN).
     _require_permit_on_file(req, outcome, appeal=False, confirming=True)
     with transaction.atomic():
         req = ARC.apply(req, action, actor=actor, note=reasons, request=request)

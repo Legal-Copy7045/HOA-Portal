@@ -1,6 +1,7 @@
 from django import forms as djforms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -28,11 +29,15 @@ class ProfileForm(djforms.Form):
     """Directory and routine-update choices (the contact details have their
     own forms in the "How we reach you" card, D44)."""
 
-    in_directory = djforms.BooleanField(
+    # 0.108 (owner 2026-12-14): the choice reads as hiding, since property
+    # ownership is public; ticked means not listed (``in_directory`` False).
+    hide_details = djforms.BooleanField(
         required=False,
-        label="List me in the neighbor directory (name and address)",
-        widget=djforms.CheckboxInput(attrs=_described("in_directory")),
-        help_text="Leave this unchecked to stay out of the directory.",
+        label="Hide my details in the Directory "
+        "(I understand property ownership is public information).",
+        widget=djforms.CheckboxInput(attrs=_described("hide_details")),
+        help_text="Checked, neighbors don't see your name on the lot map or in the directory. "
+        "The board and the manager still see who owns each home.",
     )
     directory_show_email = djforms.BooleanField(required=False, label="My email address")
     directory_show_phone = djforms.BooleanField(
@@ -47,6 +52,8 @@ class ProfileForm(djforms.Form):
             ("weekly", "A weekly summary, only sent in weeks when there is something new"),
         ],
         coerce=lambda v: v == "weekly",
+        # 0.108: the choice in force shows picked, also before a profile exists.
+        initial="now",
         widget=djforms.RadioSelect(attrs=_described("weekly_digest")),
         help_text="Official notices always come straight away.",
     )
@@ -77,8 +84,14 @@ class ProfileForm(djforms.Form):
             for name in DIRECTORY_FIELDS:
                 del self.fields[name]
 
+    def clean(self):
+        data = super().clean()
+        if "hide_details" in self.fields:
+            data["in_directory"] = not data.pop("hide_details", False)
+        return data
 
-DIRECTORY_FIELDS = ("in_directory", "directory_show_email", "directory_show_phone")
+
+DIRECTORY_FIELDS = ("hide_details", "directory_show_email", "directory_show_phone")
 DIRECTORY_FIELDS += ("directory_show_photo",)
 
 
@@ -89,6 +102,25 @@ class DirectoryForm(ProfileForm):
         super().__init__(*args, owner=True, **kwargs)
         for name in [n for n in self.fields if n not in DIRECTORY_FIELDS]:
             del self.fields[name]
+
+
+class ResidentDirectoryForm(djforms.Form):
+    """My profile's Neighbor directory card for a household member or tenant
+    (owner 2026-12-14): never listed unless they choose to show on their
+    home's card, under its owners."""
+
+    resident_in_directory = djforms.BooleanField(
+        required=False,
+        label="Show me on my home's card in the Neighbor directory",
+        widget=djforms.CheckboxInput(attrs=_described("resident_in_directory")),
+        help_text="Off, neighbors see only the owners of your home. On, your name shows under "
+        "them, with only what you check below.",
+    )
+    directory_show_email = djforms.BooleanField(required=False, label="My email address")
+    directory_show_phone = djforms.BooleanField(
+        required=False, label="My phone number (the first on my Phone list)"
+    )
+    directory_show_photo = djforms.BooleanField(required=False, label="My photo")
 
 
 class UpdatesForm(ProfileForm):
@@ -203,7 +235,16 @@ class MailingForm(djforms.Form):
         return data
 
 
-SECTIONS = ("notices", "email_add", "phone_add", "mailing", "prefs", "directory", "updates")
+SECTIONS = (
+    "notices",
+    "email_add",
+    "phone_add",
+    "mailing",
+    "prefs",
+    "directory",
+    "resident_directory",
+    "updates",
+)
 
 
 def _has_account(user) -> bool:
@@ -214,6 +255,26 @@ def _has_account(user) -> bool:
 def _tenant_only(user) -> bool:
     groups = policy.roles_for(user).groups
     return policy.TENANT in groups and not groups & policy.ACCOUNT_VIEWERS
+
+
+def _is_resident(person) -> bool:
+    """A household member or tenant of a home's open account who is not on
+    the deed (owner 2026-12-14): offered the choice to show in the directory."""
+    if person is None or _is_owner(person):
+        return False
+    from community.models import AccountContact, ContactKind
+    from core.scoping import system_access
+
+    with system_access("my profile: a resident not on the deed"):
+        return (
+            AccountContact.objects.active()
+            .filter(
+                person=person,
+                kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
+                account__closed_on__isnull=True,
+            )
+            .exists()
+        )
 
 
 def _is_owner(person) -> bool:
@@ -236,7 +297,9 @@ def my_profile(request):
     )
     initial = {}
     if profile:
-        initial = {f: getattr(profile, f) for f in ProfileForm.base_fields}
+        initial = {f: getattr(profile, f) for f in ProfileForm.base_fields if f != "hide_details"}
+        initial["hide_details"] = not profile.in_directory
+        initial["resident_in_directory"] = profile.resident_in_directory
         initial.setdefault("board_email_mode", profile.board_email_mode)
         initial["weekly_digest"] = "weekly" if profile.weekly_digest else "now"
     homes = services.current_homes(person) if person else []
@@ -273,12 +336,19 @@ def my_profile(request):
         ),
         # 0.88.0: the Owner directory and Email updates cards save on their own.
         "directory": DirectoryForm(posted if section == "directory" else None, initial=initial),
+        "resident_directory": ResidentDirectoryForm(
+            posted if section == "resident_directory" else None, initial=initial
+        )
+        if _is_resident(person)
+        else None,
         "updates": UpdatesForm(
             posted if section == "updates" else None,
             initial=initial,
             board_member=services.has_board_work(user),
         ),
     }
+    if section and forms[section] is None:
+        raise PermissionDenied
     if section:
         form = forms[section]
         if form.is_valid():
@@ -358,6 +428,13 @@ def _save(request, section: str, form, person) -> tuple[str, str]:
             raise services.CommunityError("The neighbor directory lists current owners only.")
         services.update_my_profile(user=user, request=request, **data)
         return "Directory listing saved.", "#directory"
+    if section == "resident_directory":
+        if not _is_resident(person):
+            raise services.CommunityError(
+                "Only someone living at a home but not on its deed chooses this."
+            )
+        services.update_my_profile(user=user, request=request, in_directory=None, **data)
+        return "Directory choice saved.", "#directory"
     if section == "updates":
         services.update_my_profile(user=user, request=request, in_directory=None, **data)
         return "Email updates saved.", "#choices"
@@ -648,7 +725,9 @@ def directory(request):
         context["committees"] = committee_directory()
     else:
         context["tab"] = "owners"
-        context["entries"] = services.directory_entries()
+        context["entries"] = services.directory_entries(request.user)
+        # Owner 2026-12-14: one card per home, its owners then its residents.
+        context["houses"] = services.directory_houses(context["entries"])
     # The lot map (owner 2026-12-10): the map sits at the top of every tab
     # (owner 2026-12-13), under the same access rules as before.
     from community import lot_map

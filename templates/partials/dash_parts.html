@@ -3,7 +3,9 @@
 <div class="dash-zone dash-zone-{{ p.key }} zone-plain" id="zone-{{ p.key }}" data-testid="zone-{{ p.key }}">
   <div class="zone-body zone-stack">
   {% if p.key == "board" %}{% if dash.variant == "auditor" %}{% include "partials/dash_hub_auditor.html" %}{% else %}{% include "partials/dash_hub_board.html" %}{% endif %}{% if dash.checklist and not dash.checklist_in_week %}{% include "partials/dash_checklist.html" %}{% endif %}{% else %}{% include "partials/dash_hub_home.html" %}{% endif %}
-  <details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"><summary>More: {% if p.key == "board" %}everything waiting for the association, finance at a glance{% else %}events you're going to and all of your home's items{% endif %}</summary>
+  {# 0.108 (owner 2026-12-14): the Board zone's "More: everything waiting for the association, finance at a glance" is dropped; the hub above it, Money at a glance and My items carry it; its quick actions (Record payments...) stay, under the hub. #}
+  {% if p.key == "board" and p.quick %}<div class="form-actions dash-quick" data-testid="part-board-quick">{% for q in p.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>{% endif %}
+  {% if p.key != "board" %}<details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"><summary>More: events you're going to and all of your home's items</summary>
   <div class="zone-stack">
   <section class="card dash-part" id="part-{{ p.key }}" aria-label="{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}">
     {% if p.key == "board" and dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a> <span class="small muted" data-testid="decisions-explained">(each needs your vote or approval)</span></p>{% endif %}
@@ -23,7 +25,7 @@
   {# The Board zone holds Finance at a glance (D100); the Your home zone, the community cards owners see. Nothing of one in the other. #}
   {% if p.key == "board" %}{% include "partials/dash_finance.html" %}{% else %}{% include "partials/dash_community.html" with no_coming=True no_news=True %}{% endif %}
   </div>
-  </details>
+  </details>{% endif %}
   </div>
 </div>
 {% endfor %}

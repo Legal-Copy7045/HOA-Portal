@@ -190,6 +190,15 @@ class ArcRequest(ScopedModel):
             cached = self._permit_summary = services.permit_summary(self)
         return cached
 
+    @property
+    def state_label(self) -> str:
+        """The state as the pages show it. Owner 2026-12-14: pending a permit is
+        no longer an approval, so it reads as the step it is; the stored label
+        stays for decisions recorded before 0.108."""
+        if self.state == ArcState.APPROVED_PENDING_PERMIT:
+            return "Pending Homeowner Update: township permit"
+        return self.get_state_display()
+
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65) include the ARC recusal rule: an owner of an
         affected or neighboring home takes no staff step on it either."""
@@ -316,6 +325,14 @@ class Decision(AppendOnlyModel):
 
 
 SEND_BACK = "send_back"
+# How each vote reads on the page (owner 2026-12-14: never the stored value).
+VOTE_WORDS = {
+    "approved": "Approve",
+    "approved_with_conditions": "Approve with conditions",
+    "approved_pending_permit": "Approve pending township permit",
+    "denied": "Deny",
+    SEND_BACK: "Send back for changes",
+}
 
 
 class VoteStage(models.TextChoices):
@@ -341,6 +358,10 @@ class DecisionVote(AppendOnlyModel):
     affects_neighbors = models.BooleanField(default=False)
     at_board_meeting = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+
+    @property
+    def outcome_label(self) -> str:
+        return VOTE_WORDS.get(self.outcome, self.outcome.replace("_", " ").capitalize())
 
     class Meta:
         ordering = ["created_at", "id"]
@@ -1036,3 +1057,20 @@ class ApprovalReminderStop(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"approval reminders stopped #{self.pk}"
+
+
+class CompletionReminder(AppendOnlyModel):
+    """A reminder to the owner to mark an approved ARC project complete
+    (owner 2026-12-14): after the planned completion date, or three months
+    after the approval when none was given, then every three months. Also
+    the record that keeps them three months apart."""
+
+    request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
+    emailed = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"ARC completion reminder #{self.pk}"

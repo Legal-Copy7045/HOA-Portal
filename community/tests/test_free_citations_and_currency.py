@@ -204,3 +204,18 @@ def test_a_malformed_amount_is_refused_not_reread(text):
 
     with pytest.raises(ValueError):
         parse_cents(text)
+
+
+def test_a_silent_answer_lifts_a_documents_citation_outside_insurance(monkeypatch):
+    """0.106.0 review BUG-009: ``silent`` is honored for any gated group, not
+    only the insurance minimums (which never need one)."""
+    import community.rules as rules
+
+    key = "board.action_without_meeting"
+    group = REGISTRY[key].group
+    assert citation_problem(key, "majority", "")  # needs the Bylaws section
+    monkeypatch.setitem(rules.SILENT_GATES, "test.silent_gate", ("none", group))
+    assert citation_problem(key, "majority", "", silent=True) == ""
+    assert citation_problem(key, "majority", "", silent=False)
+    # None reads the recorded answer: none recorded, so the citation is still needed.
+    assert citation_problem(key, "majority", "")

@@ -21,6 +21,10 @@ import io
 
 PAGE_W, PAGE_H = 612.0, 792.0  # US letter, points
 _TOLERANCE = 1.0  # points; PDF makers round sizes
+# 0.106.0 review EXP-007: the page-turning step works on at most this many
+# pages; a longer PDF (far past what any mail service takes) is returned as
+# it is, and the service refuses it with its own message as before.
+MAX_PAGES = 300
 
 
 def _size(page) -> tuple[float, float]:
@@ -84,7 +88,7 @@ def letter_portrait(data: bytes) -> bytes:
     from pypdf import PdfReader, PdfWriter
 
     reader = PdfReader(io.BytesIO(data))
-    if all(_is_letter_portrait(p) for p in reader.pages):
+    if len(reader.pages) > MAX_PAGES or all(_is_letter_portrait(p) for p in reader.pages):
         return data
     source = PdfWriter(clone_from=reader)
     writer = PdfWriter()

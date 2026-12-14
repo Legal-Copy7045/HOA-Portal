@@ -109,18 +109,23 @@ def test_a_tenants_dashboard_says_whose_home_it_is(client):
 
 def test_profile_for_a_tenant_has_no_directory_statement_notices_or_finance_words(client):
     page = _page(client, contact_of("tenant"), reverse("my_profile"))
-    assert "neighbor directory" not in page.lower() and 'name="in_directory"' not in page
+    # 0.108.0: no owner directory choice (hide_details) for a tenant; a resident
+    # may opt in to their home's card instead, off until they choose it.
+    assert 'name="in_directory"' not in page and 'name="hide_details"' not in page
+    assert 'data-testid="resident-directory-card"' in page
+    box = re.search(r'<input[^>]*name="resident_in_directory"[^>]*>', page)
+    assert box and "checked" not in box.group(0)
     assert 'data-testid="statement-follows-choice"' not in page
     assert 'id="notices"' not in page
     assert 'data-testid="explain-words-card"' not in page
     # 0.88.0: the Email updates card; no Owner directory card for a tenant.
     assert "<h2>Email updates</h2>" in page and 'name="weekly_digest"' in page
-    assert 'id="directory"' not in page
+    assert 'data-testid="directory-card"' not in page
 
 
 def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(client):
     page = _page(client, contact_of("view_only"), reverse("my_profile"))
-    assert 'name="in_directory"' not in page
+    assert 'name="hide_details"' not in page
     # They read the account and the budget, so statements and finance words
     # stay; the statement follows their one delivery choice (0.86.0).
     assert 'data-testid="statement-follows-choice"' in page and 'name="choice"' in page
@@ -130,7 +135,7 @@ def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(cli
 
 def test_profile_for_an_owner_keeps_the_directory(client):
     page = _page(client, make_member(lots=[LotFactory()]), reverse("my_profile"))
-    assert 'name="in_directory"' in page and "<h2>Neighbor directory</h2>" in page
+    assert 'name="hide_details"' in page and "<h2>Neighbor directory</h2>" in page
     assert 'data-testid="explain-words-card"' in page
 
 

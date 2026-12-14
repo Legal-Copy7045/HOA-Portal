@@ -3,24 +3,28 @@
 {% block title %}Neighbor directory · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "our_community" %}Neighbor directory</nav>
-  <div class="page-head"><div><h1>Neighbor directory</h1><p class="subtitle">Owners who chose to be listed, the board, and the community's committees.{% if lot_map %} The lot map names every current owner.{% endif %}</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'my_profile' %}">{% icon "user" %} Change my listing</a></div></div>
-  {% if lot_map %}<section class="card" data-testid="lot-map-page"><h2>Lot map</h2>{% include "community/_lot_map.html" with map=lot_map %}{% if can_name_streets %}<p class="small"><a href="{% url 'lot_map_settings' %}">Name the streets</a></p>{% endif %}</section>
-  {% endif %}
+  {# 0.108 (owner 2026-12-14): no subtitle, and the Homeowners, Board and Committees tabs sit above the map so they show without scrolling. #}
+  <div class="page-head"><div><h1>Neighbor directory</h1></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'my_profile' %}#directory">{% icon "user" %} Change my listing</a></div></div>
   <nav class="subnav" aria-label="Directory">
-    <a href="?tab=owners"{% if tab == "owners" %} aria-current="page"{% endif %}>Owners</a>
+    <a href="?tab=owners"{% if tab == "owners" %} aria-current="page"{% endif %}>Homeowners</a>
     <a href="?tab=board"{% if tab == "board" %} aria-current="page"{% endif %}>Board</a>
     <a href="?tab=committees"{% if tab == "committees" %} aria-current="page"{% endif %}>Committees</a>
   </nav>
+  {% if lot_map %}<section class="card" data-testid="lot-map-page"><h2>Lot map</h2>{% include "community/_lot_map.html" with map=lot_map %}{% if can_name_streets %}<p class="small"><a href="{% url 'lot_map_settings' %}">Name the streets</a></p>{% endif %}</section>
+  {% endif %}
   {% if tab == "board" %}
     <div class="grid grid-3">{% for b in board %}<section class="card person-card"><div class="small muted">{{ b.office|default:"Board member" }}</div><div class="title">{{ b.name }}</div>{% if b.term_end %}<div class="small muted">Term to {{ b.term_end|date:"M Y" }}</div>{% endif %}</section>{% empty %}<section class="card"><p class="muted">No board seats recorded.</p></section>{% endfor %}</div>
   {% elif tab == "committees" %}
     {% for c in committees %}<section class="card"><h2>{{ c.name }}</h2>{% if c.purpose %}<p class="small">{{ c.purpose }}</p>{% endif %}
       <p class="small">{% for m in c.members %}{{ m.name }}{% if m.chair %} (chair){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">No members yet.</span>{% endfor %}</p></section>
     {% empty %}<section class="card">{% include "partials/empty.html" with icon="users" title="No committees yet" %}</section>{% endfor %}
-  {% elif entries %}
-    <div class="grid grid-3">{% for e in entries %}<section class="card person-card"><div class="person-card-head">{% if e.photo_url %}<img class="avatar" src="{{ e.photo_url }}" alt="" width="48" height="48" loading="lazy" data-testid="directory-photo">{% else %}<span class="avatar" aria-hidden="true">{{ e.initials }}</span>{% endif %}<div><div class="small muted">{{ e.address }}</div><div class="title">{{ e.name }}</div></div></div>
-      {% if e.email %}<div class="small">{% icon "mail" %} <a href="mailto:{{ e.email }}">{{ e.email }}</a></div>{% endif %}{% if e.phone %}<div class="small">{{ e.phone|phone }}</div>{% endif %}</section>{% endfor %}</div>
-  {% else %}<section class="card">{% include "partials/empty.html" with icon="users" title="Nobody has opted in yet" text="Listing is optional. You can add yourself from your profile." %}</section>{% endif %}
+  {% elif houses %}
+    {# Owner 2026-12-14: one card per home: every owner listed, then the residents (household members, tenants) who chose to show. #}
+    <div class="grid grid-3">{% for h in houses %}<section class="card house-card" data-testid="house-card"><div class="small muted house-address">{{ h.address }}</div>
+      {% for e in h.owners %}{% include "community/_directory_person.html" %}{% endfor %}
+      {% if h.residents %}<div class="small muted house-residents" data-testid="house-residents">Also living here</div>{% for e in h.residents %}{% include "community/_directory_person.html" %}{% endfor %}{% endif %}
+    </section>{% endfor %}</div>
+  {% else %}<section class="card">{% include "partials/empty.html" with icon="users" title="Nobody is listed" text="Every owner chose to hide their details." %}</section>{% endif %}
 {% endblock %}
 {% block extra_body %}{% if lot_map %}<script src="{% static 'js/lot-map.js' %}"></script>{% endif %}{% endblock %}

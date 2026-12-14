@@ -1411,7 +1411,9 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
         if original is not None:
             result = Verification("original", original, fingerprint_matches=True)
     if result is None:
-        result = _resale_check(data, digest)
+        # 0.108 review EXP-001: naming a certificate in a made-up title tells
+        # only those who prepare certificates whether it exists.
+        result = _resale_check(data, digest, by_title=policy.can(actor, "resale.manage"))
     if result is None:
         if not data[:1024].lstrip().startswith(b"%PDF-"):
             result = Verification("unreadable")
@@ -1431,7 +1433,10 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
     return result
 
 
-def _resale_check(data: bytes, digest: str) -> Verification | None:
+RESALE_TITLE = re.compile(rb"Resale certificate (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?")
+
+
+def _resale_check(data: bytes, digest: str, *, by_title: bool = True) -> Verification | None:
     """A resale certificate issued here (D192): exactly the issued file
     (its SHA-256), or a copy naming one in its title that differs from it."""
     from documents import esign_seal
@@ -1467,11 +1472,20 @@ def _resale_check(data: bytes, digest: str) -> Verification | None:
                 fingerprint_matches=True,
                 seal=esign_seal.validate(data) if issued.sealed else None,
             )
-        pattern = rb"Resale certificate (draft )?(\d{1,9})"
-        found = re.search(pattern, data[-200_000:]) or re.search(pattern, data[:200_000])
+        # 0.108: the title names "<lot>-<NN>" (117-01; the PDF writes the
+        # hyphen as "\055" in its title); a certificate made before then
+        # names its id alone.
+        if not by_title:
+            # Anyone else learns only "genuine" (the exact issued file) or no
+            # match: whether a home has a resale request stays private.
+            return None
+        found = RESALE_TITLE.search(data[-200_000:]) or RESALE_TITLE.search(data[:200_000])
         if not found:
             return None
-        request = ResaleRequest.objects.filter(pk=int(found.group(2))).first()
+        if found.group(3):
+            request = ResaleRequest.by_number_label(int(found.group(2)), int(found.group(3)))
+        else:
+            request = ResaleRequest.objects.filter(pk=int(found.group(2))).first()
         if request is None:
             return None
         if found.group(1) or request.state != "issued" or not request.issued_sha256:

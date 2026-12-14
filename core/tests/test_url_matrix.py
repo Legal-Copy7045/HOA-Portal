@@ -2578,19 +2578,38 @@ def test_my_requests_lists_only_my_own_homes_items(client, world, kind):
         assert b"2 Bravo Way" not in response.content
 
 
+def _hide_from_directory(user):
+    from community import services as community_services
+
+    community_services.update_my_profile(user=user, in_directory=False)
+
+
 @pytest.mark.parametrize(
     "q", ["Lot B", "Board", "pond", "counsel", "Executive", "audit", "Draft", "nephew", "Bravo"]
 )
 def test_search_never_shows_board_only_content(client, world, q):
     """Searching for words from owner B's and board-only records finds none of
-    them for owner A (the <mark> highlight is removed before checking)."""
+    them for owner A (the <mark> highlight is removed before checking). Owners
+    on the deed are listed in the neighbor directory unless they hide (0.108,
+    D-DIRECTORY-HIDE), so lot B's address may show there and nowhere else;
+    owner B hides, so never under their name."""
+    import re
+
+    _hide_from_directory(world["owner_b"])
     client.force_login(world["owner_a"])
     response = client.get(reverse("search"), {"q": q})
     assert response.status_code == 200
     page = response.content.replace(b"<mark>", b"").replace(b"</mark>", b"")
     for secret in BOARD_ONLY_MARKERS:
         assert secret not in page
-    assert b"2 Bravo Way" not in page
+    directory = re.search(rb'<section[^>]*id="area-directory".*?</section>', page, re.S)
+    outside = page.replace(directory.group(0), b"") if directory else page
+    assert b"2 Bravo Way" not in outside
+    if directory:
+        from community.models import Person
+
+        name_b = Person.objects.unscoped("t").get(user=world["owner_b"]).display_name
+        assert name_b.encode() not in directory.group(0)
 
 
 def test_board_search_finds_the_same_records(client, world):
@@ -2625,6 +2644,10 @@ def test_merged_page_redirects_keep_the_query_for_members_only(client, world, na
 
 @pytest.mark.parametrize("name", sorted(NAMES_AND_OFFICES))
 def test_board_and_committees_shows_names_and_offices_only(client, world, name):
+    # 0.108: owners are listed unless they hide; owner B hides, so the page
+    # shows no address of theirs (a listed board member's shows, as in the
+    # directory: community/tests).
+    _hide_from_directory(world["owner_b"])
     response = client.get(reverse(name))
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("account_login"))

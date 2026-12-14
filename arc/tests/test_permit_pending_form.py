@@ -30,10 +30,12 @@ def _post(client, user, req, **data):
 def test_left_blank_it_asks_for_the_required_permits_still_missing(w, kinds):
     req = _req(w, ["Fence", "Shed"], {"Shed": "150"})
     _upload(req, w["owner"], kind="Fence")
-    decision = services.decide(req, outcome=ArcState.APPROVED_PENDING_PERMIT, actor=w["reviewer"])
+    services.decide(req, outcome=ArcState.APPROVED_PENDING_PERMIT, actor=w["reviewer"])
     req.refresh_from_db()
     assert req.state == ArcState.APPROVED_PENDING_PERMIT
-    assert decision.conditions == "Upload the township permit for Shed."
+    # Owner 2026-12-14: not an approval: no decision, the owner is asked.
+    assert not Decision.objects.filter(request=req).exists()
+    assert services.permits_requested(req) == "Upload the township permit for Shed."
 
 
 def test_a_permit_already_on_file_is_never_asked_for_again(w, kinds):
@@ -44,13 +46,14 @@ def test_a_permit_already_on_file_is_never_asked_for_again(w, kinds):
     req.refresh_from_db()
     assert req.state == ArcState.IN_REVIEW
     # Naming another permit is still allowed.
-    decision = services.decide(
+    services.decide(
         req,
         outcome=ArcState.APPROVED_PENDING_PERMIT,
         conditions="The electrical permit for the lights",
         actor=w["reviewer"],
     )
-    assert decision.conditions == "The electrical permit for the lights"
+    req.refresh_from_db()
+    assert services.permits_requested(req) == "The electrical permit for the lights"
 
 
 def test_with_no_permit_rule_the_permit_must_be_named(w, kinds):
@@ -67,13 +70,19 @@ def test_blank_votes_agree_on_the_same_wording(w, kinds):
     community.set_rule(
         key="arc.approvals_required", value="2", citation="Declaration §9.3", actor=SYSTEM
     )
+    community.set_rule(
+        key="arc.return_votes_required", value="2", citation="Board resolution", actor=SYSTEM
+    )
     second = make_member(roles=["arc_reviewer"])
     req = _req(w, ["Fence"])
     pending = services.decide(req, outcome=ArcState.APPROVED_PENDING_PERMIT, actor=w["reviewer"])
     assert not pending
-    decision = services.decide(req, outcome=ArcState.APPROVED_PENDING_PERMIT, actor=second)
-    assert decision.outcome == ArcState.APPROVED_PENDING_PERMIT
-    assert decision.conditions == "Upload the township permit for Fence."
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW
+    services.decide(req, outcome=ArcState.APPROVED_PENDING_PERMIT, actor=second)
+    req.refresh_from_db()
+    assert req.state == ArcState.APPROVED_PENDING_PERMIT
+    assert services.permits_requested(req) == "Upload the township permit for Fence."
 
 
 def test_the_form_has_a_labelled_permits_box_shown_only_with_its_choice(client, w, kinds):
@@ -101,7 +110,7 @@ def test_the_permits_box_is_stored_as_the_conditions(client, w, kinds):
     )
     req.refresh_from_db()
     assert req.state == ArcState.APPROVED_PENDING_PERMIT
-    assert Decision.objects.get(request=req).conditions == "Township fence permit"
+    assert services.permits_requested(req) == "Township fence permit"
 
 
 def test_a_hidden_conditions_box_never_carries_into_another_outcome():

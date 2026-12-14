@@ -196,11 +196,6 @@ def test_a_later_owner_of_the_home_may_not_appeal_a_plain_approval_either(w):
             "What to do: Acknowledge the approval. Once you acknowledge, you may start the work "
             "as approved, meeting the conditions",
         ),
-        (
-            ArcState.APPROVED_PENDING_PERMIT,
-            "Township building permit",
-            "What to do: Acknowledge the approval. Do not start the work yet",
-        ),
     ],
 )
 def test_the_approval_email_asks_for_the_acknowledgment_first(w, outcome, conditions, wanted):

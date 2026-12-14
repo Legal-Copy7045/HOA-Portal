@@ -113,10 +113,8 @@ def test_board_mode_reads_next_steps_this_week_money_in_that_order(client, board
     # (plain-language dashboards, owner 2026-12-02, superseding one per list).
     assert steps.count("data-primary") == len(titles)
     assert _count(html, "next-steps-count") == 6
-    # The rest is under a closed More, never above the hub.
-    assert html.index('data-testid="this-week"') < html.index('data-testid="more-board"')
-    more_tag = html.split('data-testid="more-board"')[0].rsplit("<details", 1)[1]
-    assert " open" not in more_tag
+    # 0.108 (owner 2026-12-14): no "More" under the Board hub.
+    assert 'data-testid="more-board"' not in html
     assert "Home thing" not in steps
 
 

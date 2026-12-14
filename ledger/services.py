@@ -2262,7 +2262,7 @@ def _issue(obj, actor):
             posted_on=timezone.localdate(),
             kind=EntryKind.RESALE_FEE,
             amount_cents=obj.fee_cents,
-            description=f"Resale certificate #{obj.pk}",
+            description=f"Resale certificate {obj.number_label}",
             posted_by=_user(actor),
         )
     _tell_resale_requester(obj, "issued")
@@ -2357,7 +2357,7 @@ def _sign_and_store(obj, actor, *, reason: str = "", correcting: bool = False):
         try:
             data, obj.seal_certificate_sha256 = esign_seal.seal(
                 data,
-                reason=f"Resale certificate #{obj.pk} "
+                reason=f"Resale certificate {obj.number_label} "
                 + (f"corrected (certificate {number})" if correction else "issued"),
             )
         except esign_seal.SealError as exc:
@@ -2454,13 +2454,13 @@ def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> N
         home = Lot.objects.get(pk=obj.lot_id).label
     link = f"{settings.PORTAL_BASE_URL}{reverse('resale_detail', args=[obj.pk])}"
     if what == "issued":
-        subject = f"Resale certificate #{obj.pk} issued"
+        subject = f"Resale certificate {obj.number_label} issued"
         body = (
             f"The resale certificate for {home} (68 Pa.C.S. § 5407) was issued.\n\n"
             f"The seller downloads it after signing in to the portal:\n{link}"
         )
     elif what == "corrected":
-        subject = f"Corrected resale certificate #{obj.pk} issued"
+        subject = f"Corrected resale certificate {obj.number_label} issued"
         body = (
             f"A corrected resale certificate for {home} (68 Pa.C.S. § 5407) was issued. It "
             "replaces the certificate issued before, which no longer applies. Give the buyer "
@@ -2469,7 +2469,7 @@ def _tell_resale_requester(obj: ResaleRequest, what: str, *, revision=None) -> N
             f"The seller downloads it after signing in to the portal:\n{link}"
         )
     else:
-        subject = f"Resale certificate #{obj.pk} canceled"
+        subject = f"Resale certificate {obj.number_label} canceled"
         body = (
             f"The request for a resale certificate for {home} was canceled. The reason is "
             f"on the request in the portal:\n{link}"

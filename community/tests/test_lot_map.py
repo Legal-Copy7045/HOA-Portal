@@ -73,28 +73,65 @@ def _lots(user):
 
 
 def test_every_current_owner_is_named_but_contacts_only_when_listed(homes):
-    listed, unlisted, _sold = homes
+    listed, _unlisted, _sold = homes
     lots = _lots(listed)
     assert lots[1]["owners"] == [
-        {"name": listed.person.display_name, "email": listed.person.email, "phone": ""}
+        {
+            "name": listed.person.display_name,
+            "hidden": False,
+            "email": listed.person.email,
+            "phone": "",
+        }
     ]
-    # Not in the directory: the name only, whatever was ticked.
-    assert lots[2]["owners"] == [{"name": unlisted.person.display_name, "email": "", "phone": ""}]
+    # 0.108 (owner 2026-12-14): an owner who hid their details is left off
+    # for neighbors, whatever was ticked; the lot says the owner chose so.
+    assert lots[2]["owners"] == [] and lots[2]["hidden"] == 1
     # A former owner is never shown.
     assert lots[3]["owners"] == []
     assert lots[1]["mine"] and not lots[2]["mine"]
     assert lots[1]["address"] == "2 Alpha Way"
 
 
+def test_the_board_still_sees_a_hidden_owner_marked_hidden(homes):
+    _listed, unlisted, _sold = homes
+    board = make_member(board=True)
+    lots = _lots(board)
+    assert lots[2]["owners"] == [
+        {"name": unlisted.person.display_name, "hidden": True, "email": "", "phone": ""}
+    ]
+
+
+def test_a_new_owner_is_listed_by_name_only_and_a_household_member_never(homes):
+    """Listed by default: only the public facts, the address and the owners
+    on the deed (owner 2026-12-14); a household member, tenant or other
+    account contact is never on the map or in the listing."""
+    from core.tests.test_walkthrough_068_words import contact_of
+
+    newcomer = make_member(lots=[LotFactory(street_address="9 Alpha Way")])
+    found = [o for lot in _lots(newcomer).values() for o in lot["owners"]]
+    mine = [o for o in found if o["name"] == newcomer.person.display_name]
+    assert mine == [
+        {"name": newcomer.person.display_name, "hidden": False, "email": "", "phone": ""}
+    ]
+    household = contact_of("tenant")
+    names = {o["name"] for lot in _lots(newcomer).values() for o in lot["owners"]}
+    assert household.person.display_name not in names
+    entries = services.directory_entries(newcomer)
+    assert household.person.display_name not in {e["name"] for e in entries}
+    assert newcomer.person.display_name in {e["name"] for e in entries}
+
+
 def test_the_directory_page_draws_the_map(client, homes):
     listed, unlisted, sold = homes
-    client.force_login(unlisted)
+    client.force_login(make_member(lots=[LotFactory()]))
     page = client.get(reverse("directory")).content.decode()
     # The map is on the page itself, above the owners list (owner 2026-12-13): no lightbox.
     assert 'data-testid="lot-map-page"' in page and "lot-map-dialog" not in page
     assert 'data-testid="lot-map-open"' not in page
-    assert page.index('data-testid="lot-map-page"') < page.index('aria-label="Directory"')
-    assert listed.person.display_name in page and unlisted.person.display_name in page
+    # 0.108: the Homeowners, Board and Committees tabs come first, then the map.
+    assert page.index('aria-label="Directory"') < page.index('data-testid="lot-map-page"')
+    assert listed.person.display_name in page
+    assert unlisted.person.display_name not in page  # hid their details
     assert listed.person.email in page
     assert unlisted.person.email not in page and "555-0102" not in page
     assert sold.person.display_name not in page
@@ -208,3 +245,57 @@ def test_a_gap_in_lot_numbers_warns_the_board(client):
     assert 'data-testid="lot-map-placement-problem"' in page
     assert "there are 2 homes" in page
     assert lot_map.placement_problem()
+
+
+def test_ticking_hide_my_details_takes_the_owner_off_the_map_and_listing(client):
+    """My profile's "Hide my details in the Directory" (0.108, owner
+    2026-12-14): ticked, the owner is off the map and the listing for
+    neighbors; unticked, back on. Fictional data only."""
+    owner = make_member(lots=[LotFactory(street_address="4 Hide Way")])
+    neighbor = make_member(lots=[LotFactory()])
+    name = owner.person.display_name
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Hide my details in the Directory (I understand property ownership is public" in page
+    assert 'name="hide_details"' in page and 'name="hide_details" checked' not in page
+    client.post(reverse("my_profile"), {"section": "directory", "hide_details": "on"})
+    assert name not in {e["name"] for e in services.directory_entries(neighbor)}
+    assert name not in {o["name"] for lot in _lots(neighbor).values() for o in lot["owners"]}
+    assert (
+        "checked"
+        in client.get(reverse("my_profile"))
+        .content.decode()
+        .split('name="hide_details"')[1]
+        .split(">")[0]
+    )
+    client.post(reverse("my_profile"), {"section": "directory"})
+    assert name in {e["name"] for e in services.directory_entries(neighbor)}
+
+
+def test_email_updates_show_open_with_the_saved_choice_picked(client):
+    """My profile's Email updates (0.108, owner 2026-12-14): the radio
+    choices show without opening anything, the saved one picked, and the
+    form saves as a choice is picked (data-autosubmit); the Save button
+    stays for a browser without JavaScript."""
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    client.post(reverse("my_profile"), {"section": "updates", "weekly_digest": "weekly"})
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page.split('data-testid="notifications-card"')[1].split("</section>")[0]
+    assert "<details" not in card.split('data-testid="updates-form"')[0]
+    form = card.split('data-testid="updates-form"')[0].rsplit("<form", 1)[1]
+    assert "data-autosubmit" in form
+    weekly = card.split('value="weekly"')[1].split(">")[0]
+    assert "checked" in weekly
+    assert "data-autosubmit-button" in card and "Save email updates" in card
+
+
+def test_email_updates_show_the_choice_in_force_before_any_is_saved(client):
+    """0.108 screenshots: with nothing saved yet, "One email per update" (the
+    choice in force) shows picked, not two empty circles."""
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    card = page.split('data-testid="notifications-card"')[1].split("</section>")[0]
+    now = card.split('name="weekly_digest" value="now"')[1].split(">")[0]
+    assert "checked" in now

@@ -58,6 +58,20 @@ class VersionForm(forms.Form):
     note = forms.CharField(max_length=200, required=False)
 
 
+def _my_property(user) -> list:
+    """The homes this person holds an account for, each with how many
+    documents are about it (documents.home_documents.for_home), for the
+    "Documents related to my Property" tiles on Documents."""
+    if not policy.can(user, "lot.view_own"):
+        return []
+    from community.models import Lot
+    from documents.home_documents import for_home
+
+    ids = policy.roles_for(user).account_lot_ids
+    lots = Lot.objects.for_user(user).filter(pk__in=ids).order_by("number")
+    return [(lot, sum(len(docs) for _, _, docs in for_home(lot, user))) for lot in lots]
+
+
 @login_required
 def library(request):
     policy.require(request.user, "document.view_owner")
@@ -127,6 +141,9 @@ def library(request):
             "home_only": home_only,
             "folder_visibilities": [c for c in Visibility.choices if c[0] in ("owners", "board")],
             "pinned_group": Category.GOVERNING.label,
+            # 0.108 (owner 2026-12-14): "Documents related to my Property",
+            # the documents about the viewer's own home(s), consolidated on My home.
+            "my_property": _my_property(request.user) if not current and not q else [],
             "can_ask_records": policy.can(request.user, "records_request.submit")
             and features.url_name_enabled("records_requests", request),
             # Verify a signed document (D121), for everyone who sees the library.

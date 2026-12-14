@@ -230,6 +230,9 @@ def test_history_shows_each_email_mailing_and_download_with_its_certificate(clie
     assert "Certificate 1 issued" in whats and "Corrected certificate 2 issued" in whats
     emailed = next(e for e in entries if e.what == "Emailed certificate 2")
     assert emailed.who == issued["board"] and emailed.detail.startswith("To 1 person")
+    # 0.107.0 review BUG-002: who marked it mailed is on the history.
+    mailed = next(e for e in entries if e.what == "Mailed certificate 2")
+    assert mailed.who == issued["board"]
     # Newest first.
     assert entries == sorted(entries, key=lambda e: e.at, reverse=True)
     # The page shows it.
@@ -289,3 +292,19 @@ def test_no_correction_draft_on_ones_own_homes_certificate(client, issued):
     response = client.get(reverse("resale_pdf", args=[issued["obj"].pk]) + "?preview=1")
     data = b"".join(response.streaming_content) if response.streaming else response.content
     assert "Corrected certificate (certificate 2" not in _text(data)
+
+
+def test_certificate_numbers_start_with_the_lot_number(client, issued):
+    """Owner 2026-12-14: lot 117's certificates are 117-01, 117-02, ..."""
+    from ledger.models import ResaleRequest
+
+    obj = issued["obj"]
+    lot_number = obj.lot.number
+    with system_access("test"):
+        order = list(ResaleRequest.objects.unscoped("t").filter(lot_id=obj.lot_id).order_by("pk"))
+    assert obj.number_label == f"{lot_number}-{order.index(obj) + 1:02d}"
+    client.force_login(issued["board"])
+    page = client.get(reverse("resale_detail", args=[obj.pk])).content.decode()
+    assert f"Resale certificate {obj.number_label}" in page
+    listing = client.get(reverse("resales")).content.decode()
+    assert obj.number_label in listing

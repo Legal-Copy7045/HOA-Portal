@@ -190,12 +190,9 @@ def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, mo
     # D162: Your next steps lists the top five up front; "More" keeps the summary.
     steps = html.split('data-testid="next-steps"')[1].split("</section>")[0]
     assert len(re.findall(r'class="step-title">Board item \d+', steps)) == 5
-    more = html.split('data-testid="more-board"')[1]
-    shown = re.findall(r"Board item \d+", more)
-    assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each
-    # b067: "See all N" names the total and opens that side's own list.
-    assert "Showing 3 of 12 · See all 12" in html
-    assert f'href="{reverse("my_items")}?side=board"' in html
+    # 0.108: the Board zone's More is gone; "All 12 in My items" opens the rest.
+    assert 'data-testid="more-board"' not in html
+    assert "All 12 in My items" in steps
     home = _html(client, w["board"], reverse("home"), mode="home")  # the dashboard follows the mode
     assert len(re.findall(r"Home item \d+", home.split('data-testid="more-home"')[1])) == 3
     assert "Showing 3 of 5 · See all 5" in home
@@ -206,15 +203,14 @@ def test_board_dashboard_order(client, w, monkeypatch):
     _many_items(monkeypatch, board=4, home=2)
     board_html = _html(client, w["board"], reverse("home"), mode="board")
     html = _html(client, w["board"], reverse("home"), mode="home")
-    assert 'id="part-board"' in board_html and 'id="part-home"' not in board_html
-    assert board_html.index('id="part-board"') < board_html.index('id="finance-glance"')
+    assert 'id="part-home"' not in board_html
+    assert 'id="part-board"' not in board_html  # 0.108: the Board zone's More is gone
     assert 'id="part-home"' in html and 'id="part-board"' not in html
     assert 'id="finance-glance"' not in html  # the glance is Board Mode's
     html = board_html
     if 'id="getting-started"' in html:
         # D162: Finish setting up follows the hub's cards, before the closed More.
         assert html.index('data-testid="this-week"') < html.index('id="getting-started"')
-        assert html.index('id="getting-started"') < html.index('data-testid="more-board"')
         # One line for staff: no copy of the steps (they are My items' too).
         part = html.split('id="getting-started"')[1].split("</section>")[0]
         assert 'class="list checklist"' not in part

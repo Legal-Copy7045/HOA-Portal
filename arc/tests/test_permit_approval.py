@@ -51,10 +51,10 @@ def _upload(req, owner, name="permit.pdf"):
 def test_conditional_approval_then_permit_then_full_approval(w):
     req, conditional = _pending(w)
     assert req.state == ArcState.APPROVED_PENDING_PERMIT
-    assert req.appeal_due_on is None  # not a final decision: nothing to appeal yet
-    text = pdf_text(services.decision_letter(req, conditional))
-    assert "Approved pending township permit" in text and "Township building permit" in text
-    assert "appeal" not in text.lower()
+    # Owner 2026-12-14: not an approval yet: no decision, letter or appeal.
+    assert not conditional and not req.decisions.exists()
+    assert req.appeal_due_on is None
+    assert services.permits_requested(req) == "Township building permit"
     with pytest.raises(WorkflowError, match="Upload the township permit"):
         services.ARC.apply(req, "submit_permit", actor=w["owner"])
     assert _upload(req, w["owner"]) == 1
@@ -69,10 +69,7 @@ def test_conditional_approval_then_permit_then_full_approval(w):
     # D-ARC-APPEAL (owner 2026-12-12): a plain full approval has nothing to appeal.
     assert req.appeal_due_on is None
     assert "Decision: Approved" in pdf_text(services.decision_letter(req, final))
-    assert [d.outcome for d in req.decisions.all()] == [
-        ArcState.APPROVED_PENDING_PERMIT,
-        ArcState.APPROVED,
-    ]
+    assert [d.outcome for d in req.decisions.all()] == [ArcState.APPROVED]
     actions = set(AuditEvent.objects.filter(target_id=str(req.pk)).values_list("action", flat=True))
     assert {"arc.approve_pending_permit", "arc.submit_permit", "arc.confirm_permit"} <= actions
 

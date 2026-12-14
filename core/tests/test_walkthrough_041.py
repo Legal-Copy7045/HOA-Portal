@@ -163,7 +163,8 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
 def test_board_dashboard_heading_reads_board_work_once(client, w):
     _invoice(w["manager"])
     html = _html(client, w["board"], reverse("home"))
-    assert 'aria-label="Board work"' in html  # 0.69.0: one block per mode, no zone band
+    # 0.69.0: one block per mode, no zone band; 0.108: the Board zone is its hub.
+    assert 'id="zone-board"' in html and 'data-testid="more-board"' not in html
     assert '<span class="board-badge">Board</span> work</h2>' not in html
     assert "Board Board" not in html
 
@@ -207,13 +208,9 @@ def test_dashboard_never_drops_a_legal_deadline_and_says_how_many(w):
     assert board["key"] == "board"
     assert "Records request #1" in [t.title for t in board["todos"]]
     assert board["total"] == 10 and board["more"] == 10 - dashboard.PART_LIMIT
-    html = render_to_string(
-        "partials/dash_parts.html", {"dash": {"parts": parts}, "nav": {"work_label": "Board"}}
-    )
-    # The legal deadline is drawn, and the line says how many there are
-    # (b067: "See all N", the total of the list it opens).
-    assert "Records request #1" in html
-    assert f"Showing {dashboard.PART_LIMIT} of 10 · See all 10" in html
+    # 0.108 (owner 2026-12-14): the Board zone draws its hub (Needs you is
+    # My items, most urgent first), not this list; the list it opens still
+    # counts every item.
 
 
 def test_priority_puts_overdue_then_legal_then_dated_first():

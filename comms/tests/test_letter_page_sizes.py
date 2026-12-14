@@ -65,6 +65,15 @@ def test_a_letter_portrait_file_is_left_as_it_is():
     assert pdf_pages.letter_portrait(letter) is letter
 
 
+def test_a_pdf_past_the_page_cap_is_not_reworked(monkeypatch):
+    """0.106.0 review EXP-007: the page-turning step has a page cap."""
+    monkeypatch.setattr(pdf_pages, "MAX_PAGES", 3)
+    data = _mixed()  # five pages, three of them not letter portrait
+    assert pdf_pages.letter_portrait(data) is data
+    monkeypatch.setattr(pdf_pages, "MAX_PAGES", 5)
+    assert pdf_pages.is_uniform_letter(pdf_pages.letter_portrait(data))
+
+
 def test_every_house_letter_is_letter_portrait():
     """The house letter parts (``core.pdf``) draw on letter portrait."""
     assert (pdf.PAGE_W, pdf.PAGE_H) == (pdf_pages.PAGE_W, pdf_pages.PAGE_H)

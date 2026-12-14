@@ -156,7 +156,7 @@ def test_the_switch_needs_a_post_and_a_real_mode(client, board):
 def test_the_first_dashboard_of_a_session_shows_one_side_only(client, board):
     # 0.69.0 (owner 2026-12-03): one dashboard per mode, never both stacked.
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
     # The menu is Board Mode's default meanwhile, and nothing is stored yet.
     assert client.session.get(navigation.MODE_SESSION_KEY) is None
     assert "cross-notice" not in html  # the dashboard has no notice
@@ -165,16 +165,16 @@ def test_the_first_dashboard_of_a_session_shows_one_side_only(client, board):
 def test_the_dashboard_follows_the_mode_once_one_is_chosen(client, board):
     switch(client, "board")
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-home"' in html and 'id="part-board"' not in html
+    assert 'id="zone-home"' in html and 'id="zone-board"' not in html
 
 
 def test_going_to_a_page_of_one_side_sets_the_mode_for_the_next_dashboard(client, board):
     client.get(reverse("people"))
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
 
 
 def test_the_phone_tab_bar_shows_that_modes_tabs(client, board):
@@ -377,7 +377,7 @@ def test_the_notice_is_never_on_the_dashboard(client, board, monkeypatch):
     _items(monkeypatch, board=1, overdue_board=2, home=1)
     html = client.get(reverse("home")).content.decode()
     assert 'data-testid="cross-notice"' not in html
-    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
 
 
 def test_the_switch_in_the_notice_changes_the_mode(client, board, monkeypatch):
@@ -441,7 +441,8 @@ def test_each_dashboard_holds_only_its_own_side(client, board, monkeypatch):
     html = client.get(reverse("home")).content.decode()
     board_zone = zone(html, "board")
     assert 'id="zone-home"' not in html and "Go to " not in html
-    assert 'id="part-board"' in board_zone and 'data-testid="home-balance"' not in board_zone
+    assert 'data-testid="next-steps"' in board_zone
+    assert 'data-testid="home-balance"' not in board_zone
     assert "Board item 0" in board_zone and "Home item 0" not in html
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()

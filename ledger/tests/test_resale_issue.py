@@ -718,3 +718,15 @@ def test_a_landscape_page_in_a_document_is_turned_onto_a_letter_sheet(ready, mon
     data = services.resale_certificate(ready["obj"])
     assert (792.0, 612.0) not in pdf_pages.sizes(data)
     assert pdf_pages.is_uniform_letter(data)
+
+
+def test_verify_reads_the_lot_numbered_title_however_the_pdf_writes_it():
+    """0.108: a certificate's PDF title names "<lot>-<NN>"; the PDF writes the
+    hyphen as an octal escape, and Verify reads both spellings."""
+    from documents.esign import RESALE_TITLE as compiled
+
+    for title in (b"/Title (Resale certificate 117\\05502)", b"Resale certificate 117-02"):
+        found = compiled.search(title)
+        assert found.group(2) == b"117" and found.group(3) == b"02"
+    found = compiled.search(b"Resale certificate draft 45)")
+    assert found.group(1) and found.group(2) == b"45" and found.group(3) is None
