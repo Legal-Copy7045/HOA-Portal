@@ -144,8 +144,6 @@ def in_force(on: datetime.date) -> ReserveMinimum | None:
     return row if row and row.amount_cents > 0 else None
 
 
-
-
 def find_year_end(today: datetime.date | None = None) -> ReserveExcess | None:
     """Retired in 0.109.0 (D-NOVEMBER): the year's reserve above the minimum
     is no longer recorded, because nothing is credited to owners out of the
