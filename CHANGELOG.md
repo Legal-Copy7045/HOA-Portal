@@ -8,7 +8,7 @@ adds an entry here.
 
 ## 0.108.0 — 2026-12-14
 
-The owner's overnight testing batch, the passkey fix and the review lows, with every Help guide picture retaken (owner, 2026-12-13 and 2026-12-14; screenshots skipped).
+The owner's overnight testing batch, the passkey fix and the review lows (owner, 2026-12-13 and 2026-12-14). The Help guide pictures are retaken after the 0.109 work (owner, 2026-12-14); the guides' words are checked.
 
 - Change (ARC): one Send back or Approve pending permit vote returns the request to the owner (rule `arc.return_votes_required`, default 1); while any reviewer voted Deny it waits for the full committee (`arc.deny_and_return`, default wait). The flow shows "Pending Homeowner Update" (D-ARC-RETURN).
 - Change (ARC): pending a permit is no longer an approval: no decision or letter; the owner is emailed "Township permit needed", sees only the upload and a blue **Submit all Permits** in the permit box; one committee member checks it, confirming without a citation or returning it with comments; a returned permit step shows no check mark; then "Approved pending Homeowner Acknowledgment".
@@ -23,7 +23,7 @@ The owner's overnight testing batch, the passkey fix and the review lows, with e
 - Change: Also bringing is laid out as the What to bring table; Email updates choices show open, the saved one picked, and save as picked; the Board zone's "More: everything waiting for the association, finance at a glance" is gone from the Dashboard.
 - Security: removing a passkey or authenticator ends the sign-in it gave at once, the live-meeting 12-hour window included (0.106 review EXP-003); EXP-001 accepted as designed.
 - Fix (review lows): who marked a mailing as mailed is on a certificate's history (BUG-002); citations follow "documents are silent" everywhere (BUG-009) and the insurance card without minimums (BUG-010); a live check-in records its basis (EXP-006); very long PDFs are not reworked past 300 pages (EXP-007); a recovery or emailed code never counts for the live window (EXP-009). EXP-002 moves to 0.109.
-- Docs: every Help guide picture retaken off-cycle; decisions D-ARC-RETURN, D-ARC-COMPLETE, D-DIRECTORY-HIDE, D-RELEASE-0108; roadmap and area files brought current.
+- Docs: guide words updated (pictures after 0.109); decisions D-ARC-RETURN, D-ARC-COMPLETE, D-DIRECTORY-HIDE, D-RELEASE-0108; roadmap and area files brought current.
 - Action needed (owner): none. Migrations arc 0025 (completion reminders), community 0052 (directory listed by default; lists existing profiles once), governance 0045 (check-in basis).
 
 ## 0.107.0 — 2026-12-13

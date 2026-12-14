@@ -360,6 +360,28 @@ class ResaleRequest(ScopedModel):
         return label
 
     @classmethod
+    def by_number_label(cls, lot_number: int, seq: int):
+        """The certificate numbered ``<lot_number>-<seq>`` (:attr:`number_label`),
+        or None. The caller reads it within its own access (Verify runs under
+        system access, as for an id)."""
+        from community.models import Lot
+
+        if seq < 1:
+            return None
+        lot = Lot.objects.unscoped("resale certificate numbers").filter(number=lot_number).first()
+        if lot is None:
+            return None
+        ids = list(
+            cls.objects.unscoped("resale certificate numbers")
+            .filter(lot=lot)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        if seq > len(ids):
+            return None
+        return cls.objects.unscoped("resale certificate numbers").filter(pk=ids[seq - 1]).first()
+
+    @classmethod
     def fill_numbers(cls, rows) -> None:
         """Work out :attr:`number_label` for ``rows`` in one query."""
         from community.models import Lot

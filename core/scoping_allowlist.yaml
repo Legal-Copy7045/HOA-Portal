@@ -1430,6 +1430,7 @@
   "_recipients": {uses: 1, reason: "letter recipients"}
   "statement_paragraphs": {uses: 1, reason: "statement entries"}
 "ledger/models.py":
+  "ResaleRequest.by_number_label": {uses: 3, reason: "Verify: the certificate a PDF names by lot and sequence, read under Verify's system access like an id"}
   "ResaleRequest.fill_numbers": {uses: 2, reason: "lot numbers and certificate order for rows already read through scope; ids only"}
 "ledger/models_adjustments.py":
   "ChargeBack.scope_for_owner": {uses: 1, reason: "charge-backs: the viewer's accounts"}

@@ -1431,6 +1431,9 @@ def verify_copy(data: bytes, *, actor, request=None) -> Verification:
     return result
 
 
+RESALE_TITLE = re.compile(rb"Resale certificate (draft )?(\d{1,9})(?:(?:-|\\055)(\d{1,4}))?")
+
+
 def _resale_check(data: bytes, digest: str) -> Verification | None:
     """A resale certificate issued here (D192): exactly the issued file
     (its SHA-256), or a copy naming one in its title that differs from it."""
@@ -1467,11 +1470,16 @@ def _resale_check(data: bytes, digest: str) -> Verification | None:
                 fingerprint_matches=True,
                 seal=esign_seal.validate(data) if issued.sealed else None,
             )
-        pattern = rb"Resale certificate (draft )?(\d{1,9})"
-        found = re.search(pattern, data[-200_000:]) or re.search(pattern, data[:200_000])
+        # 0.108: the title names "<lot>-<NN>" (117-01; the PDF writes the
+        # hyphen as "\055" in its title); a certificate made before then
+        # names its id alone.
+        found = RESALE_TITLE.search(data[-200_000:]) or RESALE_TITLE.search(data[:200_000])
         if not found:
             return None
-        request = ResaleRequest.objects.filter(pk=int(found.group(2))).first()
+        if found.group(3):
+            request = ResaleRequest.by_number_label(int(found.group(2)), int(found.group(3)))
+        else:
+            request = ResaleRequest.objects.filter(pk=int(found.group(2))).first()
         if request is None:
             return None
         if found.group(1) or request.state != "issued" or not request.issued_sha256:
