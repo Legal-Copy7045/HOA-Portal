@@ -58,13 +58,13 @@ def test_something_else_takes_how_many_and_shows_item_times_n_on_one_line(client
     assert response.status_code == 302
     (line,) = BringItem.objects.unscoped("t").filter(event=e, removed=False)
     assert line.quantity == 3 and line.item == "Tents"
-    # Everyone who sees the event reads "Tents", a times sign and 3, in one no-wrap span.
+    # 0.108: everyone reads "Tents" in the Item column and 3 in Quantity,
+    # laid out as the "What to bring" table.
     for who in ("bob", "dina", "ben"):
         page = _page(client, party[who], e)
-        assert (
-            '<span class="nowrap" data-testid="bring-other-item">Tents ' + TIMES + "3</span>"
-            in page
-        )
+        others = page.split('data-testid="others-list"')[1].split("</table>")[0]
+        assert 'data-testid="bring-other-item">Tents</span>' in others
+        assert '<td class="num qty">3</td>' in others
 
 
 def test_one_shows_no_times_and_missing_how_many_means_one(client, party):
