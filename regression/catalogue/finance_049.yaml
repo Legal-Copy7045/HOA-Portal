@@ -34,3 +34,6 @@
 - feature: "Owner balances shown as amounts, never 'Paid up' ($0.00, '$40.00 credit', the amount owed)"
   since: "0.49"
   match: ["^unit:ledger/tests/test_budget_049\\.py::test_owner_accounts_show_the_balance", "^unit:ledger/tests/test_ledger\\.py::test_new_owner_starts_clean"]
+- feature: "November sweep (D-NOVEMBER): the board records a reserve target and an operating minimum by resolution; in the sweep month (rule reserves.sweep_month, 11) once the month before is closed the daily run proposes one resolution per fiscal year: usable operating money (less owners' prepayments) above the minimum moves to the reserve up to the target, the rest is credited to owners (rule reserves.year_end_credit) by share paid (Declaration § 8.10) through the surplus distribution's own approvals; the transfer waits for the bank lines; nothing is ever credited out of the reserve (the old reserve credit, books.surplus_from_reserve and reserve.excess_margin_pct retired); owners and the manager cannot propose"
+  since: "0.109.0"
+  match: ["^unit:ledger/tests/test_year_end_resolutions\\.py::test_", "^unit:ledger/tests/test_budget_049\\.py::test_(year_end_reserve_above|a_recorded_reserve_excess|reserve_page)", "^manual:november sweep and owner credit"]

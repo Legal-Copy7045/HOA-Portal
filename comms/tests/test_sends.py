@@ -65,7 +65,7 @@ def test_who_sent_it_and_the_relays_reference_are_recorded(fake):
     assert row.sent_by == board and row.provider_message_id == "1abcDE-000001-zz"
     (send,) = _rows()
     assert send.reference == "1abcDE-000001-zz" and send.service == "SMTP2Go"
-    assert send.about == "Neighbor acknowledgement request #5"
+    assert send.about == "Neighbor acknowledgment request #5"
     assert send.state == sends.WAITING and "waiting" in send.label
 
 

@@ -13,9 +13,9 @@
     <div class="stat"><div class="label">Online payments</div><div class="value">{% if payments %}{% if payments.ok %}Matched{% else %}{{ payments.open }} open{% endif %}{% else %}-{% endif %}</div><div class="hint">{% if payments %}Stripe checked {{ payments.ran_at|date:"M j, g:i A" }}: {{ payments.checked_payments }} payment{{ payments.checked_payments|pluralize }}{% if can_payments %} · <a href="{% url 'online_payments' %}#stripe-differences">Online payments</a>{% endif %}{% else %}Not checked yet (online payments off){% endif %}</div></div>
   </div>
 
-  <details class="list-filter"{% if channel or show %} open{% endif %}><summary>Filter by kind, status or dates</summary>
+  <details class="list-filter"{% if channel or show %} open{% endif %}><summary>Filter by type, status or dates</summary>
   <form method="get" class="inline-form filters-form" aria-label="Filter sends">
-    <div><label for="sd-channel">Kind</label><select id="sd-channel" name="channel"><option value="">Emails and letters</option><option value="email"{% if channel == "email" %} selected{% endif %}>Emails</option><option value="mail"{% if channel == "mail" %} selected{% endif %}>Letters</option></select></div>
+    <div><label for="sd-channel">Type</label><select id="sd-channel" name="channel"><option value="">Emails and letters</option><option value="email"{% if channel == "email" %} selected{% endif %}>Emails</option><option value="mail"{% if channel == "mail" %} selected{% endif %}>Letters</option></select></div>
     <div><label for="sd-show">Status</label><select id="sd-show" name="show"><option value="">Every status</option><option value="flagged"{% if show == "flagged" %} selected{% endif %}>Only those to look at</option></select></div>
     <div><label for="sd-from">From</label><input id="sd-from" type="date" name="from" value="{{ start|date:'Y-m-d' }}"></div>
     <div><label for="sd-to">To</label><input id="sd-to" type="date" name="to" value="{{ end|date:'Y-m-d' }}"></div>

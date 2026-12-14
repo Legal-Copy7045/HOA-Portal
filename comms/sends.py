@@ -44,8 +44,8 @@ WINDOW_DAYS = 7
 # What an email or letter was about (core.email.mail_about), in words.
 ABOUT_WORDS = {
     "arc_decision": "ARC decision",
-    "arc_ack": "ARC approval acknowledgement",
-    "arc_signoff": "Neighbor acknowledgement request",
+    "arc_ack": "ARC approval acknowledgment",
+    "arc_signoff": "Neighbor acknowledgment request",
     "meeting_notice": "Meeting notice",
     "work_order": "Work order",
     "owner_comm": "Owner notice",

@@ -12,3 +12,9 @@
 - feature: "The auditor's start page is read-only: audit export, reports and general ledger (only pages their role may open), no board to-dos, no Waiting on someone else; a resident auditor's Homeowner Mode is their home; no new permission"
   since: "0.69.0"
   match: ["^unit:core/tests/test_dashboards_069.py::test_(the_auditor_starts|the_auditor_start_links_only|a_resident_auditors)", "^unit:core/tests/test_dashboard_hub.py::test_the_variant_follows_the_mode_and_never_grants_anything"]
+- feature: "Activity log (D-ACTIVITY): board and auditor (audit.view_activity) see every audit event filtered by who (a person or the portal), area and action, seven days a page, CSV export audited; background jobs copied from the worker's tables every 10 minutes before they are removed (one-off and failed jobs one by one as append-only BackgroundRun, routine successes as one append-only BackgroundDay row per task per day), never their arguments; the manager, owners and sysadmins are refused"
+  since: "0.109.0"
+  match: ["^unit:audit/tests/test_activity_log\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[activity_log"]
+- feature: "Sends and deliveries (D-SENDS): board, manager and auditor (comms.view_sends) see each email and letter of seven days with who sent it (the signed-in person or the portal), what it was about, the relay's reference and its state from the relay's reports (Delivered, Waiting, Not confirmed after 24 h email / 48 h mail, Failed, Not tracked for SMTP); refused sends recorded as append-only EmailSendFailure with address hashes only; a daily reconciliation audited as comms.sends_reconciled; CSV export audited; an ARC request's neighbor acknowledgment rows show their own emails' delivery to staff and the committee, never to the recused"
+  since: "0.109.0"
+  match: ["^unit:comms/tests/test_sends\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[sends", "^manual:sends and deliveries against smtp2go"]

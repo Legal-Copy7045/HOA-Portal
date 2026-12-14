@@ -32,6 +32,9 @@ from django.utils import timezone
 FINAL = ("succeeded", "failed", "cancelled", "aborted")
 LOOK_BACK_DAYS = 13  # inside the worker's two-week keep, with a day's margin
 
+# The worker's end states (procrastinate's own spelling, a database value).
+FINISHED = ["succeeded", "failed", "cancelled", "aborted"]  # us-english: keep (worker states)
+
 
 def periodic_names() -> frozenset[str]:
     """The dotted names of every scheduled task."""
@@ -52,15 +55,13 @@ def _finished_since(since: datetime.datetime) -> list[tuple]:
             "SELECT j.id, j.task_name, j.status, j.attempts, "
             "min(e.at) FILTER (WHERE e.type = 'deferred'), "
             "max(e.at) FILTER (WHERE e.type = 'started'), "
-            "max(e.at) FILTER (WHERE e.type IN "
-            "('succeeded', 'failed', 'cancelled', 'aborted')) "
+            "max(e.at) FILTER (WHERE e.type::text = ANY(%s)) "
             "FROM procrastinate_jobs j JOIN procrastinate_events e ON e.job_id = j.id "
-            "WHERE j.status IN ('succeeded', 'failed', 'cancelled', 'aborted') "
+            "WHERE j.status::text = ANY(%s) "
             "GROUP BY j.id, j.task_name, j.status, j.attempts "
-            "HAVING max(e.at) FILTER (WHERE e.type IN "
-            "('succeeded', 'failed', 'cancelled', 'aborted')) >= %s "
+            "HAVING max(e.at) FILTER (WHERE e.type::text = ANY(%s)) >= %s "
             "ORDER BY j.id",
-            [since],
+            [FINISHED, FINISHED, FINISHED, since],
         )
         return list(cur.fetchall())
 
@@ -119,9 +120,8 @@ def summarise(day: datetime.date | None = None) -> int:
         cur.execute(
             "SELECT j.task_name, j.status, e.at FROM procrastinate_jobs j "
             "JOIN procrastinate_events e ON e.job_id = j.id "
-            "WHERE e.type IN ('succeeded', 'failed', 'cancelled', 'aborted') "
-            "AND e.at >= %s AND e.at < %s",
-            [start, end],
+            "WHERE e.type::text = ANY(%s) AND e.at >= %s AND e.at < %s",
+            [FINISHED, start, end],
         )
         rows = cur.fetchall()
     for name, status, at in rows:
