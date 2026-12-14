@@ -240,6 +240,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "resolution.record": "Record a resolution or written consent",
             "mail.print": "Print and mark paper mail",
             "owner_comms.view": "See owner notices and how each home gets them",
+            "comms.view_deliveries": "See each email and letter sent and its delivery status",
             "owner_comms.draft": "Draft an owner notice for the board to approve",
             "owner_comms.approve": "Approve an owner notice (email and paper go out together)",
             "sms.send_urgent": "Send an urgent text alert",
@@ -318,6 +319,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "role.sysadmin.approve": "Approve a sysadmin",
             "role.sysadmin.revoke": "Remove a sysadmin",
             "audit.view_sysadmin_activity": "See what sysadmins did",
+            "audit.view_activity": "Read the Activity log (every action, the portal's too)",
         },
     ),
     (

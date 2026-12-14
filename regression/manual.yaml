@@ -650,6 +650,14 @@
   check: "After a fiscal year is closed the Reserve page's Year-end reserve review shows the three resolutions; the sweep item shows its working (operating cash, the floor, the bank balance with uncleared items); after it is adopted the reconciliation shows the transfer in transit on both accounts until the bank lines arrive and are matched as a transfer; the owner credit item either can be sent or says why not, and once adopted the disbursement still needs its approvals (0.48.0)."
   steps: "POC with the books set up and a closed December; Finance -> Reserve plan -> Year-end reserve review; Board agenda."
   last: ""
+- key: november sweep and owner credit
+  check: "With a reserve target and an operating minimum recorded and October closed, in November the Reserve page's November sweep card and the Board agenda show one resolution with its working (usable operating money after owners' prepayments, the minimum, the reserve and the target, the transfer and the credit); once adopted the reconciliation shows the transfer in transit until the bank lines are matched, and the owner credit appears as a surplus distribution still needing its approvals, split by what each home paid (0.109.0)."
+  steps: "POC, fictional data, books set up; Finance -> Reserve plan -> set the target and the operating minimum; close October; move the POC's clock into November; Board agenda; Disbursements."
+  last: ""
+- key: sends and deliveries against smtp2go
+  check: "After sending a neighbor acknowledgment request on an ARC request, Association -> Sends and deliveries lists the email with the board member's name and SMTP2Go's reference; the same reference is found in SMTP2Go's own activity, and once SMTP2Go reports it the row says Delivered; the ARC request's neighbor row shows the same under Emails sent (0.109.0)."
+  steps: "POC with SMTP2Go connected, fictional data; send neighbor asks on an ARC request; open Sends and deliveries and SMTP2Go's activity side by side."
+  last: ""
 - key: batch approvals with one passkey check
   check: "With an invoice, a disbursement and a reimbursement waiting, Decisions waiting for you (also from the dashboard's board zone) lists them with the written consents; choosing approve or decline for each and confirming once with a passkey records each as its own approval; one the rules refuse (your own proposal) is refused alone (0.48.0)."
   steps: "POC, fictional data, two board logins with passkeys; Dashboard -> Decisions waiting for you."

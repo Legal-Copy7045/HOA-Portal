@@ -47,8 +47,8 @@
 
   <section class="card" aria-labelledby="path-h"><h2 id="path-h">Reserve path</h2>
     {% if chart_reserve_path %}{{ chart_reserve_path }}{% endif %}
-    {% if reserve_forecast %}<p>At the last six months' pace ({{ reserve_forecast.per_month|cents }} a month), the reserve fund ends the year at about <strong>{{ reserve_forecast.year_end|cents }}</strong>{% if reserve_minimum is not None %}{% if reserve_forecast.below_minimum %}, <strong>below</strong> the minimum of {{ reserve_minimum|cents }}{% else %}, above the minimum of {{ reserve_minimum|cents }}{% endif %}{% endif %}.</p>{% endif %}
-    {% if reserve_minimum is None %}<p class="small muted">No reserve minimum is set, so none is drawn.</p>{% endif %}
+    {% if reserve_forecast %}<p>At the last six months' pace ({{ reserve_forecast.per_month|cents }} a month), the reserve fund ends the year at about <strong>{{ reserve_forecast.year_end|cents }}</strong>{% if reserve_minimum is not None %}{% if reserve_forecast.below_minimum %}, <strong>below</strong> the target of {{ reserve_minimum|cents }}{% else %}, at or above the target of {{ reserve_minimum|cents }}{% endif %}{% endif %}.</p>{% endif %}
+    {% if reserve_minimum is None %}<p class="small muted">No reserve target is set, so none is drawn.</p>{% endif %}
   </section>
 
   <section class="card" aria-labelledby="yoy-h"><h2 id="yoy-h">Year over year</h2>

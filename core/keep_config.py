@@ -192,7 +192,7 @@ _RESET = {
         RecoveryShorteningDecision RecoveryLink PhoneSignIn PhoneCodeEvent AuthenticatorHold
         ReminderDismissal LoginStatusEvent
     """,
-    "audit": "AuditEvent AuditEventNetwork",
+    "audit": "AuditEvent AuditEventNetwork WorkerJob WorkerDay",
     "community": """
         Lot Person Account Ownership BoardSeat OfficeHolding RoleAssignment SysadminNomination
         CommonArea ContactProfile AccountContact ContactMethod AccountChangeRequest
@@ -210,7 +210,7 @@ _RESET = {
         VolunteerSignup Mailing MailingEvent CombinedPart MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
-        ProviderPieceEvent
+        ProviderPieceEvent EmailSendFailure
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant

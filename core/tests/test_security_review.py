@@ -1,5 +1,6 @@
 """Regression tests for the 2026-11 security review (docs/security-review-2026-11.md)."""
 
+import datetime
 import io
 import logging
 import zipfile
@@ -414,8 +415,15 @@ def test_seller_loses_their_arc_request_after_selling(db):
     sold, kept = LotFactory(), LotFactory()
     seller = make_member(lots=[sold, kept])
     req = arc.create_request(lot=sold, title="Deck", description="x", actor=seller)
+    # The sale took effect yesterday (recorded today), so the request is not
+    # from the seller's own period; filing it gives them no access (EXP-002,
+    # 0.109.0: a record made on the sale day before the transfer is recorded
+    # stays the seller's, read-only).
     services.transfer_lot(
-        sold, new_owners=[PersonFactory()], transfer_date=timezone.localdate(), actor=SYSTEM
+        sold,
+        new_owners=[PersonFactory()],
+        transfer_date=timezone.localdate() - datetime.timedelta(days=1),
+        actor=SYSTEM,
     )
     assert not ArcRequest.objects.for_user(seller).filter(pk=req.pk).exists()
 

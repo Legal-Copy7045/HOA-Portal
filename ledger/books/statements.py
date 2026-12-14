@@ -70,6 +70,13 @@ def _owner_split(as_of: datetime.date) -> tuple[int, int, int]:
     return owed, held, sum(1 for s in rows if s > 0)
 
 
+def owner_credit_held(as_of: datetime.date) -> int:
+    """Prepayments and credits held for homes at the end of ``as_of``: money
+    in the operating account that is already owed back to owners (the
+    November sweep keeps it out of the surplus, 0.109.0)."""
+    return _owner_split(as_of)[1]
+
+
 @internal("books: balance_sheet")
 def balance_sheet(as_of: datetime.date, basis: str | None = None) -> dict:
     """Assets, liabilities and the fund balance of each fund. On accrual the

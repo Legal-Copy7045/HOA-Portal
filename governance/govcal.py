@@ -162,27 +162,27 @@ def _reserve_review(today):
         else (latest.adopted_on + datetime.timedelta(days=365) if latest else today)
     )
     return [
-        Due(due.year, due, "Review the reserve plan and the reserve minimum", _url("reserve_plan"))
+        Due(due.year, due, "Review the reserve plan and the reserve target", _url("reserve_plan"))
     ]
 
 
 def _year_end_reserve(today):
-    """After a fiscal year ends: the board's three year-end resolutions (the
-    coming year's minimum, the sweep to reserve, the owner credit), on the
-    Reserve page (0.48.0, ledger/year_end.py)."""
+    """The November sweep (0.109.0, D-NOVEMBER): in the sweep month the board
+    decides the sweep to reserve and the owner credit, and sets the coming
+    year's reserve target and operating minimum, on the Reserve page."""
     from core import features
-    from ledger.books import periods
+    from ledger import year_end
 
     if not features.enabled("reserves"):
         return []
-    fy = periods.fiscal_year_of(today) - 1
-    _start, end = _fy_bounds(fy)
+    fy = year_end.current_year(today)
+    when = year_end.sweep_date(fy)
     return [
         Due(
             fy,
-            end + datetime.timedelta(days=30),
-            f"Year-end reserve review for FY{fy}: the new minimum, the sweep to reserve and "
-            "the owner credit (three resolutions)",
+            when + datetime.timedelta(days=29),
+            f"November sweep for FY{fy}: the sweep to reserve, the owner credit and the coming "
+            "year's reserve target and operating minimum (board resolutions)",
             (_url("reserve_plan") + "#year-end") if _url("reserve_plan") else "",
         )
     ]

@@ -191,16 +191,30 @@ def owner_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_a
     Milestone 3 former owners).
     """
     condition = models.Q(pk__in=[])
+    moments = {(lot, day): at for lot, day, at in roles.era_moments}
     for lot_id, since in roles.lot_since.items():
-        condition |= models.Q(**{f"{lot_path}_id": lot_id, f"{created_field}__date__gte": since})
+        lot = {f"{lot_path}_id": lot_id}
+        at = moments.get((lot_id, since))
+        if at is None:
+            condition |= models.Q(**lot, **{f"{created_field}__date__gte": since})
+        else:
+            # The sale day: only what came once the transfer was recorded
+            # (EXP-002, 0.109).
+            condition |= models.Q(**lot, **{f"{created_field}__date__gt": since}) | models.Q(
+                **lot, **{f"{created_field}__date": since, f"{created_field}__gte": at}
+            )
     for lot_id, start, end in roles.former_periods:
+        lot = {f"{lot_path}_id": lot_id}
         condition |= models.Q(
-            **{
-                f"{lot_path}_id": lot_id,
-                f"{created_field}__date__gte": start,
-                f"{created_field}__date__lt": end,
-            }
+            **lot, **{f"{created_field}__date__gte": start, f"{created_field}__date__lt": end}
         )
+        at = moments.get((lot_id, end))
+        if at is not None:
+            # The seller keeps what was made on the sale day before the
+            # transfer was recorded.
+            condition |= models.Q(
+                **lot, **{f"{created_field}__date": end, f"{created_field}__lt": at}
+            )
     return condition
 
 

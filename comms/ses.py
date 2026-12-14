@@ -449,8 +449,10 @@ class SesBackend(BaseEmailBackend):
                 continue
             try:
                 message.provider_message_id = send(message)
-            except SesError:
+            except SesError as exc:
                 if self.fail_silently:
+                    # Kept for the send record (core.email, D-SENDS).
+                    message.send_refused = exc.code or "refused"
                     continue
                 raise
             message.provider = PROVIDER

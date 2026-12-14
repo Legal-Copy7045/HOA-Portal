@@ -843,13 +843,6 @@ GUIDES["books.reserve_monthly_cents"] = Guide(
     f"determines, collected as part of the assessments.",
     "$500.00 a month: Declaration §8.7 (reserves as the board determines), budget 2027.",
 )
-GUIDES["books.surplus_from_reserve"] = Guide(
-    DECLARATION,
-    f"Unless the Declaration provides otherwise, surplus is paid or credited to owners ({ACT} "
-    f"§ 5313). Whether reserve funds may be treated as surplus is for counsel; this setting "
-    f"only says which fund the statements show it paid from.",
-    "On: Declaration §8.10 (surplus); D52 surplus fund account 3100.",
-)
 GUIDES["books.auto_match"] = Guide(
     BOARD,
     "Not covered by the Act; an internal control. Only exact amounts with one possible item "
@@ -1302,23 +1295,24 @@ GUIDES["reserves.year_end_credit"] = Guide(
     DECLARATION,
     f"The Act lets the Declaration say what happens to common expense surpluses ({ACT} "
     f"§ 5313): unless it says otherwise, a surplus is paid to the owners or credited against "
-    f"their future assessments. Reserves the board decides to hold are not surplus.",
-    "On, with a minimum of $150,000: Declaration §8.10; Board resolution 2027-04.",
+    f"their future assessments. Reserves the board decides to hold are not surplus, so the "
+    f"credit only ever comes from operating money above the operating minimum.",
+    "On: Declaration §8.10 (surplus credited in proportion to what each owner paid).",
 )
 
 
 # 0.48.0: the year-end resolutions (ledger/year_end.py).
 GUIDES["finance.operating_cash_floor_cents"] = Guide(
     BOARD,
-    "Not covered by the Act; how much operating cash the board keeps back from the year-end "
-    "sweep to reserve is the board's financial policy.",
+    "Not covered by the Act; how much operating cash the board keeps back from the November "
+    "sweep and owner credit is the board's financial policy.",
     "Blank (next month's budgeted operating expenses): Board resolution 2027-03.",
 )
-GUIDES["reserve.excess_margin_pct"] = Guide(
+GUIDES["reserves.sweep_month"] = Guide(
     BOARD,
-    f"Not covered by the Act; a surplus is credited or paid to owners unless the Declaration "
-    f"says otherwise ({ACT} § 5313). The margin is the board's cushion before proposing it.",
-    "10%: Board resolution 2027-04.",
+    "Not covered by the Act; when in the year the board moves operating money to the reserve "
+    "and credits owners is the board's financial policy.",
+    "11 (November): the board's financial policy.",
 )
 
 
@@ -1466,9 +1460,10 @@ _GOVCAL_LAW = {
     ),
     "year_end_reserve": (
         BOARD,
-        f"A board policy: the coming year's reserve minimum, the sweep of the operating "
-        f"surplus to reserve and any owner credit of reserve above the minimum ({ACT} "
-        "§ 5313 for surpluses) are three board resolutions after the year is closed.",
+        f"A board policy: the coming year's reserve target and operating minimum, and each "
+        f"November the sweep of operating money to the reserve up to the target with the "
+        f"owner credit of what is left ({ACT} § 5313 for surpluses), are board resolutions. "
+        "Nothing is paid out of the reserve.",
     ),
     "investment_maturities": (
         BOARD,

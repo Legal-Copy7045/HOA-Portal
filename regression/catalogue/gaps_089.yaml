@@ -36,3 +36,6 @@
   since: "0.107.0"
   docs: docs/manual/board.md
   match: ["^unit:documents/tests/test_home_documents_0107\\.py::", "^scenarios:scenarios: people_governance_more::test_documents_for_this_home_follow_the_ownership_era"]
+- feature: "Sale-day owner era split (EXP-002 of the 0.107.0 review): on the day of a sale, a record made before the transfer was recorded is the seller's and not the buyer's; a transfer recorded on another day leaves the whole sale day to both sides; a home's first owner keeps their whole first day"
+  since: "0.109.0"
+  match: ["^unit:core/tests/test_sale_day_era_0109\\.py::test_", "^unit:documents/tests/test_lot_documents_era_089\\.py::test_"]

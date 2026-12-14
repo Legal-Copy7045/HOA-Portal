@@ -360,38 +360,31 @@ def _year_end(w, balance_cents):
     return reserve_minimum.find_year_end(datetime.date(2027, 1, 5))
 
 
-def test_year_end_excess_is_found_once_and_credited_only_after_approval(w):
-    from ledger import disbursements
-    from ledger.models import LedgerEntry
-
-    excess = _year_end(w, 125000)
-    assert excess.fiscal_year == 2026 and excess.excess_cents == 25000
-    assert reserve_minimum.find_year_end(datetime.date(2027, 1, 6)) is None  # once a year
-    assert ReserveExcess.objects.count() == 1
+def test_year_end_reserve_above_the_target_is_never_credited(w):
+    # 0.109.0 (D-NOVEMBER, owner 2026-12-14): "there is never a dispersement to
+    # the HO from Reserve, it's locked to the community."
+    assert _year_end(w, 125000) is None
+    assert ReserveExcess.objects.count() == 0
     from core.my_items import items_for
 
-    assert any("reserve above the minimum" in i.title for i in items_for(w["board2"]))
-    from community import services as community
+    assert not any("reserve above the minimum" in i.title for i in items_for(w["board2"]))
 
-    community.set_rule(
-        key="disbursement.surplus_by_share_paid", value="false", citation="t", actor=SYSTEM
+
+def test_a_recorded_reserve_excess_cannot_be_proposed(w):
+    _year_end(w, 125000)
+    excess = ReserveExcess.objects.create(
+        fiscal_year=2026,
+        year_end=datetime.date(2026, 12, 31),
+        balance_cents=125000,
+        minimum_cents=100000,
+        excess_cents=25000,
+        minimum=ReserveMinimum.objects.first(),
+        source="typed",
     )
-    row = reserve_minimum.propose(excess, actor=w["manager"])
-    batch = row.batch
-    assert batch.total_cents == 25000 and "Reserve above the minimum" in batch.title
-    with pytest.raises(reserve_minimum.ReserveMinimumError):
-        reserve_minimum.propose(excess, actor=w["board"])
-    credits = lambda: LedgerEntry.objects.unscoped("t").filter(kind="credit").count()  # noqa: E731
-    assert credits() == 0  # nothing posts on a proposal
-    disbursements.approve(batch, actor=w["board2"])
-    assert credits() == len(disbursements.surplus_accounts()) == 2
-    total = sum(-e.amount_cents for e in LedgerEntry.objects.unscoped("t").filter(kind="credit"))
-    assert total == 25000  # cents exact
-
-
-def test_nothing_above_the_minimum(w):
-    excess = _year_end(w, 90000)
-    assert excess.excess_cents == 0 and reserve_minimum.waiting() == []
+    with pytest.raises(reserve_minimum.ReserveMinimumError, match="no longer credited"):
+        reserve_minimum.propose(excess, actor=w["manager"])
+    assert reserve_minimum.waiting() == [excess]  # shown nowhere: board_items is empty
+    assert reserve_minimum.board_items(w["board"]) == []
 
 
 def test_reserve_page_and_overview_show_the_minimum(client, w):
@@ -401,9 +394,10 @@ def test_reserve_page_and_overview_show_the_minimum(client, w):
     _year_end(w, 125000)
     client.force_login(w["board"])
     page = client.get(reverse("reserve_plan")).content.decode()
-    assert "Minimum reserve balance" in page and "above it" in page
+    assert "Reserve target" in page and "at the target" in page
+    assert 'data-testid="operating-minimum"' in page
     page = client.get(reverse("finance_overview")).content.decode()
-    assert "Reserve against its minimum" in page
+    assert "Reserve against its target" in page
     client.force_login(w["owner"])
     r = client.post(
         reverse("reserve_minimum_action"), {"action": "adopt", "amount": "1", "resolution_ref": "x"}
