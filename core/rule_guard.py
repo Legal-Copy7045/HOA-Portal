@@ -153,6 +153,9 @@ NOT_CONTROLS = frozenset(
         "arc.review_days",
         "arc.appeal_days",
         "arc.resubmit_days",
+        # 0.108 (D-ARC-RETURN): how many matching votes return a request to the
+        # owner (send back, or ask for the permit); a return decides nothing.
+        "arc.return_votes_required",
         "arc.signoff_respond_days",
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",

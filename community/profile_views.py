@@ -35,7 +35,7 @@ class ProfileForm(djforms.Form):
         label="Hide my details in the Directory "
         "(I understand property ownership is public information).",
         widget=djforms.CheckboxInput(attrs=_described("hide_details")),
-        help_text="Ticked, neighbors don't see your name on the lot map or in the directory. "
+        help_text="Checked, neighbors don't see your name on the lot map or in the directory. "
         "The board and the manager still see who owns each home.",
     )
     directory_show_email = djforms.BooleanField(required=False, label="My email address")

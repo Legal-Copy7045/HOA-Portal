@@ -89,7 +89,7 @@ A denial cites the governing section it rests on (for example "Declaration §9.3
 
 ### 6. Township permit (D119)
 
-Approve pending township permit is not an approval (0.108): no decision or letter. The request shows **Pending Homeowner Update: township permit**, and the owner is emailed "Township permit needed" with the permits named. The owner's page offers only the upload ("Township permit", scanned) and the blue **Submit all Permits** inside the permit box. **One** committee member then checks it: **confirm** (no citation needed; full approval and letter, then "Approved pending Homeowner Acknowledgment" until the owner acknowledges), **return** it with comments for the owner (back to waiting for the permit; the flow's Permit check shows no tick), or deny (with its citation).
+Approve pending township permit is not an approval (0.108): no decision or letter. The request shows **Pending Homeowner Update: township permit**, and the owner is emailed "Township permit needed" with the permits named. The owner's page offers only the upload ("Township permit", scanned) and the blue **Submit all Permits** inside the permit box. **One** committee member then checks it: **confirm** (no citation needed; full approval and letter, then "Approved pending Homeowner Acknowledgment" until the owner acknowledges), **return** it with comments for the owner (back to waiting for the permit; the flow's Permit check shows no check mark), or deny (with its citation).
 
 ### 7. Appeal (board)
 
