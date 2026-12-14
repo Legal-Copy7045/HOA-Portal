@@ -62,6 +62,13 @@ CONFIRMED, WAITING, UNCONFIRMED, FAILED, UNTRACKED, TEST = (
     "untracked",
     "test",
 )
+# A plain SMTP batch that stopped part-way: which ones went is not known
+# (0.109.0 review BUG-004). Never "refused", so nobody resends blindly.
+SMTP_PARTIAL = "smtp_stopped"
+SMTP_PARTIAL_WORDS = (
+    "Not known: the SMTP server stopped part-way through the batch; check before sending again"
+)
+
 TONES = {
     CONFIRMED: "success",
     WAITING: "neutral",
@@ -209,7 +216,9 @@ def emails(
                 service=_service(f.provider),
                 reference="",
                 state=FAILED,
-                label=f"Not sent: the service refused it ({f.reason or 'no reason given'})",
+                label=SMTP_PARTIAL_WORDS
+                if f.reason == SMTP_PARTIAL
+                else f"Not sent: the service refused it ({f.reason or 'no reason given'})",
             )
         )
     return out
@@ -356,3 +365,48 @@ def flagged_count(now=None) -> int:
     return sum(
         1 for s in all_sends(today - datetime.timedelta(days=WINDOW_DAYS), today, now) if s.flagged
     )
+
+
+def withhold_recused(user, rows: list[Send]) -> list[Send]:
+    """Sends about a matter this viewer is recused from (an ARC request by
+    its applicant, affected and neighboring homes; any other D65 own matter)
+    keep their time, channel and state only: no recipient, sender, record or
+    reference (0.109.0 review EXP-005). The ARC panel hides them the same way."""
+    from django.apps import apps
+
+    from arc.models import ArcRequest
+    from arc.services import is_recused
+    from comms.testmail import ABOUT_ITEMS
+    from core import conflicts
+
+    cache: dict[str, bool] = {}
+
+    def recused(key: str) -> bool:
+        if key in cache:
+            return cache[key]
+        area, _sep, pk = key.partition(":")
+        item = ABOUT_ITEMS.get(area)
+        out = False
+        if item and pk.isdigit():
+            model, path = item
+            with system_access("sends: is the viewer recused from this matter"):
+                obj = apps.get_model(model)._default_manager.filter(pk=int(pk)).first()
+                for part in [p for p in path.split("__") if p] if obj is not None else []:
+                    obj = getattr(obj, part, None)
+            if obj is not None:
+                try:
+                    if isinstance(obj, ArcRequest):
+                        out = is_recused(user, obj)
+                    else:
+                        out = conflicts.own_matter(user, obj)
+                except Exception:  # not a matter own_matter knows
+                    out = False
+        cache[key] = out
+        return out
+
+    for r in rows:
+        if r.about_key and recused(r.about_key):
+            r.about = "A matter you are recused from"
+            r.to = r.by = r.reference = ""
+            r.about_key = ""
+    return rows

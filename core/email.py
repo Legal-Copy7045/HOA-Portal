@@ -444,9 +444,12 @@ def _record_failed(messages, exc, accepted: int) -> None:
             getattr(m, "provider_message_id", "") for m in messages
         ):
             failed = [m for m in messages if not getattr(m, "provider_message_id", "")]
+            reason = getattr(exc, "code", "") or type(exc).__name__
         else:
-            failed = list(messages[accepted:]) if accepted else list(messages)
-        reason = getattr(exc, "code", "") or type(exc).__name__
+            # Plain SMTP: the messages before the one that raised may have gone,
+            # and nothing says which (0.109.0 review BUG-004).
+            failed = list(messages)
+            reason = "smtp_stopped" if len(messages) > 1 else type(exc).__name__
         delivery.record_failed(failed, provider=provider_name(), reason=reason)
     except Exception as err:  # the record is missing; the failure is still raised
         logger.warning("email.failure_not_recorded", extra={"exc_type": type(err).__name__})

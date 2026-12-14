@@ -556,7 +556,7 @@ def _year_end_context() -> dict:
         "sweep_on": year_end.sweep_date(fy),
         "steps": steps,
         "transit": year_end.open_expected(),
-        "ready": year_end.sweep_ready(fy),
+        "ready": year_end.sweep_ready(fy) and not year_end.sweep_adopted(fy),
         "operating_minimum": floor,
         "operating_minimum_how": how,
         "operating_minimum_set": row is not None and row.operating_minimum_cents is not None,

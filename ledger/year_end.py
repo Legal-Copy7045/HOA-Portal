@@ -441,11 +441,18 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     above = max(0, usable - floor)
     working.append(["Above the operating minimum", above])
     if target_row is None:
+        from ledger import reserve_minimum
+
+        ended = reserve_minimum.in_force_row(today) is not None
         return {
             "amount": 0,
             "credit": 0,
             "working": working,
-            "problem": "No reserve target is set: the board sets one first (Reserve plan).",
+            # 0.109.0 review BUG-006: a target set to 0 ends the sweep and the credit too.
+            "problem": "The board ended the reserve target (set to 0), so there is no November "
+            "sweep or owner credit: set a target to start it again (Reserve plan)."
+            if ended
+            else "No reserve target is set: the board sets one first (Reserve plan).",
         }
     reserve, reserve_rows = reserve_now()
     working += reserve_rows
@@ -474,9 +481,25 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     return {"amount": amount, "credit": credit, "working": working, "problem": problem}
 
 
+def sweep_adopted(fy: int) -> bool:
+    """Whether the board already adopted fiscal year ``fy``'s sweep: once a
+    year (0.109.0 review BUG-001: a second one would credit owners again
+    while the first credit still waits for its approvals)."""
+    return YearEndProposal.objects.filter(
+        step=YearEndStep.SWEEP, fiscal_year=fy, outcome__isnull=False
+    ).exists()
+
+
+ADOPTED_ALREADY = "The board already adopted this year's November sweep: it runs once a year."
+
+
 def propose_sweep(fy: int, *, actor=SYSTEM, request=None) -> YearEndProposal | None:
     if actor is not SYSTEM:
         require(actor, "reserves.manage")
+    if sweep_adopted(fy):
+        if actor is not SYSTEM:
+            raise YearEndError(ADOPTED_ALREADY)
+        return None
     w = sweep_working(fy)
     if w["problem"]:
         if actor is not SYSTEM:
@@ -494,22 +517,30 @@ def propose_sweep(fy: int, *, actor=SYSTEM, request=None) -> YearEndProposal | N
 
 
 def sweep_blocked(prop: YearEndProposal) -> str:
-    if not prop.amount_cents:
+    """At adoption, today's money must still cover the transfer and the
+    credit above the operating minimum (0.109.0 review BUG-002: a consent
+    can take days and bills clear meanwhile)."""
+    if not prop.amount_cents and not prop.credit_cents:
         return ""
+    if sweep_adopted(prop.fiscal_year):
+        return ADOPTED_ALREADY
     from ledger.books import statements
 
     available, _rows = operating_available()
     if available is None:
         return "No operating bank account is in the books."
+    today = timezone.localdate()
     with system_access("year end: owner credits held"):
-        usable = available - statements.owner_credit_held(timezone.localdate())
-    if prop.amount_cents > usable:
+        usable = available - statements.owner_credit_held(today)
+    floor, _how = operating_floor(prop.fiscal_year, on=today)
+    total = prop.amount_cents + prop.credit_cents
+    if total > usable - floor:
         return (
-            f"The operating account holds {format_cents(usable)} of the association's money "
-            f"now, less than the {format_cents(prop.amount_cents)} proposed: propose the "
-            "sweep again."
+            f"The operating account now holds {format_cents(max(0, usable - floor))} above "
+            f"the operating minimum, less than the {format_cents(total)} proposed: propose "
+            "the sweep again."
         )
-    if _account("reserve") is None:
+    if prop.amount_cents and _account("reserve") is None:
         return "No reserve bank account is in the books."
     return ""
 

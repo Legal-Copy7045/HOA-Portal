@@ -249,6 +249,8 @@
   "_affected_labels": {uses: 1, reason: "affected homes for intake form"}
   "_affected_value": {uses: 1, reason: "affected homes for intake form"}
   "_removed_files": {uses: 1, reason: "arc removed files"}
+"audit/views.py":
+  "_withhold": {uses: 1, reason: "Activity log loads each event's record only to check whether the viewer may read it or is recused; nothing from it is shown, and withheld rows lose their person and details"}
 "comms/background_kinds.py":
   "owner_communication": {uses: 1, reason: "owner communication run"}
 "comms/board_digest.py":
@@ -492,6 +494,7 @@
   "_people": {uses: 1, reason: "Sends and deliveries names the person each email went to; the page itself is gated by comms.view_sends (board, manager, auditor), who see every person already"}
   "emails": {uses: 1, reason: "Sends and deliveries lists every email the relay took or refused, association-wide; the page and the daily reconciliation are gated by comms.view_sends or run by the worker"}
   "letters": {uses: 1, reason: "Sends and deliveries lists every paper mailing piece with its print service status, association-wide, behind comms.view_sends or for the worker's daily reconciliation"}
+  "withhold_recused.recused": {uses: 1, reason: "Sends and deliveries loads the matter a send was about only to check the viewer's recusal; recused rows lose their recipient, sender and reference"}
 "comms/service_send.py":
   "_recorded": {uses: 1, reason: "service pieces"}
   "_steps": {uses: 1, reason: "service send steps"}

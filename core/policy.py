@@ -1006,6 +1006,11 @@ def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
         former = _former_ownerships(person, lots | frozenset(contacts["account"]), on)
         if former["periods"]:
             moments.update(_sale_recorded_moments(person, former["periods"]))
+        contact_days = {(k, v) for k, v in contacts["since"].items() if k not in lots}
+        if contact_days:
+            # The buyer's household members and view-only contacts split the
+            # sale day where the buyer does (0.109.0 review EXP-003).
+            moments.update(_buyer_recorded_moments(contact_days))
         committees = _committees(person, on) if (lots or BOARD in groups) else {}
     if contacts["authorized"]:
         groups.add(AUTHORIZED)
@@ -1146,12 +1151,46 @@ def _sale_recorded_moments(person, periods) -> dict:
         .annotate(at=Min("history_date"))
     )
     recorded = {(r["lot_id"], r["start_date"], r["end_date"]): r["at"] for r in rows}
+    # One split per sale day for both sides (0.109.0 review EXP-004/BUG-005):
+    # where the buyer was recorded on the sale day, the seller's day ends
+    # when the buyer's begins, however the two steps were entered.
+    buyers = _buyer_recorded_moments({(lot_id, end) for lot_id, _start, end in periods})
     out = {}
     for lot_id, start, end in periods:
+        if (lot_id, end) in buyers:
+            out[(lot_id, end)] = buyers[(lot_id, end)]
+            continue
         at = recorded.get((lot_id, start, end))
         if at is not None:
             out[(lot_id, end)] = _split_moment(end, at)
     return out
+
+
+def _buyer_recorded_moments(days) -> dict:
+    """(lot, day) -> when the first ownership starting that day was recorded,
+    for days some other ownership of the lot ended on (a sale) and the buyer
+    was recorded on the day itself. One query."""
+    from django.db.models import Q
+
+    from community.models import Ownership
+
+    if not days:
+        return {}
+    lots = {lot for lot, _day in days}
+    rows = Ownership.objects.filter(lot_id__in=lots).filter(
+        Q(start_date__in={d for _l, d in days}) | Q(end_date__in={d for _l, d in days})
+    )
+    starts: dict[tuple, datetime.datetime] = {}
+    ended: set[tuple] = set()
+    for lot_id, start, end, created in rows.values_list(
+        "lot_id", "start_date", "end_date", "created_at"
+    ):
+        if (lot_id, start) in days and timezone.localtime(created).date() == start:
+            key = (lot_id, start)
+            starts[key] = min(created, starts.get(key, created))
+        if end is not None and (lot_id, end) in days:
+            ended.add((lot_id, end))
+    return {key: at for key, at in starts.items() if key in ended}
 
 
 def _split_moment(day: datetime.date, recorded: datetime.datetime) -> datetime.datetime:

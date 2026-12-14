@@ -33,7 +33,7 @@ def sends_page(request):
     start = _day(request.GET.get("from")) or end - datetime.timedelta(days=WINDOW_DAYS - 1)
     if start > end:
         start, end = end, start
-    rows = sends.all_sends(start, end)
+    rows = sends.withhold_recused(request.user, sends.all_sends(start, end))
     channel = request.GET.get("channel", "")
     if channel in ("email", "mail"):
         rows = [r for r in rows if r.channel == channel]

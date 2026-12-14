@@ -16,6 +16,7 @@ The November sweep to the reserve target with an owner credit, a full activity l
 - New: Sends and deliveries (board, manager, auditor): every email and letter with who sent it, the service's reference and whether SMTP2Go, SES or the mail service confirmed it; refused emails are now recorded too; a daily check counts what is unconfirmed. An ARC request shows each neighbor acknowledgment email's delivery under that neighbor (D-SENDS).
 - Fix: on the day of a sale, a record made for the seller before the transfer was recorded stays the seller's and is not shown to the buyer (0.107.0 review EXP-002).
 - Change: project standard 1.6.4 (reusable workflow pins).
+- Security review (0 high, 3 medium fixed): the Activity log and Sends hide who did what on a matter you are recused from or a record you may not read; the November sweep runs once a year and adoption re-checks the owner credit against the operating minimum; a plain SMTP batch that stopped part-way reads "Not known", never "refused" (regression/reviews/release-01090.md).
 - Action needed (owner): set the operating minimum with this year's reserve target on the Reserve page. Migrations ledger 0074, audit 0002, comms 0052.
 
 ## 0.108.0 — 2026-12-14

@@ -24,8 +24,9 @@ from core.append_only import AppendOnlyError
 pytestmark = pytest.mark.django_db
 
 
-def _job(task, status, finished, *, queued=None):
-    """A finished job in the worker's own tables (as Procrastinate leaves it)."""
+def _job(task, status, finished, *, queued=None, scheduled=False):
+    """A finished job in the worker's own tables (as Procrastinate leaves it);
+    ``scheduled``: deferred by the scheduler (its periodic defer row)."""
     queued = queued or finished - datetime.timedelta(minutes=1)
     with connection.cursor() as cur:
         cur.execute(
@@ -44,6 +45,12 @@ def _job(task, status, finished, *, queued=None):
             cur.execute(
                 "INSERT INTO procrastinate_events (job_id, type, at) VALUES (%s, %s, %s)",
                 [job_id, kind, at],
+            )
+        if scheduled:
+            cur.execute(
+                "INSERT INTO procrastinate_periodic_defers (task_name, defer_timestamp, job_id, "
+                "periodic_id) VALUES (%s, %s, %s, '')",
+                [task, int(finished.timestamp()), job_id],
             )
     return job_id
 
@@ -82,16 +89,26 @@ def test_filter_by_area_and_the_csv_export_is_audited(client):
 
 def test_background_jobs_are_copied_once_and_scheduled_successes_counted(monkeypatch):
     now = timezone.now()
-    monkeypatch.setattr(
-        background, "periodic_names", lambda: frozenset({"core.tasks.worker_heartbeat"})
-    )
     sent = _job("comms.tasks.email_announcement", "succeeded", now - datetime.timedelta(hours=1))
-    beat = _job("core.tasks.worker_heartbeat", "succeeded", now - datetime.timedelta(hours=1))
-    broke = _job("core.tasks.worker_heartbeat", "failed", now - datetime.timedelta(minutes=30))
-    assert background.collect(now) == 2
+    beat = _job(
+        "core.tasks.worker_heartbeat",
+        "succeeded",
+        now - datetime.timedelta(hours=1),
+        scheduled=True,
+    )
+    broke = _job(
+        "core.tasks.worker_heartbeat",
+        "failed",
+        now - datetime.timedelta(minutes=30),
+        scheduled=True,
+    )
+    by_hand = _job("core.tasks.worker_heartbeat", "succeeded", now - datetime.timedelta(hours=2))
+    assert background.collect(now) == 3
     assert background.collect(now) == 0  # once
     runs = {r.job_id: r for r in BackgroundRun.objects.all()}
-    assert set(runs) == {sent, broke} and beat not in runs
+    # A scheduled task started by hand is listed like any one-off job (review BUG-007).
+    assert set(runs) == {sent, broke, by_hand} and beat not in runs
+    assert not runs[by_hand].periodic
     assert runs[sent].task == "email_announcement" and not runs[sent].periodic
     assert runs[broke].status == "failed" and runs[broke].periodic
     with pytest.raises(AppendOnlyError):
@@ -99,14 +116,21 @@ def test_background_jobs_are_copied_once_and_scheduled_successes_counted(monkeyp
 
 
 def test_a_day_of_scheduled_jobs_is_summarised_once(monkeypatch):
-    monkeypatch.setattr(
-        background, "periodic_names", lambda: frozenset({"core.tasks.worker_heartbeat"})
-    )
     day = timezone.localdate() - datetime.timedelta(days=1)
     noon = timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
     for minutes in (0, 5, 10):
-        _job("core.tasks.worker_heartbeat", "succeeded", noon + datetime.timedelta(minutes=minutes))
-    _job("core.tasks.worker_heartbeat", "failed", noon + datetime.timedelta(minutes=15))
+        _job(
+            "core.tasks.worker_heartbeat",
+            "succeeded",
+            noon + datetime.timedelta(minutes=minutes),
+            scheduled=True,
+        )
+    _job(
+        "core.tasks.worker_heartbeat",
+        "failed",
+        noon + datetime.timedelta(minutes=15),
+        scheduled=True,
+    )
     _job("comms.tasks.email_announcement", "succeeded", noon)  # not scheduled: a run row
     assert background.summarise(day) == 1
     assert background.summarise(day) == 0
@@ -114,8 +138,17 @@ def test_a_day_of_scheduled_jobs_is_summarised_once(monkeypatch):
     assert (row.task, row.runs, row.failed) == ("worker_heartbeat", 4, 1)
 
 
+def test_missed_nights_are_caught_up():
+    """Review BUG-007: a night the worker was down is summarised the next night."""
+    three_ago = timezone.localdate() - datetime.timedelta(days=3)
+    noon = timezone.make_aware(datetime.datetime.combine(three_ago, datetime.time(12)))
+    _job("core.tasks.worker_heartbeat", "succeeded", noon, scheduled=True)
+    assert background.summarise() == 1
+    assert BackgroundDay.objects.get().day == three_ago
+    assert background.summarise() == 0
+
+
 def test_the_page_lists_each_days_background_jobs(client, monkeypatch):
-    monkeypatch.setattr(background, "periodic_names", lambda: frozenset())
     _job("comms.tasks.email_announcement", "failed", timezone.now())
     background.collect()
     client.force_login(make_member(board=True))
@@ -127,3 +160,35 @@ def test_the_page_lists_each_days_background_jobs(client, monkeypatch):
 def test_worker_events_name_their_channel():
     event = record_event("audit.ip_purged", metadata={"purged": 0, "retention_days": 90})
     assert event.channel == Channel.WORKER and event.actor is None
+
+
+def test_a_recused_board_member_sees_only_that_something_happened(client):
+    """0.109.0 review BUG-003/SEC-001/EXP-001: the applicant on the board
+    sees their own ARC request's events with no voter, record or details;
+    another board member sees them in full, the CSV the same."""
+    from arc import services as arc
+    from audit.views import RECUSED_WORDS
+    from core.people import audit_name
+
+    lot = LotFactory()
+    applicant = make_member(board=True, lots=[lot])
+    voter = make_member(board=True)
+    req = arc.create_request(lot=lot, title="Shed", description="8x10", actor=applicant)
+    record_event(
+        "arc.decision_vote",
+        actor=voter,
+        target=req,
+        metadata={"stage": "committee", "outcome": "deny", "round": 1},
+    )
+    url = reverse("activity_log") + "?area=arc"
+    client.force_login(applicant)
+    page = client.get(url).content.decode()
+    rows = page.split('data-testid="activity-row"')[1:]
+    assert any(RECUSED_WORDS in r for r in rows)
+    assert not any(audit_name(voter) in r.split("</tr>")[0] for r in rows)
+    csv = client.get(url + "&export=csv").content.decode()
+    assert RECUSED_WORDS in csv and audit_name(voter) not in csv and "deny" not in csv
+    client.force_login(voter)
+    page = client.get(url).content.decode()
+    assert RECUSED_WORDS not in page
+    assert audit_name(voter) in page or "ARC decision vote recorded" in page

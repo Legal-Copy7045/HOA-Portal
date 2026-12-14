@@ -234,6 +234,65 @@ def area_label(area: str) -> str:
     return AREA_WORDS.get(area, area.replace("_", " ").capitalize())
 
 
+RECUSED_WORDS = "A matter you are recused from or may not read"
+
+
+def _withhold(user, events) -> None:
+    """On the events about to be shown (0.109.0 review BUG-003/SEC-001/
+    EXP-001/EXP-002/EXP-006): an event whose record this viewer may not read
+    (a private owner request, an executive session), or a matter they are
+    recused from (ARC by affected and neighboring homes, D65 own matters),
+    keeps its time and action only: no person, record or details. Never
+    saved (audit rows are append-only)."""
+    from django.apps import apps
+
+    from arc.models import ArcRequest
+    from arc.services import is_recused
+    from core import conflicts
+    from core.scoping import ScopedModel, system_access
+
+    wanted: dict[str, set[str]] = {}
+    for e in events:
+        if e.target_type and e.target_id:
+            wanted.setdefault(e.target_type, set()).add(e.target_id)
+    hidden: set[tuple[str, str]] = set()
+    for label, ids in wanted.items():
+        try:
+            model = apps.get_model(label)
+        except (LookupError, ValueError):
+            continue
+        pks = [int(i) for i in ids if str(i).isdigit()]
+        if not pks:
+            continue
+        with system_access("activity log: who may read each record"):
+            found = model._default_manager.in_bulk(pks)
+        readable = set(found)
+        if issubclass(model, ScopedModel):
+            readable = set(
+                model.objects.for_user(user).filter(pk__in=pks).values_list("pk", flat=True)
+            )
+        for pk, obj in found.items():
+            if pk not in readable:
+                hidden.add((label, str(pk)))
+                continue
+            try:
+                if isinstance(obj, ArcRequest):
+                    recused = is_recused(user, obj)
+                else:
+                    recused = conflicts.own_matter(user, obj)
+            except Exception:  # a record own_matter does not know: not a matter
+                recused = False
+            if recused:
+                hidden.add((label, str(pk)))
+    for e in events:
+        if (e.target_type, e.target_id) in hidden:
+            e.withheld = True
+            e.metadata = {}
+            e.target_type = e.target_id = ""
+            e.actor = None
+            e.actor_id = None
+
+
 @login_required
 def activity_log(request):
     """Everything the portal did, newest first: every audit event (people,
@@ -280,6 +339,9 @@ def activity_log(request):
     else:
         action = ""
     events = list(events.order_by("-occurred_at", "-id"))
+    _withhold(request.user, events)
+    if who:  # a person's or the portal's own rows: never a withheld one
+        events = [e for e in events if not getattr(e, "withheld", False)]
     show_jobs = not (who and who != SYSTEM_WHO) and not area and not action
     runs = background.runs_between(window_start, window_end) if show_jobs else []
     job_days = background.days_between(start, end) if show_jobs else {}
@@ -288,6 +350,8 @@ def activity_log(request):
     from core.lists import csv_response, wants_csv
 
     def by(e):
+        if getattr(e, "withheld", False):
+            return RECUSED_WORDS
         if e.actor_id:
             return people.get(e.actor_id) or audit_name(e.actor)
         if e.channel == "worker":

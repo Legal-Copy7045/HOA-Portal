@@ -331,6 +331,47 @@ def test_a_sweep_the_account_no_longer_covers_is_refused_at_adoption(w, books):
     assert not ReserveSweep.objects.exists() and not hasattr(prop, "outcome")
 
 
+def test_a_credit_only_sweep_is_checked_again_at_adoption(w, books):
+    """Review BUG-002: bills cleared while the board decided, so the credit
+    would take operating below its minimum: not applied."""
+    _target(w, 500_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 1_000_000, 600_000)  # target met: the whole 600,000 is a credit
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
+        assert prop.amount_cents == 0 and prop.credit_cents == 600_000
+        item = AgendaItem.objects.unscoped("t").get(source_key="year_end_sweep")
+        decision = agenda.send(item, path="consent", actor=w["board"][0])
+        bank.store_balance(books["op"], BalanceInfo(datetime.date(2027, 11, 5), 700_000), "entered")
+        for member in w["board"]:
+            agenda.sign(decision, approve=True, fresh=True, actor=member)
+    item.refresh_from_db()
+    assert item.state == "adopted" and "Not yet applied" in item.outcome_note
+    assert not hasattr(prop, "outcome")
+
+
+def test_the_sweep_runs_once_a_year(w, books):
+    """Review BUG-001: once adopted, the year's sweep is not proposed again
+    (a second credit while the first waits for its approvals)."""
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
+        _adopt_through_the_agenda(w, prop)
+        with pytest.raises(year_end.YearEndError, match="once a year"):
+            year_end.propose_sweep(2027, actor=w["board"][0])
+        assert year_end.propose_sweep(2027) is None
+        assert year_end.run(datetime.date(2027, 11, 6))["sweep"] == 0
+
+
+def test_a_zero_target_says_the_sweep_is_off(w, books):
+    """Review BUG-006: a target set to 0 ends the sweep and the credit, and says so."""
+    _target(w, 0, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        working = year_end.sweep_working(2027)
+    assert "set to 0" in working["problem"] and working["credit"] == 0
+
+
 # --- Nothing out of the reserve (0.109.0) ------------------------------------------------------
 
 

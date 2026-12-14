@@ -94,3 +94,27 @@ def test_a_first_owner_with_no_seller_keeps_their_whole_first_day():
     with time_machine.travel(_at(DAY, 14), tick=False):
         owner = make_member(lots=[lot], since=DAY)
     assert "Early letter (test)" in _seen(owner, lot)
+
+
+def test_the_buyers_contact_splits_the_sale_day_where_the_buyer_does(home):
+    """0.109.0 review EXP-003: a contact added on the sale day sees the
+    buyer's part of the day, never the seller's morning."""
+    from community.models import Account, ContactKind
+    from core.scoping import system_access
+
+    lot, board, _seller = home
+    _added(lot, board, "Seller's morning letter (test)", _at(DAY, 9))
+    _sale(lot, transfer_date=DAY, recorded_at=_at(DAY, 14))
+    _added(lot, board, "Buyer's afternoon letter (test)", _at(DAY, 16))
+    contact = make_member()
+    with system_access("test: account"):
+        account = Account.objects.filter(lot=lot, closed_on__isnull=True).get()
+    with time_machine.travel(_at(DAY, 15), tick=False):
+        community.add_account_contact(
+            account,
+            person=contact.person,
+            kind=ContactKind.AUTHORIZED,
+            start_date=DAY,
+            actor=SYSTEM,
+        )
+    assert _seen(contact, lot) == {"Buyer's afternoon letter (test)"}

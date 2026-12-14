@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22774
+# highest issued: UNIT-22782
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18451,3 +18451,11 @@ UNIT-22771: "core/tests/test_sale_day_era_0109.py::test_a_transfer_recorded_late
 UNIT-22772: "core/tests/test_sale_day_era_0109.py::test_a_first_owner_with_no_seller_keeps_their_whole_first_day"
 UNIT-22773: "comms/tests/test_sends.py::test_a_bounce_is_never_shown_as_confirmed[hard]"
 UNIT-22774: "comms/tests/test_sends.py::test_a_bounce_is_never_shown_as_confirmed[soft]"
+UNIT-22775: "audit/tests/test_activity_log.py::test_missed_nights_are_caught_up"
+UNIT-22776: "audit/tests/test_activity_log.py::test_a_recused_board_member_sees_only_that_something_happened"
+UNIT-22777: "ledger/tests/test_year_end_resolutions.py::test_a_credit_only_sweep_is_checked_again_at_adoption"
+UNIT-22778: "ledger/tests/test_year_end_resolutions.py::test_the_sweep_runs_once_a_year"
+UNIT-22779: "ledger/tests/test_year_end_resolutions.py::test_a_zero_target_says_the_sweep_is_off"
+UNIT-22780: "comms/tests/test_sends.py::test_sends_about_a_matter_you_are_recused_from_are_masked"
+UNIT-22781: "comms/tests/test_sends.py::test_a_plain_smtp_batch_that_stopped_part_way_is_not_called_refused"
+UNIT-22782: "core/tests/test_sale_day_era_0109.py::test_the_buyers_contact_splits_the_sale_day_where_the_buyer_does"

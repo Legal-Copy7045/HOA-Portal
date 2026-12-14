@@ -231,3 +231,53 @@ def test_delivery_status_for_one_record_keeps_working(fake):
     (row,) = delivery.status_for("arc_decision:3")
     assert row["status"] == delivery.PENDING
     assert [s.about_key for s in sends.for_about("arc_decision:3")] == ["arc_decision:3"]
+
+
+def test_sends_about_a_matter_you_are_recused_from_are_masked(
+    fake, settings, django_capture_on_commit_callbacks
+):
+    """0.109.0 review EXP-005: the applicant on the board sees a neighbor ask
+    about their own request only as a send; another member sees it whole."""
+    from arc import services as arc
+    from arc import signoffs
+    from community.tests.factories import days_ago
+    from documents.attachments import attach
+    from documents.tests.helpers import pdf
+
+    settings.PORTAL_BASE_URL = "https://portal.example.com"
+    lot, neighbor_lot = LotFactory(), LotFactory()
+    applicant = make_member(board=True, lots=[lot], since=days_ago(400))
+    other = make_member(board=True)
+    make_member(lots=[neighbor_lot], email=TO)
+    signoffs.set_neighbors(lot, left=neighbor_lot, actor=other)
+    req = arc.create_request(lot=lot, title="Shed", description="8x10", actor=applicant)
+    attach(req, pdf("plans.pdf"), actor=applicant)
+    signoffs.prepare_signoffs(req, actor=applicant)
+    arc.ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(state="neighbors")
+    req.refresh_from_db()
+    with _as(other), django_capture_on_commit_callbacks(execute=True):
+        signoffs.send_signoffs(req, actor=other)
+    (mine,) = sends.withhold_recused(applicant, _rows())
+    (theirs,) = sends.withhold_recused(other, _rows())
+    assert theirs.reference == "1abcDE-000001-zz" and theirs.about_key
+    assert mine.about == "A matter you are recused from"
+    assert not mine.reference and not mine.by and not mine.about_key
+
+
+def test_a_plain_smtp_batch_that_stopped_part_way_is_not_called_refused(settings, monkeypatch):
+    """0.109.0 review BUG-004: which of the batch went is not known."""
+    from django.core.mail import EmailMessage, get_connection
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    settings.EMAIL_PROVIDER = "smtp"
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    from django.core.mail.backends import locmem
+
+    def boom(self, messages):
+        raise OSError("connection dropped")
+
+    monkeypatch.setattr(locmem.EmailBackend, "send_messages", boom)
+    msgs = [EmailMessage("S", "B", None, [f"n{i}@example.com"]) for i in range(2)]
+    get_connection(fail_silently=True).send_messages(msgs)
+    rows = [r for r in _rows() if r.state == sends.FAILED]
+    assert rows and all(r.label == sends.SMTP_PARTIAL_WORDS for r in rows)
