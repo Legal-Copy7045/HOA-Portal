@@ -118,6 +118,7 @@ def status() -> dict | None:
         "label": pos.label,
         "above_cents": cents - minimum.amount_cents,
         "below": cents < minimum.amount_cents,
+        "under_cents": max(0, minimum.amount_cents - cents),
     }
 
 

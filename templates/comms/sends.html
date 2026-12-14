@@ -31,7 +31,7 @@
       <td data-label="To">{{ r.to }}</td>
       <td data-label="Sent by">{{ r.by }}</td>
       <td data-label="Service and reference">{{ r.service }}{% if r.reference %}<div class="small"><code data-testid="send-reference">{{ r.reference }}</code></div>{% endif %}</td>
-      <td data-label="Status"><span class="status tone-{{ r.tone }}">{{ r.label }}</span>{% if r.reported_at %}<div class="small muted">{{ r.reported_at|date:"M j, g:i A" }}</div>{% endif %}</td>
+      <td data-label="Status"><span class="status tone-{{ r.tone }} status-wrap">{{ r.label }}</span>{% if r.reported_at %}<div class="small muted">{{ r.reported_at|date:"M j, g:i A" }}</div>{% endif %}</td>
     </tr>{% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="mail" title="Nothing was sent in these days" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
   <nav class="pager" aria-label="More sends">

@@ -164,15 +164,20 @@ def emails(
         mine = reports.get(row.pk, [])
         status = _message_status(row, mine)
         tracked = email_api.is_api(row.provider)
-        if status in (DELIVERED, BOUNCED):
-            state = CONFIRMED
-            label = "Delivered" if status == DELIVERED else "Bounced (confirmed by the service)"
+        kinds = {d.kind for d in mine}
+        if status == DELIVERED:
+            state, label = CONFIRMED, "Delivered"
+        elif status == BOUNCED:
+            # The service reported it did not arrive: one to look at.
+            state, label = FAILED, "Not delivered: the service reported a bounce"
         elif status == "held":
             state, label = UNTRACKED, "Held (pre-launch mail hold)"
         elif not tracked:
             state, label = UNTRACKED, "Sent (no delivery reports with SMTP)"
         elif now - row.sent_at > datetime.timedelta(hours=EMAIL_CONFIRM_HOURS):
             state, label = UNCONFIRMED, f"Not confirmed by {_service(row.provider)}"
+        elif "soft" in kinds:
+            state, label = WAITING, "Bounced for now: the service is trying again"
         else:
             state, label = WAITING, "Sent, waiting for the delivery report"
         out.append(

@@ -91,6 +91,31 @@ def test_a_delivery_report_confirms_it(fake):
     assert send.state == sends.CONFIRMED and send.label == "Delivered" and send.reported_at
 
 
+@pytest.mark.parametrize(
+    "kind,state,words",
+    [
+        ("hard", sends.FAILED, "Not delivered"),
+        ("soft", sends.WAITING, "Bounced for now"),
+    ],
+    ids=["hard", "soft"],
+)
+def test_a_bounce_is_never_shown_as_confirmed(fake, kind, state, words):
+    send_mail("S", "B", None, [TO])
+    with system_access("t"):
+        row = OutgoingEmail.objects.get()
+        EmailDelivery.objects.create(
+            outgoing=row,
+            provider_message_id=row.provider_message_id,
+            address_hash=bounces.address_hash(TO),
+            kind=kind,
+            occurred_at=timezone.now(),
+            dedupe="b1",
+        )
+    (send,) = _rows()
+    assert send.state == state and words in send.label
+    assert send.flagged == (kind == "hard")
+
+
 def test_no_report_after_a_day_is_flagged(fake):
     send_mail("S", "B", None, [TO])
     later = timezone.now() + datetime.timedelta(hours=sends.EMAIL_CONFIRM_HOURS + 1)

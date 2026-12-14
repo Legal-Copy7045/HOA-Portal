@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22772
+# highest issued: UNIT-22774
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18449,3 +18449,5 @@ UNIT-22769: "comms/tests/test_sends.py::test_delivery_status_for_one_record_keep
 UNIT-22770: "core/tests/test_sale_day_era_0109.py::test_a_record_made_on_the_sale_day_before_the_transfer_is_the_sellers"
 UNIT-22771: "core/tests/test_sale_day_era_0109.py::test_a_transfer_recorded_later_leaves_the_sale_day_to_both"
 UNIT-22772: "core/tests/test_sale_day_era_0109.py::test_a_first_owner_with_no_seller_keeps_their_whole_first_day"
+UNIT-22773: "comms/tests/test_sends.py::test_a_bounce_is_never_shown_as_confirmed[hard]"
+UNIT-22774: "comms/tests/test_sends.py::test_a_bounce_is_never_shown_as_confirmed[soft]"
