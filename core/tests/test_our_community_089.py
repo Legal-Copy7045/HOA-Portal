@@ -378,7 +378,14 @@ def test_owner_a_never_sees_owner_bs_unshared_details(client, owner):
     """Cross-owner: owner B on the board, sharing nothing; owner A sees B's
     name and office only, and B's photo address is refused to A."""
     owner_b = make_member(board=True, lots=[LotFactory(street_address="2 Bravo Way")])
-    _profile(owner_b, email="bravo-089@example.test", phone="555-0191", photo="photos/fict-b")
+    # 0.108: listed unless hidden; B hides their details.
+    _profile(
+        owner_b,
+        email="bravo-089@example.test",
+        phone="555-0191",
+        photo="photos/fict-b",
+        in_directory=False,
+    )
     html = _page(client, owner)
     assert _person(owner_b).display_name in _board_card(html)
     for secret in ("bravo-089@example.test", "0191", "2 Bravo Way"):

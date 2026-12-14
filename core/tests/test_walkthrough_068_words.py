@@ -120,7 +120,7 @@ def test_profile_for_a_tenant_has_no_directory_statement_notices_or_finance_word
 
 def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(client):
     page = _page(client, contact_of("view_only"), reverse("my_profile"))
-    assert 'name="in_directory"' not in page
+    assert 'name="hide_details"' not in page
     # They read the account and the budget, so statements and finance words
     # stay; the statement follows their one delivery choice (0.86.0).
     assert 'data-testid="statement-follows-choice"' in page and 'name="choice"' in page
@@ -130,7 +130,7 @@ def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(cli
 
 def test_profile_for_an_owner_keeps_the_directory(client):
     page = _page(client, make_member(lots=[LotFactory()]), reverse("my_profile"))
-    assert 'name="in_directory"' in page and "<h2>Neighbor directory</h2>" in page
+    assert 'name="hide_details"' in page and "<h2>Neighbor directory</h2>" in page
     assert 'data-testid="explain-words-card"' in page
 
 

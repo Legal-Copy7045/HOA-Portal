@@ -695,8 +695,10 @@ class ContactProfile(ScopedModel):
     mail_city = models.CharField(max_length=80, blank=True)
     mail_state = models.CharField(max_length=2, blank=True)
     mail_zip = models.CharField(max_length=10, blank=True)
-    # Directory: hidden unless the owner opts in, field by field (decision 5).
-    in_directory = models.BooleanField(default=False)
+    # Directory (0.108, owner 2026-12-14, replacing decision 5's opt-in):
+    # name and address listed unless the owner ticks "Hide my details";
+    # email, phone and photo stay opt-in, field by field.
+    in_directory = models.BooleanField(default=True)
     directory_show_email = models.BooleanField(default=False)
     directory_show_phone = models.BooleanField(default=False)
     # Profile photo (owner 2026-12-08, 0.88.0): the person's own picture,

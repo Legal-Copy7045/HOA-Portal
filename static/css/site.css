@@ -2894,6 +2894,7 @@ pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 10
 .lot-map-lot.is-mine polygon { fill: var(--notice-bg); stroke: var(--notice-line); stroke-width: 1.4; }
 .lot-map-lot.is-chosen polygon { fill: var(--green-700); stroke: var(--ink); stroke-width: 1.6; }
 .lot-map-lot.is-chosen text { fill: #fff; font-weight: 700; }
+.lot-map-outline { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
 .lot-map-tip { position: absolute; z-index: 5; max-width: 16rem; padding: .6rem .75rem; pointer-events: none; box-shadow: var(--shadow-lg); }
 .lot-map-panel { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem; min-height: 6rem; }
 .lot-map-panel .title, .lot-map-tip .title { font-weight: 700; }

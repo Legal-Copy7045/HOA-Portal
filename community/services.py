@@ -1907,7 +1907,10 @@ def _board_directory_details(viewer, person_ids: list[int]) -> dict[int, dict]:
         }
         listed: dict[int, list[str]] = {}
         if directory_on:
-            listed_ids = [pid for pid, p in profiles.items() if p.in_directory]
+            # 0.108: listed unless they hid their details (no profile = listed).
+            listed_ids = [
+                pid for pid in person_ids if pid not in profiles or profiles[pid].in_directory
+            ]
             for o in (
                 Ownership.objects.active().filter(person_id__in=listed_ids).select_related("lot")
             ):
@@ -3067,35 +3070,44 @@ def board_roster_public():
         ]
 
 
-def directory_entries():
-    """Current owners who opted in, with only the fields they chose to share."""
+def directory_entries(viewer=None):
+    """Current owners, with only the fields they chose to share. Since 0.108
+    (owner 2026-12-14) everyone is listed unless they ticked "Hide my
+    details"; a viewer who sees every home (``lot.view_all``: the board,
+    the manager, the auditor) still sees a hidden owner's name and address,
+    marked hidden, and never a field they did not share."""
     from django.urls import reverse
 
     from community.models import ContactProfile
 
-    with system_access("directory: opted-in fields only"):
-        profiles = {p.person_id: p for p in ContactProfile.objects.filter(in_directory=True)}
-        ownerships = (
-            Ownership.objects.active()
-            .filter(person_id__in=profiles)
-            .select_related("person", "lot")
-            .order_by("lot__number")
+    sees_hidden = viewer is not None and can(viewer, "lot.view_all")
+    with system_access("directory: shared fields only"):
+        ownerships = list(
+            Ownership.objects.active().select_related("person", "lot").order_by("lot__number")
         )
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
         entries = []
         for o in ownerships:
-            p = profiles[o.person_id]
+            p = profiles.get(o.person_id)
+            hidden = p is not None and not p.in_directory
+            if hidden and not sees_hidden:
+                continue
             entries.append(
                 {
                     "name": o.person.display_name,
                     "lot": o.lot.number,
                     "address": o.lot.label,
                     "street_address": o.lot.street_address,
-                    "email": o.person.email if p.directory_show_email else "",
-                    "phone": p.phone if p.directory_show_phone else "",
+                    "hidden": hidden,
+                    "email": o.person.email if p and not hidden and p.directory_show_email else "",
+                    "phone": p.phone if p and not hidden and p.directory_show_phone else "",
                     # 0.88.0: the photo only when they ticked "Also show my
                     # photo" (served after community.profile_photo.can_view).
                     "photo_url": reverse("profile_photo", args=[o.person_id])
-                    if p.directory_show_photo and p.photo
+                    if p and not hidden and p.directory_show_photo and p.photo
                     else "",
                     "initials": _initials(o.person.display_name),
                     "_sort": o.lot.sort_key,
@@ -3117,11 +3129,11 @@ def directory_count() -> int:
     on the directory with its opt-in)."""
     from community.models import ContactProfile
 
-    with system_access("directory: how many opted in"):
-        opted = ContactProfile.objects.filter(in_directory=True).values("person_id")
+    with system_access("directory: how many listed"):
+        hidden = ContactProfile.objects.filter(in_directory=False).values("person_id")
         return (
             Ownership.objects.active()
-            .filter(person_id__in=opted)
+            .exclude(person_id__in=hidden)
             .values("person_id")
             .distinct()
             .count()

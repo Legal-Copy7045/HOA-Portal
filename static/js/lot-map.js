@@ -38,10 +38,23 @@
       tip.hidden = true;
     }
 
+    // The chosen lot's heavy border is drawn again on top of every lot
+    // (0.108, owner 2026-12-14): lots drawn after it covered its shared
+    // edges, so only three of four sides showed. Moving the lot itself to
+    // the end would change the keyboard order, so a copy of its outline,
+    // which takes no clicks, sits last instead.
+    var svg = map.querySelector(".lot-map-svg");
+    var outline = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+    outline.setAttribute("class", "lot-map-outline");
+    outline.setAttribute("aria-hidden", "true");
+    if (svg) svg.appendChild(outline);
+
     function choose(lot) {
       if (chosen) chosen.classList.remove("is-chosen");
       chosen = lot;
       lot.classList.add("is-chosen");
+      var shape = lot.querySelector("polygon");
+      if (shape) outline.setAttribute("points", shape.getAttribute("points"));
       fill(panel, info(map, lot.getAttribute("data-lot")));
     }
 

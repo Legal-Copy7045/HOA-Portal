@@ -28,11 +28,15 @@ class ProfileForm(djforms.Form):
     """Directory and routine-update choices (the contact details have their
     own forms in the "How we reach you" card, D44)."""
 
-    in_directory = djforms.BooleanField(
+    # 0.108 (owner 2026-12-14): the choice reads as hiding, since property
+    # ownership is public; ticked means not listed (``in_directory`` False).
+    hide_details = djforms.BooleanField(
         required=False,
-        label="List me in the neighbor directory (name and address)",
-        widget=djforms.CheckboxInput(attrs=_described("in_directory")),
-        help_text="Leave this unchecked to stay out of the directory.",
+        label="Hide my details in the Directory "
+        "(I understand property ownership is public information).",
+        widget=djforms.CheckboxInput(attrs=_described("hide_details")),
+        help_text="Ticked, neighbors don't see your name on the lot map or in the directory. "
+        "The board and the manager still see who owns each home.",
     )
     directory_show_email = djforms.BooleanField(required=False, label="My email address")
     directory_show_phone = djforms.BooleanField(
@@ -77,8 +81,14 @@ class ProfileForm(djforms.Form):
             for name in DIRECTORY_FIELDS:
                 del self.fields[name]
 
+    def clean(self):
+        data = super().clean()
+        if "hide_details" in self.fields:
+            data["in_directory"] = not data.pop("hide_details", False)
+        return data
 
-DIRECTORY_FIELDS = ("in_directory", "directory_show_email", "directory_show_phone")
+
+DIRECTORY_FIELDS = ("hide_details", "directory_show_email", "directory_show_phone")
 DIRECTORY_FIELDS += ("directory_show_photo",)
 
 
@@ -236,7 +246,8 @@ def my_profile(request):
     )
     initial = {}
     if profile:
-        initial = {f: getattr(profile, f) for f in ProfileForm.base_fields}
+        initial = {f: getattr(profile, f) for f in ProfileForm.base_fields if f != "hide_details"}
+        initial["hide_details"] = not profile.in_directory
         initial.setdefault("board_email_mode", profile.board_email_mode)
         initial["weekly_digest"] = "weekly" if profile.weekly_digest else "now"
     homes = services.current_homes(person) if person else []
@@ -648,7 +659,7 @@ def directory(request):
         context["committees"] = committee_directory()
     else:
         context["tab"] = "owners"
-        context["entries"] = services.directory_entries()
+        context["entries"] = services.directory_entries(request.user)
     # The lot map (owner 2026-12-10): the map sits at the top of every tab
     # (owner 2026-12-13), under the same access rules as before.
     from community import lot_map

@@ -140,14 +140,12 @@ def test_board_dashboard_page_has_next_steps_first_and_more_collapsed(client, w,
         ],
     )
     html = _page(client, w["board"], mode="board")
-    assert html.index('data-testid="next-steps"') < html.index('data-testid="more-board"')
     steps = html.split('data-testid="next-steps"')[1].split("</section>")[0]
     assert "Pay the roofer" in steps and "Reply to Sam" in steps
     assert "Due today" in steps and ">Approve</a>" in steps and ">Reply</a>" in steps
-    # The existing panels are under "More", closed.
-    more_tag = html.split('data-testid="more-board"')[0].rsplit("<details", 1)[1]
-    assert " open" not in more_tag
-    assert 'id="finance-glance"' in html.split('data-testid="more-board"')[1]
+    # 0.108 (owner 2026-12-14): the Board zone's "More: everything waiting
+    # for the association, finance at a glance" is gone.
+    assert 'data-testid="more-board"' not in html and "More: everything waiting" not in html
 
 
 def test_empty_hub_says_so_and_what_is_coming(client, w, monkeypatch):

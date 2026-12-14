@@ -168,16 +168,16 @@
       </details>
     </section>
 
-    {% if form.in_directory %}
+    {% if form.hide_details %}
     {# 3. Neighbor directory (owners only; named Owner directory before 0.89.0): listed, and what it shows (the photo off by default) #}
     <section class="card" id="directory" data-testid="directory-card">
       <h2>Neighbor directory</h2>
       {% with form=forms.directory %}
       {% include "partials/form_errors.html" %}
       <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="directory">
-        <label class="choice" for="{{ form.in_directory.auto_id }}">{{ form.in_directory }} {{ form.in_directory.label }}</label>
-        <div class="help" id="id_in_directory_help">{{ form.in_directory.help_text }}</div>
-        <fieldset class="nested"><legend>If you're listed, also show</legend>
+        <label class="choice" for="{{ form.hide_details.auto_id }}">{{ form.hide_details }} {{ form.hide_details.label }}</label>
+        <div class="help" id="id_hide_details_help">{{ form.hide_details.help_text }}</div>
+        <fieldset class="nested"><legend>Unless hidden, also show</legend>
           <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
           <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
           <label class="choice" for="{{ form.directory_show_photo.auto_id }}">{{ form.directory_show_photo }} {{ form.directory_show_photo.label }}{% if not photo_url %} <span class="small muted">(add one with the circle at the top)</span>{% endif %}</label>

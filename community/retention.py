@@ -114,7 +114,6 @@ def _has_details(profile: ContactProfile) -> bool:
         profile.phone
         or profile.mailing_address
         or profile.mail_street
-        or profile.in_directory
         or profile.directory_show_email
         or profile.directory_show_phone
         or profile.sms_number
