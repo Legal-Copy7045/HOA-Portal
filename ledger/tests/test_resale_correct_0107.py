@@ -230,6 +230,9 @@ def test_history_shows_each_email_mailing_and_download_with_its_certificate(clie
     assert "Certificate 1 issued" in whats and "Corrected certificate 2 issued" in whats
     emailed = next(e for e in entries if e.what == "Emailed certificate 2")
     assert emailed.who == issued["board"] and emailed.detail.startswith("To 1 person")
+    # 0.107.0 review BUG-002: who marked it mailed is on the history.
+    mailed = next(e for e in entries if e.what == "Mailed certificate 2")
+    assert mailed.who == issued["board"]
     # Newest first.
     assert entries == sorted(entries, key=lambda e: e.at, reverse=True)
     # The page shows it.

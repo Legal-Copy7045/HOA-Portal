@@ -167,6 +167,7 @@ def test_i_m_here_takes_the_session_sign_in_while_the_meeting_is_live(w):
     assert r.status_code == 302 and "reauthenticate" not in r["Location"]
     checkin = MeetingCheckIn.objects.get(meeting=m, person=b[1].person)
     assert checkin.fresh_method == "totp"
+    assert checkin.basis == live_meeting.LIVE_SESSION  # 0.106.0 review EXP-006
     event = AuditEvent.objects.filter(action="meeting.checked_in").latest("pk")
     assert event.metadata["basis"] == live_meeting.LIVE_SESSION
 
@@ -445,7 +446,12 @@ def _client_with(user, authenticator, *, age: float = 0) -> Client:
     c.force_login(user)
     session = c.session
     session[fresh_mfa.SESSION_KEY] = [
-        {"method": "mfa", "type": authenticator.type, "id": authenticator.pk, "at": time.time() - age}
+        {
+            "method": "mfa",
+            "type": authenticator.type,
+            "id": authenticator.pk,
+            "at": time.time() - age,
+        }
     ]
     session.save()
     return c
@@ -483,3 +489,40 @@ def test_removing_the_passkey_ends_its_fresh_check_and_a_remaining_one_still_cou
     assert fresh_mfa.fresh_type(req) is None
     # Confirming with the passkey that remains is fresh again.
     assert fresh_mfa.is_fresh(_request(_client_with(user, kept), user))
+
+
+def test_a_check_in_past_the_live_window_records_a_fresh_basis(w):
+    """0.106.0 review EXP-006/EXP-009: the row says what let it through."""
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    LiveMeeting.objects.filter(meeting=m).update(
+        started_at=timezone.now()
+        - datetime.timedelta(hours=live_meeting.LIVE_WINDOW_HOURS, minutes=1)
+    )
+    _post(_client(b[1]), m, "check_in")  # a check just now
+    checkin = MeetingCheckIn.objects.get(meeting=m, person=b[1].person)
+    assert checkin.basis == live_meeting.FRESH
+
+
+def test_a_demo_switched_session_is_never_covered(w, monkeypatch):
+    """EXP-009: a board member viewing as a persona gets no exemption."""
+    from core import demo_mode
+
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    req = _request(_client(b[1], age=60), b[1])
+    assert live_meeting.live_session_covers(m, req)
+    monkeypatch.setattr(demo_mode, "switched", lambda request: True)
+    assert not live_meeting.live_session_covers(m, req)
+
+
+def test_a_recovery_code_or_emailed_code_never_counts(w):
+    """EXP-009: only a passkey or app use counts toward the 12 hours."""
+    b = w["board"]
+    m = _meeting(b[0])
+    _post(_client(b[0]), m, "start")
+    for kind in ("recovery_codes", "code"):
+        req = _request(_client(b[1], age=60, kind=kind), b[1])
+        assert not live_meeting.live_session_covers(m, req), kind
