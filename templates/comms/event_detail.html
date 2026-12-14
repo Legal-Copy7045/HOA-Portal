@@ -154,6 +154,7 @@
     {% if social.others %}<h3{% clarity_unmask %}>Also bringing</h3>
     {# Same name (any case or spacing) is one entry with how many homes bring it. Other owners never see which home; the committee and the board do (owner 2026-12-08). #}
     {# 0.108 (owner 2026-12-14): laid out as the "What to bring" table above, Item | Requested | Quantity | Person, so both read the same. Nobody requested these, so Requested is a dash. #}
+    {# data-wide: stacks on phones with its own layout (table.bring in site.css), as the What to bring table #}
     <table class="bring" data-wide data-testid="others-list">
       <thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th><th>Person</th><th><span class="sr-only">Actions</span></th></tr></thead>
       {% for g in social.others %}<tbody class="item bring-row" data-testid="bring-row"{% if social.sees_homes %} data-home-list="1"{% endif %}>

@@ -699,6 +699,9 @@ class ContactProfile(ScopedModel):
     # name and address listed unless the owner ticks "Hide my details";
     # email, phone and photo stay opt-in, field by field.
     in_directory = models.BooleanField(default=True)
+    # Residents who are not on the deed (household members, tenants; owner
+    # 2026-12-14): never listed unless they choose to show on their home's card.
+    resident_in_directory = models.BooleanField(default=False)
     directory_show_email = models.BooleanField(default=False)
     directory_show_phone = models.BooleanField(default=False)
     # Profile photo (owner 2026-12-08, 0.88.0): the person's own picture,

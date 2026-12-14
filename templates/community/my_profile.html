@@ -188,6 +188,26 @@
     </section>
     {% endif %}
 
+    {% if forms.resident_directory %}
+    {# 3b. Neighbor directory for a household member or tenant (owner 2026-12-14): off unless they choose to show on their home's card. #}
+    <section class="card" id="directory" data-testid="resident-directory-card">
+      <h2>Neighbor directory</h2>
+      {% with form=forms.resident_directory %}
+      {% include "partials/form_errors.html" %}
+      <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="resident_directory">
+        <label class="choice" for="{{ form.resident_in_directory.auto_id }}">{{ form.resident_in_directory }} {{ form.resident_in_directory.label }}</label>
+        <div class="help" id="id_resident_in_directory_help">{{ form.resident_in_directory.help_text }}</div>
+        <fieldset class="nested"><legend>If shown, also show</legend>
+          <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
+          <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
+          <label class="choice" for="{{ form.directory_show_photo.auto_id }}">{{ form.directory_show_photo }} {{ form.directory_show_photo.label }}{% if not photo_url %} <span class="small muted">(add one with the circle at the top)</span>{% endif %}</label>
+        </fieldset>
+        <div class="form-actions"><button type="submit" class="secondary">Save listing</button></div>
+      </form>
+      {% endwith %}
+    </section>
+    {% endif %}
+
     {# 4. Email updates: the weekly digest, board emails for board members, and alerts on this device #}
     <section class="card" id="choices" data-testid="notifications-card">
       <h2>Email updates</h2>

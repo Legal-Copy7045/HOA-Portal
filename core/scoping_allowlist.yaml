@@ -677,6 +677,7 @@
   "set_photo": {uses: 1, reason: "profile photo: own profile"}
 "community/profile_views.py":
   "_is_owner": {uses: 1, reason: "my profile: owner on the deed"}
+  "_is_resident": {uses: 1, reason: "my profile: whether the signed-in person is a household member or tenant (their own contact rows only), to offer the directory choice"}
 "community/register_import.py":
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}

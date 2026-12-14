@@ -2888,6 +2888,7 @@ def update_my_profile(
     directory_show_email: bool = False,
     directory_show_phone: bool = False,
     directory_show_photo: bool | None = None,
+    resident_in_directory: bool | None = None,
     weekly_digest: bool | None = None,
     board_email_mode: str | None = None,
     request: HttpRequest | None = None,
@@ -2957,6 +2958,18 @@ def update_my_profile(
                 else directory_show_photo
             )
             profile.directory_show_photo = in_directory and show_photo
+        if resident_in_directory is not None:
+            # A resident not on the deed (owner 2026-12-14): shown on their
+            # home's card only when they choose it, with what they chose.
+            profile.resident_in_directory = resident_in_directory
+            profile.directory_show_email = resident_in_directory and directory_show_email
+            profile.directory_show_phone = resident_in_directory and directory_show_phone
+            show_photo = (
+                profile.directory_show_photo
+                if directory_show_photo is None
+                else directory_show_photo
+            )
+            profile.directory_show_photo = resident_in_directory and show_photo
         if weekly_digest is not None:
             profile.weekly_digest = weekly_digest
         if board_email_mode is not None:
@@ -2971,6 +2984,7 @@ def update_my_profile(
                 "notice_consent": profile.electronic_notice_consent,
                 "consent_changed": consent_changed,
                 "in_directory": profile.in_directory,
+                "resident_in_directory": profile.resident_in_directory,
                 "board_email_mode": profile.board_email_mode,
             },
         )
@@ -3110,11 +3124,58 @@ def directory_entries(viewer=None):
                     if p and not hidden and p.directory_show_photo and p.photo
                     else "",
                     "initials": _initials(o.person.display_name),
-                    "_sort": o.lot.sort_key,
+                    "resident": False,
+                    "_sort": (o.lot.sort_key, 0),
+                }
+            )
+        # Residents not on the deed (owner 2026-12-14): household members and
+        # tenants of a home's current account, only when they chose to show.
+        owners_by_lot = {(o.lot_id, o.person_id) for o in ownerships}
+        contacts = list(
+            AccountContact.objects.active()
+            .filter(
+                kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
+                account__lot_id__in={o.lot_id for o in ownerships},
+                account__closed_on__isnull=True,
+                person__contact__resident_in_directory=True,
+            )
+            .select_related("person", "person__contact", "account__lot")
+        )
+        for c in contacts:
+            lot, p = c.account.lot, c.person.contact
+            if (lot.pk, c.person_id) in owners_by_lot:
+                continue
+            entries.append(
+                {
+                    "name": c.person.display_name,
+                    "lot": lot.number,
+                    "address": lot.label,
+                    "street_address": lot.street_address,
+                    "hidden": False,
+                    "resident": True,
+                    "email": c.person.email if p.directory_show_email else "",
+                    "phone": p.phone if p.directory_show_phone else "",
+                    "photo_url": reverse("profile_photo", args=[c.person_id])
+                    if p.directory_show_photo and p.photo
+                    else "",
+                    "initials": _initials(c.person.display_name),
+                    "_sort": (lot.sort_key, 1),
                 }
             )
     entries.sort(key=lambda e: e.pop("_sort"))
     return entries
+
+
+def directory_houses(entries: list[dict]) -> list[dict]:
+    """The directory's entries one card per home (owner 2026-12-14): its
+    owners first, then the residents who chose to show."""
+    houses: dict = {}
+    for e in entries:
+        house = houses.setdefault(
+            e["lot"], {"lot": e["lot"], "address": e["address"], "owners": [], "residents": []}
+        )
+        house["residents" if e.get("resident") else "owners"].append(e)
+    return list(houses.values())
 
 
 def _initials(name: str) -> str:

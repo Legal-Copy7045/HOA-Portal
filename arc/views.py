@@ -203,14 +203,6 @@ class PermitDecisionForm(forms.Form):
         help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
     )
 
-    def __init__(self, *args, may_confirm: bool = True, **kwargs):
-        super().__init__(*args, **kwargs)
-        if not may_confirm:
-            # 0.108 review BUG-001: the member who asked for it returns or denies only.
-            self.fields["outcome"].choices = [
-                c for c in self.fields["outcome"].choices if c[0] != ArcState.APPROVED
-            ]
-
 
 class NewRequestForm(ProjectForm):
     lot = _AddressChoice(queryset=Lot.objects.none(), label="Property", empty_label="Choose...")
@@ -750,12 +742,7 @@ def arc_detail(request, pk):
                     can_decide_appeal and services.needs_meeting_reference(req, stage, user)
                 )
             ),
-            # 0.108 review BUG-001: the member who asked for the permit does not confirm it.
-            "permit_form": PermitDecisionForm(
-                may_confirm=not can_decide_permit or services.may_confirm_permit(req, user)
-            ),
-            "permit_asked_by_me": bool(can_decide_permit)
-            and not services.may_confirm_permit(req, user),
+            "permit_form": PermitDecisionForm(),
             "can_upload_permit": can_upload_permit,
             "permit_state": permit_state,
             "size_items": size_items,

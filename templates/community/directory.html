@@ -19,9 +19,12 @@
     {% for c in committees %}<section class="card"><h2>{{ c.name }}</h2>{% if c.purpose %}<p class="small">{{ c.purpose }}</p>{% endif %}
       <p class="small">{% for m in c.members %}{{ m.name }}{% if m.chair %} (chair){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">No members yet.</span>{% endfor %}</p></section>
     {% empty %}<section class="card">{% include "partials/empty.html" with icon="users" title="No committees yet" %}</section>{% endfor %}
-  {% elif entries %}
-    <div class="grid grid-3">{% for e in entries %}<section class="card person-card"><div class="person-card-head">{% if e.photo_url %}<img class="avatar" src="{{ e.photo_url }}" alt="" width="48" height="48" loading="lazy" data-testid="directory-photo">{% else %}<span class="avatar" aria-hidden="true">{{ e.initials }}</span>{% endif %}<div><div class="small muted">{{ e.address }}</div><div class="title">{{ e.name }}</div>{% if e.hidden %}<div class="small muted" data-testid="directory-hidden">Hidden from neighbors</div>{% endif %}</div></div>
-      {% if e.email %}<div class="small">{% icon "mail" %} <a href="mailto:{{ e.email }}">{{ e.email }}</a></div>{% endif %}{% if e.phone %}<div class="small">{{ e.phone|phone }}</div>{% endif %}</section>{% endfor %}</div>
+  {% elif houses %}
+    {# Owner 2026-12-14: one card per home: every owner listed, then the residents (household members, tenants) who chose to show. #}
+    <div class="grid grid-3">{% for h in houses %}<section class="card house-card" data-testid="house-card"><div class="small muted house-address">{{ h.address }}</div>
+      {% for e in h.owners %}{% include "community/_directory_person.html" %}{% endfor %}
+      {% if h.residents %}<div class="small muted house-residents" data-testid="house-residents">Also living here</div>{% for e in h.residents %}{% include "community/_directory_person.html" %}{% endfor %}{% endif %}
+    </section>{% endfor %}</div>
   {% else %}<section class="card">{% include "partials/empty.html" with icon="users" title="Nobody is listed" text="Every owner chose to hide their details." %}</section>{% endif %}
 {% endblock %}
 {% block extra_body %}{% if lot_map %}<script src="{% static 'js/lot-map.js' %}"></script>{% endif %}{% endblock %}

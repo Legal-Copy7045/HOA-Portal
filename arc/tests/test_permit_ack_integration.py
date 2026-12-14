@@ -142,8 +142,13 @@ def test_the_owner_only_uploads_and_submits_the_permits(w, kinds, client):  # no
     client.force_login(w["owner"])
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     parts = _sections(page)
-    assert 'data-testid="arc-permit-section"' in parts["top"]
-    assert 'data-testid="arc-permit-ask"' in parts["top"]
+    # Owner 2026-12-14 (screenshots): the permit is the owner's next step in the
+    # main column, after the description and above the neighbors' acknowledgments.
+    assert 'data-testid="arc-permit-section"' in parts["main"]
+    assert 'data-testid="arc-permit-ask"' in parts["main"]
+    main = parts["main"]
+    assert main.index("arc-permit-section") < main.index('data-testid="fold-neighbors"')
+    assert 'data-testid="fold-neighbors" open' not in main
     assert "approval-ack-form" not in page and "approved this project pending" not in page
     assert 'data-testid="arc-submit-permits"' not in page  # nothing uploaded yet
     _upload(req, w["owner"])
@@ -162,8 +167,10 @@ def test_a_reviewer_sees_the_details_beside_and_checks_the_permit_on_top(w, kind
     _upload(req, w["owner"])
     services.ARC.apply(req, "submit_permit", actor=w["owner"])
     parts = _sections(client.get(reverse("arc_detail", args=[req.pk])).content.decode())
-    assert 'data-testid="arc-permit-section"' in parts["top"] and "Check the permit" in parts["top"]
-    assert "arc-permit-section" not in parts["side"]
+    assert (
+        'data-testid="arc-permit-section"' in parts["main"] and "Check the permit" in parts["main"]
+    )
+    assert "arc-permit-section" not in parts["side"] + parts["top"]
 
 
 def test_a_permit_is_confirmed_without_a_citation_and_returned_with_comments(w, kinds):  # noqa: F811

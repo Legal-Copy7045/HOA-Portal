@@ -133,22 +133,16 @@ def _asked_for_permit(w):  # noqa: F811
     return req
 
 
-def test_the_member_who_asked_for_the_permit_does_not_confirm_it_alone(w):  # noqa: F811
-    """BUG-001 (high; owner card 2026-12-14): one vote asks for the permit, so
-    a different member confirms it; a full approval always involves two
-    members while arc.approvals_required is above 1."""
+def test_any_member_confirms_the_permit_even_the_one_who_asked(w):  # noqa: F811
+    """Owner 2026-12-14 (card, after the 0.108 review's BUG-001): once the
+    permit is in, any committee member checks and approves it, also the
+    member whose vote asked for it."""
     from arc.tests.test_permit_required import _upload
 
     req = _asked_for_permit(w)
     _upload(req, w["owner"])
     req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
-    assert not services.may_confirm_permit(req, w["r1"])
-    with pytest.raises(services.ArcError, match="different committee member"):
-        services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["r1"])
-    assert not Decision.objects.filter(request=req).exists()
-    # The asker may still return it with comments.
-    assert services.may_confirm_permit(req, w["r2"])
-    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["r2"])
+    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["r1"])
     assert final.outcome == ArcState.APPROVED
 
 
@@ -186,19 +180,14 @@ def test_the_permit_email_never_goes_to_a_former_owner(w):  # noqa: F811
     assert mail.outbox == []
 
 
-def test_the_asker_is_not_offered_confirm_on_the_page(client, w):  # noqa: F811
-    """0.108 screenshots: the member who asked for the permit sees Return and
-    Deny only; another member is offered Confirm."""
+def test_the_asker_is_offered_confirm_on_the_page(client, w):  # noqa: F811
+    """The member who asked for the permit sees Confirm like anyone else."""
     from arc.tests.test_permit_required import _upload
 
     req = _asked_for_permit(w)
     _upload(req, w["owner"])
     services.ARC.apply(req, "submit_permit", actor=w["owner"])
     client.force_login(w["r1"])
-    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-    assert 'data-testid="arc-permit-other-member"' in page
-    assert "Permit confirmed: approve the project" not in page
-    client.force_login(w["r2"])
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert "Permit confirmed: approve the project" in page
 
@@ -222,3 +211,21 @@ def test_the_owner_sees_submit_all_permits_in_the_permit_box_only(client, w):  #
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert 'data-testid="arc-submit-permits"' in page
     assert 'data-testid="arc-submit-permits-waiting"' not in page
+
+
+def test_a_member_never_approves_the_permit_on_their_own_home(w):  # noqa: F811
+    """Owner 2026-12-14: yes to the permit they asked for, never their own ARC
+    request: a committee member who owns the home is recused from its permit
+    check too."""
+    from arc.tests.test_permit_required import _upload
+    from community.models import Person, Role
+    from community.tests.factories import make_member as _make
+
+    reviewer_owner = _make(lots=[w["lot"]], roles=[Role.ARC_REVIEWER])
+    req = _asked_for_permit(w)
+    _upload(req, w["owner"])
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    assert Person.objects.unscoped("t").filter(user=reviewer_owner).exists()
+    with pytest.raises(Exception, match=r"recused|own"):
+        services.decide_permit(req, outcome=ArcState.APPROVED, actor=reviewer_owner)
+    assert req.state == ArcState.PERMIT_REVIEW
