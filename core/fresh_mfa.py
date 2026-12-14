@@ -115,20 +115,55 @@ def accepted_types(user) -> frozenset[str]:
     return frozenset({PASSKEY}) if has_passkey(user) else frozenset({PASSKEY, APP})
 
 
+_IDS_ATTR = "_fresh_mfa_current_ids"
+
+
+def _current_ids(request, user) -> frozenset:
+    """The ids of the passkeys and apps ``user`` has now, read once per
+    request. A use recorded in the session by a passkey or app since removed
+    never counts (0.106.0 review EXP-003, owner 2026-12-13): removing it ends
+    the sign-in it gave at once, for the fresh check and for the live
+    meeting's 12 hours alike; the next sensitive step asks for one that
+    remains."""
+    from allauth.mfa.models import Authenticator
+
+    cached = getattr(request, "__dict__", {}).get(_IDS_ATTR)
+    if cached is not None and cached[0] == user.pk:
+        return cached[1]
+    ids = frozenset(
+        Authenticator.objects.filter(
+            user=user, type__in=(Authenticator.Type.WEBAUTHN, Authenticator.Type.TOTP)
+        ).values_list("pk", flat=True)
+    )
+    with contextlib.suppress(AttributeError):
+        setattr(request, _IDS_ATTR, (user.pk, ids))
+    return ids
+
+
+def _counts(entry, wanted, waiting, current) -> bool:
+    """A session entry for an accepted, working second factor: a passkey or
+    app of the wanted type, not in its 24-hour wait, and (allauth records the
+    authenticator's id with every use) not removed since."""
+    if not isinstance(entry, dict) or entry.get("method") != "mfa":
+        return False
+    if entry.get("type") not in wanted or entry.get("id") in waiting:
+        return False
+    return "id" not in entry or entry.get("id") in current
+
+
 def last_factor(request) -> tuple[float, str] | None:
     """(when, type) of the newest accepted second factor used in this
     session (a passkey, or an app code for a login without a passkey; the
-    sign-in itself counts), or None."""
+    sign-in itself counts; never one removed since, EXP-003), or None."""
     user = getattr(request, "user", None)
     if user is None or not user.is_authenticated:
         return None
     wanted = accepted_types(user)
     waiting = _waiting(user)
+    current = _current_ids(request, user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
-        if not isinstance(entry, dict) or entry.get("method") != "mfa":
-            continue
-        if entry.get("type") not in wanted or entry.get("id") in waiting:
+        if not _counts(entry, wanted, waiting, current):
             continue
         try:
             at = float(entry.get("at"))
@@ -172,11 +207,10 @@ def fresh_type(request, now: float | None = None) -> str | None:
         return None
     wanted = accepted_types(request.user)
     waiting = _waiting(request.user)
+    current = _current_ids(request, request.user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
-        if not isinstance(entry, dict) or entry.get("method") != "mfa":
-            continue
-        if entry.get("type") not in wanted or entry.get("id") in waiting:
+        if not _counts(entry, wanted, waiting, current):
             continue
         try:
             at = float(entry.get("at"))

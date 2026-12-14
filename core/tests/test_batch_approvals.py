@@ -140,7 +140,8 @@ def test_the_dashboard_board_zone_links_to_the_decisions(client, w):
     board_owner = make_member(board=True, lots=[LotFactory(street_address="5 Charlie Way")])
     client.force_login(board_owner)
     page = client.get(reverse("home")).content.decode()
-    assert reverse("decisions") in page and 'data-testid="dash-decisions"' in page
+    # 0.108: the Board zone is its hub, whose link reads the same.
+    assert reverse("decisions") in page and 'data-testid="dash-decisions-link"' in page
     client.force_login(w["b2"])  # a board member without a home: the staff panel
     page = client.get(reverse("home")).content.decode()
     assert 'data-testid="dash-decisions"' in page

@@ -95,7 +95,8 @@ def _later(days: int):
     [
         (ArcState.APPROVED, ""),
         (ArcState.APPROVED_WITH_CONDITIONS, "Black aluminum only"),
-        (ArcState.APPROVED_PENDING_PERMIT, "Township building permit"),
+        # Owner 2026-12-14: waiting for a permit is not an approval (no
+        # decision): see test_permit_ack_integration.
     ],
 )
 def test_every_approval_keeps_the_wording_and_prints_it(w, outcome, conditions):
@@ -527,19 +528,6 @@ def test_the_acknowledgment_blocks_nothing_else(w):
     assert final.outcome == ArcState.APPROVED
 
 
-def test_one_acknowledgment_covers_the_full_approval_with_the_same_wording(w):
-    from arc.tests.test_permit_approval import _upload
-
-    req, _ = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
-    _ack(req, w["owner"])
-    _upload(req, w["owner"])
-    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
-    final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
-    assert an.acknowledgement_for(final) is not None
-    with system_access("t"):
-        assert an.waiting(req) is None
-
-
 def test_the_setting_steps_are_in_the_setup_wizard(w, client):
     client.force_login(w["board"])
     page = client.get(reverse("setup_step", args=["arc"])).content.decode()
@@ -599,27 +587,6 @@ def test_h1_no_consent_inactive_login_or_no_login_means_paper(w):
         assert an.email_targets([no_login.person.pk]) == {}
 
 
-def test_m1_a_stale_or_replayed_form_is_refused(w, client):
-    req, first = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
-    old = _ids(req)
-    from arc.tests.test_permit_approval import _upload
-
-    an.save(text="{association} approves the look.", citation="Res. 7", actor=w["board"])
-    _upload(req, w["owner"])
-    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
-    services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
-    req.refresh_from_db()
-    client.force_login(w["owner"])
-    client.post(reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **old})
-    assert not ApprovalAcknowledgement.objects.exists()
-    with pytest.raises(an.NoticeError, match="changed"):
-        an.acknowledge(req, read=True, actor=w["owner"], **old)
-    with pytest.raises(an.NoticeError, match="changed"):
-        an.acknowledge(req, read=True, actor=w["owner"])  # no ids at all
-    _ack(req, w["owner"])
-    assert ApprovalAcknowledgement.objects.get().decision_id != first.pk
-
-
 def test_m2_my_items_reads_a_fixed_number_of_queries(w, django_assert_max_num_queries):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
@@ -672,22 +639,6 @@ def test_m4_reminders_every_few_days_then_weekly(w):
         assert an.run_reminders()["reminded"] == 0  # weekly now
     with _later(37):
         assert an.run_reminders()["reminded"] == 1
-
-
-def test_l1_a_stop_carries_over_to_the_full_approval_with_the_same_wording(w):
-    from arc.tests.test_permit_approval import _upload
-
-    req, _ = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
-    with _later(30):
-        an.stop_reminders(req, actor=w["board"])
-        _upload(req, w["owner"])
-        req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
-        final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
-        assert an.stopped(final) is not None
-    with _later(34):
-        assert an.run_reminders()["reminded"] == 0
-    with _later(70):
-        assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
 
 
 def test_l2_reminders_pause_while_an_appeal_is_open(w):

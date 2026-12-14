@@ -379,6 +379,35 @@ REGISTRY: dict[str, RuleSpec] = {
             choices=(("restart", "Restarts"), ("continue", "Continues where it stopped")),
         ),
         RuleSpec(
+            "arc.return_votes_required",
+            "Committee members needed to send an ARC request back to the owner (changes or a "
+            "township permit)",
+            INT,
+            "1",
+            "Architectural review",
+            'Owner 2026-12-14: one member\'s "send back for changes" or "approve pending '
+            'township permit" vote returns the request to the owner at once, waiting for '
+            "their update; it is not an approval. Set a higher number to have that many agree "
+            "first (never more than the members needed to decide).",
+            minimum=1,
+            maximum=9,
+        ),
+        RuleSpec(
+            "arc.deny_and_return",
+            "When one member votes to deny and another to send the request back to the owner",
+            TEXT,
+            "wait",
+            "Architectural review",
+            "Wait (owner 2026-12-14): a vote to deny goes to the full committee, holding the "
+            "request in review until enough members agree on one decision. Return: the request "
+            "still goes back to the owner for their update, and the committee votes again on "
+            "the updated request.",
+            choices=(
+                ("return", "It goes back to the owner"),
+                ("wait", "It waits until the members agree"),
+            ),
+        ),
+        RuleSpec(
             "arc.resubmit_days",
             "Days an owner has to resubmit after changes were requested",
             DAYS,
@@ -2574,6 +2603,16 @@ def citation_problem(key: str, value: str, citation: str, silent: bool | None = 
         # Owner 2026-12-13 ("way too confusing"): insurance minimums are
         # optional and advisory; where one comes from is optional too.
         return ""
+    # 0.106.0 review BUG-009: the documents-are-silent answer (this form's or
+    # import's own, else the recorded one) makes the governed settings the
+    # board's call, needing no citation.
+    if spec is not None:
+        if silent is None:
+            silent = any(spec.group == group for _a, group in SILENT_GATES.values()) and (
+                documents_silent(spec)
+            )
+        if silent:
+            return ""
     if spec is not None and spec.citation_required and (value or "") != "":
         if not (citation or "").strip():
             return (
@@ -2846,6 +2885,8 @@ BOARD_CALL_KEYS: frozenset[str] = frozenset(
         "arc.approvals_required",
         "arc.refer_days_before_deadline",
         "arc.clock_on_resubmission",
+        "arc.return_votes_required",
+        "arc.deny_and_return",
         "arc.resubmit_days",
         "meeting.packet_notice_days",
         "resale.cert.management_agreement_date",

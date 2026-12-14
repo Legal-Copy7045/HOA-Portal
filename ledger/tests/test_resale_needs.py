@@ -193,7 +193,7 @@ def test_the_next_certificate_starts_from_the_last_ones_answers(client, ready, n
     nxt = _fresh(ready)
     values, source = resale.prefill(nxt)
     assert values["judgments"] == "Smith v. Association (test)"
-    assert source.startswith(f"certificate #{obj.pk}, issued ")
+    assert source.startswith(f"certificate {obj.number_label}, issued ")
     # Shown on the form, not saved: Issue still needs the board to save them.
     client.force_login(ready["treasurer"])
     page = client.get(reverse("resale_detail", args=[nxt.pk])).content.decode()

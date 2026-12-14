@@ -139,6 +139,12 @@
   "letter_pdf": {uses: 1, reason: "ARC approval: the letter"}
   "paper_letter_sent": {uses: 1, reason: "ARC approval: paper letter"}
   "run_reminders": {uses: 1, reason: "ARC approval reminders"}
+"arc/completion.py":
+  "_addresses": {uses: 1, reason: "system task: the applicant's login email for the completion reminder, no request or actor"}
+  "_open_approved": {uses: 1, reason: "daily system task: every approved request not yet completed, no actor"}
+  "approved_on": {uses: 1, reason: "the request's own latest approval date, read for a request already in scope"}
+  "next_reminder_on": {uses: 1, reason: "the request's own completion reminders, read for a request already in scope"}
+  "run_reminders": {uses: 1, reason: "daily system task: records the reminder sent, no actor"}
 "arc/neighbor_import.py":
   "_open_requests": {uses: 2, reason: "neighbors import: open requests; neighbors import"}
   "check": {uses: 1, reason: "neighbors import: lots"}
@@ -149,6 +155,7 @@
   "decision_email": {uses: 1, reason: "ARC decision email: approval wording"}
   "send_changes_requested_email": {uses: 1, reason: "ARC changes requested email"}
   "send_decision_email": {uses: 1, reason: "ARC decision email"}
+  "send_permit_requested_email": {uses: 1, reason: "background email task by id: the applicant and the request, no actor"}
   "unsent_for": {uses: 1, reason: "which applicants a decision email did not reach, read for the Decisions card of a request the viewer already opened through its scoped page"}
 "arc/paper.py":
   "_actor_person": {uses: 1, reason: "arc paper checker"}
@@ -168,6 +175,7 @@
   "waiting_count": {uses: 1, reason: "arc paper waiting"}
   "waiting_requests": {uses: 1, reason: "arc paper waiting requests"}
 "arc/services.py":
+  "_acknowledgment_note": {uses: 1, reason: "the request's own acknowledgment, read for a request already in scope"}
   "_add_neighbors_as_affected": {uses: 2, reason: "neighbors are affected lots; affected lots"}
   "_apply_agreed": {uses: 1, reason: "send back"}
   "_has_neighbors": {uses: 1, reason: "neighbors on a request"}
@@ -192,6 +200,7 @@
   "lapse_unresubmitted": {uses: 1, reason: "lapse sent-back requests"}
   "letter_shows_mailing_address": {uses: 1, reason: "decision letter: applicant"}
   "paper_application_for_email": {uses: 1, reason: "paper application prefill"}
+  "permits_requested": {uses: 1, reason: "the permits named by the prevailing votes of a request already in scope"}
   "record_board_meeting_votes": {uses: 1, reason: "arc board meeting: locks the ARC request the board's adopted motion is about (the adoption is the authorization)"}
   "recusal_reason": {uses: 1, reason: "recusal reason"}
   "refer_if_short": {uses: 2, reason: "arc referral"}
@@ -204,6 +213,7 @@
   "roles_for_person": {uses: 1, reason: "arc owner check"}
   "set_affected_lots": {uses: 2, reason: "affected lots: own-matter check; set affected lots"}
   "set_project_sizes": {uses: 1, reason: "arc project size"}
+  "settle_returns": {uses: 2, reason: "daily system task: requests in review whose return votes now suffice, no actor"}
   "track_shortfall": {uses: 2, reason: "arc shortfall"}
   "voters": {uses: 2, reason: "arc voters"}
   "votes_now": {uses: 1, reason: "arc votes"}
@@ -671,6 +681,7 @@
   "set_photo": {uses: 1, reason: "profile photo: own profile"}
 "community/profile_views.py":
   "_is_owner": {uses: 1, reason: "my profile: owner on the deed"}
+  "_is_resident": {uses: 1, reason: "my profile: whether the signed-in person is a household member or tenant (their own contact rows only), to offer the directory choice"}
 "community/register_import.py":
   "_apply": {uses: 1, reason: "register import: apply a choice"}
   "_deliveries": {uses: 1, reason: "register: delivery choices on record"}
@@ -1423,6 +1434,9 @@
   "_account_owners": {uses: 1, reason: "resale certificate: the sellers on the account being certified"}
   "_recipients": {uses: 1, reason: "letter recipients"}
   "statement_paragraphs": {uses: 1, reason: "statement entries"}
+"ledger/models.py":
+  "ResaleRequest.by_number_label": {uses: 3, reason: "Verify: the certificate a PDF names by lot and sequence, read under Verify's system access like an id"}
+  "ResaleRequest.fill_numbers": {uses: 2, reason: "lot numbers and certificate order for rows already read through scope; ids only"}
 "ledger/models_adjustments.py":
   "ChargeBack.scope_for_owner": {uses: 1, reason: "charge-backs: the viewer's accounts"}
 "ledger/money.py":

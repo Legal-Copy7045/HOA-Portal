@@ -596,7 +596,7 @@ def test_the_reminder_button_says_what_happened(client, w, django_capture_on_com
     with django_capture_on_commit_callbacks(execute=True):
         page = client.post(url, follow=True).content.decode()
     assert "Reminders sent" not in page
-    assert "emailed in the last day" in page and "Try again tomorrow" in page
+    assert "emailed in the last three days" in page and "every three days" in page
     assert "no portal login" in page
 
 
@@ -820,3 +820,40 @@ def test_answers_from_before_d142_show_capacity_not_recorded(client, w):
     assert "Pat Paper, (capacity not recorded)" in page
     form = _pdf_text(client.get(reverse("arc_signoff_form", args=[w["req"].pk])).content)
     assert "(capacity not recorded)" in form
+
+
+def test_a_reminder_waits_three_days(client, w, django_capture_on_commit_callbacks):
+    """Owner 2026-12-14: after a reminder, the button waits three days so it
+    cannot be pressed again and again; then it sends once more."""
+    import datetime
+
+    from django.utils import timezone
+
+    from arc.models import SignoffRequest
+
+    _send(w, django_capture_on_commit_callbacks)
+    rows = signoffs.summary(w["req"])["rows"]
+    wait = signoffs.next_reminder_at(rows)
+    assert wait is not None and wait > timezone.now() + datetime.timedelta(days=2, hours=23)
+    client.force_login(w["applicant"])
+    page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
+    assert 'data-testid="signoff-reminder-wait"' in page
+    assert 'data-testid="signoff-send-email"' not in page
+    # Two days later: still held back.
+    with system_access("t"):
+        SignoffRequest.objects.filter(arc_request=w["req"]).exclude(sent_at=None).update(
+            sent_at=timezone.now() - datetime.timedelta(days=2)
+        )
+    first = len(mail.outbox)
+    with django_capture_on_commit_callbacks(execute=True):
+        again = signoffs.send_signoffs(w["req"], actor=w["applicant"])
+    assert again["portal"] == 0 and len(mail.outbox) == first
+    # Past three days: the reminder goes.
+    with system_access("t"):
+        SignoffRequest.objects.filter(arc_request=w["req"]).exclude(sent_at=None).update(
+            sent_at=timezone.now() - datetime.timedelta(days=3, minutes=1)
+        )
+    assert signoffs.next_reminder_at(signoffs.summary(w["req"])["rows"]) is None
+    with django_capture_on_commit_callbacks(execute=True):
+        again = signoffs.send_signoffs(w["req"], actor=w["applicant"])
+    assert again["portal"] >= 1 and len(mail.outbox) > first

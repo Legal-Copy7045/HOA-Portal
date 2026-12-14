@@ -95,7 +95,7 @@ class Document:
     # went to and when (0.88.0 review, C-N1: the neighbor form counts as
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
-    after_mailed: Callable[[set, object], None] | None = field(repr=False, default=None)
+    after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
     # Owner 2026-12-12: who may Send by mail. ``mail.print`` (board and
     # manager, through Paper mail) unless the kind names a narrower right of
     # its own (ARC decision letters: ``arc.letter_mail``, ARC reviewers too).
@@ -589,10 +589,12 @@ def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
         return None
 
 
-def mailing_mailed(mailing, when) -> None:
+def mailing_mailed(mailing, when, by=None) -> None:
     """A mailing of a document was mailed (``papermail.record_mailed``):
     tell the document (``Document.after_mailed``), with the homes written
-    to. A document that is gone, or has no such step, is left alone."""
+    to, and who marked it mailed (``by``: a person, or None when the
+    print-and-mail service reported it). A document that is gone, or has no
+    such step, is left alone."""
     from comms.papermail import DOCUMENT
 
     spec = (mailing.shared_values or {}).get(DOCUMENT)
@@ -605,7 +607,7 @@ def mailing_mailed(mailing, when) -> None:
     if doc.after_mailed is None:
         return
     lots = {int(g["lot"]) for g in (mailing.groups or []) if g.get("lot")}
-    doc.after_mailed(lots, when)
+    doc.after_mailed(lots, when, by)
 
 
 def matter_of(spec: dict):

@@ -487,7 +487,7 @@ def test_a_grant_is_narrow_and_does_not_outlive_its_block(w):
         pass
 
 
-def test_the_arc_card_offers_mail_in_about_this_approval(w, client):
+def test_the_arc_card_offers_mail_on_the_latest_decision(w, client):
     from arc import services as arc
     from arc.models import ArcState
 
@@ -495,14 +495,18 @@ def test_the_arc_card_offers_mail_in_about_this_approval(w, client):
     page_url = reverse("arc_detail", args=[req.pk])
 
     def section(page):
-        # Owner 2026-12-12: the sending sits in "About this approval".
         start = page.index('id="approval-notice"')
         return page[start : page.index("</section>", start)]
+
+    def latest_decision(page):
+        # Owner 2026-12-14: the send options sit on the latest decision.
+        rows = page.split('data-testid="decision-letter-row"')
+        return rows[-1].split("</li>")[0]
 
     client.force_login(w["board"])
     page = client.get(page_url).content.decode()
     assert page.count('data-testid="send-mail"') == 1
-    assert 'data-testid="send-mail"' in section(page)
+    assert 'data-testid="send-mail"' in latest_decision(page)
     assert 'data-testid="approval-letter"' in section(page)
     # The download is the print-and-mail service's layout (plain), one page,
     # naming no reviewer (owner 2026-12-12).
@@ -519,7 +523,7 @@ def test_the_arc_card_offers_mail_in_about_this_approval(w, client):
     client.force_login(reviewer)
     page = client.get(page_url).content.decode()
     assert 'data-testid="send-mail"' not in page
-    assert 'data-testid="send-mail-by-others"' in section(page)
+    assert 'data-testid="send-mail-by-others"' in latest_decision(page)
     assert "The board or manager sends it by mail" in page
     # A denial has no approval section: its buttons stay on the Decisions card.
     req2 = arc.create_request(lot=w["lot"], title="Shed", description="8 ft", actor=w["emma"])
@@ -699,8 +703,8 @@ def test_a_reviewer_sees_send_by_mail_when_the_service_is_ready(w, service, clie
     req, _decision, reviewer = _arc_decided(w)
     client.force_login(reviewer)
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-    start = page.index('id="approval-notice"')
-    section = page[start : page.index("</section>", start)]
+    # Owner 2026-12-14: on the latest decision.
+    section = page.split('data-testid="decision-letter-row"')[-1].split("</li>")[0]
     assert 'data-testid="send-mail"' in section
     assert "send-mail-by-others" not in page
     assert "12 Distant Road" not in page  # no owner mailing address shown

@@ -25,7 +25,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # carries this one (one query, not per letter).
 # +4 for the board (0.101.0, PR 144): My items for write-offs, opening
 # corrections, estimates and contracts waiting for a board member.
-BUDGET = {"board": 206, "manager": 95}
+# 0.108.0 board +1: the sole board member's banner reads which passkeys and apps
+# still exist (EXP-003, core.fresh_mfa._current_ids), once per request.
+BUDGET = {"board": 207, "manager": 95}
 
 
 @pytest.fixture(autouse=True)

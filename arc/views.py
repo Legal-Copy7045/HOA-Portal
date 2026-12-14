@@ -185,18 +185,22 @@ class PermitDecisionForm(forms.Form):
 
     outcome = forms.ChoiceField(
         choices=[
-            (ArcState.APPROVED, "Permit confirmed: give the full approval"),
-            ("returned", "Return: the permit does not match (the owner uploads another)"),
+            (ArcState.APPROVED, "Permit confirmed: approve the project"),
+            ("returned", "Return to the owner: not the permit asked for (they upload another)"),
             (ArcState.DENIED, "Deny"),
         ]
     )
     reasons = forms.CharField(
         required=False,
+        label="Comments for the owner",
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="Needed to return or deny: what does not match.",
+        help_text="Needed to return or deny: what is wrong with what was uploaded.",
     )
     citation = forms.CharField(
-        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+        max_length=200,
+        required=False,
+        label="Governing section (needed to deny)",
+        help_text="E.g. Declaration §9.3. Not needed to confirm the permit.",
     )
 
 
@@ -255,7 +259,13 @@ class DecisionForm(forms.Form):
     )
     affects_neighbors = forms.BooleanField(
         required=False,
-        label="The changes asked for affect the neighbors (ask them again)",
+        label="Ask the neighbors again after the owner's changes",
+        help_text=(
+            "Only when sending back for changes: check it if the changes you ask for affect the "
+            "neighbors (a new location or size, for example). When the owner resubmits, the "
+            "neighbors are asked to acknowledge the changed project before the committee reviews "
+            "it again."
+        ),
     )
     at_meeting = forms.CharField(
         max_length=200,
@@ -673,6 +683,16 @@ def arc_detail(request, pk):
     # Owner 2026-12-12 (D-ARC-APPEAL): an acknowledgment to do goes front and
     # centre instead (main column, after the description), and the next steps
     # and the permit card follow it there (templates/arc/detail.html).
+    # Owner 2026-12-14: "Submit all Permits" sits in the permit box, blue.
+    submit_permit_step = next((t for t in actions if t.action == "submit_permit"), None)
+    actions = [t for t in actions if t.action != "submit_permit"]
+    # Until a permit is uploaded the button shows there disabled, with the
+    # reason, rather than in What do you want to do?.
+    submit_permit_blocked = next((r for t, r in blocked if t.action == "submit_permit"), "")
+    blocked = [(t, r) for t, r in blocked if t.action != "submit_permit"]
+    # The recusal note is for a step barred as one's own matter, never for an
+    # owner's own step that is merely not ready yet.
+    own_blocked = any(isinstance(r, conflicts.OwnMatter) for _, r in blocked)
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
         can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
@@ -685,7 +705,13 @@ def arc_detail(request, pk):
             **own,
             "obj": req,
             "actions": actions,
+            "submit_permit_step": submit_permit_step,
+            "permits_requested": services.permits_requested(req)
+            if req.state in services.PERMIT_STATES
+            else "",
             "blocked_steps": blocked,
+            "own_note_hidden": not own_blocked,
+            "submit_permit_blocked": submit_permit_blocked,
             "checklist": checklist,
             "can_edit": services.can_edit(user, req),
             "owner_view": req.lot_id in roles.owned_lot_ids or not policy.can(user, "arc.view_all"),
@@ -816,6 +842,13 @@ def arc_decide(request, pk, kind):
         messages.success(request, "Decision made. The decision letter is ready.")
     elif req.state == ArcState.CHANGES_REQUESTED:
         messages.success(request, "Sent back to the owner with your comments.")
+    elif req.state == ArcState.APPROVED_PENDING_PERMIT:
+        # 0.108 review BUG-002: the vote already returned it to the owner.
+        messages.success(
+            request,
+            "Returned to the owner to upload the township permit. Another committee "
+            "member confirms it once it is in.",
+        )
     else:
         messages.success(
             request,

@@ -46,7 +46,7 @@ def strong_used(session, user=None) -> bool:
     board member has confirmed (BUG-001)."""
     if not isinstance(session, SessionBase | dict):
         return False
-    excluded = None
+    excluded = current = None
     for entry in session.get(SESSION_KEY) or []:
         if (
             isinstance(entry, dict)
@@ -57,9 +57,22 @@ def strong_used(session, user=None) -> bool:
                 return True
             if excluded is None:
                 excluded = _excluded(user)
-            if entry.get("id") not in excluded:
+                current = _current(user)
+            # 0.108 review EXP-003: a passkey or app since removed no longer counts.
+            if entry.get("id") not in excluded and ("id" not in entry or entry["id"] in current):
                 return True
     return False
+
+
+def _current(user) -> frozenset:
+    """The passkeys and apps the login has now."""
+    from allauth.mfa.models import Authenticator
+
+    return frozenset(
+        Authenticator.objects.filter(
+            user_id=user.pk, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+        ).values_list("pk", flat=True)
+    )
 
 
 def _excluded(user) -> frozenset:

@@ -3968,7 +3968,7 @@ UNIT-1661: "core/tests/test_search.py::test_recused_reviewer_does_not_find_inter
 UNIT-1662: "core/tests/test_search.py::test_view_only_contact_sees_the_account_but_no_internal_notes"
 UNIT-1663: "core/tests/test_search.py::test_tenant_finds_only_their_own_requests"
 UNIT-1664: "core/tests/test_search.py::test_former_owner_finds_only_their_own_era_on_my_history"
-UNIT-1665: "core/tests/test_search.py::test_directory_finds_only_opted_in_owners_by_shared_fields"
+UNIT-1665: "core/tests/test_search.py::test_directory_finds_only_listed_owners_by_shared_fields"
 UNIT-1666: "core/tests/test_search.py::test_switched_off_feature_hides_its_area[announcements-announcements-zebrafish]"
 UNIT-1667: "core/tests/test_search.py::test_switched_off_feature_hides_its_area[calendar-calendar-quokka]"
 UNIT-1668: "core/tests/test_search.py::test_switched_off_feature_hides_its_area[faq-faq-narwhal]"

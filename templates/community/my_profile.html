@@ -168,16 +168,36 @@
       </details>
     </section>
 
-    {% if form.in_directory %}
+    {% if form.hide_details %}
     {# 3. Neighbor directory (owners only; named Owner directory before 0.89.0): listed, and what it shows (the photo off by default) #}
     <section class="card" id="directory" data-testid="directory-card">
       <h2>Neighbor directory</h2>
       {% with form=forms.directory %}
       {% include "partials/form_errors.html" %}
       <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="directory">
-        <label class="choice" for="{{ form.in_directory.auto_id }}">{{ form.in_directory }} {{ form.in_directory.label }}</label>
-        <div class="help" id="id_in_directory_help">{{ form.in_directory.help_text }}</div>
-        <fieldset class="nested"><legend>If you're listed, also show</legend>
+        <label class="choice" for="{{ form.hide_details.auto_id }}">{{ form.hide_details }} {{ form.hide_details.label }}</label>
+        <div class="help" id="id_hide_details_help">{{ form.hide_details.help_text }}</div>
+        <fieldset class="nested"><legend>Unless hidden, also show</legend>
+          <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
+          <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
+          <label class="choice" for="{{ form.directory_show_photo.auto_id }}">{{ form.directory_show_photo }} {{ form.directory_show_photo.label }}{% if not photo_url %} <span class="small muted">(add one with the circle at the top)</span>{% endif %}</label>
+        </fieldset>
+        <div class="form-actions"><button type="submit" class="secondary">Save listing</button></div>
+      </form>
+      {% endwith %}
+    </section>
+    {% endif %}
+
+    {% if forms.resident_directory %}
+    {# 3b. Neighbor directory for a household member or tenant (owner 2026-12-14): off unless they choose to show on their home's card. #}
+    <section class="card" id="directory" data-testid="resident-directory-card">
+      <h2>Neighbor directory</h2>
+      {% with form=forms.resident_directory %}
+      {% include "partials/form_errors.html" %}
+      <form method="post" action="{% url 'my_profile' %}#directory" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="resident_directory">
+        <label class="choice" for="{{ form.resident_in_directory.auto_id }}">{{ form.resident_in_directory }} {{ form.resident_in_directory.label }}</label>
+        <div class="help" id="id_resident_in_directory_help">{{ form.resident_in_directory.help_text }}</div>
+        <fieldset class="nested"><legend>If shown, also show</legend>
           <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
           <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
           <label class="choice" for="{{ form.directory_show_photo.auto_id }}">{{ form.directory_show_photo }} {{ form.directory_show_photo.label }}{% if not photo_url %} <span class="small muted">(add one with the circle at the top)</span>{% endif %}</label>
@@ -192,23 +212,19 @@
     <section class="card" id="choices" data-testid="notifications-card">
       <h2>Email updates</h2>
       {% with form=forms.updates %}
-      <p>Community updates: <strong>{% if profile.weekly_digest %}one weekly summary{% else %}one email per update{% endif %}</strong></p>
-      {% if form.board_email_mode %}<p class="small" id="board-emails">Board emails: <strong>{% if profile.board_email_mode == "daily" %}a daily digest{% elif profile.board_email_mode == "weekly" %}a weekly digest{% else %}as they happen{% endif %}</strong></p>{% endif %}
+      {# 0.108 (owner 2026-12-14): the choices show open, the saved one picked; each saves as it is picked (forms.js data-autosubmit; the Save button stays without JavaScript). #}
       {% if has_account %}<p class="small muted" data-testid="statement-follows-choice">Your monthly statement comes the way you chose under <a href="#notices">Notices, statements and letters</a>.</p>{% endif %}
-      <details class="edit-updates"{% if form.is_bound %} open{% endif %}>
-        <summary class="btn secondary">Change email updates</summary>
-        {% include "partials/form_errors.html" %}
-        <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
-          <fieldset><legend>{{ form.weekly_digest.label }}</legend>
-            {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
-            <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
-          </fieldset>
-          {% if form.board_email_mode %}<fieldset><legend>{{ form.board_email_mode.label }}</legend>
-            {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
-            <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
-          <div class="form-actions"><button type="submit">Save email updates</button></div>
-        </form>
-      </details>
+      {% include "partials/form_errors.html" %}
+      <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form" data-autosubmit data-testid="updates-form">{% csrf_token %}<input type="hidden" name="section" value="updates">
+        <fieldset><legend>{{ form.weekly_digest.label }}</legend>
+          {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
+        </fieldset>
+        {% if form.board_email_mode %}<fieldset id="board-emails"><legend>{{ form.board_email_mode.label }}</legend>
+          {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+          <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div></fieldset>{% endif %}
+        <div class="form-actions" data-autosubmit-button><button type="submit">Save email updates</button></div>
+      </form>
       {% endwith %}
       {% app_alerts_panel %}
     </section>

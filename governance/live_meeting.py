@@ -528,6 +528,7 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
             how=CheckInHow.DEVICE,
             token_hash=_token_hash(token),
             fresh_method=method,
+            basis=basis[:16],
             checked_in_at=now,
             expires_at=_checkin_ends(live, now, basis),
             recorded_by=actor,

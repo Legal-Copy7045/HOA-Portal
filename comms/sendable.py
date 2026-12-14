@@ -225,7 +225,7 @@ def arc_signoff_form(key: str, user, *, final: bool = False) -> Document | None:
                     people.append(person_id)
                     people_lots[person_id] = row.lot
 
-    def mark_asked(lot_ids, when):
+    def mark_asked(lot_ids, when, by=None):
         # 0.88.0 review (C-N1, decided): the homes a mailing went to count as
         # asked, and their deadline starts, when it is actually mailed, not
         # when it is queued; a held or unsent mailing starts nothing.
@@ -283,7 +283,7 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
         with system_access("document send: issued certificate"), attachment.file.open("rb") as fh:
             return fh.read()
 
-    def mailed(lots, when):
+    def mailed(lots, when, by=None):
         # D-RESALE-HISTORY (owner 2026-12-13): the certificate's own history
         # shows each time it was actually mailed, which certificate (the one
         # the mailing was made for) and the day it was mailed.
@@ -291,9 +291,10 @@ def resale_certificate(key: str, user, *, final: bool = False) -> Document | Non
 
         from audit.services import record_event
 
+        # 0.107.0 review BUG-002: who marked it mailed (None: the service).
         record_event(
             "resale.certificate_mailed",
-            actor=None,
+            actor=by,
             target=obj,
             metadata={"revision": doc.audit.get("revision", number), "homes": len(lots)},
             occurred_at=when if isinstance(when, datetime.datetime) else None,

@@ -543,6 +543,25 @@ def neighbor_request_email(
     return subject, "\n".join(lines)
 
 
+REMINDER_COOLDOWN = datetime.timedelta(days=3)
+
+
+def next_reminder_at(rows, now=None):
+    """When "Send a reminder" can next email someone: None when it can now
+    (a waiting neighbor never emailed, or one emailed longer ago than
+    :data:`REMINDER_COOLDOWN`), else the moment the first one's wait ends.
+    ``rows``: the request's sign-offs (``summary()["rows"]``)."""
+    now = now or timezone.now()
+    waits = []
+    for s in rows:
+        if s.state != SignoffState.PENDING:
+            continue
+        if not s.sent_at or s.sent_at <= now - REMINDER_COOLDOWN:
+            return None
+        waits.append(s.sent_at + REMINDER_COOLDOWN)
+    return min(waits) if waits else None
+
+
 def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     """Email every waiting neighbor who has a portal login a link to their
     review page. The page needs sign-in: there is no anonymous access to any
@@ -557,13 +576,14 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     (owner 2026-12-02). ``only``: just these sign-off ids (a home added later)."""
     _require_arrange(actor, req)
     base = settings.PORTAL_BASE_URL
-    # "recent": neighbors skipped because they were emailed in the last day,
+    # "recent": neighbors skipped because they were emailed in the last three days,
     # so the page can say so instead of "Reminders sent" (owner 2026-12-04).
     sent = {"portal": 0, "no_contact": 0, "recent": 0}
     messages: list[tuple] = []
-    # A neighbor is emailed at most once a day, however often the button is
-    # pressed (SEC-006).
-    recent = timezone.now() - datetime.timedelta(hours=23)
+    # A neighbor is emailed at most once in REMINDER_COOLDOWN, however often
+    # the button is pressed (SEC-006; owner 2026-12-14: three days, so
+    # repeat sends cannot be used to pester a neighbor).
+    recent = timezone.now() - REMINDER_COOLDOWN
     with transaction.atomic(), system_access("send signoffs"):
         pending = SignoffRequest.objects.select_for_update(of=("self",)).filter(
             arc_request=req, state=SignoffState.PENDING

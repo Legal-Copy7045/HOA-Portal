@@ -178,12 +178,26 @@ def in_directory_with_photo(person_id: int) -> bool:
     """Listed in the owner directory (a current owner who opted in) with
     "Also show my photo" ticked."""
     profile = _profile(person_id)
-    if profile is None or not (profile.photo and profile.in_directory):
-        return False
-    if not profile.directory_show_photo:
+    if profile is None or not profile.photo or not profile.directory_show_photo:
         return False
     with system_access("profile photo: a current owner"):
-        return Ownership.objects.active().filter(person_id=person_id).exists()
+        if profile.in_directory and Ownership.objects.active().filter(person_id=person_id).exists():
+            return True
+        # A resident not on the deed who chose to show on their home's card
+        # (owner 2026-12-14).
+        if not profile.resident_in_directory:
+            return False
+        from community.models import AccountContact, ContactKind
+
+        return (
+            AccountContact.objects.active()
+            .filter(
+                person_id=person_id,
+                kind__in=(ContactKind.AUTHORIZED, ContactKind.TENANT),
+                account__closed_on__isnull=True,
+            )
+            .exists()
+        )
 
 
 def can_view(viewer, person_id: int) -> bool:

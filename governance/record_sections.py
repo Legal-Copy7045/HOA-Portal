@@ -364,7 +364,7 @@ def _resale(item, ctx):
     with system_access("packet: the certificate's home"):
         home = req.lot.street_address.splitlines()[0]
     out = [("normal", "**The request**")]
-    out.append(("normal", pdf.plain(f"Resale certificate #{req.pk}, {home}")))
+    out.append(("normal", pdf.plain(f"Resale certificate {req.number_label}, {home}")))
     out.append(_row("Requested", _local(req.created_at)))
     out.append(_line("Asked by", req.requester_name))
     if req.expected_settlement:

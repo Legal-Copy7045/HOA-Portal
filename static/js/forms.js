@@ -90,4 +90,17 @@
       });
     });
   });
+
+  // <form data-autosubmit>: a choice saves as soon as it is picked (My
+  // profile's Email updates, 0.108, owner 2026-12-14). The form posts as
+  // usual; with JavaScript its Save button is hidden, without it the button
+  // stays.
+  document.querySelectorAll("form[data-autosubmit]").forEach(function (form) {
+    form.querySelectorAll("[data-autosubmit-button]").forEach(function (b) { b.hidden = true; });
+    form.addEventListener("change", function (e) {
+      if (e.target && e.target.type === "radio" && e.target.checked) {
+        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+      }
+    });
+  });
 })();

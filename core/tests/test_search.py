@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from community import services as community
-from community.models import Account, Person, Role
+from community.models import Account, ContactProfile, Person, Role
 from community.tests.factories import LotFactory, UserFactory, days_ago, enroll_totp, make_member
 from core import search
 from core.policy import SYSTEM
@@ -72,6 +72,10 @@ def w():
         recused = make_member(lots=[lot_c], roles=[Role.ARC_REVIEWER])
         with system_access("test"):
             Person.objects.filter(user=owner_b).update(display_name="Bertha Quillfeather")
+            # 0.108: owners are listed unless they hide their details; B hides.
+            ContactProfile.objects.update_or_create(
+                person=Person.objects.get(user=owner_b), defaults={"in_directory": False}
+            )
 
         from comms import services as comms
 
@@ -415,14 +419,15 @@ def test_former_owner_finds_only_their_own_era_on_my_history(w):
 # --- Directory -----------------------------------------------------------------------------
 
 
-def test_directory_finds_only_opted_in_owners_by_shared_fields(w):
+def test_directory_finds_only_listed_owners_by_shared_fields(w):
     community.update_my_profile(user=w["owner_b"], in_directory=True, directory_show_email=False)
     found = _found(w["owner_a"], "Quillfeather", "directory")
     assert [r.title for r in found] == ["Bertha Quillfeather"]
     assert found[0].url == reverse("directory")
     assert _found(w["owner_a"], w["owner_b"].email, "directory") == []
-    # Nobody else is in the directory, so their names are not found.
-    assert _found(w["owner_b"], "Test Person", "directory") == []
+    # 0.108: an owner who hides their details is not found by name either.
+    community.update_my_profile(user=w["owner_b"], in_directory=False)
+    assert _found(w["owner_a"], "Quillfeather", "directory") == []
 
 
 # --- Feature switches ----------------------------------------------------------------------

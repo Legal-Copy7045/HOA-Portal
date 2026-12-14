@@ -1314,7 +1314,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.BoardDecisionResult": {"executive_number": K, "how": K, "outcome": K},
     "governance.BoardVote": {"choice": K, "how": K, "note": TEXT},
     "governance.LiveBallot": {"choice": K, "how": K},
-    "governance.MeetingCheckIn": {"how": K, "token_hash": HASH, "fresh_method": K},
+    "governance.MeetingCheckIn": {"how": K, "token_hash": HASH, "fresh_method": K, "basis": K},
     "governance.PhoneVoteAnswer": {"note": TEXT},
     # 0.90.0 (D195, D196): the chair's notes and the minutes are free text; the
     # check-in code's key is a secret (a masked copy gets a new one).

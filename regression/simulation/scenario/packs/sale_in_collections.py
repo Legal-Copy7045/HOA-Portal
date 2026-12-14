@@ -269,7 +269,9 @@ def _certificate(n) -> list[str]:
         f"{format_cents(n['stated'])} unpaid" if n["stated"] > 0 else "None"
     )  # the certificate's own wording
     if want not in text:
-        return [f"resale certificate #{r.pk} does not state the balance of {n['stated']} cents"]
+        return [
+            f"resale certificate {r.number_label} does not state the balance of {n['stated']} cents"
+        ]
     return []
 
 
@@ -358,7 +360,10 @@ def _hidden(sc, n, on) -> list[str]:
     secrets = {"the seller's account number": number}
     if n.get("payoff_ref"):
         secrets["the settlement payment"] = n["payoff_ref"]
-    secrets["the seller's certificate fee"] = f"Resale certificate #{n['resale']}"
+    from ledger.models import ResaleRequest
+
+    resale = ResaleRequest.objects.unscoped("simulation").get(pk=n["resale"])
+    secrets["the seller's certificate fee"] = f"Resale certificate {resale.number_label}"
     from regression.simulation.scenario.packs import as_viewer
 
     with as_viewer():

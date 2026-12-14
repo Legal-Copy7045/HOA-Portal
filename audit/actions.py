@@ -417,6 +417,7 @@ _SPECS = [
         "notice_consent",
         "consent_changed",
         "in_directory",
+        "resident_in_directory",  # owner 2026-12-14: a resident shows on their home's card
         "board_email_mode",  # D133: now / daily / weekly
         # D44: which consent wording, where it was answered, how post is addressed.
         "notice_consent_version",
@@ -1837,6 +1838,8 @@ _SPECS = [
     ),
     _spec("arc.referral_cancelled", "ARC board-meeting referral canceled", "stage"),
     _spec("arc.vote_reminded", "ARC voter reminded to vote", "stage", "round", "voter_id"),
+    # Owner 2026-12-14 (0.108.0): reminders to mark an approved project complete.
+    _spec("arc.completion_reminded", "ARC owner reminded to mark the project complete", "emailed"),
     _spec(
         "arc.file_removed", "ARC plan or photo removed from a draft", "attachment_id", "asked_again"
     ),

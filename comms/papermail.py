@@ -651,7 +651,13 @@ def record_mailed(
 
                 # 0.88.0 review (C-N1): a document's step for "it went out"
                 # (the ARC neighbor form: those homes are asked from now).
-                document_send.mailing_mailed(mailing, _mailed_moment(mailed_on))
+                document_send.mailing_mailed(
+                    mailing,
+                    _mailed_moment(mailed_on),
+                    by=None
+                    if by_service or not getattr(actor, "is_authenticated", False)
+                    else actor,
+                )
             if combine.is_combined(mailing):
                 combine.close_parts(
                     mailing, event, actor=actor, request=request, by_service=by_service

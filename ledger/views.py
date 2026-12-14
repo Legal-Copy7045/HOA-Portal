@@ -279,6 +279,19 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             and a["autopay"]["schedule"] != hub.ANNUAL
             else ""
         )
+        # Owner 2026-12-14: with a special assessment still to pay, a line
+        # under the autopay status says whether autopay includes it, with
+        # "Include in monthly payment" when it does not.
+        a["special_autopay"] = (
+            {"included": a["autopay_installments"], "include_url": a["include_url"]}
+            if a["autopay_paying"]
+            and any(
+                row["status"] in ("due", "upcoming")
+                for sa in a["special_assessments"]
+                for row in sa.get("installments", [])
+            )
+            else None
+        )
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)
@@ -382,6 +395,13 @@ def _checks_to_you(lot_id: int) -> list[dict]:
     from ledger import disbursements
 
     return disbursements.checks_for_account(ledger_accounts.current_account_id(lot_id))
+
+
+def _numbered(rows) -> list:
+    """Resale requests with their lot-based numbers (117-01) in one query."""
+    rows = list(rows)
+    ResaleRequest.fill_numbers(rows)
+    return rows
 
 
 @login_required
@@ -1745,7 +1765,7 @@ def resales(request):
         request,
         "ledger/resales.html",
         {
-            "rows": ResaleRequest.objects.for_user(request.user).select_related("lot"),
+            "rows": _numbered(ResaleRequest.objects.for_user(request.user).select_related("lot")),
             "form": form,
             "can_manage": policy.can(request.user, "resale.manage"),
         },

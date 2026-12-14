@@ -607,8 +607,6 @@ community/services.py :: decide_account_change :: 2
 community/services.py :: decide_seat_nomination :: 1
 community/services.py :: decline_sysadmin :: 1
 community/services.py :: delivery_reset_due :: 1
-community/services.py :: directory_count :: 1
-community/services.py :: directory_entries :: 1
 community/services.py :: email_in_use :: 1
 community/services.py :: end_account_contact :: 2
 community/services.py :: end_board_seat :: 2

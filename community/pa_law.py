@@ -370,6 +370,18 @@ GUIDES: dict[str, Guide] = {
         "comes from the Declaration and the committee's charter.",
         "2 committee members must agree: ARC charter §3 (Board resolution).",
     ),
+    "arc.return_votes_required": Guide(
+        BOARD,
+        "Not set by the Act. How many committee members' votes send a request back to the "
+        "owner, or ask for a township permit, is the board's procedure (nothing is decided).",
+        "1 vote returns it to the owner: Board resolution 2026-12 (ARC procedure).",
+    ),
+    "arc.deny_and_return": Guide(
+        BOARD,
+        "Not set by the Act. Whether a Deny vote holds a return until the full committee "
+        "decides is the board's procedure.",
+        "Wait for the full committee when anyone voted Deny: Board resolution 2026-12.",
+    ),
     "arc.refer_days_before_deadline": Guide(
         BOARD,
         "Not set by the Act. When a request goes to the board because too few committee "
