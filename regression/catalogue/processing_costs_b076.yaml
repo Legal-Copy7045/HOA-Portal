@@ -17,7 +17,7 @@
 - feature: "One-time payment cards side by side on desktop and one above another on a phone (owner 2026-12-15; stacked on both since 0.76.1), with the Cheapest card first and the rest in their usual order (owner 2026-12-05)"
   since: "0.76.1"
   match: ["^unit:payments/tests/test_pay_cards_stack_0761.py::test_", "^manual:HOA costs and Cheapest badge on the payment cards desktop and phone"]
-- feature: "A bank payment always remembers the bank for the next payment (owner 2026-12-15, replacing the 0.76.1 tick box): one short line on the Bank account card says so; the next payment offers it with Remove; the payment page still asks for the standing debit authorization"
+- feature: "A bank payment always remembers the bank for the next payment (owner 2026-12-15, replacing the 0.76.1 tick box): nothing on the Bank account card says so; the next payment offers it with Remove; the payment page still asks for the standing debit authorization"
   since: "0.114.0"
   match: ["^unit:payments/tests/test_pay_cards_stack_0761.py::test_a_bank_payment_always_remembers_the_bank", "^unit:payments/tests/test_saved_bank.py::"]
 - feature: "The payer is told whether 'Save this bank' worked (owner 2026-12-05): Payment status says 'Saved for future payments: <bank>', or that it will be saved once the payment clears, or that it was not saved; an email goes to the payer when it is saved (saying when it replaces an earlier one), also after a Remove; nothing shows without the tick or to another person"

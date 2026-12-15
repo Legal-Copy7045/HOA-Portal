@@ -75,11 +75,11 @@ def test_the_cards_are_three_across_and_one_per_row_on_a_phone():
 
 def test_a_bank_payment_always_remembers_the_bank(client, w):  # noqa: F811
     # Owner, 2026-12-15: no choice box; every bank payment is remembered and the
-    # next payment offers it with Remove. One short line, never reads like auto-pay.
+    # next payment offers it with Remove. No line about it on the card.
     page = _page(client, w["owner"], w["lot"])
-    assert '<input type="hidden" name="save_bank" value="1">' in page
+    assert '<input type="hidden" name="save_bank" value="1" data-testid="save-bank">' in page
     assert 'type="checkbox" name="save_bank"' not in page
-    assert "We remember this bank for your next payment; you can remove it then." in page
+    assert "remember this bank" not in page.lower()  # owner 2026-12-15: no text either
     assert "standing debit authorization" not in page
 
 

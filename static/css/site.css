@@ -156,10 +156,6 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .pay-cards > .stat .label { min-height: 1.5rem; }
 /* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
 .pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
-/* "Remember this bank" on the bank card: the box and its words on one short line (owner 2026-12-15: it took too much room). */
-.save-bank-choice { align-self: stretch; margin-top: .5rem; }
-.save-bank-choice > label { display: inline; margin: 0 0 0 .3rem; vertical-align: middle; }
-.save-bank-choice > input { vertical-align: middle; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 /* .split-flow (owner 2026-12-11, empty gaps): what follows the main card (.split-after: a draft
