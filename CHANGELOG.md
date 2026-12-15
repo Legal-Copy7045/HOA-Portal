@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.112.0 — 2026-12-15
+
+Close the imported history in one go (owner, 2026-12-15).
+
+- **Close the history** (D-HISTORY-CLOSE): Month and year close → Imported history → Close the history. The page shows the three steps (import the history, start the books where it ends, close it) and closes every month and every ended fiscal year from the first month of the history through the month the board picks (the last month of the history by default) at once, each as "Closed with the history (outside the portal)", without the month-end checks. Months of the portal's own books inside the range close too, with their open exceptions counted on the record. One board member asks and a different board member confirms (approval rule "Close every month and year of the imported history at once"; in initial setup mode one completes it alone); audited, the board emailed, My items for the other board members.
+- Closed history is reference only: nothing is posted or backdated into it, a historic import that adds or changes a figure in a closed month or year is refused, a correction there cannot be accepted, and the books' start no longer moves. A month closed with the history shows that, not the checks.
+- Historic data links to Close the history; fiscal years closed with the history are listed on Month and year close.
+
 ## 0.109.0 — 2026-12-14
 
 The November sweep to the reserve target with an owner credit, a full activity log, and every email and letter checked against the service that sent it (owner, 2026-12-14).
