@@ -836,6 +836,12 @@ def stage_walkthrough(st: Stage) -> None:
     if shutil.which("node") is None:
         st.add("browser available", "skip", "node not installed")
         return
+    scope = walk_scope_plan(st)
+    if scope is False:
+        return
+    if scope is not None and not (scope["pages"] or scope["flows"] or scope["guides"]):
+        st.add("walk scope: something to walk", "pass", "nothing people see changed: no walk")
+        return
     shots = OUT / "walkthrough"
     shutil.rmtree(shots, ignore_errors=True)
     for name in ("walkthrough.json", "walkthrough-crawl.json"):
@@ -869,6 +875,8 @@ def stage_walkthrough(st: Stage) -> None:
         "WALK_EFFORT_SECRETS": str(OUT / "walk-secrets.json"),
         "WALK_TOTP_CMD": f"{PY} {HERE / 'page_setup.py'} totp",
     }
+    if scope is not None:
+        node_env["WALK_SCOPE"] = str(WALK_SCOPE_FILE)
     started = time.time()
 
     def show(line: str) -> None:
@@ -912,10 +920,20 @@ def stage_walkthrough(st: Stage) -> None:
         # Their checks are kept aside and added after the flows (IDs are handed out in order).
         guide_found: list[tuple] = []
         guides = threading.Thread(target=guide_checks_fresh, args=(guide_found,), daemon=True)
-        guides.start()
+        guides_on = scope is None or scope["guides"]
+        if guides_on:
+            guides.start()
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
-        walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}", servers=servers, db=walk_db)
-        guides.join()
+        walk_flows(
+            st,
+            _env,
+            f"http://127.0.0.1:{WALK_PORT}",
+            servers=servers,
+            db=walk_db,
+            only=None if scope is None else scope["flows"],
+        )
+        if guides_on:
+            guides.join()
         for found in guide_found:
             st.add(*found)
         baseline_check(st)
@@ -924,6 +942,33 @@ def stage_walkthrough(st: Stage) -> None:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGTERM)
         (OUT / "flow-people.json").unlink(missing_ok=True)
+
+
+# D-WALK-NIGHTLY (owner 2026-12-15): a pull request's walk covers what it changes
+# (regression/walk_scope.py); the whole walk runs nightly on main.
+WALK_SCOPE_FILE = OUT / "walk-scope.json"
+
+
+def walk_scope_plan(st: Stage):
+    """The pull request's walk plan when WALK_SCOPE_BASE names the commit it is compared with
+    (CI's walk job; a builder can set it too): written to regression/out/walk-scope.json for
+    walkthrough.js and the gate. None for the whole walk (unset); False when the plan failed."""
+    WALK_SCOPE_FILE.unlink(missing_ok=True)
+    base = os.environ.get("WALK_SCOPE_BASE", "").strip()
+    if not base:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", base) or ".." in base:
+        st.add("walk scope: planned", "fail", "WALK_SCOPE_BASE must be a commit or branch name")
+        return False
+    OUT.mkdir(exist_ok=True)
+    code, text = run(
+        [PY, "regression/walk_scope.py", "write", str(WALK_SCOPE_FILE), base], log="walk-scope.log"
+    )
+    print(text.strip(), flush=True)
+    if code != 0 or not WALK_SCOPE_FILE.exists():
+        st.add("walk scope: planned", "fail", tail(text), "regression/out/logs/walk-scope.log")
+        return False
+    return json.loads(WALK_SCOPE_FILE.read_text(encoding="utf-8"))
 
 
 GUIDE_PORT = int(os.environ.get("REGRESSION_GUIDE_PORT", "8014"))
@@ -1122,7 +1167,13 @@ FLOW_SECONDS = HERE / "baselines" / "flow-seconds.json"
 
 
 def walk_flows(
-    st: Stage, env: dict, base: str, *, servers: dict | None = None, db: str = ""
+    st: Stage,
+    env: dict,
+    base: str,
+    *,
+    servers: dict | None = None,
+    db: str = "",
+    only: list[str] | None = None,
 ) -> None:
     """The nightly walk's multi-person flows and the dark-mode phone pass (D201, owner
     2026-12-10), after the crawl, on the same throwaway demo site.
@@ -1148,8 +1199,14 @@ def walk_flows(
     # Failure shots beside the crawl's, so the report copies them the same way (shots/flows/).
     shots = OUT / "walkthrough" / "flows"
     shutil.rmtree(shots, ignore_errors=True)
-    only = os.environ.get("WALK_FLOWS_ONLY", "").strip()
-    keys = [k for _o, k in _flow_keys() if not only or k in only.split(",")]
+    named = os.environ.get("WALK_FLOWS_ONLY", "").strip()
+    keys = [k for _o, k in _flow_keys() if not named or k in named.split(",")]
+    if only is not None:  # a pull request's scope (D-WALK-NIGHTLY)
+        keys = [k for k in keys if k in only]
+    if not keys:
+        st.add("flows: run", "skip", "no flow in this change's scope")
+        _dark_only(st, env, base, dark_out)
+        return
     seconds = {}
     if FLOW_SECONDS.exists():
         seconds = json.loads(FLOW_SECONDS.read_text(encoding="utf-8"))
@@ -1277,6 +1334,29 @@ def walk_flows(
             "dark phone: the pass ran", "fail", "no results", "regression/out/logs/walk-dark.log"
         )
     for page in pages:
+        st.add(*dark_check(page), "regression/out/logs/walk-dark.log")
+
+
+def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
+    """The dark-mode phone pass over the crawl's pages, with no flows before it."""
+    run(
+        [
+            "node",
+            str(HERE / "flows" / "dark.js"),
+            base,
+            str(OUT / "walk-sessions.json"),
+            str(OUT / "walkthrough.json"),
+            str(dark_out),
+        ],
+        env=env,
+        log="walk-dark.log",
+    )
+    if not dark_out.exists():
+        st.add(
+            "dark phone: the pass ran", "fail", "no results", "regression/out/logs/walk-dark.log"
+        )
+        return
+    for page in json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []):
         st.add(*dark_check(page), "regression/out/logs/walk-dark.log")
 
 

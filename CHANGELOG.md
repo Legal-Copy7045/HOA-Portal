@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.113.0 — 2026-12-15
+
+Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).
+
+- Change: a pull request's walk covers only the pages and flows it changes (the pages of the views and templates it touches, for every role on desktop and phone; the flows that open them; every role's home page when shared styles or parts change; no walk when nothing people see changed). It stops a release only for a problem the release brings: a check that passed in last night's whole walk of main and fails now. Problems already on main go on the morning list instead (D-WALK-NIGHTLY).
+- Change: the whole walk (every role, page, state and flow, about 90 minutes) runs nightly on main on the owner's PC at 1:30 AM Eastern, no longer during the day: GitHub was starting the scheduled walk hours late, beside the day's releases. CI's weekly run on main no longer walks.
+- New: the morning list: after each night's walk, the failing checks grouped by page, new since the night before first, then still failing, then fixed, in the run's summary and as a notice the morning summary reads.
+- Expected: pull request CI back to about 40-45 minutes (from 65-95).
+
 ## 0.112.0 — 2026-12-15
 
 Close the imported history in one go (owner, 2026-12-15).
