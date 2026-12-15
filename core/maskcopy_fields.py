@@ -1400,6 +1400,12 @@ FIELDS: dict[str, dict[str, str]] = {
     # own account names and amounts, kept so finance stays realistic.
     "ledger.BooksStartFromHistory": {"accounts": K, "closings": K},
     "ledger.BooksStartRequest": {"accounts": K, "closings": K, "plan_key": K},
+    "ledger.HistoryCloseDecision": {"how": K, "note": TEXT},
+    "ledger.HistoryCloseRequest": {
+        "months": K,
+        "plan_key": K,
+        "years": K,
+    },
     "ledger.BudgetVersion": {"kind": K, "lines": K, "reason": TEXT, "resolution_ref": K},
     "ledger.ChartAccount": {"found_as": K, "fund": K, "kind": K, "name": K, "number": K},
     "ledger.HistoricBatch": {

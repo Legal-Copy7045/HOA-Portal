@@ -15,6 +15,7 @@
           <p class="small">The month can't be checked or closed until the books have a start date, the association's bank accounts and their opening balances. {% if waiting_checks %}{{ waiting_checks }} check{{ waiting_checks|pluralize }} that read the books will run once that is done.{% endif %}</p>
           <ul class="small">{% for i in setup_check.open_items %}<li>{{ i.title }}</li>{% endfor %}</ul>
           <p><a class="btn small" href="{{ setup_url }}">Set up the books</a></p></div></div>{% endif %}
+        {% if ev.close.how == "past" %}<p class="small" data-testid="closed-with-history">Its books were kept and closed outside the portal, so the month-end checks are not run for it. Its figures are the imported history (unaudited): <a href="{% url 'historic_import' %}">Historic data</a>.</p>{% else %}
         <ul class="list">
         {% for c in ev.checks %}{% if needs_setup and c.key == "setup" or c.status == "pending" %}{% else %}<li><div class="grow"><div class="title">{% if c.status == "pass" %}{% icon "check-circle" %}{% elif c.status == "skip" %}{% icon "info" %}{% else %}{% icon "alert" %}{% endif %} {{ c.title }} <span class="status{% if c.status == 'fail' %} tone-danger{% elif c.status == 'warn' %} tone-warning{% elif c.status == 'pass' %} tone-success{% endif %}" data-testid="status-{{ c.key }}">{% if c.status == "pass" %}OK{% elif c.status == "skip" %}Not needed{% elif c.status == "warn" %}Warning{% else %}Exception{% endif %}</span></div>
           {% if c.key == "late_fees" and c.open_items %}{% with n=c.open_items|length %}
@@ -36,7 +37,7 @@
         </ul>
         {% if ev.accounts %}<h3>Reconciliation at {{ ev.ends_on|date:"M j, Y" }}</h3><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th class="num">Bank</th><th class="num">In transit</th><th class="num">Books</th><th class="num">Difference</th></tr></thead><tbody>
           {% for a in ev.accounts %}<tr><td class="cell-title">{{ a.setup.connection.label }} <span class="small muted">{{ a.setup.get_fund_display }}</span></td><td class="num" data-label="Bank">{% if a.bank_cents is None %}unknown{% else %}{{ a.bank_cents|cents }}{% endif %}</td><td class="num" data-label="In transit">{{ a.outstanding_in|add:a.outstanding_out|cents }}</td><td class="num" data-label="Books">{{ a.book_cents|cents }}</td><td class="num" data-label="Difference">{% if a.difference is None %}—{% else %}{{ a.difference|cents }}{% endif %}</td></tr>{% endfor %}
-        </tbody></table></div>{% endif %}
+        </tbody></table></div>{% endif %}{% endif %}
         {% if ev.closable and can.close %}<form method="post" action="{% url 'books_action' %}" data-confirm="Close {{ ev.label }}? Nothing can be posted into it afterwards; reopening follows its approval rule.">{% csrf_token %}<input type="hidden" name="action" value="close"><input type="hidden" name="period" value="{{ ev.period }}"><button type="submit">{% for_board "Close" %} {{ ev.label }}</button></form>{% endif %}
         {% if ev.is_closed %}
           {% if reopen %}<p class="small">Reopen asked by another board member: “{{ reopen.reason }}”</p>
@@ -55,6 +56,10 @@
       <section class="card"><h2>Fiscal years</h2>
         {% if years %}<ul class="list">{% for y in years %}<li><a class="grow" href="?period={{ y.key }}">Fiscal year {{ y.fy }}</a>{% if y.close %}<span class="status tone-success">Closed</span>{% else %}<span class="status">Open</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
         <p class="small muted">A year closes by itself once its twelve months are closed and its checks pass; the year-end package is then built (<a href="{% url 'financial_statements' %}">Financial statements</a>).</p></section>
+      {% if history_close %}<section class="card" data-testid="history-close-card"><h2>Imported history</h2>
+        {% if history_close.closed %}<p class="small"><span class="status tone-success">Closed</span> {{ history_close.closed.0|date:"F Y" }} to {{ history_close.closed.1|date:"F Y" }} closed with the history (outside the portal): reference only.</p>{% endif %}
+        {% if history_close.waiting %}<p class="small"><span class="status tone-warning">Waiting</span> A request to close the history through {{ history_close.waiting.through|date:"F Y" }} waits for a second board member.</p>{% elif history_close.open_months %}<p class="small">{{ history_close.open_months }} month{{ history_close.open_months|pluralize }} of the history {% if history_close.open_months == 1 %}is{% else %}are{% endif %} not closed yet. Close them all in one go.</p>{% endif %}
+        <p><a class="btn small{% if not history_close.open_months and not history_close.waiting %} secondary{% endif %}" href="{% url 'books_close_history' %}">Close the history</a></p></section>{% endif %}
       {% if history %}<section class="card"><h2>History</h2><ul class="list">{% for h in history %}<li class="small">{% if h.what == "closed" %}{{ h.close.get_how_display }} {{ h.close.closed_at|date:"M j, Y" }}{% else %}Reopen asked {{ h.request.requested_at|date:"M j, Y" }}: {{ h.request.reason }}{% if h.decision %} · {% if h.decision.approved %}approved{% else %}declined{% endif %}{% else %} · waiting{% endif %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
     </div>
   </div>

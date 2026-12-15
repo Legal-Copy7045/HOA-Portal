@@ -768,6 +768,18 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D123",
     ),
     _entry(
+        "books.close_history",
+        A_BOOKS,
+        "Close every month and year of the imported history at once",
+        "One board member locking the books, unchecked, for years at a time.",
+        approvers=OTHER,
+        allowed=(OTHER,),
+        fresh=True,
+        decision="D-HISTORY-CLOSE",
+        note="Owner 2026-12-15: the history's books were kept and closed outside the portal; "
+        "a board member asks and a different board member confirms.",
+    ),
+    _entry(
         "books.opening_correction",
         A_BOOKS,
         "Correct an opening balance after the lock",

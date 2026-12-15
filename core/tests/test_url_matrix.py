@@ -998,6 +998,8 @@ PROTECTED = {
     "books_opening_evidence": ("GET", "opening_balance"),
     # Start the books where the history ends (owner, 2026-11-29): board only.
     "books_start_from_history": ("GET", None),
+    # Close the history in one go (D-HISTORY-CLOSE): books readers see it; the board asks.
+    "books_close_history": ("GET", None),
     # Find the difference (D123): board, manager and auditor read; the board matches.
     "books_workbench": ("GET", "bank_connection"),
     "books_coding": ("GET", None),

@@ -1344,9 +1344,7 @@ def latest_closed_year() -> int | None:
     from ledger.books.models import PeriodKind
 
     with system_access("letter: closed years"):
-        closed = [
-            int(k[2:]) for k in periods.standing_closes(PeriodKind.YEAR) if k.startswith("FY")
-        ]
+        closed = [int(k[2:]) for k in periods.own_closes(PeriodKind.YEAR) if k.startswith("FY")]
     if closed:
         return max(closed)
     return periods.fiscal_year_of(timezone.localdate()) - 1

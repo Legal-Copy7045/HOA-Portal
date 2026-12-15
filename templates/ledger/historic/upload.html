@@ -101,7 +101,8 @@
   </section>
 
   {% if not view.batch %}<section class="card"><h2>Import</h2>
-    {% if can_commit %}
+    {% if view.closed %}<p data-testid="historic-closed"><span class="status tone-warning">Closed periods</span> {{ view.closed|length }} closed month{{ view.closed|length|pluralize }} or year{{ view.closed|length|pluralize }} would get new or changed figures ({{ view.closed|slice:":6"|join:", " }}{% if view.closed|length > 6 %} and more{% endif %}). Closed history is reference only: ask the board to reopen the period on <a href="{% url 'books_close' %}">Month and year close</a> first.</p>
+    {% elif can_commit %}
       {% if view.can_commit %}<form method="post" action="{% url 'historic_upload_action' record.pk %}" data-confirm="Import these figures into the historic layer? New rows are added, changed ones become corrections for the board; nothing is overwritten or deleted.">{% csrf_token %}
         <input type="hidden" name="do" value="commit"><input type="hidden" name="expect" value="{{ fingerprint }}">
         <button type="submit">{% for_board "Import" %} {{ totals.new }} new row{{ totals.new|pluralize }}</button></form>

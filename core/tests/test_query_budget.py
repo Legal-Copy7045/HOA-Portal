@@ -179,10 +179,11 @@ BUDGETS = {
     ("board", "print_mail_choice"): 190,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
     ("board", "chart_of_accounts"): 229,  # see history note above BUDGETS; 0.88.0 +4; 0.108.0 +1
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
+    # 0.112.0 +1: a waiting history close in My items.
     (
         "board",
         "board_agenda",
-    ): 224,  # 0.88.0 +4; 0.89.0: 215 in any order (_fixed_start); 0.108.0 +1; 0.110.0 +2 (lock)
+    ): 225,  # 0.88.0 +4; 0.89.0: 215 in any order (_fixed_start); 0.108.0 +1; 0.110.0 +2 (lock)
     # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone. Root
     # cause (0.89.0): Keys and connections' 15-second copy ran out part way
     # through this test, so whichever page came next read it again; see
