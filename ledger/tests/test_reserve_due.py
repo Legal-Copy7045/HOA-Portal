@@ -233,7 +233,7 @@ def test_what_is_due_moves_before_the_operating_minimum(w, books, contribution):
         _balances(books, 500_000, 500_000)  # $1,000 above the minimum, $2,000 due
         work = year_end.sweep_working(2027)
     assert work["amount"] == 200_000 and work["credit"] == 0
-    assert ["Operating's own money", 300_000] in work["working"]
+    assert ["Operating's own money (less what is due to the reserve)", 300_000] in work["working"]
 
 
 def test_the_sweep_working_reads_as_a_table_on_the_agenda(w, books, contribution):

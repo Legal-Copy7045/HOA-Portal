@@ -1185,6 +1185,9 @@ def figures(text):
     lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
     rows = []
     for ln in lines:
+        if ln.startswith("## "):  # a section heading (0.111.0, the sweep's working)
+            rows.append((ln[3:], None, ""))
+            continue
         m = _FIGURE_LINE.match(ln)
         if m is None:
             # A line with a word value (a date, "the day the board adopts it").
@@ -1195,12 +1198,19 @@ def figures(text):
             continue
         value = m["value"]
         rows.append((m["label"], value, ""))
-    if len(rows) < 2 or not any(r[1].lstrip("-").startswith("$") for r in rows):
+    if len(rows) < 2 or not any((r[1] or "").lstrip("-").startswith("$") for r in rows):
         return linebreaks(text)
     body = format_html_join(
         "",
-        '<tr><td>{}</td><td class="num{}">{}</td></tr>',
-        ((label, tone, value) for label, value, tone in rows),
+        "{}",
+        (
+            (
+                format_html('<tr><th colspan="2" scope="colgroup">{}</th></tr>', label)
+                if value is None
+                else format_html('<tr><td>{}</td><td class="num">{}</td></tr>', label, value),
+            )
+            for label, value, _tone in rows
+        ),
     )
     return format_html(
         '<table class="table compact figures" data-testid="figures"><tbody>{}</tbody></table>', body

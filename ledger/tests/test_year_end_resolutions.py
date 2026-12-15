@@ -187,7 +187,18 @@ def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
         work = year_end.sweep_working(2027)
     assert work["amount"] == 1_500_000 and work["credit"] == 200_000 and not work["problem"]
     labels = [r[0] for r in work["working"]]
-    assert "Reserve target" in labels and "Room under the reserve target" in labels
+    assert "Reserve target: the reserve is filled up to it" in labels
+    assert "Room under the reserve target" in labels
+    # Owner 2026-12-15: the working reads in sections, accounts before and after.
+    assert [x for x in labels if x.startswith(year_end.SECTION)] == [
+        "## 1. The operating account",
+        "## 2. The reserve account",
+        "## 3. The board's decisions",
+        "## 4. What moves where",
+        "## 5. After the sweep",
+    ]
+    after = dict(work["working"])
+    assert after["Reserve, after the transfer"] == 2_000_000
     assert any("§ 8.10" in label for label in labels)
 
 

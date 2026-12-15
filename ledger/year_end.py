@@ -454,10 +454,18 @@ def reserve_now() -> tuple[int, list]:
     return cents + transit, rows
 
 
+SECTION = "## "  # a working row that heads a section (its value is "")
+
+
 def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     """The November sweep the portal proposes for fiscal year ``fy`` with its
-    working: {"amount" (to reserve), "credit" (to owners), "working",
-    "problem"}. Figures are today's (owner 2026-12-14)."""
+    working: {"amount" (to reserve), "credit" (to owners), "due", "release",
+    "working", "problem"}. Figures are today's (owner 2026-12-14).
+
+    The working reads in sections (owner 2026-12-15: "3 things controlled by
+    2 decisions ... what money is moving where and why"): the operating
+    account, the reserve account, the board's two decisions (operating
+    minimum, reserve target), what moves where, and both accounts after."""
     from ledger.books import close, statements
 
     today = today or timezone.localdate()
@@ -476,16 +484,18 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     awaiting = credits_awaiting()
     floor, how = operating_floor(fy, on=today)
     target_row = target_in_force(today)
-    working = [*rows]
-    if held:
-        working.append(["Less prepayments and credits already owed to owners", -held])
-    if awaiting:
-        working.append(["Less owner credits adopted earlier, waiting for approval", -awaiting])
     usable = available - held - awaiting
     from ledger import reserve_due
 
     with system_access("year end: reserve due"):
         due = max(0, reserve_due.owed(today) - in_transit_to_reserve())
+
+    # 1. The operating account.
+    working = [[SECTION + "1. The operating account", ""], *rows]
+    if held:
+        working.append(["Less prepayments and credits already owed to owners", -held])
+    if awaiting:
+        working.append(["Less owner credits adopted earlier, waiting for approval", -awaiting])
     working.append(["Operating cash that is the association's", usable])
     if due:
         working.append(
@@ -509,43 +519,52 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             else "No reserve target is set: the board sets one first (Reserve plan).",
         }
     reserve, reserve_rows = reserve_now()
-    working += reserve_rows
     room = max(0, target_row.amount_cents - reserve)
-    working.append(["Reserve target", target_row.amount_cents])
-    working.append(["Room under the reserve target", room])
-    # What is due to the reserve moves first, up to the room under the target
-    # (0.111.0 review BUG-002: never kept back to hold operating's minimum);
-    # what the reserve has no room for is released (owner 2026-12-15: "the
-    # target caps it all") and becomes operating money, credited with the rest.
+    # What is due moves first, up to the room under the target (0.111.0
+    # review BUG-002: never kept back to hold operating's minimum); what the
+    # reserve has no room for is released (owner 2026-12-15: "the target caps
+    # it all") and becomes operating money, credited with the rest.
     due_move = min(due, room, max(0, usable))
     release = max(0, due - room)
     still_due = max(0, due - due_move - release)
+    own = usable - due + release
+    above = max(0, own - floor)
+    extra = min(above, room - due_move)
+    amount = due_move + extra
+    rest = above - extra
+    credit = rest if rule("reserves.year_end_credit") else 0
+    if due:
+        working.append(["Operating's own money (less what is due to the reserve)", usable - due])
+
+    # 2. The reserve account.
+    working.append([SECTION + "2. The reserve account", ""])
+    working += reserve_rows
+
+    # 3. The board's two decisions.
+    working.append([SECTION + "3. The board's decisions", ""])
+    working.append([f"Operating minimum: kept in operating ({how})", floor])
+    working.append(["Reserve target: the reserve is filled up to it", target_row.amount_cents])
+    working.append(["Room under the reserve target", room])
+
+    # 4. What moves where, and why.
+    working.append([SECTION + "4. What moves where", ""])
+    if due_move:
+        working.append(
+            ["Operating → reserve: the budget's reserve contribution owed to it", due_move]
+        )
     if release:
         working.append(
             [
-                "Reserve contribution released to operating (the reserve is at its target): "
-                "re-designated by this resolution",
+                "Reserve contribution the reserve has no room for (at its target): released to "
+                "operating, re-designated by this resolution",
                 release,
             ]
         )
-    own = usable - due + release
     if due:
-        working.append(["Operating's own money", own])
+        working.append(["Operating's own money after that", own])
     working.append([f"Less the operating minimum ({how})", -floor])
-    above = max(0, own - floor)
     working.append(["Above the operating minimum", above])
-    extra = min(above, room - due_move)
-    amount = due_move + extra
-    if amount and _account("reserve") is None:
-        return {
-            "amount": 0,
-            "credit": 0,
-            "working": working,
-            "problem": "No reserve bank account is in the books.",
-        }
-    if due_move:
-        working.append(["Reserve contribution paid to the reserve", due_move])
-        working.append(["Operating money above the minimum moved to the reserve", extra])
+    working.append(["Operating → reserve: money above the minimum, up to the target", extra])
     working.append(["Transfer to reserve", amount])
     if still_due:
         working.append(
@@ -555,13 +574,24 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
                 still_due,
             ]
         )
-    rest = above - extra
-    credit = rest if rule("reserves.year_end_credit") else 0
     if rest and not credit:
         working.append(["Left in operating (owner credits are switched off)", rest])
     working.append(
         ["Credit to owners (Declaration § 8.10: in proportion to what each paid)", credit]
     )
+
+    # 5. Both accounts after.
+    working.append([SECTION + "5. After the sweep", ""])
+    working.append(["Operating cash that is the association's, after", usable - amount - credit])
+    working.append(["Reserve, after the transfer", reserve + amount])
+
+    if amount and _account("reserve") is None:
+        return {
+            "amount": 0,
+            "credit": 0,
+            "working": working,
+            "problem": "No reserve bank account is in the books.",
+        }
     problem = ""
     if amount <= 0 and credit <= 0 and release <= 0:
         problem = "Nothing is above the operating minimum to move or credit."

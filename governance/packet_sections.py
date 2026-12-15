@@ -348,7 +348,9 @@ def _reserves(item, ctx):
         )
         if not ctx.owner:
             for line in (year_end.working_text(prop) or "").splitlines()[:MAX_ROWS]:
-                if line.strip():
+                if line.startswith(year_end.SECTION):  # a section heading (0.111.0)
+                    out.append(("normal", pdf.plain(line[len(year_end.SECTION) :])))
+                elif line.strip():
                     out.append(("small", pdf.plain(line)))
     if not ctx.owner:
         out.append(("small", _portal(_url("reserve_plan"))))
