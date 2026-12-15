@@ -41,7 +41,7 @@
     {% if year_end.transit %}<p class="small" data-testid="in-transit">Approved, waiting for the bank transfer: {% for x in year_end.transit %}{{ x.amount_cents|cents }} on {{ x.connection }} expected {{ x.expected_on|date:"M j" }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
     {# 0.111.0 (D-RESERVE-DUE): the budget's reserve contribution is due to the reserve and held in operating until the sweep moves it. #}
     {% with d=year_end.due %}{% if d.budgeted %}<h3>Reserve contribution held for the reserve</h3>
-    <table class="table compact" data-testid="reserve-due"><tbody>
+    {# data-wide: two short columns (line, amount) fit a phone #}<table class="table compact" data-wide data-testid="reserve-due"><tbody>
       <tr><td>FY{{ d.fiscal_year }} budget's reserve contribution</td><td class="num">{{ d.budgeted|cents }}</td></tr>
       {% if d.earlier %}<tr><td>Due to the reserve at the start of the year</td><td class="num">{{ d.earlier|cents }}</td></tr>{% endif %}
       <tr><td>Recorded as due to the reserve so far (one month at a time)</td><td class="num">{{ d.accrued|cents }}</td></tr>

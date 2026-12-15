@@ -382,6 +382,9 @@ details:not(.panel) > summary:where(:not(.btn)) { cursor: pointer; color: var(--
 
 /* ---------- Misc ---------- */
 .prose { max-width: 46rem; }
+/* A card is never narrower than its column (D-WIDTH, Steve 2026-12-15): a .prose card fills it and its
+   paragraphs stop at 90ch by the rule below; tables in it use the width. */
+.card.prose { max-width: none; }
 /* Long running text keeps a readable line on the wide page (owner 2026-12-12): paragraphs straight
    in the page, a card or a panel stop at about 90 characters; tables, forms and grids use the width. */
 :where(#main, .card, .panel-body) > p:where(:not(.alert, .status, .actions, .form-actions)), .page-head .subtitle { max-width: 90ch; }
@@ -652,7 +655,6 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .item-side { grid-area: side; }
 .item-top, .item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
 .item-top > *, .item-main > *, .item-side > * { min-width: 0; }
-.item-main > .card.prose { max-width: none; }
 /* A voter's name, status and Remind button wrap rather than squeeze the name to a letter per line. */
 .list.voters > li { flex-wrap: wrap; }
 .list.voters > li > .grow { flex: 1 1 9rem; }
