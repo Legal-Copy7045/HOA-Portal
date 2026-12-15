@@ -302,7 +302,7 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome StatementSend
+        YearEndOutcome StatementSend ReserveDue
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

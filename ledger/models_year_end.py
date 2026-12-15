@@ -45,6 +45,21 @@ class YearEndProposal(AppendOnlyModel):
     proposed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # A sweep the board restates (0.111.0, owner 2026-12-15): the earlier
+    # adopted sweep of the same year this one follows. Its money already
+    # moved or waits (in transit, credits awaiting approval), so this one
+    # works only on what is left.
+    restates = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # The budgeted reserve contribution the operating fund owes the reserve
+    # when proposed, and the part of it released because the reserve target
+    # had no room for it (owner 2026-12-15: the target caps it all).
+    due_cents = models.BigIntegerField(default=0)
+    release_cents = models.BigIntegerField(default=0)
+    # A reserve target restated to take effect at once (0.111.0): the day it
+    # is in force from; blank = the coming fiscal year's first day.
+    effective_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -157,3 +172,60 @@ class YearEndOutcome(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"year-end outcome #{self.pk}"
+
+
+class ReserveDueKind(models.TextChoices):
+    ACCRUED = "accrued", "Budgeted reserve contribution for the month"
+    SETTLED = "settled", "Paid to the reserve by a bank transfer"
+    RELEASED = "released", "Released to operating at the sweep (reserve at its target)"
+
+
+class ReserveDue(AppendOnlyModel):
+    """What the operating fund owes the reserve fund for the budget's reserve
+    contribution (D-RESERVE-DUE, owner 2026-12-15): each month's budgeted
+    contribution is recorded as due to the reserve while the cash stays in
+    operating, until a transfer to the reserve clears the bank (settled) or
+    the November sweep finds no room under the reserve target and the board's
+    resolution releases it (released). In the journal: accrued is a transfer
+    between the funds against "Due to the reserve fund" / "Due from the
+    operating fund"; settled and released take it back out."""
+
+    kind = models.CharField(max_length=8, choices=ReserveDueKind.choices)
+    fiscal_year = models.PositiveSmallIntegerField()
+    # The budget month an accrual is for (first day); blank for the others.
+    month = models.DateField(null=True, blank=True)
+    posted_on = models.DateField()
+    amount_cents = models.BigIntegerField()
+    budget = models.ForeignKey(
+        "ledger.Budget", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Settled: the reserve side of the transfer that paid it.
+    gl_entry = models.OneToOneField(
+        "ledger.GLEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Released: the sweep that found no room for it.
+    proposal = models.ForeignKey(
+        YearEndProposal, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["posted_on", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_cents__gt=0), name="reserve_due_positive"
+            ),
+            models.UniqueConstraint(
+                fields=["month"],
+                condition=models.Q(kind="accrued"),
+                name="reserve_due_accrued_once_per_month",
+            ),
+            models.UniqueConstraint(
+                fields=["proposal"],
+                condition=models.Q(kind="released"),
+                name="reserve_due_released_once_per_sweep",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"reserve due #{self.pk}"

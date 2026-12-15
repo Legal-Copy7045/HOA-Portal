@@ -2365,6 +2365,8 @@ _SPECS = [
         "fiscal_year",
         "amount_cents",
         "credit_cents",
+        "release_cents",
+        "restates_id",
     ),
     _spec(
         "year_end.applied",

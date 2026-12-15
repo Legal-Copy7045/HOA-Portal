@@ -1496,6 +1496,9 @@
   "surplus_credit_cents": {uses: 2, reason: "resale: surplus credits; resale certificate surplus credits"}
 "ledger/resale_history.py":
   "history": {uses: 1, reason: "resale history: audit events about a request the reader opened through its scoped queryset"}
+"ledger/reserve_due.py":
+  "operating_short": {uses: 1, reason: "reserve due: the whole-association total of prepayments held for owners, compared with what operating owes the reserve (Reserve page, behind reserves.view; month close); only the sum is used"}
+  "sync": {uses: 1, reason: "reserve due: the daily system job records each ended month's budgeted reserve contribution and settlements from coded transfers; association totals only, no person or home data"}
 "ledger/reserve_views.py":
   "_lot_count": {uses: 1, reason: "reserve plan per-lot figure"}
 "ledger/returned_checks.py":
@@ -1630,9 +1633,9 @@
   "written_off_by_charge": {uses: 1, reason: "written off by charge"}
   "year_rows": {uses: 1, reason: "write-offs by year"}
 "ledger/year_end.py":
+  "_newer_open_sweep": {uses: 1, reason: "year end: a sweep's adoption checks whether a later sweep of the same year is still on the board agenda (agenda states only)"}
   "operating_available": {uses: 1, reason: "year end: operating account"}
-  "sweep_blocked": {uses: 1, reason: "Adoption re-checks the sweep against prepayments held for every home's owners, a whole-association total no single viewer's scope covers; only the sum is used"}
-  "sweep_working": {uses: 1, reason: "year end: operating surplus"}
+  "sweep_working": {uses: 2, reason: "year end: operating surplus"}
 "ledger/yearly_summary.py":
   "_board_windows": {uses: 1, reason: "yearly summary: the home's ownership accounts, after the caller's finance.view check and scoped home fetch"}
   "_money": {uses: 1, reason: "yearly summary: the era's own account entries (period statement), the era chosen from the reader's roles or the board's scoped home"}

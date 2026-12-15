@@ -3512,6 +3512,18 @@ Owner: "The board sets a target Reserve Fund each year and a minimum operating c
 4. The split follows Declaration § 8.10: in proportion to the share of common expenses each owner paid (`disbursement.surplus_by_share_paid`, default on), applied to the next assessments.
 5. The reserve is never paid out: the old "owner credit out of the reserve" step, `books.surplus_from_reserve` and `reserve.excess_margin_pct` are retired; a surplus is always operating money (`accounting.surplus_fund`).
 
+## D-RESERVE-DUE. The budget's reserve contribution is due to the reserve until the sweep moves it; the sweep may be restated at any time (owner, 2026-12-15; 0.111.0)
+
+Owner: the November sweep "needs to be added to the calendar, but the board needs to be able to restate this at any time. The 'contribution' from budget to make the budget balance to zero needs to hold the amount in suspense, until the sweep, and only move or attribute it to the reserve when the money moves, in case of unexpected operating expenses." Asked how to book it (card), the owner chose **"Due to reserve, cash held"** (standard fund accounting) over an anonymous suspense line; asked whether the held contribution moves above the reserve target (card), **"No, the target caps it all"**.
+
+1. Each ended budget month's reserve contribution is recorded once as due to the reserve: a transfer between the funds against 2960 Due to the reserve fund (operating) and 1960 Due from the operating fund (reserve). No cash moves and nothing is transferred monthly; the month close checks the accrual, not a transfer.
+2. A transfer into the reserve account coded in the books (the sweep's, or one the board made) settles it. The reserve's money and the target's room count cash only.
+3. At the sweep the target caps everything: what the reserve has no room for is released under the sweep resolution, whose motion says it re-designates money the adopted budget showed as reserve contribution, and is credited with the rest (Declaration § 8.10).
+4. Operating's own money below what it owes the reserve is flagged (Reserve page, month close): repaid by the sweep, or recorded by the board as a loan between funds.
+5. The board may restate the sweep at any time of year; a restatement counts the earlier sweep's transfer in transit and its credit awaiting approval first (replacing 0.109.0's once-a-year rule, review BUG-001), and an unadopted sweep is superseded by a later one. The target and operating minimum may be revised in force at once. The November sweep is a line on the base operational calendar.
+
+Accounting notes (not decided by the owner; for the board's CPA): crediting a surplus to owners usually relies on IRS Rev. Rul. 70-604 (an owners' vote); the reserve target should come from a reserve study.
+
 ## D-ACTIVITY. One activity log of everything the portal did, background work included (owner, 2026-12-14; 0.109.0)
 
 Owner: a full audit log of every portal action including background tasks. The board and the auditor (`audit.view_activity`) see Activity log: every audit event, filtered by who (a person, or "the portal" for its own work), area and action, seven days a page, with a CSV (audited). Background work is copied from the worker's job tables before they are cleaned (14 days): every one-off job and every failed or retried job as an append-only `WorkerJob`; routine periodic successes as one append-only `WorkerDay` row per task per day (counts, first and last). Arguments are never copied (they can name people).

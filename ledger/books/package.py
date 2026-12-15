@@ -770,7 +770,13 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
         )
     reserve = books_close.monthly_reserve_cents()
     if reserve:
-        p.append(("note", f"Reserve contribution: {format_cents(reserve)} a month."))
+        p.append(
+            (
+                "note",
+                f"Reserve contribution: {format_cents(reserve)} a month, recorded as due to the "
+                "reserve and held in operating until the November sweep moves it.",
+            )
+        )
     p += [
         ("normal", ""),
         ("subheading", "What happens by itself"),

@@ -879,34 +879,56 @@ def monthly_reserve_cents() -> int:
 
 
 def _reserve_check(start: datetime.date, end: datetime.date) -> Check:
-    from django.db.models import Sum
+    """0.111.0 (D-RESERVE-DUE, owner 2026-12-15): the month's budgeted reserve
+    contribution is recorded as due to the reserve while the cash stays in
+    operating until the sweep; nothing is transferred monthly. A warning when
+    the month's due is not recorded yet, or when operating is using the
+    reserve's money."""
+    from ledger import reserve_due
+    from ledger.models import ReserveDue, ReserveDueKind
 
     check = Check(
         "reserve_contribution",
-        "The month's reserve contribution is set aside",
+        "The month's reserve contribution is recorded as due to the reserve",
         False,
-        "The transfer to the reserve account is at least the budgeted monthly amount.",
-        help="Transfer the contribution to the reserve account (Declaration §8.7: the reserve "
-        "the board determines). A warning: it does not stop the close.",
+        "The budgeted reserve contribution is owed to the reserve and held in operating until "
+        "the November sweep moves it.",
+        help="The portal records it the day after the month ends (Declaration §8.7: the "
+        "reserve the board determines). If operating has spent the reserve's money, the sweep "
+        "repays it, or the board records a loan between funds. A warning: it does not stop the "
+        "close.",
     )
-    expected = monthly_reserve_cents()
-    if not expected or not any(s.fund == Fund.RESERVE for s in funds.accounts()):
-        check.skipped = "No reserve account or monthly contribution is set."
+    if not any(s.fund == Fund.RESERVE for s in funds.accounts()):
+        check.skipped = "No reserve account is set."
         return check
-    moved = (
-        GLEntry.objects.filter(
-            category__kind=CategoryKind.TRANSFER,
-            cash_fund=Fund.RESERVE,
-            posted_on__range=(start, end),
-        ).aggregate(s=Sum("amount_cents"))["s"]
-        or 0
+    month = datetime.date(start.year, start.month, 1)
+    planned = next(
+        (
+            c
+            for first, c, _b in reserve_due.budget_months(periods.fiscal_year_of(start))
+            if first == month
+        ),
+        0,
     )
-    if moved < expected:
+    if not planned:
+        check.skipped = "No reserve contribution is budgeted for the month."
+        return check
+    if not ReserveDue.objects.filter(kind=ReserveDueKind.ACCRUED, month=month).exists():
         check.items.append(
             Item(
                 "",
-                f"{format_cents(moved)} set aside of {format_cents(expected)}",
-                amount_cents=expected - moved,
+                f"{format_cents(planned)} for {month:%B %Y} not recorded as due yet",
+                amount_cents=planned,
+            )
+        )
+    _owed, short = reserve_due.operating_short()
+    if short:
+        check.items.append(
+            Item(
+                "reserve_due_short",
+                f"Operating is using {format_cents(short)} of the reserve's money",
+                "to be repaid by the November sweep, or recorded as a loan between funds",
+                amount_cents=short,
             )
         )
     return check

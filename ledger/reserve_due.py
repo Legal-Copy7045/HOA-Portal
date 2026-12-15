@@ -1,0 +1,428 @@
+"""The budget's reserve contribution held in operating until the sweep
+(D-RESERVE-DUE, 0.111.0, owner 2026-12-15).
+
+The owner: the contribution that balances the budget to zero "needs to hold
+the amount in suspense, until the sweep, and only move or attribute it to
+the reserve when the money moves, in case of unexpected operating expenses."
+Asked how to book it, the owner chose "due to reserve, cash held": standard
+fund accounting.
+
+* **Accrued**: each budget month, once it has ended, its budgeted reserve
+  contribution (the adopted budget's reserve contribution line for that
+  month) is recorded as owed by the operating fund to the reserve fund. In
+  the journal it is a transfer between the funds against "2960 Due to the
+  reserve fund" (operating) and "1960 Due from the operating fund"
+  (reserve). No cash moves: the money stays in the operating account and
+  operating can still pay an unexpected bill with it; the reserve's cash,
+  and the reserve target's room, count only money in the reserve account.
+* **Settled**: a transfer from operating to the reserve account, coded in
+  the books (the November sweep's expected transfer, or one the board made
+  itself), pays it off, up to what is owed. Undoing that coding undoes the
+  settlement in the journal too.
+* **Released**: at the November sweep the reserve target caps everything
+  (owner 2026-12-15, "No, the target caps it all"): the part of what is owed
+  that the reserve has no room for goes back to operating under the board's
+  sweep resolution and is credited to owners with the rest.
+
+When the operating account's own money (less prepayments owed to owners)
+is less than what it owes the reserve, operating is using the reserve's
+money: the Reserve page and the month close say so, to be repaid by the
+sweep or recorded by the board as a loan between funds.
+
+Rows are append-only (``ReserveDue``); every new row is audited (ids,
+amounts and months only).
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.db import IntegrityError, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from audit import actions as audit_actions
+from audit.services import record_event
+from core.scoping import system_access
+
+DUE_TO_ACCOUNT = "2960 Due to the reserve fund"
+DUE_FROM_ACCOUNT = "1960 Due from the operating fund"
+JOURNAL = "Reserve due"
+
+audit_actions.register(
+    audit_actions.ActionSpec(
+        "reserve_due.recorded",
+        "Reserve contribution due to the reserve recorded",
+        frozenset({"due_id", "kind", "fiscal_year", "month", "amount_cents", "gl_entry_id"}),
+    )
+)
+
+
+def _record(row, actor=None, request=None) -> None:
+    record_event(
+        "reserve_due.recorded",
+        actor=actor,
+        request=request,
+        target=row,
+        metadata={
+            "due_id": row.pk,
+            "kind": row.kind,
+            "fiscal_year": row.fiscal_year,
+            "month": row.month.isoformat() if row.month else None,
+            "amount_cents": row.amount_cents,
+            "gl_entry_id": row.gl_entry_id,
+        },
+    )
+
+
+def _month_end(year: int, month: int) -> datetime.date:
+    nxt = datetime.date(year + (month == 12), month % 12 + 1, 1)
+    return nxt - datetime.timedelta(days=1)
+
+
+def budget_months(fiscal_year: int) -> list[tuple[datetime.date, int, object]]:
+    """[(first day, budgeted reserve contribution, budget)] for each month of
+    ``fiscal_year`` from its adopted budget; without one, the monthly
+    reserve contribution of the books' rule or the reserve plan."""
+    from ledger import budget_versions
+    from ledger.models import Budget, BudgetStatus
+    from ledger.services import fiscal_months
+
+    budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    if budget is None:
+        # No adopted budget: the board's monthly reserve contribution rule,
+        # else the reserve plan's yearly contribution over twelve.
+        from ledger.books.close import monthly_reserve_cents
+
+        monthly = monthly_reserve_cents()
+        if not monthly:
+            return []
+        return [(datetime.date(y, m, 1), monthly, None) for y, m in fiscal_months(fiscal_year)]
+    reserve = budget_versions.summary(budget)["reserve"]
+    return [
+        (datetime.date(y, m, 1), int(reserve[i]), budget)
+        for i, (y, m) in enumerate(fiscal_months(fiscal_year))
+    ]
+
+
+def accrue(today: datetime.date | None = None) -> int:
+    """Record each ended budget month's reserve contribution as due to the
+    reserve, once, from the books' start (dated the month's last day, or
+    the first open day when that month is closed)."""
+    from ledger.books import close, funds, periods
+
+    if not close.books_in_use():
+        return 0
+    start = funds.books_start()
+    if start is None:
+        return 0
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    today = today or timezone.localdate()
+    current = periods.fiscal_year_of(today)
+    done = set(
+        ReserveDue.objects.filter(kind=ReserveDueKind.ACCRUED).values_list("month", flat=True)
+    )
+    made = 0
+    for fy in (current - 1, current):
+        for first, cents, budget in budget_months(fy):
+            end = _month_end(first.year, first.month)
+            if cents <= 0 or first in done or end >= today or end <= start:
+                continue
+            try:
+                with transaction.atomic():
+                    row = ReserveDue.objects.create(
+                        kind=ReserveDueKind.ACCRUED,
+                        fiscal_year=fy,
+                        month=first,
+                        posted_on=periods.open_date(end),
+                        amount_cents=cents,
+                        budget=budget,
+                    )
+            except IntegrityError:
+                continue
+            _record(row)
+            made += 1
+    return made
+
+
+def _settlements_reversed() -> dict[int, datetime.date]:
+    """{gl entry id: the date its coding was undone} for settled rows."""
+    from ledger.books.models import GLEntry
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    ids = ReserveDue.objects.filter(kind=ReserveDueKind.SETTLED).values_list(
+        "gl_entry_id", flat=True
+    )
+    return dict(
+        GLEntry.objects.filter(reverses_id__in=list(ids)).values_list("reverses_id", "posted_on")
+    )
+
+
+def owed(on: datetime.date | None = None) -> int:
+    """What the operating fund owes the reserve on ``on`` (today): accrued
+    less settled (a settlement whose transfer was uncoded no longer counts)
+    less released."""
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    on = on or timezone.localdate()
+    rows = ReserveDue.objects.filter(posted_on__lte=on)
+    undone = {k: d for k, d in _settlements_reversed().items() if d <= on}
+    total = 0
+    for kind, amount, entry_id in rows.values_list("kind", "amount_cents", "gl_entry_id"):
+        if kind == ReserveDueKind.ACCRUED:
+            total += amount
+        elif kind == ReserveDueKind.SETTLED and entry_id in undone:
+            continue
+        else:
+            total -= amount
+    return max(0, total)
+
+
+PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
+
+
+def _lock() -> None:
+    """The books' one lock for matching, coding and closing (0.111.0 review
+    BUG-004: two runs never pay or release more than is owed)."""
+    from ledger.models import AccountingSetup
+
+    AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+
+
+def _from_operating(g, used: set[int]) -> bool:
+    """The reserve side ``g`` of a transfer that left operating: a sweep's
+    matched expected line, or an operating-account transfer out of the same
+    amount a few days either side (0.111.0 review BUG-001: a move between two
+    reserve accounts pays nothing)."""
+    from ledger.books.models import CategoryKind, Fund, GLEntry
+    from ledger.models import ExpectedTransferMatch
+
+    if ExpectedTransferMatch.objects.filter(gl_entry=g).exists():
+        return True
+    window = (
+        g.posted_on - datetime.timedelta(days=PAIR_DAYS),
+        g.posted_on + datetime.timedelta(days=PAIR_DAYS),
+    )
+    partner = (
+        GLEntry.objects.filter(
+            category__kind=CategoryKind.TRANSFER,
+            cash_fund=Fund.OPERATING,
+            amount_cents=-g.amount_cents,
+            posted_on__range=window,
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        )
+        .exclude(pk__in=used)
+        .order_by("posted_on", "id")
+        .first()
+    )
+    if partner is None:
+        return False
+    used.add(partner.pk)
+    return True
+
+
+def settle(today: datetime.date | None = None) -> int:
+    """Each transfer from the operating account into the reserve account
+    coded in the books, this fiscal year or the last, pays what operating
+    owes, up to that amount (oldest first). A transfer made before the month
+    it pays for was recorded (the way contributions were moved before
+    0.111.0) still pays it once it is."""
+    from ledger.books import periods
+    from ledger.books.models import CategoryKind, Fund, GLEntry
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    today = today or timezone.localdate()
+    since, _end = periods.year_bounds(periods.fiscal_year_of(today) - 1)
+    linked = set(
+        ReserveDue.objects.filter(kind=ReserveDueKind.SETTLED).values_list("gl_entry_id", flat=True)
+    )
+    entries = (
+        GLEntry.objects.filter(
+            category__kind=CategoryKind.TRANSFER,
+            cash_fund=Fund.RESERVE,
+            fund=Fund.RESERVE,
+            amount_cents__gt=0,
+            posted_on__gte=since,
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        )
+        .exclude(pk__in=linked)
+        .order_by("posted_on", "id")
+    )
+    made = 0
+    used: set[int] = set()
+    for g in entries:
+        if not _from_operating(g, used):
+            continue
+        try:
+            with transaction.atomic():
+                _lock()
+                due = owed(today)
+                if due <= 0:
+                    break
+                row = ReserveDue.objects.create(
+                    kind=ReserveDueKind.SETTLED,
+                    fiscal_year=periods.fiscal_year_of(g.posted_on),
+                    posted_on=periods.open_date(g.posted_on),
+                    amount_cents=min(due, g.amount_cents),
+                    gl_entry=g,
+                )
+        except IntegrityError:
+            continue
+        _record(row)
+        made += 1
+    return made
+
+
+def release(proposal, cents: int, *, on: datetime.date | None = None, actor=None, request=None):
+    """At the sweep: the part of what is owed that the reserve target has no
+    room for goes back to operating under the board's resolution."""
+    from ledger.books import periods
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    with transaction.atomic():
+        _lock()
+        cents = min(int(cents), owed(on))
+        if cents <= 0:
+            return None
+        day = periods.open_date(on or timezone.localdate())
+        row = ReserveDue.objects.create(
+            kind=ReserveDueKind.RELEASED,
+            fiscal_year=proposal.fiscal_year,
+            posted_on=day,
+            amount_cents=cents,
+            proposal=proposal,
+        )
+    user = None if actor is None or getattr(actor, "pk", None) is None else actor
+    _record(row, user, request)
+    return row
+
+
+def sync(today: datetime.date | None = None) -> dict:
+    """Daily, with the year-end run: accruals for ended months, then
+    settlements for transfers coded since."""
+    with system_access("reserve due: daily"):
+        return {"accrued": accrue(today), "settled": settle(today)}
+
+
+def year_to_date(fiscal_year: int, on: datetime.date | None = None) -> dict:
+    """For the Reserve page: what was due at the start of the year, this
+    year's budgeted contribution recorded so far, what was paid to the
+    reserve or released this year, and what is owed now (start + recorded -
+    paid - released = owed; 0.111.0 review BUG-003)."""
+    from ledger.books import periods
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    on = on or timezone.localdate()
+    start, _end = periods.year_bounds(fiscal_year)
+    rows = ReserveDue.objects.filter(posted_on__gte=start, posted_on__lte=on)
+    undone = [k for k, d in _settlements_reversed().items() if d <= on]
+
+    def total(kind):
+        qs = rows.filter(kind=kind)
+        if kind == ReserveDueKind.SETTLED:
+            qs = qs.exclude(gl_entry_id__in=undone)
+        return qs.aggregate(s=Sum("amount_cents"))["s"] or 0
+
+    budgeted = sum(c for _f, c, _b in budget_months(fiscal_year))
+    return {
+        "fiscal_year": fiscal_year,
+        "budgeted": budgeted,
+        "earlier": owed(start - datetime.timedelta(days=1)),
+        "accrued": total(ReserveDueKind.ACCRUED),
+        "settled": total(ReserveDueKind.SETTLED),
+        "released": total(ReserveDueKind.RELEASED),
+        "owed": owed(on),
+    }
+
+
+def operating_short(on: datetime.date | None = None) -> tuple[int, int]:
+    """(owed, how much of it operating has spent): operating's own money
+    (the operating account counting uncleared items and transfers on their
+    way, less prepayments and credits held for owners) below what it owes
+    the reserve means it is using the reserve's money."""
+    from ledger import year_end
+    from ledger.books import statements
+
+    due = owed(on)
+    if not due:
+        return 0, 0
+    available, _rows = year_end.operating_available()
+    if available is None:
+        return due, 0
+    with system_access("reserve due: owner credits held"):
+        held = statements.owner_credit_held(on or timezone.localdate())
+    due_net = max(0, due - year_end.in_transit_to_reserve())
+    return due, max(0, due_net - max(0, available - held))
+
+
+def journal_items(start: datetime.date, end: datetime.date):
+    """Balanced pairs for the journal (``ledger.accounting.journal_lines``):
+    (day, journal, ref, debit, credit, cents, memo, dfund, cfund, dkind,
+    ckind). Accrued: operating owes, reserve is owed, each fund's side a
+    transfer between the funds. Settled and released take it back; an
+    uncoded settling transfer puts it back on the day it was uncoded."""
+    from ledger.books.funds import TRANSFER_ACCOUNT
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    OP, RES = "operating", "reserve"
+    undone = _settlements_reversed()
+    out = []
+
+    def accrual(day, ref, cents, memo):
+        out.append(
+            (
+                day,
+                JOURNAL,
+                ref,
+                TRANSFER_ACCOUNT,
+                DUE_TO_ACCOUNT,
+                cents,
+                memo,
+                OP,
+                OP,
+                "transfer",
+                "liability",
+            )
+        )
+        out.append(
+            (
+                day,
+                JOURNAL,
+                ref,
+                DUE_FROM_ACCOUNT,
+                TRANSFER_ACCOUNT,
+                cents,
+                memo,
+                RES,
+                RES,
+                "asset",
+                "transfer",
+            )
+        )
+
+    rows = ReserveDue.objects.filter(posted_on__lte=end).order_by("posted_on", "id")
+    for r in rows:
+        ref = f"RD{r.pk}"
+        if r.kind == ReserveDueKind.ACCRUED:
+            if r.posted_on >= start:
+                accrual(
+                    r.posted_on,
+                    ref,
+                    r.amount_cents,
+                    f"Reserve contribution for {r.month:%B %Y} due to the reserve",
+                )
+            continue
+        memo = (
+            "Reserve contribution paid to the reserve by transfer"
+            if r.kind == ReserveDueKind.SETTLED
+            else "Reserve contribution released to operating at the sweep (reserve at its target)"
+        )
+        if r.posted_on >= start:
+            accrual(r.posted_on, ref, -r.amount_cents, memo)
+        back = undone.get(r.gl_entry_id) if r.kind == ReserveDueKind.SETTLED else None
+        if back is not None and start <= back <= end:
+            accrual(back, ref + "R", r.amount_cents, "Transfer to the reserve uncoded: due again")
+    return out
