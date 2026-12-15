@@ -502,9 +502,7 @@ def test_only_payers_may_change_the_schedule(client, aw):
 def test_a_monthly_charge_above_the_limit_waits_then_is_charged_once(
     client, aw, django_capture_on_commit_callbacks
 ):
-    community.set_rule(
-        key="dues.monthly_cents", value="60000", citation="Decl. 8.1", actor=SYSTEM
-    )
+    community.set_rule(key="dues.monthly_cents", value="60000", citation="Decl. 8.1", actor=SYSTEM)
     from payments.tests.test_autopay import _enrol as enrol_monthly
 
     enrol_monthly(client, aw, "us_bank_account")
