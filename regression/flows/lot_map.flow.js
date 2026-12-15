@@ -1,7 +1,7 @@
 // The lot map on the Neighbor directory (0.92.0; walked from 0.98.0): an owner on a desktop
-// opens the lightbox, sees the named streets, points at their own home and gets its card; an
+// sees the map on the directory page, its named streets, points at their own home and gets its card; an
 // owner on a phone taps a lot and its card stays in the panel; the map shows an email only
-// where the directory does. Without script the button opens the map as a page (?map=1).
+// where the directory does. ?map=1 still shows the map.
 const { fail } = require('./lib.js');
 
 module.exports = {
@@ -14,9 +14,9 @@ module.exports = {
       const owner = await t.as('owner');
       await owner.go('/directory/');
       const page = owner.page;
-      await page.locator('main [data-testid=lot-map-open]').click();
-      const dialog = page.locator('dialog#lot-map-dialog');
-      await dialog.waitFor({ state: 'visible', timeout: 10000 }).catch(() => fail('the lot map lightbox did not open'));
+      // The map sits on the directory page itself (owner 2026-12-13): no lightbox to open.
+      const dialog = page.locator('main [data-lot-map]');
+      await dialog.waitFor({ state: 'visible', timeout: 10000 }).catch(() => fail('the directory shows no lot map'));
       for (const street of facts.streets) {
         if (!(await dialog.locator('.lot-map-street-name', { hasText: street }).count())) fail(`the map does not name ${street}`);
       }
@@ -26,16 +26,13 @@ module.exports = {
       const tip = dialog.locator('[data-lot-tip]');
       await tip.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('pointing at a lot shows no card'));
       if (!/Your home/.test(await tip.innerText())) fail('the card for the owner\'s own home does not say "Your home"');
-      await dialog.locator('[data-lot-map-close]').click();
-      await dialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => fail('Close does not close the lot map'));
     });
     await t.step('owner2', 'taps a lot on a phone and its card stays in the panel', async () => {
       const owner = await t.as('owner2', { width: 'phone' });
       await owner.go('/directory/');
       const page = owner.page;
-      await page.locator('main [data-testid=lot-map-open]').click();
-      const dialog = page.locator('dialog#lot-map-dialog');
-      await dialog.waitFor({ state: 'visible', timeout: 10000 }).catch(() => fail('the lot map lightbox did not open on a phone'));
+      const dialog = page.locator('main [data-lot-map]');
+      await dialog.waitFor({ state: 'visible', timeout: 10000 }).catch(() => fail('the directory shows no lot map on a phone'));
       const lot = dialog.locator('.lot-map-lot').nth(facts.tap_index);
       await lot.scrollIntoViewIfNeeded();
       await lot.tap();

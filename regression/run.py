@@ -905,10 +905,13 @@ def stage_walkthrough(st: Stage) -> None:
                 item.get("detail", ""),
                 item.get("evidence") or "regression/out/logs/walk-crawl.log",
             )
+        # The Help guides' pictures and words, on the same demo site (owner 2026-12-12), before
+        # the flows: a flow that ends a board term or a committee seat signs that person out,
+        # and the guides picture the demo site as seeded (0.110: every board and ARC picture
+        # was "asked to sign in again" when they ran after the flows).
+        guide_checks(st, f"http://127.0.0.1:{WALK_PORT}", OUT / "walk-sessions.json", _env)
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
         walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}", servers=servers, db=walk_db)
-        # The Help guides' pictures and words, on the same demo site (owner 2026-12-12).
-        guide_checks(st, f"http://127.0.0.1:{WALK_PORT}", OUT / "walk-sessions.json", _env)
         baseline_check(st)
     finally:
         for proc in servers.values():

@@ -244,7 +244,7 @@ REPORTS = [
         "folds",
         1280,
         '<details class="card"><summary><h2>Record a purchase</h2></summary><form><p>x</p></form></details>',
-        "",
+        "details.card > summary::before { content: none !important; }",  # before 0.110: no arrow
         '<details class="panel"><summary>Record a purchase</summary><div class="panel-body">'
         "<form><p>x</p></form></div></details>",
     ),

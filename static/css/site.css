@@ -310,11 +310,19 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 /* The same for a paragraph or a stacked form that ends in a button (0.110 walk: "Find the
    difference" over its explanation, "Letters (PDF)" over the envelopes heading). Not inside a
    stack or a row, where the gap or the row sets the spacing. */
-#main :not(.stack, .actions-row, .actions, .form-actions, .inline-form, .decide-row, td, th, li) > :is(p, form.stack):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
+#main :not(.actions-row, .actions, .form-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > :is(p, form):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
 /* A row of actions anywhere is one shared row: buttons side by side keep a gap and wrap tidily
    (owner 2026-12-15: "Settings and members" touched "Open the workspace" on the Committees
    cards). Zero specificity: a page's own row layout (display: contents in a letter row) wins. */
-:where(.actions) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+:where(.actions:not(td)) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+/* A table cell of row actions stays a cell; its buttons keep a gap all the same. */
+#main td.actions > :is(form, a, button) + :is(form, a, button) { margin-left: .35rem; }
+/* A box whose last thing is a form ending in buttons keeps the same gap above what follows. */
+#main :not(.actions-row, .actions, .form-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > div:not(:last-child):has(> form:last-child > :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
+/* Send by email / Send by paper mail inside a row of decide buttons join the row (one tidy line). */
+.decide-row > .send-document, .decide-row > .send-document > .actions { display: contents; }
+/* On a phone every waiting-strip link is a full tap target, even a short word ("Inbox"). */
+@media (max-width: 820px) { .waiting-strip-list a { min-width: 44px; } }
 /* A list row with a letter and its send buttons (the ARC Decisions card, owner 2026-12-12): the
    icon, the text and the buttons line up at the top; Letter and Send by email are one row of
    buttons of one size; the note about the person's chosen way sits under the buttons, not above
@@ -2833,7 +2841,7 @@ input[type=date], input[type=datetime-local], input[type=month], input[type=time
 
 /* Records request steps (0.88.0, owner 2026-12-08): one row, every step the same
    size; a step that needs a note opens its box below the row. */
-.rr-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .6rem; align-items: start; margin: .25rem 0 .5rem; }
+.rr-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 1rem; align-items: start; margin: .25rem 0 .5rem; }
 .rr-actions > form, .rr-actions > details { margin: 0; }
 .rr-actions > form > button, .rr-actions > details > summary { width: 100%; }
 .rr-actions > details > summary { list-style: none; }
