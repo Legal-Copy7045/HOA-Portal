@@ -173,8 +173,7 @@ def customer_for(account, livemode: bool) -> str:
         return autopay._customer(account, livemode)
     except (stripe_api.StripeError, autopay.AutopayError) as exc:
         raise flow.PaymentError(
-            "The bank account could not be saved right now. Pay without saving it, or "
-            "try again later."
+            "The bank account could not be set up right now. Try again later, or pay by card."
         ) from exc
 
 

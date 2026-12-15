@@ -409,8 +409,8 @@ def start(
             raise PaymentError(str(exc)) from exc
         if saved_bank.current(account.pk) is not None:
             raise PaymentError(
-                "A bank is already saved for this home. Remove it on My account before "
-                "saving another, or pay without saving."
+                "A bank was saved for this home since this page opened. Reload the page to "
+                "pay from it, or remove it on My account first."
             )
         customer_id = saved_bank.customer_for(account, cfg.livemode)
     checkout = PendingCheckout.objects.create(
@@ -437,9 +437,7 @@ def start(
         )
     except stripe_api.StripeError as exc:
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError(
-            "The payment could not start right now. Please try again later."
-        ) from exc
+        raise PaymentError(START_FAILED) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (

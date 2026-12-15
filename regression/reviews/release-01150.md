@@ -48,3 +48,13 @@ Two independent read-only reviewers (bugs; security and exposure) on the change.
 ## For the owner
 
 - **EXP-001 (medium):** a buyer entered with Add ownership, instead of Transfer to new owner, joins the seller's account. Under the household rule they then see, and are quoted, the seller's money. Asked Steve.
+
+## Auto-pay cost cards (folded in from PR 171; reviewed in the combined release)
+
+One reviewer on `git diff $(merge-base) 4f6f4c36`: 0 high, 1 medium, 3 low, 2 info. No cross-account exposure, CSRF or form-method problems; the payment provider is no longer named on payer pages.
+
+- PAY-001 (medium, accepted by the owner's call): every new one-time bank payment saves the bank (hidden `save_bank=1`, no tick, no text; owner 2026-12-15). The standing debit authorization is the payment provider's mandate shown on its hosted page; later debits still need the confirm step with its authorization tick; the payer is told after paying (return page, email) and can Remove it. Raised with the owner in the release summary.
+- PAY-002 (low, fixed): the customer-setup error no longer says "Pay without saving"; it says try again later or pay by card.
+- PAY-003 (low, fixed): the return page no longer points at a "Save this bank" box.
+- PAY-004 (low, queued): a page opened before a D58 lock or another payer's save is refused (the rules hold); the message now says to reload the page.
+- PAY-005 (info, fixed): `START_FAILED` used instead of a copied string.

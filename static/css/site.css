@@ -145,7 +145,7 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Ways to pay (One-time payment and auto-pay): side by side on a wide screen, one above another
    on a phone, the Cheapest first (owner 2026-12-15: "consistent across all 3 options"; the cards
-   are .grid.grid-3.pay-cards). Anything one card has more of (Save this bank) goes under its HOA costs, so buttons line up. */
+   are .grid.grid-3.pay-cards). Anything one card has more of (a saved bank's Remove) goes under its HOA costs, so buttons line up. */
 .pay-methods { margin: .6rem 0; }
 .pay-cards > .stat { display: flex; flex-direction: column; align-items: flex-start; }
 /* A saved bank shown alone; the other ways behind "Choose other payment methods" (owner, 2026-12-05). Tap targets 44px on a phone. */
