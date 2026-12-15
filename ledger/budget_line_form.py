@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar
 
-from core.money import parse_cents
+from core.money import format_cents, parse_cents
 from ledger import budget_versions
 from ledger.models import IncomeSource, LineKind
 from ledger.services import LedgerError
@@ -296,6 +296,12 @@ def restated_months(budget, post, effective) -> dict[int, list[int]]:
         months_changed = typed[start:] != old[start:]
         year = _parse(post.get(f"ry_{line.pk}") or "")
         if months_changed:
+            if year is not None and year != line.annual_cents and year != sum(typed):
+                raise LedgerError(
+                    f"{line.name}: the months add up to {format_cents(sum(typed))} but the "
+                    f"year says {format_cents(year)}. Change the months or the year, not both "
+                    "(a changed year alone is spread over the open months)."
+                )
             months = typed
         elif year is not None and year != line.annual_cents:
             months = budget_versions._restated_months(old, year, start)

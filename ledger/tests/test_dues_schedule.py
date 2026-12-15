@@ -1042,6 +1042,59 @@ def test_restating_a_year_spreads_it_from_the_effective_month(client, june, w):
     assert bv.summary(budget)["balanced"]
 
 
+def _restate_post(line, old, year_cents, months, effective="2026-07-01"):
+    return {
+        "action": "restate",
+        f"ry_{line.pk}": f"{year_cents / 100:.2f}",
+        **{f"rm_{line.pk}_{n}": f"{months[n - 1] / 100:.2f}" for n in range(7, 13)},
+        "monthly_amount": f"{dues.amount_for(2026, 7) / 100:.2f}",
+        "homes": "3",
+        "resolution_ref": "R-1",
+        "effective_on": effective,
+        "reason": "Mowing",
+    }
+
+
+def test_a_year_and_months_that_agree_are_taken(client, june, w):
+    """The page's script spreads a changed year over the open months, so
+    both arrive changed and adding up (owner, 2026-12-15)."""
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    old = line.monthly_cents()
+    months = [*old[:6], *(m + 10000 for m in old[6:11]), old[11] + 5000]
+    client.force_login(w["board"])
+    client.post(
+        reverse("budget_action", args=[budget.pk]),
+        _restate_post(line, old, sum(months), months),
+    )
+    line.refresh_from_db()
+    assert line.monthly_cents() == months
+
+
+def test_a_year_and_months_that_disagree_are_refused(client, june, w):
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    old = line.monthly_cents()
+    months = [*old[:11], old[11] + 5000]
+    client.force_login(w["board"])
+    response = client.post(
+        reverse("budget_action", args=[budget.pk]),
+        _restate_post(line, old, sum(old) + 99900, months),
+    )
+    assert "the months add up to" in response.content.decode()
+    line.refresh_from_db()
+    assert line.monthly_cents() == old
+
+
+def test_the_restate_editor_offers_spread_over_open_months(client, june, w):
+    budget, _income, _line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    client.force_login(w["board"])
+    html = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
+    assert 'data-testid="restate-spread"' in html
+    assert "data-restate-locked" in html
+
+
 def test_restating_months_and_homes_sets_the_assessment_income(client, june, w):
     budget, income, line = _budget(w, year=2026)
     ledger.adopt_budget(budget, actor=w["board"])
