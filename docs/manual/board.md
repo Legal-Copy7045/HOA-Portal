@@ -132,7 +132,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 **Elections**: nominations, candidates, ballots and proxies, with the same window and turnout rules. Winners of a certified owners' election may be seated without the usual second approval while fewer than two seats are active (D66).
 
-**Setting up a draft** (0.113.0): a draft survey reads top to bottom: Details, Questions (Up, Down and Remove beside each), Documents, then **Open the survey** last; a draft vote or election shows **Open voting** after its documents. **Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
+**Setting up a draft** (0.114.0): a draft survey reads top to bottom: Details, Questions (Up, Down and Remove beside each), Documents, then **Open the survey** last; a draft vote or election shows **Open voting** after its documents. **Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
 
 ### Rules from the 2022 amendments to the Act (0.95.0)
 

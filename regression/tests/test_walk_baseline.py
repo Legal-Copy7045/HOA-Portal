@@ -99,7 +99,7 @@ def test_the_gate_stops_on_any_layout_failure_and_on_new_other_failures(tmp_path
         ("flow layout: Lot map", "fail", ""),
         ("flow: Statute", "pass", ""),
     )
-    stops = walk_baseline.gate(_write(tmp_path, now), baseline)
+    stops = walk_baseline.gate(_write(tmp_path, now), baseline, scoped=False)
     assert sorted(stops) == [
         "layout: desktop: board /arc/ buttons keep a gap above the next section",
         "layout: flow layout: Lot map",
@@ -114,7 +114,7 @@ def test_the_gate_is_clear_on_a_clean_walk(tmp_path):
     )
     baseline = tmp_path / "walk.json"
     walk_baseline.save(_write(tmp_path, rows), baseline)
-    assert walk_baseline.gate(_write(tmp_path, rows), baseline) == []
+    assert walk_baseline.gate(_write(tmp_path, rows), baseline, scoped=False) == []
 
 
 def test_the_gate_stops_when_a_planned_flow_never_reported(tmp_path):
@@ -122,6 +122,6 @@ def test_the_gate_stops_when_a_planned_flow_never_reported(tmp_path):
     rows = _results(("flow: Lot map", "pass", ""), ("flows: owner_vote ran", "fail", "no result"))
     baseline = tmp_path / "walk.json"
     walk_baseline.save(_write(tmp_path, rows), baseline)
-    assert walk_baseline.gate(_write(tmp_path, rows), baseline) == [
+    assert walk_baseline.gate(_write(tmp_path, rows), baseline, scoped=False) == [
         "missing: flows: owner_vote ran"
     ]

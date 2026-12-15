@@ -1,10 +1,10 @@
-# Security review: release 0.113.0 (`v0.112.0..claude/project-thread-q2ds25`)
+# Security review: release 0.114.0 (`v0.112.0..claude/project-thread-q2ds25`)
 
-Release 0.113.0 (owner 2026-12-15): page reworks (D-PICKER, D-REWORK) and Upload a statement on Reconcile, with statement import no longer behind the Bank feed switch. Three independent read-only reviewers (bugs; security claims; exposure) on the release diff. bandit: 0 issues; pip-audit (ci stage): no known vulnerabilities; all 52 claims held.
+Release 0.114.0 (owner 2026-12-15): page reworks (D-PICKER, D-REWORK) and Upload a statement on Reconcile, with statement import no longer behind the Bank feed switch. Three independent read-only reviewers (bugs; security claims; exposure) on the release diff. bandit: 0 issues; pip-audit (ci stage): no known vulnerabilities; all 52 claims held.
 
 **Counts:** high 0, medium 0, low 3, info 7.
 
-## Fixed in 0.113.0
+## Fixed in 0.114.0
 
 - **BUG-001 (low):** a fact the records cannot give had no box. It keeps its note with an **Enter it** box; saved empty, the note stays; a typed value replaces it. Test `test_a_fact_the_records_cannot_give_can_still_be_typed`.
 - **BUG-002 (low):** an upload from Find the difference came back to the Reconcile list when there are two or more accounts. The form carries the account and month (checked id and YYYY-MM only) and commit and errors return to Find the difference. Tests `test_an_upload_from_find_the_difference_goes_back_there`, `test_a_forged_return_stays_on_the_portal`, `test_the_workbench_form_carries_its_way_back`.

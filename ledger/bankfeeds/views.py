@@ -299,7 +299,7 @@ def statement_upload_context(user, accounts, reconcile_date, bench=None) -> dict
         "statement_upload": {
             "accounts": conns,
             "reconcile_date": reconcile_date.isoformat() if reconcile_date else "",
-            # From Find the difference: come back to it (0.113 review BUG-002).
+            # From Find the difference: come back to it (0.114 review BUG-002).
             # ``bench`` is Find the difference's (account id, month).
             "bench": {"pk": bench[0], "period": bench[1]} if bench else None,
             "ai_ready": imports.ai_ready(),
@@ -309,7 +309,7 @@ def statement_upload_context(user, accounts, reconcile_date, bench=None) -> dict
 
 def _return_target(post) -> dict:
     """Where an upload made beside a reconciliation goes back to: Find the difference for
-    one account and month when it came from there (0.113 review BUG-002), otherwise
+    one account and month when it came from there (0.114 review BUG-002), otherwise
     Reconcile a statement for the date. Built from a checked id, month and date only, so
     it can never point off the portal."""
     date = _reconcile_date(post.get("reconcile_date"))
@@ -327,7 +327,7 @@ def _return_url(target, imp=None) -> str:
 
     from django.urls import reverse
 
-    if isinstance(target, str):  # an entry saved before 0.113.0
+    if isinstance(target, str):  # an entry saved before 0.114.0
         target = {"date": target}
     if target.get("bench"):
         return (
@@ -447,7 +447,7 @@ def bank_import_review(request, pk):
             elif action == "discard":
                 imports.discard(imp, actor=request.user, request=request)
                 messages.success(request, "Discarded. The file is kept with the import record.")
-                # Back where the upload started (0.113 review BUG-005).
+                # Back where the upload started (0.114 review BUG-005).
                 return _after_commit(request, imp, done=False)
             else:
                 raise Http404
