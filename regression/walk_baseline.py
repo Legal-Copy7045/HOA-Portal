@@ -149,12 +149,20 @@ def gate(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str
         for r in results
         if r["status"] == "fail" and any(w in r["check"] for w in LAYOUT_WORDS)
     ]
+    # A flow planned and never reported, or no flows at all, always stops (0.110 review BUG-001).
+    stops += [
+        f"missing: {r['check']}"
+        for r in results
+        if r["status"] == "fail" and (r["check"] == "flows ran" or r["check"].startswith("flows: "))
+    ]
     diff = compare_results(results, baseline)
     now_failing = {r["check"] for r in results if r["status"] == "fail"}
     stops += [
         f"new: {c}"
         for c in diff.get("new", [])
-        if c in now_failing and not any(w in c for w in LAYOUT_WORDS)
+        if c in now_failing
+        and not any(w in c for w in LAYOUT_WORDS)
+        and not (c == "flows ran" or c.startswith("flows: "))
     ]
     return stops
 

@@ -497,3 +497,23 @@ def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
     )
     assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
     assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"
+
+
+def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
+    """0.110 review EXP-001: a branch's walk on the PC installs Python into a folder of its own,
+    never the runner's shared tool cache the nightly main walk uses, and removes it and every
+    sign-in file at the end."""
+    steps = _ci()["jobs"]["walk"]["steps"]
+    setup = next(s for s in steps if str(s.get("uses", "")).startswith("actions/setup-python"))
+    assert setup["env"]["AGENT_TOOLSDIRECTORY"] == "${{ runner.temp }}/walk-tools"
+    clean = next(s for s in steps if s.get("name") == "Clean up")
+    assert clean["if"] == "always()"
+    for name in (
+        "walk-sessions.json",
+        "walk-secrets.json",
+        "page-sessions.json",
+        "passkey-user.json",
+        "flow-people*.json",
+        '"$RUNNER_TEMP/walk-tools"',
+    ):
+        assert name in clean["run"], name

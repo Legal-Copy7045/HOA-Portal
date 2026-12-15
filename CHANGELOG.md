@@ -17,6 +17,7 @@ Email and paper mail told apart everywhere, and layout checks that catch the kin
 - New (checks): page-specific spacing in `static/css/site.css` is frozen at its current count and may only shrink; templates carry no inline layout styles (`core/tests/test_layout_one_offs.py`); `docs/claude/ui-review.md` holds the checklist built from the owner's feedback, gone through before any screenshot reaches him (D-WALK-GATE).
 - New (CI): a pull request that changes pages, styles or the walk runs the walk on the owner's PC (the nightly walk's runner, owner 2026-12-15) whenever its tests run there, and any layout failure (or a new failure against the baseline) stops the release.
 - Change (speed): the walk serves pages from several server workers, crawls desktop and phone together and runs the flows in parallel lanes on copies of the demo database (`WALK_SERVER_WORKERS`, `WALK_CONCURRENCY`, `WALK_FLOW_LANES`).
+- Security review (0 high, 1 medium, 5 low; 52 of 52 claims held): a pull request's walk on the owner's PC installs its tools into a folder of its own and removes every sign-in file, never touching what the nightly walk uses (EXP-001); a crashed flow lane fails the walk instead of dropping its flows; lane copies are always removed; the dark pass runs after the flows (regression/reviews/release-01100.md).
 
 ## 0.109.0 — 2026-12-14
 

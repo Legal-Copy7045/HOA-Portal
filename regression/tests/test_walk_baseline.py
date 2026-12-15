@@ -115,3 +115,13 @@ def test_the_gate_is_clear_on_a_clean_walk(tmp_path):
     baseline = tmp_path / "walk.json"
     walk_baseline.save(_write(tmp_path, rows), baseline)
     assert walk_baseline.gate(_write(tmp_path, rows), baseline) == []
+
+
+def test_the_gate_stops_when_a_planned_flow_never_reported(tmp_path):
+    """0.110 review BUG-001: a crashed flow lane must not let the walk pass."""
+    rows = _results(("flow: Lot map", "pass", ""), ("flows: owner_vote ran", "fail", "no result"))
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(_write(tmp_path, rows), baseline)
+    assert walk_baseline.gate(_write(tmp_path, rows), baseline) == [
+        "missing: flows: owner_vote ran"
+    ]

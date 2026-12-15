@@ -493,6 +493,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        # A tool folder of the job's own, removed at the end: a branch's walk never touches the
+        # runner's shared tool cache that the nightly main walk uses (0.110 review EXP-001).
+        env: {AGENT_TOOLSDIRECTORY: "${{ runner.temp }}/walk-tools"}
         with: {python-version: "3.13"}
       - name: Python packages (a venv in the workspace)
         run: |
@@ -521,8 +524,8 @@ jobs:
         shell: bash
         run: |
           rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/effort-spec.json \
-            regression/out/flow-people*.json
-          rm -rf .venv regression/node_modules regression/out/media
+            regression/out/flow-people*.json regression/out/page-sessions.json regression/out/passkey-user.json
+          rm -rf .venv regression/node_modules regression/out/media "$RUNNER_TEMP/walk-tools"
 
   # A merged version bump is the release: tag v<VERSION> and the GitHub Release with the CHANGELOG.md section.
   # The VM builds its own image from the tag (infra/poc/update-portal.sh); nothing else is published.

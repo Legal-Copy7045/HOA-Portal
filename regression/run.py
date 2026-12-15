@@ -1110,32 +1110,7 @@ def walk_flows(
     lanes = flow_lanes(keys, want, seconds)
     started = time.time()
     lane_sites = [(env, base)]
-    if len(lanes) > 1:
-        # A copy needs a database nobody is connected to: the walk's server stops meanwhile.
-        os.killpg(servers["main"].pid, signal.SIGTERM)
-        servers["main"].wait(timeout=60)
-        copied = 1
-        for i in range(2, len(lanes) + 1):
-            code, text = run(
-                [PY, "regression/page_setup.py", "clone-db", db, f"{db}_lane{i}"],
-                env=env,
-                log=f"walk-lane{i}-clone.log",
-            )
-            if code != 0:
-                st.add(f"flows: lane {i} copied", "fail", tail(text))
-                break
-            copied = i
-        if copied < len(lanes):  # fewer copies than lanes: the rest go to the last lane made
-            lanes = [*lanes[: copied - 1], [k for lane in lanes[copied - 1 :] for k in lane]]
-        workers = max(2, WALK_WIDTH["server_workers"] // len(lanes))
-        servers["main"] = _start_server(WALK_PORT, env, "walk", workers)
-        for i in range(2, len(lanes) + 1):
-            url = env["DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}_lane{i}"
-            lane_env = {**env, "DATABASE_URL": url}
-            port = WALK_PORT + 20 + i
-            servers[f"lane{i}"] = _start_server(port, lane_env, f"walk-lane{i}", workers)
-            lane_sites.append((lane_env, f"http://127.0.0.1:{port}"))
-        print(f"flows in {len(lanes)} lanes: " + " | ".join(",".join(x) for x in lanes), flush=True)
+    cloned: list[str] = []
 
     def lane_run(i: int) -> Path:
         lane_env, lane_base = lane_sites[i]
@@ -1183,35 +1158,70 @@ def walk_flows(
             log="walk-dark.log",
         )
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(lanes) + 1) as pool:
-        dark = pool.submit(dark_run) if len(lanes) > 1 else None
-        outs = [f.result() for f in [pool.submit(lane_run, i) for i in range(len(lanes))]]
-        if dark:
-            dark.result()
-    if len(lanes) > 1:
-        merged = {"seconds": int(time.time() - started), "flows": [], "dark": []}
-        for out in outs:
-            if out.exists():
-                part = json.loads(out.read_text(encoding="utf-8"))
-                merged["flows"] += part.get("flows", [])
-                merged["dark"] += part.get("dark", [])
-        if any(o.exists() for o in outs):
-            order = {k: n for n, (_o, k) in enumerate(_flow_keys())}
-            merged["flows"].sort(key=lambda f: order.get(f["key"], 999))
-            flows_out.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+    try:
+        if len(lanes) > 1:
+            # A copy needs a database nobody is connected to: the walk's server stops meanwhile.
+            os.killpg(servers["main"].pid, signal.SIGTERM)
+            servers["main"].wait(timeout=60)
+            for i in range(2, len(lanes) + 1):
+                code, text = run(
+                    [PY, "regression/page_setup.py", "clone-db", db, f"{db}_lane{i}"],
+                    env=env,
+                    log=f"walk-lane{i}-clone.log",
+                )
+                if code != 0:
+                    st.add(f"flows: lane {i} copied", "fail", tail(text))
+                    break
+                cloned.append(f"{db}_lane{i}")
+            copied = len(cloned) + 1
+            if copied < len(lanes):  # fewer copies than lanes: the rest go to the last lane made
+                lanes = [*lanes[: copied - 1], [k for lane in lanes[copied - 1 :] for k in lane]]
+            workers = max(2, WALK_WIDTH["server_workers"] // len(lanes))
+            # Its own log: the crawl's walk-server.log stays readable (0.110 review BUG-004).
+            servers["main"] = _start_server(WALK_PORT, env, "walk-flows-server", workers)
+            for i in range(2, len(lanes) + 1):
+                url = env["DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}_lane{i}"
+                lane_env = {**env, "DATABASE_URL": url}
+                port = WALK_PORT + 20 + i
+                if not _port_free(port):  # never send a lane's flows to someone else's server
+                    raise RuntimeError(f"port {port} for flow lane {i} is in use")
+                servers[f"lane{i}"] = _start_server(port, lane_env, f"walk-lane{i}", workers)
+                lane_sites.append((lane_env, f"http://127.0.0.1:{port}"))
+            print(
+                f"flows in {len(lanes)} lanes: " + " | ".join(",".join(x) for x in lanes),
+                flush=True,
+            )
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(lanes)) as pool:
+            outs = [f.result() for f in [pool.submit(lane_run, i) for i in range(len(lanes))]]
+        if len(lanes) > 1:
+            merged = {"seconds": int(time.time() - started), "flows": [], "dark": []}
+            for out in outs:
+                if out.exists():
+                    part = json.loads(out.read_text(encoding="utf-8"))
+                    merged["flows"] += part.get("flows", [])
+                    merged["dark"] += part.get("dark", [])
+            if any(o.exists() for o in outs):
+                order = {k: n for n, (_o, k) in enumerate(_flow_keys())}
+                merged["flows"].sort(key=lambda f: order.get(f["key"], 999))
+                flows_out.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+    finally:
+        # Whatever happened, no lane server or database copy is left behind (0.110 review BUG-002).
         for name in [n for n in servers if n.startswith("lane")]:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(servers.pop(name).pid, signal.SIGTERM)
-        for i in range(2, len(lanes) + 1):
+        for name in cloned:
             run(
-                [PY, "regression/page_setup.py", "drop-db", f"{db}_lane{i}"],
-                env=env,
-                log=f"walk-lane{i}-drop.log",
+                [PY, "regression/page_setup.py", "drop-db", name], env=env, log="walk-lane-drop.log"
             )
     print(f"flows took {walk_progress.clock(int(time.time() - started))}", flush=True)
     flows = _flow_results(st, flows_out)
-    if len(lanes) == 1:
-        dark_run()
+    # A flow planned but never reported fails, so a crashed lane cannot pass the gate (0.110 review
+    # BUG-001). The dark pass runs after every flow, on settled data (BUG-003).
+    ran = {f.get("key") for f in flows.get("flows", [])}
+    for key in keys:
+        if flows and key not in ran:
+            st.add(f"flows: {key} ran", "fail", "planned but no result", "regression/out/logs/")
+    dark_run()
     pages = flows.get("dark", [])
     if dark_out.exists():
         pages = json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []) + pages
