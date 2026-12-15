@@ -173,7 +173,7 @@ def customer_for(account, livemode: bool) -> str:
         return autopay._customer(account, livemode)
     except (stripe_api.StripeError, autopay.AutopayError) as exc:
         raise flow.PaymentError(
-            "Stripe could not save the bank account right now. Pay without saving it, or "
+            "The bank account could not be saved right now. Pay without saving it, or "
             "try again later."
         ) from exc
 
@@ -503,7 +503,7 @@ def authorization_text(event: SavedBankEvent, total_cents: int, lot_label: str) 
     return (
         f"I authorize {short_name()} to debit {format_cents(total_cents)} once from my "
         f"{label(event)} account for {lot_label}, under the bank debit authorization I "
-        "agreed to on Stripe's page when I saved it. Bank payments take a few business "
+        "agreed to on the payment page when I saved it. Bank payments take a few business "
         "days to clear. I can remove the saved bank on My account at any time."
     )
 

@@ -8,6 +8,10 @@ adds an entry here.
 
 ## 0.115.0 — 2026-12-15
 
+Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.
+
+### Budget: monthly assessment and restatement
+
 The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
 
 - New: **Monthly assessment** card at the top of the budget page: the amount in effect, changes already scheduled (cancel them there too), what an adopted budget set, and on a draft **Propose assessment amount**, the monthly amount per home the draft is modeled on (today's amount by default when it covers the costs; never below what operating costs need). It replaces the "Keep today's amount" box (D-PROPOSE-AMOUNT).
@@ -19,6 +23,18 @@ The budget proposes the monthly assessment, one reserve contribution line, and t
 - Change: a change typed on Community settings before this release, for a month still to come, is **held** and never applies; the board cancels it to clear it (owner chose, 2026-12-15).
 - Fix (security review): drafts keep the monthly amount they were drafted on when upgrading; adopting a draft that keeps today's amount schedules exactly that amount, never one rounded up; a held change lapses once its month begins; the audit log names the resolution with each scheduled or cancelled amount; the budget motion says the amount starts in its month or the month after adoption if later; clearing the proposed amount always means today's amount again.
 - Migration ledger 0077.
+
+### Payment screens
+
+Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-12-15).
+
+- Auto-pay set-up (monthly and annual) shows three cost cards like One-time payment: Bank account, Debit card and Credit card, each with the amount, any surcharge, the HOA's processing cost (when shown to payers), one Cheapest badge and its own Set up button; side by side on a wide screen, one above another on a phone. The radio buttons and Continue to Stripe are gone. Debit and credit both open Stripe's card page; the surcharge follows the card Stripe reports, as before.
+- One-time payment's first step: one line says where the account stands (balance due, or the credit and how much can be paid ahead), then a short amount box with one hint, the fee note and "Next: choose how to pay". The saved bank is no longer named on this step (it read as the payment method); the next step still offers it with Remove.
+- One-time payment's "Choose how to pay" cards sit side by side too (one above another on a phone), so all three options look the same; HOA costs stand out on their own line in bold; the "Save this bank for future payments" box is gone: a bank payment always remembers the bank (nothing extra on the Bank card), and the next payment offers it with Remove.
+- Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
+- Getting started: "Pay ... automatically" no longer says "(optional)".
+- Restart the server: the When choice uses the standard choice rows.
+
 ## 0.112.0 — 2026-12-15
 
 Close the imported history in one go (owner, 2026-12-15).

@@ -57,7 +57,7 @@ def receipt_pdf(payment) -> bytes:
         ("heading", "PAYMENT RECEIPT"),
         ("normal", lot.label),
         ("normal", f"Paid on {timezone.localtime(payment.recorded_at):%B %-d, %Y}"),
-        ("normal", f"Paid by: {_method_text(payment)} (online, through Stripe)"),
+        ("normal", f"Paid by: {_method_text(payment)} (online)"),
         ("normal", f"Receipt number: {payment.receipt_number}"),
         ("gap", ""),
         ("mono", pdf.label_values("PAID", "AMOUNT")),  # the shared grid (D180)

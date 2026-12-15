@@ -75,7 +75,8 @@ def test_owner_sees_make_a_payment_with_three_options(client, aw):
     assert 'data-testid="one-time"' not in page and "Pay assessments automatically" not in page
     page = _hub(client, aw["lot"], "pay").content.decode()
     assert 'data-testid="one-time"' in page and 'aria-current="true"' in page
-    assert "Assessments are $200.00 a month, or $2,400.00 a year."  # the community word in page
+    # The amount step (owner 2026-12-15): where the account stands, then the amount box.
+    assert "Balance due: <strong>$150.00</strong>" in page and "Next: choose how to pay" in page
 
 
 def test_the_options_stack_on_phones_with_44px_targets():
@@ -132,10 +133,10 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     _pay_off(aw)
     client.force_login(aw["owner"])
     page = _hub(client, aw["lot"], "pay").content.decode()
-    assert "Nothing is due" not in page
-    assert "You can pay any amount up to $2,400.00." in page
-    assert "pays any open charges first, oldest first" in page
-    assert "credit on your account that pays future assessments as they are charged" in page
+    assert 'data-testid="nothing-due"' not in page
+    assert "Nothing is due now. You can pay ahead, up to <strong>$2,400.00</strong>." in page
+    assert "Open charges are paid first, oldest first" in page
+    assert "the rest becomes credit for future assessments ($200.00 a month)" in page
     url = reverse("pay_online", args=[aw["lot"].pk])
     page = client.post(url, {"amount": "2400.00"}).content.decode()
     assert "Choose how to pay $2,400.00" in page
@@ -176,7 +177,8 @@ def test_the_year_ahead_limit_subtracts_credit_already_on_the_account(client, aw
     assert flow.typed_limit_cents(aw["lot"].pk) == YEAR - 60_000
     client.force_login(aw["owner"])
     page = html.unescape(_hub(client, aw["lot"], "pay").content.decode())
-    assert "You can pay any amount up to $1,800.00 (a year of assessments less the $600.00" in page
+    assert "you have a <strong>$600.00 credit</strong>" in page
+    assert "You can pay ahead, up to <strong>$1,800.00</strong>." in page
     url = reverse("pay_online", args=[aw["lot"].pk])
     assert "Choose how to pay $1,800.00" in client.post(url, {"amount": "1800.00"}).content.decode()
     page = client.post(url, {"amount": "1800.01"}).content.decode()
@@ -224,8 +226,8 @@ def test_a_year_ahead_by_bank_still_processing_limits_the_next(client, aw):
     assert flow.typed_limit_cents(aw["lot"].pk) == 40_000
     client.force_login(aw["owner"])
     page = html.unescape(_hub(client, aw["lot"], "pay").content.decode())
-    assert "You can pay any amount up to $400.00" in page
-    assert "$2,000.00 in bank payments still on their way" in page
+    assert "$2,000.00 in bank payments is still on its way" in page
+    assert "up to <strong>$400.00</strong>" in page
     url = reverse("pay_online", args=[aw["lot"].pk])
     page = client.post(url, {"amount": "400.01"}).content.decode()
     assert "You can pay up to $400.00 online" in page and "Choose how to pay" not in page
@@ -285,8 +287,8 @@ def test_with_a_balance_the_limit_is_the_greater_of_balance_and_a_year(client, a
     # Dues of $10.00 a month: the $150.00 balance is the greater.
     community.set_rule(key="dues.monthly_cents", value="1000", citation="Decl. 8.1", actor=SYSTEM)
     page = _hub(client, aw["lot"], "pay").content.decode()
-    assert "Assessments are $10.00 a month, or $120.00 a year." in page
-    assert "up to $150.00 (balance due $150.00)" in page
+    assert "($10.00 a month)" in page
+    assert "Balance due: <strong>$150.00</strong>. You can pay any amount up to $150.00." in page
     assert "Choose how to pay $150.00" in client.post(url, {"amount": "150.00"}).content.decode()
     page = client.post(url, {"amount": "150.01"}).content.decode()
     assert "You can pay up to the balance due, $150.00." in page
@@ -345,12 +347,13 @@ def test_monthly_and_annual_set_up_from_my_account(client, aw):
         "credit on the account; credit cards add a surcharge of up to 3% on the whole amount, "
         "never more than our cost of accepting the card ($6.00 on $200.00)." in monthly
     )
-    assert "Bank account (no fee)" in monthly and "$6.00 each month" in monthly
+    assert "Bank account (no fee)" in monthly and "+ $6.00 surcharge, each month" in monthly
+    assert "Set up with debit card" in monthly and "Set up with credit card" in monthly
     assert "<summary>How this works</summary>" in monthly
     annual = _section(_hub(client, lot, "annual").content.decode(), "autopay-annual")
     assert 'name="schedule" value="annual"' in annual and 'name="annual_month"' in annual
     assert "Once a year: $2,400.00 once a year in" in annual
-    assert "($71.99 on $2,400.00)" in annual and "$71.99 on a yearly payment" in annual
+    assert "($71.99 on $2,400.00)" in annual and "+ $71.99 surcharge, once a year" in annual
     assert "about $" not in annual.lower()
     assert "the credit simply runs out earlier or later" in annual
     limit = format_cents(autopay.review_cents())

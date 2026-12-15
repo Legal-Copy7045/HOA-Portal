@@ -129,6 +129,10 @@ SOFT_DECLINES = frozenset(
 ON, PAUSED, OFF = "on", "paused", "off"
 
 
+# What the payer reads when the set-up cannot start (never the provider's name, owner 2026-12-15).
+SETUP_FAILED = "Automatic payments could not be set up right now. Please try again later."
+
+
 def _today() -> datetime.date:
     """Today, site time (one place, so tests can move the calendar)."""
     return timezone.localdate()
@@ -303,7 +307,7 @@ def _customer(account, livemode: bool) -> str:
     )
     customer_id = str(customer.get("id") or "")
     if not customer_id.startswith("cus_") or bool(customer.get("livemode")) != livemode:
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError(SETUP_FAILED)
     try:
         with transaction.atomic():
             StripeCustomer.objects.create(
@@ -479,9 +483,7 @@ def start_setup(
     try:
         customer_id = _customer(account, cfg.livemode)
     except stripe_api.StripeError as exc:
-        raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
-        ) from exc
+        raise AutopayError(SETUP_FAILED) from exc
     setup = AutopaySetup.objects.create(
         nonce=secrets.token_hex(32),
         lot=lot,
@@ -504,9 +506,7 @@ def start_setup(
         )
     except stripe_api.StripeError as exc:
         _set_setup_state(setup, SetupState.FAILED)
-        raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
-        ) from exc
+        raise AutopayError(SETUP_FAILED) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (
@@ -515,7 +515,7 @@ def start_setup(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_setup_state(setup, SetupState.FAILED)
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError(SETUP_FAILED)
     AutopaySetup.objects.unscoped("setup session").filter(pk=setup.pk).update(session_id=session_id)
     record_event(
         "payments.autopay_setup_started",
