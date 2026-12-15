@@ -151,7 +151,7 @@ def setup_mode(request):
 
 
 def mail_hold(request):
-    """The pre-launch mail hold banner (D173) on every board, staff and
+    """The pre-launch message hold banner (D173) on every board, staff and
     sysadmin page while it is on; owners never see it."""
     from comms import mailhold
 

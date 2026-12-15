@@ -71,6 +71,12 @@ class Transition:
         return rest.strip() if sep else ""
 
 
+def _flow_words(name: str) -> str:
+    """A workflow's name in words for people ("Records request", "ARC"): never its program
+    name (0.110 walk, the Activity log's Action list)."""
+    return {"arc": "ARC"}.get(name) or name.replace("_", " ").capitalize()
+
+
 # Every workflow by name, so a history entry can show its step's label.
 REGISTRY: dict[str, Workflow] = {}
 
@@ -94,7 +100,7 @@ class Workflow:
             audit_actions.register(
                 audit_actions.ActionSpec(
                     f"{name}.{t.action}",
-                    f"{name}: {t.label}",
+                    f"{_flow_words(name)}: {t.label}",
                     frozenset({"object_id", "from", "to"}),
                 )
             )

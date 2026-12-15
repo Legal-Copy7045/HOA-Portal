@@ -791,7 +791,7 @@ def email_limits(request):
 
 
 def _mail_hold_status() -> dict:
-    """The pre-launch mail hold (D173) for System status: counts only."""
+    """The pre-launch message hold (D173) for System status: counts only."""
     from comms import mailhold
 
     try:

@@ -870,7 +870,7 @@ def stop_reminders(req, *, actor, request=None):
 
 
 def paper_letter_sent(decision) -> bool:
-    """Whether the decision letter went by Paper mail (Send by mail)."""
+    """Whether the decision letter went by Paper mail (Send by paper mail)."""
     from comms.models import Mailing
 
     with system_access("ARC approval: paper letter"):

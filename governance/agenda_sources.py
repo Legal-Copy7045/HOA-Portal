@@ -431,6 +431,8 @@ def _year_end_source(step: str, label: str, blocked, on_adopted) -> ApprovalSour
 
 def _year_end_fingerprint(prop) -> str:
     # 0.109.0: the November sweep carries its owner credit too.
+    if prop.release_cents:  # 0.111.0: the release the resolution makes
+        return f"{prop.pk}:{prop.amount_cents}:{prop.credit_cents}:{prop.release_cents}"
     if prop.credit_cents:
         return f"{prop.pk}:{prop.amount_cents}:{prop.credit_cents}"
     return f"{prop.pk}:{prop.amount_cents}"

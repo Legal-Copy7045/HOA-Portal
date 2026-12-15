@@ -1,4 +1,4 @@
-"""The pre-launch mail hold (D173, owner 2026-12-07: "yes, add the mail hold").
+"""The pre-launch message hold (D173, owner 2026-12-07: "yes, add the message hold").
 
 The production instance is set up, and the real register loaded, before the
 community is told about the portal. While the hold is on, nothing the portal
@@ -80,10 +80,12 @@ EMAIL, TEXT, PUSH, PAPER, CODE = "email", "text", "push", "paper", "code"
 CHANNELS = (EMAIL, TEXT, PUSH, PAPER, CODE)
 HELD_PROVIDER = "held"  # OutgoingEmail.provider of a held email
 
-BANNER = "Pre-launch mail hold is on: only the board and sysadmins receive messages. {count} held."
+BANNER = (
+    "Pre-launch message hold is on: only the board and sysadmins receive messages. {count} held."
+)
 PAPER_REFUSED = (
-    "The pre-launch mail hold is on: live paper mail is not sent until a board member "
-    "opens mail to the community (Settings, Pre-launch mail hold). Test mode still works."
+    "The pre-launch message hold is on: live paper mail is not sent until a board member "
+    "opens mail to the community (Settings, Pre-launch message hold). Test mode still works."
 )
 CODE_HELD = "held"
 
@@ -596,7 +598,7 @@ def switch_on(*, actor, request=None) -> None:
     with transaction.atomic():
         row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
         if row.on:
-            raise MailHoldError("The mail hold is already on.")
+            raise MailHoldError("The message hold is already on.")
         now = timezone.now()
         row.on = True
         row.since = now

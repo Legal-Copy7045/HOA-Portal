@@ -159,7 +159,7 @@ def service_ready(*, enclosure: bool = False, request=None) -> tuple[bool, str]:
         return False, ENCLOSURE_REFUSED.format(name=provider_name(which))
     from comms import mailhold
 
-    if mailhold.paper_refused(_live(which)):  # D173: the pre-launch mail hold
+    if mailhold.paper_refused(_live(which)):  # D173: the pre-launch message hold
         return False, mailhold.PAPER_REFUSED.rstrip(".")
     return True, ""
 
@@ -570,7 +570,7 @@ def send(
         )
     from comms import mailhold
 
-    # D178: a letter the pre-launch mail hold refuses is kept by its mailing
+    # D178: a letter the pre-launch message hold refuses is kept by its mailing
     # and options, so the board can send it once mail opens.
     with mailhold.paper_context(
         mailing.pk,
@@ -712,7 +712,7 @@ def _send_postgrid(
         raise PrintMailError(f"PostGrid cannot be used: {cfg.problem}.")
     from comms import mailhold
 
-    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+    mailhold.refuse_paper(  # D173: the pre-launch message hold
         live=cfg.live, service="postgrid", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
     )
     _refuse_own(mailing, actor, request)
@@ -961,7 +961,7 @@ def _send_click2mail(
         raise PrintMailError(f"Click2Mail cannot be used: {cfg.problem}.")
     from comms import mailhold
 
-    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+    mailhold.refuse_paper(  # D173: the pre-launch message hold
         live=cfg.live, service="click2mail", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
     )
     _refuse_own(mailing, actor, request)
@@ -1247,7 +1247,7 @@ def _send_docupost(
         raise PrintMailError(f"DocuPost cannot be used: {cfg.problem}.")
     from comms import mailhold
 
-    mailhold.refuse_paper(  # D173: the pre-launch mail hold
+    mailhold.refuse_paper(  # D173: the pre-launch message hold
         live=True, service="docupost", error=lambda: PrintMailError(mailhold.PAPER_REFUSED)
     )
     from core import environment

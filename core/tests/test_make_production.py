@@ -3,7 +3,7 @@ core/make_production.py, infra/poc/make-production.sh).
 
 The portal side: offered only on a POC install that is not the test box
 (404 elsewhere), sysadmins only with a fresh check and PRODUCTION typed,
-blockers first, the mail hold switched on in the same transaction as the
+blockers first, the message hold switched on in the same transaction as the
 request, the board told before and after, the testers cleared afterwards,
 audited by setting name. The agent side with fakes: only its own .env keys
 change, a shorter HSTS is removed, a failure puts the keys back."""

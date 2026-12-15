@@ -18,7 +18,8 @@ the inputs from what the portal holds through small adapters:
 * interest on overdue balances (D80): the last three months' average;
 * operating outflows: approved invoices by due date and active contracts'
   amounts by their schedule;
-* the reserve contribution moved from operating to reserve each month, the
+* the reserve contribution held in operating as due to the reserve and moved
+  in the sweep month (0.111.0, D-RESERVE-DUE: through the month before), the
   reserve plan's interest, and the reserve plan's replacements of each year
   spread over its months;
 * warnings: operating closing cash below rule ``cashflow.min_operating_cents``,
@@ -380,18 +381,25 @@ def _operating_out(months: list[datetime.date]) -> list[int]:
 
 def _reserve_plan_parts(months: list[datetime.date]):
     """(transfer, interest, reserve_out, targets) by month from the reserve
-    plan: its contribution moves from operating to reserve, its interest and
-    replacements spread evenly over each year, and the target is the lower of
-    the plan's balances at the start and end of that year."""
+    plan: its contribution is held in operating (due to the reserve) and
+    moves in the sweep month, with what is owed already (0.111.0), its
+    interest and replacements spread evenly over each year, and the target is
+    the lower of the plan's balances at the start and end of that year."""
+    from ledger import reserve_due, year_end
+
     n = len(months)
     by_year = _plan_rows()
     transfer, interest, out, targets = [0] * n, [0] * n, [0] * n, [None] * n
+    sweep = year_end.sweep_month()
+    carry = reserve_due.owed() if by_year else 0
     for i, month in enumerate(months):
+        if month.month == sweep:
+            transfer[i], carry = carry, 0
         row = by_year.get(month.year)
         if row is None:
             continue
         contribution, earned, spent = _plan_parts(row)
-        transfer[i] = contribution[month.month - 1]
+        carry += contribution[month.month - 1]
         interest[i] = earned[month.month - 1]
         out[i] = -spent[month.month - 1]
         targets[i] = min(row.begin_cents, row.end_cents)

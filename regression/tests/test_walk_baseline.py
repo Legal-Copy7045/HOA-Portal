@@ -79,3 +79,49 @@ def test_the_stage_warns_never_fails_on_new_failures(tmp_path, monkeypatch):
     st.add = lambda check, status, detail="", evidence="": added.append((check, status))
     run.baseline_check(st)
     assert added == [("baseline: no new failures", "warn")]
+
+
+def test_the_gate_stops_on_any_layout_failure_and_on_new_other_failures(tmp_path):
+    """0.110 (D-WALK-GATE): a layout failure always stops the release, old or new; any other
+    check stops it only when it passed in the baseline and fails now."""
+    before = _results(
+        ("desktop: board /arc/ buttons keep a gap above the next section", "fail", ""),
+        ("flow: Autopay", "fail", ""),
+        ("flow: Lot map", "pass", ""),
+    )
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(_write(tmp_path, before), baseline)
+    now = _results(
+        ("desktop: board /arc/ buttons keep a gap above the next section", "fail", ""),
+        ("phone: owner /account/ every icon draws", "fail", ""),
+        ("flow: Autopay", "fail", ""),
+        ("flow: Lot map", "fail", ""),
+        ("flow layout: Lot map", "fail", ""),
+        ("flow: Statute", "pass", ""),
+    )
+    stops = walk_baseline.gate(_write(tmp_path, now), baseline)
+    assert sorted(stops) == [
+        "layout: desktop: board /arc/ buttons keep a gap above the next section",
+        "layout: flow layout: Lot map",
+        "layout: phone: owner /account/ every icon draws",
+        "new: flow: Lot map",
+    ]
+
+
+def test_the_gate_is_clear_on_a_clean_walk(tmp_path):
+    rows = _results(
+        ("flow: Lot map", "pass", ""), ("desktop: owner / every icon draws", "pass", "")
+    )
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(_write(tmp_path, rows), baseline)
+    assert walk_baseline.gate(_write(tmp_path, rows), baseline) == []
+
+
+def test_the_gate_stops_when_a_planned_flow_never_reported(tmp_path):
+    """0.110 review BUG-001: a crashed flow lane must not let the walk pass."""
+    rows = _results(("flow: Lot map", "pass", ""), ("flows: owner_vote ran", "fail", "no result"))
+    baseline = tmp_path / "walk.json"
+    walk_baseline.save(_write(tmp_path, rows), baseline)
+    assert walk_baseline.gate(_write(tmp_path, rows), baseline) == [
+        "missing: flows: owner_vote ran"
+    ]

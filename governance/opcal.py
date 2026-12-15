@@ -455,6 +455,35 @@ def plan(
             )
         )
 
+    # The November sweep (D-NOVEMBER, owner 2026-12-15): once the month before
+    # the sweep month is closed, the portal proposes the sweep resolution; the
+    # board decides it within the month (and may restate it at any time).
+    from core import features
+
+    if features.enabled("reserves"):
+        from ledger import year_end
+
+        when = year_end.sweep_date(fiscal_year)
+        before = when - datetime.timedelta(days=1)
+        out.lines.append(
+            Line(
+                key="november-sweep",
+                kind="deadline",
+                title=f"Decide the FY{fiscal_year} November sweep",
+                on=when.replace(day=_calendar.monthrange(when.year, when.month)[1]),
+                citation="Declaration § 8.10 (owner credit); board resolution",
+                source="recorded",
+                note=(
+                    f"Once {before:%B %Y} is closed in the books the portal proposes the sweep "
+                    "on the board agenda: the reserve contribution held in operating and the "
+                    "money above the operating minimum move to the reserve up to the target, "
+                    "the rest is credited to owners; with it, next year's reserve target and "
+                    "operating minimum. The board may restate it at any time of year from the "
+                    "Reserve page."
+                ),
+            )
+        )
+
     # The annual financial statements for the year before (§ 5316(b)).
     _prev_start, prev_end = fy_bounds(fiscal_year - 1)
     out.lines.append(

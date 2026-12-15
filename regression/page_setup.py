@@ -1,6 +1,7 @@
 """Helpers for the page stage.
 
 python regression/page_setup.py reset-db <name>     # drop and create the database
+python regression/page_setup.py clone-db <from> <to>  # a copy of a database and its files (the walk's flow lanes, 0.110)
 python regression/page_setup.py sessions <out.json> # one signed-in session per role
 python regression/page_setup.py walk-sessions <out.json>  # every role, for the walkthrough
 python regression/page_setup.py snapshot-sessions <out.json>  # the six roles, no passkey tester
@@ -38,6 +39,49 @@ def reset_db(name: str) -> None:
     # The stage's stored files go with its database (regression/page_settings.py).
     import shutil
 
+    media = Path(__file__).resolve().parent / "out" / "media" / name
+    if media.is_dir() and media.parent.name == "media":
+        shutil.rmtree(media)
+
+
+def clone_db(source: str, name: str) -> None:
+    """A copy of ``source`` (nobody may be connected to it) as ``name``, with its stored files:
+    the walkthrough's flow lanes (0.110) each run their share of the multi-person flows on
+    their own copy of the demo community, side by side."""
+    import shutil
+
+    import psycopg
+    from psycopg import sql
+
+    url = os.environ["DATABASE_URL"].rsplit("/", 1)[0] + "/postgres"
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        conn.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(name), sql.Identifier(source)
+            )
+        )
+    media = Path(__file__).resolve().parent / "out" / "media"
+    if (media / name).is_dir():
+        shutil.rmtree(media / name)
+    if (media / source).is_dir():
+        shutil.copytree(media / source, media / name)
+
+
+def drop_db(name: str) -> None:
+    """Drop a lane's copy and its files (0.110)."""
+    import shutil
+
+    import psycopg
+    from psycopg import sql
+
+    url = os.environ["DATABASE_URL"].rsplit("/", 1)[0] + "/postgres"
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
     media = Path(__file__).resolve().parent / "out" / "media" / name
     if media.is_dir() and media.parent.name == "media":
         shutil.rmtree(media)
@@ -349,6 +393,8 @@ if __name__ == "__main__":
     command, arg = sys.argv[1], sys.argv[2]
     if command == "restore":
         restore(arg, sys.argv[3])
+    elif command == "clone-db":
+        clone_db(arg, sys.argv[3])
     elif command == "walk-sessions":
         sessions(arg, every_role=True)
     elif command == "snapshot-sessions":
@@ -366,4 +412,4 @@ if __name__ == "__main__":
 
         scene.build(arg, set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None)
     else:
-        {"reset-db": reset_db, "sessions": sessions, "totp": totp}[command](arg)
+        {"reset-db": reset_db, "drop-db": drop_db, "sessions": sessions, "totp": totp}[command](arg)

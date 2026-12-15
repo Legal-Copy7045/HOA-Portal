@@ -6,7 +6,7 @@
     <button type="submit" form="setup-proposal-actions" name="proposal_action" value="confirm:{{ p.obj.pk }}" class="small" data-testid="setup-proposal-use" aria-label="Confirm {{ p.label }}: use {{ p.shown }} ({{ p.obj.citation }})">Use {{ p.shown }} ({{ p.obj.citation }})</button>
     <button type="submit" form="setup-proposal-actions" name="proposal_action" value="reject:{{ p.obj.pk }}" class="small secondary" aria-label="Reject the proposal for {{ p.label }}">Reject</button>
   </div>
-  <details class="setup-proposal-more"{% if p.error or not p.obj.quote_verified %} open{% endif %}><summary class="small">Check or correct</summary>
+  <details class="setup-proposal-more"{% if p.error %} open{% endif %}>{# closed unless the correction failed: an open panel left a hole beside the fields (0.110 walk); "Quote not found" shows on the badge #}<summary class="small">Check or correct</summary>
     <p class="small">From <a href="{{ p.url }}">{{ p.obj.citation }}</a> ({{ p.obj.document.title }}, version {{ p.obj.version.number }}{% if p.obj.page %}; the file opens at its start: go to page {{ p.obj.page }}{% endif %})</p>
     {% if p.obj.quote %}<blockquote class="setup-quote small">&ldquo;{{ p.obj.quote }}&rdquo;</blockquote>{% endif %}
     <p class="small muted">{{ p.obj.get_quote_check_display }} · the reader's confidence {{ p.obj.confidence }}%</p>

@@ -139,7 +139,7 @@ def task_finished(task) -> int:
     if production and task.state == HostTask.State.SUCCEEDED:
         lines += [
             "",
-            "This server is now the production site. The pre-launch mail hold is on: only "
+            "This server is now the production site. The pre-launch message hold is on: only "
             "the board and the sysadmins get messages. Next, a board member opens mail to "
             "the community and decides which held messages to send (none, all or some): "
             f"{_url('mail_hold_open')}",

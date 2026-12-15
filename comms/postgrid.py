@@ -107,7 +107,7 @@ FAILURE_WORDS = {
     "bad_host": "the request was not for PostGrid's own API host",
     "not_cancellable": "PostGrid can cancel a letter only before it is printed",
     "mail_held": (
-        "the pre-launch mail hold is on: live paper mail is sent only once a board "
+        "the pre-launch message hold is on: live paper mail is sent only once a board "
         "member opens mail to the community"
     ),
 }
@@ -448,7 +448,7 @@ def create_letter(
         raise PostGridError("too_large")
     from comms import mailhold
 
-    # The pre-launch mail hold (D173): no live letter leaves while it is on.
+    # The pre-launch message hold (D173): no live letter leaves while it is on.
     mailhold.refuse_paper(
         live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
     )

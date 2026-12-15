@@ -28,7 +28,7 @@ TEMPLATES = Path(settings.BASE_DIR) / "templates"
 # ``x.requested_by.email``, ``d.by.email``, ``e.actor.email``,
 # ``a.approver.email``, ``c.author.email``, ``h.history_user.email``.
 ACTOR_EMAIL = re.compile(r"\b[a-z_.]*(?:_by|\bby|actor|approver|author|history_user)\.email\b")
-# ``by_channel`` (Mail hold's counts per channel) is not a person.
+# ``by_channel`` (Message hold's counts per channel) is not a person.
 NOT_A_PERSON = ("by_channel.email",)
 # The login has no name of its own: get_full_name is empty and get_username is
 # the email, so a fallback to either printed the email address.

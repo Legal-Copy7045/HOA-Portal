@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0074_november_sweep"),
+        ("ledger", "0075_reserve_due"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

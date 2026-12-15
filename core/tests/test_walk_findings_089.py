@@ -300,7 +300,7 @@ def test_paper_notices_are_offered_by_hand_only_for_an_old_notice():
     assert '"by_hand": bool(papermail.legacy_meetings([meeting]))' in source
 
 
-# --- P6: Send by email and Send by mail on one row --------------------------------------------
+# --- P6: Send by email and Send by paper mail on one row ---------------------------------------
 
 
 def test_send_by_email_and_by_mail_share_one_row():

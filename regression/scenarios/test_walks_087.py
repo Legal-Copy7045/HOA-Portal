@@ -940,7 +940,7 @@ def test_under_the_mail_hold_the_option_reads_available_after_golive(
             .get(reverse("person_detail", args=[world["paper_no_login"].person.pk]))
             .content.decode()
         )
-        assert "pre-launch mail hold is on" in note
+        assert "pre-launch message hold is on" in note
     else:
         assert sent["Location"] == reverse("mfa_phone_confirm")
         assert verify.sent == [(NUMBER, "sms")]

@@ -161,3 +161,18 @@ def test_the_requester_and_the_update_address_learn_it_was_issued_or_canceled(w)
         services.RESALE.apply(other, "cancel", actor=w["board"], note="Sale fell through")
     assert [m.to for m in mail.outbox] == [["seller@example.com"]]
     assert "canceled" in mail.outbox[0].subject
+
+
+def test_the_crumb_links_to_the_list_only_for_people_who_may_open_it(w, client):
+    """0.110 walk: someone who may read a certificate but not ask for one (a household member,
+    the auditor) had a crumb link to the list, which refused them."""
+    req = _request(w)
+    url = reverse("resale_detail", args=[req.pk])
+    link = f'href="{reverse("resales")}"'
+    client.force_login(w["owner"])
+    assert link in client.get(url).content.decode()
+    client.force_login(w["auditor"])
+    page = client.get(url)
+    assert page.status_code == 200
+    assert link not in page.content.decode()
+    assert client.get(reverse("resales")).status_code == 403

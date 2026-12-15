@@ -37,7 +37,7 @@
   <section class="card" id="next" data-testid="site-use-next"><h2>{% icon "arrow-right" %} Where people go next</h2>
     <form method="get" class="inline-form">
       <input type="hidden" name="from" value="{{ filters.start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ filters.end|date:'Y-m-d' }}"><input type="hidden" name="role" value="{{ filters.role }}"><input type="hidden" name="device" value="{{ filters.device }}">
-      <div><label for="su-page">From the page</label><select id="su-page" name="page"><option value="">Choose a page</option>{% for p in pages %}<option value="{{ p }}"{% if p == from_page %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+      <div><label for="su-page">From the page</label><select id="su-page" name="page" data-code><option value="">Choose a page</option>{% for p in pages %}<option value="{{ p }}"{% if p == from_page %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
       <button type="submit" class="secondary">Show</button>
     </form>
     {% if from_page %}{% if next_steps %}<ul class="list">{% for s in next_steps %}<li><div class="grow"><code>{{ from_page }}</code> → <code>{{ s.to }}</code></div><strong>{{ s.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No next pages counted from <code>{{ from_page }}</code> in these dates.</p>{% endif %}{% endif %}

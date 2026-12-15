@@ -176,7 +176,7 @@ def provider() -> SmsProvider:
         return testmail.wrap_sms(inner)
     target = environment.sms_target()
     if target is None:
-        # The pre-launch mail hold (D173): the board's and sysadmins' numbers
+        # The pre-launch message hold (D173): the board's and sysadmins' numbers
         # only; it checks at each send, so a hold switched on later counts.
         return mailhold.wrap_sms(inner) if mailhold.applies() else inner
     if not target:  # the test box without a test number sends no text

@@ -8,6 +8,7 @@ Needs node and the Playwright package with Chromium (npm ci --prefix regression)
 them the tests skip, and a skip is not a pass: run them where the walkthrough runs."""
 
 import json
+import os
 import shutil
 import subprocess  # nosec B404 - fixed command list
 from pathlib import Path
@@ -120,7 +121,7 @@ CASES = {
 def _run():
     if shutil.which("node") is None or not (HERE / "node_modules" / "playwright").exists():
         pytest.skip("node with Playwright not installed (npm ci --prefix regression)")
-    css_file = HERE / "out" / "tight-below-site.css"
+    css_file = HERE / "out" / f"tight-below-site-{os.getpid()}.css"  # one per xdist worker
     css_file.parent.mkdir(exist_ok=True)
     css_file.write_text(CSS, encoding="utf-8")
     try:
@@ -222,7 +223,7 @@ const css = require('fs').readFileSync(process.argv[1], 'utf8');
 def test_menu_items_fit_the_menu_on_one_line_and_the_rule_sees_a_wrap():
     if shutil.which("node") is None or not (HERE / "node_modules" / "playwright").exists():
         pytest.skip("node with Playwright not installed (npm ci --prefix regression)")
-    css_file = HERE / "out" / "nav-wraps-site.css"
+    css_file = HERE / "out" / f"nav-wraps-site-{os.getpid()}.css"  # one per xdist worker
     css_file.parent.mkdir(exist_ok=True)
     css_file.write_text(CSS, encoding="utf-8")
     try:

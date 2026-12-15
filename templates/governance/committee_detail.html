@@ -21,7 +21,7 @@
       </section>
       {% endif %}
       <section class="card"><h2{% clarity_unmask %}>Discussions</h2>
-        {% if topics %}<ul class="list">{% for t in topics %}<li><div class="todo-icon">{% icon "mail" %}</div><div class="grow"><a class="title" href="{% url 'committee_topic_detail' t.pk %}">{{ t.title }}</a><div class="small muted">Started {{ t.created_at|date:"M j, Y" }}{% if t.closed %} · closed{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">No discussions yet.</p>{% endif %}
+        {% if topics %}<ul class="list">{% for t in topics %}<li><div class="todo-icon">{% icon "message" %}</div><div class="grow"><a class="title" href="{% url 'committee_topic_detail' t.pk %}">{{ t.title }}</a><div class="small muted">Started {{ t.created_at|date:"M j, Y" }}{% if t.closed %} · closed{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">No discussions yet.</p>{% endif %}
         {% if can_work %}<details class="panel"><summary{% clarity_unmask %}>Start a discussion</summary><div class="panel-body">
           <form method="post" action="{% url 'committee_action' committee.pk 'topic' %}">{% csrf_token %}
             <p><label>Title <input type="text" name="title" maxlength="200" required></label></p>
@@ -51,7 +51,7 @@
           <dt>Sender name on its emails</dt><dd>{% if committee.sender_name %}{{ committee.sender_name }}{% else %}<span class="muted">The association's own</span>{% endif %}</dd>
           <dt>Budget line</dt><dd>{% if committee.budget_category %}{{ committee.budget_category }}{% else %}<span class="muted">None</span>{% endif %}</dd>
         </dl>
-        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}" data-testid="committee-inbox-link">{% icon "mail" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}" data-testid="committee-spending-link">Spending</a>{% endif %}</p>
+        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}" data-testid="committee-inbox-link">{% icon "email" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}" data-testid="committee-spending-link">Spending</a>{% endif %}</p>
         {% if sender_proposal %}<div class="alert info" role="status" data-testid="sender-proposal">{% icon "info" %}<span>Proposed sender name: <strong>{{ sender_proposal.name }}</strong>, waiting for the board.</span></div>{% endif %}
         {% if can_propose %}<details class="panel"><summary{% clarity_unmask %}>Propose a sender name</summary><div class="panel-body"><form method="post" action="{% url 'committee_sender_propose' committee.pk %}">{% csrf_token %}
           <div class="field"><label for="cs-propose">Sender name</label><input id="cs-propose" type="text" name="name" maxlength="{{ sender_max }}" required placeholder="e.g. Oak Creek Social Committee"><div class="help">The board decides. It may not contain Board or Manager and must differ from the association's own name.</div></div>

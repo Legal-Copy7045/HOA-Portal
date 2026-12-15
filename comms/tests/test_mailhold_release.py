@@ -2,7 +2,7 @@
 what's waiting to be sent, and give options to not send any/all/some items
 waiting to be sent"; comms/mailhold_release.py).
 
-While the pre-launch mail hold is on, each held message's content is kept,
+While the pre-launch message hold is on, each held message's content is kept,
 sealed (never in the clear, never for sign-in mail or phone codes). Opening
 mail is a review: Send none, all or selected; the chosen ones go out
 through their normal channels after the recipient is checked again; each

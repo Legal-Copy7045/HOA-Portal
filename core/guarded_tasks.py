@@ -260,7 +260,7 @@ GUARDED: dict[str, Guarded] = {
         Guarded(
             Kind.MAKE_PRODUCTION,
             "Make this the production site",
-            "The pre-launch mail hold is switched on first, so nothing reaches the "
+            "The pre-launch message hold is switched on first, so nothing reaches the "
             "community. Then the server changes only its own stage settings: the production "
             "stage, no demo data, no testers-only mail, no email redirect, a second board "
             "member for every board seat, no admin or debug pages, and HSTS kept for a year. "

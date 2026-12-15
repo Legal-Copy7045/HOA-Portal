@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs">{% hub_crumb "association_hub" %}Activity log</div>
   <div class="page-head"><div><h1>Activity log</h1><p class="subtitle">Everything the portal did, most recent first: what each person did, what the portal did by itself in the background, and every command run on the server. Each day also lists the background jobs that ran.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'sends' %}">{% icon "mail" %} Sends and deliveries</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'sends' %}">{% icon "send" %} Sends and deliveries</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
   <details class="list-filter"{% if who or area or action %} open{% endif %}><summary>Filter by person, area, action or dates</summary>
   <form method="get" class="inline-form filters-form" aria-label="Filter the activity log">
     <div><label for="al-who">Who</label><select id="al-who" name="who"><option value="">Everyone and the portal</option><option value="{{ system_who }}"{% if who == system_who %} selected{% endif %}>The portal itself (background tasks)</option>{% for pk, name in people %}<option value="{{ pk }}"{% if who == pk|stringformat:"s" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>

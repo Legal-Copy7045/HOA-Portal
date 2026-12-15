@@ -1049,3 +1049,22 @@ def test_a_topic_adopted_by_written_consent_is_answered_and_frees_the_limit(boar
     assert req.state == TopicRequestState.ANSWERED
     assert req.board_reply.startswith("The board adopted this on")
     agenda.request_topic(lot=lot, title="Four", actor=owner)  # room again
+
+
+@pytest.mark.django_db
+def test_two_syncs_at_once_take_turns(monkeypatch):
+    """0.110 walk: the Board agenda opened on two screens at once added the same waiting record
+    twice and the second page failed with a server error. The sync holds one lock for its whole
+    run, so the second waits and finds the first one's item."""
+    taken = []
+    real = agenda.lock
+
+    def spy(model, *keys, **kw):
+        from django.db import connection
+
+        taken.append((model, keys, connection.in_atomic_block))
+        return real(model, *keys, **kw)
+
+    monkeypatch.setattr(agenda, "lock", spy)
+    agenda.sync_sources()
+    assert taken == [(AgendaItem, ("sync_sources",), True)]

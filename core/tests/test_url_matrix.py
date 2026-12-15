@@ -1065,7 +1065,7 @@ PROTECTED = {
     # Testers (D163): test systems only (404 elsewhere), sysadmins with
     # a fresh second factor (comms/tests/test_testmail.py).
     "testers": ("POST", None),
-    # The pre-launch mail hold (D173): board and staff see it; a board member
+    # The pre-launch message hold (D173): board and staff see it; a board member
     # opens mail, a board member or a sysadmin holds it again (comms/tests/
     # test_mailhold.py). Owners are refused.
     "mail_hold": ("GET", None),

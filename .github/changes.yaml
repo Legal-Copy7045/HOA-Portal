@@ -15,6 +15,12 @@ groups:
   pages: ['^templates/', '^static/', '^regression/(run|pages|passkey|page_settings|page_setup)\.', '^requirements/',
           '(urls|views|_views|models|navigation|features|policy|middleware|forms)\.py$', '/migrations/',
           '/templatetags/']
+  # The walkthrough as a release gate (0.110, owner 2026-12-14): every page, role, state and flow step
+  # through the layout rules, when the pull request changes what people see or what the walk checks.
+  walk: ['^templates/', '^static/', '^regression/(run|walkthrough|walk_rules|layout_rules|walk_baseline|page_settings|page_setup|fake_services)\.',
+         '^regression/flows/', '^regression/baselines/', '^regression/package(-lock)?\.json$', '^requirements/',
+         '(urls|views|_views|navigation|features|policy|forms|dashboard|my_items)\.py$', '/templatetags/', '/migrations/',
+         '(^|/)seed[^/]*\.py$', '/demo[^/]*\.py$']
   # Dependency audit (pip-audit).
   lockfiles: ['^requirements/.*\.(txt|in)$']
   # Pinned dependencies (EXP-001, 0.57.0 review): a pull request that changes them runs its test job on

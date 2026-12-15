@@ -390,7 +390,7 @@ MEMBER_READS = {
                 "petty_cash.view",
                 # 0.70.0: the association inbox, read only.
                 "inbox.view",
-                # D173: the pre-launch mail hold's page (read only).
+                # D173: the pre-launch message hold's page (read only).
                 "mail_hold.view",
                 # 0.109.0: the Activity log and Sends and deliveries (read only).
                 "audit.view_activity",
@@ -407,7 +407,7 @@ MEMBER_READS = {
             | {"arc.paper_confirm"}
             # Owner 2026-12-12: mailing ARC decision letters (through the service).
             | {"arc.letter_mail"}
-            # D173: the pre-launch mail hold's page (read only).
+            # D173: the pre-launch message hold's page (read only).
             | {"mail_hold.view"}
             # D-GUIDES: the ARC reviewers' guide.
             | {"guide.arc"},
@@ -445,7 +445,7 @@ MEMBER_READS = {
                 "approval_rules.change",
                 # Testers (D163): the test-system Testers list.
                 "testers.manage",
-                # D173: see the pre-launch mail hold and switch it back on
+                # D173: see the pre-launch message hold and switch it back on
                 # (never open mail: board only).
                 "mail_hold.view",
                 "mail_hold.close",

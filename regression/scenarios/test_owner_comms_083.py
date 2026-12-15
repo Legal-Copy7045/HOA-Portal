@@ -1,4 +1,4 @@
-"""Owner communications and the pre-launch mail hold (0.83.0), walked as the
+"""Owner communications and the pre-launch message hold (0.83.0), walked as the
 personas (owner decisions 2026-12-07; D173, D174; comms/owner_comms.py,
 comms/mailhold.py, comms/paper_statements.py).
 
@@ -434,7 +434,7 @@ def test_the_rule_is_off_until_the_board_records_it(world):
     assert owner_comms.one_owner_rule()[0] is False
 
 
-# --- The pre-launch mail hold (D173) -------------------------------------------------------------
+# --- The pre-launch message hold (D173) -------------------------------------------------------------
 
 
 @pytest.fixture

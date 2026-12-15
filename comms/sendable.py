@@ -396,7 +396,7 @@ def invitation(key: str, user, *, final: bool = False) -> Document | None:
 def email_request(key: str, user, *, final: bool = False) -> Document | None:
     """The letter asking an owner with no email on record for one (``key`` the
     Person's id; owner 2026-12-12: every generated letter can go through the
-    print-and-mail service). Prepared by the invitations page's Send by mail
+    print-and-mail service). Prepared by the invitations page's Send by paper mail
     only (accounts.services.mail_email_requests), for current owners still
     without an email or a login; mail only, First-Class."""
     if user is not None:

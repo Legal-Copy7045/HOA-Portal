@@ -95,7 +95,9 @@ class ReviewForm(forms.Form):
         "The board checks every photo before it shows.",
     )
     photo_caption = forms.CharField(
-        label="What the photo shows (optional; read aloud to people who cannot see it)",
+        # A short label, so it never wraps and drops its box below the photo's (0.110 walk).
+        label="What the photo shows (optional)",
+        help_text="Read aloud to people who cannot see the photo.",
         max_length=120,
         required=False,
     )

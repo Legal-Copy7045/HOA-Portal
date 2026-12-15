@@ -19,6 +19,8 @@
       <div><label for="first-number">First check number</label><input id="first-number" name="first_number" value="{{ next_number }}" inputmode="numeric" maxlength="12"></div>
       <div><label for="signer-1">Signed by</label><select id="signer-1" name="signer"><option value="">Not recorded</option>{% for pk, name in signer_choices %}<option value="{{ pk }}">{{ name }}</option>{% endfor %}</select></div>
       <div><label for="signer-2">Second signer</label><select id="signer-2" name="signer"><option value="">Not recorded</option>{% for pk, name in signer_choices %}<option value="{{ pk }}">{{ name }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="form-actions">
       <button type="submit" formaction="{% url 'vendor_checks_pdf' %}" formmethod="get" class="secondary">{% icon "download" %} Print checks (PDF)</button>
       <button type="submit" data-confirm="Record the chosen checks as issued? Each invoice is recorded as paid by its check.">{% icon "check" %} Record as issued</button>
     </div></form>
