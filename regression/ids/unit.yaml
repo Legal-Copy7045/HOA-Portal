@@ -4048,7 +4048,7 @@ UNIT-17034: "payments/tests/test_pay_cards_stack_0761.py::test_the_cheapest_card
 UNIT-17035: "payments/tests/test_pay_cards_stack_0761.py::test_a_cheapest_saved_bank_moves_to_the_top"
 UNIT-17036: "payments/tests/test_pay_cards_stack_0761.py::test_whichever_card_is_cheapest_goes_first_the_rest_keep_their_order"
 UNIT-17037: "payments/tests/test_pay_cards_stack_0761.py::test_the_cards_are_three_across_and_one_per_row_on_a_phone"
-UNIT-17038: "payments/tests/test_pay_cards_stack_0761.py::test_save_this_bank_is_ticked_by_default"
+UNIT-17038: "payments/tests/test_pay_cards_stack_0761.py::test_a_bank_payment_always_remembers_the_bank"
 UNIT-17039: "payments/tests/test_pay_cards_stack_0761.py::test_the_status_page_and_an_email_say_the_bank_is_saved"
 UNIT-1704: "governance/tests/test_surveys.py::test_export_is_audited_and_anonymous_safe"
 UNIT-17040: "payments/tests/test_pay_cards_stack_0761.py::test_after_remove_a_newly_saved_bank_is_announced_again"

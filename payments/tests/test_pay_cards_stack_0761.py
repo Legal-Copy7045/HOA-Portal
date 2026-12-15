@@ -1,7 +1,7 @@
 """The One-time payment cards with the Cheapest first (owner, 2026-12-05);
 side by side on a wide screen and one above another on a phone since
-2026-12-15, like the auto-pay cards ("consistent across all 3 options"). Fictional data; a fake stands in
-for Stripe."""
+2026-12-15, like the auto-pay cards ("consistent across all 3 options").
+Fictional data; a fake stands in for Stripe."""
 
 import html
 import re
@@ -68,18 +68,18 @@ def test_whichever_card_is_cheapest_goes_first_the_rest_keep_their_order():
 def test_the_cards_are_three_across_and_one_per_row_on_a_phone():
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
     assert not re.search(r"\.pay-methods \{[^}]*flex-direction: column", css)
-    assert re.search(r"\.grid-3\.pay-cards:has\(> \.stat\) \{ grid-template-columns: minmax\(0, 1fr\)", css)
+    assert re.search(
+        r"\.grid-3\.pay-cards:has\(> \.stat\) \{ grid-template-columns: minmax\(0, 1fr\)", css
+    )
 
 
-def test_save_this_bank_is_ticked_by_default(client, w):  # noqa: F811
-    # Owner, 2026-12-05: "default to have 'save my bank account' to be on".
-    # Unticking still pays without saving (test_saved_bank: save_bank False).
+def test_a_bank_payment_always_remembers_the_bank(client, w):  # noqa: F811
+    # Owner, 2026-12-15: no choice box; every bank payment is remembered and the
+    # next payment offers it with Remove. One short line, never reads like auto-pay.
     page = _page(client, w["owner"], w["lot"])
-    box = re.search(r'<input type="checkbox" name="save_bank"[^>]*>', page).group(0)
-    assert box.endswith(" checked>")
-    # Owner 2026-12-15: one short line that never reads like auto-pay.
-    assert "Remember this bank for next time</label>" in page
-    assert "Only used when you choose it; nothing is taken automatically." in page
+    assert '<input type="hidden" name="save_bank" value="1">' in page
+    assert 'type="checkbox" name="save_bank"' not in page
+    assert "We remember this bank for your next payment; you can remove it then." in page
     assert "standing debit authorization" not in page
 
 

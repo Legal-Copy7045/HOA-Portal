@@ -670,8 +670,8 @@ def _switching(request=None) -> list[Section]:
         pay = Section("Paying on the portal")
         pay.items.append(
             "To pay once: open My account, choose Make a one-time payment, type the amount and "
-            "choose Next: choose how to pay. You pay on a secure payment page; the portal never sees "
-            "your card or bank numbers."
+            "choose Next: choose how to pay. You pay on a secure payment page; the portal "
+            "never sees your card or bank numbers."
         )
         if autopay:
             pay.items.append(

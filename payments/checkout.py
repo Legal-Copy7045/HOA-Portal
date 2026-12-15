@@ -57,6 +57,10 @@ class PaymentError(ValueError):
 # --- Who may pay ---------------------------------------------------------------------------
 
 
+# What the payer reads when a payment cannot start (never the provider's name, owner 2026-12-15).
+START_FAILED = "The payment could not start right now. Please try again later."
+
+
 def payable_lot_ids(user) -> frozenset[int]:
     """Lots this login may pay for: owners on the deed and authorized
     contacts. Not view-only contacts, tenants, former owners or managers, and
@@ -428,7 +432,9 @@ def start(
         )
     except stripe_api.StripeError as exc:
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("The payment could not be started right now. Please try again later.") from exc
+        raise PaymentError(
+            "The payment could not start right now. Please try again later."
+        ) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (
@@ -437,7 +443,7 @@ def start(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("The payment could not be started right now. Please try again later.")
+        raise PaymentError(START_FAILED)
     PendingCheckout.objects.unscoped("checkout session").filter(pk=checkout.pk).update(
         session_id=session_id
     )

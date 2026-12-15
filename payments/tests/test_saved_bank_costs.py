@@ -49,8 +49,14 @@ def test_the_saved_bank_card_shows_its_cost_and_is_the_cheapest(client, w):  # n
     assert set(cards) == {"saved", "bank", "debit", "credit"}
     # Every card carries its HOA cost: bank 0.8% of $50.00, cards 2.9% + $0.30
     # (credit on $51.50 with the 3% surcharge).
-    assert "HOA costs: <strong>$0.40</strong>" in cards["saved"] and "HOA costs: <strong>$0.40</strong>" in cards["bank"]
-    assert "HOA costs: <strong>$1.75</strong>" in cards["debit"] and "HOA costs: <strong>$1.79</strong>" in cards["credit"]
+    assert (
+        "HOA costs: <strong>$0.40</strong>" in cards["saved"]
+        and "HOA costs: <strong>$0.40</strong>" in cards["bank"]
+    )
+    assert (
+        "HOA costs: <strong>$1.75</strong>" in cards["debit"]
+        and "HOA costs: <strong>$1.79</strong>" in cards["credit"]
+    )
     assert "Pay $50.00 from CHASE ••6789" in cards["saved"]
     # Same price as a new bank payment; the saved bank wins the tie. One badge.
     assert 'data-testid="cheapest"' in cards["saved"]
