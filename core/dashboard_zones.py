@@ -1158,7 +1158,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             tone, url = "warning", h.get("pay_now")
             # A bank payment on its way that covers all of it (owner
             # 2026-12-13): say so instead of urging Pay now.
-            on_way = bank_processing(user, lot.pk, policy.roles_for(user).lot_since.get(lot.pk))
+            on_way = bank_processing(user, lot.pk, None)
             if covers_balance(on_way, balance):
                 processing = True
                 started = min(b["started"] for b in on_way)

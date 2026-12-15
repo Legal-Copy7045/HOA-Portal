@@ -275,7 +275,9 @@ def payment_receipt(request, pk):
     if not policy.can(request.user, "finance.view"):
         from ledger.accounts import current_account_id
 
-        since = roles.lot_since.get(payment.lot_id)
+        # Everyone on the account it was paid on (D-OWN-ERA: the household
+        # shares one account).
+        since = None
         if (
             payment.lot_id not in roles.account_lot_ids
             # Only the people of the account it was paid on: a buyer never

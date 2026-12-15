@@ -157,9 +157,13 @@ def _flash(request, fn, ok):
 
 
 def _ownership_start(user, lot_id):
-    """When this owner's unbroken ownership began (also right for the
-    homeowner view, which has the previewed lot's owner scope)."""
-    return policy.roles_for(user).lot_since.get(lot_id)
+    """Where the money pages start for someone on today's account: when
+    that account began, whoever joined it later (D-OWN-ERA, owner
+    2026-12-15: the household shares one account). Only for a person on the
+    account (also the homeowner view, which has the previewed lot's scope)."""
+    if lot_id not in policy.roles_for(user).account_lot_ids:
+        return None
+    return ledger_accounts.household_since(lot_id)
 
 
 def _online_receipts(user, lot_id, since):
@@ -662,6 +666,8 @@ def lot_ledger(request, pk):
             "open_charges": open_charges,
             # Former owners' accounts with money still owed either way.
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
+            # Dated when nobody owned the home on record (D-OWN-ERA).
+            "no_owner_cents": services.balance(lot.pk, account=None) if lot_accounts else 0,
             "payment_form": PaymentForm(open_charges=open_charges, accounts=lot_accounts),
             "charge_form": ChargeForm(accounts=lot_accounts),
             "credit_form": CreditForm(accounts=lot_accounts),

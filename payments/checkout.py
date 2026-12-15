@@ -87,8 +87,8 @@ class Quote:
 def _own_open_charges(user, lot):
     from ledger import allocation
 
-    since = policy.roles_for(user).lot_since.get(lot.pk)
-    return allocation.open_charges(lot.pk, since=since, account=CURRENT)
+    # The household's whole account (D-OWN-ERA, owner 2026-12-15).
+    return allocation.open_charges(lot.pk, account=CURRENT)
 
 
 def payable_cents(lot_id: int) -> int:

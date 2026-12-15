@@ -32,9 +32,9 @@ def owner_panel(user, roles) -> dict:
     from ledger.services import owner_statement
 
     accounts = []
-    since = roles.lot_since
     for lot in Lot.objects.for_user(user).filter(pk__in=roles.account_lot_ids):
-        accounts.append({"lot": lot, "balance": owner_statement(lot.pk, since.get(lot.pk)).balance})
+        # The household's whole account (D-OWN-ERA, owner 2026-12-15).
+        accounts.append({"lot": lot, "balance": owner_statement(lot.pk, None).balance})
     return {"accounts": accounts, "proxy_meetings": proxy_meetings(user)}
 
 

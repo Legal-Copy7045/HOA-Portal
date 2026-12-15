@@ -46,6 +46,21 @@ def monthly_assessments_check(timestamp: int) -> bool:
     return autopost.check_and_alert()
 
 
+@schedule.local("33 4 * * *")  # daily, 04:33 community time
+@app.task(queue="maintenance", queueing_lock="own_era_check")
+def own_era_check(timestamp: int) -> int:
+    """Take off every owner's account what is dated before their ownership
+    (D-OWN-ERA, owner 2026-12-15): nothing once older releases' placements
+    are moved; returns how many entries moved."""
+    from community.models import Account
+    from core.scoping import system_access
+    from ledger.services import detach_before_ownership
+
+    with system_access("own era check"):
+        lots = sorted(set(Account.objects.values_list("lot_id", flat=True)))
+    return sum(len(detach_before_ownership(lot, actor=SYSTEM)) for lot in lots)
+
+
 @schedule.local("41 6 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="late_fees")
 def late_fees(timestamp: int) -> int:

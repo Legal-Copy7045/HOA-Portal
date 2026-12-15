@@ -12,10 +12,11 @@ the sale is the seller's even when it is entered later. A reversal (or a
 recorded refund) belongs to the account of the entry it corrects; a late
 fee to the account of the month's dues it penalises; an online payment to
 the account of the person who paid (stored on its checkout). Entries dated
-before the lot's first account belong to that first account; entries dated
-in a gap between two owners belong to the next owner's account. A lot that
-has never had an owner keeps its entries without an account (``None``), as a
-group of their own.
+when no account covers the day (before the lot's first owner on record, in
+a gap between two owners, or after the last one left) belong to no account
+(``None``), a group of their own the board deals with (D-OWN-ERA, owner
+2026-12-15: an owner is never liable for charges from before their
+ownership, so such entries never land on the next owner's account).
 
 When the account periods change afterwards (a sale recorded with an earlier
 date), entries posted by the rule on the old periods that now belong to
@@ -80,10 +81,11 @@ def pick(accounts: list[tuple[int, datetime.date, datetime.date | None]], on) ->
     ]
     if covering:
         return covering[-1]
-    later = [pk for pk, opened, _closed in accounts if opened > on]
-    if later:
-        return later[0]  # before the first owner, or between two owners
-    return None  # no account yet, or after the last one closed with no owner since
+    # Before the first owner on record, between two owners, or after the last
+    # one left: nobody on record owned the home that day, so no owner's
+    # account answers for it (owner 2026-12-15, D-OWN-ERA: an account is one
+    # owner and one home; an owner never owes what came before their time).
+    return None
 
 
 def case_account_id(case) -> int | None:
@@ -91,6 +93,19 @@ def case_account_id(case) -> int | None:
     open when the case was opened. A sale while the case is open leaves its
     arrears, costs and any plan with the seller's account, never the buyer's."""
     return account_on(case.lot_id, timezone.localtime(case.opened_at).date())
+
+
+def household_since(lot_id: int) -> datetime.date | None:
+    """When today's ownership account began: what everyone on it sees their
+    money from (owner 2026-12-15, D-OWN-ERA): the household shares one
+    account, so a person added without a transfer (a spouse, a trust, a
+    contact) sees exactly what the existing owners see. Accounts split only
+    on a transfer of ownership."""
+    on = timezone.localdate()
+    for _pk, opened, closed in periods(lot_id):
+        if opened <= on and (closed is None or closed > on):
+            return opened
+    return None
 
 
 def current_account_id(lot_id: int) -> int | None:
@@ -224,6 +239,59 @@ def moves_after_change(lot_id: int, before: list) -> list[tuple]:
                 plan[e.pk] = target
     by_pk = {e.pk: e for e in entries}
     return [(by_pk[pk], plan[pk]) for pk in sorted(plan)]
+
+
+@internal("ledger accounts")
+def before_opening(lot_id: int) -> list:
+    """Entries sitting on an ownership account although they are dated
+    before that account opened (D-OWN-ERA, owner 2026-12-15): the rule
+    before 0.116 put charges from before a home's first owner on record, and
+    from a gap between two owners, on the next owner's account. They belong
+    to no account: the new owner never owes them. Each is listed with its
+    target (``None``: no account), oldest first, with the late fees of the months whose
+    dues move. Reversals, refunds, reversed entries and online payments stay
+    with their entry or payer; a payment or credit the board moved to this
+    account by hand (``reassign_entry``, payments and credits only) stays
+    where it was put."""
+    from ledger.models import LedgerEntry
+    from payments.services import online_entry_ids
+
+    rows = periods(lot_id)
+    opened = {pk: start for pk, start, _closed in rows}
+    if not opened:
+        return []
+    entries = list(
+        LedgerEntry.objects.filter(lot_id=lot_id, account_id__isnull=False).order_by("id")
+    )
+    reversed_ids = {e.reverses_id for e in entries if e.reverses_id}
+    online = online_entry_ids()
+
+    def kept(e) -> bool:
+        if e.kind in ("reversal", "refund") or e.pk in reversed_ids or e.pk in online:
+            return True
+        # A moved payment or credit may be the board's choice (reassign_entry
+        # moves only those): it stays where it was put.
+        return bool(e.moved_from_id) and e.kind in ("payment", "credit")
+
+    moving = [
+        e
+        for e in entries
+        if e.account_id in opened and e.posted_on < opened[e.account_id] and not kept(e)
+    ]
+    plan = {e.pk: (e, pick(rows, e.posted_on)) for e in moving}
+    # Where the date rule puts each today: a former owner's account when one
+    # covered the day, else no account. A late fee follows the month's dues
+    # it penalises.
+    months = {
+        (e.period, e.account_id): target
+        for e, target in plan.values()
+        if e.kind == "assessment" and e.period
+    }
+    for e in entries:
+        key = (e.period, e.account_id)
+        if e.kind == "late_fee" and e.pk not in plan and key in months and not kept(e):
+            plan[e.pk] = (e, months[key])
+    return [plan[pk] for pk in sorted(plan) if plan[pk][1] != plan[pk][0].account_id]
 
 
 def last_closed(accounts: list, on) -> int | None:

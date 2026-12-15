@@ -1355,6 +1355,7 @@ def account_periods_change(lot_id: int, *, actor, request=None):
             before = accounts.periods(lot_id)
             yield
             move_entries(lot_id, before, actor=actor, request=request)
+            detach_before_ownership(lot_id, actor=actor, request=request)
             # Automatic payments end with the ownership account (D46).
             from payments.services import ownership_changed
 
@@ -1364,7 +1365,9 @@ def account_periods_change(lot_id: int, *, actor, request=None):
 
 
 @internal("ledger service")
-def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[LedgerEntry]:
+def move_entries(
+    lot_id: int, before: list | None, *, actor, request=None, plan: list | None = None
+) -> list[LedgerEntry]:
     """Move to the right ownership account every entry the old account
     periods (``before``) had put on another one (ledger.accounts.
     moves_after_change). Each move is two new entries and never changes an
@@ -1379,7 +1382,8 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
     from ledger import allocation
     from ledger.models import EntryMoveNotice
 
-    plan = accounts.moves_after_change(lot_id, before)
+    if plan is None:
+        plan = accounts.moves_after_change(lot_id, before)
     if not plan:
         return []
     numbers = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "number"))
@@ -1403,7 +1407,7 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 kind=EntryKind.REVERSAL,
                 amount_cents=-entry.amount_cents,
                 reverses=entry,
-                description=f"Moved to account {numbers.get(target, target)}: #{entry.pk}"[:200],
+                description=f"Moved to {_account_words(numbers, target)}: #{entry.pk}"[:200],
                 posted_by=_user(actor),
             )
         copies: dict[int, LedgerEntry] = {}
@@ -1432,14 +1436,17 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
         )
         out = list(copies.values())
         old_ids = sorted({e.account_id for e, _t in plan if e.account_id})
-        new_ids = sorted({t for _e, t in plan})
+        new_ids = sorted({t for _e, t in plan if t is not None})
+        nowhere = any(t is None for _e, t in plan)
         EntryMoveNotice.objects.create(
             lot_id=lot_id,
             copy_ids=[c.pk for c in out],
             from_accounts=(", ".join(numbers.get(a, str(a)) for a in old_ids) or "no account")[
                 :200
             ],
-            to_accounts=", ".join(numbers.get(a, str(a)) for a in new_ids)[:200],
+            to_accounts=", ".join(
+                [numbers.get(a, str(a)) for a in new_ids] + ([NO_OWNER_WORDS] if nowhere else [])
+            )[:200],
         )
         record_event(
             "ledger.entries_moved",
@@ -1449,10 +1456,39 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 "lot_id": lot_id,
                 "count": len(out),
                 "from_accounts": ",".join(str(a) for a in old_ids),
-                "to_accounts": ",".join(str(a) for a in new_ids),
+                "to_accounts": ",".join([str(a) for a in new_ids] + (["none"] if nowhere else [])),
             },
         )
     return out
+
+
+# Where an entry goes when nobody on record owned the home on its date
+# (D-OWN-ERA): no owner's account.
+NO_OWNER_WORDS = "no owner on record"
+
+
+def _account_words(numbers: dict, target) -> str:
+    if target is None:
+        return NO_OWNER_WORDS
+    return f"account {numbers.get(target, target)}"
+
+
+@internal("ledger service")
+def detach_before_ownership(lot_id: int, *, actor, request=None) -> list[LedgerEntry]:
+    """Take off every ownership account what is dated before that account
+    opened (``accounts.before_opening``, D-OWN-ERA, owner 2026-12-15: an
+    owner is never liable for charges from before their ownership). Moves
+    them to no account, the home's "no owner on record" group the board
+    collects or writes off, by the usual move (reversal + copy, nothing
+    edited). Run after every change of account periods and once a day for
+    what older releases placed (idempotent)."""
+    with transaction.atomic():
+        with system_access("lock lot for account periods"):
+            list(Lot.objects.select_for_update().filter(pk=lot_id).values_list("pk"))
+        plan = accounts.before_opening(lot_id)
+        if not plan:
+            return []
+        return move_entries(lot_id, None, actor=actor, request=request, plan=plan)
 
 
 REASSIGNABLE = {EntryKind.PAYMENT, EntryKind.CREDIT}
