@@ -97,12 +97,38 @@ class LotOwnershipForm(forms.Form):
     lot = HomeField(label="Home")  # picked by street address (D96)
     ownership_type = forms.ChoiceField(choices=OwnershipType.choices)
     start_date = forms.DateField(widget=DateInput, initial=today)
+    # D-OWN-ERA (0.117 review EXP-001): a person added to a home that has
+    # owners joins their account; a sale goes through Transfer so the buyers
+    # start a new account and never owe the sellers' money.
+    joins_household = forms.BooleanField(
+        required=False,
+        label="Joins the owners already on this home (not a sale)",
+        help_text="For example a spouse or a trust. For a sale, use Transfer to new "
+        "owner on the home's page: the buyers start a new account.",
+    )
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["lot"].queryset = Lot.objects.for_user(user).order_by(
             "street_address", "number"
         )
+
+    def clean(self):
+        data = super().clean()
+        lot, on = data.get("lot"), data.get("start_date")
+        if lot is not None and on is not None and not data.get("joins_household"):
+            from core.scoping import system_access
+
+            with system_access("ownership form: does the home have owners that day"):
+                owned = Ownership.objects.filter(lot=lot).active(on).exists()
+            if owned:
+                raise forms.ValidationError(
+                    "This home already has owners on that date. For a sale, use Transfer to "
+                    "new owner on the home's page, so the buyers start a new account. Tick "
+                    "the box only when this person joins the current owners."
+                )
+        data.pop("joins_household", None)
+        return data
 
 
 class EndDateForm(forms.Form):

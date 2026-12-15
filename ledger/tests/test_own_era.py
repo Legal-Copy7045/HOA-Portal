@@ -264,3 +264,28 @@ def test_the_owner_preview_of_a_home_with_no_account_shows_no_money(client, w):
     _charge(v, 14000, ago(60), "Charge while nobody owned it")
     assert services.owner_statement(v["lot"].pk, None).entries == []
     assert services.owner_statement(v["lot"].pk, None).balance == 0
+
+
+def test_add_ownership_on_an_owned_home_asks_whether_it_is_a_sale(client, w):
+    """0.117 review EXP-001: a buyer entered with Add ownership would join the
+    sellers' account; the form sends a sale to Transfer to new owner."""
+    from community.models import Person
+
+    with system_access("t"):
+        newcomer = Person.objects.create(display_name="Casey Example")
+    client.force_login(w["board"])
+    url = reverse("person_add_ownership", args=[newcomer.pk])
+    data = {"lot": w["lot"].label, "ownership_type": "joint", "start_date": ago(0).isoformat()}
+    response = client.post(url, data, follow=True)
+    assert "For a sale, use Transfer to new owner" in response.content.decode()
+    with system_access("t"):
+        assert not Ownership.objects.filter(person=newcomer).exists()
+    client.post(url, {**data, "joins_household": "on"})
+    (account,) = _accounts(w["lot"])  # joins the household's account
+    with system_access("t"):
+        assert Ownership.objects.get(person=newcomer).account_id == account.pk
+    # A home nobody owns needs no answer.
+    v = _vacant(w)
+    client.post(url, {**data, "lot": v["lot"].label})
+    with system_access("t"):
+        assert Ownership.objects.filter(person=newcomer, lot=v["lot"]).exists()

@@ -297,10 +297,7 @@ def before_opening(lot_id: int) -> list:
     moving = [
         e
         for e in entries
-        if e.account_id in opened
-        and e.posted_on < opened[e.account_id]
-        and owed(e)
-        and old_rule(e)
+        if e.account_id in opened and e.posted_on < opened[e.account_id] and owed(e) and old_rule(e)
     ]
     plan = {e.pk: (e, None) for e in moving}
     # A late fee follows the month's dues it penalises.
