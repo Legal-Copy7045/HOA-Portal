@@ -16,8 +16,8 @@
     <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
     <form method="post">{% csrf_token %}
       <fieldset class="field"><legend>When</legend>
-        <label class="radio"><input type="radio" name="when" value="now" checked> Now</label>
-        <label class="radio"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
+        <label class="choice"><input type="radio" name="when" value="now" checked> Now</label>
+        <label class="choice"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
       <div class="field"><label for="id_confirm">Type {{ spec.word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
       <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>

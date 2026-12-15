@@ -149,6 +149,8 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .pay-other-methods > summary { padding: .7rem 0; cursor: pointer; font-weight: 600; color: var(--green-700); }
 .pay-other-methods > .pay-methods { margin-top: 0; }
 .pay-method button.link, .saved-bank button.link { min-height: 44px; }
+/* Cards side by side keep their figures and buttons level: a Cheapest badge never makes one label taller (auto-pay cards, owner 2026-12-15). */
+.pay-cards > .stat .label { min-height: 1.5rem; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 /* .split-flow (owner 2026-12-11, empty gaps): what follows the main card (.split-after: a draft
@@ -266,6 +268,8 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 input[type=month], input[type=time], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
   font: inherit; font-size: 1rem; width: 100%; max-width: 32rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid var(--control-line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 textarea { max-width: 44rem; min-height: 5.5rem; }
+/* A money amount is a short box, not a full-width field (One-time payment, owner 2026-12-15). */
+input.amount-input { max-width: 14rem; }
 /* Letter wording (Letters and certificates, owner 2026-12-01): a full-width card,
    the subject and letter as wide as the card, the placeholders beside the editor
    on wide screens and under it on a phone. */
@@ -1057,8 +1061,9 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   /* Two summary tiles per row, not one (WT-042). */
   .grid-3:has(> .stat), .grid-4:has(> .stat), .grid-2:has(> .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .grid:has(> .stat) > .stat:only-child { grid-column: 1 / -1; }
-  /* Bank account tiles stack one per row: name, two figures and links (0.53). */
-  .grid-3.bank-tiles:has(> .stat) { grid-template-columns: minmax(0, 1fr); }
+  /* Bank account tiles stack one per row: name, two figures and links (0.53); so do the
+     auto-pay cost cards (owner 2026-12-15: side by side on a desktop, stacked on a phone). */
+  .grid-3.bank-tiles:has(> .stat), .grid-3.pay-cards:has(> .stat) { grid-template-columns: minmax(0, 1fr); }
   /* Amounts never break mid-number (WT-026): one line, sized to fit. */
   .stat .value { font-size: clamp(1rem, 5vw, 1.2rem); white-space: nowrap; }
   .stat .value.text, .stat .value.small-value { white-space: normal; overflow-wrap: anywhere; }
