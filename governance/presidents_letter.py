@@ -20,6 +20,11 @@ Steps, each a board action through ``core.policy``:
    mailing for the rest, shown on owners' dashboards for 60 days, and kept
    append-only with its SHA-256.
 
+The board may choose not to send a year's letter (``skip_year``, with a
+reason; owner 2026-12-15, D-LETTER-SKIP): nothing asks for it and a letter
+already started is read only, until ``unskip_year`` (append-only
+``LetterSkip``, the newest row for a year stands).
+
 Audit events carry ids, counts and states only, never the text, a name or a
 figure from the sheet.
 
@@ -51,6 +56,7 @@ from governance import letter_draft, letter_facts
 from governance.models_letter import (
     ApprovalDecision,
     DraftSource,
+    LetterSkip,
     LetterState,
     LetterTone,
     PresidentsLetter,
@@ -103,6 +109,16 @@ for _name, _text, _fields in (
         "Annual Board Letter emailed to owners",
         ("published_id", "emailed", "paper"),
     ),
+    (
+        "letter.skipped",
+        "Annual Board Letter not being sent this year",
+        ("skip_id", "fiscal_year", "letter_id"),
+    ),
+    (
+        "letter.unskipped",
+        "Annual Board Letter being sent after all",
+        ("skip_id", "fiscal_year", "letter_id"),
+    ),
 ):
     audit_actions.register(audit_actions.ActionSpec(_name, _text, frozenset(_fields)))
 
@@ -137,6 +153,102 @@ def default_title(fiscal_year: int) -> str:
 def _refuse_locked(letter: PresidentsLetter) -> None:
     if letter.state == LetterState.PUBLISHED:
         raise LetterError("This letter is published and can no longer change.")
+    if skip_for(letter.fiscal_year) is not None:
+        raise LetterError(SKIPPED_MESSAGE)
+
+
+# --- Not sending a year's letter (owner 2026-12-15, D-LETTER-SKIP) --------------------
+
+SKIPPED_MESSAGE = (
+    "The board chose not to send this year's letter. Choose Send it after all to carry on."
+)
+REASON_MAX = 500
+
+
+def skip_for(fiscal_year: int) -> LetterSkip | None:
+    """The standing choice not to send ``fiscal_year``'s letter, if any."""
+    latest = LetterSkip.objects.filter(fiscal_year=fiscal_year).first()
+    return latest if latest is not None and latest.skipped else None
+
+
+def skipped_years(years=None) -> dict[int, LetterSkip]:
+    """Every year (of ``years``, when given) whose letter the board chose not
+    to send (newest choice wins)."""
+    out: dict[int, LetterSkip] = {}
+    seen: set[int] = set()
+    rows = LetterSkip.objects.select_related("decided_by")
+    if years is not None:
+        rows = rows.filter(fiscal_year__in=list(years))
+    for row in rows:
+        if row.fiscal_year in seen:
+            continue
+        seen.add(row.fiscal_year)
+        if row.skipped:
+            out[row.fiscal_year] = row
+    return out
+
+
+def skip_year(fiscal_year: int, *, reason: str, actor, request=None) -> LetterSkip:
+    """Record that the board is not sending ``fiscal_year``'s letter, with
+    its reason: My items stops asking to write, approve or sign it, and a
+    letter already started stays as it is (read only) until the board
+    chooses to send it after all."""
+    require(actor, "letter.manage")
+    reason = " ".join((reason or "").split())
+    if not reason:
+        raise LetterError("Say why the letter is not being sent this year.")
+    if len(reason) > REASON_MAX:
+        raise LetterError(f"Keep the reason under {REASON_MAX} characters.")
+    if fiscal_year not in letter_facts.year_choices():
+        raise LetterError("Choose a fiscal year that has ended.")
+    with transaction.atomic():
+        lock(LetterSkip, fiscal_year)
+        letter = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        if letter is not None and letter.state == LetterState.PUBLISHED:
+            raise LetterError("This year's letter is already published.")
+        if skip_for(fiscal_year) is not None:
+            raise LetterError("This year's letter is already marked as not being sent.")
+        row = LetterSkip.objects.create(
+            fiscal_year=fiscal_year, skipped=True, reason=reason, decided_by=_user(actor)
+        )
+        record_event(
+            "letter.skipped",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={
+                "skip_id": row.pk,
+                "fiscal_year": fiscal_year,
+                "letter_id": letter.pk if letter else None,
+            },
+        )
+    return row
+
+
+def unskip_year(fiscal_year: int, *, actor, request=None) -> LetterSkip:
+    """The board will send ``fiscal_year``'s letter after all: the reminders
+    come back and a letter already started carries on where it was."""
+    require(actor, "letter.manage")
+    with transaction.atomic():
+        lock(LetterSkip, fiscal_year)
+        if skip_for(fiscal_year) is None:
+            raise LetterError("This year's letter is not marked as skipped.")
+        letter = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        row = LetterSkip.objects.create(
+            fiscal_year=fiscal_year, skipped=False, decided_by=_user(actor)
+        )
+        record_event(
+            "letter.unskipped",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={
+                "skip_id": row.pk,
+                "fiscal_year": fiscal_year,
+                "letter_id": letter.pk if letter else None,
+            },
+        )
+    return row
 
 
 def _touch(letter: PresidentsLetter, *fields: str) -> None:
@@ -156,6 +268,8 @@ def start(fiscal_year: int, *, actor, request=None) -> PresidentsLetter:
     require(actor, "letter.manage")
     if fiscal_year not in letter_facts.year_choices():
         raise LetterError("Choose a fiscal year that has ended.")
+    if skip_for(fiscal_year) is not None:
+        raise LetterError(SKIPPED_MESSAGE)
     existing = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
     if existing is not None:
         return existing
@@ -187,6 +301,7 @@ def refresh_facts(letter: PresidentsLetter, *, actor, request=None) -> President
     """Compute the sheet again from the books (the board's edits are lost;
     the facts must be approved again)."""
     require(actor, "letter.manage")
+    _refuse_locked(letter)
     if letter.state not in (LetterState.FACTS, LetterState.DRAFTING):
         raise LetterError("Return the letter to drafting before computing the facts again.")
     sheet = letter_facts.build(letter.fiscal_year)
@@ -919,8 +1034,9 @@ def year_closed(fiscal_year: int) -> bool:
 
 
 # Governance calendar (INTEGRATOR): the yearly topic "Annual Board Letter",
-# due after the year-end close. Register it with the calendar's topics when
-# that branch is merged; until then My items asks the board (my_items).
+# due after the year-end close; a year in ``skipped_years`` is not due.
+# Register it with the calendar's topics when that branch is merged; until
+# then My items asks the board (my_items).
 CALENDAR_TOPIC = {
     "key": "presidents_letter",
     "title": "Annual Board Letter",
@@ -940,7 +1056,18 @@ def my_items(user) -> list:
     url = reverse("presidents_letters")
     year = letter_facts.latest_closed_year()
     letters = {letter.fiscal_year: letter for letter in PresidentsLetter.objects.all()[:10]}
-    if year is not None and year_closed(year):
+    # A year the board chose not to send asks nothing (D-LETTER-SKIP); read
+    # only when something would be asked (no query on most pages).
+    asking = {
+        y
+        for y, letter in letters.items()
+        if letter.state in (LetterState.BOARD_REVIEW, LetterState.APPROVED)
+    }
+    if year is not None and year not in letters:
+        asking.add(year)
+    skipped = skipped_years(asking) if asking else {}
+    letters = {y: letter for y, letter in letters.items() if y not in skipped}
+    if year is not None and year not in skipped and year_closed(year):
         letter = letters.get(year)
         if letter is None:
             out.append(

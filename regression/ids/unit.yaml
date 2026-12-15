@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22943
+# highest issued: UNIT-23510
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18556,3 +18556,14 @@ UNIT-22940: "ledger/tests/test_statement_upload_0113.py::test_an_upload_from_fin
 UNIT-22941: "ledger/tests/test_statement_upload_0113.py::test_a_forged_return_stays_on_the_portal"
 UNIT-22942: "ledger/tests/test_statement_upload_0113.py::test_discarding_an_upload_from_reconcile_goes_back_there"
 UNIT-22943: "ledger/tests/test_statement_upload_0113.py::test_the_workbench_form_carries_its_way_back"
+UNIT-23500: "governance/tests/test_letter_skip.py::test_skipping_a_year_stops_my_items_asking_to_write_it"
+UNIT-23501: "governance/tests/test_letter_skip.py::test_a_reason_is_required_and_kept_short"
+UNIT-23502: "governance/tests/test_letter_skip.py::test_skipping_twice_or_unskipping_a_sent_year_is_refused"
+UNIT-23503: "governance/tests/test_letter_skip.py::test_a_letter_waiting_for_approval_stops_asking_and_is_read_only"
+UNIT-23504: "governance/tests/test_letter_skip.py::test_an_approved_letter_cannot_be_signed_while_skipped"
+UNIT-23505: "governance/tests/test_letter_skip.py::test_a_published_letter_cannot_be_skipped"
+UNIT-23506: "governance/tests/test_letter_skip.py::test_only_the_board_may_skip"
+UNIT-23507: "governance/tests/test_letter_skip.py::test_the_choice_is_append_only_and_audited_with_ids_only"
+UNIT-23508: "governance/tests/test_letter_skip.py::test_list_page_marks_a_year_and_sends_it_after_all"
+UNIT-23509: "governance/tests/test_letter_skip.py::test_letter_page_skips_and_sends_after_all"
+UNIT-23510: "governance/tests/test_letter_skip.py::test_owners_and_the_manager_cannot_skip_by_post"

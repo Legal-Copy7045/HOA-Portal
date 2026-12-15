@@ -6,6 +6,11 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.116.0 — 2026-12-15
+
+The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
+
+- New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
 ## 0.113.0 — 2026-12-15
 
 Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).

@@ -1357,6 +1357,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "title": TEXT,
         "tone": K,
     },
+    # D-LETTER-SKIP: the board's reason for not sending a year's letter.
+    "governance.LetterSkip": {"reason": TEXT},
     "governance.PresidentsLetterApproval": {"body_sha256": K, "decision": K, "note": TEXT},
     "governance.PublishedLetter": {
         "body": TEXT,

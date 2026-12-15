@@ -33,8 +33,35 @@ def _letter(request, pk) -> PresidentsLetter:
 @login_required
 def presidents_letters(request):
     policy.require(request.user, "letter.manage")
-    error = ""
-    if request.method == "POST":
+    error = skip_error = skip_reason = ""
+    if request.method == "POST" and request.POST.get("skip") == "1":
+        skip_reason = request.POST.get("reason", "")
+        try:
+            year = int(request.POST.get("fiscal_year", ""))
+        except ValueError:
+            year = 0
+        try:
+            service.skip_year(year, reason=skip_reason, actor=request.user, request=request)
+        except service.LetterError as exc:
+            skip_error = str(exc)
+        else:
+            messages.success(
+                request, f"The {year} letter is marked as not being sent. Nothing will ask for it."
+            )
+            return redirect("presidents_letters")
+    elif request.method == "POST" and request.POST.get("unskip"):
+        try:
+            year = int(request.POST.get("unskip", ""))
+        except ValueError:
+            year = 0
+        try:
+            service.unskip_year(year, actor=request.user, request=request)
+        except service.LetterError as exc:
+            skip_error = str(exc)
+        else:
+            messages.success(request, f"The {year} letter is being sent after all.")
+            return redirect("presidents_letters")
+    elif request.method == "POST":
         try:
             year = int(request.POST.get("fiscal_year", ""))
         except ValueError:
@@ -46,17 +73,41 @@ def presidents_letters(request):
         else:
             return redirect("presidents_letter", pk=letter.pk)
     latest = letter_facts.latest_closed_year()
+    skipped = service.skipped_years()
+    letters = list(PresidentsLetter.objects.all())
+    for letter in letters:
+        letter.skip = skipped.get(letter.fiscal_year)
+    started = {letter.fiscal_year for letter in letters}
     return render(
         request,
         "governance/presidents_letters.html",
         {
-            "letters": PresidentsLetter.objects.all(),
-            "years": letter_facts.year_choices(),
+            "letters": letters,
+            # Not sending a year with no letter started (a started one shows its row).
+            "skipped_unstarted": [
+                s for y, s in sorted(skipped.items(), reverse=True) if y not in started
+            ],
+            "skip_years": _skip_years(skipped),
+            "skip_error": skip_error,
+            "skip_reason": skip_reason,
+            # A year marked as not sent is not offered until it is sent after all.
+            "years": [y for y in letter_facts.year_choices() if y not in skipped],
             "default_year": latest,
             "latest_closed": latest if latest is not None and service.year_closed(latest) else None,
             "error": error,
         },
     )
+
+
+def _skip_years(skipped: dict) -> list[int]:
+    """Years the board may mark as not sending: ended, not published, not
+    already skipped."""
+    published = set(
+        PresidentsLetter.objects.filter(state=LetterState.PUBLISHED).values_list(
+            "fiscal_year", flat=True
+        )
+    )
+    return [y for y in letter_facts.year_choices() if y not in published and y not in skipped]
 
 
 def _context(request, letter: PresidentsLetter, **extra) -> dict:
@@ -66,6 +117,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         getattr(letter, "published", None) if letter.state == LetterState.PUBLISHED else None
     )
     run = service.draft_run(letter) if policy.can(request.user, "letter.manage") else None
+    skip = service.skip_for(letter.fiscal_year)
     return {
         "letter": letter,
         "sheet": letter_facts.for_page(letter.facts),
@@ -89,7 +141,8 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         and letter.sent_for_approval_by_id != request.user.pk,
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),
-        "editable": letter.state != LetterState.PUBLISHED,
+        "skip": skip,
+        "editable": letter.state != LetterState.PUBLISHED and skip is None,
         "draft_run": background.shown(run),
         "draft_busy": bool(run and not run.finished),
         "run_key": background.form_token(),
@@ -103,7 +156,18 @@ def presidents_letter(request, pk):
     return render(request, "governance/presidents_letter.html", _context(request, letter))
 
 
-ACTIONS = ("facts", "refresh", "approve_facts", "draft", "save", "signer", "send", "decide")
+ACTIONS = (
+    "facts",
+    "refresh",
+    "approve_facts",
+    "draft",
+    "save",
+    "signer",
+    "send",
+    "decide",
+    "skip",
+    "unskip",
+)
 
 
 @login_required
@@ -203,6 +267,16 @@ def presidents_letter_action(request, pk, action):
         elif action == "send":
             service.send_for_approval(letter, actor=user, request=request)
             messages.success(request, "Sent to the board for approval.")
+        elif action == "skip":
+            service.skip_year(
+                letter.fiscal_year, reason=post.get("reason", ""), actor=user, request=request
+            )
+            messages.success(
+                request, "Marked as not being sent this year. Nothing will ask for it."
+            )
+        elif action == "unskip":
+            service.unskip_year(letter.fiscal_year, actor=user, request=request)
+            messages.success(request, "The letter is being sent after all: carry on below.")
         elif action == "decide":
             decision = post.get("decision", "")
             service.decide(
@@ -221,6 +295,8 @@ def presidents_letter_action(request, pk, action):
         ctx = _context(request, letter, error=str(exc), error_action=action)
         if action == "draft":
             ctx["posted_notes"] = post.get("notes", "")
+        if action == "skip":
+            ctx["skip_reason"] = post.get("reason", "")
         return render(request, "governance/presidents_letter.html", ctx, status=200)
     return redirect("presidents_letter", pk=letter.pk)
 
@@ -236,7 +312,7 @@ def presidents_letter_sign(request, pk):
 
 
 def _sign(request, letter):
-    error = ""
+    error = service.SKIPPED_MESSAGE if service.skip_for(letter.fiscal_year) else ""
     if request.method == "POST":
         try:
             service.sign_and_publish(letter, actor=request.user, request=request)
