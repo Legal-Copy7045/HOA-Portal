@@ -1402,7 +1402,6 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.BooksStartRequest": {"accounts": K, "closings": K, "plan_key": K},
     "ledger.HistoryCloseDecision": {"how": K, "note": TEXT},
     "ledger.HistoryCloseRequest": {
-        "exceptions": K,
         "months": K,
         "plan_key": K,
         "years": K,

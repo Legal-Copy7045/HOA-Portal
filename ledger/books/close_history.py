@@ -12,14 +12,14 @@ The process is three steps, the first two already in the portal:
 2. Start the books where the history ends (``start_history``, two board
    members);
 3. this module: every month and fiscal year from the first month of the
-   history (or of the books, if earlier) through a month the board chooses
-   (the last month of the history by default) is closed at once, each a
+   history through a month the board chooses (the last month of the history
+   before the portal's books start, by default) is closed at once, each a
    ``PeriodClose`` with ``how=past`` ("Closed with the history (outside the
    portal)"). The month-end checks are not run for them: the history's
-   books were kept and closed outside the portal. Months of the portal's own
-   books inside the range are closed the same way; any open exceptions they
-   had are counted on the request and in each close's summary, so nobody can
-   say they were hidden.
+   books were kept and closed outside the portal. The portal's own months
+   never close here: they close on Month and year close with their checks
+   (0.112 review). A fiscal year closes here only when it lies wholly in the
+   range; its year close records the basis in force, like ``close_year``.
 
 Afterwards the usual lock holds (``periods.refuse_closed`` and the database
 trigger): nothing is posted or backdated into those months, the historic
@@ -72,8 +72,6 @@ class Plan:
     months: list[str] = field(default_factory=list)
     years: list[str] = field(default_factory=list)
     already: int = 0
-    # Months of the portal's own books in the range with open exceptions.
-    exceptions: dict[str, int] = field(default_factory=dict)
     missing: str = ""
     refusal: str = ""
     start_first: bool = False
@@ -89,14 +87,6 @@ class Plan:
         return periods.month_bounds(periods.month_key(self.through))[1] if self.through else None
 
     @property
-    def books_months(self) -> list[str]:
-        """The months in the range the portal's books cover."""
-        if self.books_first is None:
-            return []
-        key = periods.month_key(self.books_first)
-        return [m for m in self.months if m >= key]
-
-    @property
     def offered(self) -> bool:
         return not self.missing and bool(self.months or self.years)
 
@@ -105,13 +95,14 @@ class Plan:
         return self.offered and not self.refusal
 
     def key(self) -> str:
-        """What the board saw: a change since stops the confirmation."""
-        exc = ",".join(f"{k}={v}" for k, v in sorted(self.exceptions.items()))
-        out = (
-            f"{self.through}|{','.join(self.months[:1] + self.months[-1:])}|{len(self.months)}|"
-            f"{','.join(self.years)}|{funds.books_start()}|{exc}"
+        """What the board saw (every month and year, the books' start): a
+        change since stops the confirmation."""
+        import hashlib
+
+        body = (
+            f"{self.through}|{','.join(self.months)}|{','.join(self.years)}|{funds.books_start()}"
         )
-        return out[:300]
+        return hashlib.sha256(body.encode()).hexdigest()
 
 
 def _history_months() -> tuple[datetime.date | None, datetime.date | None]:
@@ -127,26 +118,14 @@ def _last_ended_month(today: datetime.date) -> datetime.date:
     return (today.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
 
 
-def _exceptions(keys: list[str]) -> dict[str, int]:
-    """Open blocking exceptions of the portal's own months (counts only)."""
-    from ledger.books import close as bclose
-
-    out = {}
-    for key in keys:
-        try:
-            ev = bclose.evaluate_month(key)
-        except Exception:  # an unreadable month still closes; say so
-            out[key] = -1
-            continue
-        if ev.blocking:
-            out[key] = ev.blocking
-    return out
-
-
 def _years(first: datetime.date, through_end: datetime.date) -> list[str]:
-    """Fiscal years that have ended by ``through_end`` and touch the range."""
+    """Fiscal years wholly inside the range: starting on or after ``first``
+    and ended by ``through_end`` (a year the history starts part-way through
+    stays open; its own months still close)."""
     out = []
     fy = periods.fiscal_year_of(first)
+    if periods.year_bounds(fy)[0] < first:
+        fy += 1
     while True:
         _start, end = periods.year_bounds(fy)
         if end > through_end:
@@ -156,11 +135,11 @@ def _years(first: datetime.date, through_end: datetime.date) -> list[str]:
     return out
 
 
-def plan(
-    through: datetime.date | None = None, *, with_exceptions: bool = True, confirming: bool = False
-) -> Plan:
+def plan(through: datetime.date | None = None, *, confirming: bool = False) -> Plan:
     """What closing the history through ``through`` (any day of that month;
-    default the last month of the history) would close now."""
+    default the last month of the history) would close now. Only months of
+    the history before the portal's books start: the portal's own months
+    close on Month and year close with their checks (0.112 review)."""
     today = timezone.localdate()
     out = Plan()
     out.history_first, out.history_last = _history_months()
@@ -171,20 +150,20 @@ def plan(
             "close it here."
         )
         return out
-    last_ended = _last_ended_month(today)
     first = out.history_first
-    if out.books_first is not None and out.books_first < first:
-        first = out.books_first
-    if first > last_ended:
-        out.missing = "The history has no month that has ended yet."
+    last = min(out.history_last, _last_ended_month(today))
+    if out.books_first is not None:
+        last = min(last, (out.books_first - datetime.timedelta(days=1)).replace(day=1))
+    if first > last:
+        out.missing = (
+            "No month of the history has ended before the portal's books start, so there is "
+            "nothing to close here."
+        )
         return out
-    out.choices = [periods.month_bounds(k)[0] for k in periods.months_between(first, last_ended)][
-        ::-1
-    ]
-    default = min(out.history_last, last_ended)
-    chosen = (through or default).replace(day=1)
+    out.choices = [periods.month_bounds(k)[0] for k in periods.months_between(first, last)][::-1]
+    chosen = (through or last).replace(day=1)
     if chosen not in out.choices:
-        raise BooksError("Choose a month between the first month of the history and last month.")
+        raise BooksError("Choose a month of the history, before the portal's books start.")
     out.through = chosen
     through_end = periods.month_bounds(periods.month_key(chosen))[1]
     standing = periods.standing_closes()
@@ -193,8 +172,6 @@ def plan(
     out.already = len(keys) - len(out.months)
     standing_years = periods.standing_closes(PeriodKind.YEAR)
     out.years = [y for y in _years(first, through_end) if y not in standing_years]
-    if with_exceptions:
-        out.exceptions = _exceptions(out.books_months)
     if not out.months and not out.years:
         out.refusal = f"Every month and year through {chosen:%B %Y} is already closed."
         return out
@@ -203,21 +180,27 @@ def plan(
         return out
     from ledger.books import start_history
 
+    # Closing fixes the books' start for good: step 2 must be done first
+    # (nothing left for it to do), not merely refused or not possible yet.
     try:
         start = start_history.plan()
     except Exception:  # its own page says what is wrong
         start = None
-    if start is not None and start.can_confirm and start_history.pending() is None:
-        # Closing a month fixes the books' start for good: do step 2 first.
-        out.start_first = True
-        out.refusal = (
-            "The books do not start where the history ends yet, and closing a month fixes the "
-            "start for good. Start the books where the history ends first."
-        )
-    elif start_history.pending() is not None:
+    if start_history.pending() is not None:
         out.refusal = (
             "A request to start the books where the history ends is waiting for a second board "
             "member: decide it first."
+        )
+    elif start is None or start.missing or start.offered:
+        out.start_first = True
+        why = (
+            f" ({start.refusal or start.missing})"
+            if start and (start.refusal or start.missing)
+            else ""
+        )
+        out.refusal = (
+            "The books do not start where the history ends yet, and closing the history fixes "
+            f"the start for good. Start the books where the history ends first{why}."
         )
     return out
 
@@ -240,8 +223,15 @@ def _check(view: Plan, *, expect: str, changed_words: str) -> None:
 
 
 def _lock_books():
+    """The books' lock (as periods.close_period) and the historic import's
+    advisory lock, so an import and a close never interleave."""
+    from django.db import connection
+
+    from ledger.historic.services import LOCK_KEY
     from ledger.models import AccountingSetup
 
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
     return AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
 
 
@@ -269,7 +259,6 @@ def ask(*, through: datetime.date, expect: str, actor, request=None) -> HistoryC
             through=view.through,
             months=view.months,
             years=view.years,
-            exceptions=view.exceptions,
             plan_key=view.key(),
             requested_by=actor,
         )
@@ -283,7 +272,6 @@ def ask(*, through: datetime.date, expect: str, actor, request=None) -> HistoryC
                 "through": f"{view.through:%Y-%m}",
                 "months": len(view.months),
                 "years": len(view.years),
-                "with_exceptions": len(view.exceptions),
                 "alone": bool(alone),
             },
         )
@@ -401,15 +389,15 @@ def _apply(req: HistoryCloseRequest, view: Plan, *, actor, request, how: str):
                 how=CloseHow.PAST,
                 closed_by=actor,
                 closed_at=now,
-                summary={
-                    "history_close_request": req.pk,
-                    "source": "books" if key in view.books_months else "history",
-                    "exceptions": view.exceptions.get(key, 0),
-                },
+                summary={"history_close_request": req.pk, "source": "history"},
             )
         )
+    from ledger.books import basis as basis_mod
+
     for key in view.years:
         start, end = periods.year_bounds(int(key[2:]))
+        # The year keeps the basis in force as it closes (D138), like close_year.
+        basis = basis_mod.official_basis(int(key[2:]))
         rows.append(
             PeriodClose(
                 kind=PeriodKind.YEAR,
@@ -419,10 +407,18 @@ def _apply(req: HistoryCloseRequest, view: Plan, *, actor, request, how: str):
                 how=CloseHow.PAST,
                 closed_by=actor,
                 closed_at=now,
-                summary={"history_close_request": req.pk},
+                summary={"history_close_request": req.pk, "source": "history", "basis": basis},
             )
         )
-    PeriodClose.objects.bulk_create(rows, batch_size=500)
+    made = PeriodClose.objects.bulk_create(rows, batch_size=500)
+    for close in made:  # each period's own close event, as periods.close_period records
+        record_event(
+            "books.period_closed",
+            actor=actor,
+            request=request,
+            target=close,
+            metadata={"period": close.period, "kind": close.kind, "how": CloseHow.PAST},
+        )
     decision = HistoryCloseDecision.objects.create(
         request=req,
         approved=True,
@@ -441,7 +437,6 @@ def _apply(req: HistoryCloseRequest, view: Plan, *, actor, request, how: str):
             "through": f"{view.through:%Y-%m}",
             "months": len(view.months),
             "years": len(view.years),
-            "with_exceptions": len(view.exceptions),
             "how": how,
         },
     )
@@ -463,12 +458,6 @@ def _apply(req: HistoryCloseRequest, view: Plan, *, actor, request, how: str):
         "backdated into them and the historic import keeps their figures as they are. "
         "Reopening one follows the approval rule for reopening a closed month.",
     ]
-    if view.exceptions:
-        lines += [
-            "",
-            f"{len(view.exceptions)} month(s) of the portal's own books in the range had open "
-            "exceptions; they were closed as they stood.",
-        ]
     tell_board("History closed", "\n".join(lines), reverse(URL_NAME))
     return decision
 

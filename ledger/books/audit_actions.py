@@ -133,7 +133,6 @@ SPECS = [
         "through",
         "months",
         "years",
-        "with_exceptions",
         "alone",
     ),
     _spec(
@@ -143,7 +142,6 @@ SPECS = [
         "through",
         "months",
         "years",
-        "with_exceptions",
         "how",
     ),
     _spec(

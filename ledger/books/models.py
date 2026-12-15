@@ -571,9 +571,6 @@ class HistoryCloseRequest(AppendOnlyModel):
     through = models.DateField()
     months = models.JSONField(default=list)  # ["2019-01", ...]
     years = models.JSONField(default=list)  # ["FY2019", ...]
-    # Months of the portal's own books in the range with open exceptions:
-    # {"2026-10": 3, ...} (counts only).
-    exceptions = models.JSONField(default=dict)
     plan_key = models.CharField(max_length=300)
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"

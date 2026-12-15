@@ -910,6 +910,8 @@ def _record_bases(batch: HistoricBatch, view: Preview) -> None:
     recorded = month_bases()
     rows = []
     for month in sorted(_package_months(view.package)):
+        if closed_label("lines", month, {}):
+            continue  # D-HISTORY-CLOSE: a closed month keeps the basis it closed with
         before = recorded.get(month)
         if view.basis == pk.NOT_STATED:
             if before is not None:
@@ -945,7 +947,12 @@ def decide(correction: HistoricCorrection, *, accept: bool, reason: str, actor, 
             .order_by("-version")
             .first()
         )
-        label = closed_label(locked.file, newest.month, locked.values) if accept else ""
+        label = (
+            closed_label(locked.file, newest.month, locked.values)
+            or closed_label(newest.file, newest.month, newest.values)
+            if accept
+            else ""
+        )
         if label:
             raise HistoricError(_closed_words([label]))
         if accept and newest.pk != locked.current_id:

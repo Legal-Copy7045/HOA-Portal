@@ -876,6 +876,6 @@ def owner_annual_accounting() -> list[dict]:
     """For owners (Budget and money): the annual accounting of each closed
     fiscal year, the figures §8.8 has owners receive. Nothing per home."""
     out = []
-    for key in sorted(periods.standing_closes(PeriodKind.YEAR), reverse=True)[:3]:
+    for key in sorted(periods.own_closes(PeriodKind.YEAR), reverse=True)[:3]:
         out.append(annual_accounting(int(key[2:])))
     return out

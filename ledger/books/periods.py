@@ -145,11 +145,21 @@ def is_closed(day: datetime.date) -> bool:
 
 
 def any_closed_after(day: datetime.date) -> bool:
-    return any(c.ends_on > day for c in standing_closes().values())
+    """Locks the books' start and opening balances: a month closed after
+    ``day``, or the history closed (D-HISTORY-CLOSE fixes the start for good)."""
+    return any(c.ends_on > day or c.how == CloseHow.PAST for c in standing_closes().values())
+
+
+def own_closes(kind: str = PeriodKind.MONTH) -> dict[str, PeriodClose]:
+    """The standing closes of the portal's own books: periods closed with the
+    imported history (how=past, D-HISTORY-CLOSE) left out, so figures,
+    letters and owners' pages never read them as the portal's."""
+    return {k: c for k, c in standing_closes(kind).items() if c.how != CloseHow.PAST}
 
 
 def last_closed_month() -> str | None:
-    keys = sorted(standing_closes())
+    """The last month the portal's own books closed (history closes left out)."""
+    keys = sorted(own_closes())
     return keys[-1] if keys else None
 
 

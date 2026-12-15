@@ -419,7 +419,7 @@ OLD = {
     # D-SETUPREOPEN (0.105.0): a different board member, no fallbacks, fresh.
     "setup_mode.reopen": [(OTHER, None, None, None, True)] * 3,
     # D-HISTORY-CLOSE (0.112.0): a different board member; setup mode alone.
-    "books.close_history": [(OTHER, None, None, True, False)] * 3,
+    "books.close_history": [(OTHER, None, None, True, True)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

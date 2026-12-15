@@ -30,11 +30,7 @@
       {% if plan.months %}<li><span class="grow">Months</span><span><strong>{{ plan.months|length }}</strong>: {{ plan.first|date:"F Y" }} to {{ plan.through|date:"F Y" }}</span></li>{% endif %}
       {% if plan.years %}<li><span class="grow">Fiscal years</span><span><strong>{{ plan.years|length }}</strong>: {{ plan.years|first }}{% if plan.years|length > 1 %} to {{ plan.years|last }}{% endif %}</span></li>{% endif %}
       {% if plan.already %}<li><span class="grow">Already closed</span><span>{{ plan.already }} month{{ plan.already|pluralize }}, left as they are</span></li>{% endif %}
-      {% if plan.books_months %}<li><span class="grow">In the portal's own books</span><span>{{ plan.books_months|length }} month{{ plan.books_months|length|pluralize }}, from {{ plan.books_first|date:"F Y" }}</span></li>{% endif %}
     </ul>
-    {% if plan.exceptions %}<div class="alert warning" data-testid="close-history-exceptions">{% icon "alert" %}<div><p><strong>{{ plan.exceptions|length }} month{{ plan.exceptions|length|pluralize }} of the portal's books {% if plan.exceptions|length == 1 %}has{% else %}have{% endif %} open exceptions</strong></p>
-      <p class="small">They close as they stand, counted on the record. Fix them on Month and year close first if the portal's figures for those months matter.</p>
-      <ul class="small">{% for k, n in plan.exceptions.items %}<li><a href="{% url 'books_close' %}?period={{ k }}">{{ k }}</a>: {% if n < 0 %}could not be checked{% else %}{{ n }} exception{{ n|pluralize }}{% endif %}</li>{% endfor %}</ul></div></div>{% endif %}
     <h3>Afterwards</h3>
     <ul class="small">
       <li>Each month and year shows as <em>Closed with the history (outside the portal)</em> on Month and year close.</li>

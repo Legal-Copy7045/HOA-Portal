@@ -115,7 +115,7 @@ def _history_close_card() -> dict | None:
 
     closed = close_history.closed_range()
     try:
-        view = close_history.plan(with_exceptions=False)
+        view = close_history.plan()
     except BooksError:
         view = None
     if closed is None and (view is None or view.missing):
@@ -820,7 +820,7 @@ def books_start_from_history(request):
 def books_close_history(request):
     """Close the history in one go (D-HISTORY-CLOSE, owner 2026-12-15): the
     three steps (import, start the books where it ends, close it), the months
-    and years that close, the portal's own months with open exceptions, and
+    and years that close, and
     the two-board-member ask and confirm."""
     from ledger.books import close_history, start_history
     from ledger.books.models import HistoryCloseRequest
