@@ -3121,3 +3121,5 @@ table.facts-table tr.section-row h3 { margin: 0; }
   table.facts-table td.drop { display: flex; align-items: center; gap: .4rem; }
   table.facts-table .drop-label { position: static; width: auto; height: auto; clip: auto; overflow: visible; white-space: normal; margin: 0; }
 }
+/* D-REWORK (0.113, owner 2026-12-15): a prose card is as wide as the cards around it (its paragraphs keep the 90ch measure); the walk's widths rule checks it. */
+.card.prose { max-width: none; }

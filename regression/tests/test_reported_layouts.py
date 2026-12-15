@@ -51,6 +51,31 @@ const css = require('fs').readFileSync(process.argv[2], 'utf8');
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 
+# Markup shared by the 0.113 cases.
+_OPTIONS = "".join(
+    f'<option value="{i}">Board packet: Board meeting (Dec {i}, 2026)</option>'
+    for i in range(1, 13)
+)
+_BRING_HEAD = (
+    '<thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th>'
+    '<th>Person</th><th><span class="sr-only">Actions</span></th></tr></thead>'
+)
+_BRING_COLS = (
+    '<colgroup><col class="c-item"><col class="c-num"><col class="c-num"><col class="c-who">'
+    '<col class="c-acts"></colgroup>'
+)
+_BRING_WANTS = (
+    f'<table class="bring">{_BRING_HEAD}<tbody class="item"><tr><td class="itemcell">Chairs</td>'
+    '<td class="num">10</td><td class="num">5</td><td class="who">Test User</td><td class="acts"></td></tr>'
+    '<tr><td class="itemcell">Beer</td><td class="num">240</td><td class="num">-</td>'
+    '<td class="who">Nobody yet</td><td class="acts"><a href="#c">Change this item</a></td></tr></tbody></table>'
+)
+_BRING_OTHERS = (
+    f'<table class="bring">{_BRING_HEAD}<tbody class="item"><tr><td class="itemcell">Tents 3 homes bringing</td>'
+    '<td class="num">-</td><td class="num">1</td><td class="who">151 Pretend Hollow Court, added by the'
+    ' home</td><td class="acts"><a href="#c">Change</a></td></tr></tbody></table>'
+)
+
 # (key, report, rule that catches it, width, markup as reported, extra CSS as it was, fixed markup or None)
 REPORTS = [
     (
@@ -249,6 +274,88 @@ REPORTS = [
         '<details class="panel"><summary>Record a purchase</summary><div class="panel-body">'
         "<form><p>x</p></form></div></details>",
     ),
+    # 0.113 (owner 2026-12-15): four page reworks, each with the rule that now catches it.
+    (
+        "agenda-document-list-box",
+        "2026-12-15 Board agenda, Add an item: 'Documents from the library' a plain list box of every document",
+        "lists",
+        1280,
+        f'<div class="field"><label for="d">Documents from the library (optional)</label>'
+        f'<select id="d" name="documents" multiple size="5">{_OPTIONS}</select></div>',
+        "",
+        '<div class="field"><label for="d-picker">Documents from the library (optional)</label>'
+        '<div class="home-picker multi-picker"><ul class="home-picker-chips" hidden></ul>'
+        '<input type="text" id="d-picker" role="combobox" placeholder="Type part of a title">'
+        f'<select id="d" name="documents" multiple hidden>{_OPTIONS}</select></div></div>',
+    ),
+    (
+        "survey-draft-widths",
+        "2026-12-15 survey draft: the description card narrower than the Questions card under it",
+        "widths",
+        1280,
+        '<div><section class="card prose"><p>Ask about preference for Winter or Summer</p></section>'
+        '<section class="card"><h2>Questions</h2><p>Do you prefer winter or summer</p></section>'
+        '<details class="panel"><summary>Add a question</summary><div class="panel-body">x</div>'
+        "</details></div>",
+        ".card.prose { max-width: 46rem !important; }",  # before 0.113 a prose card was 46rem wide
+        '<div class="draft-flow"><section class="card"><h2>Details</h2><dl class="kv"><dt>Description</dt>'
+        '<dd><div class="prose"><p>Ask about preference for Winter or Summer</p></div></dd></dl></section>'
+        '<section class="card"><h2>Questions</h2><p>Do you prefer winter or summer</p>'
+        '<details class="panel"><summary>Add a question</summary><div class="panel-body">x</div>'
+        "</details></section></div>",
+    ),
+    (
+        "bring-tables-columns",
+        "2026-12-15 What to bring: the requested items and Also bringing tables put their columns at different places",
+        "columns",
+        1280,
+        # Before 0.113 each table sized its own columns (table-layout auto, no shared colgroup).
+        '<section class="card bring-list">'
+        + _BRING_WANTS.replace('class="bring"', 'class="bring" style="table-layout:auto"')
+        + "<h3>Also bringing</h3>"
+        + _BRING_OTHERS.replace('class="bring"', 'class="bring" style="table-layout:auto"')
+        + "</section>",
+        "",
+        f'<section class="card bring-list">{_BRING_WANTS.replace("<thead>", _BRING_COLS + "<thead>")}'
+        f"<h3>Also bringing</h3>{_BRING_OTHERS.replace('<thead>', _BRING_COLS + '<thead>')}</section>",
+    ),
+    (
+        "letter-facts-side-column",
+        "2026-12-15 Annual Board Letter: the facts sheet ran down a narrow side column beside an empty one",
+        "lopsided",
+        1280,
+        '<div class="split"><div><section class="card"><h2>Signer and approval</h2><p>Signed by the'
+        ' President.</p></section></div><aside><section class="card"><h2>Facts sheet</h2>'
+        + "".join(
+            f'<div class="field"><label for="f{i}">Fact {i}</label><input id="f{i}" value="0">'
+            f'<label><input type="checkbox"> Leave out</label></div>'
+            for i in range(30)
+        )
+        + "</section></aside></div>",
+        "",
+        '<section class="card"><h2>Signer and approval</h2><p>Signed by the President.</p></section>'
+        '<section class="card"><h2>Facts sheet</h2><table class="facts-table"><tbody>'
+        + "".join(
+            f'<tr><th class="fact"><label for="f{i}">Fact {i}</label></th><td class="value">'
+            f'<input id="f{i}" value="0"></td><td class="drop"><input type="checkbox"></td></tr>'
+            for i in range(30)
+        )
+        + "</tbody></table></section>",
+    ),
+    (
+        "letter-facts-cut-off",
+        "2026-12-15 Annual Board Letter: 'Not in the imported history...' cut off inside a money box",
+        "cutoff",
+        1280,
+        '<div style="width:300px"><section class="card"><div class="field">'
+        '<label for="c">Assessments charged and collected</label>'
+        '<input id="c" value="Not in the imported history (it has no home-by-home figures)"></div>'
+        "</section></div>",
+        "",
+        '<section class="card"><table class="facts-table"><tbody><tr><th class="fact">'
+        'Assessments charged and collected</th><td class="value"><span class="muted">Not in the'
+        " imported history (it has no home-by-home figures)</span></td></tr></tbody></table></section>",
+    ),
 ]
 
 
@@ -320,6 +427,10 @@ def test_every_report_names_its_date_and_rule():
         "gaps",
         "apart",
         "folds",
+        "lists",
+        "widths",
+        "cutoff",
+        "lopsided",
     }
     for key, report, rule, *_ in REPORTS:
         assert report[:10].count("-") == 2, key

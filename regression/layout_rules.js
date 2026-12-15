@@ -428,6 +428,104 @@ function folds() {
   return [...found];
 }
 
+// --- listBoxes: a long multi-select shown as a plain list box ----------------------------------------
+// Report 2026-12-15 (Board agenda, Add an item): "Documents from the library (optional)" was a plain
+// list box of every document ("could become unwieldy"). A list of more than a handful of choices
+// where several can be picked is the searchable picker (static/js/multi-picker.js), never a raw
+// <select multiple>.
+function listBoxes() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  for (const s of main.querySelectorAll('select[multiple]')) {
+    const cs = getComputedStyle(s);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || s.hidden) continue;
+    if (s.closest('details:not([open])')) continue;
+    const r = s.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0) || s.options.length < 8) continue;
+    const label = (s.id && document.querySelector(`label[for="${s.id}"]`)) || null;
+    const name = (label ? label.textContent : s.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+    found.push(`"${name}" is a plain list box of ${s.options.length} choices: use the searchable picker`);
+  }
+  return found;
+}
+
+// --- widths: cards stacked in one column at different widths ------------------------------------------
+// Report 2026-12-15 (survey draft): the description card was narrower than the Questions card under
+// it, and Documents ran wider than both ("This page needs some rework"). Cards and panels stacked
+// one above the other in one column share its width.
+function widths() {
+  const main = document.querySelector('#main') || document.body;
+  const found = new Set();
+  const BOX = ':scope > .card, :scope > details.panel, :scope > section.card';
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const parents = new Set([...main.querySelectorAll('.card, details.panel')].map((c) => c.parentElement));
+  for (const p of parents) {
+    if (!p || p.closest('details:not([open])')) continue;
+    const boxes = [...p.querySelectorAll(BOX)].filter(shown).map((b) => ({ b, r: b.getBoundingClientRect() }));
+    for (let i = 1; i < boxes.length; i++) {
+      const a = boxes[i - 1];
+      const b = boxes[i];
+      if (b.r.top < a.r.bottom - 1 || Math.abs(a.r.left - b.r.left) > 2) continue; // not stacked in one column
+      const off = Math.abs(a.r.width - b.r.width);
+      if (off > 24) {
+        const name = (el) => ((el.querySelector('h2, h3, summary') || el).textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        found.add(`"${name(a.b)}" and "${name(b.b)}" are stacked in one column but ${Math.round(off)}px apart in width: one column, one width`);
+      }
+    }
+  }
+  return [...found];
+}
+
+// --- cutOff: text cut off inside a narrow box ----------------------------------------------------------
+// Report 2026-12-15 (Annual Board Letter, Checking the facts): about 35 facts in a narrow side column;
+// "Not in the imported history (it has no home-by-home figures)" sat cut off in a money box. A box
+// under 320px wide whose own text does not fit is a box too narrow for what it holds (or a sentence
+// that belongs beside it as a note).
+function cutOff() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  for (const i of main.querySelectorAll('input:not([type]), input[type=text]')) {
+    if (!i.value || i.closest('details:not([open])')) continue;
+    const r = i.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0) || r.width >= 320) continue;
+    if (i.scrollWidth > i.clientWidth + 4) {
+      const label = (i.id && document.querySelector(`label[for="${i.id}"]`)) || null;
+      const name = (label ? label.textContent : i.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      found.push(`"${name}": its text is cut off in a ${Math.round(r.width)}px box`);
+      if (found.length >= 10) break;
+    }
+  }
+  return found;
+}
+
+// --- lopsided: a side column far longer than the page beside it ----------------------------------------
+// Report 2026-12-15 (Annual Board Letter): the facts sheet ran thousands of pixels down a narrow right
+// column beside a mostly empty left column. A side column more than three times as tall as the main
+// column (and 800px taller) is the main content: give it the full width.
+function lopsided() {
+  const main = document.querySelector('#main') || document.body;
+  const found = [];
+  for (const split of main.querySelectorAll('.split')) {
+    const kids = [...split.children].filter((k) => k.getBoundingClientRect().height > 0);
+    if (kids.length < 2) continue;
+    const [first, ...rest] = kids;
+    const h = first.getBoundingClientRect().height;
+    for (const k of rest) {
+      const kh = k.getBoundingClientRect().height;
+      if (kh > 3 * h && kh - h > 800) {
+        const name = ((k.querySelector('h2, h3') || k).textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        found.push(`the side column "${name}" is ${Math.round(kh)}px tall beside ${Math.round(h)}px: give it the page's full width`);
+      }
+    }
+  }
+  return found;
+}
+
 function allLayoutRules(args) {
   // One rule that throws on an odd page reports that, and the other rules still run.
   const run = (f) => { try { return f(args); } catch (e) { return [`the check could not run: ${e.message}`]; } };
@@ -444,13 +542,17 @@ function allLayoutRules(args) {
     icons: run(missingIcons),
     apart: run(apart),
     folds: run(folds),
+    lists: run(listBoxes),
+    widths: run(widths),
+    cutoff: run(cutOff),
+    lopsided: run(lopsided),
   };
 }
 
 // Node side: run every rule in a Playwright page in one round trip. The rules are sent as source
 // (they call each other, so one serialized function is not enough); CDP evaluation is not
 // subject to the page's CSP.
-const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, allLayoutRules]
+const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, allLayoutRules]
   .map((f) => f.toString()).join('\n');
 async function runLayoutRules(page, args) {
   return page.evaluate(`(() => { ${RULES_SOURCE}\n return allLayoutRules(${JSON.stringify(args || {})}); })()`);
@@ -470,6 +572,10 @@ const RULE_CHECKS = [
   ['icons', 'every icon draws'],
   ['apart', 'buttons side by side keep a gap'],
   ['folds', 'an opening section shows its + or arrow'],
+  ['lists', 'long pick-several lists are searchable'],
+  ['widths', 'cards stacked in one column share its width'],
+  ['cutoff', 'no text is cut off inside a narrow box'],
+  ['lopsided', 'no side column runs far longer than the page beside it'],
 ];
 
-module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, allLayoutRules, runLayoutRules, RULES_SOURCE };
+module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, listBoxes, widths, cutOff, lopsided, allLayoutRules, runLayoutRules, RULES_SOURCE };
