@@ -311,6 +311,10 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
    difference" over its explanation, "Letters (PDF)" over the envelopes heading). Not inside a
    stack or a row, where the gap or the row sets the spacing. */
 #main :not(.stack, .actions-row, .actions, .form-actions, .inline-form, .decide-row, td, th, li) > :is(p, form.stack):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
+/* A row of actions anywhere is one shared row: buttons side by side keep a gap and wrap tidily
+   (owner 2026-12-15: "Settings and members" touched "Open the workspace" on the Committees
+   cards). Zero specificity: a page's own row layout (display: contents in a letter row) wins. */
+:where(.actions) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 /* A list row with a letter and its send buttons (the ARC Decisions card, owner 2026-12-12): the
    icon, the text and the buttons line up at the top; Letter and Send by email are one row of
    buttons of one size; the note about the person's chosen way sits under the buttons, not above
@@ -340,6 +344,8 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
      columns, with the text column marked col-wide (0.110 walk). */
   table.cols-even { table-layout: fixed; width: 100%; }
   table.cols-even > thead > tr > .col-wide { width: 28%; }
+  table.cols-even > thead > tr > .col-mid { width: 18%; }
+  table.cols-even > thead > tr > .col-narrow { width: 9%; }
 }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
@@ -372,6 +378,13 @@ details.panel > .panel-body { padding: 0 1.1rem 1.1rem; }
 details:not(.panel) { margin: .6rem 0; }
 /* A summary drawn as a button (.btn: Edit contact details) keeps the button's own colors (0.96: it was accent text on the accent fill, unreadable in both modes). */
 details:not(.panel) > summary:where(:not(.btn)) { cursor: pointer; color: var(--green-700); font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+/* Every other fold shows it opens: a small arrow before its words, turning down when open (owner
+   2026-12-15: the flex summary above had hidden the browser's own arrow, so "Why?", "Show the
+   schedule" and the FAQ looked like plain text). Folds that draw their own arrow or + are left out. */
+details:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, .finance-fold, .status-fold, .task-group, .profile-part, .rm-area, .rm-area-fold, .inbox-more, .setup-law, .row-menu) > summary:where(:not(.btn)) { list-style: none; }
+details:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, .finance-fold, .status-fold, .task-group, .profile-part, .rm-area, .rm-area-fold, .inbox-more, .setup-law, .row-menu) > summary:where(:not(.btn))::-webkit-details-marker { display: none; }
+details:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, .finance-fold, .status-fold, .task-group, .profile-part, .rm-area, .rm-area-fold, .inbox-more, .setup-law, .row-menu) > summary:where(:not(.btn))::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 .25rem 0 .1rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; }
+details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, .finance-fold, .status-fold, .task-group, .profile-part, .rm-area, .rm-area-fold, .inbox-more, .setup-law, .row-menu) > summary:where(:not(.btn))::before { transform: rotate(45deg); }
 
 /* ---------- Timeline ---------- */
 .timeline { list-style: none; margin: 0; padding: 0; position: relative; }

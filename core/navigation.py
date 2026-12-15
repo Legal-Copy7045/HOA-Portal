@@ -258,7 +258,7 @@ SETTINGS_GROUPS = (
 ONLY_WHEN = {"demo_data": _demo_data_allowed}
 # Hub tiles whose address picks one optional kind of a shared page: shown only
 # while that feature is on.
-QUERY_FEATURES = {"voting_manage?type=surveys": "surveys"}
+QUERY_FEATURES: dict[str, str] = {}  # none since 0.110 (the Surveys tile is gone)
 # Hubs whose own page is where every child lands (votes, elections and
 # surveys all open the Votes and surveys list), so a single child keeps the hub's label
 # and links to the hub's own page filtered by this query parameter (the
@@ -652,15 +652,8 @@ SECTION_HUBS = {
                 " create, run and certify them.",
                 True,
             ),
-            # Informal surveys stay apart from binding votes (D145).
-            (
-                "Surveys",
-                "voting_manage?type=surveys",
-                "list",
-                "survey.manage",
-                "Informal surveys and polls to hear owners' views.",
-                False,
-            ),
+            # One tile for votes and surveys: a second "Surveys" tile only filtered the same page
+            # (owner 2026-12-15: "don't need both buttons"). Surveys stay their own kind there.
             (
                 "Announcements",
                 "announcements?manage=1",

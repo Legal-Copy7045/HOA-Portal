@@ -169,7 +169,8 @@ function tightBelow(args) {
   const buttonOnly = (el) => el.matches('button, a.btn, input[type=submit]')
     || (!el.querySelector('label, select, textarea, input:not([type=hidden])')
       && [...el.querySelectorAll('*')].filter(shown).length > 0
-      && [...el.querySelectorAll('*')].filter(shown).every((d) => d.closest('button, a.btn')));
+      // A closed fold whose summary is a button (Mark fulfilled…) is one more button (0.110).
+      && [...el.querySelectorAll('*')].filter(shown).every((d) => d.closest('button, a.btn, summary.btn')));
   const section = (el) => !buttonOnly(el) && (el.matches(SECTION) || boxed(el));
   const found = [];
   const seen = new Set();

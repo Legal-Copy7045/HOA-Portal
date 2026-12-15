@@ -136,6 +136,8 @@ LAYOUT_WORDS = (
     "headings keep a gap under the box above",
     "no table column is squeezed into a tall strip",
     "every icon draws",
+    "buttons side by side keep a gap",
+    "an opening section shows its + or arrow",
     "flow layout: ",
 )
 

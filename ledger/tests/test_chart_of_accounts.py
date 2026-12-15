@@ -492,7 +492,7 @@ def test_general_ledger_page_and_csv(w):
     r = client.get(reverse("general_ledger"), {"start": "2026-10-01", "end": "2026-10-31"})
     page = r.content.decode()
     assert r.status_code == 200 and "<h1>General ledger</h1>" in page
-    assert "6100 Bank fees" in page and 'class="stack-sm"' in page
+    assert "6100 Bank fees" in page and 'class="stack-sm cols-even"' in page
     r = client.get(
         reverse("general_ledger_csv"),
         {"start": "2026-10-01", "end": "2026-10-31", "account": _number("6100").pk},

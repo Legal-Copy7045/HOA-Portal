@@ -29,9 +29,12 @@ Layout (the rules catch most of these; look anyway)
 - No squeezed column: a name never breaks letter by letter; a table cell is never a tall thin strip.
 - A tinted strip keeps its card's padding on both sides or fills it edge to edge; status is a chip
   or tone inside the card, the same on every waiting strip, in light and dark.
+- A section that opens is a panel (`details.panel`, + box) or a folding card (`details.card.collapsible`); small folds show the shared arrow. Never a plain `details.card`.
+- Buttons side by side keep a gap (at least 6 px; the shared `.actions` row gives 8 px).
 - Buttons for one thing form one tidy row (or one column on a phone), equal heights; the main
   action is the filled blue button, once.
 - No big empty gap beside a short column; one page width; menu items on one line.
+- No two tiles, links or buttons on one overview open the same page.
 
 Words and content
 - No program names on screen (`approved_pending_permit`); sentence case ("You", not "you").

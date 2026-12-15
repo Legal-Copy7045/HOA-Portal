@@ -214,7 +214,7 @@ elements don't keep reoccurring"): every page is also checked with the rules lea
 owner's own reports (`layout_rules.js`: squeezed columns, fields side by side that do not line
 up, tinted strips to one edge, program names on screen, a button offered twice, ragged button
 rows, labels both above and beside, a heading on the box above, a table column squeezed into a
-strip; `walk_rules.js tightBelow` now wants 16 px). Each report is a case in
+strip, buttons side by side that touch, a section that opens with no + or arrow; `walk_rules.js tightBelow` now wants 16 px). Each report is a case in
 `tests/test_reported_layouts.py` that its rule must catch. Up to `WALK_SAMPLES` (default 3)
 records of each page type are opened, the first and others spread over the lists that link to
 them, and a further record is checked only when its page shows a shape (parts and states) not

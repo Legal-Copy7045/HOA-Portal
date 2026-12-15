@@ -361,6 +361,68 @@ function missingIcons() {
 
 // Every rule in one call (the walkthrough and the flows run this). tightBelow lives in
 // walk_rules.js; it is run beside these with the stricter gap from 0.110.
+// --- apart: buttons side by side that touch -----------------------------------------------------
+// Report 2026-12-15 (Committees, the Social Committee card): "Settings and members" and "Open the
+// workspace" sat side by side with no gap between them ("check side-by-side buttons as well").
+// Two buttons on one line, one after the other, keep at least 6px between them; a joined control
+// (a segmented choice, a tab bar) is one control, not two buttons.
+function apart() {
+  const main = document.querySelector('#main') || document.body;
+  const found = new Set();
+  const shown = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (el.closest('details:not([open])') && !el.closest('summary')) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const BTN = 'a.btn, button:not(.link):not(.explain-term), input[type=submit], summary.btn';
+  const list = [...main.querySelectorAll(BTN)].filter((b) => shown(b) && !b.closest('.segmented, .tabbar, nav, .joined, .pager'));
+  const label = (b) => (b.textContent || b.value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  for (const a of list) {
+    const ra = a.getBoundingClientRect();
+    for (const b of list) {
+      if (a === b || a.contains(b) || b.contains(a)) continue;
+      const rb = b.getBoundingClientRect();
+      // b starts to the right of a, on the same line (their middles within a few px of each other).
+      if (rb.left < ra.right - 1 || Math.abs((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2) > 6) continue;
+      const gap = rb.left - ra.right;
+      if (gap < 6) found.add(`"${label(a)}" and "${label(b)}" touch side by side (${Math.max(0, Math.round(gap))}px apart, at least 6px): put them in a shared row of buttons`);
+    }
+  }
+  return [...found];
+}
+
+// --- folds: an opening section that does not look like one ----------------------------------------
+// Report 2026-12-15 (Finance, Investments): "Record a purchase" was a bare outlined box with its
+// heading pushed to the bottom edge and no + box ("isn't styled the same as other CTAs"). A fold
+// shows a + box, an arrow or a button look on its title line; a heading inside the title must sit on
+// the same line as the marker, never below it.
+function folds() {
+  const main = document.querySelector('#main') || document.body;
+  const found = new Set();
+  const drawn = (el, pseudo) => { const c = getComputedStyle(el, pseudo).content; return c && c !== 'none' && c !== 'normal'; };
+  for (const d of main.querySelectorAll('details')) {
+    const s = d.querySelector(':scope > summary');
+    if (!s || (d.parentElement && d.parentElement.closest('details:not([open])'))) continue;
+    const r = s.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) continue;
+    const cs = getComputedStyle(s);
+    const nativeMarker = cs.display === 'list-item' && cs.listStyleType !== 'none';
+    const name = (s.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const heading = s.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4');
+    if (heading && nativeMarker && getComputedStyle(heading).display === 'block') {
+      found.add(`"${name}" opens with its arrow on a line of its own above the heading: use a panel (details.panel) or a folding card (details.card.collapsible)`);
+      continue;
+    }
+    const looksLikeButton = parseFloat(cs.borderTopWidth) > 0 || (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent');
+    if (!nativeMarker && !drawn(s, '::before') && !drawn(s, '::after') && !s.querySelector('svg') && !looksLikeButton && !d.classList.contains('collapsible')) {
+      found.add(`"${name}" opens but shows no + box, arrow or button look`);
+    }
+  }
+  return [...found];
+}
+
 function allLayoutRules(args) {
   // One rule that throws on an odd page reports that, and the other rules still run.
   const run = (f) => { try { return f(args); } catch (e) { return [`the check could not run: ${e.message}`]; } };
@@ -375,13 +437,15 @@ function allLayoutRules(args) {
     crowded: run(crowded),
     cells: run(narrowCells),
     icons: run(missingIcons),
+    apart: run(apart),
+    folds: run(folds),
   };
 }
 
 // Node side: run every rule in a Playwright page in one round trip. The rules are sent as source
 // (they call each other, so one serialized function is not enough); CDP evaluation is not
 // subject to the page's CSP.
-const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, allLayoutRules]
+const RULES_SOURCE = [squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, allLayoutRules]
   .map((f) => f.toString()).join('\n');
 async function runLayoutRules(page, args) {
   return page.evaluate(`(() => { ${RULES_SOURCE}\n return allLayoutRules(${JSON.stringify(args || {})}); })()`);
@@ -399,6 +463,8 @@ const RULE_CHECKS = [
   ['crowded', 'headings keep a gap under the box above'],
   ['cells', 'no table column is squeezed into a tall strip'],
   ['icons', 'every icon draws'],
+  ['apart', 'buttons side by side keep a gap'],
+  ['folds', 'an opening section shows its + or arrow'],
 ];
 
-module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, allLayoutRules, runLayoutRules, RULES_SOURCE };
+module.exports = { RULE_CHECKS, squeezed, fieldRows, bands, rawCodes, twice, ragged, labelSides, crowded, narrowCells, missingIcons, apart, folds, allLayoutRules, runLayoutRules, RULES_SOURCE };

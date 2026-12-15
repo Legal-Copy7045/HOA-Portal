@@ -20,7 +20,7 @@ from django.urls import reverse
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import features, navigation
+from core import navigation
 
 pytestmark = pytest.mark.django_db
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,22 +55,17 @@ def test_the_signers_page_links_duties_only_for_those_who_can_open_it(client):
     assert reverse("finance_duties") in client.get(reverse("bank_signers")).content.decode()
 
 
-def test_the_surveys_tile_follows_the_surveys_feature(rf):
+def test_votes_and_surveys_is_one_tile(rf):
+    """Owner 2026-12-15 ("don't need both buttons"): the board's Publish & decide overview has one
+    Votes and surveys tile; the Surveys tile only filtered the same page and is gone."""
     board = make_member(board=True)
     rows = {r[1] for r in navigation.SECTION_HUBS["publish_hub"][2]}
-    assert "voting_manage?type=surveys" in rows
-    assert navigation.QUERY_FEATURES == {"voting_manage?type=surveys": "surveys"}
+    assert "voting_manage" in rows and "voting_manage?type=surveys" not in rows
+    assert navigation.QUERY_FEATURES == {}
     request = rf.get("/")
     request.user = board
-    groups = frozenset({"board"})
-    shown = {r[1] for r in navigation._section_pages(request, "publish_hub", groups)}
-    if features.enabled("surveys"):
-        assert "voting_manage?type=surveys" in shown
-    features.set_feature("surveys", False, actor=board)
-    request = rf.get("/")
-    request.user = board
-    shown = {r[1] for r in navigation._section_pages(request, "publish_hub", groups)}
-    assert "voting_manage?type=surveys" not in shown
+    shown = {r[1] for r in navigation._section_pages(request, "publish_hub", frozenset({"board"}))}
+    assert "voting_manage" in shown
 
 
 def test_a_sysadmin_has_keys_and_incidents_in_the_menu_and_the_board_does_not(client):

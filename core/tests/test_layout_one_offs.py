@@ -73,3 +73,15 @@ def test_the_shared_button_rows_and_forms_exist():
     shared = CSS.split(MARKER, 1)[0]
     for selector in (".form-actions", ".actions", ".stack", ".form-grid", ".field", ".panel"):
         assert re.search(re.escape(selector) + r"[\s,{:.>]", shared), selector
+
+
+def test_a_fold_is_a_panel_or_a_folding_card():
+    """A plain card that opens drew a bare box with its heading under the arrow (owner
+    2026-12-15, Investments): an opening section is details.panel (a + box and a body) or a
+    folding card (details.card.collapsible, its heading on the title line)."""
+    bare = [
+        f"{path.relative_to(ROOT)}"
+        for path in sorted((ROOT / "templates").rglob("*.html"))
+        if '<details class="card"' in path.read_text(encoding="utf-8")
+    ]
+    assert not bare, f"plain opening cards: {bare}"

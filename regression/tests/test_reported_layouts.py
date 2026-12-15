@@ -227,6 +227,27 @@ REPORTS = [
         "main form { margin: 0 !important; }",  # before 0.101.0 a form ending in buttons kept no gap
         None,  # the fix was the shared style (test_tight_below.py checks it)
     ),
+    (
+        "committee-buttons-touch",
+        "2026-12-15 Committees: 'Settings and members' touched 'Open the workspace'",
+        "apart",
+        1280,
+        '<section class="card stack"><h2>Social Committee</h2><div class="actions">'
+        '<a class="btn secondary small" href="#a">Settings and members</a>'
+        '<a class="btn secondary small" href="#b">Open the workspace</a></div></section>',
+        ".actions { display: block !important; }",  # before 0.110.0 .actions had no shared style
+        None,  # the fix was the shared style; test_side_by_side_buttons_keep_a_gap checks it
+    ),
+    (
+        "investments-bare-fold",
+        "2026-12-15 Investments: 'Record a purchase' was a bare box with its heading at the bottom",
+        "folds",
+        1280,
+        '<details class="card"><summary><h2>Record a purchase</h2></summary><form><p>x</p></form></details>',
+        "",
+        '<details class="panel"><summary>Record a purchase</summary><div class="panel-body">'
+        "<form><p>x</p></form></div></details>",
+    ),
 ]
 
 
@@ -292,7 +313,25 @@ def test_every_report_names_its_date_and_rule():
         "tight",
         "columns",
         "gaps",
+        "apart",
+        "folds",
     }
     for key, report, rule, *_ in REPORTS:
         assert report[:10].count("-") == 2, key
         assert rule in rules, key
+
+
+def test_side_by_side_buttons_keep_a_gap():
+    """The shared .actions row keeps buttons apart (owner 2026-12-15, Committees)."""
+    found = _run(
+        [
+            {
+                "name": "actions-row",
+                "width": 1280,
+                "body": '<div class="actions"><a class="btn secondary small" href="#a">One</a>'
+                '<a class="btn secondary small" href="#b">Two</a><button>Three</button></div>',
+                "style": "",
+            }
+        ]
+    )["actions-row"]
+    assert not found["apart"], found
