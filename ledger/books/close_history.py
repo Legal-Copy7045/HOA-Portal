@@ -475,7 +475,9 @@ def _apply(req: HistoryCloseRequest, view: Plan, *, actor, request, how: str):
 
 def history() -> list[HistoryCloseRequest]:
     return list(
-        HistoryCloseRequest.objects.select_related("requested_by", "decision__decided_by")[:10]
+        HistoryCloseRequest.objects.filter(decision__isnull=False).select_related(
+            "requested_by", "decision__decided_by"
+        )[:10]
     )
 
 
