@@ -1,0 +1,15 @@
+# Release 0.114 (owner 2026-12-15): the whole layout walk runs nightly on main on the owner's PC,
+# a release walks only what it changes and is stopped only by problems it brings, and the
+# morning list (D-WALK-NIGHTLY).
+- feature: "A pull request's walk covers only the pages of the views and templates it changes, the flows that open them or whose files changed, and every role's home page for shared files; tests and docs walk nothing"
+  since: "0.114"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_(a_|tests_|shared_|the_walks|the_guides|django_|every_route|the_full_scope|walkthrough_js)"]
+- feature: "A scoped walk stops a release only for a check that fails now and did not fail in last night's whole walk of main, or a flow that never reported"
+  since: "0.114"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_(a_scoped|with_nothing|the_reference)"]
+- feature: "The nightly walk keeps its results (names and statuses only) for the next day's pull requests and writes the morning list: failing pages, new since the night before first"
+  since: "0.114"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_(the_night|the_results|the_morning|a_long)"]
+- feature: "The whole walk runs at 06:30 UTC; a schedule GitHub starts late in the day is skipped; CI walks only pull requests and branch runs"
+  since: "0.114"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_(ci_walks|a_schedule)", "^unit:regression/tests/test_nightly_walkthrough.py::test_nightly_at_0731_utc"]
