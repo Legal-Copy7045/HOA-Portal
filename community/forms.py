@@ -124,7 +124,7 @@ class LotOwnershipForm(forms.Form):
             if owned:
                 raise forms.ValidationError(
                     "This home already has owners on that date. For a sale, use Transfer to "
-                    "new owner on the home's page, so the buyers start a new account. Tick "
+                    "new owner on the home's page, so the buyers start a new account. Check "
                     '"Add this person to the current ownership" only when it is not a sale.'
                 )
         data.pop("joins_household", None)

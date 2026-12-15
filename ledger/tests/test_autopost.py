@@ -201,8 +201,7 @@ def test_task_records_why_it_failed_without_personal_data(w, django_capture_on_c
         key="dues.monthly_cents",
         value="",
         citation="",
-        resolution_ref="Resolution 2026-30",
-        actor=w["board"],
+        actor=SYSTEM,  # 0.115.0: a person changes the amount only by restating a budget
     )
     with django_capture_on_commit_callbacks(execute=True):
         assert monthly_assessments(0) == 0

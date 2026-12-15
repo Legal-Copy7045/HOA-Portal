@@ -614,6 +614,7 @@
 "community/docread.py":
   "sources": {uses: 1, reason: "governing documents for setup"}
 "community/forms.py":
+  "LotOwnershipForm.clean": {uses: 1, reason: "board ownership form: whether the home has owners that day (no person data read)"}
   "_PersonLabels.label_from_instance": {uses: 1, reason: "person picker labels"}
 "community/help_views.py":
   "_own_welcome_letter": {uses: 1, reason: "welcome letter for the signed-in person"}
