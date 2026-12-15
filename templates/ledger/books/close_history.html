@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Close the history · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'books_close' %}">Month and year close</a> / Close the history</div>
+  <div class="page-head"><div><h1>Close the history</h1>
+    <p class="subtitle">Brings the books up to date in one go: every month and fiscal year of the imported history closes together and becomes reference only. The history's own books were kept and closed outside the portal, so the month-end checks are not run for them.</p></div></div>
+
+  <section class="card" data-testid="close-history-steps" aria-labelledby="ch-steps"><h2 id="ch-steps">Three steps</h2>
+    <ol class="list steps">
+      <li><span class="grow"><strong>Import the history</strong><br><span class="small muted">{% if plan.history_first %}{{ plan.history_first|date:"F Y" }} to {{ plan.history_last|date:"F Y" }} imported (unaudited, from the management company's reports).{% else %}Monthly income and spending, bank balances, budgets and collections from the management company's reports.{% endif %}</span></span>
+        {% if plan.history_first %}<span class="status tone-success">Done</span>{% else %}<a class="btn small" href="{% url 'historic_import' %}">Import the history</a>{% endif %}</li>
+      <li><span class="grow"><strong>Start the books where the history ends</strong><br><span class="small muted">{% if start and not start.missing and not start.offered %}The books start on {{ start.first_day|date:"F j, Y" }}, at the {{ start.last_month|date:"F Y" }} closing balances.{% elif plan.books_first %}The books start on {{ plan.books_first|date:"F j, Y" }}.{% else %}Each bank account's opening balance comes from the last month of the history.{% endif %}</span></span>
+        {% if start and not start.missing and not start.offered %}<span class="status tone-success">Done</span>{% elif start and start.offered and not start.refusal %}<a class="btn small" href="{% url 'books_start_from_history' %}">{% if can_start %}Start the books{% else %}Open{% endif %}</a>{% elif start and start.refusal %}<span class="status">Stays as it is</span>{% else %}<span class="status">After step 1</span>{% endif %}</li>
+      <li><span class="grow"><strong>Close the history</strong><br><span class="small muted">{% if closed %}Closed with the history: {{ closed.0|date:"F Y" }} to {{ closed.1|date:"F Y" }}.{% else %}Every month and fiscal year of the history closes at once; two board members agree.{% endif %}</span></span>
+        {% if closed and not plan.months and not plan.years %}<span class="status tone-success">Done</span>{% elif waiting %}<span class="status tone-warning">Waiting for a second board member</span>{% else %}<span class="status">This page</span>{% endif %}</li>
+    </ol>
+  </section>
+
+  {% if plan.missing %}
+  <section class="card" data-testid="close-history-missing"><p>{{ plan.missing }}</p>
+    <p class="small"><a href="{% url 'historic_import' %}">Historic data</a></p></section>
+  {% else %}
+  <section class="card" data-testid="close-history-plan" aria-labelledby="ch-what"><h2 id="ch-what">What closes</h2>
+    {% if not waiting %}<form method="get" class="inline-form" data-testid="close-history-through"><div><label for="ch-through">Close everything through</label>
+      <select id="ch-through" name="through">{% for m in plan.choices %}<option value="{{ m|date:'Y-m' }}"{% if m == plan.through %} selected{% endif %}>{{ m|date:"F Y" }}{% if m == plan.history_last %} (last month of the history){% endif %}</option>{% endfor %}</select></div>
+      <button type="submit" class="secondary small">Show</button></form>{% endif %}
+    {% if plan.months or plan.years %}
+    <ul class="list small" data-testid="close-history-counts">
+      {% if plan.months %}<li><span class="grow">Months</span><span><strong>{{ plan.months|length }}</strong>: {{ plan.first|date:"F Y" }} to {{ plan.through|date:"F Y" }}</span></li>{% endif %}
+      {% if plan.years %}<li><span class="grow">Fiscal years</span><span><strong>{{ plan.years|length }}</strong>: {{ plan.years|first }}{% if plan.years|length > 1 %} to {{ plan.years|last }}{% endif %}</span></li>{% endif %}
+      {% if plan.already %}<li><span class="grow">Already closed</span><span>{{ plan.already }} month{{ plan.already|pluralize }}, left as they are</span></li>{% endif %}
+      {% if plan.books_months %}<li><span class="grow">In the portal's own books</span><span>{{ plan.books_months|length }} month{{ plan.books_months|length|pluralize }}, from {{ plan.books_first|date:"F Y" }}</span></li>{% endif %}
+    </ul>
+    {% if plan.exceptions %}<div class="alert warning" data-testid="close-history-exceptions">{% icon "alert" %}<div><p><strong>{{ plan.exceptions|length }} month{{ plan.exceptions|length|pluralize }} of the portal's books {% if plan.exceptions|length == 1 %}has{% else %}have{% endif %} open exceptions</strong></p>
+      <p class="small">They close as they stand, counted on the record. Fix them on Month and year close first if the portal's figures for those months matter.</p>
+      <ul class="small">{% for k, n in plan.exceptions.items %}<li><a href="{% url 'books_close' %}?period={{ k }}">{{ k }}</a>: {% if n < 0 %}could not be checked{% else %}{{ n }} exception{{ n|pluralize }}{% endif %}</li>{% endfor %}</ul></div></div>{% endif %}
+    <h3>Afterwards</h3>
+    <ul class="small">
+      <li>Each month and year shows as <em>Closed with the history (outside the portal)</em> on Month and year close.</li>
+      <li>Nothing can be posted or backdated into them. A late item goes in the first open month with a reference to its date.</li>
+      <li>The history stays readable everywhere (Finance insights, budgets, statements), still marked unaudited. A later import cannot change its figures.</li>
+      <li>The books' start date and opening balances are fixed. Reopening one month or year follows the approval rule for reopening.</li>
+    </ul>
+    {% else %}<p class="small"><span class="status tone-success">Closed</span> Every month and year through {{ plan.through|date:"F Y" }} is closed.</p>{% endif %}
+
+    {% if plan.refusal and not waiting %}<p data-testid="close-history-refused"><span class="status tone-warning">Not possible now</span> {{ plan.refusal }}{% if plan.start_first %} <a href="{% url 'books_start_from_history' %}">Start the books where the history ends</a>{% endif %}</p>
+    {% elif not waiting and can_close and plan.can_ask %}
+    <form method="post" data-confirm="Ask to close {{ plan.months|length }} month{{ plan.months|length|pluralize }} and {{ plan.years|length }} fiscal year{{ plan.years|length|pluralize }} through {{ plan.through|date:'F Y' }}? They become reference only.">{% csrf_token %}
+      <input type="hidden" name="expect" value="{{ plan.key }}"><input type="hidden" name="through" value="{{ plan.through|date:'Y-m' }}">
+      <p class="small muted">Two board members: you ask, and another board member confirms (in initial setup mode you complete it alone).</p>
+      <div class="form-actions"><button type="submit" name="action" value="ask" data-testid="close-history-ask">Ask to close the history through {{ plan.through|date:"F Y" }}</button></div>
+    </form>
+    {% elif not can_close and plan.can_ask %}<p class="small muted">A board member closes the history.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if waiting %}<section class="card" data-testid="close-history-waiting"><h2>Waiting for a second board member</h2>
+    <p>Asked {{ waiting.requested_at|date:"M j, Y" }} by {{ waiting.requested_by|person_name }}: close {{ waiting.months|length }} month{{ waiting.months|length|pluralize }} and {{ waiting.years|length }} fiscal year{{ waiting.years|length|pluralize }} through {{ waiting.through|date:"F Y" }}. Everything is checked again when it is confirmed.</p>
+    {% if can_close %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ waiting.pk }}">
+      <div><label for="ch-note">Note</label><input id="ch-note" name="note" maxlength="500"></div>
+      {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="close-history-confirm">Confirm</button>{% endif %}
+      <button type="submit" name="action" value="decline" class="danger">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form>
+    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% elif plan.refusal %}<p class="small"><span class="status tone-warning">Not possible now</span> {{ plan.refusal }}</p>{% endif %}{% endif %}
+  </section>{% endif %}
+
+  {% if history %}<section class="card"><h2>Done before</h2><ul class="list small">{% for r in history %}<li><span class="grow">{{ r.requested_at|date:"M j, Y" }}: through {{ r.through|date:"F Y" }}, {{ r.months|length }} month{{ r.months|length|pluralize }} and {{ r.years|length }} year{{ r.years|length|pluralize }}{% if r.decision %}{% if r.decision.approved %}, closed{% if r.decision.how == "alone" %} alone in initial setup mode{% else %}, confirmed by {{ r.decision.decided_by|person_name }}{% endif %}{% elif r.decision.decided_by_id == r.requested_by_id %}, withdrawn{% else %}, declined{% endif %}{% else %}, waiting{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

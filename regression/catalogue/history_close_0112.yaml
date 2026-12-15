@@ -1,0 +1,7 @@
+# 0.112 (owner 2026-12-15): close the imported history in one go (D-HISTORY-CLOSE).
+- feature: "Close the history (D-HISTORY-CLOSE): one board member asks to close every month and ended fiscal year from the first month of the history (or of the books) through a chosen month, the last month of the history by default; a different board member confirms (alone in initial setup mode); each closes as Closed with the history (outside the portal) without the month-end checks; months of the portal's own books in the range close too, with their open exceptions counted on the record; refused until the books start where the history ends; audited and the board emailed; My items for the other board members"
+  since: "0.112"
+  match: ["^unit:ledger/tests/test_close_history\\.py", "^unit:core/tests/test_url_matrix\\.py::test_.*books_close_history"]
+- feature: "Closed history is reference only: nothing posted or backdated into it, a historic import that adds or changes a figure in a closed month or year is refused (identical figures skip), a correction in a closed period cannot be accepted, and the books' start no longer moves"
+  since: "0.112"
+  match: ["^unit:ledger/tests/test_close_history\\.py::test_closed_history_is_reference_only", "^unit:ledger/tests/test_close_history\\.py::test_a_correction_in_a_closed_month_is_not_accepted"]

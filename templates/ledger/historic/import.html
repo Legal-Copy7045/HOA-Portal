@@ -8,6 +8,7 @@
     <div class="actions"><a class="btn secondary" href="{% url 'historic_howto' %}">{% icon "help" %} How to fill it in</a></div>
   </div>
   <div class="alert warning">{% icon "alert" %}<span><strong>{{ unaudited }}.</strong> Historic figures are never entries in the portal's books; every page that shows them says so.{% if last_month %} The historic layer runs to {{ last_month|date:"F Y" }}.{% endif %}</span></div>
+  {% if last_month and can_close_history %}<p class="small" data-testid="close-history-link">When the history is complete, start the books where it ends and close every month and year of it in one go: <a href="{% url 'books_close_history' %}">Close the history</a>.</p>{% endif %}
 
   <section class="card">
     <h2>{% icon "download" %} 1. Get the template</h2>

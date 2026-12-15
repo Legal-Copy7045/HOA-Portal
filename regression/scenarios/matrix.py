@@ -2300,6 +2300,17 @@ FUNCTIONS += (
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner"),
     ),
 )
+# 0.112.0: close the imported history in one go (test_history_close_0112.py)
+FUNCTIONS += (
+    F(
+        "books.close_history",
+        "Finance",
+        "Close the history: one board member asks to close every month and year of the "
+        "imported history, a different board member confirms; each closes outside the portal",
+        ("history_close_0112.yaml",),
+        (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner"),
+    ),
+)
 # D-GUIDES (owner 2026-12-12): illustrated guides in Help, by role (test_guides_d_guides.py)
 FUNCTIONS += (
     F(
@@ -5578,6 +5589,12 @@ DECISIONS["security.setup_reopen"] = D(
     ("manager", "auditor", "sysadmin", "sole_owner"),
     _NOT_WALKED,
     ("setup_mode.reopen", "delayed.cancel", "vote.manage"),
+)
+
+DECISIONS["books.close_history"] = D(
+    ("manager", "auditor", "sysadmin", "sole_owner"),
+    _NOT_WALKED,
+    ("books.close",),
 )
 
 # 0.95.0: the Act 115 of 2022 meeting rules.

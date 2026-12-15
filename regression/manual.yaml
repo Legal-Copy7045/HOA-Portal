@@ -2263,3 +2263,7 @@
   check: "With setup mode off, board member A opens Settings > Initial setup mode, confirms with a passkey or app and asks to reopen with a reason; the board gets an email; A sees no Agree button; board member B sees the request on the page and in Decisions waiting, confirms and agrees; setup mode is on, the banner shows, the board gets an email naming both, and the Setup guide starts a new run (MAN-941, D-SETUPREOPEN)."
   steps: "POC demo data (oak_creek, setup complete); two board logins with passkeys or apps."
   last: "not done yet"
+- key: "close the imported history in one go"
+  check: "On the POC with a fictional historic package imported and the books started where it ends: Month and year close shows the Imported history card with Close the history; the page lists the three steps (import done, books started done, close), the months and fiscal years that close and what happens afterwards; board member A asks; the board gets an email; A sees no Confirm; board member B confirms from My items; every month shows Closed with the history (outside the portal), the fiscal years are listed as closed, posting a charge dated in a closed month is refused, and uploading the same package with one changed figure says the period is closed (MAN-995, D-HISTORY-CLOSE)."
+  steps: "POC demo data; a fictional historic package; two board logins, desktop and phone."
+  last: "not done yet"

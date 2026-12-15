@@ -55,6 +55,8 @@ def _page(request, *, error: str = "", status: int = 200):
             "last_month": services.last_month(),
             "can_upload": policy.can(request.user, "historic.upload"),
             "can_decide": policy.can(request.user, "historic.decide"),
+            # D-HISTORY-CLOSE: once the history is in, close it in one go.
+            "can_close_history": policy.can(request.user, "books.view"),
         },
         status=status,
     )

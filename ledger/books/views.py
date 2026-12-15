@@ -93,8 +93,10 @@ def _year_list() -> list[dict]:
         return []
     today = timezone.localdate()
     standing = periods.standing_closes(PeriodKind.YEAR)
+    # D-HISTORY-CLOSE: years closed with the history before the books start.
+    earliest = min([first] + [c.starts_on for c in standing.values()])
     out = []
-    for fy in range(periods.fiscal_year_of(today), periods.fiscal_year_of(first) - 1, -1):
+    for fy in range(periods.fiscal_year_of(today), periods.fiscal_year_of(earliest) - 1, -1):
         key = periods.year_key(fy)
         out.append(
             {
@@ -105,6 +107,24 @@ def _year_list() -> list[dict]:
             }
         )
     return out
+
+
+def _history_close_card() -> dict | None:
+    """D-HISTORY-CLOSE: the close page's "Imported history" card."""
+    from ledger.books import close_history
+
+    closed = close_history.closed_range()
+    try:
+        view = close_history.plan(with_exceptions=False)
+    except BooksError:
+        view = None
+    if closed is None and (view is None or view.missing):
+        return None
+    return {
+        "closed": closed,
+        "open_months": len(view.months) if view and not view.missing else 0,
+        "waiting": close_history.pending(),
+    }
 
 
 @login_required
@@ -139,6 +159,7 @@ def books_close(request):
             "months": _month_list(),
             "years": _year_list(),
             "history": periods.history(key, kind),
+            "history_close": _history_close_card(),
             "reopen": reopen,
             "categories": funds.codable_categories(),
             "pending": [n for n in bclose.pending_agreements() if n.period == key],
@@ -791,6 +812,92 @@ def books_start_from_history(request):
             "waiting": waiting,
             "mine": waiting is not None and waiting.requested_by_id == request.user.pk,
             "history": start_history.history()[:10],
+        },
+    )
+
+
+@login_required
+def books_close_history(request):
+    """Close the history in one go (D-HISTORY-CLOSE, owner 2026-12-15): the
+    three steps (import, start the books where it ends, close it), the months
+    and years that close, the portal's own months with open exceptions, and
+    the two-board-member ask and confirm."""
+    from ledger.books import close_history, start_history
+    from ledger.books.models import HistoryCloseRequest
+
+    policy.require(request.user, "books.view")
+    url = reverse("books_close_history")
+    can_close = policy.can(request.user, close_history.ACTION)
+    through = None
+    raw = (request.GET.get("through") or request.POST.get("through") or "").strip()
+    if raw:
+        try:
+            through = datetime.date.fromisoformat(raw[:7] + "-01")
+        except ValueError as exc:
+            raise Http404 from exc
+    if request.method == "POST":
+        if not can_close:
+            raise PermissionDenied
+        action = request.POST.get("action", "ask")
+        try:
+            if action == "ask":
+                req = close_history.ask(
+                    through=through or timezone.localdate(),
+                    expect=request.POST.get("expect", ""),
+                    actor=request.user,
+                    request=request,
+                )
+                if hasattr(req, "decision"):
+                    messages.success(
+                        request,
+                        "Done alone in initial setup mode: the history is closed. The board has "
+                        "been told.",
+                    )
+                else:
+                    messages.success(
+                        request, "Asked: another board member confirms it. The board has been told."
+                    )
+                return redirect(url)
+            req = get_object_or_404(HistoryCloseRequest, pk=request.POST.get("request") or 0)
+            if action == "confirm":
+                close_history.confirm(req, actor=request.user, request=request)
+                messages.success(
+                    request,
+                    "Confirmed: the history is closed. Its months and years are reference only "
+                    "now. The board has been told.",
+                )
+            elif action == "decline":
+                close_history.decline(
+                    req, note=request.POST.get("note", ""), actor=request.user, request=request
+                )
+                messages.success(request, "Declined. Nothing changed.")
+            else:
+                raise Http404
+        except BooksError as exc:
+            messages.error(request, str(exc))
+        return redirect(url + (f"?through={through:%Y-%m}" if through and action == "ask" else ""))
+    waiting = close_history.pending()
+    try:
+        plan = close_history.plan(waiting.through if waiting else through, confirming=bool(waiting))
+    except BooksError as exc:
+        messages.error(request, str(exc))
+        plan = close_history.plan(confirming=bool(waiting))
+    try:
+        start = start_history.plan()
+    except (BooksError, ValueError):
+        start = None
+    return render(
+        request,
+        "ledger/books/close_history.html",
+        {
+            "plan": plan,
+            "start": start,
+            "waiting": waiting,
+            "mine": waiting is not None and waiting.requested_by_id == request.user.pk,
+            "can_close": can_close,
+            "can_start": policy.can(request.user, start_history.ACTION),
+            "closed": close_history.closed_range(),
+            "history": close_history.history(),
         },
     )
 

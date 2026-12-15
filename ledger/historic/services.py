@@ -513,6 +513,20 @@ class Preview:
         return out
 
     @property
+    def closed(self) -> list[str]:
+        """D-HISTORY-CLOSE: the closed months and years this package would
+        add or change a figure in (sorted labels); importing is refused
+        until they are reopened."""
+        out = set()
+        for row in self.package.all_rows():
+            if self.row_outcome.get((row.file, row.row_id)) not in (NEW, CHANGED):
+                continue
+            label = closed_label(row.file, row.month, row.values)
+            if label:
+                out.add(label)
+        return sorted(out)
+
+    @property
     def credits(self) -> list:
         """Every income or expense line with a negative amount (a credit or
         reversal of its category, D139), listed for the board before and
@@ -540,7 +554,7 @@ class Preview:
 
     @property
     def can_commit(self) -> bool:
-        return self.package.ok and not self.unmapped and self.batch is None
+        return self.package.ok and not self.unmapped and self.batch is None and not self.closed
 
     def fingerprint(self) -> str:
         """What the board saw: the file, the outcome counts and the mapping
@@ -554,6 +568,28 @@ class Preview:
             sort_keys=True,
         )
         return hashlib.sha256(body.encode()).hexdigest()
+
+
+def closed_label(file: str, month, values: dict) -> str:
+    """The closed period a historic row falls in ("2025-03" or "FY2025"),
+    else "" (D-HISTORY-CLOSE: closed history is reference only)."""
+    from ledger.books import periods
+
+    if month is not None:
+        key = periods.month_key(month)
+        return key if periods.is_closed_period(key) else ""
+    if file == "budgets" and values.get("fiscal_year"):
+        key = periods.year_key(int(values["fiscal_year"]))
+        return key if periods.is_closed_period(key, periods.PeriodKind.YEAR) else ""
+    return ""
+
+
+def _closed_words(labels: list[str]) -> str:
+    shown = ", ".join(labels[:6]) + (f" and {len(labels) - 6} more" if len(labels) > 6 else "")
+    return (
+        f"These figures fall in closed periods ({shown}). Closed history is reference only: "
+        "ask the board to reopen the period on Month and year close first."
+    )
 
 
 def _pending_values() -> dict[tuple[str, str], list[dict]]:
@@ -794,6 +830,8 @@ def commit(record: HistoricUpload, *, expect: str, actor, request=None) -> Histo
             raise HistoricError("The package has problems; fix them and upload it again.")
         if view.unmapped:
             raise HistoricError("Map every category to the chart of accounts first.")
+        if view.closed:
+            raise HistoricError(_closed_words(view.closed))
         if view.fingerprint() != expect:
             raise HistoricError(
                 "Something changed since the preview (another import, a correction or a "
@@ -907,6 +945,9 @@ def decide(correction: HistoricCorrection, *, accept: bool, reason: str, actor, 
             .order_by("-version")
             .first()
         )
+        label = closed_label(locked.file, newest.month, locked.values) if accept else ""
+        if label:
+            raise HistoricError(_closed_words([label]))
         if accept and newest.pk != locked.current_id:
             raise HistoricError(
                 "The figure was corrected since this correction arrived: reject this one, "

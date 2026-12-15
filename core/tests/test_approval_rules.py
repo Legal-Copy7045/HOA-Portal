@@ -183,6 +183,8 @@ def test_the_registry_covers_every_inventory_action():
         "live.minutes_publish",
         # D-SETUPREOPEN (0.105.0, owner 2026-12-13): two board members reopen it.
         "setup_mode.reopen",
+        # D-HISTORY-CLOSE (0.112.0, owner 2026-12-15): close the history in one go.
+        "books.close_history",
     }
 
 
@@ -416,6 +418,8 @@ OLD = {
     "live.minutes_publish": [(OTHER, None, None, False, False)] * 3,
     # D-SETUPREOPEN (0.105.0): a different board member, no fallbacks, fresh.
     "setup_mode.reopen": [(OTHER, None, None, None, True)] * 3,
+    # D-HISTORY-CLOSE (0.112.0): a different board member; setup mode alone.
+    "books.close_history": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

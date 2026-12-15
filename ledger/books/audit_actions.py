@@ -125,6 +125,33 @@ SPECS = [
         "request_id",
         "how",
     ),
+    # Close the history in one go (D-HISTORY-CLOSE): ids, months and counts only.
+    _spec(
+        "books.history_close_requested",
+        "Closing the history requested",
+        "request_id",
+        "through",
+        "months",
+        "years",
+        "with_exceptions",
+        "alone",
+    ),
+    _spec(
+        "books.history_closed",
+        "History closed (outside the portal)",
+        "request_id",
+        "through",
+        "months",
+        "years",
+        "with_exceptions",
+        "how",
+    ),
+    _spec(
+        "books.history_close_declined",
+        "Closing the history declined or withdrawn",
+        "request_id",
+        "how",
+    ),
     _spec("books.category_saved", "Books category saved", "category_id", "kind", "active"),
     _spec(
         "books.line_coded",

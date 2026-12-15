@@ -284,7 +284,8 @@ _RESET = {
         OpeningCorrectionAgreement GLEntry PeriodClose PeriodReopenRequest
         PeriodReopenDecision ExceptionNote ExceptionAgreement CloseRun YearEndPackage
         InvoiceAccrual BooksStartRequest
-        BooksStartDecision BooksStartFromHistory HistoricUpload HistoricUploadScan HistoricBatch
+        BooksStartDecision BooksStartFromHistory HistoryCloseRequest HistoryCloseDecision
+        HistoricUpload HistoricUploadScan HistoricBatch
         HistoricRecord HistoricCorrection HistoricCorrectionDecision
         HistoricMonthBasis HistoricDifferenceNote JournalEntry JournalLine
         JournalDecision ChargeBack ChargeBackDecision AnomalyRun AnomalyFinding AnomalyDecision

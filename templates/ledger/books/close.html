@@ -55,6 +55,10 @@
       <section class="card"><h2>Fiscal years</h2>
         {% if years %}<ul class="list">{% for y in years %}<li><a class="grow" href="?period={{ y.key }}">Fiscal year {{ y.fy }}</a>{% if y.close %}<span class="status tone-success">Closed</span>{% else %}<span class="status">Open</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
         <p class="small muted">A year closes by itself once its twelve months are closed and its checks pass; the year-end package is then built (<a href="{% url 'financial_statements' %}">Financial statements</a>).</p></section>
+      {% if history_close %}<section class="card" data-testid="history-close-card"><h2>Imported history</h2>
+        {% if history_close.closed %}<p class="small"><span class="status tone-success">Closed</span> {{ history_close.closed.0|date:"F Y" }} to {{ history_close.closed.1|date:"F Y" }} closed with the history (outside the portal): reference only.</p>{% endif %}
+        {% if history_close.waiting %}<p class="small"><span class="status tone-warning">Waiting</span> A request to close the history through {{ history_close.waiting.through|date:"F Y" }} waits for a second board member.</p>{% elif history_close.open_months %}<p class="small">{{ history_close.open_months }} month{{ history_close.open_months|pluralize }} of the history {% if history_close.open_months == 1 %}is{% else %}are{% endif %} not closed yet. Close them all in one go.</p>{% endif %}
+        <p><a class="btn small{% if not history_close.open_months and not history_close.waiting %} secondary{% endif %}" href="{% url 'books_close_history' %}">Close the history</a></p></section>{% endif %}
       {% if history %}<section class="card"><h2>History</h2><ul class="list">{% for h in history %}<li class="small">{% if h.what == "closed" %}{{ h.close.get_how_display }} {{ h.close.closed_at|date:"M j, Y" }}{% else %}Reopen asked {{ h.request.requested_at|date:"M j, Y" }}: {{ h.request.reason }}{% if h.decision %} · {% if h.decision.approved %}approved{% else %}declined{% endif %}{% else %} · waiting{% endif %}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
     </div>
   </div>

@@ -1262,6 +1262,11 @@ def items_for(user) -> list[Item]:
         from ledger.books.start_history import board_items as start_items
 
         out.extend(start_items(user))
+    # D-HISTORY-CLOSE: closing the history waits for a second board member.
+    if can(user, "books.close"):
+        from ledger.books.close_history import board_items as history_close_items
+
+        out.extend(history_close_items(user))
     # Finance gaps (D75-D77): special assessment notices, payment plans to
     # approve or with a missed installment, reimbursements to approve or pay.
     from core import features as _features
