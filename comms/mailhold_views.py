@@ -1,4 +1,4 @@
-"""The pre-launch mail hold's pages (D173, comms/mailhold.py): the settings
+"""The pre-launch message hold's pages (D173, comms/mailhold.py): the settings
 page (board and staff see it; a board member or a sysadmin switches the hold
 back on) and "Open mail to the community" (a board member only): since D178
 a review of what waits to be sent, Send none, all or selected, then a
@@ -33,7 +33,7 @@ def mail_hold(request):
         else:
             messages.success(
                 request,
-                "The mail hold is on again: only the board and the sysadmins get messages. "
+                "The message hold is on again: only the board and the sysadmins get messages. "
                 "The board has been told by email.",
             )
         return redirect("mail_hold")

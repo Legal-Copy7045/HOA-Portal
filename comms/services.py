@@ -830,7 +830,7 @@ def send_if_service_ready(
     raises: the caller's own record stands whatever the service does.
     ``receipt``: a certified copy with a return receipt (default: what the
     mailing was prepared with, ``papermail.receipt_wanted``). ``background``
-    (owner 2026-12-04, Send by mail): the refusals come now, the letters go
+    (owner 2026-12-04, Send by paper mail): the refusals come now, the letters go
     from the background worker (``comms.service_send``) and the outcome is
     "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging

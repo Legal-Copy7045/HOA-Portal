@@ -41,9 +41,11 @@ jobs:
       tests: ${{ steps.c.outputs.tests }}
       image: ${{ steps.c.outputs.image }}
       pages: ${{ steps.c.outputs.pages }}
+      walk: ${{ steps.c.outputs.walk }}
       lockfiles: ${{ steps.c.outputs.lockfiles }}
       pins: ${{ steps.c.outputs.pins }}
       test_runner: ${{ steps.where.outputs.test_runner }}
+      walk_runner: ${{ steps.where.outputs.walk_runner }}
       test_shards: ${{ steps.where.outputs.test_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -77,13 +79,13 @@ jobs:
           # cannot tell); otherwise to the PC like a pull request (0.91.1).
           # GitHub's runners take four shards (0.91.1, was two).
           if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ] && [ "$PINS" != false ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
-            echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'
+            echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'; echo 'walk_runner=["self-hosted","hoa-walk"]'
           else
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           fi | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
@@ -441,6 +443,90 @@ jobs:
                   print(f"- {r['id']} {r['check']}: {r['detail'][:150]}")
           PY
 
+  # The walkthrough as a release gate (0.110, owner 2026-12-14: "How do we get to a place where these UI
+  # elements don't keep reoccurring"; "I'd want it to run as fast as possible"). When the pull request changes
+  # what people see (group "walk"): every role's pages, desktop and phone, several records of each page in
+  # different states, every multi-person flow with the layout rules after each step, and the dark pass; then
+  # regression/walk_baseline.py gate: red on any layout failure, or any other check that passes in the stored
+  # baseline and fails now. Every core of the machine: several server processes, roles side by side, flows in
+  # parallel lanes on copies of the database. Same container and database as the nightly walk.
+  walk:
+    needs: [changes]
+    if: needs.changes.outputs.walk == 'true'
+    # The owner's PC (runner hoa-walk, beside the test job's hoa-local) whenever the test job goes there
+    # (owner 2026-12-15, D-WALK-GATE); forks, Dependabot, changed pins and LOCAL_RUNNER=off: GitHub's runner.
+    runs-on: ${{ fromJSON(needs.changes.outputs.walk_runner) }}
+    timeout-minutes: 180
+    container:
+      # Playwright 1.63.0 (PLAYWRIGHT_VERSION below, .github/upstreams.yaml), the nightly walk's image.
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --shm-size=4g
+    services:
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=12g
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # CI-only throwaway credentials for a disposable database. The walkthrough uses hoa_owner/hoa_owner.
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: hoa_owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      REGRESSION_PG_HOST: postgres
+      PLAYWRIGHT_VERSION: "1.63.0"  # by hand: .github/upstreams.yaml; the image tag above and regression/package.json match it
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"  # the image's own Chromium
+    steps:
+      - name: Tools in the container (git, psql)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git postgresql-client >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        # A tool folder of the job's own, removed at the end: a branch's walk never touches the
+        # runner's shared tool cache that the nightly main walk uses (0.110 review EXP-001).
+        env: {AGENT_TOOLSDIRECTORY: "${{ runner.temp }}/walk-tools"}
+        with: {python-version: "3.13"}
+      - name: Python packages (a venv in the workspace)
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+      - name: Database roles, no durability, room for the flow lanes
+        run: |
+          bash docker/postgres/init-roles.sh
+          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET log_min_messages = fatal" \
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
+      - name: Playwright package (the image's browser)
+        run: npm ci --prefix regression --ignore-scripts --no-audit --no-fund
+      - name: Walkthrough (every page, role and state; every flow; the layout rules)
+        id: walk
+        continue-on-error: true
+        run: python regression/run.py --stage walkthrough
+      - name: Gate (layout failures, and failures new since the baseline)
+        shell: bash  # pipefail: the gate's exit code survives the tee
+        run: python regression/walk_baseline.py gate | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Clean up
+        if: always()
+        shell: bash
+        run: |
+          rm -f regression/out/walk-sessions.json regression/out/walk-secrets.json regression/out/effort-spec.json \
+            regression/out/flow-people*.json regression/out/page-sessions.json regression/out/passkey-user.json
+          rm -rf .venv regression/node_modules regression/out/media "$RUNNER_TEMP/walk-tools"
+
   # A merged version bump is the release: tag v<VERSION> and the GitHub Release with the CHANGELOG.md section.
   # The VM builds its own image from the tag (infra/poc/update-portal.sh); nothing else is published.
   release:
@@ -457,7 +543,7 @@ jobs:
   # skipped ci-result let auto-merge merge a pull request whose last run had been a draft's.
   ci-result:
     if: always()
-    needs: [changes, lint, audit, privacy, privacy-denylist, secrets, test-shard, test, docker, image-scan, pages, release]
+    needs: [changes, lint, audit, privacy, privacy-denylist, secrets, test-shard, test, docker, image-scan, pages, walk, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:

@@ -209,6 +209,28 @@ numbers in the path are one page type as in the page stage).
   every reachable page opens (HTTP 200, not only a redirect), no console or CSP
   errors.
 
+Layout rules and states (0.110, owner 2026-12-14: "How do we get to a place where these UI
+elements don't keep reoccurring"): every page is also checked with the rules learned from the
+owner's own reports (`layout_rules.js`: squeezed columns, fields side by side that do not line
+up, tinted strips to one edge, program names on screen, a button offered twice, ragged button
+rows, labels both above and beside, a heading on the box above, a table column squeezed into a
+strip, buttons side by side that touch, a section that opens with no + or arrow; `walk_rules.js tightBelow` now wants 16 px). Each report is a case in
+`tests/test_reported_layouts.py` that its rule must catch. Up to `WALK_SAMPLES` (default 3)
+records of each page type are opened, the first and others spread over the lists that link to
+them, and a further record is checked only when its page shows a shape (parts and states) not
+seen yet. Every multi-person flow runs the same rules on every person's page after every step
+(`flow layout: <title>`; `WALK_FLOW_LAYOUT=off` turns it off). The checklist before screenshots
+reach the owner is `docs/claude/ui-review.md`.
+
+Speed (0.110, owner 2026-12-14: "as fast as possible"): the walk's site runs as several server
+processes (`WALK_SERVER_WORKERS`, gunicorn, default cores - 2, at most 12), `WALK_CONCURRENCY`
+roles are crawled at once (default cores / 2 + 1, at least 3) with each role's desktop and phone
+page opened side by side, and the flows are shared out over `WALK_FLOW_LANES` copies of the demo
+database (default cores / 3, at most 6), each with its own server, longest flows first by
+`baselines/flow-seconds.json`, while the dark pass of the crawl's pages runs beside them. One
+machine with many cores is used fully by one job; more runner programs on the same machine add
+nothing to one walk.
+
 After the crawl, the stage runs the multi-person flows and the dark-mode phone
 pass (D201, `regression/flows/`): every process that takes more than one person
 (ARC request to decision, board vote with a recusal, live board meeting, owner

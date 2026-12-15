@@ -27,6 +27,6 @@
       <li class="row-link"><div class="grow"><a class="title row-main" href="{% url 'presidents_letter' l.pk %}">{{ l.title|default:l }}</a>
         <div class="small muted">Fiscal year {{ l.fiscal_year }} · {{ l.get_state_display }} · updated {{ l.updated_at|short_date }}</div></div></li>
     {% endfor %}</ul>
-    {% else %}{% include "partials/empty.html" with icon="mail" title="No letters yet" %}{% endif %}
+    {% else %}{% include "partials/empty.html" with icon="send" title="No letters yet" %}{% endif %}
   </section>
 {% endblock %}

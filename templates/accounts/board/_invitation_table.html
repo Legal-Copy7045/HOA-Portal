@@ -5,5 +5,5 @@
       <td class="actions">{% if inv.status == "pending" or inv.status == "queued" or inv.status == "expired" %}{% if not inv.accepted_at and not inv.revoked_at %}
         {% if can_resend %}<form method="post" action="{% url 'invitation_action' inv.pk 'resend' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Re-send</button></form>{% endif %}
         {% if can_revoke %}<form method="post" action="{% url 'invitation_action' inv.pk 'revoke' %}" class="inline" data-confirm="Revoke this invitation? The link stops working; the person can be invited again later.">{% csrf_token %}<button type="submit" class="danger small">Revoke</button></form>{% endif %}{% endif %}{% endif %}</td></tr>
-    {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="mail" title="No invitations yet" %}</td></tr>{% endfor %}</tbody>
+    {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="email" title="No invitations yet" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>

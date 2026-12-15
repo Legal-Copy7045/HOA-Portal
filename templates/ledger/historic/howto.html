@@ -16,12 +16,12 @@
     </ul>
   </section>
   <section class="card"><h2>Each file</h2>
-    <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">File</th><th scope="col">What to enter</th></tr></thead>
+    <div class="table-wrap"><table class="stack-sm code-ok">{# a file format: the values people type in the CSVs #}<thead><tr><th scope="col">File</th><th scope="col">What to enter</th></tr></thead>
       <tbody>{% for name, text in howto %}<tr><td class="cell-title"><code>{{ name }}</code></td><td data-label="What to enter">{{ text }}</td></tr>{% endfor %}</tbody></table></div>
     <h3>Columns</h3>
     <ul>{% for name, cols in files.items %}<li><code>{{ name }}.csv</code>: {% for c in cols %}<code>{{ c }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>
   </section>
-  <section class="card"><h2>row_id: what makes re-importing safe</h2>
+  <section class="card"><h2><code>row_id</code>: what makes re-importing safe</h2>
     <p>Every row has a <code>row_id</code> that stays the same when the same source is exported again. Build it from the row's identity, not its position, for example <code>lines:2026-10:operating:expense:lawn-care:1</code>, <code>balances:2026-10:reserve</code>, <code>budgets:2026:3:operating:expense:snow-removal</code>, <code>collections:2026-10</code>, <code>reconciling:2026-10:operating:receivables:1</code>.</p>
     <ul>
       <li>A new <code>row_id</code> is added.</li>

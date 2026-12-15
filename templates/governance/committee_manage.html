@@ -16,7 +16,7 @@
           {% if can_decide_proposal %}<div class="actions"><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'accept' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Use this name</button></form><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'decline' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Decline</button></form></div>{% endif %}{% endif %}
         <form method="post" action="{% url 'committee_settings_save' committee.pk %}" >{% csrf_token %}{{ settings_form }}
           <div class="form-actions"><button type="submit" class="secondary">Save settings</button></div></form>
-        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}">{% icon "mail" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}">Spending</a>{% endif %}</p>
+        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}">{% icon "email" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}">Spending</a>{% endif %}</p>
       </section>
     </div>
     <aside>

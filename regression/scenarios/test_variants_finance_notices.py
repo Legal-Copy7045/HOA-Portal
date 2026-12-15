@@ -416,7 +416,7 @@ def test_in_setup_mode_the_writer_approves_alone_with_a_fresh_check(
         assert not effects.mailings
 
 
-# --- The pre-launch mail hold ---------------------------------------------------------------------
+# --- The pre-launch message hold ---------------------------------------------------------------------
 
 
 def _send(*to):

@@ -26,7 +26,7 @@
 - feature: "Acknowledgments card actions in one row; status chips never wrap"
   since: "0.88.0"
   match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(the_acknowledgment_actions|status_chips_never_wrap)", "^manual:arc: the acknowledgments card"]
-- feature: "Neighbors are asked: a home added later at once, Send by email asks them, Send by mail mails them the form and marks them asked; one warm email for all"
+- feature: "Neighbors are asked: a home added later at once, Send by email asks them, Send by paper mail mails them the form and marks them asked; one warm email for all"
   since: "0.88.0"
   match: ["^unit:arc/tests/test_owner_feedback_088\\.py::test_(a_neighbor_added_later|send_by_email|send_by_mail|the_neighbor_email)", "^manual:arc: (a neighbor added later|the neighbor email)"]
 # 0.88.0 security review fixes (decided overnight 2026-12-09), arc/tests/test_review_fixes_088.py.

@@ -569,7 +569,7 @@ def test_a_board_view_as_the_neighbor_is_read_only_and_sends_nothing(
 @pytest.fixture
 def a_manager(as_):
     """The manager's client, signed in before a variant switches the stage
-    (the mail hold applies on the production stage only)."""
+    (the message hold applies on the production stage only)."""
     return as_("manager")
 
 
@@ -5377,7 +5377,7 @@ def test_c_the_draft_is_written_from_the_facts_without_the_key_and_by_gemini_on_
         assert '<mark class="unverified"' in page
 
 
-# --- Variants: the pre-launch mail hold and the owner's own notice choice ------------------
+# --- Variants: the pre-launch message hold and the owner's own notice choice ------------------
 
 
 @pytest.fixture
@@ -6313,7 +6313,7 @@ def test_d_the_election_pages_answer_only_while_elections_are_switched_on(
 def test_d_a_nominee_email_is_held_during_the_mail_hold_unless_the_nominee_is_on_the_board(
     world, as_, effects, d_election, nominee, variant
 ):
-    """Variant: the pre-launch mail hold (D173). The nomination is recorded in
+    """Variant: the pre-launch message hold (D173). The nomination is recorded in
     every state; while the hold is on (production stage) an owner's email is
     held and counted and a board member's goes out; off production, or once
     the board opens mail, both go out."""
@@ -6857,7 +6857,7 @@ def test_d_a_weekly_digest_reader_gets_the_resolutions_in_the_digest_not_an_emai
 def test_d_the_summary_is_held_for_owners_only_while_the_mail_hold_is_on(
     world, effects, d_summary, who, variant
 ):
-    """Variant: the pre-launch mail hold (D173): held, board members still
+    """Variant: the pre-launch message hold (D173): held, board members still
     get the summary and every owner's is held and counted; off production or
     opened, everyone gets it."""
     held = variant["mail_hold"] == "held"

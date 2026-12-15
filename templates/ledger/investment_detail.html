@@ -31,23 +31,23 @@
     </tbody></table></div>{% else %}<p class="muted">Nothing posted yet.</p>{% endif %}
   </section>
   {% if can_manage and open %}
-  <details class="card" data-testid="record-interest"><summary><h2>Record interest</h2></summary>
+  <details class="panel" data-testid="record-interest"><summary>Record interest</summary><div class="panel-body">
     <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="interest">
       <div><label for="ion">Date</label><input id="ion" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
       <div><label for="iam">Interest (dollars)</label><input id="iam" name="amount" required inputmode="decimal"></div>
       <div><label for="ihow">Paid</label><select id="ihow" name="how"><option value="cash"{% if inv.interest_paid != "reinvested" %} selected{% endif %}>To the bank account</option><option value="reinvested"{% if inv.interest_paid == "reinvested" %} selected{% endif %}>Reinvested in the holding</option></select></div>
       {% if bank_accounts %}<div><label for="icn">Bank account</label><select id="icn" name="connection">{% for a in bank_accounts %}<option value="{{ a.id }}"{% if inv.connection_id == a.id %} selected{% endif %}>{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
       <div class="form-actions"><button type="submit">Record interest</button></div></form>
-  </details>
-  <details class="card" data-testid="record-redemption"><summary><h2>Record a maturity or redemption</h2></summary>
+  </div></details>
+  <details class="panel" data-testid="record-redemption"><summary>Record a maturity or redemption</summary><div class="panel-body">
     <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="redeem">
       <div><label for="ron">Date</label><input id="ron" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
       <div><label for="rpr">Principal redeemed (dollars)</label><input id="rpr" name="principal" inputmode="decimal"><p class="help">Leave blank for all of it ({{ principal|cents }}).</p></div>
       <div><label for="rin">Interest paid with it (dollars)</label><input id="rin" name="interest" inputmode="decimal"></div>
       {% if bank_accounts %}<div><label for="rcn">Into</label><select id="rcn" name="connection">{% for a in bank_accounts %}<option value="{{ a.id }}"{% if inv.connection_id == a.id %} selected{% endif %}>{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
       <div class="form-actions"><button type="submit">Record</button></div></form>
-  </details>
-  <details class="card" data-testid="record-rollover"><summary><h2>Record a rollover</h2></summary>
+  </div></details>
+  <details class="panel" data-testid="record-rollover"><summary>Record a rollover</summary><div class="panel-body">
     <p class="small muted">At maturity the holding is renewed: a new holding starts with this principal plus the interest rolled in. No money leaves the investment.</p>
     <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="rollover">
       <div><label for="oon">Date</label><input id="oon" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
@@ -56,6 +56,6 @@
       <div><label for="oma">New maturity date</label><input id="oma" name="matures_on" type="date"></div>
       <div><label for="ol4">Last four digits, if they changed</label><input id="ol4" name="last_four" maxlength="4" inputmode="numeric" pattern="[0-9]{0,4}" autocomplete="off"></div>
       <div class="form-actions"><button type="submit">Roll over</button></div></form>
-  </details>
+  </div></details>
   {% endif %}
 {% endblock %}

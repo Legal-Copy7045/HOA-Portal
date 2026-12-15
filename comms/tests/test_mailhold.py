@@ -1,4 +1,4 @@
-"""The pre-launch mail hold (D173, owner 2026-12-07; comms/mailhold.py).
+"""The pre-launch message hold (D173, owner 2026-12-07; comms/mailhold.py).
 
 On the production stage, while the hold is on, only logins holding a board
 seat and sysadmins receive email, texts, push and sign-in codes; everything
@@ -361,7 +361,7 @@ def test_live_paper_mail_is_refused_and_test_mode_is_not(production, people):
             description="d",
             metadata={},
         )
-    assert e.value.code == "mail_held" and "mail hold" in e.value.words
+    assert e.value.code == "mail_held" and "message hold" in e.value.words
     assert not contact.called
     assert _held(channel="paper") == 2
 
@@ -529,7 +529,9 @@ def test_the_banner_by_role(client, production, people, who, shown):
     page = client.get(reverse("home")).content.decode()
     assert ('data-testid="mail-hold-banner"' in page) is shown
     if shown:
-        assert "Pre-launch mail hold is on: only the board and sysadmins receive messages" in page
+        assert (
+            "Pre-launch message hold is on: only the board and sysadmins receive messages" in page
+        )
         assert "1 message held." in page
         assert reverse("mail_hold") in page
 
@@ -654,4 +656,4 @@ def test_no_sender_outside_the_hooked_modules():
         for name in _calls(ast.parse(path.read_text())):
             if rel.as_posix() not in PRIMITIVES[name]:
                 offenders.append(f"{rel}: {name}")
-    assert offenders == [], f"a sending path that may skip the mail hold: {offenders}"
+    assert offenders == [], f"a sending path that may skip the message hold: {offenders}"

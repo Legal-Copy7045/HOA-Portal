@@ -9,7 +9,7 @@
   <div class="split">
     <div>
       {% include "documents/_coverage_summary.html" %}
-      <details class="card" data-testid="policy-all-details"><summary><strong>All the details</strong> <span class="small muted">(as recorded from the declarations page)</span></summary>
+      <details class="panel" data-testid="policy-all-details"><summary><span>All the details</span> <span class="small muted">(as recorded from the declarations page)</span></summary><div class="panel-body">
       <section class="card"><h2>Coverage</h2><dl class="kv">
         <dt>Main limit</dt><dd>{{ obj.coverage_cents|cents }}</dd>
         {% if obj.aggregate_cents is not None %}<dt>Aggregate</dt><dd>{{ obj.aggregate_cents|cents }}</dd>{% endif %}
@@ -39,7 +39,7 @@
           <td class="num" data-label="Deductible">{% if x.deductible_cents is not None %}{{ x.deductible_cents|cents }}{% else %}<span class="muted">–</span>{% endif %}</td>
           <td data-label="Other terms" class="small">{% if x.coinsurance_percent is not None %}Coinsurance {{ x.coinsurance_percent }}% {% endif %}{% if x.valuation %}· {{ x.get_valuation_display }}{% if x.agreed_value_expires_on %} until {{ x.agreed_value_expires_on|date:"M j, Y" }}{% endif %} {% endif %}{% if x.premium_cents is not None %}· premium {{ x.premium_cents|cents }} {% endif %}{% if x.location %}<br>{{ x.location }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
       </section>{% endif %}
-      </details>
+      </div></details>
       {% include "documents/_insurance_requirements.html" %}
       {% if renewed_by or earlier %}<section class="card"><h2>Terms</h2><ul class="list">
         {% if renewed_by %}<li><a class="grow" href="{% url 'renewal_policy' renewed_by.pk %}">Next term: {{ renewed_by.starts_on|date:"M j, Y" }} – {{ renewed_by.ends_on|date:"M j, Y" }}</a><span class="small muted">{{ renewed_by.carrier }}</span></li>{% endif %}

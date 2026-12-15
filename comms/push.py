@@ -169,7 +169,7 @@ def queue_for_users(user_ids, *, title: str, link: str) -> None:
         user_ids = redirected
     from comms import mailhold
 
-    # The pre-launch mail hold (D173): the board's and sysadmins' devices only.
+    # The pre-launch message hold (D173): the board's and sysadmins' devices only.
     user_ids = mailhold.hold_push(user_ids, path=path or "", title=title[:TITLE_MAX])
     if not path or not user_ids:
         return

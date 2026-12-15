@@ -210,7 +210,7 @@ def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who
         "esign.sign",
     )
     if who == "arc_reviewer":
-        # Staff see the pre-launch mail hold banner (D173, 0.83.0).
+        # Staff see the pre-launch message hold banner (D173, 0.83.0).
         # D-GUIDES: the ARC reviewers' own guide in Help (reading only).
         allowed_prefixes += (
             "arc.",

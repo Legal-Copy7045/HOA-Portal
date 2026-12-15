@@ -76,7 +76,7 @@ REASONS = {
     "paper_refused": "the paper mailing could not be sent again",
     "not_sent": "the channel did not send it",
     "unreadable": "the kept copy could not be opened",
-    "hold_on": "the mail hold was switched on again",
+    "hold_on": "the message hold was switched on again",
     "gone": "nothing was kept",
 }
 # Why a message was not sent at all (discarded).

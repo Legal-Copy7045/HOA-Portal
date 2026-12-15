@@ -56,6 +56,7 @@ from community.rules import (
     rule_with_citation,
 )
 from core import conflicts, pdf, setup_mode
+from core.locks import lock
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
 from core.text import single_line
@@ -221,6 +222,18 @@ def sync_sources(*, actor=SYSTEM) -> int:
     """Add an item for each source record waiting for the board; withdraw
     items whose record no longer waits (decided on its own page) while the
     item is still only proposed. Returns how many were added."""
+    from governance import govcal
+
+    # One sync at a time: two board pages opened together both found the same record waiting and
+    # both added it, and the second insert failed with a server error (0.110 walk, desktop and
+    # phone opening the Board agenda at once). The lock lasts until this transaction commits.
+    with transaction.atomic():
+        lock(AgendaItem, "sync_sources")
+        added = _sync_sources(actor)
+    return added + govcal.sync()
+
+
+def _sync_sources(actor) -> int:
     added = 0
     from core import features
 
@@ -270,9 +283,7 @@ def sync_sources(*, actor=SYSTEM) -> int:
                     target=item,
                     metadata={"item_id": item.pk},
                 )
-    from governance import govcal
-
-    return added + govcal.sync()
+    return added
 
 
 def propose(source_key: str, obj, *, actor=SYSTEM, request=None) -> AgendaItem:
