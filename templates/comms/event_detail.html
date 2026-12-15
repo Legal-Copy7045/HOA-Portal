@@ -113,19 +113,19 @@
           <td class="itemcell"><span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span></td>
           <td class="num requested">{{ w.want.needed }}</td>
           {% if w.left > 0 %}<td class="num left"><strong>{{ w.left }}</strong> <span class="small">still needed</span></td>
-          <td class="who">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup">{% csrf_token %}
+          {% else %}<td class="num left"><span class="status tone-success" data-testid="want-covered">Covered</span></td>{% endif %}
+          <td class="who"></td>
+          <td class="acts"><div class="bring-acts">{% if w.left > 0 %}{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup">{% csrf_token %}
             <button type="submit" class="small" data-testid="want-signup"{% clarity_unmask %}>I'll bring</button>
             <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }}</label><select id="wq-{{ w.want.pk }}" name="quantity">{% for n in w.choices %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
             {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
-          </form>{% elif not w.lines %}<span class="muted">Nobody yet</span>{% endif %}</td>
-          {% else %}<td class="num left"><span class="status tone-success" data-testid="want-covered">Covered</span></td><td class="who"></td>{% endif %}
-          <td class="acts">{% if social.runs and social.bring_open %}<details class="bring-change want-change"><summary{% clarity_unmask %}>Change item</summary><div class="change-body">
+          </form>{% endif %}{% endif %}{% if social.runs and social.bring_open %}<details class="bring-change want-change"><summary{% clarity_unmask %}>Change item</summary><div class="change-body">
             <form method="post" action="{% url 'event_want_action' w.want.pk 'change' %}" class="inline-fields">{% csrf_token %}
               <label for="wi-{{ w.want.pk }}">Item</label><input id="wi-{{ w.want.pk }}" type="text" name="item" value="{{ w.want.item }}" maxlength="80" required>
               <label for="wn-{{ w.want.pk }}">Requested</label><input id="wn-{{ w.want.pk }}" type="number" name="needed" value="{{ w.want.needed }}" min="1" max="999" class="qty" required>
               <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
             <form method="post" action="{% url 'event_want_action' w.want.pk 'remove' %}" data-confirm="Take this item off the list? People who signed up keep their lines.">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove item</button></form>
-          </div></details>{% endif %}</td>
+          </div></details>{% endif %}</div></td>
         </tr>
         {% for r in w.lines %}<tr class="signer" data-testid="bring-signer">
           <td class="itemcell"></td><td class="num requested"></td>
@@ -138,7 +138,7 @@
               <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
           </div></details>{% endif %}</td>
-        </tr>{% endfor %}
+        </tr>{% empty %}<tr class="signer"><td class="itemcell"></td><td class="num requested"></td><td class="num qty muted">–</td><td class="who muted">Nobody yet</td><td class="acts"></td></tr>{% endfor %}
       </tbody>{% endfor %}
     </table>
     {% endif %}

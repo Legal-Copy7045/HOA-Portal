@@ -3035,7 +3035,10 @@ div.decision-letter > .send-document > p { order: 2; grid-column: 1 / -1; margin
 table.bring { table-layout: fixed; }
 table.bring col.c-item { width: 26%; }
 table.bring col.c-num { width: 7.5rem; }
-table.bring col.c-acts { width: 9rem; }
+table.bring col.c-acts { width: 19rem; }
+/* Steve 2026-12-15 ("misaligned the buttons"): every button of a row sits in the one right-hand column: I'll bring, Change item, Change. */
+table.bring .bring-acts { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: .5rem .9rem; }
+table.bring .bring-acts > form { flex: none; width: auto; }
 table.bring tr.item-head td { vertical-align: middle; }
 table.bring tr.signer td { vertical-align: top; padding-top: .3rem; padding-bottom: .3rem; }
 table.bring td.left { color: var(--warning); white-space: nowrap; }
@@ -3049,6 +3052,7 @@ table.bring .acts details.bring-change[open] > .change-body { position: absolute
 @media (max-width: 820px) {
   table.bring colgroup { display: none; }
   table.bring tr.item-head td.left { order: 0; width: auto; text-align: left; }
+  table.bring .bring-acts { justify-content: flex-start; flex-wrap: wrap; }
   table.bring tr.item-head:has(> td.total) > .itemcell { flex: 1 1 auto; }
   table.bring tr.item-head > td.total { order: 2; width: auto; margin-left: auto; }
   table.bring .acts details.bring-change[open] > .change-body { position: static; width: auto; border: 0; box-shadow: none; padding: .4rem 0; }

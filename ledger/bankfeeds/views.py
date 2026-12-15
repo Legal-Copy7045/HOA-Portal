@@ -282,7 +282,7 @@ RETURN_KEY = "bank_import_return"
 
 
 def statement_upload_context(user, accounts, reconcile_date) -> dict:
-    """"Upload a statement" on Reconcile a statement and Find the difference
+    """The "Upload a statement" form on Reconcile a statement and Find the difference
     (owner 2026-12-15: "wouldn't I need to be able to upload a statement for it
     to be reconciled?"). The same import as the Bank feed page (D123), offered
     whether or not the Bank feed feature is on: statement files need no bank

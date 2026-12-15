@@ -574,7 +574,9 @@ def test_the_sheet_is_a_table_with_a_row_per_sign_up_and_what_remains(client, pa
     page, table = _sheet(client, party["bob"], party["event"])
     for head in ("Item", "Requested", "Quantity", "Person"):
         assert head in table
-    beer = table.split("Beer cases", 1)[1]
+    # D-REWORK (owner 2026-12-15): each item is one tbody: its own row (what is still needed and
+    # "I'll bring"), then a row per sign-up.
+    beer = next(b for b in table.split('data-testid="want-row"') if "Beer cases" in b)
     # Each sign-up on its own row: the quantity in its own cell, then who.
     assert re.search(r'class="num qty">5</td>\s*<td class="who">Bob Fictional', beer)
     assert re.search(r'class="num qty">3</td>\s*<td class="who">Dina Fictional', beer)
@@ -582,7 +584,8 @@ def test_the_sheet_is_a_table_with_a_row_per_sign_up_and_what_remains(client, pa
     assert "Dina Fictional" in table
     # Then what remains, with a choice up to what is left (2).
     remaining = beer.split('data-testid="want-count"')[1].split("</tr>")[0]
-    assert "<strong>2</strong>" in remaining and "I'll bring" in remaining
+    assert "<strong>2</strong> <span class=\"small\">still needed</span>" in remaining
+    assert "I'll bring" in remaining
     assert re.findall(r'<option value="(\d+)"', remaining) == ["1", "2"]
     assert 'data-testid="want-covered"' in table.split("Beer cases")[0]  # Tents: covered
     assert "4 still need" not in page and "2 items" in page
@@ -610,9 +613,10 @@ def test_change_shows_on_ones_own_row_only(client, party):
     _page, table = _sheet(client, party["bob"], party["event"])
     assert reverse("event_bring_action", args=[mine.pk, "change"]) in table
     assert reverse("event_bring_action", args=[theirs.pk, "change"]) not in table
-    # "Tents" and its 3 are one row (owner: "Tents x3" on one line).
-    assert re.search(r"Tents</span>.*?</td>\s*<td class=\"num requested\">4</td>\s*"
-                     r"<td class=\"num qty\">3</td>", table, re.S)  # fmt: skip
+    # D-REWORK (owner 2026-12-15, "Can we line up the What to bring items?"): the item's row
+    # says what is requested; each person's row under it says how many they bring.
+    assert re.search(r"Tents</span>.*?</td>\s*<td class=\"num requested\">4</td>", table, re.S)
+    assert re.search(r"class=\"num qty\">3</td>\s*<td class=\"who\">Bob Fictional", table)
 
 
 def test_the_committee_adds_items_on_the_event_page(client, party):

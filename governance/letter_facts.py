@@ -82,11 +82,13 @@ def for_page(sheet: dict | None) -> dict | None:
         return sheet
     out = dict(sheet)
     out["sections"] = [
-        {**section, "items": [{**i, "unavailable": unavailable(i)} for i in section.get("items", [])]}
+        {
+            **section,
+            "items": [{**i, "unavailable": unavailable(i)} for i in section.get("items", [])],
+        }
         for section in sheet.get("sections", [])
     ]
     return out
-
 
 
 def money(cents: int) -> str:

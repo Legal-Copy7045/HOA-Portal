@@ -2552,11 +2552,10 @@ def reconcile(request):
     Accounting."""
     import datetime
 
+    from ledger.bankfeeds.views import statement_upload_context
     from ledger.books import close as books_close
     from ledger.books import funds as books_funds
     from ledger.books import journal, periods
-
-    from ledger.bankfeeds.views import statement_upload_context
 
     # Reading it is the books' read permission (the auditor included, like
     # the per-account pages it links to; 0.55.0 full check PAGE-2098).
