@@ -13,8 +13,8 @@
   since: "0.77.0"
   match: ["^unit:payments/tests/test_pay_panel_077.py::test_(dashboard_|owner_balances_buttons)", "^unit:core/tests/test_dashboard_plain.py::test_owner_who_owes"]
 - feature: "Auto-pay set-up as three cost cards like One-time payment (owner 2026-12-15): Bank account, Debit card and Credit card, each with the monthly or yearly amount, the surcharge, HOA costs when shown, one Cheapest badge and its own Set up button; side by side on a wide screen, stacked on a phone; debit and credit open Stripe's card page and the card Stripe reports sets the surcharge"
-  since: "0.114.0"
+  since: "0.115.0"
   match: ["^unit:payments/tests/test_autopay.py::test_card_enrolment_end_to_end", "^unit:payments/tests/test_make_payment.py::test_monthly_and_annual_set_up_from_my_account"]
 - feature: "One-time payment's amount step cleaned up (owner 2026-12-15): one line with the balance due, or the credit and how much can be paid ahead; a short amount box under its label with one hint; the fee note; 'Next: choose how to pay'"
-  since: "0.114.0"
+  since: "0.115.0"
   match: ["^unit:payments/tests/test_make_payment.py::test_(owner_sees_make_a_payment_with_three_options|nothing_due_allows_up_to_a_year|the_year_ahead_limit_subtracts|a_year_ahead_by_bank_still_processing)"]

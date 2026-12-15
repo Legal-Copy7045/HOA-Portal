@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.114.0 — 2026-12-15
+## 0.115.0 — 2026-12-15
 
 Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-12-15).
 
