@@ -1573,7 +1573,7 @@
   check: "With Encourage stronger sign-in on, a homeowner who signs in with phone codes only sees Make your sign-in safer on the dashboard and in My items, on desktop and phone; Not now hides the note for 30 days; adding a passkey or authenticator app clears both at once; board members never see it (MAN-626)."
   steps: "Board login: Features > Encourage stronger sign-in on; then a phone-code homeowner's login on a phone and a desktop."
   last: "not done yet"
-- key: pre-launch message hold on a production box
+- key: pre-launch mail hold on a production box
   check: "On a production-stage box before go-live: a board member sees the banner 'Pre-launch message hold is on: only the board and sysadmins receive messages. N messages held.', an owner does not; an invitation to a board member arrives; a message to an owner does not arrive, raises the count and its delivery shows 'Held (pre-launch)'; a live paper mailing is refused; a non-board sysadmin cannot open mail; a board member opens mail through the confirm page, the board is emailed, the banner goes, the next owner message arrives and the held one never does (MAN-627, 0.83.0)."
   steps: "Production-stage box with a real mail relay and fictional data: board member, owner and sysadmin logins; Settings > Pre-launch message hold."
   last: "not done yet"
@@ -1689,7 +1689,7 @@
   check: "On a not-yet-signed-up person's page (Login card) and on Invitations, the board reads in plain words why codes by phone are not offered: switched off, Twilio Verify not connected, an elevated role within 30 days, or the message hold; never a phone number, never a script or command; nothing shown when codes would be offered (MAN-694, b085)."
   steps: "POC, board login, desktop and phone: Association > People > a person without a passkey; Invitations > Who has signed up; switch the feature and the Twilio key to see each reason."
   last: "not done yet"
-- key: phone codes read available after go-live under the message hold
+- key: phone codes read available after go-live under the mail hold
   check: "On the production portal with the pre-launch message hold on, an invited owner sees 'Codes by text or phone call: available after go-live' (not a link) on the setup step and on Sign-in and security; no text arrives; after a board member opens mail to the community the option is a link and a code arrives (MAN-695, b085)."
   steps: "Production VM before go-live, with a fictional test owner and the board's own test phone; then Settings > Pre-launch message hold > Open mail to the community."
   last: "not done yet"

@@ -16,7 +16,7 @@
 - feature: "Message hold (D173): on production while the hold is on, the option reads available after go-live and enrolment sends nothing; with the hold off, or off production, it sends"
   since: "0.86.0"
   docs: docs/decisions.md
-  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(with_the_hold_on|with_the_hold_off|the_hold_only_applies)", "^manual:phone codes read available after go-live under the message hold$"]
+  match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(with_the_hold_on|with_the_hold_off|the_hold_only_applies)", "^manual:phone codes read available after go-live under the mail hold$"]
 - feature: "The catch-all test phone on Server tasks > Testers: sysadmin only, no fresh check, E.164, shown as ends 1234, audited by setting name; the portal's value wins over the server's setting, which stays the fallback; used for test-box texts, test-system texts and sign-in codes; System status shows set (ends 1234)"
   since: "0.86.0"
   docs: docs/claude/deployment.md

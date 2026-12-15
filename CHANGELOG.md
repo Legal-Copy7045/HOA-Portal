@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.110.0 — 2026-12-15
+
+Email and paper mail told apart everywhere, and layout checks that catch the kinds of problem the owner kept reporting before screenshots reach him (owner, 2026-12-14).
+
+- Change: email shows an @ and paper mail a stamped envelope with address lines, portal-wide; messages (Inbox, Ask the board, committee topics) show a speech bubble and sending a notice a paper plane. The old envelope that meant both is gone (D-MAIL-ICONS).
+- Change: buttons and pages say "Send by paper mail" and "Pre-launch message hold" (the hold also stops emails and texts).
+- New (checks): the walk checks every page it opens, at desktop and phone width, for ten problems taken from the owner's reports: words broken letter by letter in a squeezed column, side-by-side fields whose boxes don't line up, a tinted strip running to one edge only, program names on screen, the same button twice, ragged rows of buttons, labels going two ways in one form, a heading crowding the box above, a table column squeezed into a tall strip, and an icon that draws nothing. A button now needs 16 px from the next section (was 8 px); like tables line up their columns across the whole page.
+- New (checks): every report has a small reproduction in `regression/tests/test_reported_layouts.py` that must be caught, with its fix that must pass; the multi-person flows run the same layout checks after every step; the walk opens up to 3 different records per page type (last, middle, first), skipping ones that look the same.
+- New (checks): page-specific spacing in `static/css/site.css` is frozen at its current count and may only shrink; templates carry no inline layout styles (`core/tests/test_layout_one_offs.py`); `docs/claude/ui-review.md` holds the checklist built from the owner's feedback, gone through before any screenshot reaches him (D-WALK-GATE).
+- New (CI): a pull request that changes pages, styles or the walk runs the walk, and any layout failure (or a new failure against the baseline) stops the release.
+- Change (speed): the walk serves pages from several server workers, crawls desktop and phone together and runs the flows in parallel lanes on copies of the demo database (`WALK_SERVER_WORKERS`, `WALK_CONCURRENCY`, `WALK_FLOW_LANES`).
+
 ## 0.109.0 — 2026-12-14
 
 The November sweep to the reserve target with an owner credit, a full activity log, and every email and letter checked against the service that sent it (owner, 2026-12-14).

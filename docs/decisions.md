@@ -3536,3 +3536,11 @@ Owner: "I sent neighbor acknowledgements on an ARC, but I've no idea if that act
 
 EXP-001 (0.106 review) accepted as designed: a board member who opens a meeting gets no sign-in-again prompt on that device until at least the meeting ends. EXP-003: removing a passkey or authenticator ends the sign-in it gave at once (`core/fresh_mfa.py` checks each recorded factor still exists). Resale certificate numbers read `<lot>-<NN>` (117-01, `ResaleRequest.number_label`). Neighbor sign-off reminders wait 3 days. Documents has "Documents related to my Property" (tiles to My home's documents for each home). The Board zone's "More" on the Dashboard is gone; Email updates choices show open and save as picked; Also bringing uses the What to bring table.
 
+## D-MAIL-ICONS. Email and paper mail never share an icon (owner, 2026-12-14; 0.110.0)
+
+The one envelope icon stood for email in about 25 places and for paper mail in about 12. The owner chose: email = @ (`email`), paper mail = stamped envelope with address lines (`paper-mail`), messages inside the portal = speech bubble (`message`), sending = paper plane (`send`); buttons say "Send by email" and "Send by paper mail"; the hold that stops all outgoing messages before launch is the "message hold". `comms/tests/test_mail_icons.py` refuses the old `mail` icon and the ambiguous words.
+
+## D-WALK-GATE. Layout problems the owner reported are checked on every page and stop a release (owner, 2026-12-14; 0.110.0)
+
+Each layout problem the owner reports becomes a rule in `regression/layout_rules.js` (or `walk_rules.js`) with a reproduction and its fix in `regression/tests/test_reported_layouts.py`. The walk runs every rule on each page per role at desktop and phone width, light and dark, on up to 3 records per page type, and the flows run them after each step. `walk_baseline.py gate` fails on any layout finding and on new failures against the baseline; the CI job `walk` runs it on pull requests that touch pages. Page-specific spacing in site.css only shrinks (`core/tests/test_layout_one_offs.py`). The walk runs on GitHub's runner until the owner decides whether it may run on his PC (only the test job may today, `core/tests/test_ci_local_runner.py`).
+
