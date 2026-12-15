@@ -3079,3 +3079,7 @@ table.facts-table tr.section-row h3 { margin: 0; }
 }
 /* D-REWORK (0.113, owner 2026-12-15): a prose card is as wide as the cards around it (its paragraphs keep the 90ch measure); the walk's widths rule checks it. */
 .card.prose { max-width: none; }
+/* 0.113 walk (cutOff): an account's name box under "Needs a number" is wide enough for the name. */
+.chart-needs .inline-form input[name="name"] { width: 22rem; max-width: 100%; }
+/* 0.113 walk (lopsided): the Bank feed's matching lists take the wide column; on a phone the accounts and import still come first, as before. */
+@media (max-width: 960px) { .split.bank-feed-split > aside { order: -1; } }

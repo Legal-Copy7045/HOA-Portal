@@ -329,7 +329,7 @@ REPORTS = [
         + "".join(
             f'<div class="field"><label for="f{i}">Fact {i}</label><input id="f{i}" value="0">'
             f'<label><input type="checkbox"> Leave out</label></div>'
-            for i in range(30)
+            for i in range(60)
         )
         + "</section></aside></div>",
         "",

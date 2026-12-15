@@ -493,6 +493,8 @@ function cutOff() {
     if (!i.value || i.closest('details:not([open])')) continue;
     const r = i.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0) || r.width >= 320) continue;
+    // A box already about as wide as the screen (a phone) cannot be made wider (0.113 walk).
+    if (r.width >= 0.75 * window.innerWidth) continue;
     if (i.scrollWidth > i.clientWidth + 4) {
       const label = (i.id && document.querySelector(`label[for="${i.id}"]`)) || null;
       const name = (label ? label.textContent : i.name).replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -506,18 +508,23 @@ function cutOff() {
 // --- lopsided: a side column far longer than the page beside it ----------------------------------------
 // Report 2026-12-15 (Annual Board Letter): the facts sheet ran thousands of pixels down a narrow right
 // column beside a mostly empty left column. A side column more than three times as tall as the main
-// column (and 800px taller) is the main content: give it the full width.
+// column and over 2000px (about two screens of empty page) taller is the main content: give it the
+// full width. A short main card beside a board's actions panel is not (0.113 walk: agenda items). The main column is every
+// child in the first child's column (a .split-flow continues it under the side column); a column
+// stacked under it (a phone) is not beside it (0.113 walk).
 function lopsided() {
   const main = document.querySelector('#main') || document.body;
   const found = [];
   for (const split of main.querySelectorAll('.split')) {
     const kids = [...split.children].filter((k) => k.getBoundingClientRect().height > 0);
     if (kids.length < 2) continue;
-    const [first, ...rest] = kids;
-    const h = first.getBoundingClientRect().height;
-    for (const k of rest) {
+    const fr = kids[0].getBoundingClientRect();
+    const col = kids.filter((k) => Math.abs(k.getBoundingClientRect().left - fr.left) < 2);
+    const h = Math.max(...col.map((k) => k.getBoundingClientRect().bottom)) - Math.min(...col.map((k) => k.getBoundingClientRect().top));
+    for (const k of kids) {
+      if (col.includes(k) || k.getBoundingClientRect().left < fr.right - 1) continue;
       const kh = k.getBoundingClientRect().height;
-      if (kh > 3 * h && kh - h > 800) {
+      if (kh > 3 * h && kh - h > 2000) {
         const name = ((k.querySelector('h2, h3') || k).textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
         found.push(`the side column "${name}" is ${Math.round(kh)}px tall beside ${Math.round(h)}px: give it the page's full width`);
       }
