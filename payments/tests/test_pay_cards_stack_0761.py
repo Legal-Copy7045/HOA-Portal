@@ -1,6 +1,6 @@
-"""The One-time payment cards one above another with the Cheapest at the top
-(owner, 2026-12-05: "Don't stack them in two columns, do them above each
-other and put the cheapest at the top."). Fictional data; a fake stands in
+"""The One-time payment cards with the Cheapest first (owner, 2026-12-05);
+side by side on a wide screen and one above another on a phone since
+2026-12-15, like the auto-pay cards ("consistent across all 3 options"). Fictional data; a fake stands in
 for Stripe."""
 
 import html
@@ -34,14 +34,13 @@ def _first_card(page: str) -> str:
     return re.search(r'<form[^>]*class="stat pay-method".*?</form>', page, re.S).group(0)
 
 
-def test_the_cheapest_card_is_first_and_the_cards_are_one_column(client, w):  # noqa: F811
+def test_the_cheapest_card_is_first_and_the_cards_sit_side_by_side(client, w):  # noqa: F811
     _show()
     page = _page(client, w["owner"], w["lot"])
     assert _order(page) == ["bank", "debit", "credit"]
     assert 'data-testid="cheapest"' in _first_card(page)
-    # One column: no grid around the cards.
-    assert '<div class="pay-methods" data-testid="pay-methods">' in page
-    assert "grid-3 pay-methods" not in page
+    # Owner 2026-12-15: side by side like the auto-pay cards (one above another on a phone).
+    assert '<div class="pay-methods grid grid-3 pay-cards" data-testid="pay-methods">' in page
 
 
 def test_a_cheapest_saved_bank_moves_to_the_top(client, w):  # noqa: F811
@@ -66,9 +65,10 @@ def test_whichever_card_is_cheapest_goes_first_the_rest_keep_their_order():
     assert [c["cheapest"] for c in cards] == [True, False, False]
 
 
-def test_the_stack_is_one_card_per_row_on_every_screen():
+def test_the_cards_are_three_across_and_one_per_row_on_a_phone():
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
-    assert re.search(r"\.pay-methods \{[^}]*flex-direction: column", css)
+    assert not re.search(r"\.pay-methods \{[^}]*flex-direction: column", css)
+    assert re.search(r"\.grid-3\.pay-cards:has\(> \.stat\) \{ grid-template-columns: minmax\(0, 1fr\)", css)
 
 
 def test_save_this_bank_is_ticked_by_default(client, w):  # noqa: F811
@@ -77,7 +77,10 @@ def test_save_this_bank_is_ticked_by_default(client, w):  # noqa: F811
     page = _page(client, w["owner"], w["lot"])
     box = re.search(r'<input type="checkbox" name="save_bank"[^>]*>', page).group(0)
     assert box.endswith(" checked>")
-    assert "Stripe asks you to agree to a standing debit authorization" in page
+    # Owner 2026-12-15: one short line that never reads like auto-pay.
+    assert "Remember this bank for next time</label>" in page
+    assert "Only used when you choose it; nothing is taken automatically." in page
+    assert "standing debit authorization" not in page
 
 
 # --- Told when the bank is saved (owner, 2026-12-05: "If I remove the account

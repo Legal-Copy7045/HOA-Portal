@@ -303,7 +303,7 @@ def _customer(account, livemode: bool) -> str:
     )
     customer_id = str(customer.get("id") or "")
     if not customer_id.startswith("cus_") or bool(customer.get("livemode")) != livemode:
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError("Automatic payments could not be set up right now. Please try again later.")
     try:
         with transaction.atomic():
             StripeCustomer.objects.create(
@@ -480,7 +480,7 @@ def start_setup(
         customer_id = _customer(account, cfg.livemode)
     except stripe_api.StripeError as exc:
         raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
+            "Automatic payments could not be set up right now. Please try again later."
         ) from exc
     setup = AutopaySetup.objects.create(
         nonce=secrets.token_hex(32),
@@ -505,7 +505,7 @@ def start_setup(
     except stripe_api.StripeError as exc:
         _set_setup_state(setup, SetupState.FAILED)
         raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
+            "Automatic payments could not be set up right now. Please try again later."
         ) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
@@ -515,7 +515,7 @@ def start_setup(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_setup_state(setup, SetupState.FAILED)
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError("Automatic payments could not be set up right now. Please try again later.")
     AutopaySetup.objects.unscoped("setup session").filter(pk=setup.pk).update(session_id=session_id)
     record_event(
         "payments.autopay_setup_started",

@@ -2145,7 +2145,7 @@ def test_payers_see_hoa_costs_under_each_pay_button_and_one_cheapest_badge(
     page = html_lib.unescape(response.content.decode())
     assert "Choose how to pay $150.00" in page
     cards = _pay_cards(page)
-    costs = ("HOA costs: $1.20", "HOA costs: $4.65", "HOA costs: $4.78")  # bank, debit, credit
+    costs = ("HOA costs: <strong>$1.20</strong>", "HOA costs: <strong>$4.65</strong>", "HOA costs: <strong>$4.78</strong>")  # bank, debit, credit
     assert len(cards) == 3
     for card, cost in zip(cards, costs, strict=True):
         assert cost in card

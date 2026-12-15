@@ -218,7 +218,7 @@ def test_costs_show_under_each_pay_button_only_when_switched_on(client, aw):
     for card, pay, cost in zip(
         cards,
         ("Pay $150.00", "Pay $150.00", "Pay $154.50"),
-        ("HOA costs: $1.20", "HOA costs: $4.65", "HOA costs: $4.78"),
+        ("HOA costs: <strong>$1.20</strong>", "HOA costs: <strong>$4.65</strong>", "HOA costs: <strong>$4.78</strong>"),
         strict=True,
     ):
         assert pay in card and cost in card
@@ -245,7 +245,7 @@ def test_the_page_stays_scoped_to_the_payers_own_home(client, aw):
     assert "Choose how to pay $70.00" in page
     assert "1 Alpha Way" not in page and "$150.00" not in page and "$154.50" not in page
     # Bank 0.8% of $70.00 = 56c; debit 2.9% + 30c = 233c; credit on $72.10 = 239c.
-    for cost in ("HOA costs: $0.56", "HOA costs: $2.33", "HOA costs: $2.39"):
+    for cost in ("HOA costs: <strong>$0.56</strong>", "HOA costs: <strong>$2.33</strong>", "HOA costs: <strong>$2.39</strong>"):
         assert cost in page
     # The board and the manager see no payment cards for A's home.
     for user in (aw["board"], make_member(roles=[Role.MANAGER])):

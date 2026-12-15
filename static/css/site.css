@@ -143,14 +143,23 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .grid { display: grid; gap: 1rem; margin-bottom: 1rem; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-/* Ways to pay: one card per row, never side by side, the Cheapest first (owner, 2026-12-05). */
-.pay-methods { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
+/* Ways to pay (One-time payment and auto-pay): side by side on a wide screen, one above another
+   on a phone, the Cheapest first (owner 2026-12-15: "consistent across all 3 options"; the cards
+   are .grid.grid-3.pay-cards). Anything one card has more of (Save this bank) goes under its HOA costs, so buttons line up. */
+.pay-methods { margin: .6rem 0; }
+.pay-cards > .stat { display: flex; flex-direction: column; align-items: flex-start; }
 /* A saved bank shown alone; the other ways behind "Choose other payment methods" (owner, 2026-12-05). Tap targets 44px on a phone. */
 .pay-other-methods > summary { padding: .7rem 0; cursor: pointer; font-weight: 600; color: var(--green-700); }
 .pay-other-methods > .pay-methods { margin-top: 0; }
 .pay-method button.link, .saved-bank button.link { min-height: 44px; }
 /* Cards side by side keep their figures and buttons level: a Cheapest badge never makes one label taller (auto-pay cards, owner 2026-12-15). */
 .pay-cards > .stat .label { min-height: 1.5rem; }
+/* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
+.pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
+/* "Remember this bank" on the bank card: the box and its words on one short line (owner 2026-12-15: it took too much room). */
+.save-bank-choice { align-self: stretch; margin-top: .5rem; }
+.save-bank-choice > label { display: inline; margin: 0 0 0 .3rem; vertical-align: middle; }
+.save-bank-choice > input { vertical-align: middle; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 /* .split-flow (owner 2026-12-11, empty gaps): what follows the main card (.split-after: a draft

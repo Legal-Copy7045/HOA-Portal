@@ -6,7 +6,7 @@
   </nav>
   {% with sb=mp.saved_bank %}{% if sb.saved %}
   {# Remove (D-SAVED-BANK: any payer of the account). One form; its button sits in the saved-bank card, the One-time amount step or the line below (owner, 2026-12-05: "That box should have a link to remove the saved bank account"). #}
-  <form method="post" action="{% url 'saved_bank_remove' mp.lot.pk %}" id="{{ mp.anchor }}-remove-bank" class="inline" data-confirm="Remove the saved bank account? Nothing more can be taken from it through the portal, and it is removed at Stripe.">{% csrf_token %}</form>
+  <form method="post" action="{% url 'saved_bank_remove' mp.lot.pk %}" id="{{ mp.anchor }}-remove-bank" class="inline" data-confirm="Remove the saved bank account? Nothing more can be taken from it through the portal, and it is removed from the payment provider.">{% csrf_token %}</form>
   {% if not sb.usable %}<div class="saved-bank" data-testid="saved-bank"><p>Saved bank: <strong>{{ sb.label }}</strong>{% if sb.mine %} (saved by you; it can't be used for this home now){% else %} (saved by another payer of this home; only they can pay from it){% endif %}. <button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove</button></p></div>{% endif %}
   {% elif sb.failed %}<p class="alert warning" role="note" data-testid="saved-bank-failed">{% icon "alert" %}<span>A payment from your saved bank ({{ sb.failed.label }}) didn't go through on {{ sb.failed.on|date:"M j" }}, so it can no longer be used. Pay another way; you can save a bank account again on your next bank payment.</span></p>{% endif %}{% endwith %}
   <div id="{{ mp.anchor }}-open" data-testid="make-payment-open">
@@ -41,8 +41,9 @@
     {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}" data-pay-swap>Pay only some charges</a></p>
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
-    <div class="pay-methods" data-testid="pay-methods">{# One above another, the Cheapest at the top (owner, 2026-12-05). #}
-    {% if mp.saved_card %}{% with sb=mp.saved_card %}{# A saved bank this payer may use is shown alone; the other ways sit behind "Choose other payment methods" (owner, 2026-12-05), no scripts needed. #}
+    {# Side by side on a wide screen, one above another on a phone, the Cheapest first: the same as the auto-pay cards (owner 2026-12-15: "consistent across all 3 options"; was one above another, 2026-12-05). #}
+    <div class="pay-methods{% if not mp.saved_card %} grid grid-3 pay-cards{% endif %}" data-testid="pay-methods">
+    {% if mp.saved_card %}<div class="grid grid-3 pay-cards">{% with sb=mp.saved_card %}{# A saved bank this payer may use is shown alone; the other ways sit behind "Choose other payment methods" (owner, 2026-12-05), no scripts needed. #}
       <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
@@ -51,15 +52,15 @@
         <div class="value">{{ sb.total_cents|cents }}</div>
         <button type="submit"{% if sb.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ sb.total_cents|cents }} from {{ mp.saved_bank.label }}</button>
         {% if sb.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
-        {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ sb.hoa_cost_cents|cents }}</div>{% endif %}
+        {% if mp.show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ sb.hoa_cost_cents|cents }}</strong></div>{% endif %}
         <div class="small"><button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove saved bank</button></div>
-      </form>{% endwith %}
+      </form></div>{% endwith %}
       {% if mp.other_cards %}<details class="pay-other-methods" data-testid="pay-other-methods"><summary>Choose other payment methods</summary>
-      <div class="pay-methods">{% for o in mp.other_cards %}{% include "payments/_pay_card.html" %}{% endfor %}</div>
+      <div class="pay-methods grid grid-3 pay-cards">{% for o in mp.other_cards %}{% include "payments/_pay_card.html" %}{% endfor %}</div>
       </details>{% endif %}
     {% else %}{% for o in mp.pay_cards %}{% include "payments/_pay_card.html" %}{% endfor %}{% endif %}
     </div>
-    <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
+    <p class="small muted">You pay on a secure payment page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
     {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Choose a different amount to pay</a></p>{% endif %}
     {% endif %}
   </section>
@@ -75,7 +76,7 @@
       {% if info.review %}<p data-testid="autopay-review"><span class="status tone-warning">Waiting</span> {{ info.review_text }} Nothing is charged until a board member approves it; you are emailed if it is declined or not decided within 14 days.</p>
       {% elif info.description %}<p>{{ info.description }}</p>{% endif %}
       {% for line in info.bridge_text %}<p data-testid="autopay-bridge">{{ line }}</p>{% endfor %}
-      {% if info.waiting %}<p class="small">A bank account is waiting to be verified (Stripe emails you about small test deposits). It is used once verified.</p>{% endif %}
+      {% if info.waiting %}<p class="small">A bank account is waiting to be verified (you are emailed about small test deposits). It is used once verified.</p>{% endif %}
     </div>
     {% include "payments/_autopay_installments.html" %}
     {% if mp.option == "annual" %}
@@ -90,7 +91,7 @@
     <details{% if info.status == "paused" %} open{% endif %}><summary>Use a different bank account or card</summary>
       {% include "payments/_autopay_setup_form.html" %}
     </details>
-    <form method="post" action="{% url 'autopay_cancel' mp.lot.pk %}" data-confirm="Turn off automatic payments? Nothing more is charged automatically, and the saved payment method is removed at Stripe. You can pay by hand or set it up again any time.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Turn off automatic payments</button></div></form>
+    <form method="post" action="{% url 'autopay_cancel' mp.lot.pk %}" data-confirm="Turn off automatic payments? Nothing more is charged automatically, and the saved payment method is removed from the payment provider. You can pay by hand or set it up again any time.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Turn off automatic payments</button></div></form>
     {% elif mp.autopay_other %}
     <p data-testid="autopay-switch"><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.</p>
     <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}

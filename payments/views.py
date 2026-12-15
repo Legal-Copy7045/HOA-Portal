@@ -572,11 +572,11 @@ def autopay_return(request, pk):
     elif state == SetupState.WAITING:
         messages.info(
             request,
-            "Your bank account needs to be verified first (Stripe emails you about small test "
+            "Your bank account needs to be verified first (you are emailed about small test "
             "deposits). Automatic payments start once it is verified.",
         )
     elif state == SetupState.OPEN:
-        messages.info(request, "Waiting for Stripe. Refresh My account in a minute.")
+        messages.info(request, "Waiting for the payment provider. Refresh My account in a minute.")
     else:
         messages.error(request, "Automatic payments were not set up. Nothing was saved.")
     return redirect(_setup_back(setup))

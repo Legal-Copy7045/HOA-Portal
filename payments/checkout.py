@@ -428,7 +428,7 @@ def start(
         )
     except stripe_api.StripeError as exc:
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("Stripe could not start the payment. Please try again later.") from exc
+        raise PaymentError("The payment could not be started right now. Please try again later.") from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (
@@ -437,7 +437,7 @@ def start(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("Stripe could not start the payment. Please try again later.")
+        raise PaymentError("The payment could not be started right now. Please try again later.")
     PendingCheckout.objects.unscoped("checkout session").filter(pk=checkout.pk).update(
         session_id=session_id
     )

@@ -1,4 +1,4 @@
-{% load portal %}{# One One-time payment card that goes to Stripe's page (bank, debit, credit). o = one of mp.pay_cards (payments.hub._pay_options). #}
+{% load portal %}{# One One-time payment card that goes to the payment provider's page (bank, debit, credit). o = one of mp.pay_cards (payments.hub._pay_options). #}
       <form method="post" action="{% url 'pay_checkout' mp.lot.pk %}" class="stat pay-method">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
@@ -6,8 +6,9 @@
         <div class="label">{{ o.label }}{% if o.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
         <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
         <div class="value">{{ o.total_cents|cents }}</div>
-        {% if o.method == "bank" and mp.saved_bank.save_locked %}<div class="small muted" data-testid="save-bank-locked">Saving a bank: {{ mp.saved_bank.save_locked }}</div>{% endif %}{% if o.method == "bank" and mp.saved_bank.can_save %}<div class="small"><input type="checkbox" name="save_bank" value="1" id="{{ mp.anchor }}-save-bank" data-testid="save-bank" checked>{# Ticked by default (owner, 2026-12-05); the payer can untick it and still agrees on Stripe's page. #} <label for="{{ mp.anchor }}-save-bank">Save this bank for future payments</label><br><span class="muted">Stripe asks you to agree to a standing debit authorization. Later payments are then taken from this bank here, without Stripe's page; you can remove it any time.</span></div>{% endif %}
         <button type="submit"{% if o.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ o.total_cents|cents }}</button>
         {% if o.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
-        {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ o.hoa_cost_cents|cents }}</div>{% endif %}
+        {% if mp.show_costs %}<div class="small hoa-cost" data-testid="hoa-cost">HOA costs: <strong>{{ o.hoa_cost_cents|cents }}</strong></div>{% endif %}
+        {# Under the costs, so every card's button and HOA costs line up (owner 2026-12-15: side by side). #}
+        {% if o.method == "bank" and mp.saved_bank.save_locked %}<div class="small muted" data-testid="save-bank-locked">Saving a bank: {{ mp.saved_bank.save_locked }}</div>{% endif %}{% if o.method == "bank" and mp.saved_bank.can_save %}<div class="small save-bank-choice"><input type="checkbox" name="save_bank" value="1" id="{{ mp.anchor }}-save-bank" data-testid="save-bank" checked>{# Ticked by default (owner, 2026-12-05); the payer can untick it and still agrees on the payment page. Owner 2026-12-15: short, and never reads like auto-pay. #} <label for="{{ mp.anchor }}-save-bank">Remember this bank for next time</label><br><span class="muted">Only used when you choose it; nothing is taken automatically.</span></div>{% endif %}
       </form>

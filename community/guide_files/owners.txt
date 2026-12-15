@@ -32,7 +32,7 @@ Open [[My account]] from the menu (under My home). It shows, top to bottom, your
 1. On [[My account]], choose [[Make a one-time payment]].
 2. Type the amount, or open [[Pay only some charges]] and tick the charges you want to pay.
 3. Choose [[Next: choose how to pay]], then pick bank account, debit card or credit card. A credit card shows its surcharge before you pay.
-4. You pay on Stripe's secure page: the portal never sees your card or bank number. A receipt comes by email.
+4. You pay on a secure payment page: the portal never sees your card or bank number. A receipt comes by email.
 
 ![Making a one-time payment on My account](owners-pay-once)
 
