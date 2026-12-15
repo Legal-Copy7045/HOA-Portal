@@ -1212,20 +1212,13 @@ def community_rule_save(request):
                 "typed": request.POST.get("value", ""),
                 "starts": starts,
                 "starts_value": request.POST.get("starts", ""),
-                "resolution_value": request.POST.get("resolution", ""),
-                "resolution_ref": request.POST.get("resolution_ref", ""),
             },
         )
-    dues_resolution = {}
-    if form.cleaned_data.get("key") == "dues.monthly_cents":
-        # Owner 2026-12-15: the amount changes only by a board resolution.
-        dues_resolution = _dues_resolution(request)
     try:
         result = services.set_rule(
             actor=request.user,
             request=request,
             effective_month=starts,
-            **dues_resolution,
             **form.cleaned_data,
         )
     except CommunityError as exc:
@@ -1279,16 +1272,17 @@ def _dues_panel() -> dict:
         "this_month": today,
         "next_month": (today + datetime.timedelta(days=32)).replace(day=1),
         "default_next": dues_default_effective() > today,
-        "resolutions": dues_resolutions(),
         "held": held(),
+        "restate": dues_restate_url(),
     }
 
 
 @login_required
 @require_POST
 def dues_schedule_cancel(request, pk):
-    """Cancel a scheduled monthly {term} amount before it starts (D149): one
-    board member with the rule-change permission, with a reason."""
+    """Cancel a held monthly {term} change before it starts (owner
+    2026-12-15): one board member with the rule-change permission, with a
+    reason. Any other change is made by restating the budget."""
     from ledger.dues import DuesError, cancel
     from ledger.models import AssessmentRate
 
@@ -1301,7 +1295,6 @@ def dues_schedule_cancel(request, pk):
             reason=request.POST.get("reason", ""),
             actor=request.user,
             request=request,
-            **_dues_resolution(request),
         )
     except DuesError as exc:
         messages.error(request, str(exc))
@@ -1326,49 +1319,23 @@ def _dues_back(request) -> str:
     return back
 
 
-@login_required
-@require_POST
-def dues_held_confirm(request, pk):
-    """Owner 2026-12-15: a held change (typed without a board resolution
-    before 0.115) applies once the board names the resolution that adopted
-    it; one board member with the rule-change permission."""
-    from ledger.dues import DuesError, confirm_held
-    from ledger.models import AssessmentRate
+def dues_restate_url() -> dict:
+    """Where the monthly {term} changes (owner 2026-12-15): Restate budget on
+    this fiscal year's adopted budget, else the Budgets list (adopt next
+    year's budget)."""
+    from ledger.models import Budget
+    from ledger.services import fiscal_months
 
-    policy.require(request.user, "community.manage_rules")
-    rate = get_object_or_404(AssessmentRate, pk=pk)
-    back = _dues_back(request)
-    try:
-        confirm_held(rate, actor=request.user, request=request, **_dues_resolution(request))
-    except DuesError as exc:
-        messages.error(request, str(exc))
-        return redirect(back)
-    messages.success(
-        request,
-        f"Confirmed: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}.",
-    )
-    return redirect(back)
-
-
-def _dues_resolution(request) -> dict:
-    """The board resolution named with a change to the monthly {term} (owner
-    2026-12-15): an adopted resolution picked from the list, or its reference
-    typed."""
-    from governance.models import Resolution
-
-    picked = request.POST.get("resolution", "")
-    resolution = Resolution.objects.filter(pk=int(picked)).first() if picked.isdigit() else None
-    return {
-        "resolution": resolution,
-        "resolution_ref": (request.POST.get("resolution_ref") or "").strip()[:120],
-    }
-
-
-def dues_resolutions():
-    """Adopted board resolutions, newest first, to name with a change."""
-    from governance.models import Resolution
-
-    return Resolution.objects.order_by("-adopted_on", "-id")[:50]
+    today = timezone.localdate()
+    for budget in Budget.objects.filter(
+        status="adopted", fiscal_year__in=(today.year, today.year + 1)
+    ).order_by("fiscal_year", "-id"):
+        if (today.year, today.month) in fiscal_months(budget.fiscal_year):
+            return {
+                "url": reverse("budget_detail", args=[budget.pk]) + "#restate",
+                "label": f"Restate the FY{budget.fiscal_year} budget",
+            }
+    return {"url": reverse("budgets"), "label": "Budgets"}
 
 
 def _money(cents_text: str) -> str:

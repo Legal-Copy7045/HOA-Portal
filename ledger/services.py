@@ -2096,9 +2096,18 @@ def adopt_budget(
             "The draft changed after the board was asked to adopt it: send it for board "
             "approval again."
         )
+    # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
+    # or today's amount kept) is the one adoption schedules, never re-rounded
+    # to the rounding step once adopted.
+    from ledger.budget_prep import per_home
+
+    modeled = per_home(budget)
     with transaction.atomic():
         Budget.objects.filter(pk=budget.pk).update(
-            status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
+            status=BudgetStatus.ADOPTED,
+            adopted_on=timezone.localdate(),
+            adopted_by=actor,
+            proposed_monthly_cents=modeled["monthly_cents"] if modeled["homes"] else None,
         )
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)

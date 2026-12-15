@@ -134,7 +134,6 @@ def _type_monthly(client, dollars_text: str, starts: str = ""):
         "value": dollars_text,
         "citation": "Board minutes (persona)",
         "confirm": "yes",  # the page asks first when the amount changes by more than a quarter
-        # Owner 2026-12-15: the amount changes only by a board resolution.
         "resolution_ref": "Resolution P-1",
     }
     if starts:
@@ -150,82 +149,32 @@ def _rates():
 
 @pytest.mark.scenario("dues.schedule_typed")
 @pytest.mark.parametrize("who", personas("dues.schedule_typed", D.ALLOWED))
-def test_a_board_member_types_a_new_monthly_amount_and_it_starts_next_month(
-    world, signed, effects, who
-):
-    from ledger import dues
-    from ledger.models import RateSource
-
-    client = signed(who)
-    response = _type_monthly(client, "260.00")
-    assert response.status_code == 302
-    nxt, now = next_month(), today()
-    assert dues.amount_for(now.year, now.month) == M  # this month keeps its amount
-    assert dues.amount_with_citation(nxt.year, nxt.month) == (
-        26_000,
-        "Resolution P-1; Board minutes (persona)",
-    )
-    rate = _rates().objects.latest("id")
-    assert (rate.source, rate.amount_cents, rate.effective_month) == (RateSource.RULE, 26_000, nxt)
-    [event] = effects.audit("ledger.assessment_scheduled")
-    assert event.actor_id == world.user(who).pk
-    assert event.metadata["amount_cents"] == 26_000 and event.metadata["source"] == "rule"
-    page = client.get(reverse("community_settings")).content.decode()
-    scheduled = page.split('data-testid="dues-scheduled"', 1)[1][:1500]
-    assert "$260.00" in scheduled and f"{nxt:%B %Y}" in scheduled
-
-
-@pytest.mark.scenario("dues.schedule_typed", persona="president")
-def test_no_new_monthly_amount_without_a_board_resolution(world, signed, effects):
-    # Owner 2026-12-15: the homeowners' amount changes only when the board
-    # adopts a resolution to change it.
+def test_a_board_member_cannot_type_a_new_monthly_amount(world, signed, effects, who):
+    # Owner 2026-12-15: once set, the amount changes only by a board
+    # resolution adopting or restating a budget, never typed on Community
+    # settings, whatever resolution is named.
     from community.models import GoverningRule
 
-    client = signed("president")
-    data = {
-        "key": "dues.monthly_cents",
-        "value": "260.00",
-        "citation": "Board minutes (persona)",
-        "confirm": "yes",
-    }
+    client = signed(who)
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="dues-restate-link"' in page
     with nothing_happens(effects, _rates(), GoverningRule):
-        assert client.post(reverse("community_rule_save"), data).status_code == 302
-
-
-@pytest.mark.scenario("dues.schedule_cancel", persona="president")
-def test_no_cancellation_without_a_board_resolution(world, signed, effects, scheduled_rate):
-    from ledger.models import AssessmentRateCancel
-
-    client = signed("president")
-    url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
-    with nothing_happens(effects, AssessmentRateCancel):
-        assert client.post(url, {"reason": "No resolution (persona)"}).status_code == 302
-
-
-@pytest.mark.scenario("dues.schedule_typed", persona="treasurer")
-def test_the_treasurer_starts_a_new_monthly_amount_this_month_when_chosen(world, signed):
-    from ledger import dues
-
-    _type_monthly(signed("treasurer"), "255.00", starts="this")
-    now = today()
-    assert dues.amount_for(now.year, now.month) == 25_500
-    assert _rates().objects.latest("id").effective_month == now.replace(day=1)
+        assert _type_monthly(client, "260.00").status_code == 302
+        assert _type_monthly(client, "255.00", starts="this").status_code == 302
 
 
 @pytest.mark.scenario("dues.schedule_typed", persona="treasurer")
 def test_a_monthly_amount_is_never_scheduled_for_a_month_gone_by(world):
     from ledger import dues
 
-    # No page offers a past month (the form has this month and next): the
-    # service's own guard is checked directly.
+    # No page offers a past month: the service's own guard is checked directly.
     gone = (today().replace(day=1) - datetime.timedelta(days=1)).replace(day=1)
     before = _rates().objects.count()
     with pytest.raises(dues.DuesError):
         dues.schedule_from_rule(
-            amount_cents=27_000,
+            amount_cents=M,
             citation="x",
             effective_month=gone,
-            resolution_ref="Resolution 2026-11",
             actor=world.user("treasurer"),
         )
     assert _rates().objects.count() == before
@@ -241,40 +190,46 @@ def test_nobody_off_the_board_changes_the_monthly_amount(world, signed, effects,
         refused(_type_monthly(client, "1.00"), 403, who)
 
 
+def _held(world, month):
+    """Scene setting: a change typed before 0.115 without a resolution, held
+    by migration ledger 0077 (owner 2026-12-15)."""
+    from ledger.models import AssessmentRateHold, RateSource
+
+    rate = _rates().objects.create(
+        amount_cents=26_000,
+        effective_month=month,
+        source=RateSource.RULE,
+        citation="Board minutes (persona)",
+        created_by=world.user("president"),
+    )
+    AssessmentRateHold.objects.create(rate=rate)
+    return rate
+
+
 @pytest.fixture
 def scheduled_rate(world):
-    """Next month's $260.00, typed by the president (scene setting: the typing
-    itself is walked above)."""
-    from ledger import dues
-
-    return dues.schedule_from_rule(
-        amount_cents=26_000,
-        citation="Board minutes (persona)",
-        resolution_ref="Resolution 2026-11",
-        actor=world.user("president"),
-    )
+    """Next month's $260.00, held (it never applies)."""
+    return _held(world, next_month())
 
 
 @pytest.mark.scenario("dues.schedule_cancel")
 @pytest.mark.parametrize("who", personas("dues.schedule_cancel", D.ALLOWED))
-def test_a_board_member_cancels_a_scheduled_amount_before_it_starts(
+def test_a_board_member_cancels_a_held_amount_before_it_starts(
     world, signed, effects, scheduled_rate, who
 ):
     from ledger import dues
     from ledger.models import AssessmentRateCancel
 
     client = signed(who)
+    nxt = next_month()
+    assert dues.amount_for(nxt.year, nxt.month) == M
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="dues-held"' in page
     url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
-    assert (
-        client.post(
-            url, {"reason": "Restating the budget (persona)", "resolution_ref": "Resolution P-1"}
-        ).status_code
-        == 302
-    )
+    assert client.post(url, {"reason": "Not adopted (persona)"}).status_code == 302
     cancel = AssessmentRateCancel.objects.get(rate=scheduled_rate)
     assert cancel.cancelled_by_id == world.user(who).pk
-    assert cancel.reason == "Restating the budget (persona)"
-    nxt = next_month()
+    assert cancel.reason == "Not adopted (persona)"
     assert dues.amount_for(nxt.year, nxt.month) == M
     [event] = effects.audit("ledger.assessment_schedule_cancelled")
     assert event.actor_id == world.user(who).pk
@@ -282,9 +237,30 @@ def test_a_board_member_cancels_a_scheduled_amount_before_it_starts(
         "rate_id": scheduled_rate.pk,
         "amount_cents": 26_000,
         "effective_month": nxt.isoformat(),
+        "resolution_id": None,
+        "resolution_ref": "",
     }
     page = client.get(reverse("community_settings")).content.decode()
-    assert 'data-testid="dues-scheduled"' not in page
+    assert 'data-testid="dues-held"' not in page
+
+
+@pytest.mark.scenario("dues.schedule_cancel", persona="president")
+def test_a_budget_amount_is_not_cancelled_on_its_own(world, signed, effects):
+    from ledger.models import AssessmentRateCancel, RateSource
+
+    # Scene: an adopted budget's amount for next month.
+    rate = _rates().objects.create(
+        amount_cents=26_500,
+        effective_month=next_month(),
+        source=RateSource.BUDGET,
+        citation="Budget (persona)",
+    )
+    client = signed("president")
+    with nothing_happens(effects, AssessmentRateCancel):
+        response = client.post(
+            reverse("dues_schedule_cancel", args=[rate.pk]), {"reason": "Restate instead"}
+        )
+        assert response.status_code == 302
 
 
 @pytest.mark.scenario("dues.schedule_cancel", persona="secretary")
@@ -296,8 +272,8 @@ def test_a_canceled_amount_stays_on_record_and_cannot_be_canceled_twice(
 
     client = signed("secretary")
     url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
-    client.post(url, {"reason": "First (persona)", "resolution_ref": "Resolution P-1"})
-    client.post(url, {"reason": "Second (persona)", "resolution_ref": "Resolution P-2"})
+    client.post(url, {"reason": "First (persona)"})
+    client.post(url, {"reason": "Second (persona)"})
     assert AssessmentRateCancel.objects.filter(rate=scheduled_rate).count() == 1
     with pytest.raises(AppendOnlyError):
         scheduled_rate.save()
@@ -307,22 +283,13 @@ def test_a_canceled_amount_stays_on_record_and_cannot_be_canceled_twice(
 
 @pytest.mark.scenario("dues.schedule_cancel", persona="president")
 def test_an_amount_that_has_started_cannot_be_canceled(world, signed, effects):
-    from ledger import dues
     from ledger.models import AssessmentRateCancel
 
-    # Scene: this month's amount, already in effect.
-    started = dues.schedule_from_rule(
-        amount_cents=25_100,
-        citation="x",
-        effective_month=today().replace(day=1),
-        resolution_ref="Resolution 2026-11",
-        actor=world.user("treasurer"),
-    )
+    started = _held(world, today().replace(day=1))
     client = signed("president")
     with nothing_happens(effects, AssessmentRateCancel):
         response = client.post(
-            reverse("dues_schedule_cancel", args=[started.pk]),
-            {"reason": "too late", "resolution_ref": "Resolution P-3"},
+            reverse("dues_schedule_cancel", args=[started.pk]), {"reason": "too late"}
         )
         assert response.status_code == 302  # back to the page with the reason it can't
 

@@ -377,9 +377,12 @@ def budget_action(request, pk):
                 )
                 if increase_vote is None:
                     raise budget_versions.BudgetError("Choose a closed formal owners' vote.")
+            raw_monthly = (request.POST.get("monthly_amount") or "").strip()
+            monthly = parse_cents(raw_monthly) if raw_monthly else None
             budget_versions.restate(
                 budget,
                 annual=annual,
+                monthly_cents=monthly,
                 new_lines=new_lines,
                 resolution=_resolution(request),
                 resolution_ref=request.POST.get("resolution_ref", ""),
@@ -428,6 +431,7 @@ def budget_action(request, pk):
                 "effective_on": request.POST.get("effective_on", ""),
                 "reason": request.POST.get("reason", ""),
                 "increase_vote": request.POST.get("increase_vote", ""),
+                "monthly": request.POST.get("monthly_amount", ""),
                 "rows": budget_line_form.parse_new_lines(request.POST)[1],
                 "error": str(exc) or "Check the amounts.",
             }

@@ -635,7 +635,6 @@ PROTECTED = {
     "setup_needs": ("GET", None),
     "dues_schedule_cancel": ("POST", "dues_rate"),
     # D-PROPOSE-AMOUNT (0.115): the board confirms a held change with its resolution.
-    "dues_held_confirm": ("POST", "dues_rate"),
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),

@@ -42,6 +42,29 @@ def merge_reserve_lines(apps, schema_editor):
         BudgetLine.objects.filter(pk__in=[x.pk for x in extra]).delete()
 
 
+def propose_drafted_amounts(apps, schema_editor):
+    """Review BUG-001 (0.115): every draft keeps the monthly amount its
+    assessment income was drafted on, recorded as its proposed amount, so the
+    merged reserve line stays the rest of that amount instead of the next
+    Balance to Zero lowering both to today's amount or the operating need."""
+    Budget = apps.get_model("ledger", "Budget")
+    BudgetLine = apps.get_model("ledger", "BudgetLine")
+    Lot = apps.get_model("community", "Lot")
+    count = Lot.objects.count()
+    if not count:
+        return
+    for budget in Budget.objects.filter(status="draft", proposed_monthly_cents__isnull=True):
+        income = sum(
+            BudgetLine.objects.filter(
+                budget=budget, kind="income", income_source="assessments"
+            ).values_list("annual_cents", flat=True)
+        )
+        if income > 0:
+            Budget.objects.filter(pk=budget.pk).update(
+                proposed_monthly_cents=-(-income // (count * 12))
+            )
+
+
 def hold_unresolved_changes(apps, schema_editor):
     """Owner 2026-12-15: the monthly amount changes only by a board
     resolution. A change typed on Community settings without one, for a month
@@ -51,6 +74,12 @@ def hold_unresolved_changes(apps, schema_editor):
     AssessmentRate = apps.get_model("ledger", "AssessmentRate")
     AssessmentRateHold = apps.get_model("ledger", "AssessmentRateHold")
     this_month = datetime.date.today().replace(day=1)
+    # Review BUG-003: a first amount (nothing in effect yet) is setup, not a
+    # change, so it is not held.
+    if not AssessmentRate.objects.filter(
+        cancellation__isnull=True, effective_month__lte=this_month
+    ).exists():
+        return
     for rate in AssessmentRate.objects.filter(
         source="rule",
         resolution__isnull=True,
@@ -65,6 +94,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("ledger", "0076_history_close"),
         ("governance", "0026_signing_capacity"),
+        ("community", "0053_resident_in_directory"),
     ]
 
     operations = [
@@ -74,6 +104,7 @@ class Migration(migrations.Migration):
             field=models.PositiveIntegerField(blank=True, null=True),
         ),
         migrations.RunPython(merge_reserve_lines, migrations.RunPython.noop),
+        migrations.RunPython(propose_drafted_amounts, migrations.RunPython.noop),
         migrations.AddField(
             model_name="assessmentratecancel",
             name="resolution",

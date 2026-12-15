@@ -1639,7 +1639,6 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
 def _budget_dues(budget) -> dict:
     """D149: what adopting the draft schedules, or what this budget scheduled
     (cancelled or not), for the budget page."""
-    from community.views import dues_resolutions
     from ledger import dues
     from ledger.models import AssessmentRate
 
@@ -1649,7 +1648,6 @@ def _budget_dues(budget) -> dict:
         "citation": citation,
         "scheduled": [r for r in dues.scheduled() if r["applies"]],
         "held": dues.held(),
-        "resolutions": dues_resolutions(),
     }
     if budget.status == "draft":
         return {

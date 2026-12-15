@@ -642,6 +642,12 @@ def set_proposed_amount(budget: Budget, cents: int | None, *, actor, request=Non
                     f"{format_cents(figures['needed_monthly_cents'])} a month per home: propose "
                     "that or more (everything above it is the reserve contribution)."
                 )
+        if cents is None and not budget.keep_current_assessment:
+            # Review BUG-007 (0.115): the keep box is gone from the page, so a
+            # blank proposal always means today's amount (when it covers the
+            # costs), as the page says.
+            Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=True)
+            budget.refresh_from_db()
         if budget.proposed_monthly_cents != cents:
             before = budget.proposed_monthly_cents
             Budget.objects.filter(pk=budget.pk).update(proposed_monthly_cents=cents)
@@ -778,6 +784,7 @@ def restate(
     effective_on: datetime.date,
     reason: str,
     increase_vote=None,
+    monthly_cents: int | None = None,
     actor,
     request=None,
 ) -> BudgetVersion:
@@ -785,7 +792,15 @@ def restate(
     line ids to their new amount for the year. Months before the effective
     month keep their amounts; the change is spread evenly over the months
     from it on. New lines start in the effective month. A new append-only
-    version records the whole budget with the resolution and reason."""
+    version records the whole budget with the resolution and reason.
+
+    ``monthly_cents`` (owner 2026-12-15: the homeowners' monthly amount
+    changes only by restating the budget, since it changes the budget's
+    figures too): the new monthly {term} per home from the first month it can
+    be charged (the effective month, or next month once that has begun). The
+    {term} income from that month is what the amount collects, and the
+    reserve contribution takes up the difference so the budget still
+    balances; the amount is scheduled with the restatement's resolution."""
     require(actor, "budget.adopt")
     budget = Budget.objects.select_for_update().get(pk=budget.pk)
     if budget.status != BudgetStatus.ADOPTED:
@@ -841,6 +856,8 @@ def restate(
                 annual_cents=sum(months),
             )
             changed += 1
+        if monthly_cents is not None:
+            changed += _restate_amount(budget, int(monthly_cents), effective_on)
     finally:
         BUDGET_RESTATING.reset(token)
     if not changed:
@@ -882,12 +899,92 @@ def restate(
             resolution=resolution,
             resolution_ref=ref,
             increase_vote=increase_vote,
+            amount_cents=monthly_cents,
             actor=actor,
             request=request,
         )
     except dues.DuesError as exc:  # over the assessment cap: nothing is restated
         raise BudgetError(str(exc)) from exc
     return version
+
+
+def _restate_amount(budget: Budget, monthly_cents: int, effective_on: datetime.date) -> int:
+    """Set the {term} income from the first month the new amount is charged
+    to what it collects, and move the reserve contribution by the difference
+    (owner 2026-12-15). Returns how many lines changed."""
+    from core.money import format_cents
+    from ledger import budget_prep, dues
+    from ledger.services import fiscal_months
+
+    if not 0 < monthly_cents <= dues.MAX_AMOUNT_CENTS:
+        raise BudgetError("Enter the new monthly amount per home, above $0.00.")
+    count = budget_prep.homes()
+    if not count:
+        raise BudgetError("There are no homes to charge.")
+    first = dues.first_of(effective_on)
+    if first <= dues.this_month():
+        first = dues.add_months(dues.this_month(), 1)
+    keys = fiscal_months(budget.fiscal_year)
+    if (first.year, first.month) not in keys:
+        raise BudgetError(
+            "The budget's year is over for the monthly amount: it changes with next year's budget."
+        )
+    start = keys.index((first.year, first.month))
+    if dues.amount_for(first.year, first.month) == monthly_cents:
+        return 0
+    lines = lines_of(budget)
+    assess = [
+        x
+        for x in lines
+        if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+    ]
+    changed = 0
+    head = assess[0] if assess else None
+    if head is None:
+        head = BudgetLine(
+            budget=budget,
+            kind=LineKind.INCOME,
+            name="Assessments",
+            income_source=IncomeSource.ASSESSMENTS,
+            annual_cents=0,
+        )
+        lines.append(head)
+    for line in [head, *assess[1:]]:
+        months = line.monthly_cents()
+        tail = [monthly_cents * count if line is head else 0] * (12 - start)
+        if months[start:] != tail or line.pk is None:
+            line.month_cents = months[:start] + tail
+            line.annual_cents = sum(line.month_cents)
+            line.save()
+            changed += 1
+    lines = lines_of(budget)
+    net = summary(budget, lines)["net_total"]
+    if not net:
+        return changed
+    reserve = next((x for x in lines if is_rest_line(x)), None)
+    if reserve is None:
+        reserve = BudgetLine(
+            budget=budget,
+            kind=LineKind.EXPENSE,
+            name=RESERVE_NAME,
+            role=LineRole.RESERVE_CONTRIBUTION,
+            annual_cents=0,
+        )
+    months = reserve.monthly_cents()
+    try:
+        months = _restated_months(months, sum(months) + net, start)
+    except BudgetError:
+        months = None
+    if months is None or any(c < 0 for c in months[start:]):
+        need = budget_prep.per_home(budget)["needed_monthly_cents"]
+        raise BudgetError(
+            f"{format_cents(monthly_cents)} a month per home does not cover the operating "
+            f"costs (about {format_cents(need)} is needed): restate a higher amount or lower "
+            "the expenses."
+        )
+    reserve.month_cents, reserve.annual_cents = months, sum(months)
+    reserve.save()
+    return changed + 1
 
 
 def _restated_months(months: list[int], new_total: int, start: int) -> list[int]:

@@ -60,10 +60,9 @@ class AssessmentRate(AppendOnlyModel):
 class AssessmentRateHold(AppendOnlyModel):
     """Owner 2026-12-15 (D-PROPOSE-AMOUNT): a change typed on Community
     settings before the amount needed a board resolution, scheduled for a
-    month still to come, is held: it applies only once the board confirms it
-    with a resolution (``dues.confirm_held``: the held row is cancelled and
-    the same amount scheduled with the resolution) or it is cancelled. Rows
-    come only from migration ledger 0077."""
+    month still to come, is held: it never applies (the amount changes only
+    by adopting or restating a budget) and the board cancels it to clear it.
+    Rows come only from migration ledger 0077."""
 
     rate = models.OneToOneField(AssessmentRate, on_delete=models.PROTECT, related_name="hold")
     created_at = models.DateTimeField(default=timezone.now)

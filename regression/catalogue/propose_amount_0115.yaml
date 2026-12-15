@@ -1,6 +1,6 @@
 # The budget proposes the monthly assessment; one reserve contribution line;
-# the homeowners' amount changes only by a board resolution; changes typed
-# without one before 0.115 are held (owner 2026-12-15, D-PROPOSE-AMOUNT).
+# the homeowners' amount changes only by adopting or restating a budget;
+# changes typed without a resolution before 0.115 are held (owner 2026-12-15, D-PROPOSE-AMOUNT).
 # Person-only: "propose amount: " in manual.yaml.
 - feature: "Propose assessment amount on the budget page's Monthly assessment card models the draft: the amount collects the assessment income and ONE reserve contribution line holds the rest; never below the operating need; the reserve line is never typed; old drafts' two lines are folded into one"
   since: "0.115.0"
@@ -8,12 +8,18 @@
 - feature: "Send for board approval proposes the budget and the monthly amount together: the motion names the amount; adoption schedules exactly the proposed amount"
   since: "0.115.0"
   match: ["^unit:governance/tests/test_board_agenda.py::test_budget_by_written_consent", "^unit:ledger/tests/test_dues_schedule.py::test_adoption_schedules_the_per_home_amount", "^scenarios: area_governance::test_b_board_adopts_the_budget_by_written_consent"]
-- feature: "The monthly amount changes only by a board resolution: a new amount or a cancellation names it (picked or typed); the first amount and an unchanged amount need none"
+- feature: "The monthly amount changes only by a board resolution adopting or restating a budget: Community settings shows it with a link to Restate budget and refuses a typed change (whatever resolution it names); the first amount and an unchanged amount are not changes; a budget's scheduled amount is never cancelled on its own"
   since: "0.115.0"
-  match: ["^unit:ledger/tests/test_dues_schedule.py::test_a_person_changes_the_amount_only", "^unit:ledger/tests/test_dues_schedule.py::test_the_same_amount_needs_no_resolution", "^unit:ledger/tests/test_dues_schedule.py::test_community_settings_asks", "^unit:ledger/tests/test_dues_schedule.py::test_board_cancels_a_scheduled_change", "^scenarios: area_bank_payments::test_no_new_monthly_amount_without", "^scenarios: area_bank_payments::test_no_cancellation_without"]
-- feature: "A change typed without a resolution before 0.115 is held: it does not apply until the board confirms it with the resolution or cancels it, on Community settings or the budget page"
+  match: ["^unit:ledger/tests/test_dues_schedule.py::test_a_typed_change_is_refused", "^unit:ledger/tests/test_dues_schedule.py::test_the_same_amount_needs_no_restatement", "^unit:ledger/tests/test_dues_schedule.py::test_community_settings_shows_the_schedule", "^unit:ledger/tests/test_dues_schedule.py::test_a_scheduled_budget_amount_is_never_cancelled", "^scenarios: area_bank_payments::test_a_board_member_cannot_type", "^scenarios: area_bank_payments::test_a_budget_amount_is_not_cancelled"]
+- feature: "Restate budget takes a new monthly amount: the assessment income from the first chargeable month is what it collects, the reserve contribution takes up the difference, the amount is scheduled with the restatement's resolution; below the operating costs is refused"
   since: "0.115.0"
-  match: ["^unit:ledger/tests/test_dues_schedule.py::test_a_held_change", "^unit:ledger/tests/test_dues_schedule.py::test_the_board_confirms_a_held_change", "^unit:ledger/tests/test_dues_schedule.py::test_the_migration_holds"]
+  match: ["^unit:ledger/tests/test_dues_schedule.py::test_a_restatement_sets_the_monthly_amount", "^unit:ledger/tests/test_dues_schedule.py::test_a_restated_amount_below", "^unit:ledger/tests/test_dues_schedule.py::test_restate_budget_on_the_page", "^unit:ledger/tests/test_dues_schedule.py::test_the_audit_log_names_the_resolution"]
+- feature: "A change typed without a resolution before 0.115 is held: it never applies, the board cancels it on Community settings or the budget page, and it lapses once its month begins; a first amount is not held"
+  since: "0.115.0"
+  match: ["^unit:ledger/tests/test_dues_schedule.py::test_a_held_change", "^unit:ledger/tests/test_dues_schedule.py::test_the_board_cancels_a_held_change", "^unit:ledger/tests/test_dues_schedule.py::test_the_migration_holds", "^unit:ledger/tests/test_dues_schedule.py::test_a_first_amount_is_not_held", "^scenarios: area_bank_payments::test_a_board_member_cancels_a_held_amount"]
+- feature: "Upgrading keeps each draft's drafted monthly amount; adopting a kept amount off the rounding step schedules exactly that amount (0.115 security review)"
+  since: "0.115.0"
+  match: ["^unit:ledger/tests/test_dues_schedule.py::test_the_migration_keeps_each_drafts", "^unit:ledger/tests/test_dues_schedule.py::test_adopting_a_kept_amount_off_the_rounding_step", "^unit:ledger/tests/test_dues_schedule.py::test_a_blank_proposal_means", "^unit:ledger/tests/test_dues_schedule.py::test_a_typed_reference_is_kept"]
 - feature: "The Monthly assessment card and the held change read right on desktop and a phone (person-only)"
   since: "0.115.0"
   match: ["^manual:propose amount: "]

@@ -2625,16 +2625,12 @@ def set_rule(
     actor,
     request: HttpRequest | None = None,
     effective_month=None,
-    resolution=None,
-    resolution_ref: str = "",
     _agreed: bool = False,
 ):
     """Record a rule's value and citation. The monthly {term} amount
     (``dues.monthly_cents``) is also scheduled (D149): from
     ``effective_month`` (the 1st of a month, this month or later; this month
-    when not given), read by ``ledger.services.dues_amount_for``; once an
-    amount is in effect, only with the board ``resolution`` (or its typed
-    ``resolution_ref``) that changes it (owner 2026-12-15)."""
+    when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule
     from community.rules import REGISTRY, citation_problem, validate_value
 
@@ -2685,8 +2681,6 @@ def set_rule(
                     amount_cents=max(int(value or 0), 0),
                     citation=row.citation,
                     effective_month=effective_month or timezone.localdate().replace(day=1),
-                    resolution=resolution,
-                    resolution_ref=resolution_ref,
                     actor=actor,
                     request=request,
                 )
