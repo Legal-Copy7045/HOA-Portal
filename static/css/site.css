@@ -3018,3 +3018,63 @@ div.decision-letter > .send-document > p { order: 2; grid-column: 1 / -1; margin
 .house-card .person-row { display: flex; gap: .6rem; align-items: flex-start; }
 .house-card .person-row .avatar { width: 40px; height: 40px; flex: none; }
 .house-card .house-residents { margin-top: .2rem; border-top: 1px solid var(--control-line); padding-top: .5rem; }
+
+/* The searchable picker (D-PICKER, static/js/multi-picker.js): a long multi-select becomes a type-to-filter box with chips; it reuses the home picker's list, option and chip styles. */
+.multi-picker { max-width: 40rem; }
+.multi-picker > select[hidden] { display: none; }
+.multi-picker .home-picker-option .muted { font-size: .85rem; }
+/* D-REWORK (owner 2026-12-15): adding documents to a vote, election or survey: each way is one row on one grid (label, fields, button), so the rows line up. */
+.doc-add { margin: .75rem 0 .5rem; }
+.doc-add-row { display: grid; grid-template-columns: 16rem minmax(0, 1fr) 7.5rem; gap: .4rem 1rem; align-items: center; margin: 0 0 .75rem; }
+.doc-add-row > label { margin: 0; }
+.doc-add-row > button { width: 100%; }
+.doc-add-fields { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
+.doc-add-fields > * { flex: 1 1 14rem; min-width: 0; width: auto; }
+@media (max-width: 760px) { .doc-add-row { grid-template-columns: minmax(0, 1fr); } }
+/* D-REWORK (owner 2026-12-15, "Can we line up the What to bring items?"): both bring tables on one fixed column grid (comms/_bring_cols.html): one row per item, one per person; Change opens over the row instead of widening its column. */
+table.bring { table-layout: fixed; }
+table.bring col.c-item { width: 26%; }
+table.bring col.c-num { width: 7.5rem; }
+table.bring col.c-acts { width: 9rem; }
+table.bring tr.item-head td { vertical-align: middle; }
+table.bring tr.signer td { vertical-align: top; padding-top: .3rem; padding-bottom: .3rem; }
+table.bring td.left { color: var(--warning); white-space: nowrap; }
+table.bring td.left .status { color: inherit; }
+table.bring td.total { font-weight: 700; }
+table.bring .want-signup { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+table.bring .want-signup select { width: auto; }
+details.bring-change > summary, table.bring .want-change > summary { font-size: .875rem; min-height: 44px; }
+table.bring .acts details.bring-change { position: relative; }
+table.bring .acts details.bring-change[open] > .change-body { position: absolute; right: 0; top: 100%; z-index: 20; width: min(24rem, 80vw); flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: .75rem; }
+@media (max-width: 820px) {
+  table.bring colgroup { display: none; }
+  table.bring tr.item-head td.left { order: 0; width: auto; text-align: left; }
+  table.bring tr.item-head:has(> td.total) > .itemcell { flex: 1 1 auto; }
+  table.bring tr.item-head > td.total { order: 2; width: auto; margin-left: auto; }
+  table.bring .acts details.bring-change[open] > .change-body { position: static; width: auto; border: 0; box-shadow: none; padding: .4rem 0; }
+}
+/* D-REWORK (owner 2026-12-15): a draft survey or vote is set up in one column of one width; a survey question's edit panel runs under its row. */
+.list > li.question { flex-wrap: wrap; align-items: flex-start; }
+.list > li.question > details.panel { flex: 1 1 100%; margin: .25rem 0 0; box-shadow: none; }
+/* D-REWORK (owner 2026-12-15): the Annual Board Letter's facts sheet, one table across the page. */
+table.facts-table { width: 100%; table-layout: fixed; }
+table.facts-table col.c-fact { width: 28%; }
+table.facts-table col.c-value { width: 32%; }
+table.facts-table col.c-drop { width: 6.5rem; }
+table.facts-table th, table.facts-table td { vertical-align: middle; padding: .35rem .6rem; }
+table.facts-table th.fact { font-weight: 600; text-align: left; }
+table.facts-table th.fact label { margin: 0; font-weight: inherit; }
+table.facts-table td.value input, table.facts-table td.value textarea { width: 100%; max-width: 24rem; }
+table.facts-table .drop { text-align: center; }
+table.facts-table .drop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.facts-table tr.section-row th { padding-top: 1rem; border-bottom: 1px solid var(--line); }
+table.facts-table tr.section-row h3 { margin: 0; }
+@media (max-width: 760px) {
+  table.facts-table, table.facts-table tbody, table.facts-table tr, table.facts-table th, table.facts-table td { display: block; width: 100%; }
+  table.facts-table thead, table.facts-table colgroup { display: none; }
+  table.facts-table tr[data-testid="fact-row"] { padding: .5rem 0; border-top: 1px solid var(--line-2); }
+  table.facts-table th, table.facts-table td { padding: .15rem 0; }
+  table.facts-table .drop { text-align: left; }
+  table.facts-table td.drop { display: flex; align-items: center; gap: .4rem; }
+  table.facts-table .drop-label { position: static; width: auto; height: auto; clip: auto; overflow: visible; white-space: normal; margin: 0; }
+}

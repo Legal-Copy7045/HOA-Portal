@@ -10,12 +10,6 @@
       {% if e.state == "closed" %}<form method="post" action="{% url 'election_action' e.pk 'certify' %}" data-confirm="Certify these results? They are recorded permanently and the elected are proposed for board seats. You're acting for the association.">{% csrf_token %}<button type="submit">{% for_board "Certify results" %}</button></form>{% endif %}
     </div>{% endif %}</div>
   {% workflow_stages e %}
-  {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
-    {% if nominations_open and e.nominations_close_at %}<div class="alert info" id="nominations-still-open">{% icon "clock" %}<span>Nominations are open until {{ e.nominations_close_at|date:"F j, Y g:i A" }}. Voting can be opened after that.</span></div>{% endif %}
-    {% if unaccepted %}<div class="alert warning" id="unaccepted-nominees">{% icon "alert" %}<span>{{ unaccepted }} nominee{{ unaccepted|pluralize:" has,s have" }} not accepted yet. A nominee who has not accepted is not on the ballot if you open voting now, and the ballot is fixed once voting opens.{% if board_acts %} Send a reminder from the candidates list, or record a written acceptance.{% endif %}</span></div>{% endif %}
-    <p class="small muted">Closes nominations. Set when voting opens and closes: voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Owners are emailed a personal link to their ballot.</p>
-    <form method="post" action="{% url 'election_action' e.pk 'open' %}" class="form-grid" data-confirm="Close nominations and open voting? The ballot is fixed once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
-  </section>{% endif %}
   {% if nominations_form and e.state == "nominations" and e.nominations_close_at %}<details class="panel" id="nominations-close"{% if nominations_form_open %} open{% endif %}><summary>Move the nominations deadline</summary><div class="panel-body">
     <p class="small muted">Only later than {{ e.nominations_close_at|date:"M j, Y g:i A" }}, never earlier. Nominees who have not withdrawn are emailed the new time.</p>
     <form method="post" action="{% url 'election_action' e.pk 'nominations' %}" class="form-grid" data-confirm="Move the nominations deadline later? It can't be moved earlier again.">{% csrf_token %}{% include "partials/form_errors.html" with form=nominations_form %}{{ nominations_form }}<div class="form-actions"><button type="submit">Move the deadline</button></div></form></div></details>{% endif %}
@@ -74,4 +68,11 @@
   </div>
   {% if can_election_history %}{% url "timeline_election" e.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="election" %}{% endif %}
   {% include "governance/_documents.html" with target_pk=e.pk %}
+  {# D-REWORK (owner 2026-12-15): Open voting comes last, after the documents it fixes. #}
+  {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
+    {% if nominations_open and e.nominations_close_at %}<div class="alert info" id="nominations-still-open">{% icon "clock" %}<span>Nominations are open until {{ e.nominations_close_at|date:"F j, Y g:i A" }}. Voting can be opened after that.</span></div>{% endif %}
+    {% if unaccepted %}<div class="alert warning" id="unaccepted-nominees">{% icon "alert" %}<span>{{ unaccepted }} nominee{{ unaccepted|pluralize:" has,s have" }} not accepted yet. A nominee who has not accepted is not on the ballot if you open voting now, and the ballot is fixed once voting opens.{% if board_acts %} Send a reminder from the candidates list, or record a written acceptance.{% endif %}</span></div>{% endif %}
+    <p class="small muted">Closes nominations. Set when voting opens and closes: voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Owners are emailed a personal link to their ballot.</p>
+    <form method="post" action="{% url 'election_action' e.pk 'open' %}" class="form-grid" data-confirm="Close nominations and open voting? The ballot is fixed once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
+  </section>{% endif %}
 {% endblock %}

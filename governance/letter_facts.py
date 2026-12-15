@@ -60,6 +60,34 @@ KINDS = ("money", "percent", "count", "date", "text", "list")
 
 # --- Formatting --------------------------------------------------------------------------
 
+# A fact the records cannot give says so in words (owner 2026-12-15: such sentences sat in
+# money boxes, cut off). The page shows these as a muted note, not an input; leaving one out
+# still works, and an edited value is a value again.
+UNAVAILABLE = (
+    "Not in the imported history",
+    "Not kept in the portal",
+    "None recorded in the portal",
+)
+
+
+def unavailable(item: dict) -> bool:
+    value = item.get("value")
+    return isinstance(value, str) and value.startswith(UNAVAILABLE)
+
+
+def for_page(sheet: dict | None) -> dict | None:
+    """The facts sheet as the page lays it out: each item marked ``unavailable``
+    when its value is a sentence saying the records cannot give it."""
+    if not sheet:
+        return sheet
+    out = dict(sheet)
+    out["sections"] = [
+        {**section, "items": [{**i, "unavailable": unavailable(i)} for i in section.get("items", [])]}
+        for section in sheet.get("sections", [])
+    ]
+    return out
+
+
 
 def money(cents: int) -> str:
     return format_cents(int(cents))

@@ -68,7 +68,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
     run = service.draft_run(letter) if policy.can(request.user, "letter.manage") else None
     return {
         "letter": letter,
-        "sheet": letter.facts,
+        "sheet": letter_facts.for_page(letter.facts),
         "unverified": found,
         "preview": letter_draft.highlighted(letter.body, found),
         "missing_headings": letter_draft.missing_headings(letter.body) if letter.body else [],

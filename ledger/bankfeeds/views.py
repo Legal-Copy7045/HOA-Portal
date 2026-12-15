@@ -256,7 +256,7 @@ def bank_import(request):
     upload = request.FILES.get("file")
     if upload is None:
         messages.error(request, "Choose a statement file (CSV, Excel, OFX, QFX or PDF).")
-        return redirect("bank_feed")
+        return _back_to_reconcile(request) or _feed_or_reconcile(request)
     try:
         imp = imports.start(
             conn,
@@ -268,7 +268,7 @@ def bank_import(request):
         )
     except BankFeedError as exc:
         messages.error(request, str(exc))
-        return redirect("bank_feed")
+        return _back_to_reconcile(request) or _feed_or_reconcile(request)
     back = _reconcile_date(request.POST.get("reconcile_date"))
     if back:
         # Uploaded from Reconcile a bank statement (D123): go back there on commit.
@@ -279,6 +279,37 @@ def bank_import(request):
 
 
 RETURN_KEY = "bank_import_return"
+
+
+def statement_upload_context(user, accounts, reconcile_date) -> dict:
+    """"Upload a statement" on Reconcile a statement and Find the difference
+    (owner 2026-12-15: "wouldn't I need to be able to upload a statement for it
+    to be reconciled?"). The same import as the Bank feed page (D123), offered
+    whether or not the Bank feed feature is on: statement files need no bank
+    connection. ``accounts`` are the books' bank accounts (their connections)."""
+    if not policy.can(user, "bank_feed.import"):
+        return {"statement_upload": None}
+    live = {c.pk for c in services.connections()}
+    conns = [a.connection for a in accounts if a.connection_id in live]
+    if not conns:
+        return {"statement_upload": None}
+    return {
+        "statement_upload": {
+            "accounts": conns,
+            "reconcile_date": reconcile_date.isoformat() if reconcile_date else "",
+            "ai_ready": imports.ai_ready(),
+        }
+    }
+
+
+def _back_to_reconcile(request):
+    """Where an upload from Reconcile a statement goes back to on an error."""
+    from django.urls import reverse
+
+    back = _reconcile_date(request.POST.get("reconcile_date"))
+    if not back:
+        return None
+    return redirect(reverse("reconcile") + "?date=" + back)
 
 
 def _reconcile_date(value) -> str:
@@ -296,9 +327,17 @@ def _after_commit(request, imp):
     back = request.session.get(RETURN_KEY, {}).pop(str(imp.pk), "")
     request.session.modified = True
     if not back:
-        return redirect("bank_feed")
+        return _feed_or_reconcile(request)
     query = urlencode({"date": back, "feed": imp.connection_id, "import": imp.pk})
     return redirect(reverse("reconcile") + "?" + query)
+
+
+def _feed_or_reconcile(request):
+    """The Bank feed page when the feature is on; otherwise Reconcile a
+    statement, where statement files are uploaded without it."""
+    from core import features
+
+    return redirect("bank_feed" if features.enabled("bank_feeds", request) else "reconcile")
 
 
 def _import(request, pk) -> StatementImport:
@@ -378,7 +417,7 @@ def bank_import_review(request, pk):
             elif action == "discard":
                 imports.discard(imp, actor=request.user, request=request)
                 messages.success(request, "Discarded. The file is kept with the import record.")
-                return redirect("bank_feed")
+                return _feed_or_reconcile(request)
             else:
                 raise Http404
         except BankFeedError as exc:
@@ -454,6 +493,9 @@ def bank_import_review(request, pk):
                 "can_request_reversal": policy.can(request.user, "bank_feed.request_reversal"),
             }
         )
+    from core import features
+
+    context["feed_on"] = features.enabled("bank_feeds", request)
     return render(request, "ledger/bank_import_review.html", context)
 
 
