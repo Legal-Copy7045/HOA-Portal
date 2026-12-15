@@ -16,6 +16,7 @@ every URL here (core/features.py).
 from __future__ import annotations
 
 import datetime
+import re
 from functools import wraps
 
 from django.contrib import messages
@@ -269,9 +270,10 @@ def bank_import(request):
     except BankFeedError as exc:
         messages.error(request, str(exc))
         return _back_to_reconcile(request) or _feed_or_reconcile(request)
-    back = _reconcile_date(request.POST.get("reconcile_date"))
+    back = _return_target(request.POST)
     if back:
-        # Uploaded from Reconcile a bank statement (D123): go back there on commit.
+        # Uploaded from Reconcile a bank statement or Find the difference (D123): go back
+        # there on commit or discard.
         returns = request.session.get(RETURN_KEY, {})
         returns[str(imp.pk)] = back
         request.session[RETURN_KEY] = returns
@@ -281,7 +283,7 @@ def bank_import(request):
 RETURN_KEY = "bank_import_return"
 
 
-def statement_upload_context(user, accounts, reconcile_date) -> dict:
+def statement_upload_context(user, accounts, reconcile_date, bench=None) -> dict:
     """The "Upload a statement" form on Reconcile a statement and Find the difference
     (owner 2026-12-15: "wouldn't I need to be able to upload a statement for it
     to be reconciled?"). The same import as the Bank feed page (D123), offered
@@ -297,19 +299,52 @@ def statement_upload_context(user, accounts, reconcile_date) -> dict:
         "statement_upload": {
             "accounts": conns,
             "reconcile_date": reconcile_date.isoformat() if reconcile_date else "",
+            # From Find the difference: come back to it (0.113 review BUG-002).
+            # ``bench`` is Find the difference's (account id, month).
+            "bench": {"pk": bench[0], "period": bench[1]} if bench else None,
             "ai_ready": imports.ai_ready(),
         }
     }
 
 
-def _back_to_reconcile(request):
-    """Where an upload from Reconcile a statement goes back to on an error."""
+def _return_target(post) -> dict:
+    """Where an upload made beside a reconciliation goes back to: Find the difference for
+    one account and month when it came from there (0.113 review BUG-002), otherwise
+    Reconcile a statement for the date. Built from a checked id, month and date only, so
+    it can never point off the portal."""
+    date = _reconcile_date(post.get("reconcile_date"))
+    if not date:
+        return {}
+    target = {"date": date}
+    bench, period = _int(post.get("bench")), (post.get("bench_period") or "").strip()
+    if bench and re.fullmatch(r"\d{4}-\d{2}", period):
+        target.update(bench=bench, period=period)
+    return target
+
+
+def _return_url(target, imp=None) -> str:
+    from urllib.parse import urlencode
+
     from django.urls import reverse
 
-    back = _reconcile_date(request.POST.get("reconcile_date"))
-    if not back:
-        return None
-    return redirect(reverse("reconcile") + "?date=" + back)
+    if isinstance(target, str):  # an entry saved before 0.113.0
+        target = {"date": target}
+    if target.get("bench"):
+        return (
+            reverse("books_workbench", args=[target["bench"]])
+            + "?"
+            + urlencode({"period": target["period"]})
+        )
+    query = {"date": target["date"]}
+    if imp is not None:
+        query.update(feed=imp.connection_id, **{"import": imp.pk})
+    return reverse("reconcile") + "?" + urlencode(query)
+
+
+def _back_to_reconcile(request):
+    """Where an upload from Reconcile a statement goes back to on an error."""
+    back = _return_target(request.POST)
+    return redirect(_return_url(back)) if back else None
 
 
 def _reconcile_date(value) -> str:
@@ -319,17 +354,12 @@ def _reconcile_date(value) -> str:
         return ""
 
 
-def _after_commit(request, imp):
-    from urllib.parse import urlencode
-
-    from django.urls import reverse
-
+def _after_commit(request, imp, *, done=True):
     back = request.session.get(RETURN_KEY, {}).pop(str(imp.pk), "")
     request.session.modified = True
     if not back:
         return _feed_or_reconcile(request)
-    query = urlencode({"date": back, "feed": imp.connection_id, "import": imp.pk})
-    return redirect(reverse("reconcile") + "?" + query)
+    return redirect(_return_url(back, imp if done else None))
 
 
 def _feed_or_reconcile(request):
@@ -417,7 +447,8 @@ def bank_import_review(request, pk):
             elif action == "discard":
                 imports.discard(imp, actor=request.user, request=request)
                 messages.success(request, "Discarded. The file is kept with the import record.")
-                return _feed_or_reconcile(request)
+                # Back where the upload started (0.113 review BUG-005).
+                return _after_commit(request, imp, done=False)
             else:
                 raise Http404
         except BankFeedError as exc:

@@ -92,3 +92,76 @@ def test_the_form_posts_the_import_and_comes_back(w):
     assert f'name="reconcile_date" value="{DAY.isoformat()}"' in html
     # One account: no choice to make.
     assert f'name="account" value="{w["conn"].pk}"' in html and 'id="su-account"' not in html
+
+
+def _upload(client, w, **extra):
+    return client.post(
+        reverse("bank_import"),
+        {
+            "account": w["conn"].pk,
+            "file": SimpleUploadedFile("october.csv", CSV.encode()),
+            "reconcile_date": DAY.isoformat(),
+            **extra,
+        },
+    )
+
+
+def test_an_upload_from_find_the_difference_goes_back_there(client, w):
+    """0.113 review BUG-002: with two or more accounts Reconcile lists them, so an upload made
+    on one account's Find the difference page comes back to that page, on an error too."""
+    client.force_login(w["manager"])
+    bench = reverse("books_workbench", args=[7]) + "?period=2026-10"
+    failed = client.post(
+        reverse("bank_import"),
+        {
+            "account": w["conn"].pk,
+            "reconcile_date": DAY.isoformat(),
+            "bench": "7",
+            "bench_period": "2026-10",
+        },
+    )
+    assert failed["Location"] == bench
+    _upload(client, w, bench="7", bench_period="2026-10")
+    imp = StatementImport.objects.get()
+    review = reverse("bank_import_review", args=[imp.pk])
+    client.post(
+        review, {"action": "map", "col_date": "0", "col_description": "1", "col_amount": "2"}
+    )
+    back = client.post(
+        review, {"action": "commit", "line": list(imp.lines.values_list("pk", flat=True))}
+    )
+    assert back["Location"] == bench
+
+
+def test_a_forged_return_stays_on_the_portal(client, w):
+    client.force_login(w["manager"])
+    response = client.post(
+        reverse("bank_import"),
+        {
+            "account": w["conn"].pk,
+            "reconcile_date": DAY.isoformat(),
+            "bench": "7",
+            "bench_period": "//evil.example/x",
+        },
+    )
+    assert response["Location"] == reverse("reconcile") + "?date=" + DAY.isoformat()
+
+
+def test_discarding_an_upload_from_reconcile_goes_back_there(client, w):
+    """0.113 review BUG-005: discard returns where the upload started and forgets it."""
+    client.force_login(w["manager"])
+    _upload(client, w)
+    imp = StatementImport.objects.get()
+    back = client.post(reverse("bank_import_review", args=[imp.pk]), {"action": "discard"})
+    assert back["Location"] == reverse("reconcile") + "?date=" + DAY.isoformat()
+    assert str(imp.pk) not in client.session.get("bank_import_return", {})
+
+
+def test_the_workbench_form_carries_its_way_back(w):
+    setup = [SimpleNamespace(connection=w["conn"], connection_id=w["conn"].pk)]
+    ctx = statement_upload_context(w["board"], setup, DAY, bench=(7, "2026-10"))
+    html = render_to_string(
+        "ledger/_statement_upload.html", {"statement_upload": ctx["statement_upload"]}
+    )
+    assert '<input type="hidden" name="bench" value="7">' in html
+    assert '<input type="hidden" name="bench_period" value="2026-10">' in html

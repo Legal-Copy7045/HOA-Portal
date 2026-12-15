@@ -122,8 +122,10 @@ def test_unavailable_facts_are_notes_and_lists_are_their_lines(board):
         {"sheet": letter_facts.for_page(sheet), "letter": SimpleNamespace(pk=1), "edit": True},
     )
     assert 'name="v-income"' in page and 'name="drop-income"' in page
-    # Not available: a note, no box (a save leaves it as it is), still able to be left out.
-    assert 'name="v-credits"' not in page and 'data-testid="fact-unavailable"' in page
+    # Not available: a note with an empty Enter it box (saved empty, the note stays), still
+    # able to be left out (0.113 review BUG-001).
+    assert 'data-testid="fact-unavailable"' in page
+    assert '<input id="v-credits" name="v-credits" value=""' in page
     assert 'name="drop-credits"' in page
     # A list fact is its lines, never template code (0.113 found "{{ item.value|join" shown).
     assert "{{" not in page and "Paint the fence&#10;Seal the path" in page

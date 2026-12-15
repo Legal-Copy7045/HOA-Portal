@@ -193,7 +193,10 @@
         var last = picked[picked.length - 1];
         if (last) {
           last.selected = false;
+          // Same as a chip's remove button: tell the form, refresh an open list (0.113 review BUG-003).
+          select.dispatchEvent(new Event("change", { bubbles: true }));
           renderChips();
+          if (!list.hidden) open();
           say(last.textContent + " removed.");
         }
       }
@@ -202,6 +205,8 @@
     if (select.required && select.form) {
       select.required = false;
       select.form.addEventListener("submit", function (e) {
+        // A Cancel-style button (formnovalidate) still goes through (0.113 review BUG-006).
+        if ((e.submitter && e.submitter.formNoValidate) || select.form.noValidate) return;
         if (all().some(function (o) { return o.selected; })) return;
         e.preventDefault();
         input.setCustomValidity("Choose at least one " + noun + ".");
@@ -220,6 +225,4 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { init(); });
   else init();
-  // Pages swapped in by HTMX.
-  document.addEventListener("htmx:load", function (e) { init(e.target); });
 })();

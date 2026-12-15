@@ -61,8 +61,9 @@ KINDS = ("money", "percent", "count", "date", "text", "list")
 # --- Formatting --------------------------------------------------------------------------
 
 # A fact the records cannot give says so in words (owner 2026-12-15: such sentences sat in
-# money boxes, cut off). The page shows these as a muted note, not an input; leaving one out
-# still works, and an edited value is a value again.
+# money boxes, cut off). The page shows these as a muted note with an "Enter it" box (0.113
+# review BUG-001); saved empty, the note stays; leaving one out still works, and a typed value
+# is a value again.
 UNAVAILABLE = (
     "Not in the imported history",
     "Not kept in the portal",

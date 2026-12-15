@@ -1126,7 +1126,7 @@ def books_workbench(request, pk):
             # D169: possible double payments in the first 60 days.
             "double_payments": _double_payments(request),
             # Owner 2026-12-15: upload this account's statement here.
-            **statement_upload_context(request.user, [setup], bench.end),
+            **statement_upload_context(request.user, [setup], bench.end, bench=(pk, key)),
         },
     )
 

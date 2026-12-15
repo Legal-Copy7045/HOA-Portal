@@ -742,3 +742,30 @@ def test_the_letter_is_called_the_annual_board_letter_everywhere_people_read():
             text = path.read_text(encoding="utf-8")
             found += [f"{path.relative_to(root)}" for _ in old.finditer(text)]
     assert not found, sorted(set(found))
+
+
+def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):
+    """0.113 review BUG-001: a fact shown as a note ("Not in the imported history") keeps an
+    Enter it box; saving the sheet with the box empty keeps the note, a typed value replaces it."""
+    letter = service.start(FY, actor=w["pres"])
+    item = next(
+        i
+        for s in letter.facts["sections"]
+        for i in s["items"]
+        if i.get("kind") not in ("list", "money", "count", "percent")
+    )
+    key = item["key"]
+    service.save_facts(
+        letter, values={key: letter_facts.NOT_IN_HISTORY}, removed=[], actor=w["pres"]
+    )
+    _fresh(client, w["pres"])
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    assert 'data-testid="fact-unavailable"' in page
+    assert f'<summary>Enter it</summary><label for="v-{key}" class="sr-only">' in page
+    url = reverse("presidents_letter_action", args=[letter.pk, "facts"])
+    client.post(url, {f"v-{key}": ""})
+    letter.refresh_from_db()
+    assert _facts(letter.facts)[key] == letter_facts.NOT_IN_HISTORY
+    client.post(url, {f"v-{key}": "Closed March 3"})
+    letter.refresh_from_db()
+    assert _facts(letter.facts)[key] == "Closed March 3"
