@@ -47,7 +47,7 @@
           <div class="field"><label for="wo-to">Send to</label><input type="email" id="wo-to" name="to_address" maxlength="254" required autocomplete="off"></div>
           {% if may_save_email %}<div class="field"><label><input type="checkbox" name="save_email" value="1" checked data-testid="save-email"> Save this email on the vendor's record</label></div>{% endif %}{% endif %}
           <div class="field"><label><input type="checkbox" name="include_owner" value="1"> Include the homeowner's name and phone for access</label></div>
-          <div class="form-actions"><button type="submit" data-testid="send-wo">{% icon "mail" %} {{ send_label }}</button><a class="btn secondary small" href="{% url 'work_order_pdf' obj.pk %}" target="_blank" rel="noopener">{% icon "file" %} See the PDF</a></div>
+          <div class="form-actions"><button type="submit" data-testid="send-wo">{% icon "email" %} {{ send_label }}</button><a class="btn secondary small" href="{% url 'work_order_pdf' obj.pk %}" target="_blank" rel="noopener">{% icon "file" %} See the PDF</a></div>
         </form>{% endif %}
         {% if sends %}<ul class="list small" data-testid="wo-sends">{% for s in sends %}<li>{% if s.mode == "authorized" %}Authorized work order{% elif s.mode == "rfq" %}Request for quote{% else %}Sent{% endif %}{% if s.mode %} sent{% endif %} to {{ s.vendor.name }} on {{ s.sent_at|date:"M j, Y g:i A" }} by a {{ s.sent_by_role }}{% if s.typed_address %} (to an address typed for this send){% endif %}{% if s.included_owner_contact %} · homeowner's name and phone included{% endif %}</li>{% endfor %}</ul>{% endif %}
       </section>{% endif %}

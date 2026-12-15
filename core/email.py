@@ -194,7 +194,7 @@ def tag(message):
     tagged.portal_about = _about.get()
     tagged.portal_intended = list(message.recipients())
     # D178: what the caller built, before its HTML and bounce token, so a
-    # message the pre-launch mail hold keeps can be sent again as it was.
+    # message the pre-launch message hold keeps can be sent again as it was.
     tagged.portal_original = message
     return tagged
 
@@ -367,7 +367,7 @@ class RedirectingBackend(BaseEmailBackend):
         from comms import mailhold
 
         # D173: the association inbox's own connection test passes the
-        # pre-launch mail hold; it is recognised before tagging changes it.
+        # pre-launch message hold; it is recognised before tagging changes it.
         mailhold.mark_inbox_tests(email_messages)
         email_messages = _tagged(email_messages)
         if not target:
@@ -387,7 +387,7 @@ class RedirectingBackend(BaseEmailBackend):
         each accepted message, so its delivery reports still match and a
         retry is not taken for a first send.
 
-        The pre-launch mail hold (D173, ``comms.mailhold``) is the last
+        The pre-launch message hold (D173, ``comms.mailhold``) is the last
         word here, the one point every backend's send goes through: only
         the recipients it allows are handed to the relay."""
         from comms import mailhold

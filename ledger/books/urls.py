@@ -21,6 +21,8 @@ urlpatterns = [
         views.books_start_from_history,
         name="books_start_from_history",
     ),
+    # D-HISTORY-CLOSE (owner 2026-12-15): close every month and year of the history at once.
+    path("finance/close/history/", views.books_close_history, name="books_close_history"),
     path("finance/accounting/books/categories/", views.books_coding, name="books_coding"),
     # Adjusting journal entries (0.54.0): Finance → Accounting → Journal entries.
     path("finance/accounting/journal/", views_journal.journal_entries, name="journal_entries"),

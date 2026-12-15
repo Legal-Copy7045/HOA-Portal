@@ -11,7 +11,7 @@
   <form method="get" class="inline-form" data-testid="payables-as-of"><div><label for="as-of">As of</label><input id="as-of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}"></div><button type="submit" class="secondary">Show</button></form>
   {% for g in groups %}
   <section class="card" data-testid="payables-{{ g.key }}"><h2>{{ g.label }} <span class="small muted">{{ g.total|cents }}</span></h2>
-    {% if g.vendors %}<div class="table-wrap"><table class="stack-sm">
+    {% if g.vendors %}<div class="table-wrap"><table class="stack-sm cols-aligned">
       <thead><tr><th scope="col">Vendor</th>{% for label in bucket_labels %}<th scope="col" class="num">{{ label }}</th>{% endfor %}<th scope="col" class="num">Total</th></tr></thead>
       <tbody>{% for r in g.vendors %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_statement' r.vendor.pk %}">{{ r.vendor.name }}</a> <span class="small muted">{{ r.lines|length }} invoice{{ r.lines|length|pluralize }}</span></td>
         {% for label, cents in r.cells %}<td class="num" data-label="{{ label }}">{{ cents|cents }}</td>{% endfor %}<td class="num" data-label="Total"><strong>{{ r.total|cents }}</strong></td></tr>{% endfor %}</tbody>

@@ -284,7 +284,8 @@ _RESET = {
         OpeningCorrectionAgreement GLEntry PeriodClose PeriodReopenRequest
         PeriodReopenDecision ExceptionNote ExceptionAgreement CloseRun YearEndPackage
         InvoiceAccrual BooksStartRequest
-        BooksStartDecision BooksStartFromHistory HistoricUpload HistoricUploadScan HistoricBatch
+        BooksStartDecision BooksStartFromHistory HistoryCloseRequest HistoryCloseDecision
+        HistoricUpload HistoricUploadScan HistoricBatch
         HistoricRecord HistoricCorrection HistoricCorrectionDecision
         HistoricMonthBasis HistoricDifferenceNote JournalEntry JournalLine
         JournalDecision ChargeBack ChargeBackDecision AnomalyRun AnomalyFinding AnomalyDecision
@@ -302,7 +303,7 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome StatementSend
+        YearEndOutcome StatementSend ReserveDue
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

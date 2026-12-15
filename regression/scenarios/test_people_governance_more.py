@@ -136,7 +136,7 @@ def test_a_board_member_never_decides_a_violation_on_their_own_home(world, effec
 )
 def test_the_notice_letter_reaches_the_owner_by_their_chosen_way(world, effects, who, lot_name):
     """Noticing records the step only (docs/claude/comms.md: the violation
-    notice is a PDF, "Send by email" or "Send by mail" beside it): the owner
+    notice is a PDF, "Send by email" or "Send by paper mail" beside it): the owner
     who chose email gets it attached; the paper owner gets a Paper mail letter."""
     from comms import document_send
 

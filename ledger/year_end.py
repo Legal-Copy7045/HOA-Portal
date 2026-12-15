@@ -211,6 +211,10 @@ def _create(
     excess=None,
     credit=0,
     operating_minimum_cents=None,
+    from_today=False,
+    restates=None,
+    due=0,
+    release=0,
 ) -> YearEndProposal:
     from governance import agenda
 
@@ -221,6 +225,10 @@ def _create(
             amount_cents=max(0, int(amount)),
             credit_cents=max(0, int(credit or 0)),
             operating_minimum_cents=operating_minimum_cents,
+            effective_on=timezone.localdate() if from_today else None,
+            restates=restates,
+            due_cents=max(0, int(due or 0)),
+            release_cents=max(0, int(release or 0)),
             working=working,
             excess=excess,
             proposed_by=_user(actor),
@@ -236,6 +244,8 @@ def _create(
                 "fiscal_year": fy,
                 "amount_cents": prop.amount_cents,
                 "credit_cents": prop.credit_cents,
+                "release_cents": prop.release_cents,
+                "restates_id": prop.restates_id,
             },
         )
         agenda.propose(SOURCE[step], prop, actor=actor, request=request)
@@ -247,12 +257,16 @@ def propose_minimum(
     fiscal_year: int,
     amount_cents: int,
     operating_minimum_cents: int | None = None,
+    from_today: bool = False,
     actor,
     request=None,
 ):
     """The board sets the reserve target and the operating minimum for the
     year after ``fiscal_year`` (resolution 1); it goes on the board agenda.
-    A blank operating minimum keeps the board's operating cash floor rule."""
+    A blank operating minimum keeps the board's operating cash floor rule.
+    ``from_today`` (0.111.0, owner 2026-12-15: the board revises them
+    whenever it needs to): in force from the day it is adopted, for the
+    current fiscal year, instead of from the coming year's first day."""
     require(actor, "reserves.manage")
     if actor is SYSTEM:
         raise YearEndError("A board member sets the reserve target.")
@@ -260,6 +274,8 @@ def propose_minimum(
         raise YearEndError("Enter the reserve target for the coming year (0 to end it).")
     if operating_minimum_cents is not None and int(operating_minimum_cents) < 0:
         raise YearEndError("The operating minimum cannot be negative.")
+    if from_today:
+        fiscal_year = current_year() - 1
     start, _end = _bounds(fiscal_year + 1)
     working = [[f"Reserve target for FY{fiscal_year + 1}", int(amount_cents)]]
     if operating_minimum_cents is not None:
@@ -267,7 +283,9 @@ def propose_minimum(
     else:
         floor, how = _floor_without_target(fiscal_year + 1)
         working.append([f"Operating minimum: not set here ({how})", floor])
-    working.append(["In force from", start.isoformat()])
+    working.append(
+        ["In force from", "the day the board adopts it" if from_today else start.isoformat()]
+    )
     from ledger import reserve_minimum
 
     now = reserve_minimum.current()
@@ -281,6 +299,7 @@ def propose_minimum(
         actor=actor,
         request=request,
         operating_minimum_cents=operating_minimum_cents,
+        from_today=from_today,
     )
     return prop
 
@@ -369,6 +388,30 @@ def _in_transit_in(connection_id: int) -> int:
     )
 
 
+def in_transit_to_reserve() -> int:
+    """Sweeps approved and waiting for the bank: what is on its way into the
+    reserve account."""
+    return sum(
+        x.amount_cents
+        for x in ExpectedTransferLine.objects.filter(amount_cents__gt=0, match__isnull=True)
+    )
+
+
+def credits_awaiting() -> int:
+    """Owner credits adopted with a sweep that still wait for their
+    disbursement approvals (0.111.0: a restated sweep never counts that
+    money again; a declined credit stays in operating and counts)."""
+    from ledger import disbursements
+
+    total = 0
+    for o in YearEndOutcome.objects.filter(credit_batch__isnull=False).select_related(
+        "credit_batch"
+    ):
+        if disbursements.batch_state(o.credit_batch).status == "awaiting":
+            total += o.credit_batch.total_cents
+    return total
+
+
 def operating_available() -> tuple[int | None, list]:
     """What the operating account holds now counting uncleared items and
     sweeps in transit: (cents or None without the account, working rows)."""
@@ -411,10 +454,18 @@ def reserve_now() -> tuple[int, list]:
     return cents + transit, rows
 
 
+SECTION = "## "  # a working row that heads a section (its value is "")
+
+
 def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     """The November sweep the portal proposes for fiscal year ``fy`` with its
-    working: {"amount" (to reserve), "credit" (to owners), "working",
-    "problem"}. Figures are today's (owner 2026-12-14)."""
+    working: {"amount" (to reserve), "credit" (to owners), "due", "release",
+    "working", "problem"}. Figures are today's (owner 2026-12-14).
+
+    The working reads in sections (owner 2026-12-15: "3 things controlled by
+    2 decisions ... what money is moving where and why"): the operating
+    account, the reserve account, the board's two decisions (operating
+    minimum, reserve target), what moves where, and both accounts after."""
     from ledger.books import close, statements
 
     today = today or timezone.localdate()
@@ -430,19 +481,32 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         }
     with system_access("year end: owner credits held"):
         held = statements.owner_credit_held(today)
+    awaiting = credits_awaiting()
     floor, how = operating_floor(fy, on=today)
     target_row = target_in_force(today)
-    working = [*rows]
+    usable = available - held - awaiting
+    from ledger import reserve_due
+
+    with system_access("year end: reserve due"):
+        due = max(0, reserve_due.owed(today) - in_transit_to_reserve())
+
+    # 1. The operating account.
+    working = [[SECTION + "1. The operating account", ""], *rows]
     if held:
         working.append(["Less prepayments and credits already owed to owners", -held])
-    usable = available - held
+    if awaiting:
+        working.append(["Less owner credits adopted earlier, waiting for approval", -awaiting])
     working.append(["Operating cash that is the association's", usable])
-    working.append([f"Less the operating minimum ({how})", -floor])
-    above = max(0, usable - floor)
-    working.append(["Above the operating minimum", above])
+    if due:
+        working.append(
+            ["Of which the budget's reserve contribution, due to the reserve (held here)", due]
+        )
     if target_row is None:
         from ledger import reserve_minimum
 
+        own = max(0, usable - due)
+        working.append([f"Less the operating minimum ({how})", -floor])
+        working.append(["Above the operating minimum", max(0, own - floor)])
         ended = reserve_minimum.in_force_row(today) is not None
         return {
             "amount": 0,
@@ -455,11 +519,72 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             else "No reserve target is set: the board sets one first (Reserve plan).",
         }
     reserve, reserve_rows = reserve_now()
-    working += reserve_rows
     room = max(0, target_row.amount_cents - reserve)
-    working.append(["Reserve target", target_row.amount_cents])
+    # What is due moves first, up to the room under the target (0.111.0
+    # review BUG-002: never kept back to hold operating's minimum); what the
+    # reserve has no room for is released (owner 2026-12-15: "the target caps
+    # it all") and becomes operating money, credited with the rest.
+    due_move = min(due, room, max(0, usable))
+    release = max(0, due - room)
+    still_due = max(0, due - due_move - release)
+    own = usable - due + release
+    above = max(0, own - floor)
+    extra = min(above, room - due_move)
+    amount = due_move + extra
+    rest = above - extra
+    credit = rest if rule("reserves.year_end_credit") else 0
+    if due:
+        working.append(["Operating's own money (less what is due to the reserve)", usable - due])
+
+    # 2. The reserve account.
+    working.append([SECTION + "2. The reserve account", ""])
+    working += reserve_rows
+
+    # 3. The board's two decisions.
+    working.append([SECTION + "3. The board's decisions", ""])
+    working.append([f"Operating minimum: kept in operating ({how})", floor])
+    working.append(["Reserve target: the reserve is filled up to it", target_row.amount_cents])
     working.append(["Room under the reserve target", room])
-    amount = min(above, room)
+
+    # 4. What moves where, and why.
+    working.append([SECTION + "4. What moves where", ""])
+    if due_move:
+        working.append(
+            ["Operating → reserve: the budget's reserve contribution owed to it", due_move]
+        )
+    if release:
+        working.append(
+            [
+                "Reserve contribution the reserve has no room for (at its target): released to "
+                "operating, re-designated by this resolution",
+                release,
+            ]
+        )
+    if due:
+        working.append(["Operating's own money after that", own])
+    working.append([f"Less the operating minimum ({how})", -floor])
+    working.append(["Above the operating minimum", above])
+    working.append(["Operating → reserve: money above the minimum, up to the target", extra])
+    working.append(["Transfer to reserve", amount])
+    if still_due:
+        working.append(
+            [
+                "Reserve contribution still due to the reserve (operating spent it): repaid by "
+                "a later sweep, or recorded as a loan between funds",
+                still_due,
+            ]
+        )
+    if rest and not credit:
+        working.append(["Left in operating (owner credits are switched off)", rest])
+    working.append(
+        ["Credit to owners (Declaration § 8.10: in proportion to what each paid)", credit]
+    )
+
+    # 5. Both accounts after.
+    working.append([SECTION + "5. After the sweep", ""])
+    working.append(["Operating cash that is the association's, after", usable - amount - credit])
+    working.append(["Reserve, after the transfer", reserve + amount])
+
     if amount and _account("reserve") is None:
         return {
             "amount": 0,
@@ -467,39 +592,47 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             "working": working,
             "problem": "No reserve bank account is in the books.",
         }
-    working.append(["Transfer to reserve", amount])
-    rest = above - amount
-    credit = rest if rule("reserves.year_end_credit") else 0
-    if rest and not credit:
-        working.append(["Left in operating (owner credits are switched off)", rest])
-    working.append(
-        ["Credit to owners (Declaration § 8.10: in proportion to what each paid)", credit]
-    )
     problem = ""
-    if amount <= 0 and credit <= 0:
+    if amount <= 0 and credit <= 0 and release <= 0:
         problem = "Nothing is above the operating minimum to move or credit."
-    return {"amount": amount, "credit": credit, "working": working, "problem": problem}
+    return {
+        "amount": amount,
+        "credit": credit,
+        "due": due,
+        "release": release,
+        "working": working,
+        "problem": problem,
+    }
 
 
 def sweep_adopted(fy: int) -> bool:
-    """Whether the board already adopted fiscal year ``fy``'s sweep: once a
-    year (0.109.0 review BUG-001: a second one would credit owners again
-    while the first credit still waits for its approvals)."""
+    """Whether the board adopted a sweep for fiscal year ``fy``."""
     return YearEndProposal.objects.filter(
         step=YearEndStep.SWEEP, fiscal_year=fy, outcome__isnull=False
     ).exists()
 
 
-ADOPTED_ALREADY = "The board already adopted this year's November sweep: it runs once a year."
+def last_adopted_sweep(fy: int) -> YearEndProposal | None:
+    return (
+        YearEndProposal.objects.filter(
+            step=YearEndStep.SWEEP, fiscal_year=fy, outcome__isnull=False
+        )
+        .order_by("-id")
+        .first()
+    )
+
+
+SUPERSEDED = "A later restatement of the sweep replaced this one: decide that one instead."
 
 
 def propose_sweep(fy: int, *, actor=SYSTEM, request=None) -> YearEndProposal | None:
+    """The sweep resolution with today's working. The board may restate it
+    at any time of year (0.111.0, owner 2026-12-15): a restatement works only
+    on what is left once the earlier sweep's transfer (in transit) and credit
+    (awaiting approval) are counted, so nothing is swept or credited twice;
+    it names the sweep it restates."""
     if actor is not SYSTEM:
         require(actor, "reserves.manage")
-    if sweep_adopted(fy):
-        if actor is not SYSTEM:
-            raise YearEndError(ADOPTED_ALREADY)
-        return None
     w = sweep_working(fy)
     if w["problem"]:
         if actor is not SYSTEM:
@@ -513,35 +646,61 @@ def propose_sweep(fy: int, *, actor=SYSTEM, request=None) -> YearEndProposal | N
         actor=actor,
         request=request,
         credit=w["credit"],
+        restates=last_adopted_sweep(fy),
+        due=w.get("due", 0),
+        release=w.get("release", 0),
     )
 
 
-def sweep_blocked(prop: YearEndProposal) -> str:
-    """At adoption, today's money must still cover the transfer and the
-    credit above the operating minimum (0.109.0 review BUG-002: a consent
-    can take days and bills clear meanwhile)."""
-    if not prop.amount_cents and not prop.credit_cents:
-        return ""
-    if sweep_adopted(prop.fiscal_year):
-        return ADOPTED_ALREADY
-    from ledger.books import statements
+def _newer_open_sweep(prop: YearEndProposal) -> bool:
+    """A later sweep of the same fiscal year still before the board or
+    adopted (0.111.0 review EXP-002: one not adopted, withdrawn or lapsed
+    does not supersede)."""
+    from governance.models import AgendaItem
+    from governance.models_agenda import AgendaState
 
-    available, _rows = operating_available()
-    if available is None:
-        return "No operating bank account is in the books."
-    today = timezone.localdate()
-    with system_access("year end: owner credits held"):
-        usable = available - statements.owner_credit_held(today)
-    floor, _how = operating_floor(prop.fiscal_year, on=today)
-    total = prop.amount_cents + prop.credit_cents
-    if total > usable - floor:
+    newer = list(
+        YearEndProposal.objects.filter(
+            step=YearEndStep.SWEEP, fiscal_year=prop.fiscal_year, pk__gt=prop.pk
+        ).values_list("pk", flat=True)
+    )
+    if not newer:
+        return False
+    closed = (AgendaState.FAILED, AgendaState.LAPSED, AgendaState.WITHDRAWN, AgendaState.NOTED)
+    items = AgendaItem.objects.unscoped("year end: later sweep items").filter(
+        source_key=SOURCE[YearEndStep.SWEEP], source_id__in=newer
+    )
+    live = {i.source_id for i in items if i.state not in closed}
+    no_item = set(newer) - {i.source_id for i in items}
+    return bool(live or no_item)
+
+
+def sweep_blocked(prop: YearEndProposal) -> str:
+    """At adoption the sweep is worked out again on today's money (0.109.0
+    review BUG-002: a consent can take days and bills clear meanwhile;
+    0.111.0 review BUG-006: the release too): the transfer, the credit and
+    the release may not be more than today's working gives."""
+    if not prop.amount_cents and not prop.credit_cents and not prop.release_cents:
+        return ""
+    if _newer_open_sweep(prop):
+        return SUPERSEDED
+    restated = last_adopted_sweep(prop.fiscal_year)
+    if restated is not None and restated.pk != (prop.restates_id or 0):
+        return "Another sweep was adopted since this one was worked out: propose it again."
+    now = sweep_working(prop.fiscal_year)
+    if now["problem"] and "Nothing is above" not in now["problem"]:
+        return now["problem"]
+    if (
+        prop.amount_cents > now["amount"]
+        or prop.credit_cents > now["credit"]
+        or prop.release_cents > now.get("release", 0)
+    ):
         return (
-            f"The operating account now holds {format_cents(max(0, usable - floor))} above "
-            f"the operating minimum, less than the {format_cents(total)} proposed: propose "
-            "the sweep again."
+            f"Today's money gives {format_cents(now['amount'])} to the reserve and "
+            f"{format_cents(now['credit'])} to owners, less than the "
+            f"{format_cents(prop.amount_cents)} and {format_cents(prop.credit_cents)} proposed: "
+            "propose the sweep again."
         )
-    if prop.amount_cents and _account("reserve") is None:
-        return "No reserve bank account is in the books."
     return ""
 
 
@@ -591,6 +750,8 @@ def apply_minimum(prop, resolution, actor, request) -> str:
     from ledger import reserve_minimum
 
     start, _end = _bounds(prop.fiscal_year + 1)
+    if prop.effective_on is not None:
+        start = max(prop.effective_on, timezone.localdate())
     row = reserve_minimum.adopt(
         amount_cents=prop.amount_cents,
         operating_minimum_cents=prop.operating_minimum_cents,
@@ -668,7 +829,18 @@ def apply_sweep(prop, resolution, actor, request) -> str:
             f"credit of {format_cents(prop.credit_cents)} proposed as disbursement {batch.pk}: "
             "it posts once its approvals are given"
         )
+    if prop.release_cents > 0:
+        from ledger import reserve_due
+
+        released = reserve_due.release(prop, prop.release_cents, actor=actor, request=request)
+        if released is not None:
+            words.append(
+                f"{format_cents(released.amount_cents)} of the budget's reserve contribution "
+                "released to operating (the reserve is at its target)"
+            )
     _outcome(prop, resolution, actor, request, sweep=sweep, credit_batch=batch)
+    if not words:
+        words.append("nothing moved")
     text = "; ".join(words)
     return text[:1].upper() + text[1:]
 
@@ -745,12 +917,20 @@ def run(today: datetime.date | None = None) -> dict:
     """Daily (``ledger.tasks.reserve_year_end``): from the sweep month, once
     the month before is closed, propose the November sweep and owner credit
     (once per fiscal year), and match expected transfer lines."""
+    from ledger import reserve_due
+
     out = {"matched": match_expected_transfers(), "sweep": 0, "credit": 0, "excess": 0}
     if not features.enabled("reserves"):
         return out
+    out.update(reserve_due.sync(today))
     today = today or timezone.localdate()
     fy = current_year(today)
-    if not sweep_ready(fy, today) or latest(YearEndStep.SWEEP, fy) is not None:
+    if not sweep_ready(fy, today):
+        return out
+    # Once per sweep month: a restatement earlier in the year does not stand
+    # in for November's (0.111.0).
+    last = latest(YearEndStep.SWEEP, fy)
+    if last is not None and timezone.localtime(last.created_at).date() >= sweep_date(fy):
         return out
     prop = propose_sweep(fy)
     if prop is not None:
@@ -778,6 +958,8 @@ def title(prop: YearEndProposal) -> str:
         )
         if prop.operating_minimum_cents is not None:
             words += f" and the operating minimum at {format_cents(prop.operating_minimum_cents)}"
+        if prop.effective_on is not None:
+            words += ", in force at once"
         return words
     if prop.step == YearEndStep.SWEEP:
         parts = []
@@ -785,8 +967,11 @@ def title(prop: YearEndProposal) -> str:
             parts.append(f"move {format_cents(prop.amount_cents)} to reserve")
         if prop.credit_cents:
             parts.append(f"credit owners {format_cents(prop.credit_cents)}")
+        if prop.release_cents and not prop.credit_cents:
+            parts.append(f"release {format_cents(prop.release_cents)} to operating")
         text = " and ".join(parts) or "nothing to move"
-        return f"November sweep FY{prop.fiscal_year}: {text}"
+        name = "Restated sweep" if prop.restates_id else "November sweep"
+        return f"{name} FY{prop.fiscal_year}: {text}"
     return f"Owner credit of reserve above the minimum (FY{prop.fiscal_year}): retired"
 
 
@@ -800,6 +985,11 @@ def motion(prop: YearEndProposal) -> str:
             text += (
                 " and the minimum kept in the operating account before any owner credit at "
                 f"{format_cents(prop.operating_minimum_cents)}"
+            )
+        if prop.effective_on is not None:
+            return (
+                text
+                + f", in force from the day it is adopted for fiscal year {prop.fiscal_year + 1}."
             )
         return text + f", in force from {start:%B %-d, %Y} for fiscal year {prop.fiscal_year + 1}."
     if prop.step == YearEndStep.SWEEP:
@@ -816,11 +1006,24 @@ def motion(prop: YearEndProposal) -> str:
                 "their next assessments (Declaration § 8.10); the credits post once the "
                 "disbursement has the approvals it needs"
             )
-        return (
+        if prop.release_cents:
+            parts.append(
+                f"re-designates {format_cents(prop.release_cents)} of the reserve contribution in "
+                "the adopted budget, which the reserve has no room for under its target, as "
+                "operating money" + (", included in the owner credit" if prop.credit_cents else "")
+            )
+        text = (
             "Resolved, that the board "
             + "; and ".join(parts)
             + ", as worked out on the agenda item. Nothing is paid out of the reserve."
         )
+        if prop.restates_id:
+            restated = prop.restates
+            text += (
+                f" This restates the sweep adopted on {restated.outcome.applied_at:%B %-d, %Y}, "
+                "which stands as adopted; this one covers only what is left since."
+            )
+        return text
     return RETIRED_CREDIT
 
 

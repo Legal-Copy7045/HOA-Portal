@@ -7,7 +7,7 @@ house letter parts (``core.pdf``: the letterhead, the opening, the closing,
 the window address or the prefer-email box). Each function that makes one is
 listed in ``GENERATORS`` with how it reaches the mail service:
 
-* ``DOCUMENT``: a **Send by mail** next to its download
+* ``DOCUMENT``: a **Send by paper mail** next to its download
   (``comms.document_send``; the kind is a ``comms.sendable.KINDS`` entry and
   a page or a batch action offers it). The letter becomes a Paper mail
   mailing sent at once through the chosen service when it is ready.
@@ -53,7 +53,7 @@ LETTER_PARTS = frozenset(
 
 # "path/to/module.py:function" -> (route, kind or reason)
 GENERATORS: dict[str, tuple[str, str]] = {
-    # Letters to owners: a Send by mail beside the download.
+    # Letters to owners: a Send by paper mail beside the download.
     "accounts/rollout.py:letters_pdf": (DOCUMENT, "invitation"),
     "accounts/rollout.py:getting_started_paragraphs": (PART, "invitation"),
     "community/welcome_letter.py:letter_pdf_paragraphs": (PART, "invitation"),
@@ -85,7 +85,7 @@ GENERATORS: dict[str, tuple[str, str]] = {
     "community/welcome_letter.py:_owner_pdf": (
         NOT_MAILED,
         "emailed to a new owner who has a login; an owner without one gets the welcome "
-        "letter inside the printed invitation, which has Send by mail",
+        "letter inside the printed invitation, which has Send by paper mail",
     ),
     "community/welcome_letter.py:preview_pdf": (NOT_MAILED, "a sample with made-up details"),
     "ledger/books/tax.py:recipient_paragraphs": (NOT_MAILED, "1099 copies go to vendors"),

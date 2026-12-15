@@ -1,0 +1,15 @@
+# Release 0.110 (owner 2026-12-14): email and paper mail told apart portal-wide
+# (D-MAIL-ICONS), and layout checks built from every owner report that stop a
+# release (D-WALK-GATE).
+- feature: "Email shows an @, paper mail a stamped envelope, messages a speech bubble, sending a paper plane; the old envelope that meant both is gone; buttons say Send by email and Send by paper mail; the hold is the pre-launch message hold"
+  since: "0.110"
+  match: ["^unit:comms/tests/test_mail_icons.py::", "^unit:comms/tests/test_mailhold.py::test_the_banner_by_role"]
+- feature: "Every layout problem the owner reported has a reproduction a walk rule catches and a fixed version that passes (squeezed words, field rows, one-edge bands, program names, doubled buttons, ragged button rows, mixed label sides, crowded headings, tall narrow cells, icons that draw nothing, buttons on the next section, unaligned like tables)"
+  since: "0.110"
+  match: ["^unit:regression/tests/test_reported_layouts.py::", "^unit:regression/tests/test_tight_below.py::"]
+- feature: "Page-specific spacing in site.css only shrinks; templates set no layout inline; the shared button-row and form styles exist"
+  since: "0.110"
+  match: ["^unit:core/tests/test_layout_one_offs.py::"]
+- feature: "A pull request that touches pages, styles or the walk runs the walk job; the walk gate fails on any layout finding or a new failure against the baseline; the walk job stays off the owner's PC"
+  since: "0.110"
+  match: ["^unit:core/tests/test_image_pins.py::test_changes_start_the_right_groups", "^unit:core/tests/test_ci_local_runner.py::", "^unit:regression/tests/test_walk_baseline.py::test_the_gate_"]

@@ -584,7 +584,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # 0.87.0: the email usage warnings sent (period and provider codes only).
     "comms.EmailUsageNotice": {"period": K, "provider": K},
-    # D173: what the pre-launch mail hold held, by channel, kind and area only.
+    # D173: what the pre-launch message hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
     # D178: the board's decision and each held message's outcome (codes only).
     "comms.HeldRelease": {"choice": K, "chosen_ids": K},
@@ -1400,6 +1400,12 @@ FIELDS: dict[str, dict[str, str]] = {
     # own account names and amounts, kept so finance stays realistic.
     "ledger.BooksStartFromHistory": {"accounts": K, "closings": K},
     "ledger.BooksStartRequest": {"accounts": K, "closings": K, "plan_key": K},
+    "ledger.HistoryCloseDecision": {"how": K, "note": TEXT},
+    "ledger.HistoryCloseRequest": {
+        "months": K,
+        "plan_key": K,
+        "years": K,
+    },
     "ledger.BudgetVersion": {"kind": K, "lines": K, "reason": TEXT, "resolution_ref": K},
     "ledger.ChartAccount": {"found_as": K, "fund": K, "kind": K, "name": K, "number": K},
     "ledger.HistoricBatch": {
@@ -1456,6 +1462,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "ledger.StatementMapping": {"kind": K, "mapping": K},
     "ledger.YearEndProposal": {"step": K, "working": K},
+    "ledger.ReserveDue": {"kind": K},
 }
 
 # simple_history's own columns on every historical table.

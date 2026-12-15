@@ -53,7 +53,7 @@
         <p class="small" data-testid="print-mail-estimate">{{ service.plan.letters }} letter{{ service.plan.letters|pluralize }}, {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }}, about {{ service.plan.total_cents|cents }} ({% if service.combined %}from each envelope's pages{% else %}one page each; longer letters cost a little more{% endif %}){% if service.double_sided %}, printed on both sides{% endif %}.</p>
         {% endif %}
         {% if service.case_letter and service.charge_note %}<p class="small muted" data-testid="print-mail-charge-note">{{ service.charge_note }}</p>{% elif service.case_letter %}<p class="small muted">This notice's mailing cost goes on the owner's account {% if service.docupost %}when DocuPost accepts it{% else %}when it is sent{% endif %}, citing the collection policy.</p>{% endif %}
-        <div class="form-actions"><button type="submit">{% icon "mail" %} Send through {{ service.name }}</button></div></form>
+        <div class="form-actions"><button type="submit">{% icon "paper-mail" %} Send through {{ service.name }}</button></div></form>
       {% endif %}
     {% endif %}
   </section>{% endif %}

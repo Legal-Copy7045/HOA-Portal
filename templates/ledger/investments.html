@@ -20,7 +20,7 @@
         <td data-label="Status">{{ r.status_label }}</td></tr>{% endfor %}
     </tbody></table></div>{% else %}{% include "partials/empty.html" with icon="chart" title="No investments held" %}{% endif %}
   </section>
-  {% if can_manage %}<details class="card" data-testid="record-purchase"><summary><h2>Record a purchase</h2></summary>
+  {% if can_manage %}<details class="panel" data-testid="record-purchase"><summary>Record a purchase</summary><div class="panel-body">
     <form method="post" class="form-grid">{% csrf_token %}
       <div><label for="ik">Type</label><select id="ik" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
       <div><label for="ii">Institution<span class="required-mark" aria-hidden="true">*</span></label><input id="ii" name="institution" required maxlength="80"></div>
@@ -37,6 +37,6 @@
       <div class="form-actions"><button type="submit">Record the purchase</button></div>
     </form>
     <p class="small muted">Reserve money: a second board member approves before anything is posted. Operating money: the same at or above the second-approval amount for disbursements.</p>
-  </details>{% endif %}
+  </div></details>{% endif %}
   {% if past %}<section class="card"><h2>Earlier holdings</h2><ul class="list small">{% for r in past %}<li><span class="grow"><a href="{% url 'investment_detail' r.inv.pk %}">{{ r.inv.get_kind_display }} at {{ r.inv.institution }}{% if r.inv.last_four %} ··{{ r.inv.last_four }}{% endif %}</a> · {{ r.inv.get_fund_display }} · interest {{ r.interest|cents }}</span><span>{{ r.status_label }}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

@@ -543,7 +543,7 @@ FUNCTIONS: tuple[Function, ...] = (
         ("security_level.yaml",),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner", "committee_chair"),
     ),
-    # 0.83.0: owner communications and the mail hold (test_owner_comms_083.py)
+    # 0.83.0: owner communications and the message hold (test_owner_comms_083.py)
     F(
         "comms.approval",
         "Notices",
@@ -1706,7 +1706,7 @@ FUNCTIONS += (
         "finance.reserves",
         "Finance",
         "Reserve plan: board plans and adopts (append-only); owners see the summary without notes",
-        ("reserves.yaml",),
+        ("reserves.yaml", "reserve_due_0111.yaml"),
         _BOOKS_WALKED,
     ),
     F(
@@ -1829,7 +1829,7 @@ FUNCTIONS += (
     #     (no vote opens), 3 of 4 (opens); fresh check: recent, not recent.
     #   board.meeting_workspace: security level: high (2 approvers), medium, low (1);
     #     rule meeting.owner_notice_days: unset, 10 with citation; notice delivery per owner:
-    #     email, paper; pre-launch mail hold: off, on (production stage).
+    #     email, paper; pre-launch message hold: off, on (production stage).
     #   governance.voting_page: features votes, elections, surveys: on, off each; feature
     #     consents: on, off; rule vote.quorum_percent citation: real, demo placeholder.
     #   board.actions: feature renewals: on, off.
@@ -2297,6 +2297,17 @@ FUNCTIONS += (
         "Reopen initial setup mode: one board member asks, a different board member agrees, "
         "both fresh; only those two act alone; a vote naming a typed matter takes its type",
         ("setup_reopen_0105.yaml",),
+        (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner"),
+    ),
+)
+# 0.112.0: close the imported history in one go (test_history_close_0112.py)
+FUNCTIONS += (
+    F(
+        "books.close_history",
+        "Finance",
+        "Close the history: one board member asks to close every month and year of the "
+        "imported history, a different board member confirms; each closes outside the portal",
+        ("history_close_0112.yaml",),
         (*_BOARD, "manager", "auditor", "sysadmin", "sole_owner"),
     ),
 )
@@ -5578,6 +5589,12 @@ DECISIONS["security.setup_reopen"] = D(
     ("manager", "auditor", "sysadmin", "sole_owner"),
     _NOT_WALKED,
     ("setup_mode.reopen", "delayed.cancel", "vote.manage"),
+)
+
+DECISIONS["books.close_history"] = D(
+    ("manager", "auditor", "sysadmin", "sole_owner"),
+    _NOT_WALKED,
+    ("books.close",),
 )
 
 # 0.95.0: the Act 115 of 2022 meeting rules.

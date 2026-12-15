@@ -250,6 +250,9 @@ class PeriodKind(models.TextChoices):
 class CloseHow(models.TextChoices):
     AUTO = "auto", "Closed automatically"
     MANUAL = "manual", "Closed by a board member"
+    # D-HISTORY-CLOSE (owner 2026-12-15): closed in one go with the imported
+    # history; the books for it are kept and closed outside the portal.
+    PAST = "past", "Closed with the history (outside the portal)"
 
 
 class PeriodClose(AppendOnlyModel):
@@ -555,6 +558,51 @@ class BooksStartDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"books start decision #{self.pk}"
+
+
+class HistoryCloseRequest(AppendOnlyModel):
+    """D-HISTORY-CLOSE (owner 2026-12-15): a board member asks to close every
+    month and fiscal year up to ``through`` (first day of the last month) in
+    one go, so the portal's books start fresh and the history is reference
+    only, closed outside the portal. What they saw is kept (the months, the
+    years, the months of the portal's books with open exceptions); a
+    different board member confirms (alone in initial setup mode, D112)."""
+
+    through = models.DateField()
+    months = models.JSONField(default=list)  # ["2019-01", ...]
+    years = models.JSONField(default=list)  # ["FY2019", ...]
+    plan_key = models.CharField(max_length=300)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"history close request #{self.pk}"
+
+
+class HistoryCloseDecision(AppendOnlyModel):
+    """Confirmed (the periods closed, how=past) or declined; the asker
+    declining withdraws it."""
+
+    request = models.OneToOneField(
+        HistoryCloseRequest, on_delete=models.PROTECT, related_name="decision"
+    )
+    approved = models.BooleanField()
+    how = models.CharField(max_length=8, blank=True)  # "agreed" / "alone" when approved
+    note = models.CharField(max_length=500, blank=True)
+    closed_months = models.PositiveIntegerField(default=0)
+    closed_years = models.PositiveIntegerField(default=0)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"history close decision #{self.pk}"
 
 
 class BooksStartFromHistory(AppendOnlyModel):

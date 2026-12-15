@@ -1822,6 +1822,9 @@ def resale_detail(request, pk):
         {
             **own,
             "obj": obj,
+            # The list is for people who may ask for a certificate; a household member who may
+            # read this one gets no link to a page that refuses them (0.110 walk).
+            "can_list": policy.can(request.user, "resale.request"),
             "can_manage": can_manage,
             # D192: what Issue still needs, who signs and whether it is sealed.
             "issue_needs": (

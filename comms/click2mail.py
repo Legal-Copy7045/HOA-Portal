@@ -173,7 +173,7 @@ FAILURE_WORDS = {
     "credit": "the Click2Mail account has too little credit: add funds in Click2Mail, then "
     "send again",
     "mail_held": (
-        "the pre-launch mail hold is on: live paper mail is sent only once a board "
+        "the pre-launch message hold is on: live paper mail is sent only once a board "
         "member opens mail to the community"
     ),
 }
@@ -595,7 +595,7 @@ def create_letter(
         raise ValueError("mailing class")
     from comms import mailhold
 
-    # The pre-launch mail hold (D173): no live letter leaves while it is on.
+    # The pre-launch message hold (D173): no live letter leaves while it is on.
     mailhold.refuse_paper(
         live=config().live, service="click2mail", error=lambda: Click2MailError("mail_held")
     )

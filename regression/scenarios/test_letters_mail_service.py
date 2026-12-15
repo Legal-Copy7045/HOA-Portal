@@ -1,5 +1,5 @@
 """Every generated letter can go through the print-and-mail service
-(D-LETTERS-MAIL, owner 2026-12-12): who may Send by mail an ARC decision
+(D-LETTERS-MAIL, owner 2026-12-12): who may Send by paper mail an ARC decision
 letter, per persona. ARC reviewers, the board and the manager may; the
 applicant and everyone else may not (out of scope is 404), and nothing is
 mailed for them."""

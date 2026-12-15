@@ -1,4 +1,4 @@
-"""{% send_document kind key %}: "Send by email" and "Send by mail" next to an
+"""{% send_document kind key %}: "Send by email" and "Send by paper mail" next to an
 owner-addressed PDF's download (owner 2026-12-04, 0.71.0;
 comms/document_send.py). Shows nothing to someone who may not send it (the
 page's own permission, recusal, own matter) or when the document is out of

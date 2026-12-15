@@ -187,7 +187,18 @@ def test_stevens_first_year_moves_15000_and_credits_2000(w, books):
         work = year_end.sweep_working(2027)
     assert work["amount"] == 1_500_000 and work["credit"] == 200_000 and not work["problem"]
     labels = [r[0] for r in work["working"]]
-    assert "Reserve target" in labels and "Room under the reserve target" in labels
+    assert "Reserve target: the reserve is filled up to it" in labels
+    assert "Room under the reserve target" in labels
+    # Owner 2026-12-15: the working reads in sections, accounts before and after.
+    assert [x for x in labels if x.startswith(year_end.SECTION)] == [
+        "## 1. The operating account",
+        "## 2. The reserve account",
+        "## 3. The board's decisions",
+        "## 4. What moves where",
+        "## 5. After the sweep",
+    ]
+    after = dict(work["working"])
+    assert after["Reserve, after the transfer"] == 2_000_000
     assert any("§ 8.10" in label for label in labels)
 
 
@@ -252,7 +263,7 @@ def test_the_daily_run_proposes_in_november_once_october_is_closed(w, books, mon
         closed["yes"] = True
         out = year_end.run()
         assert out["sweep"] == 1 and out["credit"] == 1
-        assert year_end.run()["sweep"] == 0  # once a year
+        assert year_end.run()["sweep"] == 0  # once in the sweep month
     prop = YearEndProposal.objects.get(step="sweep")
     assert (prop.fiscal_year, prop.amount_cents, prop.credit_cents) == (2027, 1_500_000, 200_000)
     item = AgendaItem.objects.unscoped("t").get(source_key="year_end_sweep")
@@ -349,18 +360,65 @@ def test_a_credit_only_sweep_is_checked_again_at_adoption(w, books):
     assert not hasattr(prop, "outcome")
 
 
-def test_the_sweep_runs_once_a_year(w, books):
-    """Review BUG-001: once adopted, the year's sweep is not proposed again
-    (a second credit while the first waits for its approvals)."""
+def test_a_restated_sweep_never_moves_or_credits_the_same_money_twice(w, books):
+    """0.111.0 (owner 2026-12-15: the board restates the sweep at any time;
+    replaces the 0.109.0 once-a-year rule, review BUG-001): the earlier
+    sweep's transfer in transit and its credit awaiting approval are counted
+    first, so a restatement works only on new money."""
     _target(w, 2_000_000, 400_000)
     with time_machine.travel(NOV, tick=False):
         _balances(books, 2_100_000, 500_000)
-        prop = year_end.propose_sweep(2027, actor=w["board"][0])
-        _adopt_through_the_agenda(w, prop)
-        with pytest.raises(year_end.YearEndError, match="once a year"):
+        first = year_end.propose_sweep(2027, actor=w["board"][0])
+        _adopt_through_the_agenda(w, first)
+        assert year_end.credits_awaiting() == 200_000
+        with pytest.raises(year_end.YearEndError, match="Nothing is above"):
             year_end.propose_sweep(2027, actor=w["board"][0])
         assert year_end.propose_sweep(2027) is None
         assert year_end.run(datetime.date(2027, 11, 6))["sweep"] == 0
+        # $3,000 more came in: the restatement credits only that.
+        bank.store_balance(
+            books["op"], BalanceInfo(datetime.date(2027, 11, 5), 2_400_000), "entered"
+        )
+        again = year_end.propose_sweep(2027, actor=w["board"][0])
+    assert again.restates == first
+    assert (again.amount_cents, again.credit_cents) == (0, 300_000)
+    assert year_end.title(again) == "Restated sweep FY2027: credit owners $3,000.00"
+    assert "restates the sweep adopted on" in year_end.motion(again)
+
+
+def test_an_unadopted_sweep_is_superseded_by_a_later_restatement(w, books):
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        old = year_end.propose_sweep(2027, actor=w["board"][0])
+        year_end.propose_sweep(2027, actor=w["board"][0])
+        assert year_end.sweep_blocked(old) == year_end.SUPERSEDED
+
+
+def test_the_board_may_restate_the_sweep_before_november(w, books):
+    _target(w, 2_000_000, 400_000)
+    with time_machine.travel(datetime.datetime(2027, 6, 10, 15, tzinfo=datetime.UTC), tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
+        assert prop.amount_cents == 1_500_000
+        _adopt_through_the_agenda(w, prop)
+    assert ReserveSweep.objects.filter(proposal=prop).exists()
+
+
+def test_the_board_may_revise_the_target_at_once(w):
+    with time_machine.travel(datetime.datetime(2027, 11, 20, 15, tzinfo=datetime.UTC), tick=False):
+        prop = year_end.propose_minimum(
+            fiscal_year=2027,
+            amount_cents=300_000,
+            operating_minimum_cents=50_000,
+            from_today=True,
+            actor=w["board"][0],
+        )
+        assert "in force at once" in year_end.title(prop)
+        assert "Set the reserve target for FY2027" in year_end.title(prop)
+        _adopt_through_the_agenda(w, prop)
+        row = reserve_minimum.in_force_row(timezone.localdate())
+    assert row.amount_cents == 300_000 and row.effective_on == datetime.date(2027, 11, 20)
 
 
 def test_a_zero_target_says_the_sweep_is_off(w, books):

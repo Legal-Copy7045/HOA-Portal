@@ -13,6 +13,10 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+// 0.110: every page a flow's people land on passes the layout rules too (the states a crawl of
+// the seeded demo never sees: an ARC request waiting on a permit, a live meeting with people in).
+const { runLayoutRules } = require('../layout_rules.js');
+const { tightBelow, splitColumns } = require('../walk_rules.js');
 
 const errName = (e) => (e && e.name ? String(e.name).slice(0, 60) : 'Error');
 // The server's own address never reaches the report (nightly_walk.py artifact refuses it).
@@ -290,6 +294,32 @@ class Flow {
     this.steps = [];
     this.persons = new Map();
     this.shots = [];
+    this.layout = []; // { who, width, page, rule, finding, step }
+    this.layoutSeen = new Set();
+  }
+
+  // The layout rules on every person's open page after a step (owner 2026-12-14, 0.110).
+  async checkLayout(n) {
+    for (const [key, p] of this.persons) {
+      let found;
+      let where = '';
+      try {
+        const u = new URL(p.page.url());
+        if (!u.pathname || u.protocol === 'about:') continue;
+        where = pattern(u.pathname);
+        found = await runLayoutRules(p.page, { phone: p.width === 'phone', min: 12 });
+        found.tight = await p.page.evaluate(tightBelow, { min: 16 });
+        found.columns = await p.page.evaluate(splitColumns);
+      } catch (e) { continue; } // a page mid-navigation or closed: the next step checks it
+      for (const [rule, list] of Object.entries(found)) {
+        for (const finding of list) {
+          const id = `${where} ${p.width} ${rule} ${finding}`;
+          if (this.layoutSeen.has(id)) continue;
+          this.layoutSeen.add(id);
+          this.layout.push({ who: key, width: p.width, page: where, rule, finding: scrub(finding), step: n });
+        }
+      }
+    }
   }
 
   // Sign `key` in (once per flow) in their own browser context. width: desktop | phone.
@@ -326,6 +356,7 @@ class Flow {
     this.steps.push(rec);
     try {
       await fn();
+      if (process.env.WALK_FLOW_LAYOUT !== 'off') await this.checkLayout(n);
     } catch (e) {
       rec.status = 'fail';
       rec.detail = scrub(e instanceof StepFailed ? e.message : `${errName(e)}: ${norm(e.message).split(' Call log:')[0]}`);

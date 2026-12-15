@@ -359,7 +359,7 @@ def test_send_records_are_append_only(w):  # noqa: F811
 
 
 def test_send_by_mail_on_a_document_queues_too(w):  # noqa: F811
-    """Part A's Send by mail goes through the same worker."""
+    """Part A's Send by paper mail goes through the same worker."""
     from comms import services as comms
 
     _, _, mailing = _case_copy(w)

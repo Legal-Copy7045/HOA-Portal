@@ -13,7 +13,7 @@
   since: "0.96.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_walk_findings_096\\.py::test_(the_setup_steps|my_requests)", "^walkthrough:.* opens a page \\(HTTP 200, not only a redirect\\)"]
-- feature: "Walkthrough check: exactly the pages that ask for a fresh check on opening (server secrets, the recovery kit, restore, a key's page, opening the mail hold) must ask; D168's routine server-task pages must open"
+- feature: "Walkthrough check: exactly the pages that ask for a fresh check on opening (server secrets, the recovery kit, restore, a key's page, opening the message hold) must ask; D168's routine server-task pages must open"
   since: "0.96.0"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_walk_fresh_pages\\.py::test_"]

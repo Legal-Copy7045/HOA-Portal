@@ -38,7 +38,7 @@ function load() {
     const facts = (scene.flows || {})[def.key] || {};
     const flow = new Flow({ browser, base, people: scene.people || {}, facts, def, shotsDir });
     const started = Date.now();
-    const rec = { key: def.key, title: def.title, status: 'pass', seconds: 0, failed_step: 0, detail: '', steps: flow.steps, shots: flow.shots };
+    const rec = { key: def.key, title: def.title, status: 'pass', seconds: 0, failed_step: 0, detail: '', steps: flow.steps, shots: flow.shots, layout: flow.layout };
     if (facts.skip) {
       rec.status = 'fail';
       rec.detail = scrub(`the scene could not be set: ${facts.skip}`);

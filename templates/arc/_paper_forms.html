@@ -1,6 +1,6 @@
 {% load portal %}
 {# 0.71.0: paper forms emailed to the association inbox, matched by their reference. #}
-{% if paper_waiting %}<div class="alert info" data-testid="paper-form-waiting">{% icon "mail" %}<span>Paper form received, being checked.{% if not paper_scans %} The committee checks what it shows before anything counts.{% endif %}</span></div>{% endif %}
+{% if paper_waiting %}<div class="alert info" data-testid="paper-form-waiting">{% icon "paper-mail" %}<span>Paper form received, being checked.{% if not paper_scans %} The committee checks what it shows before anything counts.{% endif %}</span></div>{% endif %}
 {% if paper_scans %}<div id="paper-forms" data-testid="paper-forms">
   <h3>Paper forms received by email</h3>
   <ul class="list">{% for scan in paper_scans %}<li data-testid="paper-scan">

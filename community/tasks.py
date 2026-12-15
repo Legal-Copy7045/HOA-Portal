@@ -41,10 +41,10 @@ NOTICES = {
     "mail_hold_off": "Mail to the community was opened: the pre-launch mail "
     "hold is off. From now on owners get email, texts and paper mail. The board member "
     "who opened it chose which of the held messages to send (none, all or some); a "
-    "summary by count follows. Open Pre-launch mail hold under Settings to see it.",
-    "mail_hold_on": "The pre-launch mail hold was switched back on: only the "
+    "summary by count follows. Open Pre-launch message hold under Settings to see it.",
+    "mail_hold_on": "The pre-launch message hold was switched back on: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
-    "again. Open Pre-launch mail hold under Settings to see it.",
+    "again. Open Pre-launch message hold under Settings to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed. '
     "Open Community settings to see it.",
     "test_phone_changed": "The test phone of this test system (Server tasks, Testers) was "
@@ -170,8 +170,8 @@ SUBJECTS = {
     "person_merged": "Two people records merged",
     "clarity_changed": "Microsoft Clarity setting changed",
     "clarity_masking_changed": "Microsoft Clarity masking setting changed",
-    "mail_hold_off": "Mail to the community opened (pre-launch mail hold off)",
-    "mail_hold_on": "Pre-launch mail hold switched back on",
+    "mail_hold_off": "Mail to the community opened (pre-launch message hold off)",
+    "mail_hold_on": "Pre-launch message hold switched back on",
 }
 
 

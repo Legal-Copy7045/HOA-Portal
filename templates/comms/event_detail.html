@@ -14,7 +14,7 @@
   {% if social %}
   {# A Social event a committee runs (0.72.0). #}
   <div class="social-head" data-testid="social-host"><span class="small">Run by the {{ social.committee.name }} committee</span> <a class="btn secondary small" href="#bring" data-testid="bring-jump">{% icon "list" %} What to bring</a>
-    {% if social.may_message %}<form method="post" action="{% url 'committee_conversation_start' social.committee.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="message-committee">{% icon "mail" %} Message the committee</button></form>{% endif %}</div>
+    {% if social.may_message %}<form method="post" action="{% url 'committee_conversation_start' social.committee.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="message-committee">{% icon "message" %} Message the committee</button></form>{% endif %}</div>
   {% if social.runs and not e.cancelled %}
   <div class="actions social-actions" data-testid="social-actions"><a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">{% icon "pencil" %} Change or cancel</a>{% if e.audience == "members" %}<a class="btn secondary small" href="{% url 'social_event_announce' e.pk %}">{% icon "megaphone" %} Announce</a>{% endif %}<a class="btn secondary small" href="{% url 'committee_detail' social.committee.pk %}">Committee page</a></div>
   {% endif %}

@@ -475,6 +475,7 @@ def reserve_minimum_action(request):
                 fiscal_year=year_end.target_year() - 1,
                 amount_cents=_cents(request.POST.get("amount")),
                 operating_minimum_cents=_optional_cents(request.POST.get("operating_minimum")),
+                from_today=request.POST.get("from") == "now",
                 actor=request.user,
                 request=request,
             )
@@ -550,13 +551,19 @@ def _year_end_context() -> dict:
 
     row = reserve_minimum.in_force_row(timezone.localdate())
     floor, how = year_end.operating_floor(fy, on=timezone.localdate())
+    from ledger import reserve_due
+
+    due = reserve_due.year_to_date(fy)
+    due["short"] = reserve_due.operating_short()[1]
     return {
         "fiscal_year": fy,
         "target_year": target_fy,
         "sweep_on": year_end.sweep_date(fy),
         "steps": steps,
         "transit": year_end.open_expected(),
-        "ready": year_end.sweep_ready(fy) and not year_end.sweep_adopted(fy),
+        # The board may restate the sweep at any time of year (0.111.0).
+        "restate": year_end.sweep_adopted(fy),
+        "due": due,
         "operating_minimum": floor,
         "operating_minimum_how": how,
         "operating_minimum_set": row is not None and row.operating_minimum_cents is not None,

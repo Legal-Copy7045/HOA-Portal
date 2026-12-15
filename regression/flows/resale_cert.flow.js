@@ -44,7 +44,12 @@ module.exports = {
       await mgr.go(url);
       await mgr.submit({}, { button: /Issue/ });
       await mgr.see(/Issued and signed electronically by/);
-      if (await buttons(mgr, /Issue/)) fail('the Issue button is still there after issuing');
+      // From 0.107 an issued certificate can be corrected ("Issue a corrected certificate").
+      const issueAgain = /^(?!Issue a corrected).*Issue/;
+      if (await buttons(mgr, issueAgain)) {
+        const names = await mgr.page.locator('main').getByRole('button', { name: issueAgain }).allInnerTexts();
+        fail(`the Issue button is still there after issuing (${names.join(', ')})`);
+      }
     });
     await t.step('owner4', 'sees it issued and downloads the certificate PDF', async () => {
       const owner = t.persons.get('owner4');

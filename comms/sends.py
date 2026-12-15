@@ -196,7 +196,7 @@ def emails(
             # The service reported it did not arrive: one to look at.
             state, label = FAILED, "Not delivered: the service reported a bounce"
         elif status == "held":
-            state, label = UNTRACKED, "Held (pre-launch mail hold)"
+            state, label = UNTRACKED, "Held (pre-launch message hold)"
         elif not tracked:
             state, label = UNTRACKED, "Sent (no delivery reports with SMTP)"
         elif now - row.sent_at > datetime.timedelta(hours=EMAIL_CONFIRM_HOURS):

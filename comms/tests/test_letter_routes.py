@@ -92,7 +92,7 @@ def test_every_letter_generator_has_a_mail_route():
     missing = sorted(_letter_functions() - set(lr.GENERATORS))
     assert not missing, (
         "These functions make a letter (they use core.pdf's letter parts) but are not in "
-        "comms/letter_routes.py GENERATORS. Give each a Send by mail (a comms.sendable kind "
+        "comms/letter_routes.py GENERATORS. Give each a Send by paper mail (a comms.sendable kind "
         "offered with {% send_document %}), make it as a Paper mail mailing, or state why it "
         f"is not mailed: {missing}"
     )
@@ -110,7 +110,7 @@ def test_every_route_is_real():
         assert route in (lr.DOCUMENT, lr.PAPER_MAIL, lr.MAILER, lr.PART, lr.NOT_MAILED), name
         if route == lr.DOCUMENT:
             assert what in sendable.KINDS, f"{name}: no comms.sendable kind {what!r}"
-            assert _offered(what), f"{name}: kind {what!r} has no Send by mail on any page"
+            assert _offered(what), f"{name}: kind {what!r} has no Send by paper mail on any page"
         elif route == lr.PAPER_MAIL:
             assert what in paper_kinds, f"{name}: {what!r} is not a Paper mail kind"
         elif route == lr.PART:

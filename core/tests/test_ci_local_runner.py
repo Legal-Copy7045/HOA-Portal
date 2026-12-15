@@ -19,6 +19,8 @@ CI = Path(".github/workflows/ci.yml")
 BASH = shutil.which("bash")
 LOCAL = ["self-hosted", "hoa-local"]
 FOUR = ["0/4", "1/4", "2/4", "3/4"]  # GitHub's runners (0.91.1, owner 2026-12-10; was two)
+WALK_PC = ["self-hosted", "hoa-walk"]  # the PR walk beside the tests (0.110.0, owner 2026-12-15)
+GITHUB = {"test_runner": "ubuntu-24.04", "test_shards": FOUR, "walk_runner": "ubuntu-24.04"}
 
 
 def _ci() -> dict:
@@ -70,7 +72,7 @@ def where(
 def test_own_branches_and_scheduled_runs_use_the_pc_as_one_job():
     for setting in ("", "on", "anything"):
         got = where(own_branch=True, local_runner=setting)
-        assert got == {"test_runner": LOCAL, "test_shards": ["0/1"]}
+        assert got == {"test_runner": LOCAL, "test_shards": ["0/1"], "walk_runner": WALK_PC}
 
 
 @pytest.mark.parametrize(
@@ -87,7 +89,7 @@ def test_forks_dependabot_and_the_off_switch_use_github_in_two_shards(
     own_branch, local_runner, author
 ):
     got = where(own_branch=own_branch, local_runner=local_runner, author=author)
-    assert got == {"test_runner": "ubuntu-24.04", "test_shards": FOUR}
+    assert got == GITHUB
 
 
 def test_the_step_reads_the_event_not_the_branch_name():
@@ -115,13 +117,33 @@ def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
     shards = "${{ fromJSON(needs.changes.outputs.test_shards) }}"
     assert job["strategy"]["matrix"]["shard"] == shards
     assert job["strategy"]["fail-fast"] is False
-    # Only the test job may go to the PC; summaries, image, pages and the gate stay on GitHub.
+    # Only the test job and the walk (0.110.0, owner 2026-12-15) may go to the PC, and the walk only
+    # where the tests go; summaries, image, pages and the gate stay on GitHub.
+    assert outputs["walk_runner"] == "${{ steps.where.outputs.walk_runner }}"
+    assert jobs["walk"]["runs-on"] == "${{ fromJSON(needs.changes.outputs.walk_runner) }}"
+    assert "permissions" not in jobs["walk"]
     for name, other in jobs.items():
-        if name != "test-shard" and "runs-on" in other:
+        if name not in ("test-shard", "walk") and "runs-on" in other:
             assert other["runs-on"] == "ubuntu-24.04", name
     # No job widens permissions for this (the release job alone writes).
     assert ci["permissions"] == {"contents": "read"}
     assert "permissions" not in job
+
+
+def test_the_walk_goes_to_the_pc_exactly_when_the_tests_do():
+    """0.110.0 (owner 2026-12-15): the walk gate runs on the PC's walk runner beside the tests,
+    never for a fork, Dependabot, changed pins or LOCAL_RUNNER=off."""
+    cases = [
+        {"own_branch": True, "local_runner": ""},
+        {"own_branch": False, "local_runner": ""},
+        {"own_branch": True, "local_runner": "off"},
+        {"own_branch": True, "local_runner": "", "author": "dependabot[bot]"},
+        {"own_branch": True, "local_runner": "", "pins": True},
+    ]
+    for case in cases:
+        got = where(**case)
+        on_pc = got["test_runner"] == LOCAL
+        assert got["walk_runner"] == (WALK_PC if on_pc else "ubuntu-24.04"), case
 
 
 def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
@@ -146,9 +168,6 @@ def test_the_owner_and_developer_docs_explain_the_runner():
     assert "LOCAL_RUNNER" in dev and "hoa-local" in dev and "template" in dev
     decision = Path("docs/decisions.md").read_text().split("## D160.", 1)[1]
     assert "LOCAL_RUNNER" in decision and "fork" in decision
-
-
-GITHUB = {"test_runner": "ubuntu-24.04", "test_shards": FOUR}
 
 
 @pytest.mark.parametrize("local_runner", ["", "on"])
@@ -186,7 +205,7 @@ def test_a_manual_run_on_a_branch_without_changed_pins_uses_the_pc():
     got = where(
         own_branch=True, local_runner="", event="workflow_dispatch", ref="refs/heads/feature"
     )
-    assert got == {"test_runner": LOCAL, "test_shards": ["0/1"]}
+    assert got == {"test_runner": LOCAL, "test_shards": ["0/1"], "walk_runner": WALK_PC}
     off = where(
         own_branch=True, local_runner="off", event="workflow_dispatch", ref="refs/heads/feature"
     )
@@ -478,3 +497,23 @@ def test_the_full_run_leaves_out_only_what_passed_in_the_affected_step():
     )
     assert "HOA_TEST_PASSED_IN" not in steps["Affected tests first"]["env"]
     assert steps["Affected tests first"]["env"]["SCENARIO_RESULTS_TAG"] == "affected"
+
+
+def test_the_pr_walk_keeps_its_tools_and_sign_ins_to_itself():
+    """0.110 review EXP-001: a branch's walk on the PC installs Python into a folder of its own,
+    never the runner's shared tool cache the nightly main walk uses, and removes it and every
+    sign-in file at the end."""
+    steps = _ci()["jobs"]["walk"]["steps"]
+    setup = next(s for s in steps if str(s.get("uses", "")).startswith("actions/setup-python"))
+    assert setup["env"]["AGENT_TOOLSDIRECTORY"] == "${{ runner.temp }}/walk-tools"
+    clean = next(s for s in steps if s.get("name") == "Clean up")
+    assert clean["if"] == "always()"
+    for name in (
+        "walk-sessions.json",
+        "walk-secrets.json",
+        "page-sessions.json",
+        "passkey-user.json",
+        "flow-people*.json",
+        '"$RUNNER_TEMP/walk-tools"',
+    ):
+        assert name in clean["run"], name

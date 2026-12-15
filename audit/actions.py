@@ -2365,6 +2365,8 @@ _SPECS = [
         "fiscal_year",
         "amount_cents",
         "credit_cents",
+        "release_cents",
+        "restates_id",
     ),
     _spec(
         "year_end.applied",
@@ -3223,11 +3225,11 @@ _SPECS = [
     # The test phone on Testers (b085): the setting's name only, never the number.
     _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
     _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
-    # D173: the pre-launch mail hold switched off (mail opened) or back on;
+    # D173: the pre-launch message hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(
         "comms.mail_hold_changed",
-        "Pre-launch mail hold switched on or off",
+        "Pre-launch message hold switched on or off",
         "setting",
         "on",
         "held",
