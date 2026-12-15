@@ -1,0 +1,116 @@
+import django.db.models.deletion
+import django.utils.timezone
+from django.db import migrations, models
+
+from core.append_only import append_only_trigger_operations
+
+# Owner 2026-12-15: a draft budget has ONE reserve contribution line, the rest
+# of the assessment. Drafts that carry more than one (the board's "Reserve
+# contribution" beside "Reserve contribution (the rest of the assessment)")
+# get them folded into one with the same total, so each draft still balances
+# as before; Balance to Zero then makes it the rest of the proposed amount.
+# Adopted budgets are kept as adopted (append-only versions).
+
+
+def merge_reserve_lines(apps, schema_editor):
+    Budget = apps.get_model("ledger", "Budget")
+    BudgetLine = apps.get_model("ledger", "BudgetLine")
+    for budget in Budget.objects.filter(status="draft"):
+        lines = list(
+            BudgetLine.objects.filter(budget=budget, role="reserve").order_by("name", "id")
+        )
+        if not lines:
+            continue
+        keep, extra = lines[0], lines[1:]
+        months = [0] * 12
+        total = 0
+        for line in lines:
+            total += line.annual_cents
+            if line.month_cents:
+                for i, c in enumerate(line.month_cents[:12]):
+                    months[i] += c
+            else:
+                base = line.annual_cents // 12
+                for i in range(12):
+                    months[i] += base
+                months[11] += line.annual_cents - base * 12
+        BudgetLine.objects.filter(pk=keep.pk).update(
+            name="Reserve contribution",
+            annual_cents=total,
+            month_cents=months if any(x.month_cents for x in lines) else [],
+        )
+        BudgetLine.objects.filter(pk__in=[x.pk for x in extra]).delete()
+
+
+def hold_unresolved_changes(apps, schema_editor):
+    """Owner 2026-12-15: the monthly amount changes only by a board
+    resolution. A change typed on Community settings without one, for a month
+    still to come and not cancelled, is held until the board confirms it."""
+    import datetime
+
+    AssessmentRate = apps.get_model("ledger", "AssessmentRate")
+    AssessmentRateHold = apps.get_model("ledger", "AssessmentRateHold")
+    this_month = datetime.date.today().replace(day=1)
+    for rate in AssessmentRate.objects.filter(
+        source="rule",
+        resolution__isnull=True,
+        created_by__isnull=False,
+        effective_month__gt=this_month,
+        cancellation__isnull=True,
+    ):
+        AssessmentRateHold.objects.create(rate=rate)
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("ledger", "0076_history_close"),
+        ("governance", "0026_signing_capacity"),
+    ]
+
+    operations = [
+        migrations.AddField(
+            model_name="budget",
+            name="proposed_monthly_cents",
+            field=models.PositiveIntegerField(blank=True, null=True),
+        ),
+        migrations.RunPython(merge_reserve_lines, migrations.RunPython.noop),
+        migrations.AddField(
+            model_name="assessmentratecancel",
+            name="resolution",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="+",
+                to="governance.resolution",
+            ),
+        ),
+        migrations.AddField(
+            model_name="assessmentratecancel",
+            name="resolution_ref",
+            field=models.CharField(blank=True, max_length=120),
+        ),
+        migrations.CreateModel(
+            name="AssessmentRateHold",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                    ),
+                ),
+                ("created_at", models.DateTimeField(default=django.utils.timezone.now)),
+                (
+                    "rate",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="hold",
+                        to="ledger.assessmentrate",
+                    ),
+                ),
+            ],
+            options={"ordering": ["created_at", "id"]},
+        ),
+        *append_only_trigger_operations("ledger_assessmentratehold"),
+        migrations.RunPython(hold_unresolved_changes, migrations.RunPython.noop),
+    ]

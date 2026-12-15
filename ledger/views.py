@@ -1607,8 +1607,12 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
     return {
         "bal": budget_versions.summary(budget, lines),
         "edit_lines": lines,
+        # Owner 2026-12-15: on a draft the reserve contribution is the rest
+        # of the assessment (one line, set by Balance to Zero), never typed.
         "line_forms": budget_line_form.rows(
-            lines, services.fiscal_months(budget.fiscal_year), line_forms
+            [x for x in lines if budget.status != "draft" or not budget_versions.is_rest_line(x)],
+            services.fiscal_months(budget.fiscal_year),
+            line_forms,
         ),
         "lines_open": bool(line_forms),
         "can_draft": policy.can(request.user, "budget.draft"),
@@ -1635,11 +1639,24 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
 def _budget_dues(budget) -> dict:
     """D149: what adopting the draft schedules, or what this budget scheduled
     (cancelled or not), for the budget page."""
+    from community.views import dues_resolutions
     from ledger import dues
     from ledger.models import AssessmentRate
 
+    amount, citation = dues.current_with_citation()
+    now = {
+        "current": amount,
+        "citation": citation,
+        "scheduled": [r for r in dues.scheduled() if r["applies"]],
+        "held": dues.held(),
+        "resolutions": dues_resolutions(),
+    }
     if budget.status == "draft":
-        return {"dues_preview": dues.preview_for_budget(budget), "dues_rates": []}
+        return {
+            "dues_preview": dues.preview_for_budget(budget),
+            "dues_rates": [],
+            "dues_now": now,
+        }
     rates = list(
         AssessmentRate.objects.filter(budget=budget)
         .select_related("cancellation")
@@ -1648,24 +1665,33 @@ def _budget_dues(budget) -> dict:
     return {
         "dues_preview": None,
         "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
+        "dues_now": now,
     }
 
 
 def _budget_split(request, budget) -> dict:
     """Owner 2026-12-12: where each home's monthly amount goes (one source,
-    ``budget_prep.assessment_split``), the board's keep-today's-amount box on
-    a draft, and the too-low-spending warning."""
+    ``budget_prep.assessment_split``), whether this person may propose the
+    amount (owner 2026-12-15) and the too-low-spending warning."""
     from ledger import budget_prep
 
     split = budget_prep.assessment_split(budget)
     draft = budget.status == "draft"
     return {
         "split": split,
-        "keep_form": draft
-        and (split["can_keep"] or not budget.keep_current_assessment)
-        and policy.can(request.user, "budget.adopt"),
+        # Owner 2026-12-15: "Propose assessment amount" (whoever drafts; the
+        # board adopts), not while the draft is with the board.
+        "can_propose": draft
+        and policy.can(request.user, "budget.draft")
+        and not _with_the_board(budget),
         "spending": budget_prep.spending_check(budget, split) if draft else None,
     }
+
+
+def _with_the_board(budget) -> bool:
+    from governance import agenda_sources
+
+    return agenda_sources.with_the_board("budget", budget.pk)
 
 
 def _budget_cap(request, budget) -> dict:

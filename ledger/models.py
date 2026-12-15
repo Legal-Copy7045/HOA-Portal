@@ -207,6 +207,11 @@ class Budget(models.Model):
     # difference goes into the reserve contribution at adoption
     # (``ledger.budget_prep.assessment_split``).
     keep_current_assessment = models.BooleanField(default=True)
+    # Owner 2026-12-15, "Propose assessment amount": the monthly amount per
+    # home a draft is modeled on (blank: today's amount when it covers the
+    # costs, else the need); the reserve contribution is the rest. Adopting
+    # the draft schedules it (``ledger.dues.schedule_from_budget``).
+    proposed_monthly_cents = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["-fiscal_year"]

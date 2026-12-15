@@ -134,6 +134,8 @@ def _type_monthly(client, dollars_text: str, starts: str = ""):
         "value": dollars_text,
         "citation": "Board minutes (persona)",
         "confirm": "yes",  # the page asks first when the amount changes by more than a quarter
+        # Owner 2026-12-15: the amount changes only by a board resolution.
+        "resolution_ref": "Resolution P-1",
     }
     if starts:
         data["starts"] = starts
@@ -159,7 +161,10 @@ def test_a_board_member_types_a_new_monthly_amount_and_it_starts_next_month(
     assert response.status_code == 302
     nxt, now = next_month(), today()
     assert dues.amount_for(now.year, now.month) == M  # this month keeps its amount
-    assert dues.amount_with_citation(nxt.year, nxt.month) == (26_000, "Board minutes (persona)")
+    assert dues.amount_with_citation(nxt.year, nxt.month) == (
+        26_000,
+        "Resolution P-1; Board minutes (persona)",
+    )
     rate = _rates().objects.latest("id")
     assert (rate.source, rate.amount_cents, rate.effective_month) == (RateSource.RULE, 26_000, nxt)
     [event] = effects.audit("ledger.assessment_scheduled")
@@ -168,6 +173,33 @@ def test_a_board_member_types_a_new_monthly_amount_and_it_starts_next_month(
     page = client.get(reverse("community_settings")).content.decode()
     scheduled = page.split('data-testid="dues-scheduled"', 1)[1][:1500]
     assert "$260.00" in scheduled and f"{nxt:%B %Y}" in scheduled
+
+
+@pytest.mark.scenario("dues.schedule_typed", persona="president")
+def test_no_new_monthly_amount_without_a_board_resolution(world, signed, effects):
+    # Owner 2026-12-15: the homeowners' amount changes only when the board
+    # adopts a resolution to change it.
+    from community.models import GoverningRule
+
+    client = signed("president")
+    data = {
+        "key": "dues.monthly_cents",
+        "value": "260.00",
+        "citation": "Board minutes (persona)",
+        "confirm": "yes",
+    }
+    with nothing_happens(effects, _rates(), GoverningRule):
+        assert client.post(reverse("community_rule_save"), data).status_code == 302
+
+
+@pytest.mark.scenario("dues.schedule_cancel", persona="president")
+def test_no_cancellation_without_a_board_resolution(world, signed, effects, scheduled_rate):
+    from ledger.models import AssessmentRateCancel
+
+    client = signed("president")
+    url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
+    with nothing_happens(effects, AssessmentRateCancel):
+        assert client.post(url, {"reason": "No resolution (persona)"}).status_code == 302
 
 
 @pytest.mark.scenario("dues.schedule_typed", persona="treasurer")
@@ -190,7 +222,11 @@ def test_a_monthly_amount_is_never_scheduled_for_a_month_gone_by(world):
     before = _rates().objects.count()
     with pytest.raises(dues.DuesError):
         dues.schedule_from_rule(
-            amount_cents=27_000, citation="x", effective_month=gone, actor=world.user("treasurer")
+            amount_cents=27_000,
+            citation="x",
+            effective_month=gone,
+            resolution_ref="Resolution 2026-11",
+            actor=world.user("treasurer"),
         )
     assert _rates().objects.count() == before
 
@@ -212,7 +248,10 @@ def scheduled_rate(world):
     from ledger import dues
 
     return dues.schedule_from_rule(
-        amount_cents=26_000, citation="Board minutes (persona)", actor=world.user("president")
+        amount_cents=26_000,
+        citation="Board minutes (persona)",
+        resolution_ref="Resolution 2026-11",
+        actor=world.user("president"),
     )
 
 
@@ -226,7 +265,12 @@ def test_a_board_member_cancels_a_scheduled_amount_before_it_starts(
 
     client = signed(who)
     url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
-    assert client.post(url, {"reason": "Restating the budget (persona)"}).status_code == 302
+    assert (
+        client.post(
+            url, {"reason": "Restating the budget (persona)", "resolution_ref": "Resolution P-1"}
+        ).status_code
+        == 302
+    )
     cancel = AssessmentRateCancel.objects.get(rate=scheduled_rate)
     assert cancel.cancelled_by_id == world.user(who).pk
     assert cancel.reason == "Restating the budget (persona)"
@@ -252,8 +296,8 @@ def test_a_canceled_amount_stays_on_record_and_cannot_be_canceled_twice(
 
     client = signed("secretary")
     url = reverse("dues_schedule_cancel", args=[scheduled_rate.pk])
-    client.post(url, {"reason": "First (persona)"})
-    client.post(url, {"reason": "Second (persona)"})
+    client.post(url, {"reason": "First (persona)", "resolution_ref": "Resolution P-1"})
+    client.post(url, {"reason": "Second (persona)", "resolution_ref": "Resolution P-2"})
     assert AssessmentRateCancel.objects.filter(rate=scheduled_rate).count() == 1
     with pytest.raises(AppendOnlyError):
         scheduled_rate.save()
@@ -271,12 +315,14 @@ def test_an_amount_that_has_started_cannot_be_canceled(world, signed, effects):
         amount_cents=25_100,
         citation="x",
         effective_month=today().replace(day=1),
+        resolution_ref="Resolution 2026-11",
         actor=world.user("treasurer"),
     )
     client = signed("president")
     with nothing_happens(effects, AssessmentRateCancel):
         response = client.post(
-            reverse("dues_schedule_cancel", args=[started.pk]), {"reason": "too late"}
+            reverse("dues_schedule_cancel", args=[started.pk]),
+            {"reason": "too late", "resolution_ref": "Resolution P-3"},
         )
         assert response.status_code == 302  # back to the page with the reason it can't
 

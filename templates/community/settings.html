@@ -59,10 +59,13 @@
             {% if r.help %}<p class="small">{{ r.help }}</p>{% endif %}
             {% if r.dues %}<div class="small dues-schedule" data-testid="dues-schedule">
               <p>In effect now: <strong>{% if r.dues.current %}{{ r.dues.current|cents }} a month{% else %}not set{% endif %}</strong>{% if r.dues.citation %} ({{ r.dues.citation }}){% endif %}</p>
+              {% if r.dues.current is not None %}<p class="muted" data-testid="dues-resolution-note">It changes only by a board resolution: name it with a new amount or a cancellation. A budget the board adopts sets it too.</p>{% endif %}
+              {% include "ledger/_dues_held.html" with held=r.dues.held resolutions=r.dues.resolutions %}
               {% for s in r.dues.scheduled %}<div class="inline-form" data-testid="dues-scheduled">
                 <p>Scheduled: <strong>{{ s.amount_cents|cents }} a month from {{ s.month|date:"F Y" }}</strong>{% if s.citation %} ({{ s.citation }}){% endif %} <span class="muted">· {{ s.source }}</span></p>
                 {% if can_edit %}<form method="post" action="{% url 'dues_schedule_cancel' s.rate.pk %}" class="inline-form" data-confirm="Cancel {{ s.amount_cents|cents }} a month from {{ s.month|date:'F Y' }}? The amount before it stays in effect.">{% csrf_token %}
                     <div class="grow"><label class="small" for="why-{{ s.rate.pk }}">Why cancel this change <span class="required-mark" aria-hidden="true">*</span></label><input id="why-{{ s.rate.pk }}" name="reason" required maxlength="300" placeholder="e.g. Board decision of Dec 10: the budget is being restated"></div>
+                    {% include "ledger/_dues_resolution_fields.html" with resolutions=r.dues.resolutions sfx=s.rate.pk %}
                     <button type="submit" class="secondary small">Cancel the change</button>
                   </form>{% endif %}
               </div>{% endfor %}
@@ -81,6 +84,7 @@
               {% elif r.spec.kind == "date" %}<div><label class="small" for="v-{{ r.spec.key }}">Date</label><input type="date" id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}"></div>
               {% elif r.suffix %}<div><label class="small" for="v-{{ r.spec.key }}">Percent</label><span class="input-unit"><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="6" inputmode="decimal"{% if r.example %} placeholder="{{ r.example }}"{% endif %}><span class="unit" aria-hidden="true">%</span></span></div>
               {% else %}<div><label class="small" for="v-{{ r.spec.key }}">Value{% if r.spec.kind == "days" %} (days){% endif %}</label><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="10"{% if r.example %} placeholder="{{ r.example }}"{% endif %}></div>{% endif %}
+              {% if r.dues and r.dues.current is not None %}{% include "ledger/_dues_resolution_fields.html" with resolutions=r.dues.resolutions sfx="new" %}{% endif %}
               {% if r.dues %}<div><label class="small" for="s-{{ r.spec.key }}">Starts</label><select id="s-{{ r.spec.key }}" name="starts" data-testid="dues-starts"><option value="next"{% if r.dues.default_next %} selected{% endif %}>{{ r.dues.next_month|date:"F Y" }} (next month)</option><option value="this"{% if not r.dues.default_next %} selected{% endif %}>{{ r.dues.this_month|date:"F Y" }} (this month)</option></select></div>{% endif %}
               <div class="grow"><label class="small" for="c-{{ r.spec.key }}">Citation</label><input id="c-{{ r.spec.key }}" name="citation" value="{{ r.row.citation|default:'' }}" placeholder="{{ r.citation_example }}"></div>
               <button type="submit" class="small">Save</button>

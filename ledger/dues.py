@@ -19,10 +19,11 @@ it; nothing else reads rule ``dues.monthly_cents`` for an amount.
 * **Community settings** (``schedule_from_rule``, called by
   ``community.services.set_rule``): a typed amount takes effect next month
   unless the board picks this month; with no amount in effect yet it starts
-  this month.
+  this month. Once an amount is in effect it changes only by a board
+  resolution (owner 2026-12-15, D-ASSESS-RESOLUTION), named with it.
 * **Cancel** (``cancel``): a board member with ``community.manage_rules``
-  (the rule-change pattern, one person) cancels a scheduled amount before
-  its month starts, with a reason: a new ``AssessmentRateCancel`` row.
+  cancels a scheduled amount before its month starts, naming the board
+  resolution and a reason: a new ``AssessmentRateCancel`` row.
 
 Months before the first row fall back to the rule's value (a community that
 has never scheduled anything). Integer cents throughout.
@@ -95,7 +96,65 @@ def this_month(on: datetime.date | None = None) -> datetime.date:
 
 
 def _live():
-    return AssessmentRate.objects.filter(cancellation__isnull=True)
+    # Held changes (owner 2026-12-15) apply only once the board confirms them.
+    return AssessmentRate.objects.filter(cancellation__isnull=True, hold__isnull=True)
+
+
+def held() -> list[dict]:
+    """Changes typed without a board resolution before 0.115, held until the
+    board confirms or cancels them (``AssessmentRateHold``), month order."""
+    rows = AssessmentRate.objects.filter(cancellation__isnull=True, hold__isnull=False).order_by(
+        "effective_month", "created_at", "id"
+    )
+    return [
+        {
+            "rate": r,
+            "amount_cents": r.amount_cents,
+            "month": r.effective_month,
+            "source": r.get_source_display(),
+            "citation": r.citation,
+        }
+        for r in rows
+    ]
+
+
+def confirm_held(
+    rate: AssessmentRate,
+    *,
+    resolution=None,
+    resolution_ref: str = "",
+    actor,
+    request=None,
+) -> AssessmentRate:
+    """The board confirms a held change with the resolution that adopted it:
+    the held row is cancelled ("confirmed") and the same amount is scheduled
+    for the same month with the resolution (append-only throughout). A month
+    that has begun is refused: set a new amount instead."""
+    require(actor, MANAGE)
+    problem = resolution_problem(resolution, resolution_ref)
+    if problem:
+        raise DuesError(problem)
+    if not hasattr(rate, "hold"):
+        raise DuesError("That scheduled amount is not held.")
+    with transaction.atomic():
+        named = _resolution_citation("", resolution, resolution_ref)
+        cancel(
+            rate,
+            reason=f"Confirmed by {named}: scheduled again with the resolution."[:300],
+            resolution=resolution,
+            resolution_ref=resolution_ref,
+            actor=actor,
+            request=request,
+        )
+        return schedule_from_rule(
+            amount_cents=rate.amount_cents,
+            citation=rate.citation,
+            effective_month=rate.effective_month,
+            resolution=resolution,
+            resolution_ref=resolution_ref,
+            actor=actor,
+            request=request,
+        )
 
 
 def _live_rows() -> list[AssessmentRate]:
@@ -304,20 +363,63 @@ def refuse_over_cap(
     )
 
 
+def resolution_problem(resolution=None, resolution_ref: str = "") -> str:
+    """Owner 2026-12-15: the homeowners' monthly amount changes only when the
+    board adopts a resolution to change it. "" when one is named (an adopted
+    resolution, or its reference typed)."""
+    if resolution is not None or (resolution_ref or "").strip():
+        return ""
+    return (
+        "The monthly amount changes only by a board resolution: choose the resolution or "
+        "type its reference (Community settings, Monthly assessment per home)."
+    )
+
+
+def _resolution_citation(citation: str, resolution, resolution_ref: str) -> str:
+    named = (
+        f"Board resolution {resolution.number}"
+        if resolution is not None
+        else (resolution_ref or "").strip()
+    )
+    citation = (citation or "").strip()
+    if not named or named in citation:
+        return citation
+    return f"{named}; {citation}" if citation else named
+
+
+def _changes_amount(amount_cents: int, month: datetime.date) -> bool:
+    """Whether recording ``amount_cents`` from ``month`` changes what owners
+    pay: never for the very first amount (setup), nor for the same amount
+    with nothing scheduled after it (a citation fixed on Community settings).
+    Demo data and system steps (``SYSTEM``) are not people changing it."""
+    rows = _live_rows()
+    if not rows:
+        return False
+    later = any(r.effective_month > month for r in rows)
+    return later or amount_for(month.year, month.month) != amount_cents
+
+
 def schedule_from_rule(
     *,
     amount_cents: int,
     citation: str,
     effective_month: datetime.date | None = None,
+    resolution=None,
+    resolution_ref: str = "",
     actor,
     request=None,
 ) -> AssessmentRate:
-    """A change typed on Community settings (or the setup wizard)."""
+    """A change typed on Community settings (or the setup wizard). Once an
+    amount is in effect, only by a board resolution (owner 2026-12-15)."""
     require(actor, MANAGE)
     start = this_month()
     month = first_of(effective_month) if effective_month else default_effective()
     if month < start:
         raise DuesError("A new amount starts this month or later, never in a month gone by.")
+    if actor is not SYSTEM and _changes_amount(amount_cents, month):
+        problem = resolution_problem(resolution, resolution_ref)
+        if problem:
+            raise DuesError(problem)
     refuse_over_cap(
         amount_cents=amount_cents,
         month=month,
@@ -329,7 +431,8 @@ def schedule_from_rule(
         amount_cents=amount_cents,
         effective_month=month,
         source=RateSource.RULE,
-        citation=citation,
+        citation=_resolution_citation(citation, resolution, resolution_ref),
+        resolution=resolution,
         actor=actor,
         request=request,
     )
@@ -460,15 +563,27 @@ def schedule_from_restatement(
     )
 
 
-def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> AssessmentRateCancel:
-    """Cancel a scheduled amount before its month starts (one board member,
-    the rule-change pattern)."""
+def cancel(
+    rate: AssessmentRate,
+    *,
+    reason: str,
+    resolution=None,
+    resolution_ref: str = "",
+    actor,
+    request=None,
+) -> AssessmentRateCancel:
+    """Cancel a scheduled amount before its month starts: a board member,
+    naming the board resolution that cancels it (owner 2026-12-15: the
+    amount changes only by resolution), with a reason."""
     from core.locks import lock
 
     require(actor, MANAGE)
     reason = (reason or "").strip()
     if not reason:
         raise DuesError("Say why the scheduled amount is canceled.")
+    problem = resolution_problem(resolution, resolution_ref)
+    if problem:
+        raise DuesError(problem)
     with transaction.atomic():
         lock(AssessmentRate, rate.pk)
         if AssessmentRateCancel.objects.filter(rate=rate).exists():
@@ -478,7 +593,11 @@ def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> Assessm
                 "That amount has started already: set a new amount on Community settings instead."
             )
         row = AssessmentRateCancel.objects.create(
-            rate=rate, reason=reason[:300], cancelled_by=actor
+            rate=rate,
+            reason=reason[:300],
+            resolution=resolution,
+            resolution_ref="" if resolution is not None else (resolution_ref or "").strip()[:120],
+            cancelled_by=actor,
         )
         record_event(
             "ledger.assessment_schedule_cancelled",

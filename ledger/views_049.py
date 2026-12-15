@@ -319,6 +319,23 @@ def budget_action(request, pk):
                 if keep
                 else "The monthly amount follows what the budget needs.",
             )
+        elif action == "propose_amount":
+            # Owner 2026-12-15: "Propose assessment amount", the amount the
+            # draft is modeled on; the reserve contribution is the rest.
+            from core.money import format_cents
+
+            raw = (request.POST.get("amount") or "").strip()
+            budget = budget_versions.set_proposed_amount(
+                budget, parse_cents(raw) if raw else None, actor=request.user, request=request
+            )
+            from ledger import budget_prep
+
+            figures = budget_prep.per_home(budget)
+            messages.success(
+                request,
+                f"The budget is modeled on {format_cents(figures['monthly_cents'])} a month per "
+                "home; the reserve contribution is the rest.",
+            )
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,

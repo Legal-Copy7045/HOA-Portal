@@ -145,13 +145,14 @@ def test_the_need_counts_all_the_budgets_other_income_and_the_parts_add_up(w):
     budget = _steve_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
-    # (5,800 + 384 - 1,960) / 48 = $88.00, what adoption would schedule.
-    assert s["monthly_cents"] == 8800 == dues.budget_amount(budget)
+    # Owner 2026-12-15: the reserve contribution is the rest, never part of
+    # the need: (5,800 - 1,960) / 48 = $80.00, what adoption would schedule.
+    assert s["monthly_cents"] == 8000 == dues.budget_amount(budget)
     assert not s["kept"]
-    assert s["operating_month_cents"] == 8000  # (5,800 - 1,960) / 48
-    assert s["reserve_month_cents"] == 800  # 384 / 48
+    assert s["operating_month_cents"] == 8000
+    assert s["reserve_month_cents"] == 0
     _parts_add_up(s)
-    assert dues.preview_for_budget(budget)["amount_cents"] == 8800
+    assert dues.preview_for_budget(budget)["amount_cents"] == 8000
     assert bv.summary(budget)["balanced"] and not s["needs_sync"]
     assert not any(bv.is_rest_line(x) for x in budget.lines.all())
 
@@ -160,31 +161,34 @@ def test_keeping_todays_amount_is_the_default_and_only_the_reserve_moves(w):
     budget = _steve_budget(w)
     assert budget.keep_current_assessment is True
     s = budget_prep.assessment_split(budget)
-    assert s["kept"] and s["needed_monthly_cents"] == 8800
+    assert s["kept"] and s["needed_monthly_cents"] == 8000
     assert s["monthly_cents"] == 10000 == dues.budget_amount(budget)
     assert s["operating_month_cents"] == 8000
     assert s["reserve_month_cents"] == 2000
-    assert s["kept_year_cents"] == 57600  # (100 - 88) x 48
-    assert s["reserve_year_cents"] == 38400 + 57600
+    assert s["kept_year_cents"] == 96000  # (100 - 80) x 48
+    assert s["reserve_year_cents"] == 96000
     _parts_add_up(s)
-    # The draft's assessment line still says $88: Balance to Zero puts it right.
+    # The draft's assessment line still says $88 and the reserve is not yet
+    # one line holding the rest: Balance to Zero puts it right.
     assert s["needs_sync"]
     bv.balance_to_zero(budget, actor=w["manager"])
     lines = list(budget.lines.all())
     assert next(x for x in lines if x.income_source == "assessments").annual_cents == 480000
-    assert next(x for x in lines if bv.is_rest_line(x)).annual_cents == 57600
-    assert next(x for x in lines if x.name == "Reserve contribution").annual_cents == 38400
+    # Owner 2026-12-15: ONE reserve contribution line, the rest.
+    reserve = [x for x in lines if bv.is_rest_line(x)]
+    assert len(reserve) == 1 and reserve[0].annual_cents == 96000
+    assert reserve[0].name == "Reserve contribution"
     assert bv.summary(budget)["balanced"]
     assert budget_prep.assessment_split(budget)["reserve_month_cents"] == 2000
     # Unticking only moves the reserve contribution; still balanced.
     bv.set_keep_current(budget, False, actor=w["board"])
     lines = list(budget.lines.all())
-    assert next(x for x in lines if x.income_source == "assessments").annual_cents == 422400
+    assert next(x for x in lines if x.income_source == "assessments").annual_cents == 384000
     assert not any(bv.is_rest_line(x) for x in lines)
     assert bv.summary(budget)["balanced"]
     bv.set_keep_current(budget, True, actor=w["board"])
     assert bv.summary(budget)["balanced"]
-    assert next(x for x in budget.lines.all() if bv.is_rest_line(x)).annual_cents == 57600
+    assert next(x for x in budget.lines.all() if bv.is_rest_line(x)).annual_cents == 96000
     # Nothing is scheduled while today's amount is kept.
     assert dues.preview_for_budget(budget) is None
 
@@ -242,18 +246,18 @@ def test_rounding_up_goes_to_the_reserve_and_the_parts_still_add_up(w):
     budget = _steve_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     line = budget.lines.get(name="Insurance")
-    bv.save_line(line, annual_cents=100100, actor=w["manager"])  # need $88.03 -> $89
+    bv.save_line(line, annual_cents=100100, actor=w["manager"])  # need $80.03 -> $81
     s = budget_prep.assessment_split(budget)
-    assert s["monthly_cents"] == 8900
+    assert s["monthly_cents"] == 8100
     assert s["operating_month_cents"] == 8003  # ceil(384,100 / 48)
-    assert s["reserve_month_cents"] == 897
+    assert s["reserve_month_cents"] == 97
     _parts_add_up(s)
     # Unticked again: the amount falls to the need and the rounding goes to
     # the reserve contribution, still balanced to zero.
     bv.set_keep_current(budget, True, actor=w["board"])
     bv.set_keep_current(budget, False, actor=w["board"])
     rest = next(x for x in budget.lines.all() if bv.is_rest_line(x))
-    assert rest.annual_cents == 427200 + 196000 - 580100 - 38400
+    assert rest.annual_cents == 388800 + 196000 - 580100
     assert bv.summary(budget)["balanced"]
 
 
@@ -271,7 +275,7 @@ def test_the_reserve_plan_is_compared(w, monkeypatch):
     assert s["reserve_plan_cents"] == 200000
     assert s["reserve_short_cents"] == 200000 - 96000
     bv.set_keep_current(budget, False, actor=w["board"])
-    assert budget_prep.assessment_split(budget)["reserve_short_cents"] == 200000 - 38400
+    assert budget_prep.assessment_split(budget)["reserve_short_cents"] == 200000
 
 
 # --- Capital contributions ---------------------------------------------------------------
@@ -282,7 +286,7 @@ def test_reserve_bound_capital_contributions_never_lower_the_operating_share(w):
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
     assert s["capital_cents"] == 96000
-    assert s["monthly_cents"] == 8800  # unchanged by the capital contributions
+    assert s["monthly_cents"] == 8000  # unchanged by the capital contributions
     assert s["other_income_cents"] == 196000
     # Reserve fund income, apart from the operating budget's balance.
     summary = bv.summary(budget)
@@ -301,7 +305,7 @@ def test_an_old_operating_setting_never_lowers_the_operating_share(w):
     budget = _steve_budget(w, capital=96000)
     bv.set_keep_current(budget, False, actor=w["board"])
     s = budget_prep.assessment_split(budget)
-    assert s["monthly_cents"] == 8800
+    assert s["monthly_cents"] == 8000
     assert bv.summary(budget)["reserve_income_total"] == 96000
 
 
@@ -325,14 +329,15 @@ def test_adoption_keeping_todays_amount_adopts_a_balanced_budget(w):
     budget.refresh_from_db()
     income = budget.lines.get(income_source="assessments")
     assert income.annual_cents == 10000 * MONTHS
+    assert budget.lines.filter(role="reserve").count() == 1
     reserve = sum(x.annual_cents for x in budget.lines.filter(role="reserve"))
-    assert reserve == 38400 + 57600
+    assert reserve == 96000
     assert bv.summary(budget)["balanced"]
     assert budget.versions.get(number=1).reserve_cents == 96000
     assert not AssessmentRate.objects.filter(budget=budget).exists()
     assert dues.amount_for(2027, 1) == 10000
     event = AuditEvent.objects.filter(action="budget.reserve_synced").latest("pk")
-    assert event.metadata["reserve_rest_cents"] == 57600 and event.metadata["kept"] is True
+    assert event.metadata["reserve_rest_cents"] == 96000 and event.metadata["kept"] is True
     s = budget_prep.assessment_split(budget)
     assert (s["monthly_cents"], s["operating_month_cents"], s["reserve_month_cents"]) == (
         10000,
@@ -345,8 +350,8 @@ def test_adoption_with_the_box_unticked_lowers_the_amount(w):
     budget = _steve_budget(w)
     bv.set_keep_current(budget, False, actor=w["board"])
     ledger.adopt_budget(budget, actor=w["board"])
-    assert AssessmentRate.objects.get(budget=budget).amount_cents == 8800
-    assert sum(x.annual_cents for x in budget.lines.filter(role="reserve")) == 38400
+    assert AssessmentRate.objects.get(budget=budget).amount_cents == 8000
+    assert not budget.lines.filter(role="reserve").exists()
 
 
 def test_the_choice_is_part_of_what_the_board_adopts(w):
@@ -402,13 +407,16 @@ def test_the_budget_page_shows_the_split_and_the_box(w, client):
     client.force_login(w["board"])
     page = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
     assert 'data-testid="assessment-split"' in page
-    assert 'data-testid="keep-current"' in page and "checked" in page
+    # Owner 2026-12-15: "Propose assessment amount" replaces the box, at the
+    # top of the workbook; whoever drafts proposes, the board adopts.
+    assert 'data-testid="keep-current"' not in page
+    assert 'data-testid="propose-amount"' in page and 'value="100.00"' in page
     assert "$100.00" in page and "$80.00" in page and "$20.00" in page
-    assert "keeps the monthly" in page
+    assert "proposes keeping" in page
     client.force_login(w["manager"])
     page = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
     assert 'data-testid="assessment-split"' in page
-    assert 'data-testid="keep-current"' not in page
+    assert 'data-testid="propose-amount"' in page
 
 
 def test_the_board_pack_uses_the_same_figures(w):
@@ -455,6 +463,7 @@ def test_owners_never_see_a_split_of_an_amount_they_do_not_pay(w, client):
         amount_cents=12000,
         effective_month=datetime.date(2027, 1, 1),
         citation=CITE,
+        resolution_ref="Resolution 2026-20",
         actor=w["board"],
     )
     assert dues.amount_for(2027, 1) == 12000

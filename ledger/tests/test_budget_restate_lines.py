@@ -20,6 +20,7 @@ from community.tests.factories import LotFactory, make_member
 from ledger import budget_versions as bv
 from ledger import services as ledger
 from ledger.models import BudgetLine, BudgetVersion, LineRole
+from ledger.tests.budget_helpers import propose_collecting
 from operations.models import ExpenseCategory
 
 pytestmark = pytest.mark.django_db
@@ -48,6 +49,7 @@ def w():
     g = ledger.add_line(
         budget, kind="expense", name="Grounds", annual_cents=600000, category=grounds, actor=manager
     )
+    propose_collecting(budget, 1200000, actor=manager)
     bv.ensure_balanced(budget, actor=manager)
     ledger.adopt_budget(budget, actor=board)
     reserve = budget.lines.get(role=LineRole.RESERVE_CONTRIBUTION)

@@ -317,6 +317,11 @@ urlpatterns = [
         views.dues_schedule_cancel,
         name="dues_schedule_cancel",
     ),
+    path(
+        "board/community/dues-schedule/<int:pk>/confirm/",
+        views.dues_held_confirm,
+        name="dues_held_confirm",
+    ),
     path("board/community/profile/", views.community_profile_save, name="community_profile_save"),
     path("board/community/areas/", views.common_area_save, name="common_area_save"),
     path("board/approvals/", views.approvals, name="approvals"),

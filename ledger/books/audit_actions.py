@@ -32,6 +32,12 @@ SPECS = [
     ),
     _spec("budget.keep_assessment_set", "Keep today's monthly amount box changed", "keep"),
     _spec(
+        "budget.assessment_proposed",
+        "Proposed monthly assessment amount changed on a draft budget",
+        "amount_cents",
+        "before_cents",
+    ),
+    _spec(
         "budget.restated",
         "Budget restated by board resolution",
         "fiscal_year",

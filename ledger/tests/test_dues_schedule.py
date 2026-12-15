@@ -88,7 +88,12 @@ def _budget(w, year=2027, grounds=600000):
         category=cat,
         actor=w["manager"],
     )
+    # Owner 2026-12-15: the draft is modeled on a proposed monthly amount, the
+    # reserve contribution the rest: here what the typed lines collect
+    # ($12,000 over 3 homes and 12 months, rounded up to the cent).
+    bv.set_proposed_amount(budget, -(-grounds * 2 // 36), actor=w["manager"])
     bv.ensure_balanced(budget, actor=w["manager"])
+    income.refresh_from_db()
     return budget, income, line
 
 
@@ -202,12 +207,17 @@ def test_board_cancels_a_scheduled_change_before_it_starts(w):
         actor = w["manager"] if who == "manager" else w["owners"][0]
         with pytest.raises(PermissionDenied):
             dues.cancel(rate, reason="no", actor=actor)
-    dues.cancel(rate, reason="Board decision: restating first", actor=w["board2"])
+    with pytest.raises(dues.DuesError, match="board resolution"):
+        dues.cancel(rate, reason="Board decision: restating first", actor=w["board2"])
+    dues.cancel(
+        rate, reason="Board decision: restating first", resolution_ref="2026-15", actor=w["board2"]
+    )
+    assert AssessmentRateCancel.objects.get(rate=rate).resolution_ref == "2026-15"
     assert dues.amount_for(2027, 1) == 4500
     assert dues.next_change() is None
     assert AuditEvent.objects.filter(action="ledger.assessment_schedule_cancelled").exists()
     with pytest.raises(dues.DuesError):
-        dues.cancel(rate, reason="again", actor=w["board"])
+        dues.cancel(rate, reason="again", resolution_ref="2026-16", actor=w["board"])
     # Append-only: the cancellation is a new row; nothing is edited.
     with pytest.raises(AppendOnlyError):
         rate.save()
@@ -221,7 +231,7 @@ def test_a_change_that_has_started_cannot_be_cancelled(w, clock):
     rate = AssessmentRate.objects.get(budget=budget)
     clock.move_to(datetime.datetime(2027, 1, 3, 15, tzinfo=datetime.UTC))
     with pytest.raises(dues.DuesError):
-        dues.cancel(rate, reason="too late", actor=w["board"])
+        dues.cancel(rate, reason="too late", resolution_ref="2027-01", actor=w["board"])
 
 
 def test_cancel_from_community_settings(client, w):
@@ -232,9 +242,14 @@ def test_cancel_from_community_settings(client, w):
     page = client.get(reverse("community_settings")).content.decode()
     assert 'data-testid="dues-scheduled"' in page
     assert "a month from January 2027" in page and "resolution 2026-12" in page
+    assert 'data-testid="dues-resolution"' in page
     url = reverse("dues_schedule_cancel", args=[rate.pk])
     client.post(url, {"reason": "Restating the budget"})
-    assert AssessmentRateCancel.objects.filter(rate=rate).exists()
+    assert not AssessmentRateCancel.objects.filter(rate=rate).exists()
+    resolution = _resolution(w, "2026-13")
+    client.post(url, {"reason": "Restating the budget", "resolution": resolution.pk})
+    cancelled = AssessmentRateCancel.objects.get(rate=rate)
+    assert cancelled.resolution == resolution
     page = client.get(reverse("community_settings")).content.decode()
     assert 'data-testid="dues-scheduled"' not in page
 
@@ -262,6 +277,17 @@ def test_a_typed_change_starts_next_month_by_default(client, w):
         reverse("community_rule_save"),
         {"key": "dues.monthly_cents", "value": "50.00", "citation": "Board minutes 2026-11"},
     )
+    # Owner 2026-12-15: only by a board resolution.
+    assert dues.amount_for(2026, 12) == 4500
+    client.post(
+        reverse("community_rule_save"),
+        {
+            "key": "dues.monthly_cents",
+            "value": "50.00",
+            "citation": "Board minutes 2026-11",
+            "resolution_ref": "2026-11",
+        },
+    )
     assert dues.amount_for(2026, 11) == 4500
     assert dues.amount_with_citation(2026, 12) == (5000, "Board minutes 2026-11")
     rate = AssessmentRate.objects.order_by("-id").first()
@@ -277,6 +303,7 @@ def test_the_board_may_pick_this_month(client, w):
             "value": "47.00",
             "citation": "Board minutes 2026-11",
             "starts": "this",
+            "resolution_ref": "2026-11",
         },
     )
     assert dues.amount_for(2026, 11) == 4700
@@ -288,10 +315,16 @@ def test_a_month_gone_by_is_refused(w):
             amount_cents=5000,
             citation=CITE,
             effective_month=datetime.date(2026, 10, 1),
+            resolution_ref="2026-11",
             actor=w["board"],
         )
     with pytest.raises(PermissionDenied):
-        dues.schedule_from_rule(amount_cents=5000, citation=CITE, actor=w["manager"])
+        dues.schedule_from_rule(
+            amount_cents=5000,
+            citation=CITE,
+            resolution_ref="Resolution 2026-11",
+            actor=w["manager"],
+        )
 
 
 # --- Restatement ----------------------------------------------------------------------------
@@ -462,6 +495,7 @@ def test_the_migration_carries_todays_amount(clock):
         key="dues.monthly_cents",
         value="5000",
         citation=CITE,
+        resolution_ref="Resolution 2026-11",
         actor=board,
         effective_month=dues.default_effective(),
     )
@@ -492,6 +526,7 @@ def test_a_typed_change_above_the_cap_is_refused_and_audited(w):
             key="dues.monthly_cents",
             value="5000",  # $45.00 -> $50.00 is 11%
             citation=CITE,
+            resolution_ref="Resolution 2026-11",
             actor=w["board"],
             effective_month=month,
         )
@@ -503,6 +538,7 @@ def test_a_typed_change_above_the_cap_is_refused_and_audited(w):
         key="dues.monthly_cents",
         value="4950",
         citation=CITE,
+        resolution_ref="Resolution 2026-11",
         actor=w["board"],
         effective_month=month,
     )
@@ -518,6 +554,7 @@ def test_a_refused_typed_increase_names_the_cap_in_the_audit(w):
             amount_cents=6000,
             citation=CITE,
             effective_month=datetime.date(2027, 1, 1),
+            resolution_ref="Resolution 2026-11",
             actor=w["board"],
         )
     event = AuditEvent.objects.filter(action="ledger.assessment_increase_over_cap_refused").get()
@@ -552,6 +589,7 @@ def test_the_budget_cap_compares_with_the_amount_scheduled_for_its_first_month(w
         key="dues.monthly_cents",
         value="4700",
         citation=CITE,
+        resolution_ref="Resolution 2026-11",
         actor=w["board"],
         effective_month=datetime.date(2027, 1, 1),
     )
@@ -572,6 +610,7 @@ def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
         amount_cents=4950,
         citation=CITE,
         effective_month=datetime.date(2027, 1, 1),
+        resolution_ref="Resolution 2026-11",
         actor=w["board"],
     )
     with pytest.raises(DuesError, match="above the 10% a year"):
@@ -579,6 +618,7 @@ def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
             amount_cents=5445,
             citation=CITE,
             effective_month=datetime.date(2027, 2, 1),
+            resolution_ref="Resolution 2026-11",
             actor=w["board"],
         )
     with pytest.raises(DuesError, match="above the 10% a year"):
@@ -586,6 +626,7 @@ def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
             amount_cents=5445,
             citation=CITE,
             effective_month=datetime.date(2027, 1, 1),
+            resolution_ref="Resolution 2026-11",
             actor=w["board"],
         )
     # A year after the last change the next one is measured from it again.
@@ -593,6 +634,7 @@ def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
         amount_cents=5445,
         citation=CITE,
         effective_month=datetime.date(2028, 1, 1),
+        resolution_ref="Resolution 2026-11",
         actor=w["board"],
     )
 
@@ -645,3 +687,121 @@ def test_a_restatement_above_the_cap_goes_ahead_with_the_owners_vote(june, w):
     approval = AssessmentIncreaseApproval.objects.get(budget=budget, vote=vote)
     assert approval.recorded_by == w["board"]
     assert AuditEvent.objects.filter(action="budget.increase_vote_linked").exists()
+
+
+# --- Only by a board resolution (owner 2026-12-15) ---------------------------------------------
+
+
+def test_a_person_changes_the_amount_only_with_a_board_resolution(w):
+    with pytest.raises(dues.DuesError, match="board resolution"):
+        dues.schedule_from_rule(amount_cents=5000, citation=CITE, actor=w["board"])
+    assert dues.amount_for(2026, 12) == 4500
+    resolution = _resolution(w, "2026-14")
+    rate = dues.schedule_from_rule(
+        amount_cents=5000, citation="", resolution=resolution, actor=w["board"]
+    )
+    assert rate.resolution == resolution and rate.citation == "Board resolution 2026-14"
+    assert dues.amount_for(2026, 12) == 5000
+
+
+def test_the_same_amount_needs_no_resolution(w):
+    # Fixing a citation on Community settings changes nothing owners pay.
+    dues.schedule_from_rule(amount_cents=4500, citation="Declaration § 8.1", actor=w["board"])
+    assert dues.amount_for(2026, 12) == 4500
+
+
+def test_community_settings_asks_for_the_resolution(client, w):
+    client.force_login(w["board"])
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="dues-resolution-note"' in page
+    assert page.count('data-testid="dues-resolution"') == 1  # the new-amount form
+
+
+def _held_rate(w, cents=800):
+    """A change typed before 0.115 without a resolution, held by migration
+    ledger 0077 (owner 2026-12-15)."""
+    from ledger.models import AssessmentRateHold
+
+    rate = AssessmentRate.objects.create(
+        amount_cents=cents,
+        effective_month=datetime.date(2027, 1, 1),
+        source=RateSource.RULE,
+        citation="Typed on Community settings",
+        created_by=w["board"],
+    )
+    AssessmentRateHold.objects.create(rate=rate)
+    return rate
+
+
+def test_a_held_change_does_not_apply_until_the_board_confirms_it(w):
+    rate = _held_rate(w)
+    assert dues.amount_for(2027, 1) == 4500
+    assert [h["rate"] for h in dues.held()] == [rate]
+    assert dues.scheduled() == []
+    with pytest.raises(dues.DuesError, match="board resolution"):
+        dues.confirm_held(rate, actor=w["board"])
+    with pytest.raises(PermissionDenied):
+        dues.confirm_held(rate, resolution_ref="2026-21", actor=w["manager"])
+    confirmed = dues.confirm_held(rate, resolution=_resolution(w, "2026-21"), actor=w["board"])
+    assert dues.amount_for(2027, 1) == 800
+    assert confirmed.resolution.number == "2026-21" and confirmed.pk != rate.pk
+    assert "Board resolution 2026-21" in confirmed.citation
+    assert AssessmentRateCancel.objects.get(rate=rate).resolution.number == "2026-21"
+    assert dues.held() == []
+    with pytest.raises(dues.DuesError):
+        dues.confirm_held(confirmed, resolution_ref="2026-21", actor=w["board"])
+
+
+def test_a_held_change_can_be_cancelled_and_shows_on_both_pages(client, w):
+    rate = _held_rate(w)
+    budget, _income, _line = _budget(w)
+    client.force_login(w["board"])
+    for url in (reverse("community_settings"), reverse("budget_detail", args=[budget.pk])):
+        page = client.get(url).content.decode()
+        assert 'data-testid="dues-held"' in page and "Held: $8.00 a month" in page
+    client.post(
+        reverse("dues_schedule_cancel", args=[rate.pk]),
+        {"reason": "The board keeps $45.00", "resolution_ref": "2026-22", "budget": budget.pk},
+    )
+    assert AssessmentRateCancel.objects.filter(rate=rate).exists()
+    assert dues.amount_for(2027, 1) != 800 and dues.held() == []
+
+
+def test_the_board_confirms_a_held_change_from_the_page(client, w):
+    rate = _held_rate(w)
+    client.force_login(w["owners"][0])
+    url = reverse("dues_held_confirm", args=[rate.pk])
+    assert client.post(url, {"resolution_ref": "2026-23"}).status_code == 403
+    client.force_login(w["board"])
+    response = client.post(url, {"resolution_ref": "2026-23"})
+    assert response.status_code == 302
+    assert dues.amount_for(2027, 1) == 800
+
+
+def test_the_migration_holds_only_unresolved_typed_changes_still_to_come(w):
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    from ledger.models import AssessmentRateHold
+
+    typed = AssessmentRate.objects.create(
+        amount_cents=800,
+        effective_month=datetime.date(2027, 1, 1),
+        source=RateSource.RULE,
+        created_by=w["board"],
+    )
+    resolved = AssessmentRate.objects.create(
+        amount_cents=900,
+        effective_month=datetime.date(2027, 2, 1),
+        source=RateSource.RULE,
+        resolution=_resolution(w),
+        created_by=w["board"],
+    )
+    budget_row = AssessmentRate.objects.create(
+        amount_cents=950, effective_month=datetime.date(2027, 3, 1), source=RateSource.BUDGET
+    )
+    module = importlib.import_module("ledger.migrations.0077_budget_proposed_amount")
+    module.hold_unresolved_changes(django_apps, None)
+    held = set(AssessmentRateHold.objects.values_list("rate_id", flat=True))
+    assert typed.pk in held and resolved.pk not in held and budget_row.pk not in held

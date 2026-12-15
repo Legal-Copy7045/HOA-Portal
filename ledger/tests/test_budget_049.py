@@ -61,7 +61,16 @@ def w():
     }
 
 
-def _lines(w, income=1200000, grounds=600000, snow=None):
+def _propose(w, income):
+    """Owner 2026-12-15: model the draft on the monthly amount that collects
+    ``income`` a year (rounded up to the cent); the reserve is the rest."""
+    from ledger import budget_prep
+
+    homes = budget_prep.homes()
+    bv.set_proposed_amount(w["budget"], -(-income // (homes * 12)), actor=w["manager"])
+
+
+def _lines(w, income=1200000, grounds=600000, snow=None, propose=True):
     b = w["budget"]
     inc = ledger.add_line(
         b,
@@ -89,6 +98,9 @@ def _lines(w, income=1200000, grounds=600000, snow=None):
         category=w["snow"],
         actor=w["manager"],
     )
+    if propose:
+        _propose(w, income)
+        inc.refresh_from_db()
     return inc, g, s
 
 
@@ -127,9 +139,9 @@ def test_save_line_by_month_or_spread(w):
 
 
 def test_balance_to_zero_surplus_becomes_reserve_contribution(w):
-    _lines(w)  # income 12,000; expenses 9,600: 2,400 left over
-    r = bv.balance_to_zero(w["budget"], actor=w["manager"])
-    assert r["how"] == "reserve" and r["amount_cents"] == 240000
+    # Owner 2026-12-15: the amount proposed collects 12,000; expenses 9,600:
+    # the 2,400 left over is the reserve contribution, at once.
+    _lines(w)
     s = bv.summary(w["budget"])
     assert s["balanced"] and s["reserve_total"] == 240000 and s["net_total"] == 0
     line = BudgetLine.objects.get(role=LineRole.RESERVE_CONTRIBUTION)
@@ -138,17 +150,62 @@ def test_balance_to_zero_surplus_becomes_reserve_contribution(w):
         bv.balance_to_zero(w["budget"], actor=w["manager"])
 
 
-def test_balance_to_zero_shortfall_board_chooses(w):
-    inc, _g, _s = _lines(w, income=900000)  # 600,000 short of 960,000 ... 60,000 short
-    with pytest.raises(bv.BudgetError, match="choose"):
-        bv.balance_to_zero(w["budget"], actor=w["manager"])
+def test_the_proposed_amount_models_the_draft_with_one_reserve_line(w):
+    # Owner 2026-12-15: "Propose assessment amount"; the reserve contribution
+    # is the rest, one line; never below what the operating costs need.
+    from ledger import budget_prep
+
+    inc, _g, _s = _lines(w)
+    homes = budget_prep.homes()
+    with pytest.raises(bv.BudgetError, match="at least"):
+        bv.set_proposed_amount(w["budget"], 100, actor=w["manager"])
+    with pytest.raises(PermissionDenied):
+        bv.set_proposed_amount(w["budget"], 60000, actor=w["owner"])
+    bv.set_proposed_amount(w["budget"], 60000, actor=w["manager"])
+    inc.refresh_from_db()
+    assert inc.annual_cents == 60000 * homes * 12
+    reserve = BudgetLine.objects.get(role=LineRole.RESERVE_CONTRIBUTION)
+    assert reserve.name == "Reserve contribution"
+    assert reserve.annual_cents == 60000 * homes * 12 - 960000
+    assert bv.summary(w["budget"])["balanced"] and not bv.needs_sync(w["budget"])
+    event = AuditEvent.objects.filter(action="budget.assessment_proposed").latest("id")
+    assert event.metadata["amount_cents"] == 60000
+    # A reserve line typed by hand is folded into the one line.
+    ledger.add_line(
+        w["budget"],
+        kind="expense",
+        name="Extra reserve",
+        annual_cents=5000,
+        role="reserve",
+        actor=w["manager"],
+    )
+    assert bv.needs_sync(w["budget"])
+    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    assert BudgetLine.objects.filter(role=LineRole.RESERVE_CONTRIBUTION).count() == 1
+    assert bv.summary(w["budget"])["balanced"]
+    # It is the rest of the assessment: never typed.
+    with pytest.raises(bv.BudgetError, match="rest of the assessment"):
+        bv.save_line(
+            BudgetLine.objects.get(role=LineRole.RESERVE_CONTRIBUTION),
+            annual_cents=1,
+            actor=w["manager"],
+        )
+    # Blank goes back to the default: here the need (no amount in effect).
+    bv.set_proposed_amount(w["budget"], None, actor=w["manager"])
+    assert budget_prep.per_home(w["budget"])["monthly_cents"] == 40000
+
+
+def test_balance_to_zero_shortfall_follows_the_need(w):
+    # Owner 2026-12-15: the amount always covers the operating costs (the
+    # need, rounded up); a typed assessment line short of it is raised.
+    inc, _g, _s = _lines(w, income=900000, propose=False)
     bv.balance_to_zero(w["budget"], shortfall="assessment", actor=w["manager"])
     inc.refresh_from_db()
     assert inc.annual_cents == 960000 and bv.summary(w["budget"])["net_total"] == 0
 
 
 def test_balance_to_zero_special_assessment_line(w):
-    _lines(w, income=900000)
+    _lines(w, income=900000, propose=False)
     bv.balance_to_zero(w["budget"], shortfall="special", actor=w["board"])
     line = BudgetLine.objects.get(income_source="special")
     assert line.annual_cents == 60000 and bv.summary(w["budget"])["balanced"]
@@ -180,7 +237,7 @@ def test_manager_drafts_but_cannot_adopt_or_restate_owner_cannot_edit(w):
 
 def test_adoption_keeps_version_one_and_locks_lines(w):
     _lines(w)
-    bv.balance_to_zero(w["budget"], actor=w["manager"])
+    bv.ensure_balanced(w["budget"], actor=w["manager"])
     ledger.adopt_budget(w["budget"], actor=w["board"])
     v = BudgetVersion.objects.get()
     assert v.number == 1 and v.kind == "adopted" and v.reserve_cents == 240000
@@ -282,13 +339,26 @@ def test_cashflow_reads_the_budget_months(w):
 
 
 def test_budget_pages(client, w):
-    _lines(w)
+    _lines(w, propose=False)
     b = w["budget"]
     client.force_login(w["manager"])
     page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
     assert "Balance to Zero" in page and "Send for board approval" not in page
     r = client.post(reverse("budget_action", args=[b.pk]), {"action": "balance"})
     assert r.status_code == 302 and bv.summary(b)["balanced"]
+    # Owner 2026-12-15: "Propose assessment amount" at the top of the workbook.
+    page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
+    assert page.index('data-testid="monthly-assessment"') < page.index(
+        'data-testid="budget-balance"'
+    )
+    assert 'data-testid="propose-amount"' in page
+    r = client.post(
+        reverse("budget_action", args=[b.pk]), {"action": "propose_amount", "amount": "500.00"}
+    )
+    assert (
+        r.status_code == 302
+        and b.lines.get(role=LineRole.RESERVE_CONTRIBUTION).annual_cents == 240000
+    )
     client.force_login(w["owner"])
     assert (
         client.post(reverse("budget_action", args=[b.pk]), {"action": "balance"}).status_code == 403
@@ -296,6 +366,7 @@ def test_budget_pages(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
     assert "Send for board approval" in page and "Adopt budget" not in page
+    b.refresh_from_db()
     ledger.adopt_budget(b, actor=w["board"])
     page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
     assert "Restate budget" in page

@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.115.0 — 2026-12-15
+
+The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
+
+- New: **Monthly assessment** card at the top of the budget page: the amount in effect, changes already scheduled (cancel them there too), what an adopted budget set, and on a draft **Propose assessment amount**, the monthly amount per home the draft is modeled on (today's amount by default when it covers the costs; never below what operating costs need). It replaces the "Keep today's amount" box (D-PROPOSE-AMOUNT).
+- Change: a budget has **one reserve contribution line**, the rest of the assessment (income less operating expenses). It is never typed and moves only with the proposed amount; drafts with two lines are folded into one with the same total (migration ledger 0077). Start next year's budget turns a reserve plan contribution into a proposed amount that covers it.
+- Change: **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps ..."). Adopting schedules it as before.
+- Change: **the monthly amount changes only by a board resolution**. A new amount or a cancellation on Community settings (or on the budget page) names the resolution, picked from the list or typed as its reference; the first amount in setup and re-saving the same amount need none. Budget adoption and restatement already carry the board's resolution.
+- Change: a change typed on Community settings without a resolution before this release, for a month still to come, is **held**: it does not apply until the board confirms it with the resolution that adopted it, or cancels it (owner chose, 2026-12-15).
+- Migration ledger 0077.
 ## 0.112.0 — 2026-12-15
 
 Close the imported history in one go (owner, 2026-12-15).

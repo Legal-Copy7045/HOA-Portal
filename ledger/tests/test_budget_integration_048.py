@@ -19,6 +19,7 @@ from ledger import budget_prep
 from ledger import budget_versions as bv
 from ledger import services as ledger
 from ledger.models import BudgetLine, LineRole
+from ledger.tests.budget_helpers import propose_collecting
 from operations.models import ExpenseCategory
 
 pytestmark = pytest.mark.django_db
@@ -47,6 +48,7 @@ def w():
     grounds = ledger.add_line(
         budget, kind="expense", name="Grounds", annual_cents=900_000, category=cat, actor=manager
     )
+    propose_collecting(budget, 1_200_000, actor=manager)
     return {
         "board": board,
         "manager": manager,

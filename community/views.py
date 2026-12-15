@@ -1212,11 +1212,21 @@ def community_rule_save(request):
                 "typed": request.POST.get("value", ""),
                 "starts": starts,
                 "starts_value": request.POST.get("starts", ""),
+                "resolution_value": request.POST.get("resolution", ""),
+                "resolution_ref": request.POST.get("resolution_ref", ""),
             },
         )
+    dues_resolution = {}
+    if form.cleaned_data.get("key") == "dues.monthly_cents":
+        # Owner 2026-12-15: the amount changes only by a board resolution.
+        dues_resolution = _dues_resolution(request)
     try:
         result = services.set_rule(
-            actor=request.user, request=request, effective_month=starts, **form.cleaned_data
+            actor=request.user,
+            request=request,
+            effective_month=starts,
+            **dues_resolution,
+            **form.cleaned_data,
         )
     except CommunityError as exc:
         return _failed(request, exc, back)
@@ -1257,7 +1267,7 @@ def _dues_starts(choice: str):
 def _dues_panel() -> dict:
     """Community settings, monthly {term} row (D149): the amount in effect
     and the changes scheduled, each with Cancel."""
-    from ledger.dues import scheduled
+    from ledger.dues import held, scheduled
     from ledger.services import dues_current_with_citation, dues_default_effective
 
     amount, citation = dues_current_with_citation()
@@ -1269,6 +1279,8 @@ def _dues_panel() -> dict:
         "this_month": today,
         "next_month": (today + datetime.timedelta(days=32)).replace(day=1),
         "default_next": dues_default_effective() > today,
+        "resolutions": dues_resolutions(),
+        "held": held(),
     }
 
 
@@ -1282,9 +1294,15 @@ def dues_schedule_cancel(request, pk):
 
     policy.require(request.user, "community.manage_rules")
     rate = get_object_or_404(AssessmentRate, pk=pk)
-    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    back = _dues_back(request)
     try:
-        cancel(rate, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+        cancel(
+            rate,
+            reason=request.POST.get("reason", ""),
+            actor=request.user,
+            request=request,
+            **_dues_resolution(request),
+        )
     except DuesError as exc:
         messages.error(request, str(exc))
         return redirect(back)
@@ -1292,6 +1310,65 @@ def dues_schedule_cancel(request, pk):
         request, f"Canceled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
     )
     return redirect(back)
+
+
+def _dues_back(request) -> str:
+    """Community settings' monthly amount row, or the budget page's Monthly
+    assessment card when the form came from there (a budget's own address
+    only, never a typed one)."""
+    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    budget_pk = request.POST.get("budget", "")
+    if budget_pk.isdigit():
+        from ledger.models import Budget
+
+        if Budget.objects.filter(pk=int(budget_pk)).exists():
+            back = reverse("budget_detail", args=[int(budget_pk)]) + "#monthly-assessment"
+    return back
+
+
+@login_required
+@require_POST
+def dues_held_confirm(request, pk):
+    """Owner 2026-12-15: a held change (typed without a board resolution
+    before 0.115) applies once the board names the resolution that adopted
+    it; one board member with the rule-change permission."""
+    from ledger.dues import DuesError, confirm_held
+    from ledger.models import AssessmentRate
+
+    policy.require(request.user, "community.manage_rules")
+    rate = get_object_or_404(AssessmentRate, pk=pk)
+    back = _dues_back(request)
+    try:
+        confirm_held(rate, actor=request.user, request=request, **_dues_resolution(request))
+    except DuesError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    messages.success(
+        request,
+        f"Confirmed: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}.",
+    )
+    return redirect(back)
+
+
+def _dues_resolution(request) -> dict:
+    """The board resolution named with a change to the monthly {term} (owner
+    2026-12-15): an adopted resolution picked from the list, or its reference
+    typed."""
+    from governance.models import Resolution
+
+    picked = request.POST.get("resolution", "")
+    resolution = Resolution.objects.filter(pk=int(picked)).first() if picked.isdigit() else None
+    return {
+        "resolution": resolution,
+        "resolution_ref": (request.POST.get("resolution_ref") or "").strip()[:120],
+    }
+
+
+def dues_resolutions():
+    """Adopted board resolutions, newest first, to name with a change."""
+    from governance.models import Resolution
+
+    return Resolution.objects.order_by("-adopted_on", "-id")[:50]
 
 
 def _money(cents_text: str) -> str:
