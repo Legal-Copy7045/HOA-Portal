@@ -113,7 +113,7 @@
           <td class="itemcell"><span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span></td>
           <td class="num requested">{{ w.want.needed }}</td>
           {% if w.left > 0 %}<td class="num left"><strong>{{ w.left }}</strong> <span class="small">still needed</span></td>
-          <td class="who">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup">{% csrf_token %}
+          <td class="who">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup actions-row">{% csrf_token %}
             <button type="submit" class="small" data-testid="want-signup"{% clarity_unmask %}>I'll bring</button>
             <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }}</label><select id="wq-{{ w.want.pk }}" name="quantity">{% for n in w.choices %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
             {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}

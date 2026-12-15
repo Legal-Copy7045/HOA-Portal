@@ -11,11 +11,11 @@
     <div class="doc-add" data-testid="doc-add">
       <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" class="doc-add-row">{% csrf_token %}<input type="hidden" name="action" value="library">
         <label for="vd-lib">Link a library document</label>
-        <div class="doc-add-fields"><select id="vd-lib" name="document" required><option value="">Choose a document every owner can see…</option>{% for pk, title in vote_documents_library %}<option value="{{ pk }}">{{ title }}</option>{% endfor %}</select></div>
+        <div class="doc-add-fields actions-row"><select id="vd-lib" name="document" required><option value="">Choose a document every owner can see…</option>{% for pk, title in vote_documents_library %}<option value="{{ pk }}">{{ title }}</option>{% endfor %}</select></div>
         <button type="submit" class="secondary">Link</button></form>
       <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" enctype="multipart/form-data" class="doc-add-row">{% csrf_token %}<input type="hidden" name="action" value="upload">
         <label for="vd-title">Or upload a PDF (up to {{ vote_documents_max_mb }} MB)</label>
-        <div class="doc-add-fields"><input id="vd-title" name="title" maxlength="200" placeholder="Title"><input type="file" name="file" accept="application/pdf" required aria-label="PDF file"></div>
+        <div class="doc-add-fields actions-row"><input id="vd-title" name="title" maxlength="200" placeholder="Title"><input type="file" name="file" accept="application/pdf" required aria-label="PDF file"></div>
         <button type="submit" class="secondary">Upload</button></form>
     </div>
     <p class="small muted">The announcement email lists these by title with a link to this page; files stay behind the sign-in. When {{ vote_documents_opens }}, the set is fixed and recorded with the {% if vote_documents_kind == "survey" %}survey{% else %}vote{% endif %} (each file's version and checksum).</p>

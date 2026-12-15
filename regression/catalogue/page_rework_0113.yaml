@@ -1,0 +1,19 @@
+# 0.113 (owner 2026-12-15): page reworks from the owner's screenshots (D-PICKER, D-REWORK).
+- feature: "Searchable pick-several lists (D-PICKER): every select[multiple] becomes a type-to-filter box with chips; the hidden select keeps the form working without scripts; agenda and meeting documents newest first with folder and date"
+  since: "0.113"
+  match: ["^unit:governance/tests/test_page_rework_0113\\.py::test_long_multi_selects", "^unit:governance/tests/test_page_rework_0113\\.py::test_the_picker_script"]
+- feature: "Draft survey in one column (Details, Questions, Documents, Open the survey last); draft vote and election open voting after the documents; the two ways to add documents on one grid, worded per kind"
+  since: "0.113"
+  match: ["^unit:governance/tests/test_page_rework_0113\\.py::test_a_draft_(survey|vote)", "^unit:governance/tests/test_page_rework_0113\\.py::test_the_documents_rows", "^unit:governance/tests/test_page_rework_0113\\.py::test_vote_documents_say", "^unit:governance/tests/test_committee_surveys\\.py::"]
+- feature: "What to bring: requested items and Also bringing on one column grid, one row per item and one per person"
+  since: "0.113"
+  match: ["^unit:comms/tests/test_events_077\\.py::"]
+- feature: "Annual Board Letter facts sheet as one table by section with Leave out beside the value; facts the portal cannot give are notes; list facts one per line"
+  since: "0.113"
+  match: ["^unit:governance/tests/test_page_rework_0113\\.py::test_unavailable_facts", "^unit:governance/tests/test_presidents_letter\\.py::"]
+- feature: "Upload a statement on Reconcile and Find the difference for those who may import, without the Bank feed switch; errors and the import come back to the reconciliation"
+  since: "0.113"
+  match: ["^unit:ledger/tests/test_statement_upload_0113\\.py::"]
+- feature: "Walk rules lists, widths, cutOff and lopsided, each with its reported layout"
+  since: "0.113"
+  match: ["^unit:regression/tests/test_reported_layouts\\.py::.*(agenda-document-list-box|survey-draft-widths|bring-tables-columns|letter-facts-side-column|letter-facts-cut-off)"]

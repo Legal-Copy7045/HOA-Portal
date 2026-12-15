@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.113.0 — 2026-12-15
+
+Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).
+
+- New: every long pick-several list (documents on a board agenda item, the library documents on a meeting, the people on a thread) is a search box: type part of a title or name, choose with the mouse or the arrow keys and Enter, and the choices show as chips with a remove button. Agenda documents are listed newest first with their folder and date. Without scripts the ordinary list still works (D-PICKER).
+- Change: a draft survey reads top to bottom in one column: Details, Questions (each question's Up, Down and Remove beside it, its edit panel under it, Add a question in the same card), Documents, then Open the survey last. A draft vote and election show Open voting after the documents. Adding documents is two aligned rows ("Link a library document", "Upload a file"), and the help says "when the survey opens" on a survey (D-REWORK).
+- Change: What to bring: the requested items and Also bringing share one column grid (Item, Requested, Quantity, Person): one row per item with what is still needed, then one row per person; Change item opens over the row. On a phone each item is two lines, quantities right-aligned beside each name (owner's phone screenshot).
+- Change: the Annual Board Letter's facts sheet is one table across the page, grouped by section: the fact, its value to edit, Leave out, and where it came from; facts the portal cannot give (not in the imported history, not kept) are muted notes, not boxes. The signer and approval sit above it and Approve, Save and Compute again in one button row under it. A list fact no longer shows template code in its box.
+- New: **Upload a statement** on Reconcile and on Find the difference: upload the bank's statement (CSV, Excel, OFX or QFX; PDF when the AI reader is set up), check the preview and come back to the reconciliation. Statement uploads no longer need the Bank feed switch; the Bank feed page and bank connections still do.
+- Walk: four new layout rules from these reports (long pick-several lists are searchable; cards stacked in one column share its width; no text is cut off inside a narrow box; no side column runs far longer than the page beside it), each with its report in the reported-layouts corpus. 33 page-specific spacing rules no page used any more removed.
 ## 0.112.0 — 2026-12-15
 
 Close the imported history in one go (owner, 2026-12-15).

@@ -43,7 +43,7 @@ Decisions are never done this way: approvals, votes, write-offs, fines, refunds,
 **Where items come from:**
 
 - approvals that need the board (a draft budget, reserve plan changes, contracts needing two approvals, collection cases at the final notice, year-end resolutions, budget restatements, the reserve minimum);
-- board members and the manager (Add an item, also during a meeting: "added at the meeting");
+- board members and the manager (Add an item, also during a meeting: "added at the meeting"; to attach library documents, type part of a title in **Documents from the library**, newest first, and remove a choice with the remove button on its chip);
 - owners' topics (My home → My requests → Ask for a board meeting topic);
 - the **governance calendar**: yearly topics (budget preparation and adoption, annual meeting, board terms, officer appointments, reserve review, renewals, financial review, tax filings, PA annual report) put on the agenda a set number of days ahead (wizard: Meetings, voting, records and resale).
 
@@ -132,7 +132,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 **Elections**: nominations, candidates, ballots and proxies, with the same window and turnout rules. Winners of a certified owners' election may be seated without the usual second approval while fewer than two seats are active (D66).
 
-**Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
+**Setting up a draft** (0.113.0): a draft survey reads top to bottom: Details, Questions (Up, Down and Remove beside each), Documents, then **Open the survey** last; a draft vote or election shows **Open voting** after its documents. **Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
 
 ### Rules from the 2022 amendments to the Act (0.95.0)
 
@@ -172,7 +172,7 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 
 **Where:** Finance → Finance overview → Year end and tax → **Annual Board Letter**. Board only.
 
-1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it.
+1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it: one table by section with each fact, its value, **Leave out** and where it came from; facts the portal cannot give (for example years before the imported history) are shown as notes to fill in the letter by hand. Approve, Save and Compute again are under the table.
 2. **Draft**: Gemini writes from the approved sheet and a style brief (without a key, a template draft). Every number must be in the sheet; an unverified number is marked and blocks sending.
 3. **Approval** by a board member other than the sender, bound to the text (on Decisions waiting for you, one at a time).
 4. **Signing** by the current president (else the board's choice) with a fresh passkey or authenticator check.
