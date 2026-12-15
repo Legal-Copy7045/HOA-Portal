@@ -134,7 +134,14 @@ class LedgerEntry(ScopedAppendOnlyModel):
         return f"entry #{self.pk}"
 
     def save(self, *args, **kwargs) -> None:
-        if self._state.adding and self.account_id is None and not kwargs.get("raw"):
+        if (
+            self._state.adding
+            and self.account_id is None
+            and not kwargs.get("raw")
+            # A move to "no owner on record" (D-OWN-ERA) stays there, even
+            # when its closed month dates the copy today (0.117 review BUG-001).
+            and not getattr(self, "_no_account", False)
+        ):
             from ledger.accounts import for_new_entry
 
             self.account_id = for_new_entry(self)
