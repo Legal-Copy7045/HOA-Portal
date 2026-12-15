@@ -1524,7 +1524,7 @@
   "charges_began": {uses: 1, reason: "charges began"}
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
-  "detach_before_ownership": {uses: 2, reason: "lock lot for account periods; ledger service"}
+  "detach_before_ownership": {uses: 2, reason: "system or board account-period change: locks the home row and moves its misplaced entries by the ledger rule; ids only, nothing shown to anyone"}
   "first_owner_start": {uses: 1, reason: "first owner"}
   "homes_owing": {uses: 2, reason: "paper statement homes; ledger service"}
   "insurance_fidelity_basis": {uses: 1, reason: "count of homes for the fidelity formula (D205); no row is read"}

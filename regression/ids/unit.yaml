@@ -9718,7 +9718,7 @@ UNIT-22146: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_p
 UNIT-22147: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_permission[branding]"
 UNIT-22148: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_permission[document]"
 UNIT-22149: "core/tests/test_needs.py::test_every_place_is_a_page_with_a_known_permission[features]"
-UNIT-2215: "payments/tests/test_fixmoney_payments.py::test_pay_button_opens_the_amount_page_when_nothing_is_quoted"
+UNIT-2215: "payments/tests/test_fixmoney_payments.py::test_a_spouse_who_joined_pays_the_households_charges_from_before"
 UNIT-22150: "ledger/tests/test_statements_month_end.py::test_closing_a_month_queues_its_filing"
 UNIT-22151: "ledger/tests/test_statements_month_end.py::test_cash_flow_adds_up_by_fund"
 UNIT-22152: "ledger/tests/test_statements_month_end.py::test_material_rule"
