@@ -708,10 +708,14 @@ def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client,
         url = reverse("presidents_letter_action", args=[letter.pk, action])
         assert f'id="{form_id}" action="{url}"' in page
         assert f'form="{form_id}"' in row.group(1)
-    # No definition-list indent: the label, box and "Leave out" share one .field.
+    # No definition-list indent. D-REWORK (owner 2026-12-15, "This is also a mess"): one table
+    # row per fact, its label tied to its box, then the Leave out box and the source.
     assert '<dl class="facts">' not in page
     assert re.search(
-        r'<div class="field facts-field">\s*<label for="v-[^"]+">.*?<input id="v-', page, re.S
+        r'<tr data-testid="fact-row">\s*<th scope="row" class="fact"><label for="v-([^"]+)">'
+        r'.*?<input id="v-\1".*?name="drop-\1"',
+        page,
+        re.S,
     )
     assert "Leave out" in page
 

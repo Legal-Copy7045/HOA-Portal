@@ -1,6 +1,7 @@
 {% load portal %}{# D-REWORK (owner 2026-12-15): the Annual Board Letter's facts sheet as one table on one column grid: a row per fact (label, value, Leave out, source), a heading row per section. A fact the records cannot give is a muted note, not a box (letter_facts.unavailable). With edit, the values are inputs in #facts-form. #}
 <form method="post" id="facts-form" action="{% url 'presidents_letter_action' letter.pk 'facts' %}">{% csrf_token %}
-  <table class="facts-table" data-testid="facts-table">
+  {# data-wide: stacks on phones with its own layout (table.facts-table in site.css): a fact per block, label, box, Leave out, source #}
+  <table class="facts-table" data-wide data-testid="facts-table">
     <colgroup><col class="c-fact"><col class="c-value">{% if edit %}<col class="c-drop">{% endif %}<col class="c-source"></colgroup>
     <thead><tr><th scope="col">Fact</th><th scope="col">Value</th>{% if edit %}<th scope="col" class="drop">Leave out</th>{% endif %}<th scope="col">Source</th></tr></thead>
     {% for section in sheet.sections %}<tbody>

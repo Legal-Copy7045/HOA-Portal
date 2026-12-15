@@ -141,7 +141,7 @@ def test_long_multi_selects_get_the_searchable_picker_documents_newest_first(cli
     newer = documents.create_document(
         title="Newer packet", category="other", visibility="owners", file=pdf("b.pdf"), actor=board
     )
-    type(older).objects.filter(pk=older.pk).update(
+    type(older).objects.unscoped("test: backdate").filter(pk=older.pk).update(
         created_at=timezone.now() - datetime.timedelta(days=30)
     )
     client.force_login(board)

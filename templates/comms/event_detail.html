@@ -165,7 +165,7 @@
         {% for r, home in g.detail %}<tr class="signer">
           <td class="itemcell"></td><td class="num requested"></td>
           <td class="num qty">{{ r.line.quantity }}</td>
-          <td class="who" data-testid="bring-home">{{ home }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}<div class="small muted">{% if r.added_by %}<span data-testid="bring-added-by">Added by {{ r.added_by }}</span>{% else %}Added by the home{% endif %}{% if r.changed_by %} &middot; <span data-testid="bring-changed-by">Changed by {{ r.changed_by }}</span>{% endif %}</div>{% include "comms/_bring_asked.html" %}{% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}</td>
+          <td class="who" data-testid="bring-home">{{ home }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}<div class="small muted">{% if r.added_by %}<span data-testid="bring-added-by">Added by {{ r.added_by }}</span>{% else %}added by the home{% endif %}{% if r.changed_by %} &middot; <span data-testid="bring-changed-by">Changed by {{ r.changed_by }}</span>{% endif %}</div>{% include "comms/_bring_asked.html" %}{% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}</td>
           <td class="acts">{% include "comms/_bring_other_change.html" %}</td>
         </tr>{% endfor %}
         {% else %}<tr class="item-head">

@@ -584,7 +584,7 @@ def test_the_sheet_is_a_table_with_a_row_per_sign_up_and_what_remains(client, pa
     assert "Dina Fictional" in table
     # Then what remains, with a choice up to what is left (2).
     remaining = beer.split('data-testid="want-count"')[1].split("</tr>")[0]
-    assert "<strong>2</strong> <span class=\"small\">still needed</span>" in remaining
+    assert '<strong>2</strong> <span class="small">still needed</span>' in remaining
     assert "I'll bring" in remaining
     assert re.findall(r'<option value="(\d+)"', remaining) == ["1", "2"]
     assert 'data-testid="want-covered"' in table.split("Beer cases")[0]  # Tents: covered
