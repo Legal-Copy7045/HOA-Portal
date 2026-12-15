@@ -240,6 +240,8 @@ At a sale you can choose them all at once. **Transfer to new owner**'s Review st
 
 ## A home's yearly summary (0.91.0, D202)
 
+Each owner's account carries only money from their own time as owner: an owner never owes what came before their ownership. A charge dated when nobody was on record as the home's owner (before the first owner, or between two) shows on the home's account page as **No owner on record**, on no owner's account. Usually an ownership date needs correcting (record the owner from their deed date and the charge moves onto their account); otherwise reverse a charge posted in error. People added to a household without a sale (a spouse, a trust) see the whole shared account, like the owners already on it; a sale, or a transfer to family after the owners' death, starts a new account and the old balance stays with the old one.
+
 On a home's account page (Finance → Owner accounts → the home), **Yearly summary for** a year (last year by default) shows the whole year for that home, with each owner's time marked (their names and the dates the home was bought or sold): balances, what was billed, paid and credited, fees with their citations, payment plans, architectural requests and decisions, violations opened or closed, and the home's documents. **Download PDF** prints it on the letterhead. **Send to the current owners…** sends their own part of that year the way each chose to get statements (you see who gets it before anything goes); a former owner's part is downloaded and printed instead. Owners open their own summary on My account and see only their own time. Never send your own home's summary: another board member does.
 
 ## Approval rules (D181)
