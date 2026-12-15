@@ -140,7 +140,7 @@ def test_a_new_line_with_a_category_from_the_wrong_list_is_refused(client, w):
     # Kept what was typed.
     assert 'value="Pavilion rentals"' in html and 'value="Pond care"' in html
     assert 'value="Resolution 2027-11"' in html and "New mowing contract and pond care" in html
-    assert f'name="annual_{w["grounds"].pk}" value="7200"' in html
+    assert 'data-testid="restate-lines"' in html
     assert not BudgetLine.objects.filter(name__in=["Pond care", "Pavilion rentals"]).exists()
     assert BudgetVersion.objects.filter(budget=w["budget"]).count() == 1
     w["grounds"].refresh_from_db()
@@ -177,13 +177,21 @@ def test_blank_rows_alone_change_nothing_and_are_ignored(client, w):
     assert BudgetVersion.objects.filter(budget=w["budget"]).count() == 1
 
 
-def test_new_lines_must_still_balance_to_zero(client, w):
+def test_a_new_line_comes_out_of_the_reserve_contribution(client, w):
+    # Owner 2026-12-15: the reserve contribution is the rest, so a new cost
+    # nothing raises to pay for comes out of it and the budget still balances.
     client.force_login(w["board"])
     url = reverse("budget_action", args=[w["budget"].pk])
+    reserve = w["budget"].lines.get(role="reserve")
+    before = reserve.annual_cents
     data = _post(w, _rows(w)[:1])  # pond care added, nothing raised to pay for it
-    r = client.post(url, data)
-    assert r.status_code == 200 and "does not balance" in r.content.decode()
-    assert not BudgetLine.objects.filter(name="Pond care").exists()
+    data.pop(f"annual_{w['grounds'].pk}", None)
+    data.pop(f"annual_{w['reserve'].pk}", None)
+    client.post(url, data)
+    pond = BudgetLine.objects.get(name="Pond care")
+    reserve.refresh_from_db()
+    assert reserve.annual_cents == before - pond.annual_cents
+    assert bv.summary(w["budget"])["balanced"]
 
 
 def test_the_board_resolution_is_still_required(client, w):

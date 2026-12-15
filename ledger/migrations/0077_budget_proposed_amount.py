@@ -103,6 +103,11 @@ class Migration(migrations.Migration):
             name="proposed_monthly_cents",
             field=models.PositiveIntegerField(blank=True, null=True),
         ),
+        migrations.AddField(
+            model_name="budget",
+            name="paying_homes",
+            field=models.PositiveIntegerField(blank=True, null=True),
+        ),
         migrations.RunPython(merge_reserve_lines, migrations.RunPython.noop),
         migrations.RunPython(propose_drafted_amounts, migrations.RunPython.noop),
         migrations.AddField(

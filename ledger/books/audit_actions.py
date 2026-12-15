@@ -36,6 +36,8 @@ SPECS = [
         "Proposed monthly assessment amount changed on a draft budget",
         "amount_cents",
         "before_cents",
+        "paying_homes",
+        "homes_before",
     ),
     _spec(
         "budget.restated",

@@ -13,9 +13,10 @@ it; nothing else reads rule ``dues.monthly_cents`` for an amount.
   (``budget_prep.per_home``) from the budget's first month, citing the
   adoption resolution. A budget adopted after its first month has begun
   takes effect the next month (the current month may be posted already).
-* **Restatement** (``schedule_from_restatement``): when a restatement
-  changes what owners must pay, the change is spread over the months left
-  from the restatement's effective month and scheduled from that month.
+* **Restatement** (``schedule_from_restatement``): the new monthly amount a
+  restatement names, from its effective month (next month once that has
+  begun) and in place of later amounts in the budget's year; without one
+  the amount stays and the reserve contribution takes up the change.
 * **Community settings** (``schedule_from_rule``, called by
   ``community.services.set_rule``): a typed amount takes effect next month
   unless the board picks this month; with no amount in effect yet it starts
@@ -363,6 +364,17 @@ def _resolution_citation(citation: str, resolution, resolution_ref: str) -> str:
     return f"{named}; {citation}" if citation else named
 
 
+def in_setup() -> bool:
+    """Setup (review BUG-104): no amount has started yet and every amount
+    scheduled was typed (no budget set one), so the first amount may still be
+    corrected on Community settings before it starts."""
+    live = _live()
+    return (
+        not live.filter(effective_month__lte=this_month()).exists()
+        and not live.exclude(source=RateSource.RULE).exists()
+    )
+
+
 def _changes_amount(amount_cents: int, month: datetime.date) -> bool:
     """Whether recording ``amount_cents`` from ``month`` changes what owners
     pay: never for the very first amount (setup), nor for the same amount
@@ -372,6 +384,8 @@ def _changes_amount(amount_cents: int, month: datetime.date) -> bool:
     if not rows:
         # Review BUG-003: a held amount is an amount already chosen.
         return AssessmentRate.objects.filter(cancellation__isnull=True).exists()
+    if in_setup():
+        return False
     later = any(r.effective_month > month for r in rows)
     return later or amount_for(month.year, month.month) != amount_cents
 
@@ -481,7 +495,7 @@ def schedule_from_budget(budget, *, resolution=None, actor, request=None) -> Ass
 def schedule_from_restatement(
     budget,
     *,
-    need_before: int,
+    need_before: int = 0,
     effective_on: datetime.date,
     resolution=None,
     resolution_ref: str = "",
@@ -490,20 +504,17 @@ def schedule_from_restatement(
     actor,
     request=None,
 ) -> AssessmentRate | None:
-    """After a restatement: the board's new monthly amount (``amount_cents``,
-    owner 2026-12-15), else the change in the year's need (expenses less
-    other income), spread over the homes and the months left from the
-    effective month, on top of the amount in effect then, rounded up like
-    budget preparation. Nothing when the need did not change. A month gone
-    by is never charged again: an effective month already begun starts
-    next month."""
-    from ledger import budget_prep
+    """After a restatement that names a new monthly amount (``amount_cents``,
+    owner 2026-12-15: the amount changes only when the board names it; a
+    restatement without one keeps it and the reserve contribution takes up
+    the change): scheduled from the effective month, or next month once that
+    has begun, and in place of any amount already scheduled for a later month
+    of the budget's year (review BUG-101), so what owners pay matches the
+    restated lines. ``need_before`` is kept for old callers."""
     from ledger.services import fiscal_months
 
     require(actor, "budget.adopt")
-    figures = budget_prep.per_home(budget)
-    delta = figures["need_cents"] - need_before
-    if (not delta and amount_cents is None) or not figures["homes"]:
+    if amount_cents is None or amount_cents <= 0:
         return None
     start = first_of(effective_on)
     if start <= this_month():
@@ -511,22 +522,19 @@ def schedule_from_restatement(
     keys = fiscal_months(budget.fiscal_year)
     if (start.year, start.month) not in keys:
         return None  # the budget's year is over: nothing left to charge
-    months_left = len(keys) - keys.index((start.year, start.month))
+    last = datetime.date(*keys[-1], 1)
+    later = sorted(
+        {
+            r.effective_month
+            for r in _live_rows()
+            if start < r.effective_month <= last and r.amount_cents != amount_cents
+        }
+    )
     base = amount_for(start.year, start.month) or 0
-    step = figures["rounding_cents"]
-    shares = figures["homes"] * months_left
-    if amount_cents is not None:
-        extra = amount_cents - base
-    elif delta > 0:  # rounded up to the step, like budget preparation
-        each = -(-delta // shares)  # whole cents, rounded up
-        extra = -(-each // step) * step
-    else:  # a smaller need lowers the amount by whole steps only
-        extra = -((-delta // shares) // step * step)
-    amount = base + extra
-    if amount <= 0 or amount == base:
+    if amount_cents == base and not later:
         return None
     refuse_over_cap(
-        amount_cents=amount,
+        amount_cents=amount_cents,
         month=start,
         source=RateSource.RESTATED,
         actor=actor,
@@ -534,17 +542,22 @@ def schedule_from_restatement(
         budget=budget,
         vote=increase_vote,
     )
-    return _record(
-        amount_cents=amount,
-        effective_month=start,
-        source=RateSource.RESTATED,
-        citation=budget_citation(budget, resolution, resolution_ref),
-        budget=budget,
-        resolution=resolution,
-        resolution_ref=resolution_ref,
-        actor=actor,
-        request=request,
-    )
+    citation = budget_citation(budget, resolution, resolution_ref)
+    first = None
+    for month in ([start] if amount_cents != base else []) + later:
+        row = _record(
+            amount_cents=amount_cents,
+            effective_month=month,
+            source=RateSource.RESTATED,
+            citation=citation,
+            budget=budget,
+            resolution=resolution,
+            resolution_ref=resolution_ref,
+            actor=actor,
+            request=request,
+        )
+        first = first or row
+    return first
 
 
 def cancel(

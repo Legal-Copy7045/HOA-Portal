@@ -212,6 +212,9 @@ class Budget(models.Model):
     # costs, else the need); the reserve contribution is the rest. Adopting
     # the draft schedules it (``ledger.dues.schedule_from_budget``).
     proposed_monthly_cents = models.PositiveIntegerField(null=True, blank=True)
+    # Owner 2026-12-15: the homes expected to pay the {term}; the assessment
+    # income is amount x these homes x months. None: every home.
+    paying_homes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["-fiscal_year"]

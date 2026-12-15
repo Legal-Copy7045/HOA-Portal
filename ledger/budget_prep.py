@@ -104,6 +104,14 @@ def homes() -> int:
     return Lot.objects.unscoped("budget homes").count()
 
 
+def paying_homes(budget: Budget | None) -> int:
+    """The homes expected to pay the {term} (owner 2026-12-15): the budget's
+    own figure when the board set one, else every home."""
+    if budget is not None and budget.paying_homes:
+        return budget.paying_homes
+    return homes()
+
+
 def reserve_contribution() -> tuple[int | None, object]:
     """(annual contribution of the latest adopted reserve plan, snapshot)."""
     from ledger import reserve_plan
@@ -159,7 +167,7 @@ def per_home(
         lines = [line for line in lines if not is_rest_line(line)]
     expense = sum(line.annual_cents for line in lines if line.kind == LineKind.EXPENSE)
     other = sum(line.annual_cents for line in lines if offsets_assessment(line))
-    count = homes()
+    count = paying_homes(budget)
     need = max(expense - other, 0)
     step, citation = rule_with_citation(ROUNDING_RULE)
     step = max(int(step or 1), 1)
@@ -201,6 +209,7 @@ def per_home(
         "other_income_cents": other,
         "need_cents": need,
         "homes": count,
+        "all_homes": homes(),
         "exact_cents": exact,
         "needed_monthly_cents": needed,
         "monthly_cents": monthly,

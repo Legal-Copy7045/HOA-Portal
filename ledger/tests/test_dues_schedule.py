@@ -301,13 +301,38 @@ def june(clock):
     clock.move_to(datetime.datetime(2026, 6, 10, 15, tzinfo=datetime.UTC))
 
 
-def test_a_restatement_that_raises_the_need_schedules_from_its_month(june, w):
-    budget, income, line = _budget(w, year=2026)
+def test_a_restatement_that_raises_the_costs_keeps_the_amount(june, w):
+    # Owner 2026-12-15: the amount changes only when the board names it; the
+    # reserve contribution, the rest, takes up the higher costs.
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    base = dues.amount_for(2026, 7)
+    reserve = next(x for x in bv.lines_of(budget) if bv.is_rest_line(x))
+    bv.restate(
+        budget,
+        annual={line.pk: line.annual_cents + 72000},
+        resolution_ref="Resolution 2026-07",
+        effective_on=datetime.date(2026, 7, 15),
+        reason="New mowing contract",
+        actor=w["board"],
+    )
+    assert not AssessmentRate.objects.filter(source=RateSource.RESTATED).exists()
+    assert dues.amount_for(2026, 7) == base
+    assert bv.summary(budget)["balanced"]
+    before = reserve.monthly_cents()
+    reserve.refresh_from_db()
+    assert reserve.monthly_cents()[:6] == before[:6]  # months before keep theirs
+    assert reserve.annual_cents == sum(before) - 72000
+
+
+def test_a_restatement_that_names_an_amount_schedules_it_from_its_month(june, w):
+    budget, _income, line = _budget(w, year=2026)
     ledger.adopt_budget(budget, actor=w["board"])
     base = dues.amount_for(2026, 7)
     bv.restate(
         budget,
-        annual={line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+        annual={line.pk: line.annual_cents + 72000},
+        monthly_cents=base + 4000,
         resolution_ref="Resolution 2026-07",
         effective_on=datetime.date(2026, 7, 15),
         reason="New mowing contract",
@@ -315,11 +340,11 @@ def test_a_restatement_that_raises_the_need_schedules_from_its_month(june, w):
     )
     rate = AssessmentRate.objects.filter(source=RateSource.RESTATED).get()
     assert rate.effective_month == datetime.date(2026, 7, 1)
-    # $720 more over 3 homes and the 6 months July-December: $40 each, on top.
     assert rate.amount_cents == base + 4000
     assert rate.citation == "Budget FY2026, Resolution 2026-07"
     assert dues.amount_for(2026, 6) == 4500  # June unchanged
     assert dues.amount_for(2026, 7) == base + 4000
+    assert bv.summary(budget)["balanced"]
 
 
 def test_a_restatement_that_keeps_the_need_schedules_nothing(june, w):
@@ -525,14 +550,15 @@ def test_a_refused_typed_increase_names_the_cap_in_the_audit(w):
 
 
 def test_a_restatement_above_the_cap_restates_nothing(june, w):
-    budget, income, line = _budget(w, year=2026)
+    budget, _income, line = _budget(w, year=2026)
     ledger.adopt_budget(budget, actor=w["board"])
     _cap("500")  # 5%: the $40 rise below is more
     versions_before = budget.versions.count() if hasattr(budget, "versions") else None
     with pytest.raises(bv.BudgetError, match="above the 5% a year"):
         bv.restate(
             budget,
-            annual={line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+            annual={line.pk: line.annual_cents + 72000},
+            monthly_cents=dues.amount_for(2026, 7) + 4000,
             resolution_ref="Resolution 2026-07",
             effective_on=datetime.date(2026, 7, 15),
             reason="New mowing contract",
@@ -621,11 +647,12 @@ def test_a_restatement_above_the_cap_goes_ahead_with_the_owners_vote(june, w):
 
     from ledger.models_controls import AssessmentIncreaseApproval
 
-    budget, income, line = _budget(w, year=2026)
+    budget, _income, line = _budget(w, year=2026)
     ledger.adopt_budget(budget, actor=w["board"])
     _cap("500")
     kwargs = {
-        "annual": {line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+        "annual": {line.pk: line.annual_cents + 72000},
+        "monthly_cents": dues.amount_for(2026, 7) + 4000,
         "resolution_ref": "Resolution 2026-07",
         "effective_on": datetime.date(2026, 7, 15),
         "reason": "New mowing contract",
@@ -910,3 +937,169 @@ def test_the_audit_log_names_the_resolution(june, w):
     dues.cancel(rate, reason="Not adopted", actor=w["board"])
     cancelled = AuditEvent.objects.get(action="ledger.assessment_schedule_cancelled")
     assert cancelled.metadata["rate_id"] == rate.pk
+
+
+def test_a_restated_amount_replaces_a_later_one_in_the_year(june, w):
+    # Review BUG-101: an earlier restatement's later month must not override.
+    budget, _income, _line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    base = dues.amount_for(2026, 7)
+    common = {"annual": {}, "resolution_ref": "R", "reason": "x", "actor": w["board"]}
+    bv.restate(budget, monthly_cents=base + 500, effective_on=datetime.date(2026, 9, 1), **common)
+    bv.restate(budget, monthly_cents=base + 300, effective_on=datetime.date(2026, 8, 1), **common)
+    assert [dues.amount_for(2026, m) for m in (7, 8, 9, 12)] == [base] + [base + 300] * 3
+    assert bv.summary(budget)["balanced"]
+
+
+def test_giving_the_amount_and_an_assessment_income_is_refused(june, w):
+    # Review BUG-106.
+    budget, income, _line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    with pytest.raises(bv.BudgetError, match="not both"):
+        bv.restate(
+            budget,
+            annual={income.pk: income.annual_cents + 3600},
+            monthly_cents=dues.amount_for(2026, 7) + 100,
+            resolution_ref="R",
+            effective_on=datetime.date(2026, 7, 1),
+            reason="x",
+            actor=w["board"],
+        )
+
+
+def test_a_first_amount_can_be_corrected_before_it_starts(clock):
+    # Review BUG-104: setup, nothing in effect and nothing from a budget.
+    board = make_member(board=True)
+    dues.schedule_from_rule(
+        amount_cents=4500,
+        citation=CITE,
+        effective_month=datetime.date(2026, 12, 1),
+        actor=board,
+    )
+    assert dues.in_setup()
+    dues.schedule_from_rule(
+        amount_cents=5400,
+        citation=CITE,
+        effective_month=datetime.date(2026, 12, 1),
+        actor=board,
+    )
+    assert dues.amount_for(2026, 12) == 5400
+
+
+def test_the_restate_link_finds_a_fiscal_year_named_for_last_year(client, w):
+    # Review BUG-103: a July fiscal year adopted as FY2026 covers March 2027.
+    from ledger.models import Budget
+
+    profile = CommunityProfile.get()
+    profile.fiscal_year_start_month = 7
+    profile.save()
+    budget = ledger.create_budget(fiscal_year=2026, actor=w["manager"])
+    Budget.objects.filter(pk=budget.pk).update(status="adopted")
+    with time_machine.travel(datetime.datetime(2027, 3, 10, 15, tzinfo=datetime.UTC)):
+        client.force_login(w["board"])
+        page = client.get(reverse("community_settings")).content.decode()
+    assert reverse("budget_detail", args=[budget.pk]) + "#restate" in page
+
+
+# --- The restatement editor (owner 2026-12-15) ---------------------------------------------
+
+
+def test_restate_opens_the_lines_with_begun_months_locked(client, june, w):
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    client.force_login(w["board"])
+    html = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
+    panel = html[html.index('data-testid="restate-lines"') :]
+    assert f'name="ry_{line.pk}"' in panel
+    # January-June have begun (June 10): locked, no field name; July on open.
+    assert f'name="rm_{line.pk}_6"' not in panel and f'name="rm_{line.pk}_7"' in panel
+    assert "(locked)" in panel and 'data-testid="restate-actual"' in panel
+    assert 'name="homes"' in html and 'value="2026-07-01"' in html
+    assert 'value="2026-06-01"' not in html  # June has begun: not offered
+
+
+def test_restating_a_year_spreads_it_from_the_effective_month(client, june, w):
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    old = line.monthly_cents()
+    client.force_login(w["board"])
+    client.post(
+        reverse("budget_action", args=[budget.pk]),
+        {
+            "action": "restate",
+            f"ry_{line.pk}": f"{(line.annual_cents + 60000) / 100:.2f}",
+            **{f"rm_{line.pk}_{n}": f"{old[n - 1] / 100:.2f}" for n in range(7, 13)},
+            "monthly_amount": f"{dues.amount_for(2026, 7) / 100:.2f}",
+            "homes": "3",
+            "resolution_ref": "R-1",
+            "effective_on": "2026-07-01",
+            "reason": "Mowing",
+        },
+    )
+    line.refresh_from_db()
+    assert line.monthly_cents()[:6] == old[:6]
+    assert line.annual_cents == sum(old) + 60000
+    assert bv.summary(budget)["balanced"]
+
+
+def test_restating_months_and_homes_sets_the_assessment_income(client, june, w):
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    old = line.monthly_cents()
+    amount = dues.amount_for(2026, 7)
+    client.force_login(w["board"])
+    client.post(
+        reverse("budget_action", args=[budget.pk]),
+        {
+            "action": "restate",
+            f"ry_{line.pk}": f"{line.annual_cents / 100:.2f}",
+            f"rm_{line.pk}_6": "999.00",  # locked: no such field is offered; ignored
+            **{f"rm_{line.pk}_{n}": f"{old[n - 1] / 100:.2f}" for n in range(7, 12)},
+            f"rm_{line.pk}_12": f"{(old[11] + 10000) / 100:.2f}",
+            "monthly_amount": f"{amount / 100:.2f}",
+            "homes": "2",
+            "resolution_ref": "R-2",
+            "effective_on": "2026-08-01",
+            "reason": "One home is not expected to pay",
+        },
+    )
+    line.refresh_from_db()
+    income.refresh_from_db()
+    budget.refresh_from_db()
+    assert line.monthly_cents()[5] == old[5] and line.monthly_cents()[11] == old[11] + 10000
+    assert budget.paying_homes == 2
+    assert income.monthly_cents()[7:] == [amount * 2] * 5
+    assert bv.summary(budget)["balanced"]
+    assert dues.amount_for(2026, 8) == amount  # the amount itself did not change
+
+
+def test_a_restatement_in_a_month_that_has_begun_is_refused(june, w):
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    with pytest.raises(bv.BudgetError, match="locked as budgeted"):
+        bv.restate(
+            budget,
+            annual={line.pk: line.annual_cents + 100},
+            resolution_ref="R",
+            effective_on=datetime.date(2026, 6, 20),
+            reason="x",
+            actor=w["board"],
+        )
+
+
+def test_the_draft_proposes_the_homes_expected_to_pay(client, w):
+    budget, income, _line = _budget(w)
+    client.force_login(w["manager"])
+    html = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
+    assert 'id="paying-homes"' in html
+    amount = budget_prep.per_home(budget)["monthly_cents"]
+    client.post(
+        reverse("budget_action", args=[budget.pk]),
+        {"action": "propose_amount", "amount": f"{amount / 100:.2f}", "homes": "2"},
+    )
+    budget.refresh_from_db()
+    income.refresh_from_db()
+    assert budget.paying_homes == 2
+    assert income.annual_cents == amount * 2 * 12
+    with pytest.raises(bv.BudgetError, match="1 to 3"):
+        bv.set_proposed_amount(budget, amount, homes=9, actor=w["manager"])

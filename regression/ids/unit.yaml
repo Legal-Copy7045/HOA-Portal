@@ -15855,7 +15855,7 @@ UNIT-7592: "ledger/tests/test_budget_restate_lines.py::test_restatement_with_a_c
 UNIT-7593: "ledger/tests/test_budget_restate_lines.py::test_a_new_line_with_a_category_from_the_wrong_list_is_refused"
 UNIT-7594: "ledger/tests/test_budget_restate_lines.py::test_the_service_refuses_a_new_line_without_its_types_category"
 UNIT-7595: "ledger/tests/test_budget_restate_lines.py::test_blank_rows_alone_change_nothing_and_are_ignored"
-UNIT-7596: "ledger/tests/test_budget_restate_lines.py::test_new_lines_must_still_balance_to_zero"
+UNIT-7596: "ledger/tests/test_budget_restate_lines.py::test_a_new_line_comes_out_of_the_reserve_contribution"
 UNIT-7597: "ledger/tests/test_budget_restate_lines.py::test_the_board_resolution_is_still_required"
 UNIT-7598: "ledger/tests/test_budget_restate_lines.py::test_restate_form_shows_three_add_a_line_rows_with_type_and_one_category"
 UNIT-7599: "ledger/tests/test_budget_restate_lines.py::test_only_board_members_with_budget_adopt_restate"

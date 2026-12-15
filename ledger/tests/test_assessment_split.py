@@ -458,13 +458,13 @@ def test_owners_never_see_a_split_of_an_amount_they_do_not_pay(w, client):
     budget = _steve_budget(w)
     bv.balance_to_zero(budget, actor=w["manager"])
     ledger.adopt_budget(budget, actor=w["board"])
-    # The board changes the amount on Community settings for January.
+    # Scene: a different amount scheduled for January (as a system step; a
+    # person changes it only by restating the budget).
     dues.schedule_from_rule(
         amount_cents=12000,
         effective_month=datetime.date(2027, 1, 1),
         citation=CITE,
-        resolution_ref="Resolution 2026-20",
-        actor=w["board"],
+        actor=SYSTEM,
     )
     assert dues.amount_for(2027, 1) == 12000
     client.force_login(w["owners"][0])

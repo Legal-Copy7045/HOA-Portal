@@ -1358,10 +1358,9 @@ def _budget_tiles(request) -> dict:
     next years apart and labelled, older years folded under Past budgets."""
     from ledger import budget_versions
     from ledger.books.periods import fiscal_year_of
-    from ledger.budget_prep import homes
+    from ledger.budget_prep import paying_homes
 
     current = fiscal_year_of(timezone.localdate())
-    count = homes()
     historic_years = set(_historic_budget_years(request))
 
     def tile(budget, label, year=None):
@@ -1377,7 +1376,11 @@ def _budget_tiles(request) -> dict:
             "label": label,
             "budget": budget,
             "s": s,
-            "per_home_month": -(-assessments // (count * 12)) if count and assessments else 0,
+            "per_home_month": (
+                -(-assessments // (paying_homes(budget) * 12))
+                if paying_homes(budget) and assessments
+                else 0
+            ),
             "versions": budget.versions.count(),
             # The portal budget wins; the imported history's figures for the
             # same year stay one link away.
@@ -1623,16 +1626,51 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         "restate": restate or {},
         # Over the assessment cap a restatement takes the owners' vote (owner 2026-11-30).
         "increase_votes": _increase_votes(budget),
-        "restate_amounts": [
-            (x, (restate or {}).get("amounts", {}).get(str(x.pk), "")) for x in lines
-        ],
         "restate_rows": budget_line_form.new_line_rows((restate or {}).get("rows")),
+        **_restate_editor(request, budget, restate),
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
         **_budget_dues(budget),
         **_budget_split(request, budget),
         **_budget_cap(request, budget),
         "can_change_dues": policy.can(request.user, "community.manage_rules"),
+    }
+
+
+def _restate_editor(request, budget, restate) -> dict:
+    """Owner 2026-12-15: restating opens the lines as the draft editor does,
+    months that have begun locked as budgeted with their actuals beside them;
+    the effective month is next month or later."""
+    if budget.status != "adopted" or not policy.can(request.user, "budget.adopt"):
+        return {}
+    import calendar
+    import datetime
+
+    from ledger import budget_line_form, budget_prep
+
+    report = services.budget_vs_actual(budget)
+    actuals = {row["line"].pk: row["actual"] for row in report["rows"]}
+    locked = budget_line_form.locked_months(budget)
+    months = services.fiscal_months(budget.fiscal_year)
+    open_months = [
+        {"value": f"{y}-{m:02d}-01", "label": f"{calendar.month_name[m]} {y}"}
+        for y, m in months[locked:]
+    ]
+    chosen = (restate or {}).get("effective_on") or (open_months[0]["value"] if open_months else "")
+    first = datetime.date(*months[locked], 1) if open_months else None
+    from ledger import dues
+
+    amount = dues.amount_for(first.year, first.month) if first else None
+    return {
+        "restate_lines": budget_line_form.restate_rows(
+            budget, (restate or {}).get("lines"), actuals
+        ),
+        "restate_open_months": open_months,
+        "restate_effective": chosen,
+        "restate_locked": locked,
+        "restate_amount": amount,
+        "restate_homes": budget_prep.paying_homes(budget),
+        "restate_all_homes": budget_prep.homes(),
     }
 
 

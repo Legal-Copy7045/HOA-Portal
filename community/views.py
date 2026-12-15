@@ -1260,7 +1260,7 @@ def _dues_starts(choice: str):
 def _dues_panel() -> dict:
     """Community settings, monthly {term} row (D149): the amount in effect
     and the changes scheduled, each with Cancel."""
-    from ledger.dues import held, scheduled
+    from ledger.dues import held, in_setup, scheduled
     from ledger.services import dues_current_with_citation, dues_default_effective
 
     amount, citation = dues_current_with_citation()
@@ -1274,6 +1274,7 @@ def _dues_panel() -> dict:
         "default_next": dues_default_effective() > today,
         "held": held(),
         "restate": dues_restate_url(),
+        "setup": in_setup(),
     }
 
 
@@ -1328,7 +1329,7 @@ def dues_restate_url() -> dict:
 
     today = timezone.localdate()
     for budget in Budget.objects.filter(
-        status="adopted", fiscal_year__in=(today.year, today.year + 1)
+        status="adopted", fiscal_year__in=(today.year - 1, today.year)
     ).order_by("fiscal_year", "-id"):
         if (today.year, today.month) in fiscal_months(budget.fiscal_year):
             return {

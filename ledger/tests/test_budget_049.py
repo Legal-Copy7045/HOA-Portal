@@ -269,11 +269,12 @@ def test_restatement_keeps_past_months_and_records_a_version(w):
     bv.ensure_balanced(w["budget"], actor=w["manager"])
     ledger.adopt_budget(w["budget"], actor=w["board"])
     reserve = w["budget"].lines.get(role=LineRole.RESERVE_CONTRIBUTION)
-    # 0.48.0: a restatement must balance too.
-    with pytest.raises(bv.BudgetError, match="does not balance"):
+    # 0.48.0: a restatement must balance too; the reserve contribution is
+    # the rest (owner 2026-12-15), so costs it cannot cover are refused.
+    with pytest.raises(bv.BudgetError, match="does not cover the operating costs"):
         bv.restate(
             w["budget"],
-            annual={g.pk: 720000},
+            annual={g.pk: 99_000_000},
             resolution_ref="Resolution 2027-09",
             effective_on=datetime.date(FY, 7, 15),
             reason="New mowing contract",
