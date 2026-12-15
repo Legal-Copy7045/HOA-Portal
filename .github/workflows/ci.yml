@@ -444,15 +444,19 @@ jobs:
           PY
 
   # The walkthrough as a release gate (0.110, owner 2026-12-14: "How do we get to a place where these UI
-  # elements don't keep reoccurring"; "I'd want it to run as fast as possible"). When the pull request changes
-  # what people see (group "walk"): every role's pages, desktop and phone, several records of each page in
-  # different states, every multi-person flow with the layout rules after each step, and the dark pass; then
-  # regression/walk_baseline.py gate: red on any layout failure, or any other check that passes in the stored
-  # baseline and fails now. Every core of the machine: several server processes, roles side by side, flows in
-  # parallel lanes on copies of the database. Same container and database as the nightly walk.
+  # elements don't keep reoccurring"). Since D-WALK-NIGHTLY (owner 2026-12-15: "Do full walks overnight";
+  # "Only the areas it changes") a pull request's walk covers only what it changes
+  # (regression/walk_scope.py: the pages of the views and templates it touches, every role, desktop and
+  # phone, in their states; the flows that open them; every role's home page when shared files change),
+  # and regression/walk_baseline.py gate stops only on what the pull request brings: a check that fails now
+  # and did not fail in last night's whole walk of main on this machine (nightly-walkthrough.yml). What
+  # already failed is the morning list's. The whole walk (about 90 minutes) is nightly only: not on main's
+  # weekly or manual runs here. Same container and database as the nightly walk.
   walk:
     needs: [changes]
-    if: needs.changes.outputs.walk == 'true'
+    if: >-
+      needs.changes.outputs.walk == 'true' && (github.event_name == 'pull_request'
+      || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'))
     # The owner's PC (runner hoa-walk, beside the test job's hoa-local) whenever the test job goes there
     # (owner 2026-12-15, D-WALK-GATE); forks, Dependabot, changed pins and LOCAL_RUNNER=off: GitHub's runner.
     runs-on: ${{ fromJSON(needs.changes.outputs.walk_runner) }}
@@ -491,7 +495,8 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends git postgresql-client >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: {persist-credentials: false}
+        # The whole history: the walk's scope is what the branch changes since main (walk_scope.py).
+        with: {fetch-depth: 0, persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         # A tool folder of the job's own, removed at the end: a branch's walk never touches the
         # runner's shared tool cache that the nightly main walk uses (0.110 review EXP-001).
@@ -512,11 +517,17 @@ jobs:
             -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
       - name: Playwright package (the image's browser)
         run: npm ci --prefix regression --ignore-scripts --no-audit --no-fund
-      - name: Walkthrough (every page, role and state; every flow; the layout rules)
+      - name: Last night's walk of main (what this walk is compared with)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python .github/scripts/nightly_walk.py reference
+      - name: Walkthrough (the pages and flows this change touches; the layout rules)
         id: walk
         continue-on-error: true
+        env:
+          WALK_SCOPE_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: python regression/run.py --stage walkthrough
-      - name: Gate (layout failures, and failures new since the baseline)
+      - name: Gate (failures this change brings, against last night's main)
         shell: bash  # pipefail: the gate's exit code survives the tee
         run: python regression/walk_baseline.py gate | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Clean up
