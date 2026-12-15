@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.114.0 — 2026-12-15
+## 0.113.0 — 2026-12-15
 
 Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).
 
