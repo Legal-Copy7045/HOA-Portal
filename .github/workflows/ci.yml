@@ -45,6 +45,7 @@ jobs:
       lockfiles: ${{ steps.c.outputs.lockfiles }}
       pins: ${{ steps.c.outputs.pins }}
       test_runner: ${{ steps.where.outputs.test_runner }}
+      walk_runner: ${{ steps.where.outputs.walk_runner }}
       test_shards: ${{ steps.where.outputs.test_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -78,13 +79,13 @@ jobs:
           # cannot tell); otherwise to the PC like a pull request (0.91.1).
           # GitHub's runners take four shards (0.91.1, was two).
           if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ] && [ "$PINS" != false ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
-            echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'
+            echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'; echo 'walk_runner=["self-hosted","hoa-walk"]'
           else
-            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/4","1/4","2/4","3/4"]'; echo 'walk_runner="ubuntu-24.04"'
           fi | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
@@ -452,9 +453,9 @@ jobs:
   walk:
     needs: [changes]
     if: needs.changes.outputs.walk == 'true'
-    # GitHub's runner until the owner decides whether a branch's walk may run on his PC (today only the
-    # test job does; core/tests/test_ci_local_runner.py).
-    runs-on: ubuntu-24.04
+    # The owner's PC (runner hoa-walk, beside the test job's hoa-local) whenever the test job goes there
+    # (owner 2026-12-15, D-WALK-GATE); forks, Dependabot, changed pins and LOCAL_RUNNER=off: GitHub's runner.
+    runs-on: ${{ fromJSON(needs.changes.outputs.walk_runner) }}
     timeout-minutes: 180
     container:
       # Playwright 1.63.0 (PLAYWRIGHT_VERSION below, .github/upstreams.yaml), the nightly walk's image.
@@ -513,6 +514,7 @@ jobs:
         continue-on-error: true
         run: python regression/run.py --stage walkthrough
       - name: Gate (layout failures, and failures new since the baseline)
+        shell: bash  # pipefail: the gate's exit code survives the tee
         run: python regression/walk_baseline.py gate | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Clean up
         if: always()
