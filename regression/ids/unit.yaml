@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22834
+# highest issued: UNIT-22835
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18511,3 +18511,4 @@ UNIT-22831: "regression/tests/test_reported_layouts.py::test_side_by_side_button
 UNIT-22832: "regression/tests/test_reported_layouts.py::test_each_report_is_caught_by_a_rule[investments-bare-fold]"
 UNIT-22833: "regression/tests/test_reported_layouts.py::test_the_fix_for_each_report_is_clean[investments-bare-fold]"
 UNIT-22834: "core/tests/test_layout_one_offs.py::test_a_fold_is_a_panel_or_a_folding_card"
+UNIT-22835: "regression/tests/test_reported_layouts.py::test_send_buttons_join_a_decide_row"

@@ -905,13 +905,19 @@ def stage_walkthrough(st: Stage) -> None:
                 item.get("detail", ""),
                 item.get("evidence") or "regression/out/logs/walk-crawl.log",
             )
-        # The Help guides' pictures and words, on the same demo site (owner 2026-12-12), before
-        # the flows: a flow that ends a board term or a committee seat signs that person out,
-        # and the guides picture the demo site as seeded (0.110: every board and ARC picture
-        # was "asked to sign in again" when they ran after the flows).
-        guide_checks(st, f"http://127.0.0.1:{WALK_PORT}", OUT / "walk-sessions.json", _env)
+        # The Help guides' pictures and words (owner 2026-12-12) on a demo site of their own,
+        # side by side with the flows: on the walk's site the effort pass has approved the
+        # invoice they picture and the flows' scene signs board and committee members out
+        # (0.110: every board and ARC picture was "asked to sign in again").
+        # Their checks are kept aside and added after the flows (IDs are handed out in order).
+        guide_found: list[tuple] = []
+        guides = threading.Thread(target=guide_checks_fresh, args=(guide_found,), daemon=True)
+        guides.start()
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
         walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}", servers=servers, db=walk_db)
+        guides.join()
+        for found in guide_found:
+            st.add(*found)
         baseline_check(st)
     finally:
         for proc in servers.values():
@@ -937,6 +943,44 @@ def guide_scene(env: dict) -> tuple[bool, str]:
         check=False,
     )
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()[-2000:]
+
+
+class _Kept:
+    """Checks kept aside by a side thread, added to the stage afterwards (Stage.add is not
+    thread-safe: it hands out IDs)."""
+
+    def __init__(self, into: list):
+        self.into = into
+
+    def add(self, check: str, status: str, detail: str = "", evidence: str = "") -> None:
+        self.into.append((check, status, detail, evidence))
+
+
+def guide_checks_fresh(found: list) -> None:
+    """guide_checks on a fresh demo site of their own (the database and port of
+    `run.py guide-pictures`), so nothing the walk did before changes what they picture.
+    Its checks go into `found` as (check, status, detail, evidence)."""
+    st = _Kept(found)
+    sessions = OUT / "guide-sessions.json"
+    site = _demo_site(
+        st,
+        db=os.environ.get("REGRESSION_GUIDE_DB", "hoa_reg_guide"),
+        port=GUIDE_PORT,
+        log="guide",
+        sessions=["walk-sessions", str(sessions)],
+        prefix="guide pictures: ",
+        extra={"REGRESSION_FAKE_SERVICES": "1"},
+    )
+    if site is None:
+        return
+    env, server = site
+    try:
+        guide_checks(st, f"http://127.0.0.1:{GUIDE_PORT}", sessions, env)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(server.pid, signal.SIGTERM)
+        sessions.unlink(missing_ok=True)
+        (OUT / "guide-sessions-secrets.json").unlink(missing_ok=True)
 
 
 def guide_checks(st: Stage, base: str, sessions: Path, env: dict) -> None:

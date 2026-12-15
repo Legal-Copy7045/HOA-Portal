@@ -239,10 +239,15 @@ function ragged(args) {
     if (!shown(b) || b.closest('summary, nav, .crumbs, .page-head, table, .segmented, .tabbar, .pager')) continue;
     let unit = b;
     while (unit.parentElement && unit.parentElement.tagName === 'FORM' && unit.parentElement.querySelectorAll('button, a.btn').length === 1) unit = unit.parentElement;
-    if (unit.parentElement) rows.add(unit.parentElement);
+    // A wrapper drawn as display: contents (send-document inside a decide row) is not a row of
+    // its own: its children sit in the row around it.
+    let row = unit.parentElement;
+    while (row && row !== main && getComputedStyle(row).display === 'contents') row = row.parentElement;
+    if (row) rows.add(row);
   }
+  const items = (el) => [...el.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? items(c) : [c]));
   for (const row of rows) {
-    const units = [...row.children].filter((c) => shown(c) && (c.matches('button, a.btn, select') || c.querySelector('button, a.btn')));
+    const units = items(row).filter((c) => shown(c) && (c.matches('button, a.btn, select') || c.querySelector('button, a.btn')));
     if (units.length < 2) continue;
     const rects = units.map((u) => u.getBoundingClientRect());
     // Lines: units grouped by top.

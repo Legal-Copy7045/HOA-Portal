@@ -16,6 +16,7 @@ Needs node and the Playwright package with Chromium (npm ci --prefix regression)
 the tests skip, and a skip is not a pass: run them where the walkthrough runs."""
 
 import json
+import os
 import shutil
 import subprocess  # nosec B404 - fixed command list
 from pathlib import Path
@@ -254,10 +255,12 @@ REPORTS = [
 def _run(cases):
     if shutil.which("node") is None or not (HERE / "node_modules" / "playwright").exists():
         pytest.skip("node and Playwright needed (npm ci --prefix regression); a skip is not a pass")
-    tmp = HERE / "out" / "reported-layouts.json"
+    # One file per call: tests on other xdist workers run their own cases at the same time.
+    tag = f"{os.getpid()}-{len(cases)}-{cases[0]['name']}"
+    tmp = HERE / "out" / f"reported-layouts-{tag}.json"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(cases), encoding="utf-8")
-    css = HERE / "out" / "reported-layouts.css"
+    css = HERE / "out" / f"reported-layouts-{tag}.css"
     css.write_text(CSS, encoding="utf-8")
     proc = subprocess.run(  # nosec B603 B607 - fixed command
         ["node", "-e", SCRIPT, str(tmp), str(css)],
@@ -267,6 +270,8 @@ def _run(cases):
         timeout=300,
         check=False,
     )
+    tmp.unlink(missing_ok=True)
+    css.unlink(missing_ok=True)
     assert proc.returncode == 0, proc.stderr[-2000:]
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
@@ -335,3 +340,31 @@ def test_side_by_side_buttons_keep_a_gap():
         ]
     )["actions-row"]
     assert not found["apart"], found
+
+
+def test_send_buttons_join_a_decide_row():
+    """Send by email / Send by paper mail inside a decide row join the row, and a row that
+    wraps starts its second line at the left edge (0.110 walk: the ARC neighbor buttons)."""
+    row = (
+        '<div class="decide-row signoff-actions">'
+        '<button type="button" class="secondary" disabled>Reminder sent: next one from Dec 18</button>'
+        '<div class="send-document stack"><div class="actions">'
+        '<form><button type="submit" class="secondary">Send by email</button></form>'
+        '<form class="inline-form"><select><option>First-Class</option><option>Certified</option>'
+        '</select><button type="submit" class="secondary">Send by paper mail</button></form>'
+        "</div></div>"
+        '<a class="btn secondary" href="#p">Print a paper form</a></div>'
+    )
+    cases = [
+        {
+            "name": f"decide-{w}",
+            "width": 1440,
+            "body": f'<div style="width:{w}px">{row}</div>',
+            "style": "",
+        }
+        for w in (1100, 700, 620, 390)
+    ]
+    found = _run(cases)
+    for case in cases:
+        assert not found[case["name"]]["ragged"], (case["width"], found[case["name"]])
+        assert not found[case["name"]]["apart"], (case["width"], found[case["name"]])

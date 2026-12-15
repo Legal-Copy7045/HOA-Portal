@@ -310,7 +310,7 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 /* The same for a paragraph or a stacked form that ends in a button (0.110 walk: "Find the
    difference" over its explanation, "Letters (PDF)" over the envelopes heading). Not inside a
    stack or a row, where the gap or the row sets the spacing. */
-#main :not(.actions-row, .actions, .form-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > :is(p, form):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
+#main :not(.actions-row, .actions, .form-actions, .row-actions, .page-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > :is(p, form:not(.inline, .inline-block)):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
 /* A row of actions anywhere is one shared row: buttons side by side keep a gap and wrap tidily
    (owner 2026-12-15: "Settings and members" touched "Open the workspace" on the Committees
    cards). Zero specificity: a page's own row layout (display: contents in a letter row) wins. */
@@ -318,7 +318,7 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 /* A table cell of row actions stays a cell; its buttons keep a gap all the same. */
 #main td.actions > :is(form, a, button) + :is(form, a, button) { margin-left: .35rem; }
 /* A box whose last thing is a form ending in buttons keeps the same gap above what follows. */
-#main :not(.actions-row, .actions, .form-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > div:not(:last-child):has(> form:last-child > :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
+#main :not(.actions-row, .actions, .form-actions, .row-actions, .page-actions, .inline-form, .decide-row, .joined, nav, td, th, li) > div:not(:last-child):has(> form:last-child > :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
 /* Send by email / Send by paper mail inside a row of decide buttons join the row (one tidy line). */
 .decide-row > .send-document, .decide-row > .send-document > .actions { display: contents; }
 /* On a phone every waiting-strip link is a full tap target, even a short word ("Inbox"). */
