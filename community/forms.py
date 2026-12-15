@@ -102,7 +102,7 @@ class LotOwnershipForm(forms.Form):
     # start a new account and never owe the sellers' money.
     joins_household = forms.BooleanField(
         required=False,
-        label="Joins the owners already on this home (not a sale)",
+        label="Add this person to the current ownership",
         help_text="For example a spouse or a trust. For a sale, use Transfer to new "
         "owner on the home's page: the buyers start a new account.",
     )
@@ -125,7 +125,7 @@ class LotOwnershipForm(forms.Form):
                 raise forms.ValidationError(
                     "This home already has owners on that date. For a sale, use Transfer to "
                     "new owner on the home's page, so the buyers start a new account. Tick "
-                    "the box only when this person joins the current owners."
+                    '"Add this person to the current ownership" only when it is not a sale.'
                 )
         data.pop("joins_household", None)
         return data
