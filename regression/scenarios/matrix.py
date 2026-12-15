@@ -1706,7 +1706,7 @@ FUNCTIONS += (
         "finance.reserves",
         "Finance",
         "Reserve plan: board plans and adopts (append-only); owners see the summary without notes",
-        ("reserves.yaml",),
+        ("reserves.yaml", "reserve_due_0111.yaml"),
         _BOOKS_WALKED,
     ),
     F(

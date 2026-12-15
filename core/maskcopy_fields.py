@@ -1456,6 +1456,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "ledger.StatementMapping": {"kind": K, "mapping": K},
     "ledger.YearEndProposal": {"step": K, "working": K},
+    "ledger.ReserveDue": {"kind": K},
 }
 
 # simple_history's own columns on every historical table.

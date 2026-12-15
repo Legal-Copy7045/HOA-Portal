@@ -1,0 +1,19 @@
+# The budget's reserve contribution due to the reserve until the sweep moves
+# it, and the sweep the board may restate at any time (owner 2026-12-15,
+# D-RESERVE-DUE). Person-only: "reserve contribution due to the reserve and
+# the restated sweep" in manual.yaml.
+- feature: "Each ended budget month's reserve contribution is recorded once as due to the reserve (operating's 2960 Due to the reserve fund, reserve's 1960 Due from the operating fund, a transfer between the funds; no cash moves); a transfer coded into the reserve account settles it, an uncoded one puts it back; the journal balances; nothing is recorded without the books"
+  since: "0.111.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_reserve_due.py::test_each_ended_month", "^unit:ledger/tests/test_reserve_due.py::test_the_journal_balances", "^unit:ledger/tests/test_reserve_due.py::test_the_transfer_reaching", "^unit:ledger/tests/test_reserve_due.py::test_no_reserve_due_rows"]
+- feature: "The sweep shows the contribution held in operating and moves it up to the reserve target; with no room under the target it is released by the sweep resolution (which says it re-designates it) and credited with the rest (owner: the target caps it all); operating using the reserve's money is flagged on the Reserve page and in the month close, which checks the due, not a monthly transfer"
+  since: "0.111.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_reserve_due.py::test_the_sweep_shows", "^unit:ledger/tests/test_reserve_due.py::test_at_target", "^unit:ledger/tests/test_reserve_due.py::test_operating_using", "^unit:ledger/tests/test_reserve_due.py::test_the_month_close", "^unit:ledger/tests/test_reserve_due.py::test_the_reserve_page", "^unit:ledger/tests/test_reserve_due.py::test_owners_never"]
+- feature: "The board may restate the sweep at any time of year: a restatement counts the earlier sweep's transfer in transit and its owner credit awaiting approval first, so nothing moves or is credited twice; an unadopted sweep is superseded by a later one; the reserve target and operating minimum may be revised in force at once; the November sweep is on the base operational calendar"
+  since: "0.111.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_year_end_resolutions.py::test_a_restated_sweep", "^unit:ledger/tests/test_year_end_resolutions.py::test_an_unadopted_sweep", "^unit:ledger/tests/test_year_end_resolutions.py::test_the_board_may_", "^unit:ledger/tests/test_reserve_due.py::test_the_base_calendar"]
+- feature: "The held contribution, the restated sweep and the balance sheet's due to and due from read right (person-only)"
+  since: "0.111.0"
+  match: ["^manual:reserve contribution due to the reserve and the restated sweep"]

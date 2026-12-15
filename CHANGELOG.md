@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.111.0 — 2026-12-15
+
+The budget's reserve contribution held in operating until the sweep, and a sweep the board may restate at any time (owner, 2026-12-15).
+
+- Change: the budget's reserve contribution is no longer expected as a monthly transfer. The day after each month ends it is recorded as due to the reserve (operating's "Due to the reserve fund", the reserve's "Due from the operating fund") while the cash stays in the operating account, so unexpected operating bills can still be paid; it counts toward the reserve target only once the sweep's transfer reaches the reserve account. The Reserve page shows what is held and warns when operating is using the reserve's money; the month close checks the month was recorded instead of a transfer; the cash-flow forecast moves it in the sweep month (D-RESERVE-DUE).
+- Change: the reserve target caps the sweep. If the reserve has no room, the held contribution is released by the sweep resolution, which says it re-designates money the budget showed as reserve contribution, and is credited to owners with the rest (Declaration § 8.10).
+- New: the board may restate the sweep at any time of year (Reserve page → Restate the sweep now). A restatement counts the earlier sweep's transfer still on its way and its owner credit still awaiting approval first, so nothing moves or is credited twice; an earlier sweep not yet adopted is replaced. The reserve target and operating minimum may be put in force at once or from next year.
+- New: the November sweep is a line on the base operational calendar (Calendar → plan the year), with a note that the board may restate it.
+- Migration ledger 0075.
+
 ## 0.109.0 — 2026-12-14
 
 The November sweep to the reserve target with an owner credit, a full activity log, and every email and letter checked against the service that sent it (owner, 2026-12-14).
