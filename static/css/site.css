@@ -503,7 +503,7 @@ details:not(.panel) > summary:where(:not(.btn)) { cursor: pointer; color: var(--
 .decide-row .inline-form > .grow, .decide-row .inline-form > div { flex: 1 1 10rem; }
 .decide-row .inline-form input:not([type=hidden]) { width: 100%; }
 @media (max-width: 640px) { .decide-row > form, .decide-row > .inline-form { flex: 1 1 100%; } .decide-row > form > button:only-child { width: 100%; } }
-/* 0.88.0 (owner 2026-12-09): a Send by email / Send by mail block inside a
+/* 0.88.0 (owner 2026-12-09): a Send by email / Send by paper mail block inside a
    decide row joins the row (the neighbor acknowledgments card): its forms are
    the row's items, the mail class sits beside its button, nothing is stretched
    to full width. */
@@ -2793,7 +2793,7 @@ details.bring-change .change-body form { margin: 0; }
 
 /* Collections case: the "How to mail it" choice wraps under the buttons and never pushes the page wider (UI standards, page priority 2). */
 .inline-form select[name=mail_class] { flex: 1 1 14rem; width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
-/* 0.89.0 (owner 2026-12-09, P6): the shared Send by email / Send by mail row: both actions on
+/* 0.89.0 (owner 2026-12-09, P6): the shared Send by email / Send by paper mail row: both actions on
    one row at the same height, the mail class sized to its content beside its own button (one
    group); on a phone the row wraps between the two groups, never stretching the select. */
 .send-document > .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
@@ -3005,10 +3005,10 @@ p > label > :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),
 .form-actions + details, .account-actions + details { margin-top: 1rem; }
 .decide-row + p, .signoff-actions + p { margin-top: .75rem; }
 .request-pair { margin-bottom: 1.25rem; }
-/* The ARC decision's Letter, Send by email and Send by mail in one row under the decision
+/* The ARC decision's Letter, Send by email and Send by paper mail in one row under the decision
    (owner 2026-12-14: "these buttons need arranging properly"); the notes under them. */
 /* Owner 2026-12-14 (screenshots): still "all over the place", so the three actions are
-   three even columns of full-width buttons (the mail class picker under Send by mail), the
+   three even columns of full-width buttons (the mail class picker under Send by paper mail), the
    notes one block below them across the full width. */
 div.decision-letter { margin-top: .75rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .5rem; align-items: start; }
 div.decision-letter > .send-document, div.decision-letter > .send-document > .actions { display: contents; }
