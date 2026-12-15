@@ -48,7 +48,7 @@
             </fieldset>
             {% if open_meeting_kind %}<p class="help" data-testid="open-meeting-only">{{ kind_label }} is decided only at a meeting owners may attend (governing rule), so written consent is not offered.</p>{% endif %}
             {% if excluded %}<p class="help">{% for p in excluded %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %} abstain{{ excluded|length|pluralize:"s," }}: it is their own matter, and they are not counted.</p>{% endif %}
-            <div><button type="submit">{% for_board "Send for board approval" %}</button></div></form>
+            <div class="form-actions"><button type="submit">{% for_board "Send for board approval" %}</button></div></form>
           {% if not item.offline %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="offline"><h4>Discuss offline</h4><p class="help">Board members comment here (board only) until the date; then send it for approval, put it on a meeting, or close an owner's topic with a reply.</p><label for="until" class="small">Comments until</label><input type="date" id="until" name="until"><div><button type="submit" class="secondary">Discuss offline</button></div></form>{% endif %}
         {% endif %}
         {% if vote_now and can_decide %}<form method="post" class="stack" id="record-votes" data-testid="record-votes" data-confirm="Record these votes? They are kept permanently.">{% csrf_token %}<input type="hidden" name="action" value="record_votes">

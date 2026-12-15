@@ -962,7 +962,7 @@ def checks(pkg: Package) -> tuple[list[dict], dict]:
             "title": "Transfers have both sides",
             "ok": not unpaired,
             "detail": (
-                "Every transfer appears once on each side with the same source_ref."
+                "Every transfer appears once on each side with the same source reference."
                 if not unpaired
                 else f"{len(unpaired)} transfer reference(s) without a matching other side."
             ),

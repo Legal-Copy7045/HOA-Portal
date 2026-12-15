@@ -430,7 +430,7 @@ def test_never_on_ones_own_home(w, client):
     [("first_class", False, None), ("certified", True, False), ("certified_receipt", True, True)],
 )
 def test_statement_mail_class_is_kept_with_the_letters(w, mail_class, certified, receipt):
-    """0.71.0 (owner 2026-12-04): Send by mail asks the class."""
+    """0.71.0 (owner 2026-12-04): Send by paper mail asks the class."""
     result = statement_send.send(
         w["lot"], channel="mail", period="current", mail_class=mail_class, actor=w["board"]
     )

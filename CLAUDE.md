@@ -33,6 +33,7 @@ The full rules and reference live in `docs/claude/`: before changing an area, re
 - `authorization.md`: roles, seats and offices, accounts and contacts, owner requests, former owners, scoping, own matters, sysadmin.
 - `security.md`: sign-in, MFA, recovery, invitations, notices consent, passwords, uploads, logging, anonymous access; the audit log.
 - `governance.md`: ARC workflow and acknowledgements, threads, governing rules, voting and turnout, secret choices, meetings, packets, surveys, reservations, RSVPs.
+- `ui-review.md`: one-off layout guard, walk layout rules, checklist before screenshots.
 - `ui-navigation.md`: addresses, merged pages, sidebar and hubs, My items, phone layout, forms, search, owner help, features, workflows, URL matrix, setup wizard.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.

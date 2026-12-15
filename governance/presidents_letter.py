@@ -950,7 +950,7 @@ def my_items(user) -> list:
                     "The year is closed: the facts sheet is ready to check",
                     url,
                     nav="presidents_letters",
-                    icon="mail",
+                    icon="send",
                 )
             )
     for letter in letters.values():
@@ -968,7 +968,7 @@ def my_items(user) -> list:
                     page,
                     "warning",
                     nav="presidents_letters",
-                    icon="mail",
+                    icon="send",
                     # Decisions waiting for you (D134): decided on its page.
                     decision=("presidents_letter", letter.pk),
                 )
@@ -984,7 +984,7 @@ def my_items(user) -> list:
                         page,
                         "warning",
                         nav="presidents_letters",
-                        icon="mail",
+                        icon="send",
                     )
                 )
     return out

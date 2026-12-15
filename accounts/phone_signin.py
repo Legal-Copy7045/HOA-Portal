@@ -517,7 +517,7 @@ def check_reconfirm_code(user, code: str, *, request) -> bool:
 
 
 def held_until_golive(user) -> bool:
-    """D173: on the production stage while the pre-launch mail hold is on, a
+    """D173: on the production stage while the pre-launch message hold is on, a
     code for this login (not a board seat, not a sysadmin) would be held, so
     none is offered (nothing is counted here)."""
     from comms import mailhold
@@ -547,7 +547,7 @@ BOARD_REASONS = {
         "30 days: they use a passkey or an authenticator app."
     ),
     "golive": (
-        "The pre-launch mail hold is on: codes by phone are held until go-live, so the "
+        "The pre-launch message hold is on: codes by phone are held until go-live, so the "
         "option shows as available after go-live."
     ),
 }
@@ -581,7 +581,7 @@ def _elevated_ids(person_ids) -> set[int]:
 
 def community_reasons() -> list[str]:
     """The reasons that apply to everyone without an elevated role: the
-    feature, the Twilio Verify connection and the pre-launch mail hold."""
+    feature, the Twilio Verify connection and the pre-launch message hold."""
     from comms import mailhold
 
     reasons = []

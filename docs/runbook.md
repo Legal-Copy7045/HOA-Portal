@@ -489,7 +489,7 @@ board members can sign in to each, with MFA):
       `EMAIL_REDIRECT_ALL_TO` empty, `BOARD_SEAT_SECOND_APPROVAL=true`,
       `ADMIN_ENABLED=false` and removes a short `SECURE_HSTS_SECONDS`).
 - [ ] When the register is checked, a board member opens mail to the
-      community (Settings → Pre-launch mail hold) and decides which held
+      community (Settings → Pre-launch message hold) and decides which held
       messages to send: none, all or some (D178).
 - [ ] Malware scanning: `DOCUMENT_SCANNER=clamd`,
       `DOCUMENT_CLAMD_ADDRESS=clamav:3310`, `DOCUMENT_REQUIRE_CLEAN_SCAN=true`

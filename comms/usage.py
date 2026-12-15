@@ -4,7 +4,7 @@ Counts the portal's accepted outgoing email from the append-only
 ``OutgoingEmail`` records (counts only: no address, subject or text), per
 calendar day and per calendar month in the community's time zone
 (``community.site_time``). Each recipient counts, as providers count their
-quotas; an email the pre-launch mail hold kept back (D173) is not counted.
+quotas; an email the pre-launch message hold kept back (D173) is not counted.
 
 The limits are two operational rules (Server warnings, no citation):
 ``email.daily_limit`` and ``email.monthly_limit``. ``0`` uses the provider's

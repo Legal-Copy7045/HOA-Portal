@@ -1,7 +1,7 @@
 """Send an owner-addressed PDF by email or by mail (owner 2026-12-04, 0.71.0).
 
 Next to the existing download of a document addressed to an owner, the
-board side gets **Send by email** and **Send by mail** (``partials`` tag
+board side gets **Send by email** and **Send by paper mail** (``partials`` tag
 ``{% send_document kind key %}``, POST ``document_send``):
 
 * the people the document is addressed to are listed with their chosen way
@@ -96,7 +96,7 @@ class Document:
     # asked, and its deadline starts, only then; a held or unsent mailing
     # starts nothing).
     after_mailed: Callable[[set, object, object], None] | None = field(repr=False, default=None)
-    # Owner 2026-12-12: who may Send by mail. ``mail.print`` (board and
+    # Owner 2026-12-12: who may Send by paper mail. ``mail.print`` (board and
     # manager, through Paper mail) unless the kind names a narrower right of
     # its own (ARC decision letters: ``arc.letter_mail``, ARC reviewers too).
     # Someone who holds only that right never opens Paper mail: the letter
@@ -154,7 +154,7 @@ def may_send(user, doc: Document) -> bool:
 
 
 def may_mail(user, doc: Document | None = None) -> bool:
-    """Whether ``user`` may Send by mail (``doc``: its own mail right)."""
+    """Whether ``user`` may Send by paper mail (``doc``: its own mail right)."""
     if can(user, "mail.print"):
         return True
     return doc is not None and doc.mail_permission != "mail.print" and _direct_ok(user, doc)
@@ -370,7 +370,7 @@ def _mail(
         )
     except papermail.PaperMailError as exc:
         raise SendError(str(exc)) from exc
-    # ``background``: through the worker (owner 2026-12-04, Send by mail):
+    # ``background``: through the worker (owner 2026-12-04, Send by paper mail):
     # the mailing's page follows the send.
     outcome, service = comms.send_if_service_ready(
         mailing.pk,
@@ -383,7 +383,7 @@ def _mail(
 
 
 def _mail_direct(doc: Document, mail_class: str, *, actor, request) -> tuple[object, str, dict]:
-    """Send by mail for someone with the kind's own mail right but not Paper
+    """Send by paper mail for someone with the kind's own mail right but not Paper
     mail (owner 2026-12-12: an ARC reviewer mails the ARC decision letter).
     Only when the print-and-mail service is ready, never twice for one
     document (unless an earlier mailing was closed as not sent), in this
@@ -457,7 +457,7 @@ def send(
     caller made it just now for this send (a printed invitation, after its
     own checks), so it is fetched by id. The page's permission, recusal and
     own-matter rules apply either way. ``background``: a letter goes through
-    the print-and-mail service from the background worker (the Send by mail
+    the print-and-mail service from the background worker (the Send by paper mail
     button, owner 2026-12-04); otherwise in this request."""
     from core import conflicts
 

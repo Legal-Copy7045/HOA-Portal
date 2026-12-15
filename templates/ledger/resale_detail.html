@@ -3,7 +3,7 @@
 {% block title %}Resale certificate {{ obj.number_label }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if can_manage %}{% include "ledger/finance_nav.html" %}{% endif %}
-  <div class="crumbs"><a href="{% url 'resales' %}">Resale certificates</a> / {{ obj.number_label }}</div>
+  <div class="crumbs">{% if can_list %}<a href="{% url 'resales' %}">Resale certificates</a>{% else %}Resale certificates{% endif %} / {{ obj.number_label }}</div>
   <div class="page-head">
     <div><h1>Resale certificate {{ obj.number_label }}</h1>
       <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span><span class="lot-ref">{{ obj.lot.lot_ref }}</span><span>Requested by {{ obj.requester_name }}</span>{% if obj.due_on %}<span>{% icon "clock" %}Due {{ obj.due_on|date:"M j, Y" }}</span>{% endif %}{% if obj.fee_cents %}<span>Fee {{ obj.fee_cents|cents }}</span>{% endif %}</div></div>
@@ -32,7 +32,7 @@
     </section>
   {% endif %}
   {% if correcting %}
-    <details class="card" id="correct" data-testid="resale-correct"{% if request.GET.correct %} open{% endif %}><summary><h2>Correct this certificate</h2></summary>
+    <details class="panel" id="correct" data-testid="resale-correct"{% if request.GET.correct %} open{% endif %}><summary>Correct this certificate</summary><div class="panel-body">
       <p class="help">Something wrong on the issued certificate? Fix the answers below and save, check the draft, then choose <strong>Issue a corrected certificate</strong> under What do you want to do?, with a note saying what was corrected (it is printed on the certificate). Figures are taken again as of the day it is issued. The certificate issued before is kept and marked superseded, no fee is charged again, the seller is told, and the buyer's five days to cancel start again.</p>
       <p><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}?preview=1" data-testid="resale-correct-preview">{% icon "download" %} Draft of the corrected certificate</a></p>
     {% if issue_needs %}
@@ -72,7 +72,7 @@
         <label><input type="radio" name="termination_answer" value="outstanding"{% if cert_answers.termination_answer == "outstanding" %} checked{% endif %}> One was submitted and remains outstanding</label>
         <textarea id="cert-termination" name="termination" rows="2" aria-label="What was submitted and when">{{ cert_answers.termination }}</textarea></fieldset>
       <div class="form-actions"><button type="submit">Save answers</button></div></form></section>
-    {% if correcting %}</details>{% endif %}
+    {% if correcting %}</div></details>{% endif %}
   {% endif %}
   {% include "partials/put_on_agenda.html" with put=put_agenda %}
   {% include "partials/workflow.html" with obj=obj no_history=True %}

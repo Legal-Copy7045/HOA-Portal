@@ -11,6 +11,6 @@
       <div class="field full"><label for="ri-name">The study</label><input id="ri-name" name="study_name" maxlength="160" required placeholder="e.g. Example Reserve Consultants, 2026 update"></div>
       <div class="field full"><label for="ri-file">Component list (CSV)</label><input id="ri-file" type="file" name="file" accept=".csv" required></div>
       <div class="form-actions"><button type="submit">Preview the changes</button></div></form>
-    <p class="small muted">Columns: {{ header|join:", " }}. Category is one of roads, stormwater, signs, landscaping, fencing, lighting or other. Give the years left or the year last replaced. Components are matched to the plan by name.</p></section>
+    <p class="small muted code-ok">{# the CSV column names people type #}Columns: {{ header|join:", " }}. Category is one of roads, stormwater, signs, landscaping, fencing, lighting or other. Give the years left or the year last replaced. Components are matched to the plan by name.</p></section>
   {% if imports %}<section class="card"><h2>Earlier imports</h2><ul class="list">{% for s in imports %}<li><a class="grow" href="{% url 'reserve_import_detail' s.pk %}">{{ s.study_name }}</a><span class="muted small">{{ s.rows|length }} components · {{ s.uploaded_at|date:"M j, Y" }}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

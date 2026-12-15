@@ -175,7 +175,7 @@ AREA_ICONS = {
     "Board agenda": "list",
     "Annual Board Letter": "feather",
     "My home": "home",
-    "Owner requests": "mail",
+    "Owner requests": "message",
     "Second approvals": "check-circle",
     "Invoices": "receipt",
     "Homes and owners": "map",
@@ -193,11 +193,11 @@ AREA_ICONS = {
     "Records retention": "clock",
     "Records requests": "inbox",
     "Resale certificates": "receipt",
-    "Inbox": "mail",
+    "Inbox": "message",
     "Recurring deadlines": "calendar",
     "Tasks": "list",
     "Setup": "sliders",
-    "Paper mail": "mail",
+    "Paper mail": "paper-mail",
     "Signatures": "pencil",
     "Review moderation": "flag",
     "Committees": "users",
@@ -2261,7 +2261,7 @@ def _contact_items(user, roles) -> list[Item]:
                 "must send you",
                 reverse("notice_choice"),
                 "info",
-                icon="mail",
+                icon="paper-mail",
             )
         )
     if (
@@ -2276,7 +2276,7 @@ def _contact_items(user, roles) -> list[Item]:
                 "Re-enter it in the new address fields so letters reach you",
                 reverse("my_profile") + "#mailing",
                 "info",
-                icon="mail",
+                icon="paper-mail",
             )
         )
     return out

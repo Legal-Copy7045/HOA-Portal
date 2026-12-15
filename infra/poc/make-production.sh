@@ -5,7 +5,7 @@
 # tasks -> Make this the production site, a fresh passkey or authenticator
 # check, PRODUCTION typed); never needed by hand.
 #
-# The portal switched the pre-launch mail hold on before asking (D173), so
+# The portal switched the pre-launch message hold on before asking (D173), so
 # nothing reaches the community until a board member opens mail.
 #
 # Only these settings in the root-only .env change (lib.sh env_update, a
@@ -109,4 +109,4 @@ if ! recreate_app; then
   recreate_app || true
   exit 1
 fi
-echo "Done: this is the production site. The pre-launch mail hold stays on until a board member opens mail to the community."
+echo "Done: this is the production site. The pre-launch message hold stays on until a board member opens mail to the community."

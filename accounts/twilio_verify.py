@@ -199,7 +199,7 @@ class TwilioVerify(Provider):
         from comms import mailhold
 
         if live_portal() and mailhold.holds_code(_FOR_USER.get()):
-            raise VerifyError(mailhold.CODE_HELD)  # D173: the pre-launch mail hold
+            raise VerifyError(mailhold.CODE_HELD)  # D173: the pre-launch message hold
         status, _data = self._request(
             self._service_url("/Verifications"), {"To": real, "Channel": channel}
         )

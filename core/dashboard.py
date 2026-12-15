@@ -159,7 +159,7 @@ def quick_actions(user, roles) -> list[dict]:
             {
                 "label": "Ask the board",
                 "url": reverse("requests") + "?mine=1&new=1#new-request",
-                "icon": "mail",
+                "icon": "message",
             }
         )
     # Governing documents, My profile and Sign-in and security are in the

@@ -6,7 +6,7 @@ A login with no home or role yet is offered phone codes and can enrol; every
 elevated role (board seat, office, manager, ARC reviewer, auditor, sysadmin,
 the staff flags), now or within 30 days, is refused; the elevation guard
 still holds back a role given later; the board sees why codes are not
-offered (never the number); on production with the pre-launch mail hold on,
+offered (never the number); on production with the pre-launch message hold on,
 the option reads "available after go-live" and nothing is sent. No test
 touches the network: Twilio is a fake."""
 
@@ -74,7 +74,7 @@ def feature_on():
 
 @pytest.fixture
 def production(settings):
-    """The production stage of the live portal: where the mail hold applies."""
+    """The production stage of the live portal: where the message hold applies."""
     settings.DEPLOYMENT_STAGE = "production"
     settings.ENVIRONMENT = "production"
     settings.SEED_DEMO_ALLOWED = False
@@ -362,7 +362,7 @@ def test_the_note_is_for_the_board_only(client, fake, feature_on):
     assert client.get(reverse("rollout")).status_code == 403
 
 
-# --- The pre-launch mail hold --------------------------------------------------------------
+# --- The pre-launch message hold --------------------------------------------------------------
 
 
 def test_with_the_hold_on_the_option_reads_available_after_golive(

@@ -10,7 +10,7 @@ connection (D171). Threads with several people and Anonymous mode (0.73.0).
 Paper mail through a print-and-mail service on the worker, in part when one
 address cannot be read, through Click2Mail; letters with their enclosures;
 the "Prefer to get these by email?" box and /email. The previous owners'
-notice in Transfer to new owner. The pre-launch mail hold (D173) and one
+notice in Transfer to new owner. The pre-launch message hold (D173) and one
 owner by email (D174) where these features send.
 
 Everything goes through the persona community (personas.py): real sign-in,

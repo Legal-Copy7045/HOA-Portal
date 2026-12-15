@@ -1,4 +1,4 @@
-"""Send by email / Send by mail next to an owner-addressed PDF (owner
+"""Send by email / Send by paper mail next to an owner-addressed PDF (owner
 2026-12-04, 0.71.0; comms/document_send.py, comms/sendable.py).
 
 Who may and may not send (the page's own permission, scoped querysets with
@@ -120,7 +120,7 @@ def service(settings, monkeypatch, w):
 def test_board_page_shows_both_buttons_and_each_persons_chosen_way(w, client):
     client.force_login(w["board"])
     page = client.get(w["page"]).content.decode()
-    assert "Send by email" in page and "Send by mail" in page
+    assert "Send by email" in page and "Send by paper mail" in page
     assert "Notice letter" in page  # the download stays
     assert "Nora Nologin&#x27;s chosen way is mail" in page
     emma = _person(w["emma"]).display_name
@@ -132,7 +132,7 @@ def test_board_page_shows_both_buttons_and_each_persons_chosen_way(w, client):
 def test_the_owner_sees_the_download_but_no_send_buttons(w, client):
     client.force_login(w["emma"])
     page = client.get(w["page"]).content.decode()
-    assert "Send by email" not in page and "Send by mail" not in page
+    assert "Send by email" not in page and "Send by paper mail" not in page
 
 
 def test_chosen_way_follows_the_notice_choice(w):

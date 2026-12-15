@@ -45,7 +45,7 @@
       </section>
 
       <section class="card"><h2>Not matched</h2>
-        {% if unmatched %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>{% for t in unmatched %}<tr><td class="cell-title">{{ t.posted_on|short_date }}</td><td data-label="Description">{{ t.description|default:"(no description)" }}<br><span class="small muted">{{ t.connection.label }} · {{ t.get_source_display }}</span></td><td class="num" data-label="Amount">{{ t.amount_cents|cents }}</td></tr>{% endfor %}</tbody></table></div>
+        {# A list, as Matched below: a three-column table in the side column squeezed the description into a strip (0.110 walk). #}{% if unmatched %}<ul class="list">{% for t in unmatched %}<li><span class="grow">{{ t.description|default:"(no description)" }}<br><span class="small muted">{{ t.posted_on|short_date }} · {{ t.connection.label }} · {{ t.get_source_display }}</span></span><span class="num">{{ t.amount_cents|cents }}</span></li>{% endfor %}</ul>
           <p class="small muted">Bank fees, interest and anything not yet in the books. Record a missing deposit or vendor payment first and its match appears above.</p>
         {% else %}<p class="muted small">Nothing waiting.</p>{% endif %}
       </section>

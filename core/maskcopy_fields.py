@@ -584,7 +584,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # 0.87.0: the email usage warnings sent (period and provider codes only).
     "comms.EmailUsageNotice": {"period": K, "provider": K},
-    # D173: what the pre-launch mail hold held, by channel, kind and area only.
+    # D173: what the pre-launch message hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
     # D178: the board's decision and each held message's outcome (codes only).
     "comms.HeldRelease": {"choice": K, "chosen_ids": K},

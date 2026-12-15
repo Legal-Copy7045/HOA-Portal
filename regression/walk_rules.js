@@ -2,7 +2,7 @@
 'use strict';
 
 // A landing on the re-authentication step is the expected fresh second-factor prompt (D136), for
-// any page that asks for one (Mail hold, server tasks, Keys and connections), not a dead end.
+// any page that asks for one (Message hold, server tasks, Keys and connections), not a dead end.
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 function isReauthLanding(finalPath) {
   return REAUTH_LANDING.test(String(finalPath || ''));
@@ -169,7 +169,8 @@ function tightBelow(args) {
   const buttonOnly = (el) => el.matches('button, a.btn, input[type=submit]')
     || (!el.querySelector('label, select, textarea, input:not([type=hidden])')
       && [...el.querySelectorAll('*')].filter(shown).length > 0
-      && [...el.querySelectorAll('*')].filter(shown).every((d) => d.closest('button, a.btn')));
+      // A closed fold whose summary is a button (Mark fulfilled…) is one more button (0.110).
+      && [...el.querySelectorAll('*')].filter(shown).every((d) => d.closest('button, a.btn, summary.btn')));
   const section = (el) => !buttonOnly(el) && (el.matches(SECTION) || boxed(el));
   const found = [];
   const seen = new Set();
@@ -220,8 +221,11 @@ function splitColumns() {
     if (!head || head.cells.length < 3) continue;
     // A table stacked into cards on a phone (no header row shown) has no columns to line up.
     if (!shown(head)) continue;
-    const box = t.closest('.card, section, details') || main;
     const cells = [...head.cells].slice(1);
+    // Tables of four or more like columns (months, years) are one comparison across the whole
+    // page, card or not (owner 2026-12-12, Budget: the monthly lines and the Operating budget
+    // cards put JAN..DEC at different places; 0.110).
+    const box = cells.length >= 4 ? main : (t.closest('.card, section, details') || main);
     const key = cells.map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|');
     if (!key.replace(/\|/g, '')) continue;
     const k = groups.get(box) || new Map();

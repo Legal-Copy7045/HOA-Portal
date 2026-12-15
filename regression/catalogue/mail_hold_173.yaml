@@ -1,4 +1,4 @@
-# The pre-launch mail hold (D173, owner 2026-12-07). `match` runs over "<stage>:<check>".
+# The pre-launch message hold (D173, owner 2026-12-07). `match` runs over "<stage>:<check>".
 # Person-only check (for regression/manual.yaml, added by the coordinator): on a
 # production-stage box, invite a board member and see it arrive; a message to an
 # owner is held and counted; open mail and see an owner message go out.

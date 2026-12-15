@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 
 def hold_on(apps, schema_editor):
-    """D173: the pre-launch mail hold is on after a fresh install and after
+    """D173: the pre-launch message hold is on after a fresh install and after
     this upgrade, until a board member opens mail to the community."""
     MailHold = apps.get_model("comms", "MailHold")
     MailHold.objects.get_or_create(pk=1, defaults={"on": True})

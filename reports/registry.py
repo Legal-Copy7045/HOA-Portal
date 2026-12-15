@@ -185,6 +185,21 @@ def _spread_summary(head, rows, params):
     ]
 
 
+def _step(workflow: str, action: str) -> str:
+    """A workflow step in words ("Send notice"), never its program name (0.110 walk)."""
+    from core.workflow import REGISTRY
+
+    flow = REGISTRY.get(workflow)
+    t = flow.transitions.get(action) if flow else None
+    return t.label if t else action.replace("_", " ").capitalize()
+
+
+def _state(obj) -> str:
+    """A record's status in words, as its own page shows it."""
+    shown = getattr(obj, "get_state_display", None)
+    return shown() if shown else str(obj.state).replace("_", " ").capitalize()
+
+
 def _events(workflow, start, end):
     from core.models import WorkflowEvent
 
@@ -219,7 +234,7 @@ def arc_report(start, end):
                     timezone.localdate(e.created_at),
                     r.pk,
                     r.title,
-                    e.action,
+                    _step("arc", e.action),
                     r.get_state_display(),
                     r.review_due_on or "",
                 ]
@@ -265,8 +280,8 @@ def collections_report(start, end):
                     c.lot.label,
                     timezone.localdate(e.created_at),
                     c.pk,
-                    e.action,
-                    c.state,
+                    _step("collection", e.action),
+                    _state(c),
                     money(balance(c.lot_id)),
                     c.lot.number,
                 ]
@@ -312,7 +327,7 @@ def open_invoices(as_of):
                 i.number,
                 i.invoice_date,
                 i.due_date or "",
-                i.state,
+                _state(i),
                 money(i.amount_cents),
                 money(paid),
                 money(i.amount_cents - paid),
@@ -413,7 +428,7 @@ def _violation_rows(start, end, photos: bool):
             timezone.localdate(e.created_at),
             v.pk,
             v.get_category_display(),
-            e.action,
+            _step("violation", e.action),
             v.get_state_display(),
             v.cure_by or "",
         ]
@@ -487,8 +502,8 @@ def work_orders_report(start, end):
                     w.title,
                     w.common_area.name if w.common_area else "",
                     w.vendor.name if w.vendor else "",
-                    e.action,
-                    w.state,
+                    _step("work_order", e.action),
+                    _state(w),
                 ]
             )
     return ["Date", "Work order", "Work", "Area", "Vendor", "Step", "Current status"], rows

@@ -1,4 +1,4 @@
-"""Send by email / Send by mail next to an owner-addressed PDF (owner
+"""Send by email / Send by paper mail next to an owner-addressed PDF (owner
 2026-12-04, 0.71.0; comms/document_send.py). POST only: nothing is sent by
 looking. The document comes through the page's scoped queryset (out of
 scope is 404); the page's own permission, recusal and own-matter rules

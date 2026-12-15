@@ -21,7 +21,7 @@ def phone_signin_state(context) -> dict:
         refusal = phone_signin.enrol_refusal(user)
         offered = not refusal or (row is not None and phone_signin.feature_on(request))
     on = phone_signin.feature_on(request)
-    # D173 (owner 2026-12-08): on production while the pre-launch mail hold
+    # D173 (owner 2026-12-08): on production while the pre-launch message hold
     # is on, a code for this person would be held: shown as "available
     # after go-live", not a link.
     golive = on and refusal == "golive"

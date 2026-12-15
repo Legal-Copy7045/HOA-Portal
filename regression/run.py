@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import contextlib
 import json
 import os
 import re
@@ -428,6 +429,29 @@ def pytest_workers() -> int:
     return max(1, cores - 1)
 
 
+def walk_parallelism() -> dict:
+    """How wide the walkthrough runs (0.110, owner 2026-12-14: as fast as possible on Bruce,
+    14 cores / 48 GB). From the cores this process may use unless set:
+    WALK_SERVER_WORKERS server processes (gunicorn workers, 2 threads each), WALK_CONCURRENCY
+    roles crawled at once (each opens its desktop and phone page side by side), WALK_FLOW_LANES
+    copies of the demo database the multi-person flows are shared out over."""
+    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+
+    def env_int(name: str, default: int) -> int:
+        value = os.environ.get(name, "").strip()
+        if not value:
+            return default
+        if not value.isdigit() or int(value) < 1:
+            raise ValueError(f"{name} must be a whole number of 1 or more, not {value!r}")
+        return int(value)
+
+    return {
+        "server_workers": env_int("WALK_SERVER_WORKERS", max(2, min(12, cores - 2))),
+        "concurrency": env_int("WALK_CONCURRENCY", max(3, min(11, cores // 2 + 1))),
+        "flow_lanes": env_int("WALK_FLOW_LANES", max(1, min(6, cores // 3))),
+    }
+
+
 def pytest_parallel_args(workers: int) -> list[str]:
     """The pytest arguments for `workers` workers: none for one (a plain run).
     worksteal (D160): an idle worker takes tests queued for a busy one, so a long
@@ -603,6 +627,33 @@ def _port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
+def _start_server(port: int, env: dict, log: str, workers: int = 1) -> subprocess.Popen:
+    """The demo site's server on `port`, waited for until it answers on the port."""
+    # 0.110 (owner 2026-12-14: "I'd want it to run as fast as possible"): the walk serves its
+    # browsers from several server processes (gunicorn, no --preload: each worker starts its own
+    # fake services), so its parallel crawlers are not queued behind one Python process.
+    if workers > 1:
+        cmd = [
+            PY, "-m", "gunicorn", "core.wsgi:application", "-b", f"127.0.0.1:{port}",
+            "-w", str(workers), "--threads", "2", "--timeout", "300", "--graceful-timeout", "5",
+        ]  # fmt: skip
+    else:
+        cmd = [PY, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"]
+    server = subprocess.Popen(  # nosec B603
+        cmd,
+        cwd=ROOT,
+        env={**os.environ, **env},
+        stdout=open(LOGS / f"{log}-server.log", "w"),  # noqa: SIM115
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    for _ in range(60):
+        if not _port_free(port):
+            break
+        time.sleep(0.5)
+    return server
+
+
 def _demo_site(
     st: Stage,
     *,
@@ -613,6 +664,7 @@ def _demo_site(
     snapshot: str = "",
     prefix="",
     extra: dict | None = None,
+    workers: int = 1,
 ):
     """Fresh demo database (or the simulation `snapshot`), one session per
     role, and a server on `port`.
@@ -661,18 +713,7 @@ def _demo_site(
     if not _port_free(port):
         st.add(f"{prefix}setup: server port free", "fail", f"port {port} is in use")
         return None
-    server = subprocess.Popen(  # nosec B603
-        [PY, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"],
-        cwd=ROOT,
-        env={**os.environ, **env},
-        stdout=open(LOGS / f"{log}-server.log", "w"),  # noqa: SIM115
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    for _ in range(60):
-        if not _port_free(port):
-            break
-        time.sleep(0.5)
+    server = _start_server(port, env, log, workers)
     return env, server
 
 
@@ -785,6 +826,13 @@ def crawl_snapshot(st: Stage, data: dict) -> None:
 
 def stage_walkthrough(st: Stage) -> None:
     """Every role, every menu and hub page, desktop and phone: inventory + UX checks."""
+    global WALK_WIDTH
+    WALK_WIDTH = walk_parallelism()
+    print(
+        "walkthrough width: {server_workers} server processes, {concurrency} roles at once, "
+        "{flow_lanes} flow lanes".format(**WALK_WIDTH),
+        flush=True,
+    )
     if shutil.which("node") is None:
         st.add("browser available", "skip", "node not installed")
         return
@@ -792,9 +840,10 @@ def stage_walkthrough(st: Stage) -> None:
     shutil.rmtree(shots, ignore_errors=True)
     for name in ("walkthrough.json", "walkthrough-crawl.json"):
         (OUT / name).unlink(missing_ok=True)
+    walk_db = os.environ.get("REGRESSION_WALK_DB", "hoa_reg_walk")
     site = _demo_site(
         st,
-        db=os.environ.get("REGRESSION_WALK_DB", "hoa_reg_walk"),
+        db=walk_db,
         port=WALK_PORT,
         log="walk",
         sessions=["walk-sessions", str(OUT / "walk-sessions.json")],
@@ -802,10 +851,12 @@ def stage_walkthrough(st: Stage) -> None:
         # call), so the insurance declarations flow reads its page and a refused upload is
         # refused as a real scanner would (regression/fake_services.py).
         extra={"REGRESSION_FAKE_SERVICES": "1"},
+        workers=WALK_WIDTH["server_workers"],
     )
     if site is None:
         return
     _env, server = site
+    servers = {"main": server}
     # The board effort pass (D133, regression/effort.yaml and effort.js): the
     # spec as JSON for node, the persona's authenticator secret and the code command.
     effort = yaml.safe_load((HERE / "effort.yaml").read_text(encoding="utf-8"))
@@ -813,6 +864,7 @@ def stage_walkthrough(st: Stage) -> None:
     (OUT / "walkthrough-effort.json").unlink(missing_ok=True)
     node_env = {
         **_env,
+        "WALK_CONCURRENCY": str(WALK_WIDTH["concurrency"]),
         "WALK_EFFORT_SPEC": str(OUT / "effort-spec.json"),
         "WALK_EFFORT_SECRETS": str(OUT / "walk-secrets.json"),
         "WALK_TOTP_CMD": f"{PY} {HERE / 'page_setup.py'} totp",
@@ -853,17 +905,29 @@ def stage_walkthrough(st: Stage) -> None:
                 item.get("detail", ""),
                 item.get("evidence") or "regression/out/logs/walk-crawl.log",
             )
+        # The Help guides' pictures and words (owner 2026-12-12) on a demo site of their own,
+        # side by side with the flows: on the walk's site the effort pass has approved the
+        # invoice they picture and the flows' scene signs board and committee members out
+        # (0.110: every board and ARC picture was "asked to sign in again").
+        # Their checks are kept aside and added after the flows (IDs are handed out in order).
+        guide_found: list[tuple] = []
+        guides = threading.Thread(target=guide_checks_fresh, args=(guide_found,), daemon=True)
+        guides.start()
         # D201: every multi-person flow end to end, then the dark-mode phone pass.
-        walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}")
-        # The Help guides' pictures and words, on the same demo site (owner 2026-12-12).
-        guide_checks(st, f"http://127.0.0.1:{WALK_PORT}", OUT / "walk-sessions.json", _env)
+        walk_flows(st, _env, f"http://127.0.0.1:{WALK_PORT}", servers=servers, db=walk_db)
+        guides.join()
+        for found in guide_found:
+            st.add(*found)
         baseline_check(st)
     finally:
-        os.killpg(server.pid, signal.SIGTERM)
+        for proc in servers.values():
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGTERM)
         (OUT / "flow-people.json").unlink(missing_ok=True)
 
 
 GUIDE_PORT = int(os.environ.get("REGRESSION_GUIDE_PORT", "8014"))
+WALK_WIDTH: dict = {"server_workers": 1, "concurrency": 3, "flow_lanes": 1}
 
 
 def guide_scene(env: dict) -> tuple[bool, str]:
@@ -879,6 +943,44 @@ def guide_scene(env: dict) -> tuple[bool, str]:
         check=False,
     )
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()[-2000:]
+
+
+class _Kept:
+    """Checks kept aside by a side thread, added to the stage afterwards (Stage.add is not
+    thread-safe: it hands out IDs)."""
+
+    def __init__(self, into: list):
+        self.into = into
+
+    def add(self, check: str, status: str, detail: str = "", evidence: str = "") -> None:
+        self.into.append((check, status, detail, evidence))
+
+
+def guide_checks_fresh(found: list) -> None:
+    """guide_checks on a fresh demo site of their own (the database and port of
+    `run.py guide-pictures`), so nothing the walk did before changes what they picture.
+    Its checks go into `found` as (check, status, detail, evidence)."""
+    st = _Kept(found)
+    sessions = OUT / "guide-sessions.json"
+    site = _demo_site(
+        st,
+        db=os.environ.get("REGRESSION_GUIDE_DB", "hoa_reg_guide"),
+        port=GUIDE_PORT,
+        log="guide",
+        sessions=["walk-sessions", str(sessions)],
+        prefix="guide pictures: ",
+        extra={"REGRESSION_FAKE_SERVICES": "1"},
+    )
+    if site is None:
+        return
+    env, server = site
+    try:
+        guide_checks(st, f"http://127.0.0.1:{GUIDE_PORT}", sessions, env)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(server.pid, signal.SIGTERM)
+        sessions.unlink(missing_ok=True)
+        (OUT / "guide-sessions-secrets.json").unlink(missing_ok=True)
 
 
 def guide_checks(st: Stage, base: str, sessions: Path, env: dict) -> None:
@@ -987,7 +1089,41 @@ def baseline_check(st: Stage) -> None:
 FLOW_PEOPLE = "flow-people.json"
 
 
-def walk_flows(st: Stage, env: dict, base: str) -> None:
+def _flow_keys() -> list[tuple[int, str]]:
+    """(order, key) of every flow (regression/flows/*.flow.js), read from the files."""
+    keys = []
+    for f in sorted((HERE / "flows").glob("*.flow.js")):
+        text = f.read_text(encoding="utf-8")
+        key = re.search(r"key:\s*'([a-z0-9_]+)'", text)
+        order = re.search(r"order:\s*(\d+)", text)
+        if key:
+            keys.append((int(order.group(1)) if order else 99, key.group(1)))
+    return sorted(keys)
+
+
+def flow_lanes(keys: list[str], lanes: int, seconds: dict[str, float]) -> list[list[str]]:
+    """Share the flows out over `lanes` lanes, longest first onto the least-loaded lane
+    (`seconds`: each flow's time in an earlier walk; an unknown flow counts as the average).
+    Each lane runs its flows in their own order (run.js sorts them)."""
+    lanes = max(1, min(lanes, len(keys)))
+    known = [seconds[k] for k in keys if k in seconds]
+    guess = sum(known) / len(known) if known else 60.0
+    load = [0.0] * lanes
+    out: list[list[str]] = [[] for _ in range(lanes)]
+    for key in sorted(keys, key=lambda k: (-seconds.get(k, guess), k)):
+        i = load.index(min(load))
+        out[i].append(key)
+        load[i] += seconds.get(key, guess)
+    return [lane for lane in out if lane]
+
+
+# Each flow's seconds in a measured walk (0.110), to share the flows out evenly over the lanes.
+FLOW_SECONDS = HERE / "baselines" / "flow-seconds.json"
+
+
+def walk_flows(
+    st: Stage, env: dict, base: str, *, servers: dict | None = None, db: str = ""
+) -> None:
     """The nightly walk's multi-person flows and the dark-mode phone pass (D201, owner
     2026-12-10), after the crawl, on the same throwaway demo site.
 
@@ -997,11 +1133,15 @@ def walk_flows(st: Stage, env: dict, base: str) -> None:
     flows opened is then checked in dark mode at 390 px wide with axe-core color-contrast:
     one check per role (or flow person) and page type, "dark phone: <who> <page> color
     contrast", a warning when it has violations. WALK_FLOWS=off skips both;
-    WALK_FLOWS_ONLY=key,key runs only those flows."""
+    WALK_FLOWS_ONLY=key,key runs only those flows.
+
+    Lanes (0.110, owner 2026-12-14: as fast as possible): with WALK_FLOW_LANES above 1 the
+    flows are shared out over that many copies of the demo database, each with its own
+    server, and the lanes and the crawl's dark pass run side by side. Lane 1 is the walk's
+    own database and server."""
     if os.environ.get("WALK_FLOWS", "on").lower() == "off":
         st.add("flows: run", "skip", "WALK_FLOWS=off")
         return
-    people = OUT / FLOW_PEOPLE
     flows_out, dark_out = OUT / "walk-flows.json", OUT / "walk-dark.json"
     for stale in (flows_out, dark_out):
         stale.unlink(missing_ok=True)
@@ -1009,48 +1149,126 @@ def walk_flows(st: Stage, env: dict, base: str) -> None:
     shots = OUT / "walkthrough" / "flows"
     shutil.rmtree(shots, ignore_errors=True)
     only = os.environ.get("WALK_FLOWS_ONLY", "").strip()
-    try:
-        code, text = run(
-            [PY, "regression/page_setup.py", "flow-scene", str(people), *([only] if only else [])],
-            env=env,
-            log="walk-flow-scene.log",
-        )
-        if code != 0:
-            st.add(
-                "flows: scene set", "fail", tail(text), "regression/out/logs/walk-flow-scene.log"
+    keys = [k for _o, k in _flow_keys() if not only or k in only.split(",")]
+    seconds = {}
+    if FLOW_SECONDS.exists():
+        seconds = json.loads(FLOW_SECONDS.read_text(encoding="utf-8"))
+    want = WALK_WIDTH.get("flow_lanes", 1) if servers is not None and db else 1
+    lanes = flow_lanes(keys, want, seconds)
+    started = time.time()
+    lane_sites = [(env, base)]
+    cloned: list[str] = []
+
+    def lane_run(i: int) -> Path:
+        lane_env, lane_base = lane_sites[i]
+        people = OUT / (FLOW_PEOPLE if i == 0 else f"flow-people-lane{i + 1}.json")
+        out = flows_out if len(lanes) == 1 else OUT / f"walk-flows-lane{i + 1}.json"
+        out.unlink(missing_ok=True)
+        subset = ",".join(lanes[i])
+        tag = "" if i == 0 else f"-lane{i + 1}"
+        try:
+            code, text = run(
+                [PY, "regression/page_setup.py", "flow-scene", str(people), subset],
+                env=lane_env,
+                log=f"walk-flow-scene{tag}.log",
             )
-        else:
-            started = time.time()
+            if code != 0:
+                st.add(
+                    f"flows: scene set{tag.replace('-', ' ')}",
+                    "fail",
+                    tail(text),
+                    f"regression/out/logs/walk-flow-scene{tag}.log",
+                )
+                return out
             run_streaming(
-                [
-                    "node",
-                    str(HERE / "flows" / "run.js"),
-                    base,
-                    str(people),
-                    str(flows_out),
-                    str(shots),
-                    *(["--only", only] if only else []),
-                ],
-                log="walk-flows.log",
-                env=env,
+                ["node", str(HERE / "flows" / "run.js"), lane_base, str(people), str(out),
+                 str(shots), "--only", subset],
+                log=f"walk-flows{tag}.log",
+                env=lane_env,
                 on_line=lambda line: line.startswith("FLOW ") and print(line, flush=True),
+            )  # fmt: skip
+        finally:
+            people.unlink(missing_ok=True)
+        return out
+
+    def dark_run() -> None:
+        run(
+            [
+                "node",
+                str(HERE / "flows" / "dark.js"),
+                base,
+                str(OUT / "walk-sessions.json"),
+                str(OUT / "walkthrough.json"),
+                str(dark_out),
+            ],
+            env=env,
+            log="walk-dark.log",
+        )
+
+    try:
+        if len(lanes) > 1:
+            # A copy needs a database nobody is connected to: the walk's server stops meanwhile.
+            os.killpg(servers["main"].pid, signal.SIGTERM)
+            servers["main"].wait(timeout=60)
+            for i in range(2, len(lanes) + 1):
+                code, text = run(
+                    [PY, "regression/page_setup.py", "clone-db", db, f"{db}_lane{i}"],
+                    env=env,
+                    log=f"walk-lane{i}-clone.log",
+                )
+                if code != 0:
+                    st.add(f"flows: lane {i} copied", "fail", tail(text))
+                    break
+                cloned.append(f"{db}_lane{i}")
+            copied = len(cloned) + 1
+            if copied < len(lanes):  # fewer copies than lanes: the rest go to the last lane made
+                lanes = [*lanes[: copied - 1], [k for lane in lanes[copied - 1 :] for k in lane]]
+            workers = max(2, WALK_WIDTH["server_workers"] // len(lanes))
+            # Its own log: the crawl's walk-server.log stays readable (0.110 review BUG-004).
+            servers["main"] = _start_server(WALK_PORT, env, "walk-flows-server", workers)
+            for i in range(2, len(lanes) + 1):
+                url = env["DATABASE_URL"].rsplit("/", 1)[0] + f"/{db}_lane{i}"
+                lane_env = {**env, "DATABASE_URL": url}
+                port = WALK_PORT + 20 + i
+                if not _port_free(port):  # never send a lane's flows to someone else's server
+                    raise RuntimeError(f"port {port} for flow lane {i} is in use")
+                servers[f"lane{i}"] = _start_server(port, lane_env, f"walk-lane{i}", workers)
+                lane_sites.append((lane_env, f"http://127.0.0.1:{port}"))
+            print(
+                f"flows in {len(lanes)} lanes: " + " | ".join(",".join(x) for x in lanes),
+                flush=True,
             )
-            print(f"flows took {walk_progress.clock(int(time.time() - started))}", flush=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(lanes)) as pool:
+            outs = [f.result() for f in [pool.submit(lane_run, i) for i in range(len(lanes))]]
+        if len(lanes) > 1:
+            merged = {"seconds": int(time.time() - started), "flows": [], "dark": []}
+            for out in outs:
+                if out.exists():
+                    part = json.loads(out.read_text(encoding="utf-8"))
+                    merged["flows"] += part.get("flows", [])
+                    merged["dark"] += part.get("dark", [])
+            if any(o.exists() for o in outs):
+                order = {k: n for n, (_o, k) in enumerate(_flow_keys())}
+                merged["flows"].sort(key=lambda f: order.get(f["key"], 999))
+                flows_out.write_text(json.dumps(merged, indent=1), encoding="utf-8")
     finally:
-        people.unlink(missing_ok=True)
+        # Whatever happened, no lane server or database copy is left behind (0.110 review BUG-002).
+        for name in [n for n in servers if n.startswith("lane")]:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(servers.pop(name).pid, signal.SIGTERM)
+        for name in cloned:
+            run(
+                [PY, "regression/page_setup.py", "drop-db", name], env=env, log="walk-lane-drop.log"
+            )
+    print(f"flows took {walk_progress.clock(int(time.time() - started))}", flush=True)
     flows = _flow_results(st, flows_out)
-    run(
-        [
-            "node",
-            str(HERE / "flows" / "dark.js"),
-            base,
-            str(OUT / "walk-sessions.json"),
-            str(OUT / "walkthrough.json"),
-            str(dark_out),
-        ],
-        env=env,
-        log="walk-dark.log",
-    )
+    # A flow planned but never reported fails, so a crashed lane cannot pass the gate (0.110 review
+    # BUG-001). The dark pass runs after every flow, on settled data (BUG-003).
+    ran = {f.get("key") for f in flows.get("flows", [])}
+    for key in keys:
+        if flows and key not in ran:
+            st.add(f"flows: {key} ran", "fail", "planned but no result", "regression/out/logs/")
+    dark_run()
     pages = flows.get("dark", [])
     if dark_out.exists():
         pages = json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []) + pages
@@ -1071,6 +1289,18 @@ def _flow_results(st: Stage, flows_out: Path) -> dict:
         detail = flow.get("detail") or f"{len(flow.get('steps', []))} steps in {flow['seconds']} s"
         st.add(
             f"flow: {flow['title']}", flow["status"], detail, "regression/out/logs/walk-flows.log"
+        )
+        # 0.110: every page the flow's people landed on, after every step, passes the layout
+        # rules (regression/layout_rules.js; the states the crawl of the seed never sees).
+        layout = flow.get("layout") or []
+        st.add(
+            f"flow layout: {flow['title']}",
+            "fail" if layout else "pass",
+            "; ".join(
+                f"{f['who']} {f['width']} {f['page']} (step {f['step']}): {f['finding']}"
+                for f in layout[:8]
+            ),
+            "regression/out/walk-flows.json",
         )
     return data
 

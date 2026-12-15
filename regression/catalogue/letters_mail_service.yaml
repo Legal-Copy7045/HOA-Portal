@@ -1,5 +1,5 @@
 # Every generated letter can go through the print-and-mail service (D-LETTERS-MAIL, owner 2026-12-12). `match` runs over "<stage>:<check>".
-- feature: "Every function that makes a letter (core.pdf letter parts) is listed in comms/letter_routes.py with its route to the print-and-mail service (Send by mail beside the download, a Paper mail mailing, or why it is not an owner's letter); a new letter without one fails the suite; every prefer-email kind and every sendable kind has a route"
+- feature: "Every function that makes a letter (core.pdf letter parts) is listed in comms/letter_routes.py with its route to the print-and-mail service (Send by paper mail beside the download, a Paper mail mailing, or why it is not an owner's letter); a new letter without one fails the suite; every prefer-email kind and every sendable kind has a route"
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_letter_routes\\.py::"]
@@ -11,7 +11,7 @@
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_document_send\\.py::test_(an_arc_reviewer|a_reviewer|the_reviewer_mail|a_grant|the_arc_card|the_arc_decision)"]
-- feature: "The letter asking an owner without email for one can be sent by mail from Invitations (Send by mail (N)): one First-Class letter each through the print-and-mail service when ready, else Paper mail; board with Paper mail access only"
+- feature: "The letter asking an owner without email for one can be sent by mail from Invitations (Send by paper mail (N)): one First-Class letter each through the print-and-mail service when ready, else Paper mail; board with Paper mail access only"
   since: "next"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_document_send\\.py::test_(the_email_request|mailing_email_requests)"]

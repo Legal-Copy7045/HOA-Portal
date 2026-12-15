@@ -6,7 +6,7 @@
 # walkthrough-<date>-<shortsha>, kept 2 days (7 when red). The owner reviews it; nothing is fixed or published here.
 #
 # Where (owner 2026-12-09; 0.88.0 review E1, decided): a SECOND self-hosted runner on Bruce with its own label,
-# hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. Only main runs there: the
+# hoa-walk (not CI's hoa-local), so a pull request's CI never waits behind the walk. This workflow walks only main there: the
 # schedule, or Run workflow with ref main, from the workflow on main, while the repository variable LOCAL_RUNNER
 # is not "off" (E4). Any other branch, runner "github", or LOCAL_RUNNER=off runs on GitHub's runner
 # (ubuntu-24.04). Job "where" decides that on GitHub's runner before anything is checked out, from the event and
@@ -14,8 +14,10 @@
 # itself runs inside Microsoft's Playwright image pinned by digest; its Python packages go into a venv in the
 # workspace and the browser package comes from the committed package-lock.json (npm ci); the venv, the packages
 # and anything the job added to the runner's tool cache are removed at the end (E3, E7). The container is NOT a
-# security boundary for the PC (E2): what keeps the PC safe is that only reviewed code from main runs there
-# (docs/manual/sysadmin-setup.md, "A second runner for the nightly walkthrough"). The schedule runs only while
+# security boundary for the PC (E2): what keeps the PC safe is which code runs there
+# (docs/manual/sysadmin-setup.md, "A second runner for the nightly walkthrough"). Since 0.110.0 (owner 2026-12-15,
+# D-WALK-GATE) ci.yml's walk job also runs pull requests from this repository's own branches on hoa-walk, the same
+# code CI's hoa-local already tests; it installs its tools into a folder of its own, never the shared tool cache. The schedule runs only while
 # the repository variable NIGHTLY_WALK is "on"; Run workflow by hand always works. Never on pull requests or
 # pushes, not part of ci-result, blocks no merge. It skips quietly (green) when the commit was already walked
 # (.github/scripts/nightly_walk.py due). A main run on the PC gets the environment "privacy" so the artifact
@@ -29,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Branch of this repository to walk (only main runs on the owner's PC; any other branch on GitHub's runner)"
+        description: "Branch of this repository to walk (this workflow walks only main on the owner's PC; any other branch on GitHub's runner)"
         default: main
         required: true
       runner:

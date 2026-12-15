@@ -296,13 +296,14 @@ def _groups(path: str) -> set[str]:
         ("docs/claude/ledger.md", {"tests"}),  # CLAUDE.md's move check reads it
         ("CLAUDE.md", {"tests"}),
         ("ledger/services.py", {"tests"}),
-        ("templates/base.html", {"tests", "pages"}),
-        ("core/navigation.py", {"tests", "pages"}),
+        ("templates/base.html", {"tests", "pages", "walk"}),
+        ("core/navigation.py", {"tests", "pages", "walk"}),
         ("Dockerfile", {"tests", "image", "pins"}),
         ("docker-compose.yml", {"tests", "image"}),
-        ("requirements/base.txt", {"tests", "image", "pages", "lockfiles", "pins"}),
-        (".github/workflows/ci.yml", {"tests", "image", "pages", "lockfiles", "pins"}),
-        ("somewhere/new.unknown", {"tests", "image", "pages", "lockfiles", "pins"}),
+        ("regression/layout_rules.js", {"tests", "walk"}),  # 0.110: the walk gate
+        ("requirements/base.txt", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
+        (".github/workflows/ci.yml", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
+        ("somewhere/new.unknown", {"tests", "image", "pages", "walk", "lockfiles", "pins"}),
     ],
 )
 def test_changes_start_the_right_groups(path, groups):

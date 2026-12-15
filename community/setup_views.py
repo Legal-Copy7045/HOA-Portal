@@ -1733,7 +1733,7 @@ def _production_offered() -> bool:
 
 
 def _mail_hold():
-    """The pre-launch mail hold (D173) for the Review step: counts only."""
+    """The pre-launch message hold (D173) for the Review step: counts only."""
     from comms import mailhold
 
     try:

@@ -10,7 +10,7 @@
     <h2 id="board-h">Board of directors</h2>
     {# 0.89.0 (owner 2026-12-09): the photo only where the viewer may see it (else initials); contact details only as the member shares them in the neighbor directory, for those who may open it (community.services._board_directory_details). #}
     {% if board %}<ul class="list board-members">{% for m in board %}<li data-testid="board-member">{% if m.photo_url %}<img class="avatar" src="{{ m.photo_url }}" alt="" width="48" height="48" loading="lazy" data-testid="board-photo">{% else %}<span class="avatar" aria-hidden="true" data-testid="board-initials">{{ m.initials }}</span>{% endif %}<div class="grow"><div class="title">{{ m.name }}</div><div class="small muted" data-testid="board-office">{% if m.offices %}{{ m.offices|join:", " }}{% else %}Director{% endif %}</div>
-      {% for a in m.addresses %}<div class="small" data-testid="board-address">{{ a }}</div>{% endfor %}{% if m.email %}<div class="small" data-testid="board-email">{% icon "mail" %} <a href="mailto:{{ m.email }}">{{ m.email }}</a></div>{% endif %}{% if m.phone %}<div class="small" data-testid="board-phone">{{ m.phone|phone }}</div>{% endif %}</div></li>{% endfor %}</ul>
+      {% for a in m.addresses %}<div class="small" data-testid="board-address">{{ a }}</div>{% endfor %}{% if m.email %}<div class="small" data-testid="board-email">{% icon "email" %} <a href="mailto:{{ m.email }}">{{ m.email }}</a></div>{% endif %}{% if m.phone %}<div class="small" data-testid="board-phone">{{ m.phone|phone }}</div>{% endif %}</div></li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="users" title="No board members recorded yet" %}{% endif %}
   </section>
   {% if show_committees %}

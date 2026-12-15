@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Pre-launch mail hold · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Pre-launch message hold · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Pre-launch mail hold</nav>
-  <div class="page-head"><div><h1>Pre-launch mail hold</h1><p class="subtitle">While you set up the portal and load the register, only the board and the sysadmins receive messages from it.</p></div></div>
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Pre-launch message hold</nav>
+  <div class="page-head"><div><h1>Pre-launch message hold</h1><p class="subtitle">While you set up the portal and load the register, only the board and the sysadmins receive messages from it.</p></div></div>
   <section class="card" data-testid="mail-hold-state">
-    <h2>{% icon "mail" %} Now</h2>
+    <h2>{% icon "lock" %} Now</h2>
     {% if not hold.applies %}
       <p data-testid="mail-hold-not-here">This is not the live portal, so the hold does nothing here: messages follow this test system's own rules (testers only).</p>
     {% endif %}
@@ -22,7 +22,7 @@
       <p>The hold is <strong>off</strong>: mail to the community is open{% if hold.changed_at %} since {{ hold.changed_at|date:"M j, Y g:i A" }}{% endif %}.</p>
     {% endif %}
   </section>
-  {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "mail" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
+  {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "lock" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
   <section class="card">
     <h2>{% icon "info" %} How it works</h2>
     <ul class="list">
@@ -40,6 +40,6 @@
     <p class="small muted" data-testid="mail-hold-board-only">Only a board member can open mail to the community.</p>
   {% elif can_close %}
     <section class="card"><h2>Hold mail again</h2><p>Only the board and the sysadmins will get messages until a board member opens mail again.</p>
-      <form method="post" data-confirm="Switch the pre-launch mail hold back on?">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary" data-testid="mail-hold-on">Switch the hold back on</button></div></form></section>
+      <form method="post" data-confirm="Switch the pre-launch message hold back on?">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary" data-testid="mail-hold-on">Switch the hold back on</button></div></form></section>
   {% endif %}
 {% endblock %}

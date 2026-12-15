@@ -25,5 +25,5 @@
     <ul class="list">{% for g in others %}<li><a class="title" href="{% url 'guide' g.slug %}">{% icon "book" %} {{ g.title }}</a></li>{% endfor %}</ul>
   </section>{% endif %}
 
-  {% if can_ask %}<p class="no-print"><a class="btn secondary" href="{{ ask_url }}">{% icon "mail" %} Still stuck? Ask the board</a></p>{% endif %}
+  {% if can_ask %}<p class="no-print"><a class="btn secondary" href="{{ ask_url }}">{% icon "message" %} Still stuck? Ask the board</a></p>{% endif %}
 {% endblock %}
