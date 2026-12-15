@@ -1,3 +1,5 @@
+import re
+
 from django import template
 from django.urls import reverse
 
@@ -1167,3 +1169,39 @@ def last_seen(when) -> str:
     if days < LAST_SEEN_RELATIVE_DAYS:
         return f"{days} days ago"
     return date_format(timezone.localtime(when), "M j, Y")
+
+
+_FIGURE_LINE = re.compile(r"^(?P<label>.+?): (?P<value>-?\$[\d,]+\.\d\d)$")
+
+
+@register.filter
+def figures(text):
+    """An agenda item's description (owner 2026-12-15, the November sweep's
+    working): when every line reads "label: $amount", a two-column table with
+    the amounts right-aligned; otherwise the text with line breaks, as before."""
+    from django.template.defaultfilters import linebreaks
+    from django.utils.html import format_html, format_html_join
+
+    lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    rows = []
+    for ln in lines:
+        m = _FIGURE_LINE.match(ln)
+        if m is None:
+            # A line with a word value (a date, "the day the board adopts it").
+            label, sep, value = ln.rpartition(": ")
+            if not sep:
+                return linebreaks(text)
+            rows.append((label, value, ""))
+            continue
+        value = m["value"]
+        rows.append((m["label"], value, ""))
+    if len(rows) < 2 or not any(r[1].lstrip("-").startswith("$") for r in rows):
+        return linebreaks(text)
+    body = format_html_join(
+        "",
+        '<tr><td>{}</td><td class="num{}">{}</td></tr>',
+        ((label, tone, value) for label, value, tone in rows),
+    )
+    return format_html(
+        '<table class="table compact figures" data-testid="figures"><tbody>{}</tbody></table>', body
+    )

@@ -43,10 +43,10 @@
     {% with d=year_end.due %}{% if d.budgeted %}<h3>Reserve contribution held for the reserve</h3>
     <table class="table compact" data-testid="reserve-due"><tbody>
       <tr><td>FY{{ d.fiscal_year }} budget's reserve contribution</td><td class="num">{{ d.budgeted|cents }}</td></tr>
+      {% if d.earlier %}<tr><td>Due to the reserve at the start of the year</td><td class="num">{{ d.earlier|cents }}</td></tr>{% endif %}
       <tr><td>Recorded as due to the reserve so far (one month at a time)</td><td class="num">{{ d.accrued|cents }}</td></tr>
-      {% if d.settled %}<tr><td>Paid to the reserve by transfer</td><td class="num">{{ d.settled|cents }}</td></tr>{% endif %}
+      {% if d.settled %}<tr><td>Paid to the reserve by transfer from operating</td><td class="num">{{ d.settled|cents }}</td></tr>{% endif %}
       {% if d.released %}<tr><td>Released to operating at a sweep (reserve at its target)</td><td class="num">{{ d.released|cents }}</td></tr>{% endif %}
-      {% if d.earlier > 0 %}<tr><td>Still due from earlier years</td><td class="num">{{ d.earlier|cents }}</td></tr>{% elif d.earlier < 0 %}<tr><td>Paid to the reserve ahead of the months recorded</td><td class="num">{{ d.earlier|cents }}</td></tr>{% endif %}
       <tr><th>Due to the reserve now, held in the operating account</th><th class="num">{{ d.owed|cents }}</th></tr>
     </tbody></table>
     <p class="small muted">It counts as the reserve's money in the books (due from operating) but stays in the operating account, so an unexpected bill can still be paid; it is not counted toward the reserve target until the sweep's transfer reaches the reserve account. If the reserve has no room under its target, the sweep resolution releases it and it is credited to owners with the rest.</p>

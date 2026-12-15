@@ -14,6 +14,8 @@ The budget's reserve contribution held in operating until the sweep, and a sweep
 - Change: the reserve target caps the sweep. If the reserve has no room, the held contribution is released by the sweep resolution, which says it re-designates money the budget showed as reserve contribution, and is credited to owners with the rest (Declaration § 8.10).
 - New: the board may restate the sweep at any time of year (Reserve page → Restate the sweep now). A restatement counts the earlier sweep's transfer still on its way and its owner credit still awaiting approval first, so nothing moves or is credited twice; an earlier sweep not yet adopted is replaced. The reserve target and operating minimum may be put in force at once or from next year.
 - New: the November sweep is a line on the base operational calendar (Calendar → plan the year), with a note that the board may restate it.
+- Change: on a board agenda item the sweep's working (and any description that lists figures) reads as a table of amounts (owner, 2026-12-15).
+- Security review (0 high, 2 medium fixed): only money that left the operating account pays what it owes the reserve; what is due moves before the operating minimum is tested; adoption works the sweep out again on today's money, release included; only a later sweep of the same year still before the board replaces an earlier one (regression/reviews/release-01110.md).
 - Migration ledger 0075.
 
 ## 0.109.0 — 2026-12-14

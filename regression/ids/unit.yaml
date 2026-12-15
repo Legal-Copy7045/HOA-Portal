@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-22913
+# highest issued: UNIT-22917
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18473,3 +18473,7 @@ UNIT-22910: "ledger/tests/test_reserve_due.py::test_the_reserve_page_shows_the_h
 UNIT-22911: "ledger/tests/test_reserve_due.py::test_owners_never_see_the_reserve_due"
 UNIT-22912: "ledger/tests/test_reserve_due.py::test_the_base_calendar_puts_the_sweep_on_the_calendar"
 UNIT-22913: "ledger/tests/test_reserve_due.py::test_no_reserve_due_rows_without_the_books"
+UNIT-22914: "ledger/tests/test_reserve_due.py::test_a_transfer_that_did_not_leave_operating_pays_nothing"
+UNIT-22915: "ledger/tests/test_reserve_due.py::test_what_is_due_moves_before_the_operating_minimum"
+UNIT-22916: "ledger/tests/test_reserve_due.py::test_the_sweep_working_reads_as_a_table_on_the_agenda"
+UNIT-22917: "ledger/tests/test_reserve_due.py::test_the_year_reads_start_plus_recorded_less_paid"

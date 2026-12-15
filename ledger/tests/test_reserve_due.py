@@ -204,3 +204,53 @@ def test_no_reserve_due_rows_without_the_books(w):
     )
     assert _sync(datetime.date(2027, 11, 5)) == {"accrued": 0, "settled": 0}
     assert not GLEntry.objects.exists()
+
+
+def test_a_transfer_that_did_not_leave_operating_pays_nothing(w, books, contribution):
+    """Review BUG-001: only money that left the operating account settles."""
+    from ledger.books.models import GLCategory
+
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(NOV, tick=False):
+        bank.store_lines(
+            books["rs"],
+            [TransactionInfo("csv:z", datetime.date(2027, 11, 5), 100_000, "FROM CD")],
+            source="csv",
+            actor=w["board"][0],
+        )
+        (line,) = coding.unhandled_lines(connection_ids={books["rs"].pk})
+        coding.code_line(line, GLCategory.objects.get(key="transfer"), actor=w["board"][0])
+        assert reserve_due.settle() == 0
+        assert reserve_due.owed() == 200_000
+
+
+def test_what_is_due_moves_before_the_operating_minimum(w, books, contribution):
+    """Review BUG-002: the reserve's money is never kept back to hold
+    operating's minimum."""
+    _target(w, 2_000_000, 400_000)
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 500_000, 500_000)  # $1,000 above the minimum, $2,000 due
+        work = year_end.sweep_working(2027)
+    assert work["amount"] == 200_000 and work["credit"] == 0
+    assert ["Operating's own money", 300_000] in work["working"]
+
+
+def test_the_sweep_working_reads_as_a_table_on_the_agenda(w, books, contribution):
+    from core.templatetags.portal import figures
+
+    _target(w, 2_000_000, 400_000)
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(NOV, tick=False):
+        _balances(books, 2_100_000, 500_000)
+        prop = year_end.propose_sweep(2027, actor=w["board"][0])
+    html = str(figures(year_end.working_text(prop)))
+    assert 'data-testid="figures"' in html and '<td class="num">$15,000.00</td>' in html
+    assert "<table" not in str(figures("Plain words.\nMore words."))
+
+
+def test_the_year_reads_start_plus_recorded_less_paid(w, books, contribution):
+    _sync(datetime.date(2027, 11, 5))
+    with time_machine.travel(NOV, tick=False):
+        d = reserve_due.year_to_date(2027)
+    assert d["earlier"] + d["accrued"] - d["settled"] - d["released"] == d["owed"] == 200_000

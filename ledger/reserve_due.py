@@ -58,9 +58,11 @@ audit_actions.register(
 )
 
 
-def _record(row) -> None:
+def _record(row, actor=None, request=None) -> None:
     record_event(
         "reserve_due.recorded",
+        actor=actor,
+        request=request,
         target=row,
         metadata={
             "due_id": row.pk,
@@ -177,11 +179,56 @@ def owed(on: datetime.date | None = None) -> int:
     return max(0, total)
 
 
+PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
+
+
+def _lock() -> None:
+    """The books' one lock for matching, coding and closing (0.111.0 review
+    BUG-004: two runs never pay or release more than is owed)."""
+    from ledger.models import AccountingSetup
+
+    AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+
+
+def _from_operating(g, used: set[int]) -> bool:
+    """The reserve side ``g`` of a transfer that left operating: a sweep's
+    matched expected line, or an operating-account transfer out of the same
+    amount a few days either side (0.111.0 review BUG-001: a move between two
+    reserve accounts pays nothing)."""
+    from ledger.books.models import CategoryKind, Fund, GLEntry
+    from ledger.models import ExpectedTransferMatch
+
+    if ExpectedTransferMatch.objects.filter(gl_entry=g).exists():
+        return True
+    window = (
+        g.posted_on - datetime.timedelta(days=PAIR_DAYS),
+        g.posted_on + datetime.timedelta(days=PAIR_DAYS),
+    )
+    partner = (
+        GLEntry.objects.filter(
+            category__kind=CategoryKind.TRANSFER,
+            cash_fund=Fund.OPERATING,
+            amount_cents=-g.amount_cents,
+            posted_on__range=window,
+            reverses__isnull=True,
+            reversed_by__isnull=True,
+        )
+        .exclude(pk__in=used)
+        .order_by("posted_on", "id")
+        .first()
+    )
+    if partner is None:
+        return False
+    used.add(partner.pk)
+    return True
+
+
 def settle(today: datetime.date | None = None) -> int:
-    """Each transfer into the reserve account coded in the books, this fiscal
-    year or the last, pays what operating owes, up to that amount (oldest
-    first). A transfer made before the month it pays for was recorded (the
-    way contributions were moved before 0.111.0) still pays it once it is."""
+    """Each transfer from the operating account into the reserve account
+    coded in the books, this fiscal year or the last, pays what operating
+    owes, up to that amount (oldest first). A transfer made before the month
+    it pays for was recorded (the way contributions were moved before
+    0.111.0) still pays it once it is."""
     from ledger.books import periods
     from ledger.books.models import CategoryKind, Fund, GLEntry
     from ledger.models import ReserveDue, ReserveDueKind
@@ -205,12 +252,16 @@ def settle(today: datetime.date | None = None) -> int:
         .order_by("posted_on", "id")
     )
     made = 0
+    used: set[int] = set()
     for g in entries:
-        due = owed(today)
-        if due <= 0:
-            break
+        if not _from_operating(g, used):
+            continue
         try:
             with transaction.atomic():
+                _lock()
+                due = owed(today)
+                if due <= 0:
+                    break
                 row = ReserveDue.objects.create(
                     kind=ReserveDueKind.SETTLED,
                     fiscal_year=periods.fiscal_year_of(g.posted_on),
@@ -225,24 +276,27 @@ def settle(today: datetime.date | None = None) -> int:
     return made
 
 
-def release(proposal, cents: int, *, on: datetime.date | None = None):
+def release(proposal, cents: int, *, on: datetime.date | None = None, actor=None, request=None):
     """At the sweep: the part of what is owed that the reserve target has no
     room for goes back to operating under the board's resolution."""
     from ledger.books import periods
     from ledger.models import ReserveDue, ReserveDueKind
 
-    cents = min(int(cents), owed(on))
-    if cents <= 0:
-        return None
-    day = periods.open_date(on or timezone.localdate())
-    row = ReserveDue.objects.create(
-        kind=ReserveDueKind.RELEASED,
-        fiscal_year=proposal.fiscal_year,
-        posted_on=day,
-        amount_cents=cents,
-        proposal=proposal,
-    )
-    _record(row)
+    with transaction.atomic():
+        _lock()
+        cents = min(int(cents), owed(on))
+        if cents <= 0:
+            return None
+        day = periods.open_date(on or timezone.localdate())
+        row = ReserveDue.objects.create(
+            kind=ReserveDueKind.RELEASED,
+            fiscal_year=proposal.fiscal_year,
+            posted_on=day,
+            amount_cents=cents,
+            proposal=proposal,
+        )
+    user = None if actor is None or getattr(actor, "pk", None) is None else actor
+    _record(row, user, request)
     return row
 
 
@@ -254,13 +308,16 @@ def sync(today: datetime.date | None = None) -> dict:
 
 
 def year_to_date(fiscal_year: int, on: datetime.date | None = None) -> dict:
-    """For the Reserve page: this year's budgeted contribution so far, what
-    of it was paid to the reserve, released, and what is still owed."""
+    """For the Reserve page: what was due at the start of the year, this
+    year's budgeted contribution recorded so far, what was paid to the
+    reserve or released this year, and what is owed now (start + recorded -
+    paid - released = owed; 0.111.0 review BUG-003)."""
+    from ledger.books import periods
     from ledger.models import ReserveDue, ReserveDueKind
 
     on = on or timezone.localdate()
-    rows = ReserveDue.objects.filter(fiscal_year=fiscal_year, posted_on__lte=on)
-
+    start, _end = periods.year_bounds(fiscal_year)
+    rows = ReserveDue.objects.filter(posted_on__gte=start, posted_on__lte=on)
     undone = [k for k, d in _settlements_reversed().items() if d <= on]
 
     def total(kind):
@@ -270,19 +327,14 @@ def year_to_date(fiscal_year: int, on: datetime.date | None = None) -> dict:
         return qs.aggregate(s=Sum("amount_cents"))["s"] or 0
 
     budgeted = sum(c for _f, c, _b in budget_months(fiscal_year))
-    accrued = total(ReserveDueKind.ACCRUED)
-    settled = total(ReserveDueKind.SETTLED)
-    released = total(ReserveDueKind.RELEASED)
-    now = owed(on)
     return {
         "fiscal_year": fiscal_year,
         "budgeted": budgeted,
-        "accrued": accrued,
-        "settled": settled,
-        "released": released,
-        # Still due from earlier years (or paid ahead, negative).
-        "earlier": now - (accrued - settled - released),
-        "owed": now,
+        "earlier": owed(start - datetime.timedelta(days=1)),
+        "accrued": total(ReserveDueKind.ACCRUED),
+        "settled": total(ReserveDueKind.SETTLED),
+        "released": total(ReserveDueKind.RELEASED),
+        "owed": owed(on),
     }
 
 
