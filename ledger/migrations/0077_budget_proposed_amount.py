@@ -43,7 +43,7 @@ def merge_reserve_lines(apps, schema_editor):
 
 
 def propose_drafted_amounts(apps, schema_editor):
-    """Review BUG-001 (0.115): every draft keeps the monthly amount its
+    """Review BUG-001 (0.116): every draft keeps the monthly amount its
     assessment income was drafted on, recorded as its proposed amount, so the
     merged reserve line stays the rest of that amount instead of the next
     Balance to Zero lowering both to today's amount or the operating need."""

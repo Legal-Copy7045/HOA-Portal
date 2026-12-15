@@ -6,7 +6,7 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.115.0 — 2026-12-15
+## 0.116.0 — 2026-12-15
 
 The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
 

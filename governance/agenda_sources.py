@@ -159,7 +159,7 @@ def _budget_assessment_words(budget) -> str:
         return f", and keeps the monthly {term} at {format_cents(amount)} per home"
     now = dues.current_amount()
     was = f" (now {format_cents(now)})" if now is not None else ""
-    # Review BUG-008 (0.115): adopted after that month has begun, it starts
+    # Review BUG-008 (0.116): adopted after that month has begun, it starts
     # the month after adoption (dues.budget_start).
     return (
         f", and sets the monthly {term} at {format_cents(amount)} per home from "

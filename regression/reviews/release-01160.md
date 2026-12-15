@@ -1,10 +1,10 @@
-# Security review: release 0.115.0 (`v0.112.0..claude/project-thread-sddg53`)
+# Security review: release 0.116.0 (`v0.112.0..claude/project-thread-sddg53`)
 
-Release 0.115.0 (owner 2026-12-15, D-PROPOSE-AMOUNT): the budget proposes the monthly assessment (with the homes expected to pay), one reserve contribution line, and the homeowners' amount changes only by a board resolution adopting or restating a budget; restating opens the line editor with months that have begun locked as budgeted. Three independent read-only reviewers (bugs in two rounds, claims as a full audit, exposure). bandit: 0 issues; pip-audit: no known vulnerabilities.
+Release 0.116.0 (owner 2026-12-15, D-PROPOSE-AMOUNT): the budget proposes the monthly assessment (with the homes expected to pay), one reserve contribution line, and the homeowners' amount changes only by a board resolution adopting or restating a budget; restating opens the line editor with months that have begun locked as budgeted. Three independent read-only reviewers (bugs in two rounds, claims as a full audit, exposure). bandit: 0 issues; pip-audit: no known vulnerabilities.
 
 **Counts:** high 0, medium 4, low 13, info 5.
 
-## Fixed in 0.115.0
+## Fixed in 0.116.0
 
 - **BUG-001 (medium):** migration 0077 records each draft's drafted amount as its proposed amount (`propose_drafted_amounts`). Test `test_the_migration_keeps_each_drafts_drafted_amount`.
 - **BUG-002 (medium):** `adopt_budget` records the amount the draft was modeled on, so a kept amount off the rounding step is scheduled exactly. Test `test_adopting_a_kept_amount_off_the_rounding_step_schedules_nothing`.

@@ -1772,6 +1772,8 @@ table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding
 .month-grid input:disabled { background: var(--bg); color: var(--muted); border-style: dashed; cursor: not-allowed; }
 .month-grid .restate-actual { font-weight: 400; }
 .restate-line { border-top: 1px solid var(--line); padding-top: .75rem; }
+.restate-year { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.restate-year input { width: 9rem; }
 .placed-line { margin: .55rem 0 0; }
 @media (max-width: 820px) { .month-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .month-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

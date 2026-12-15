@@ -634,7 +634,7 @@ PROTECTED = {
     # B1 (0.103): every setting that needs attention.
     "setup_needs": ("GET", None),
     "dues_schedule_cancel": ("POST", "dues_rate"),
-    # D-PROPOSE-AMOUNT (0.115): the board confirms a held change with its resolution.
+    # D-PROPOSE-AMOUNT (0.116): the board confirms a held change with its resolution.
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),

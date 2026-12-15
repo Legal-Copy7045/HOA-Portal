@@ -2096,7 +2096,7 @@ def adopt_budget(
             "The draft changed after the board was asked to adopt it: send it for board "
             "approval again."
         )
-    # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
+    # Review BUG-002 (0.116): the amount the draft was modeled on (proposed,
     # or today's amount kept) is the one adoption schedules, never re-rounded
     # to the rounding step once adopted.
     from ledger.budget_prep import per_home
