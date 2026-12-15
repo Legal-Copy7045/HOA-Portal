@@ -340,7 +340,11 @@ def update(project: CapitalProject, *, actor, request=None, **fields) -> Capital
         raise ProjectError("Give the project a title.")
     with transaction.atomic():
         project.save(update_fields=changed or None)
-        _event(project, "updated", actor, note=", ".join(changed))
+        # The history line names what changed in words, never field names (0.110 walk).
+        named = {"owner_visible": "shown to owners", "budget_cents": "budget"}
+        meta = type(project)._meta
+        words = [named.get(f) or str(meta.get_field(f).verbose_name) for f in changed]
+        _event(project, "updated", actor, note=", ".join(words).capitalize())
     record_event(
         "capital.updated",
         actor=actor,

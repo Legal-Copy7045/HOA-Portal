@@ -307,6 +307,10 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
    (Confirm booking, then the decline form; Approve, then the reason for declining). Not inside a
    row of buttons, where what follows sits beside them. */
 :not(.list > li, .actions-row, .decide-row, .page-actions, .actions, .form-actions, .row-actions, .inline-form, td, th) > :is(.actions, .actions-row, form.inline, form.inline-block) + :is(form:not(.inline, .inline-block), section, details, fieldset, .card, table) { margin-top: 1rem; }
+/* The same for a paragraph or a stacked form that ends in a button (0.110 walk: "Find the
+   difference" over its explanation, "Letters (PDF)" over the envelopes heading). Not inside a
+   stack or a row, where the gap or the row sets the spacing. */
+#main :not(.stack, .actions-row, .actions, .form-actions, .inline-form, .decide-row, td, th, li) > :is(p, form.stack):not(:last-child):has(> :is(.form-actions, .actions, button, .btn):last-child) { margin-bottom: 1rem; }
 /* A list row with a letter and its send buttons (the ARC Decisions card, owner 2026-12-12): the
    icon, the text and the buttons line up at the top; Letter and Send by email are one row of
    buttons of one size; the note about the person's chosen way sits under the buttons, not above
@@ -332,6 +336,10 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 @media (min-width: 641px) {
   table.cols-aligned { table-layout: fixed; width: 100%; }
   table.cols-aligned > thead > tr > :first-child { width: 34%; }
+  /* Several tables of the same columns, one per group (the general ledger's accounts): even
+     columns, with the text column marked col-wide (0.110 walk). */
+  table.cols-even { table-layout: fixed; width: 100%; }
+  table.cols-even > thead > tr > .col-wide { width: 28%; }
 }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }

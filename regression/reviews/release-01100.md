@@ -13,6 +13,6 @@ Release 0.110.0 (owner 2026-12-14/15): email vs paper mail icons and words (D-MA
 - **BUG-003 (low):** the dark pass runs after every flow, on settled data, also when no lane ran.
 - **BUG-004 (info):** the flows' server writes `walk-flows-server.log` (the crawl's log is kept); a lane's port must be free.
 
-## For the owner
+## Accepted by the owner
 
-- **EXP-001 (rest):** with Docker reachable from a job, branch code on hoa-walk could in theory reach what the nightly run later holds. Decision card sent 2026-12-15.
+- **EXP-001 (rest), SEC-001:** with Docker reachable from a job, branch code on hoa-walk could in theory reach what the nightly run later holds (PRIVACY_DENYLIST). The owner chose "Keep it on Bruce" (2026-12-15): only the owner and his Claude sessions can push branches; the tool-cache part is fixed above.

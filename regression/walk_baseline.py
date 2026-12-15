@@ -170,7 +170,7 @@ def gate(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str
 def main(argv: list[str]) -> int:
     if argv[:1] == ["gate"]:
         stops = gate()
-        for line in stops[:200]:
+        for line in stops[:2000]:
             print(f"  {line}")
         print(f"walk gate: {len(stops)} problem(s)" if stops else "walk gate: clear")
         return 1 if stops else 0

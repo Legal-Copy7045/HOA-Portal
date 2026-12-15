@@ -25,6 +25,7 @@ function squeezed() {
     if (!text || text.trim().length < 4) continue;
     const el = n.parentElement;
     if (!el || seen.has(el) || el.closest('pre, code, textarea, .sr-only, script, style, svg, .break-ok')) continue;
+    if (el.closest('details:not([open])') && !el.closest('summary')) continue;
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     // A word that breaks is one whose letters land on more than one line.
@@ -73,6 +74,9 @@ function fieldRows() {
     let w = c.parentElement;
     while (w && w !== main && !w.querySelector('label')) w = w.parentElement;
     if (!w || w === main || w.tagName === 'FORM') continue;
+    // A field is one label and one control: a wrapper holding several controls is a section,
+    // not a field (0.110 walk: a whole sidebar counted as one field beside itself).
+    if ([...w.querySelectorAll(CONTROL)].filter(shown).length !== 1) continue;
     const label = w.querySelector('label');
     if (!label || !shown(label)) continue;
     const lr = label.getBoundingClientRect();
@@ -99,7 +103,9 @@ function fieldRows() {
       row.items.push(f);
     }
     for (const r of rows) {
-      if (r.items.length < 2) continue;
+      // Side by side means one beside the other, not the same spot twice.
+      const lefts = new Set(r.items.map((f) => Math.round(f.w.getBoundingClientRect().left / 20)));
+      if (r.items.length < 2 || lefts.size < 2) continue;
       const tops = r.items.map((f) => f.cr.top);
       const off = Math.max(...tops) - Math.min(...tops);
       if (off > 3) {
@@ -127,6 +133,7 @@ function bands() {
   for (const box of main.querySelectorAll(BOX)) {
     const bcs = getComputedStyle(box);
     if (bcs.display === 'none' || bcs.visibility === 'hidden') continue;
+    if (box.closest('details:not([open])') && !box.closest('summary')) continue;
     const br = box.getBoundingClientRect();
     if (br.width < 120 || br.height < 20) continue;
     const borderL = parseFloat(bcs.borderLeftWidth) || 0;
@@ -138,6 +145,9 @@ function bands() {
       if (el.closest(BOX) !== box || el.matches('button, a.btn, input, select, textarea, .status, .badge, .chip, svg, svg *, img, td, th, tr, table, thead, tbody, summary, label, .badge-count, code')) continue;
       const c = bg(el);
       if (!c || c === boxBg) continue;
+      // A closed fold's contents, or a menu that floats over the page, is not a strip in the box.
+      if (el.closest('details:not([open])') && !el.closest('summary')) continue;
+      if (/^(absolute|fixed)$/.test(getComputedStyle(el).position)) continue;
       const r = el.getBoundingClientRect();
       if (r.width < br.width * 0.5 || r.height < 8) continue;
       const l = r.left - innerL;
@@ -187,11 +197,18 @@ function twice() {
   const seen = new Map();
   const found = [];
   for (const el of main.querySelectorAll('a.btn, button')) {
-    if (!shown(el) || el.closest('table, ul.list, .list, nav, .tabbar, form[data-row], .twice-ok')) continue;
+    if (!shown(el) || el.closest('table, li, .list, nav, .tabbar, form[data-row], .twice-ok')) continue;
     const words = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (!words) continue;
+    // A button that only works the page (a stepper, a toggle) goes nowhere: not an action offered.
+    if (el.tagName === 'BUTTON' && (el.getAttribute('type') || '').toLowerCase() === 'button') continue;
+    // One button per item (Reject this document, Save this rule): the same words and address,
+    // but each form carries its own item in hidden fields, so it is a different action.
+    const hidden = el.form ? [...el.form.querySelectorAll('input[type=hidden]')]
+      .filter((i) => i.name !== 'csrfmiddlewaretoken').map((i) => `${i.name}=${i.value}`).join('&') : '';
+    const named = el.name ? `${el.name}=${el.value}` : '';
     const dest = el.tagName === 'A' ? el.getAttribute('href') || '' : (el.form && el.form.getAttribute('action')) || '';
-    const key = `${words.toLowerCase()}|${dest}`;
+    const key = `${words.toLowerCase()}|${dest}|${hidden}|${named}`;
     if (seen.has(key)) found.push(`"${words}" is offered twice on the page: keep one`);
     else seen.set(key, el);
   }
@@ -257,7 +274,9 @@ function labelSides() {
     let above = 0;
     let beside = [];
     for (const label of form.querySelectorAll('label[for]')) {
-      const c = form.querySelector(`#${CSS.escape(label.getAttribute('for'))}`);
+      const id = label.getAttribute('for');
+      const c = id ? document.getElementById(id) : null;
+      if (c && !Node.prototype.contains.call(form, c)) continue;
       if (!c || !c.matches('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea')) continue;
       const lr = label.getBoundingClientRect();
       const cr = c.getBoundingClientRect();
@@ -310,6 +329,7 @@ function narrowCells() {
   for (const td of main.querySelectorAll('td')) {
     const cs = getComputedStyle(td);
     if (cs.display !== 'table-cell' || cs.visibility === 'hidden') continue;
+    if (td.closest('details:not([open])')) continue;
     const r = td.getBoundingClientRect();
     const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
     const lines = Math.round((r.height - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)) / line);
@@ -342,17 +362,19 @@ function missingIcons() {
 // Every rule in one call (the walkthrough and the flows run this). tightBelow lives in
 // walk_rules.js; it is run beside these with the stricter gap from 0.110.
 function allLayoutRules(args) {
+  // One rule that throws on an odd page reports that, and the other rules still run.
+  const run = (f) => { try { return f(args); } catch (e) { return [`the check could not run: ${e.message}`]; } };
   return {
-    squeezed: squeezed(),
-    fields: fieldRows(),
-    bands: bands(),
-    codes: rawCodes(),
-    twice: twice(),
-    ragged: ragged(args),
-    labels: labelSides(),
-    crowded: crowded(args),
-    cells: narrowCells(),
-    icons: missingIcons(),
+    squeezed: run(squeezed),
+    fields: run(fieldRows),
+    bands: run(bands),
+    codes: run(rawCodes),
+    twice: run(twice),
+    ragged: run(ragged),
+    labels: run(labelSides),
+    crowded: run(crowded),
+    cells: run(narrowCells),
+    icons: run(missingIcons),
   };
 }
 

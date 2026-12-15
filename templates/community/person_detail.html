@@ -68,7 +68,7 @@
             <p class="muted small">For a lost authenticator. Only after confirming it really is them. A different board member must approve.</p>
             <form method="post" action="{% url 'reset_start' person.pk %}">{% csrf_token %}{{ reset_form }}<div class="form-actions"><button type="submit" class="secondary">Start reset</button></div></form></div></details>{% endif %}
         {% else %}
-          {% if person.email %}<p class="small muted">The invitation goes to {{ person.email }}.</p><form method="post" action="{% url 'invite_person' person.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit">{% icon "email" %} Send invitation</button></div></form>{% else %}<p class="small muted">Add an email address to this person's record before inviting them (<a href="#email">Email on record</a>).</p>{% endif %}
+          {% if person.email %}{# One Send invitation, at the top of the page (0.110 walk: offers each button once). #}<p class="small muted">No login yet. <strong>Send invitation</strong> at the top of the page emails {{ person.email }}.</p>{% else %}<p class="small muted">Add an email address to this person's record before inviting them (<a href="#email">Email on record</a>).</p>{% endif %}
           {% for inv in invitations %}<p class="muted small">Invitation {{ inv.status }} (created {{ inv.created_at|date:"M j" }})</p>{% endfor %}
         {% endif %}
         {% if phone_note %}<div class="small muted" data-testid="person-phone-note"><p>Sign-in codes by phone are not offered to them:</p><ul>{% for words in phone_note %}<li>{{ words }}</li>{% endfor %}</ul></div>{% endif %}

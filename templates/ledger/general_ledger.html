@@ -21,7 +21,7 @@
   {% else %}
   <p data-testid="gl-totals"><strong>Debits {{ data.debit|cents }} · credits {{ data.credit|cents }}</strong> for {{ start|date:"M j, Y" }} to {{ end|date:"M j, Y" }}.</p>
   {% for b in data.blocks %}<section class="card" data-testid="gl-account"><h2>{{ b.label }}</h2>
-    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Source</th><th>Memo</th><th>Fund</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="stack-sm cols-even"><thead><tr><th>Date</th><th>Source</th><th class="col-wide">Memo</th><th>Fund</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
       <tr><td data-label="Date">{{ start|date:"M j, Y" }}</td><td colspan="5" class="muted">Balance before</td><td class="num" data-label="Balance">{{ b.opening|cents }}</td></tr>
       {% for r in b.rows %}<tr><td data-label="Date" class="nowrap">{{ r.date|short_date }}</td><td data-label="Source">{% if r.url %}<a href="{{ r.url }}">{{ r.journal }} {{ r.ref }}</a>{% else %}{{ r.journal }} {{ r.ref }}{% endif %}</td><td class="cell-title">{{ r.memo }}</td><td data-label="Fund">{{ r.fund|capfirst }}</td><td class="num" data-label="Debit">{% if r.debit %}{{ r.debit|cents }}{% endif %}</td><td class="num" data-label="Credit">{% if r.credit %}{{ r.credit|cents }}{% endif %}</td><td class="num" data-label="Balance">{{ r.balance|cents }}</td></tr>{% endfor %}
       <tr><th colspan="4">Totals and balance at {{ end|date:"M j, Y" }}</th><th class="num">{{ b.debit|cents }}</th><th class="num">{{ b.credit|cents }}</th><th class="num">{{ b.closing|cents }}</th></tr>

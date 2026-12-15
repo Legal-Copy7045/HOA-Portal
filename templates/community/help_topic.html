@@ -35,8 +35,8 @@
     </div>
     <aside>
       <section class="card"><h3>Still not sure?</h3>
-        <p class="small muted">{% if can_ask %}Ask the board: your question goes to them as a request, and the reply comes here and by email.{% else %}The board answers questions through requests from owners, household members and tenants.{% endif %}</p>
-        <a class="btn" href="{{ ask_url }}">{% icon "message" %} Ask the board</a></section>
+        {# One Ask the board button per page, at the top (0.110 walk: offers each button once). #}
+        <p class="small muted">{% if can_ask %}<a href="{{ ask_url }}">Ask the board</a>: your question goes to them as a request, and the reply comes here and by email.{% else %}The board answers questions through requests from owners, household members and tenants.{% endif %}</p></section>
       {% if others %}<section class="card"><h3>More help</h3>
         <ul class="list">{% for c in others %}<li><a class="title" href="{{ c.url }}">{{ c.topic.title }}</a></li>{% endfor %}</ul></section>{% endif %}
     </aside>
