@@ -24,7 +24,7 @@ it; nothing else reads rule ``dues.monthly_cents`` for an amount.
   changes only by a board resolution adopting or restating a budget (owner
   2026-12-15, D-ASSESS-RESOLUTION).
 * **Cancel** (``cancel``): a board member with ``community.manage_rules``
-  cancels a held change (typed before 0.116) before its month starts, with
+  cancels a held change (typed before 0.115) before its month starts, with
   a reason: a new ``AssessmentRateCancel`` row.
 
 Months before the first row fall back to the rule's value (a community that
@@ -107,10 +107,10 @@ def _live():
 
 
 def held() -> list[dict]:
-    """Changes typed without a board resolution before 0.116, held (they
+    """Changes typed without a board resolution before 0.115, held (they
     never apply) until the board cancels them (``AssessmentRateHold``),
     month order."""
-    # Review BUG-004 (0.116): once its month begins a held change can no
+    # Review BUG-004 (0.115): once its month begins a held change can no
     # longer be canceled; it lapsed, never applied.
     rows = AssessmentRate.objects.filter(
         cancellation__isnull=True, hold__isnull=False, effective_month__gt=this_month()
@@ -344,7 +344,7 @@ RESTATE_WORDS = (
 
 def _resolution_meta(resolution, resolution_ref: str) -> dict:
     """Which board resolution a change named, for the audit log (review
-    EXP-002, 0.116)."""
+    EXP-002, 0.115)."""
     return {
         "resolution_id": getattr(resolution, "pk", None),
         "resolution_ref": "" if resolution is not None else (resolution_ref or "").strip()[:120],
@@ -569,7 +569,7 @@ def cancel(
     actor,
     request=None,
 ) -> AssessmentRateCancel:
-    """Cancel a held change (typed before 0.116 without a resolution) before
+    """Cancel a held change (typed before 0.115 without a resolution) before
     its month starts: a board member, with a reason. Cancelling it only keeps
     what the adopted budget set. Any other scheduled amount changes by
     restating the budget (owner 2026-12-15), so it is refused here."""

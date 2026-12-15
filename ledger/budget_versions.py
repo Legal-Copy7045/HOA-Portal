@@ -657,7 +657,7 @@ def set_proposed_amount(
                     "that or more (everything above it is the reserve contribution)."
                 )
         if cents is None and not budget.keep_current_assessment:
-            # Review BUG-007 (0.116): the keep box is gone from the page, so a
+            # Review BUG-007 (0.115): the keep box is gone from the page, so a
             # blank proposal always means today's amount (when it covers the
             # costs), as the page says.
             Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=True)

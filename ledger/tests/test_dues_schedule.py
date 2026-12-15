@@ -743,7 +743,7 @@ def test_restate_budget_on_the_page_takes_the_monthly_amount(client, june, w):
 
 
 def _held_rate(w, cents=800):
-    """A change typed before 0.116 without a resolution, held by migration
+    """A change typed before 0.115 without a resolution, held by migration
     ledger 0077 (owner 2026-12-15)."""
     from ledger.models import AssessmentRateHold
 
@@ -809,7 +809,7 @@ def test_the_migration_holds_only_unresolved_typed_changes_still_to_come(w):
     assert typed.pk in held and resolved.pk not in held and budget_row.pk not in held
 
 
-# --- Release 0.116 security review fixes --------------------------------------------------
+# --- Release 0.115 security review fixes --------------------------------------------------
 
 
 def test_adopting_a_kept_amount_off_the_rounding_step_schedules_nothing(w):

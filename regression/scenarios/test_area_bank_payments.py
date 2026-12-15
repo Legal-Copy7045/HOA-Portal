@@ -191,7 +191,7 @@ def test_nobody_off_the_board_changes_the_monthly_amount(world, signed, effects,
 
 
 def _held(world, month):
-    """Scene setting: a change typed before 0.116 without a resolution, held
+    """Scene setting: a change typed before 0.115 without a resolution, held
     by migration ledger 0077 (owner 2026-12-15)."""
     from ledger.models import AssessmentRateHold, RateSource
 

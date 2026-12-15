@@ -43,7 +43,7 @@ def test_dues_are_shown_back_in_dollars_per_month(client, board):
     _set_dues(7500)
     page = client.get(reverse("community_settings")).content.decode()
     assert "$75.00" in page
-    assert 'data-testid="dues-restate-link"' in page  # 0.116.0: changed only by restating
+    assert 'data-testid="dues-restate-link"' in page  # 0.115.0: changed only by restating
 
 
 def test_saving_dues_names_the_parsed_amount(client, board):
@@ -60,7 +60,7 @@ def test_saving_dues_names_the_parsed_amount(client, board):
 
 
 def test_a_typed_dues_change_is_refused_once_an_amount_is_in_effect(client, board):
-    """0.116.0 (owner 2026-12-15): the monthly amount changes only by adopting
+    """0.115.0 (owner 2026-12-15): the monthly amount changes only by adopting
     or restating a budget, so Community settings no longer takes a new amount
     (the big-change confirmation it had is not reached)."""
     _set_dues(7500)

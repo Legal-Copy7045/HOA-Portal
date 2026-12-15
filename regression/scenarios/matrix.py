@@ -1751,7 +1751,7 @@ FUNCTIONS += (
         (
             "assessment_split_0101.yaml",
             "finance_049.yaml",
-            "propose_amount_0116.yaml",
+            "propose_amount_0115.yaml",
         ),
         _BOOKS_WALKED,
     ),
