@@ -162,10 +162,10 @@ def test_walkthrough_js_reads_the_scope_and_opens_only_pages_in_it():
     assert "if (!inScope(p))" in js and "linksOf(" in js
     assert "!ONLY.length && !SCOPE" in js  # no board effort pass in a scoped walk
     if shutil.which("node"):
-        assert (
-            subprocess.run(["node", "--check", "regression/walkthrough.js"], cwd=ROOT).returncode
-            == 0
-        )  # nosec B603 B607
+        done = subprocess.run(  # nosec B603 B607 - node --check on the repository's own file
+            ["node", "--check", "regression/walkthrough.js"], cwd=ROOT
+        )
+        assert done.returncode == 0
 
 
 # --- the scoped gate ----------------------------------------------------------------------------
