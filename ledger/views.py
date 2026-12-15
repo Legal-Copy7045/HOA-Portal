@@ -218,6 +218,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # Today's ownership account only (D33-acctfix-1).
         open_charges = services.owner_open_charges(
             allocation.open_charges(lot.pk, since=since, account=CURRENT)
+            if since is not None
+            else []  # no account today: nothing is this household's (EXP-002)
         )
         accounts.append(
             {

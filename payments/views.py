@@ -276,14 +276,12 @@ def payment_receipt(request, pk):
         from ledger.accounts import current_account_id
 
         # Everyone on the account it was paid on (D-OWN-ERA: the household
-        # shares one account).
-        since = None
+        # shares one account): the account match below is the only gate.
         if (
             payment.lot_id not in roles.account_lot_ids
             # Only the people of the account it was paid on: a buyer never
             # sees the seller's receipt, whenever it was recorded (SEC-001).
             or payment.entry.account_id != current_account_id(payment.lot_id)
-            or (since and timezone.localdate(payment.recorded_at) < since)
         ):
             raise Http404
     from payments.receipts import receipt_pdf

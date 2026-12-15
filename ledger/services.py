@@ -165,7 +165,11 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     default; D33-acctfix-1), entries from their ownership start, with any
     earlier balance on that account shown as one 'brought forward' line (not
     the detail). Another account's money (a former owner's) is never in it,
-    nor an entry moved to another account with its reversal (D34-fixmoney-1)."""
+    nor an entry moved to another account with its reversal (D34-fixmoney-1).
+    A home with no account today shows nothing: its money is no owner's
+    (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
+    if account == CURRENT and accounts.current_account_id(lot_id) is None:
+        return OwnerStatement(0, [], 0)
     qs = (
         LedgerEntry.objects.filter(lot_id=lot_id)
         .filter(account_q(lot_id, account))
@@ -1425,6 +1429,7 @@ def move_entries(
                 posted_by=_user(actor),
             )
             copy._defer_allocation = True  # applied below, all together
+            copy._no_account = target is None
             copy.save()
             copies[entry.pk] = copy
         allocation.post_moved(
