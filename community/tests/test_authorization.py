@@ -392,6 +392,9 @@ MEMBER_READS = {
                 "inbox.view",
                 # D173: the pre-launch message hold's page (read only).
                 "mail_hold.view",
+                # 0.109.0: the Activity log and Sends and deliveries (read only).
+                "audit.view_activity",
+                "comms.view_deliveries",
             },
         ),
         (

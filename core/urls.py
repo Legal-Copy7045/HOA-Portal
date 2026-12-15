@@ -3,7 +3,8 @@ from django.http import Http404
 from django.urls import include, path, re_path
 
 from accounts import mfa_views, password_reset, recovery_codes
-from audit.views import sysadmin_activity
+from audit.views import activity_log, sysadmin_activity
+from comms.sends_views import sends_page
 from community.profile_views import directory, my_photo, my_profile, prefer_email, profile_photo
 from core import activity_views, appearance_views, demo_mode, hub_views, preview, resume_views
 from core import browser_ops_views as ops_views
@@ -175,6 +176,10 @@ urlpatterns = [
     path("homeowner-view/exit/", preview.stop, name="owner_preview_stop"),
     path("board/people/<int:pk>/view-as/", preview.start_person, name="person_preview_start"),
     path("board/sysadmin-activity/", sysadmin_activity, name="sysadmin_activity"),
+    # 0.109.0 (D-ACTIVITY, D-SENDS): everything the portal did, background tasks
+    # too; every email and letter with the outside service's reference.
+    path("board/activity-log/", activity_log, name="activity_log"),
+    path("board/sends/", sends_page, name="sends"),
     # What happened (owner 2026-12-02): the board-wide activity feed (core/activity.py).
     path("board/activity/", activity_views.board_activity, name="board_activity"),
     path("my-items/", my_items_page, name="my_items"),

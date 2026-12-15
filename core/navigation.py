@@ -564,6 +564,25 @@ SECTION_HUBS = {
                 "What anyone holding the sysadmin role did, and server task history.",
                 False,
             ),
+            # 0.109.0 (owner 2026-12-14, D-ACTIVITY, D-SENDS): the full audit
+            # trail, background tasks included, and every send with the outside
+            # service's reference to reconcile it; overview pages only.
+            (
+                "Activity log",
+                "activity_log",
+                "list",
+                "audit.view_activity",
+                "Everything the portal did, by people and by itself in the background.",
+                False,
+            ),
+            (
+                "Sends and deliveries",
+                "sends",
+                "send",
+                "comms.view_deliveries",
+                "Every email and letter sent, with the service's reference and delivery.",
+                False,
+            ),
             # 0.78.0: setting committees up (new, settings, members, retire) is
             # board work; running one stays on the members' workspace.
             (

@@ -18,7 +18,7 @@ from core import conflicts, features, policy
 from core.money import parse_cents
 from ledger import anomalies, budget_versions, reserve_minimum
 from ledger.books import audit_export, periods
-from ledger.models import AnomalyFinding, AuditExport, Budget, BudgetLine, ReserveExcess
+from ledger.models import AnomalyFinding, AuditExport, Budget, BudgetLine
 
 OWN_NOTE = "This finding is about your own action or home: another board member decides it."
 
@@ -460,19 +460,21 @@ def reserve_minimum_action(request):
             policy.require(request.user, "reserves.manage")
             reserve_minimum.adopt(
                 amount_cents=_cents(request.POST.get("amount")),
+                operating_minimum_cents=_optional_cents(request.POST.get("operating_minimum")),
                 resolution=_resolution(request),
                 resolution_ref=request.POST.get("resolution_ref", ""),
                 effective_on=_date(request.POST.get("effective_on")),
                 actor=request.user,
                 request=request,
             )
-            messages.success(request, "Reserve minimum recorded.")
+            messages.success(request, "Reserve target recorded.")
         elif action == "year_end_minimum":
             from ledger import year_end
 
             prop = year_end.propose_minimum(
-                fiscal_year=year_end.ended_year(),
+                fiscal_year=year_end.target_year() - 1,
                 amount_cents=_cents(request.POST.get("amount")),
+                operating_minimum_cents=_optional_cents(request.POST.get("operating_minimum")),
                 actor=request.user,
                 request=request,
             )
@@ -483,16 +485,10 @@ def reserve_minimum_action(request):
 
             policy.require(request.user, "reserves.manage")
             prop = year_end.propose_sweep(
-                year_end.ended_year(), actor=request.user, request=request
+                year_end.current_year(), actor=request.user, request=request
             )
             messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
             return redirect(reverse("reserve_plan") + "#year-end")
-        elif action == "propose":
-            policy.require(request.user, "disbursement.propose")
-            excess = get_object_or_404(ReserveExcess, pk=request.POST.get("excess") or 0)
-            row = reserve_minimum.propose(excess, actor=request.user, request=request)
-            messages.success(request, "Credits proposed: the board approves them on Disbursements.")
-            return redirect(reverse("disbursement_detail", args=[row.batch_id]))
         else:
             raise Http404
     except ValueError as exc:  # the services' refusals (disbursements' too)
@@ -500,11 +496,17 @@ def reserve_minimum_action(request):
     return redirect(reverse("reserve_plan") + "#minimum")
 
 
+def _optional_cents(value):
+    """Blank stays blank (None); otherwise dollars as cents."""
+    if not (value or "").strip():
+        return None
+    return _cents(value)
+
+
 def reserve_context(request) -> dict:
     """Extra context for the Reserve page (reserve_views._render_plan)."""
     return {
         "minimum": reserve_minimum.status(),
-        "excess_waiting": reserve_minimum.waiting(),
         "can_propose": policy.can(request.user, "disbursement.propose"),
         "resolutions": _resolutions(),
         "budget_contribution": _budget_contribution(),
@@ -517,10 +519,11 @@ def _year_end_context() -> dict:
     from ledger import year_end
     from ledger.models import YearEndStep
 
-    fy = year_end.ended_year()
+    fy = year_end.current_year()
+    target_fy = year_end.target_year()
     steps = []
-    for step in YearEndStep:
-        prop = year_end.latest(step, fy)
+    for step, year in ((YearEndStep.MINIMUM, target_fy - 1), (YearEndStep.SWEEP, fy)):
+        prop = year_end.latest(step, year)
         item = None
         blocked = ""
         if prop is not None:
@@ -530,11 +533,8 @@ def _year_end_context() -> dict:
                 .order_by("-pk")
                 .first()
             )
-            if not hasattr(prop, "outcome"):
-                blocked = {
-                    YearEndStep.SWEEP: year_end.sweep_blocked,
-                    YearEndStep.CREDIT: year_end.credit_blocked,
-                }.get(step, lambda p: "")(prop)
+            if step == YearEndStep.SWEEP and not hasattr(prop, "outcome"):
+                blocked = year_end.sweep_blocked(prop)
         steps.append(
             {
                 "label": step.label,
@@ -543,14 +543,23 @@ def _year_end_context() -> dict:
                 "item": item,
                 "state": item.get_state_display() if item else "",
                 "blocked": blocked,
-                "when": "" if prop else year_end.not_yet_words(step, fy),
+                "when": "" if prop else year_end.not_yet_words(step, year),
             }
         )
+    from ledger import reserve_minimum
+
+    row = reserve_minimum.in_force_row(timezone.localdate())
+    floor, how = year_end.operating_floor(fy, on=timezone.localdate())
     return {
         "fiscal_year": fy,
+        "target_year": target_fy,
+        "sweep_on": year_end.sweep_date(fy),
         "steps": steps,
         "transit": year_end.open_expected(),
-        "closed": year_end.year_closed(fy),
+        "ready": year_end.sweep_ready(fy) and not year_end.sweep_adopted(fy),
+        "operating_minimum": floor,
+        "operating_minimum_how": how,
+        "operating_minimum_set": row is not None and row.operating_minimum_cents is not None,
     }
 
 

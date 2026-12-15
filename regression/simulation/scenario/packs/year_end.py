@@ -204,15 +204,16 @@ def _sweep(fy) -> list[str]:
 
     if periods.year_key(fy) not in periods.standing_closes("year"):
         return []  # reported by fiscal_year_closed
+    # 0.109.0 (D-NOVEMBER): the sweep and owner credit are proposed in November.
     prop = year_end.latest("sweep", fy)
     if prop is None:
         w = year_end.sweep_working(fy)
-        return [] if w["problem"] else [f"FY{fy}: no sweep proposal and no reason given"]
-    last = (prop.working or [[None, None]])[-1]
-    if last[1] != prop.amount_cents:
-        return [f"sweep proposal #{prop.pk}: working ends at {last[1]}, amount {prop.amount_cents}"]
-    if prop.amount_cents <= 0:
-        return [f"sweep proposal #{prop.pk} for {prop.amount_cents} cents"]
+        return [] if w["problem"] else [f"FY{fy}: no November sweep proposal and no reason given"]
+    rows = {r[0]: r[1] for r in prop.working or []}
+    if rows.get("Transfer to reserve") != prop.amount_cents:
+        return [f"sweep proposal #{prop.pk}: working and amount {prop.amount_cents} differ"]
+    if prop.amount_cents + prop.credit_cents <= 0:
+        return [f"sweep proposal #{prop.pk} moves and credits nothing"]
     return []
 
 

@@ -293,6 +293,9 @@ FIELDS: dict[str, dict[str, str]] = {
     # D164: the numbers sign-in codes go to become fictional 555-01xx numbers.
     "accounts.PhoneSignIn": {"number": PHONE, "previous_number": PHONE},
     # --- audit: the structure is kept; ids only (CLAUDE.md), addresses dropped -----------
+    # 0.109.0 (D-ACTIVITY): background job runs, task names and states only.
+    "audit.WorkerJob": {"task": K, "status": K},
+    "audit.WorkerDay": {"task": K},
     "audit.AuditEvent": {
         "action": K,
         "outcome": K,
@@ -557,6 +560,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "about": K,
         "address_hash": HASH,
         "address_hashes": HASH,
+    },
+    # 0.109.0 (D-SENDS): a send the relay refused, codes and hashes only.
+    "comms.EmailSendFailure": {
+        "ref": K,
+        "provider": K,
+        "mail_kind": K,
+        "about": K,
+        "address_hashes": HASH,
+        "reason": K,
     },
     "comms.EmailDelivery": {
         "provider_message_id": REF,

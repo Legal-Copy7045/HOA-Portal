@@ -397,12 +397,27 @@ class RedirectingBackend(BaseEmailBackend):
             return 0
         try:
             sent = self._inner.send_messages(messages)
-        except Exception:
+        except Exception as exc:
             accepted = sum(1 for m in messages if getattr(m, "provider_message_id", ""))
             _record(messages, min(accepted, max(len(messages) - 1, 0)))
+            _record_failed(messages, exc, accepted)
             raise
         _record(messages, sent)
+        refused = [m for m in messages if getattr(m, "send_refused", "")]
+        if refused:  # an API relay asked to fail silently
+            _record_refused(refused)
         return sent
+
+
+def _record_refused(messages) -> None:
+    try:
+        from comms import delivery
+
+        for reason in {m.send_refused for m in messages}:
+            same = [m for m in messages if m.send_refused == reason]
+            delivery.record_failed(same, provider=provider_name(), reason=reason)
+    except Exception as err:  # the record is missing; the send goes on
+        logger.warning("email.failure_not_recorded", extra={"exc_type": type(err).__name__})
 
 
 def _record(messages, sent: int) -> None:
@@ -415,6 +430,29 @@ def _record(messages, sent: int) -> None:
         delivery.record_sent(messages, all_sent=sent >= len(messages), provider=provider_name())
     except Exception as exc:  # the email went; only its record is missing
         logger.warning("email.not_recorded", extra={"exc_type": type(exc).__name__})
+
+
+def _record_failed(messages, exc, accepted: int) -> None:
+    """Record each message the relay did not take (0.109.0, D-SENDS): an API
+    relay marks the ones it took; with SMTP a failure loses the batch from
+    the first message it did not take. Never fails the send."""
+    try:
+        from comms import delivery
+        from comms.email_api import EmailApiError
+
+        if isinstance(exc, EmailApiError) or any(
+            getattr(m, "provider_message_id", "") for m in messages
+        ):
+            failed = [m for m in messages if not getattr(m, "provider_message_id", "")]
+            reason = getattr(exc, "code", "") or type(exc).__name__
+        else:
+            # Plain SMTP: the messages before the one that raised may have gone,
+            # and nothing says which (0.109.0 review BUG-004).
+            failed = list(messages)
+            reason = "smtp_stopped" if len(messages) > 1 else type(exc).__name__
+        delivery.record_failed(failed, provider=provider_name(), reason=reason)
+    except Exception as err:  # the record is missing; the failure is still raised
+        logger.warning("email.failure_not_recorded", extra={"exc_type": type(err).__name__})
 
 
 def send_failure_words(exc) -> str:

@@ -16,9 +16,11 @@ from core.append_only import AppendOnlyModel
 
 
 class YearEndStep(models.TextChoices):
-    MINIMUM = "minimum", "New reserve minimum for the coming year"
-    SWEEP = "sweep", "Sweep from operating to reserve"
-    CREDIT = "credit", "Owner credit of the reserve above the minimum"
+    MINIMUM = "minimum", "Reserve target and operating minimum for the coming year"
+    SWEEP = "sweep", "November sweep to reserve and owner credit"
+    # Retired in 0.109.0 (D-NOVEMBER): the reserve is never paid out. Kept so
+    # earlier proposals still read.
+    CREDIT = "credit", "Owner credit of the reserve above the minimum (retired)"
 
 
 class YearEndProposal(AppendOnlyModel):
@@ -29,6 +31,13 @@ class YearEndProposal(AppendOnlyModel):
     step = models.CharField(max_length=8, choices=YearEndStep.choices)
     fiscal_year = models.PositiveSmallIntegerField()  # the year that ended
     amount_cents = models.BigIntegerField()
+    # The November sweep (0.109.0, D-NOVEMBER): what is left in operating above
+    # the operating minimum once the reserve reaches its target, credited to
+    # the owners (Declaration § 8.10). ``amount_cents`` is the transfer.
+    credit_cents = models.BigIntegerField(default=0)
+    # The other figures the resolution sets with the reserve target
+    # (step "minimum"): the operating minimum.
+    operating_minimum_cents = models.BigIntegerField(null=True, blank=True)
     working = models.JSONField(default=list, blank=True)  # [[label, cents or text], ...]
     excess = models.ForeignKey(
         "ledger.ReserveExcess", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -43,6 +52,9 @@ class YearEndProposal(AppendOnlyModel):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount_cents__gte=0), name="year_end_amount_not_negative"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(credit_cents__gte=0), name="year_end_credit_not_negative"
             ),
         ]
 
@@ -127,6 +139,15 @@ class YearEndOutcome(AppendOnlyModel):
     )
     credit = models.ForeignKey(
         "ledger.ReserveExcessProposal",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    # The November owner credit (0.109.0): the surplus distribution proposed
+    # under the resolution, which posts once its approvals are given.
+    credit_batch = models.ForeignKey(
+        "ledger.DisbursementBatch",
         null=True,
         blank=True,
         on_delete=models.PROTECT,

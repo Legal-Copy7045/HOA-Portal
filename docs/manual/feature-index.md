@@ -127,7 +127,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Financial statements, reporting basis, year-end package, audit export, tax worksheet | Finance overview | Financial statements | board, auditor (manager reads statements) | [finance](finance.md#statements-reporting-basis-and-year-end) |
 | Budgets (Type and Category, restatement with new lines) | Finance overview → Budgets | core | board adopts and restates; manager drafts | [finance](finance.md#budgets) |
 | Historic budgets | Finance overview → Budgets → Historic budgets | Historic data | board, manager, auditor (read-only) | [finance](finance.md#budgets) |
-| Reserve plan, reserve minimum | Finance overview → Reserve plan | Reserve plan | board | [finance](finance.md#reserves) |
+| Reserve plan, reserve target | Finance overview → Reserve plan | Reserve plan | board | [finance](finance.md#reserves) |
 | Online payments (board view) | Finance overview → Online payments | Online payments | board | [finance](finance.md#payments-and-automatic-payments) |
 | Disbursements | Finance overview → Disbursements | Disbursements | manager proposes; board approves | [finance](finance.md#disbursements-d52-d67) |
 | Checks | Finance overview → Checks | Checks | board, manager | [finance](finance.md#checks) |
@@ -160,6 +160,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Error reports, Export for support (last 7 days) | BM → Server → Error reports | core | sysadmins | [operations](operations.md#error-reports-0820) |
 | Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
 | Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
+| Activity log | BM → Association → Activity log | audit | board, auditor | [board](board.md#activity-log-and-sends-0109) |
+| Sends and deliveries | BM → Association → Sends and deliveries | comms | board, manager, auditor | [board](board.md#activity-log-and-sends-0109) |
 | Invitations (each is the board's welcome letter; owners get their home and dues, household members and tenants the "Welcome letter for household members"; why phone codes are or are not offered shows here) | BM → Association → Invitations; sysadmins: System status → Invitations | core | board; sysadmins re-send, revoke | [security](security.md#signing-in) |
 | Setup guide | BM → Settings → Setup guide | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |

@@ -2020,6 +2020,15 @@ _SPECS = [
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
     _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
     _spec("list.exported", "List exported (CSV)", "list", "rows"),
+    # 0.109.0 (D-SENDS): the daily check of sends against their services.
+    _spec(
+        "comms.sends_reconciled",
+        "Sends checked against the email and mail services",
+        "emails",
+        "letters",
+        "unconfirmed",
+        "failed",
+    ),
     _spec("invite.link_issued", "Invitation link printed on the server (bootstrap)", "person_id"),
     _spec(
         "system.bootstrap", "First officer created on the server", "person_id", "sysadmin_person_id"
@@ -2350,19 +2359,22 @@ _SPECS = [
     # 0.48.0: the year-end reserve process as three board resolutions.
     _spec(
         "year_end.proposed",
-        "Year-end reserve resolution proposed",
+        "Reserve target or November sweep resolution proposed",
         "proposal_id",
         "step",
         "fiscal_year",
         "amount_cents",
+        "credit_cents",
     ),
     _spec(
         "year_end.applied",
-        "Year-end reserve resolution applied",
+        "Reserve target or November sweep resolution applied",
         "proposal_id",
         "step",
         "resolution_id",
         "amount_cents",
+        "credit_cents",
+        "batch_id",
     ),
     _spec(
         "year_end.sweep_recorded",
