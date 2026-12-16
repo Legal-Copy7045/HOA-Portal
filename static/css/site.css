@@ -1008,7 +1008,7 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   table.stack-sm .cell-title { order: -1; font-weight: 600; }
   table.stack-sm .muted-sm { color: var(--muted); font-size: .85rem; }
   table.stack-sm td.num { font-weight: 600; }
-  table.stack-sm td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; font-weight: 600; margin-right: .25rem; }
+  table.stack-sm td[data-label]::before, table.stack-sm th[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; font-weight: 600; margin-right: .25rem; }
   table.stack-sm td.actions, table.stack-sm td.row-actions { flex: 1 1 100%; text-align: left; margin-top: .3rem; }
   table.stack-sm td[colspan] { flex: 1 1 100%; }
   .table-wrap:has(> table.stack-sm) { overflow-x: visible; }

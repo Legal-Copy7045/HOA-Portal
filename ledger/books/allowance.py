@@ -92,6 +92,9 @@ def check(fiscal_year: int):
     if first is None or end < first:
         c.skipped = "The books had not started."
         return c
+    if end >= timezone.localdate():
+        c.skipped = "Checked once the fiscal year has ended."
+        return c
     s = suggestion(fiscal_year)
     if s["change"]:
         c.items.append(
