@@ -113,7 +113,7 @@ def _insurance(board):
     )
 
 
-def _governing(board, kinds=("declaration", "bylaws", "rules"), details=True):
+def _governing(board, kinds=("declaration", "bylaws", "rules"), details=True, visibility="owners"):
     titles = {
         "declaration": "Declaration (test)",
         "bylaws": "Bylaws (test)",
@@ -123,7 +123,7 @@ def _governing(board, kinds=("declaration", "bylaws", "rules"), details=True):
         doc = documents.create_document(
             title=titles[kind],
             category="governing",
-            visibility="owners",
+            visibility=visibility,
             file=_pdf_file(f"{kind}.pdf", titles[kind]),
             actor=board,
         )
@@ -363,6 +363,21 @@ def test_a_missing_governing_document_refuses_issue_naming_it(w, missing):
     obj.refresh_from_db()
     name = dict(resale.ACCOMPANYING)[missing].split(" (")[0]
     assert any(name in p and "not listed" in p for p in resale.issue_problems(obj, w["treasurer"]))
+
+
+def test_a_board_only_governing_document_refuses_issue_and_never_rides_along(w):
+    """Aikido #9 (owner 2026-12-16: block): a Declaration listed while still
+    "Board only" stops Issue, and the certificate never carries its pages."""
+    _answer_all(w["board"])
+    _insurance(w["board"])
+    _governing(w["board"], visibility="board")
+    obj = services.request_resale(lot=w["lot"], requester_name="Pat (test)", actor=w["owner"])
+    _answer_certificate(obj, w["treasurer"])
+    obj.refresh_from_db()
+    problems = [str(p) for p in resale.issue_problems(obj, w["treasurer"])]
+    assert sum("shared with the board only" in p for p in problems) == 3
+    cert = services.resale_certificate(obj)
+    assert resale._append_documents(cert) == cert  # nothing board-only appended
 
 
 def test_a_governing_document_without_its_amendment_date_refuses_issue(w):
