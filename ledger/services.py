@@ -1122,7 +1122,12 @@ def post_credit(
         "post_credit",
         request,
     )
-    if actor is not SYSTEM and not can(actor, "ledger.credit_owner"):
+    if actor is not SYSTEM and not can(
+        actor,
+        "ledger.credit_owner",
+        matter=lot,
+        since=credit_request.proposed_at if credit_request is not None else None,
+    ):
         raise LedgerError(
             "A board member approves a credit on an owner's account: propose the credit with "
             "its reason instead."
@@ -1231,14 +1236,18 @@ def own_same_day(actor, entry: LedgerEntry) -> bool:
     )
 
 
-def reverses_alone(actor, entry: LedgerEntry) -> bool:
+def reverses_alone(actor, entry: LedgerEntry, *, since=None) -> bool:
     """May ``actor`` reverse ``entry`` without a second person (D146)? The
     board (``ledger.reverse_charge``) and the system may; on an owner's
     charge anyone else (the manager) only an entry they posted today, and
     otherwise proposes the reversal (``ledger.charge_reversals``)."""
     if actor is SYSTEM or entry.kind not in CHARGE_KINDS:
         return True
-    return can(actor, "ledger.reverse_charge") or own_same_day(actor, entry)
+    # The matter and its waiting time let the board permissions' fallback
+    # judge (D170, Aikido #61): an approved proposal passes when it was made.
+    return can(actor, "ledger.reverse_charge", matter=entry, since=since) or own_same_day(
+        actor, entry
+    )
 
 
 @internal("ledger service")
@@ -1262,7 +1271,8 @@ def reverse_entry(
     # An owner's charge (D146): a board decision; the manager proposes it,
     # except their own entry posted today. Returned bank payments
     # (payments.sync, as SYSTEM) are not charges and are unchanged.
-    if not reverses_alone(actor, entry):
+    since = reversal_request.proposed_at if reversal_request is not None else None
+    if not reverses_alone(actor, entry, since=since):
         raise LedgerError(
             "A board member approves reversing an owner's charge: propose the reversal "
             "with its reason instead."
@@ -1272,7 +1282,11 @@ def reverse_entry(
     if reversal_request is not None:
         how = {"how": "approved", "reversal_request_id": reversal_request.pk}
     elif actor is not SYSTEM and entry.kind in CHARGE_KINDS:
-        how = {"how": "board" if can(actor, "ledger.reverse_charge") else "own_same_day"}
+        how = {
+            "how": "board"
+            if can(actor, "ledger.reverse_charge", matter=entry, since=since)
+            else "own_same_day"
+        }
     if not reason.strip():
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
