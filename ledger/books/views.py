@@ -162,6 +162,7 @@ def books_close(request):
             "history_close": _history_close_card(),
             "reopen": reopen,
             "categories": funds.codable_categories(),
+            "refund_accounts": coding.refund_accounts(),
             "pending": [n for n in bclose.pending_agreements() if n.period == key],
             "auto_close": rule_with_citation("books.auto_close"),
             "close_day": rule_with_citation("books.close_day"),
@@ -177,6 +178,7 @@ def books_close(request):
                 "reopen": policy.can(user, "books.reopen_request"),
                 "decide": policy.can(user, "books.reopen_approve"),
                 "package": policy.can(user, "books.package"),
+                "journal": policy.can(user, "books.journal_enter"),
             },
         },
     )
@@ -197,9 +199,18 @@ def books_action(request):
             line = get_object_or_404(live_lines(), pk=request.POST.get("line") or 0)
             category = get_object_or_404(GLCategory, pk=request.POST.get("category") or 0)
             coding.code_line(
-                line, category, actor=user, memo=request.POST.get("memo", ""), request=request
+                line,
+                category,
+                actor=user,
+                memo=request.POST.get("memo", ""),
+                refund_of=request.POST.get("refund_of", ""),
+                request=request,
             )
-            if request.POST.get("make_rule") and policy.can(user, "books.rules"):
+            if (
+                request.POST.get("make_rule")
+                and policy.can(user, "books.rules")
+                and category.key != coding.REFUND_CATEGORY
+            ):
                 text = coding.rule_text(line.description)
                 if text:
                     coding.save_rule(
@@ -215,6 +226,22 @@ def books_action(request):
                     messages.success(request, "Coded. The description has no words for a rule.")
             else:
                 messages.success(request, "Coded.")
+        elif action == "allowance":
+            # Finance review F13: the year-end allowance as an adjusting
+            # entry (a proposal a different board member approves).
+            from ledger.books import allowance
+
+            if not period.startswith("FY") or not period[2:].isdigit():
+                raise Http404
+            try:
+                entry = allowance.propose(int(period[2:]), actor=user, request=request)
+            except allowance.AllowanceError as exc:
+                raise BooksError(str(exc)) from exc
+            messages.success(
+                request,
+                f"Adjusting entry #{entry.pk} proposed: another board member approves it "
+                "on Adjusting entries.",
+            )
         elif action == "uncode":
             entry = get_object_or_404(GLEntry, pk=request.POST.get("entry") or 0)
             coding.uncode(entry, reason=request.POST.get("reason", ""), actor=user, request=request)
@@ -552,6 +579,7 @@ def books_coding(request):
         {
             "categories": GLCategory.objects.all(),
             "codable": funds.codable_categories(),
+            "refund_accounts": coding.refund_accounts(),
             "kinds": CategoryKind.choices,
             "funds": Fund.choices,
             "signs": LineSign.choices,

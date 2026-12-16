@@ -119,6 +119,11 @@ def asset_account(fund: str) -> str:
         raise InvestmentError(f"The investment account: {exc}") from exc
 
 
+def asset_accounts() -> set[str]:
+    """Every account an investment event has used as the holding's asset."""
+    return set(InvestmentEvent.objects.values_list("asset_account", flat=True).distinct())
+
+
 def income_account() -> str:
     """The books' interest income category's account."""
     from ledger.books.models import GLCategory

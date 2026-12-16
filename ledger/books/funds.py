@@ -57,10 +57,14 @@ LOAN_PAYABLE_ACCOUNT = "2950 Loans from other funds"
 PETTY_CASH_ACCOUNT = "1060 Petty cash"
 RESERVED_CATEGORIES = frozenset({"interfund_loan_receivable", "interfund_loan_payable"})
 
+REFUND_NAME = "Refund from a vendor (back to the expense)"
+
 # key, name, account, kind, exempt-function income (Form 1120-H)
 DEFAULT_CATEGORIES = [
     ("interest_income", "Interest income", "4500 Interest income", "income", False),
-    ("refunds_received", "Refunds received from vendors", "4800 Refunds received", "income", False),
+    # Finance review F10: a refund goes back to the expense it refunds (the
+    # coder picks it, ``coding.refund_of``); 4800 is kept for earlier lines.
+    ("refunds_received", REFUND_NAME, "4800 Refunds received", "income", False),
     ("other_income", "Other income", "4900 Other income", "income", False),
     ("bank_fees", "Bank fees", "6100 Bank fees", "expense", False),
     (

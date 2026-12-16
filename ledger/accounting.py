@@ -73,7 +73,7 @@ GL_LABELS = {
     "card_surcharge": "Credit card surcharge income",
     "processing_fees": "Payment processing fees",
     # Disbursements (D52)
-    "surplus_fund": "Surplus distributions paid from (reserve or surplus fund)",
+    "surplus_fund": "Surplus credited to owners",
     # Special assessments (D75)
     "special_assess": "Special assessment income",
     # Capital contribution on a sale (0.55.0)
@@ -114,20 +114,28 @@ GL_GROUPS = [
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
+            (
+                "credit",
+                "Credits and adjustments given to owners: they reduce the income above.",
+            ),
+            (
+                "bad_debt_recovered",
+                "Money later received for charges written off in an earlier fiscal year.",
+            ),
         ],
     ),
     (
         "Money owed to the association",
         [
             ("receivable", "What owners owe: every charge until it is paid."),
-            ("credit", "Credits and adjustments given to owners."),
+        ],
+    ),
+    (
+        "Costs",
+        [
             (
                 "bad_debt",
                 "Charges the board wrote off as uncollectible, in the fund of the charge.",
-            ),
-            (
-                "bad_debt_recovered",
-                "Money later received for charges written off in an earlier fiscal year.",
             ),
         ],
     ),
@@ -144,7 +152,8 @@ GL_GROUPS = [
         [
             (
                 "surplus_fund",
-                "The fund a surplus distribution to every home is paid from (D52).",
+                "The operating surplus credited to owners (Declaration § 8.10; "
+                "68 Pa.C.S. § 5313), in the operating fund.",
             ),
         ],
     ),
@@ -245,6 +254,45 @@ def books_account_kind(label: str) -> str:
     return account_kind(label)
 
 
+BALANCE_SHEET_KINDS = ("asset", "liability", "equity")
+
+
+def _guard_closed_months(before: dict[str, str], after: dict[str, str], actor) -> None:
+    """Finance review F7: closed months never change. Once a month is
+    closed, an account of the balance sheet (bank, owner receivables, Stripe
+    clearing, the surplus account) cannot change: its balance would split
+    between two accounts. An income or expense account may: the change is
+    recorded and used from the first open day, so earlier postings keep the
+    account they had. A rename or renumber of the same account is no change."""
+    from ledger import chart
+    from ledger.books import closed_figures
+    from ledger.books.funds import account_kind
+    from ledger.books.models import GLMappingChange
+
+    first_open = closed_figures.first_open_day()
+    if first_open is None:
+        return
+    for key in sorted(set(before) | set(after)):
+        old, new = before.get(key, ""), after.get(key, "")
+        if not old or not new or chart.canonical(old) == chart.canonical(new):
+            continue
+        label = term_text(GL_LABELS.get(key, key))
+        if {account_kind(old), account_kind(new)} & set(BALANCE_SHEET_KINDS):
+            raise AccountingError(
+                f"{label}: {old} is a balance sheet account and months are closed, so it "
+                "cannot change (its balance would split between two accounts and closed "
+                f"months would move). Keep {old}; rename it in the chart of accounts if "
+                "only its name or number should change."
+            )
+        GLMappingChange.objects.create(
+            key=key,
+            old_account=old,
+            new_account=new,
+            effective_from=first_open,
+            changed_by=_user(actor),
+        )
+
+
 def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, actor, request=None):
     require(actor, "accounting.manage")
     setup = AccountingSetup.get()
@@ -278,30 +326,32 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
     # One chart of accounts (0.54.0): each account named here is in the chart;
     # a number another account already has is refused, and the same number
     # with a new name renames that account wherever it is used.
-    out = []
-    for line in text.splitlines():
-        key, sep, value = line.partition("=")
-        if sep and key.strip() and value.strip():
-            try:
-                value = chart.claim(
-                    value.strip()[:80],
-                    kind=books_account_kind(value.strip()),
-                    previous=in_effect.get(key.strip(), ""),
-                    actor=actor,
-                    request=request,
-                ).label
-            except chart.ChartError as exc:
-                raise AccountingError(str(exc)) from exc
-            line = f"{key.strip()} = {value}"
-        out.append(line)
-    text = "\n".join(out)
-    setup = AccountingSetup.get()
-    setup.gl_accounts = text
-    setup.opening_cash_cents = int(opening_cash_cents)
-    setup.opening_cash_on = opening_cash_on
-    setup.updated_by = _user(actor)
-    setup.updated_at = timezone.now()
-    setup.save()
+    with transaction.atomic():
+        out = []
+        for line in text.splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key.strip() and value.strip():
+                try:
+                    value = chart.claim(
+                        value.strip()[:80],
+                        kind=books_account_kind(value.strip()),
+                        previous=in_effect.get(key.strip(), ""),
+                        actor=actor,
+                        request=request,
+                    ).label
+                except chart.ChartError as exc:
+                    raise AccountingError(str(exc)) from exc
+                line = f"{key.strip()} = {value}"
+            out.append(line)
+        text = "\n".join(out)
+        _guard_closed_months(in_effect, AccountingSetup(gl_accounts=text).accounts(), actor)
+        setup = AccountingSetup.get()
+        setup.gl_accounts = text
+        setup.opening_cash_cents = int(opening_cash_cents)
+        setup.opening_cash_on = opening_cash_on
+        setup.updated_by = _user(actor)
+        setup.updated_at = timezone.now()
+        setup.save()
     record_event("accounting.setup_saved", actor=_user(actor), request=request, metadata={})
     return setup
 
@@ -343,10 +393,16 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     which adds the vendor invoice accruals and prepaid spreading
     (``ledger.books.accrual``) and has an accrued invoice's payment clear
     accounts payable instead of being the expense."""
+    from ledger.books import closed_figures
     from ledger.books.journal import JLine, cash_locator
     from operations.models import InvoicePayment
 
-    gl = AccountingSetup.get().accounts()
+    # Accounting setup's accounts as they were on each day (finance review
+    # F7): an account changed while months are closed applies from the
+    # first open day, so closed months never move.
+    gl_on = closed_figures.effective_mapping(
+        AccountingSetup.get().accounts(), closed_figures.changes()
+    )
     lines: list = []
     locate = cash_locator()
     OP = "operating"
@@ -409,6 +465,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
 
     paid_out = disbursements.journal_roles()
     for e in entries:
+        gl = gl_on(e.posted_on)
         kind = e.reverses.kind if e.kind == EntryKind.REVERSAL and e.reverses else e.kind
         memo = f"{e.lot.label}: {e.get_kind_display()}"
         ref = f"L{e.pk}"
@@ -535,6 +592,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             )
     stripe = journal_items(start, end)
     for day, ref, cents, lot in stripe["surcharges"]:
+        gl = gl_on(day)
         memo = f"{lot.label}: credit card surcharge"
         pair(
             day,
@@ -547,6 +605,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             lot,
         )
     for day, ref, cents, lot in stripe["surcharge_refunds"]:
+        gl = gl_on(day)
         memo = f"{lot.label}: surcharge refunded"
         pair(
             day,
@@ -559,14 +618,17 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             lot,
         )
     for day, ref, cents, kind in stripe["fees"]:
+        gl = gl_on(day)
         memo = f"Stripe fee ({kind})"
         pair(day, "Online payments", ref, gl["processing_fees"], gl["stripe_clearing"], cents, memo)
     for day, ref, cents, payout_id in stripe["payouts"]:
+        gl = gl_on(day)
         memo = f"Stripe payout {payout_id}"[:120]
         cash, fund = locate.item("payout", int(ref[1:]) if ref[:1] == "O" else 0)
         pair(day, "Online payments", ref, cash, gl["stripe_clearing"], cents, memo, dfund=fund)
     # Surplus distribution checks post no owner entry: fund to bank (D52).
     for day, ref, cents, lot, memo in disbursements.surplus_check_journal(start, end):
+        gl = gl_on(day)
         cash, fund = locate.item("check", int(ref[1:].rstrip("V")))
         pair(
             day,

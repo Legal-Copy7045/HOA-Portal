@@ -246,7 +246,11 @@ def opening_lines() -> list[JLine]:
             LedgerEntry.objects.filter(posted_on__lte=start).aggregate(s=Sum("amount_cents"))["s"]
             or 0
         )
-    items = [*setups_cash, (gl["receivable"], funds.Fund.OPERATING, receivable)]
+    items = [
+        *setups_cash,
+        (gl["receivable"], funds.Fund.OPERATING, receivable),
+        *_opening_investments(start),
+    ]
     for account, fund, cents in items:
         if not cents:
             continue
@@ -283,6 +287,26 @@ def opening_lines() -> list[JLine]:
             )
         )
     return out
+
+
+def _opening_investments(start: datetime.date) -> list[tuple[str, str, int]]:
+    """(asset account, fund, cents) of each investment holding at the end of
+    the books' start day (finance review F15). A holding bought on or before
+    the start is in no journal (the journal runs from the day after), and
+    the opening bank balances already show the money that left: without
+    this line its later redemption would credit an asset the books never
+    had, and the balance sheet would disagree with the Finance overview."""
+    from ledger import investments
+
+    items = investments.journal_items(datetime.date.min, start)
+    assets = investments.asset_accounts()
+    net: dict[tuple[str, str], int] = defaultdict(int)
+    for _day, _ref, debit, dfund, credit, cfund, cents, _memo in items:
+        if debit in assets:
+            net[(debit, dfund)] += cents
+        if credit in assets:
+            net[(credit, cfund)] -= cents
+    return [(account, fund, cents) for (account, fund), cents in sorted(net.items()) if cents]
 
 
 @internal("books: balances_as_of")
