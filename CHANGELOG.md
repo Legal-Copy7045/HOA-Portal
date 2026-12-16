@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.120.1 — 2026-12-16
+
+Test fix only: the test suite no longer fails when a run crosses midnight in the community's time zone (owner, 2026-12-16; 0.115.0's CI failed that way at 05:00 UTC and held up the night's releases). Nothing on screen changes and nothing needs doing.
+
+- Fix: a test that starts in the last half hour before midnight now runs on that day throughout (it read one day before midnight and another after).
+- Fix: the persona world and the demo seed are built on one day, and their tests run on that day after midnight (the sale "30 days ago" and a check issued "today" moved by a day).
+- Fix: the co-owner deed test reads its date once.
+
 ## 0.117.0 — 2026-12-16
 
 Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen changes.

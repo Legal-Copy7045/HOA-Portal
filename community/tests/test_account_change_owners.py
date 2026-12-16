@@ -206,6 +206,7 @@ def test_owner_asks_to_add_a_co_owner_with_the_recorded_deed(client, w):
     from ledger import services as ledger
     from ledger.models import EntryMoveNotice, LedgerEntry
 
+    deed_day = days_ago(10)  # read once: the checks below compare with this day
     ledger.post_charge(
         lot=w["lot"],
         kind="other_charge",
@@ -223,13 +224,13 @@ def test_owner_asks_to_add_a_co_owner_with_the_recorded_deed(client, w):
             "name": "Pat Spouse",
             "email": "pat.spouse@example.com",
             "ownership_type": "joint",
-            "deed_date": days_ago(10).isoformat(),
+            "deed_date": deed_day.isoformat(),
             "deed": pdf("deed.pdf"),
         },
     )
     assert response.status_code == 302
     change = AccountChangeRequest.objects.for_user(w["owner"]).get()
-    assert change.action == "add_owner" and change.deed_date == days_ago(10)
+    assert change.action == "add_owner" and change.deed_date == deed_day
     with system_access("t"):
         assert (
             Attachment.objects.filter(
@@ -250,7 +251,7 @@ def test_owner_asks_to_add_a_co_owner_with_the_recorded_deed(client, w):
     with system_access("t"):
         added = Ownership.objects.get(person=change.person)
         assert added.account_id == account.pk
-        assert added.start_date == days_ago(10) and added.ownership_type == "joint"
+        assert added.start_date == deed_day and added.ownership_type == "joint"
         assert Account.objects.filter(lot=w["lot"]).count() == accounts_before
         assert LedgerEntry.objects.count() == entries_before
         assert not EntryMoveNotice.objects.exists()
