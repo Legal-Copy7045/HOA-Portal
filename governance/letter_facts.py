@@ -1193,10 +1193,14 @@ def personal_terms() -> dict[str, set[str]]:
     from community.models import Lot, Person
 
     with system_access("letter: privacy guard"):
+        # Every display name and legal name, one-word names too, matched on
+        # whole words (Aikido #62, owner 2026-12-16; a surname alone is not
+        # matched: too many false alarms).
         names = {
             " ".join(n.split()).casefold()
-            for n in Person.objects.values_list("display_name", flat=True)
-            if n and len(n.split()) >= 2
+            for pair in Person.objects.values_list("display_name", "legal_name")
+            for n in pair
+            if n and len(n.strip()) >= 2
         }
         emails = {
             e.casefold() for e in Person.objects.exclude(email="").values_list("email", flat=True)

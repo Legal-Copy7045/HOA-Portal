@@ -750,3 +750,17 @@ def test_the_letter_is_called_the_annual_board_letter_everywhere_people_read():
             text = path.read_text(encoding="utf-8")
             found += [f"{path.relative_to(root)}" for _ in old.finditer(text)]
     assert not found, sorted(set(found))
+
+
+def test_one_word_names_and_legal_names_are_caught_but_not_surnames_alone():
+    """Aikido #62 (owner 2026-12-16)."""
+    PersonFactory(display_name="Marisol", legal_name="")
+    PersonFactory(display_name="Jo Quill", legal_name="Josephine Quillfeather")
+    terms = letter_facts.personal_terms()
+    assert letter_facts.find_personal("Thanks to Marisol for the plants", terms) == [
+        "a person's name"
+    ]
+    assert letter_facts.find_personal("Josephine Quillfeather led the cleanup", terms) == [
+        "a person's name"
+    ]
+    assert letter_facts.find_personal("The Quillfeathers hosted it", terms) == []
