@@ -143,8 +143,14 @@ urlpatterns = [
     # 0.90.0 (D195, D196): QR check-in, the minutes' review, action items.
     path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
     path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),
+    path("meetings/<int:pk>/leave/", lmv.meeting_leave, name="meeting_leave"),
     re_path(
-        r"^meetings/(?P<pk>[0-9]+)/check-in/(?P<action>code_on|code_off|walk_in|not_present)/$",
+        r"^meetings/(?P<pk>[0-9]+)/attendance-log/(?P<fmt>pdf|csv)/$",
+        lmv.meeting_attendance_log,
+        name="meeting_attendance_log",
+    ),
+    re_path(
+        r"^meetings/(?P<pk>[0-9]+)/check-in/(?P<action>code_on|code_off|walk_in|not_present|left)/$",
         lmv.meeting_checkin_action,
         name="meeting_checkin_action",
     ),

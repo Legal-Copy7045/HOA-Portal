@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-23243
+# highest issued: UNIT-23612
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18600,3 +18600,16 @@ UNIT-23240: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_
 UNIT-23241: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_late_is_skipped[schedule-21-false]"
 UNIT-23242: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_late_is_skipped[workflow_dispatch-21-true]"
 UNIT-23243: "regression/tests/test_walk_scope.py::test_the_night_keeps_its_results_and_writes_the_morning_list_before_the_artifact_check"
+UNIT-23600: "governance/tests/test_attendance_log.py::test_a_qr_check_in_logs_how_where_device_role_and_home"
+UNIT-23601: "governance/tests/test_attendance_log.py::test_a_computer_is_logged_as_a_computer_and_nothing_else_of_the_browser"
+UNIT-23602: "governance/tests/test_attendance_log.py::test_board_im_here_and_phone_and_walk_in_are_logged"
+UNIT-23603: "governance/tests/test_attendance_log.py::test_leaving_and_coming_back_makes_two_visits"
+UNIT-23604: "governance/tests/test_attendance_log.py::test_leaving_never_changes_the_quorum"
+UNIT-23605: "governance/tests/test_attendance_log.py::test_only_the_person_running_it_marks_someone_left"
+UNIT-23606: "governance/tests/test_attendance_log.py::test_not_present_closes_the_visit_in_the_log"
+UNIT-23607: "governance/tests/test_attendance_log.py::test_log_lines_are_append_only"
+UNIT-23608: "governance/tests/test_attendance_log.py::test_homes_count_once_and_household_members_are_apart"
+UNIT-23609: "governance/tests/test_attendance_log.py::test_the_screens_show_names_homes_and_counts_but_never_times_or_how"
+UNIT-23610: "governance/tests/test_attendance_log.py::test_an_owner_sees_only_their_own_status_and_the_count"
+UNIT-23611: "governance/tests/test_attendance_log.py::test_the_board_and_manager_read_the_log_as_pdf_and_spreadsheet"
+UNIT-23612: "governance/tests/test_attendance_log.py::test_a_spreadsheet_cell_never_runs_as_a_formula"

@@ -669,6 +669,10 @@ PROTECTED = {
     "meeting_here": ("GET", "executive_meeting"),
     "meeting_checkin": ("GET", "executive_meeting"),
     "meeting_checkin_action": ("POST", "executive_meeting"),
+    # Attendance (owner 2026-12-16): "I'm leaving" on a meeting one may open;
+    # the attendance log (PDF or spreadsheet) for the board and manager only.
+    "meeting_leave": ("POST", "executive_meeting"),
+    "meeting_attendance_log": ("GET", "executive_meeting"),
     "live_minutes": ("GET", "executive_meeting"),
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.
@@ -2073,6 +2077,8 @@ def _url(name, key, targets):
         kwargs["code"] = "1.0"
     elif name == "meeting_checkin_action":
         kwargs["action"] = "walk_in"
+    elif name == "meeting_attendance_log":
+        kwargs["fmt"] = "pdf"
     elif name == "records_request_action":
         kwargs["action"] = "withdraw"
     elif name == "vote_action" or name == "survey_action":

@@ -39,3 +39,7 @@
   since: "0.100.x"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_live_qr_presence.py::", "^manual:live meeting qr presence: "]
+- feature: "Meeting attendance by home and the attendance log (owner 2026-12-16): the check-in screen and the board's live page show each attendee's name and, small, the first line of their address, plus the homes represented by an owner (a home counted once, of the homes with an owner on the meeting date) and the people count, never times or how someone came; long lists keep their own short scroll and a name filter. Owners see only their own status, I'm leaving and the homes count; the screen share shows counts only. Every join and leave is an append-only log line (how, where in the room/online/phone, phone or computer only, role and homes on the day); I'm leaving and the chair's Mark as left close a visit, a later scan opens another; leaving never changes the quorum. The board and manager read the log as a PDF or spreadsheet beside the minutes (audited by ids; spreadsheet cells never run as formulas)"
+  since: "unreleased"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_attendance_log.py::", "^manual:meeting attendance: "]

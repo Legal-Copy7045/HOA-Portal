@@ -28,7 +28,7 @@ from django.views.decorators.http import require_POST
 from community.models import Person
 from core import policy
 from core.scoping import system_access
-from governance import agenda, checkin, live_chair
+from governance import agenda, attendance_log, checkin, live_chair
 from governance import live_meeting as live
 from governance import live_minutes as minutes_service
 from governance.models import DisputeOutcome, Meeting
@@ -373,7 +373,11 @@ def meeting_here(request, pk, code):
             return HttpResponseBadRequest("This check-in code is not valid: scan the code again.")
         try:
             arrival, new = checkin.arrive(
-                meeting, request.POST.get("code", ""), actor=request.user, request=request
+                meeting,
+                request.POST.get("code", ""),
+                actor=request.user,
+                request=request,
+                where=request.POST.get("where", ""),
             )
         except checkin.CheckInError as exc:
             messages.error(request, str(exc))
@@ -428,12 +432,22 @@ def meeting_checkin(request, pk):
     sees_list = show or runs or checkin.may_see_list(request.user, meeting)
     if not (sees_list or chaired):
         raise Http404
+    # Who came, with their homes for the board, the manager and the person
+    # running it (owner 2026-12-16: measure homeowner attendance); kept
+    # after the meeting as its attendance record.
+    rows = checkin.attendance(meeting) if sees_list else []
+    show_homes = sees_list and checkin.may_see_homes(request.user, meeting)
+    if not show_homes:
+        for r in rows:
+            r["homes"] = []
     ctx = {
         "m": meeting,
         "show": show and checkin.is_open(meeting),
         "applies": checkin.applies(meeting),
         "ended": checkin.ended(meeting),
-        "arrivals": checkin.arrivals(meeting) if sees_list else [],
+        "arrivals": rows,
+        "show_homes": show_homes,
+        "summary": checkin.homes_summary(meeting, rows) if show_homes else None,
         "runs": runs,
         "chaired": chaired,
         "qr": None,
@@ -447,6 +461,9 @@ def meeting_checkin(request, pk):
         ctx["qr"] = checkin.qr_svg(url)
     if ctx["runs"] and not ctx["ended"] and ctx["applies"]:
         ctx["walk_ins"] = checkin.walk_in_choices(meeting)
+        ctx["reversible"] = [r for r in rows if r["id"]]
+        ctx["here_now"] = [r for r in rows if attendance_log.is_in(meeting, r["person_id"])]
+    ctx["log_link"] = bool(rows) and attendance_log.may_read(request.user)
     template = (
         "governance/live/_checkin.html"
         if request.GET.get("part")
@@ -471,6 +488,11 @@ def meeting_checkin_action(request, pk, action):
             messages.success(
                 request, "Check-in code on." if action == "code_on" else "Check-in code off."
             )
+        elif action == "left":
+            attendance_log.mark_left(
+                meeting, request.POST.get("person"), actor=request.user, request=request
+            )
+            messages.success(request, "Marked as left.")
         elif action == "not_present":
             checkin.not_present(
                 meeting,
@@ -485,9 +507,54 @@ def meeting_checkin_action(request, pk, action):
                 meeting, request.POST.get("person"), actor=request.user, request=request
             )
             messages.success(request, "Added to the attendance.")
-    except checkin.CheckInError as exc:
+    except (checkin.CheckInError, attendance_log.AttendanceError) as exc:
         messages.error(request, str(exc))
     return redirect("meeting_checkin", pk=meeting.pk)
+
+
+@login_required
+@require_POST
+def meeting_leave(request, pk):
+    """ "I'm leaving" (owner 2026-12-16): the attendance log notes the time;
+    it changes nothing else (the quorum rule is unchanged)."""
+    meeting = _visible_meeting(request, pk)
+    try:
+        attendance_log.leave(meeting, actor=request.user, request=request)
+    except attendance_log.AttendanceError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Thanks for coming. Scan the code again if you come back.")
+    return redirect(_after_checkin(request.user, meeting))
+
+
+@login_required
+def meeting_attendance_log(request, pk, fmt):
+    """The meeting's attendance log, to keep with the minutes: a PDF or a
+    spreadsheet (CSV), for the board and the manager only. Audited by ids."""
+    meeting = _visible_meeting(request, pk)
+    if not attendance_log.may_read(request.user) or fmt not in ("pdf", "csv"):
+        raise Http404
+    from django.http import HttpResponse
+
+    from audit.services import record_event
+    from documents.attachments import pdf_response
+
+    record_event(
+        "meeting.attendance_log_read",
+        actor=request.user,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, "format": fmt},
+    )
+    when = timezone.localtime(meeting.starts_at)
+    name = f"attendance-{when:%Y-%m-%d}-{meeting.pk}"
+    if fmt == "pdf":
+        return pdf_response(attendance_log.as_pdf(meeting), f"{name}.pdf")
+    response = HttpResponse(attendance_log.as_csv(meeting), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{name}.csv"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # --- 0.90.0: review and publish the minutes (D195) ----------------------------------------------

@@ -2865,6 +2865,33 @@ button.live-item { cursor: pointer; white-space: normal; justify-content: space-
 pre.minutes-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
 .checkin-code { max-width: 20rem; width: 100%; }
 .checkin-code svg { width: 100%; max-width: 20rem; height: auto; aspect-ratio: 1 / 1; display: block; background: #fff; overflow: visible; }
+/* Attendance (owner 2026-12-16): names and, small, the first line of the
+   address; the homes represented large; the list keeps its own short scroll so
+   the page never becomes a long list. Times and how are in the log only. */
+.attendance-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; }
+.attendance-head h2 { margin: 0; }
+.attendance-stats { display: flex; gap: .5rem; flex-wrap: wrap; }
+.attendance-stat { margin: 0; display: flex; align-items: baseline; gap: .35rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .35rem .65rem; }
+.attendance-stat strong { font-size: 1.5rem; line-height: 1; }
+.attendance-stat span { font-size: .85rem; color: var(--muted); }
+.attendance-filter { width: 100%; max-width: 22rem; }
+.attendance-names { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .1rem 1rem; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
+.attendance-names > li { display: flex; flex-direction: column; padding: .3rem 0; border-bottom: 1px solid var(--line-2); min-width: 0; }
+.attendance-names > li[hidden] { display: none; }
+.attendance-name { font-weight: 600; overflow-wrap: anywhere; }
+.attendance-home { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.attendance-fix-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: .5rem; }
+.attendance-log-links a { margin-left: .5rem; }
+.attendance-mini .attendance-names { grid-template-columns: minmax(0, 1fr); max-height: 14rem; margin-top: .4rem; }
+.attendance-mini .attendance-filter { margin-top: .4rem; }
+.attendance-more { margin: .5rem 0 0; }
+.attendance-line { margin: 0; font-size: .9rem; }
+.attendance-line strong { font-size: 1.15rem; }
+.attendance-me-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.attendance-me-row p { margin: 0; }
+.here-where { border: 0; padding: 0; margin: 0 0 .75rem; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.here-where legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
+.here-where label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
 @media (max-width: 1100px) { .live-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .checkin-screen { grid-template-columns: minmax(0, 1fr); }

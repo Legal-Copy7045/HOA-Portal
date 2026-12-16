@@ -20,7 +20,10 @@ body.present { font: 2vw/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Aria
 .meeting-band-when { font-size: 1.5vw; }
 .present-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; border-bottom: .2vw solid var(--accent); }
 .present-head h1 { font-size: 3vw; margin: 0 0 .6vw; }
-.present-quorum, .present-state { color: var(--muted); margin: 0; }
+.present-quorum, .present-state, .present-homes { color: var(--muted); margin: 0; }
+.present-homes strong { color: var(--ink); }
+.present-figures { display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: .3vw; flex: 0 0 auto; }
+.present-figures p { font-size: 1.6vw; white-space: nowrap; }
 .present-body { display: grid; grid-template-columns: 2fr 3fr; gap: 3vw; flex: 1; min-height: 0; }
 .present-agenda { margin: 0; padding-left: 0; list-style: none; overflow: hidden; }
 .present-agenda li { padding: .4vw .8vw; border-radius: .5vw; color: var(--muted); }

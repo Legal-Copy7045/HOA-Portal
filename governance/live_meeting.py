@@ -534,6 +534,16 @@ def check_in(meeting, *, actor, request) -> MeetingCheckIn:
             recorded_by=actor,
         )
         _touch(live)
+        from governance import attendance_log
+
+        attendance_log.log_join(
+            meeting,
+            me.pk,
+            attendance_log.AttendanceHow.HERE,
+            where=getattr(request, "POST", {}).get("where", ""),
+            actor=actor,
+            request=request,
+        )
         _audit(
             "meeting.checked_in",
             actor,
@@ -571,6 +581,17 @@ def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingChe
             meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
         )
         _touch(live)
+        from governance import attendance_log
+
+        attendance_log.log_join(
+            meeting,
+            person.pk,
+            attendance_log.AttendanceHow.PHONE,
+            where=attendance_log.AttendanceWhere.PHONE,
+            actor=actor,
+            request=request,
+            own=False,
+        )
         _audit(
             "meeting.checked_in",
             actor,

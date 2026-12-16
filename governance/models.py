@@ -1414,6 +1414,11 @@ from governance.models_letter import (  # noqa: E402, F401
 from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     ActionItem,
     ArrivalHow,
+    AttendanceDevice,
+    AttendanceEvent,
+    AttendanceHow,
+    AttendanceKind,
+    AttendanceWhere,
     CheckInHow,
     DisputeOutcome,
     LiveBallot,

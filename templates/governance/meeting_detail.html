@@ -14,6 +14,7 @@
     {% include "governance/meeting/_workspace.html" %}
   {% else %}
   {% if workspace_link %}<p class="small ws-link" data-testid="workspace-link">{% if request.GET.view == "owner" %}{% if m.kind == "executive" %}Owners cannot open an executive session; this is how it would look. {% else %}This is the page owners see. {% endif %}{% endif %}<a href="?step=next">Run this meeting: notice, agenda, packet, minutes</a> (opens in Board Mode).</p>{% endif %}
+  {% if my_attendance %}<section class="card attendance-me" data-testid="my-attendance"><div class="attendance-me-row"><p class="grow">{% if my_attendance.in %}{% icon "check" %} <strong>You're checked in.</strong>{% else %}You left the meeting. Scan the code on the screen again if you come back.{% endif %}</p><p class="attendance-count small" data-testid="my-attendance-homes"><strong>{{ my_attendance.represented }}</strong> of {{ my_attendance.of }} homes represented</p>{% if my_attendance.in %}<form method="post" action="{% url 'meeting_leave' m.pk %}">{% csrf_token %}<button type="submit" class="secondary small" data-testid="my-attendance-leave">I'm leaving</button></form>{% endif %}</div></section>{% endif %}
   {% if live_watch.live %}<div data-live-url="{% url 'meeting_live_status' m.pk %}" data-live-every="5">{% include "governance/live/_owner.html" with watch=live_watch %}</div><script src="{% static 'js/live-poll.js' %}"></script>{% endif %}
   <div class="split">
     <section class="card prose" data-testid="meeting-agenda"><h2>Agenda</h2>

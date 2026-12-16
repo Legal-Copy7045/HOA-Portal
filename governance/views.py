@@ -311,6 +311,10 @@ def render_meeting(
     extra["live_state"] = live_state
     if not workspace and live_state is not None:
         extra["live_watch"] = live_meeting.public_view(meeting)
+    if not workspace:
+        from governance import attendance_log
+
+        extra["my_attendance"] = attendance_log.my_status(meeting, user)
     return render(
         request,
         "governance/meeting_detail.html",
