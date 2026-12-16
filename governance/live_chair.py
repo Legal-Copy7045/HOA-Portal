@@ -720,13 +720,16 @@ def _tell_assignee(action, meeting) -> None:
     from django.core.mail import send_mail
 
     from accounts.models import User
-    from core.email import mail_about
+    from core.email import BOARD, mail_about, mail_kind
     from core.site_name import short_name
 
     user = User.objects.filter(pk=action.assignee_id, is_active=True).first()
     if user is None or not user.email:
         return
-    with mail_about("action_item", action.pk):
+    # Role mail (D164): sent because of a board or manager role, so a member
+    # whose role the elevation guard holds gets the notice instead of the
+    # action's text, which may come from an executive session (Aikido #10).
+    with mail_kind(BOARD), mail_about("action_item", action.pk):
         send_mail(
             f"[{short_name()}] An action item for you, due {_short(action.due_on)}",
             f"From the meeting on {_day(meeting.starts_at)}: {action.text}\n\nDue "

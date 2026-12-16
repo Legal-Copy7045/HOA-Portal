@@ -839,3 +839,25 @@ def test_a_bylaws_amendment_named_only_in_the_motion_is_refused_too(w):
     _post(c[0], m, "owner_vote")
     assert live_meeting.open_decision(m) is None
     assert not Vote.objects.exists()
+
+
+def test_the_action_item_email_is_role_mail(w, monkeypatch):
+    """Aikido #10 (D164): the assignee's email is sent because of a board or
+    manager role, so it goes as role mail and the elevation guard can hold it
+    for a member whose role it holds."""
+    import django.core.mail
+
+    from core import email as core_email
+
+    kinds = []
+    monkeypatch.setattr(
+        django.core.mail, "send_mail", lambda *a, **k: kinds.append(core_email._kind.get())
+    )
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0])
+    _post(c[0], m, "item", item=item.pk)
+    due = (timezone.localdate() + datetime.timedelta(days=10)).isoformat()
+    _post(c[0], m, "action_add", item=item.pk, text="Call the paver", assignee=b[1].pk, due_on=due)
+    assert ActionItem.objects.filter(text="Call the paver").exists()
+    assert kinds == [core_email.BOARD]
