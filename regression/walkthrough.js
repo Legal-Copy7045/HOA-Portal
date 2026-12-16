@@ -67,6 +67,16 @@ if (unknownRoles.length) {
   process.exit(2);
 }
 const roles = ONLY.length ? allRoles.filter((r) => ONLY.includes(r)) : allRoles;
+// WALK_SCOPE (D-WALK-NIGHTLY, owner 2026-12-15: "Do full walks overnight"; "Only the areas it
+// changes"): a pull request's walk, regression/walk_scope.py's plan as JSON. Only pages whose
+// address matches one of its patterns are opened and checked (desktop and phone, in their
+// states); the others are only read for their links (one request, no browser), so the pages
+// behind them are still found. No board effort pass; the mode and first-time homeowner passes
+// only with the home page. Unset: the whole walk, as the nightly and full-check walks run.
+const SCOPE = process.env.WALK_SCOPE ? JSON.parse(fs.readFileSync(process.env.WALK_SCOPE, 'utf8')) : null;
+const SCOPE_RES = SCOPE ? SCOPE.pages.map((p) => new RegExp(p)) : [];
+const inScope = (href) => !SCOPE || SCOPE_RES.some((re) => re.test(href.split('?')[0].replace(/^\//, '')));
+const HOME_IN_SCOPE = inScope('/');
 const WIDTHS = {
   desktop: { viewport: { width: 1280, height: 900 } },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
@@ -671,6 +681,21 @@ function addPageChecks(rec, role, width, key, add) {
   add(`${role} ${width}: ${key} has no console or CSP errors`, rec.console.length === 0, rec.console.join(' | '), ev);
 }
 
+// A page outside the scope: its same-site links from the HTML, without opening it in a browser.
+async function linksOf(page, href) {
+  try {
+    const resp = await page.request.get(base + href);
+    const type = resp.headers()['content-type'] || '';
+    if (!type.startsWith('text/html')) return [];
+    const html = await resp.text();
+    const found = [];
+    for (const m of html.matchAll(/href="(\/[^"#]*)"/g)) found.push(m[1].replace(/&amp;/g, '&'));
+    return found;
+  } catch (e) {
+    return [];
+  }
+}
+
 async function walkRole(browser, role) {
   progress('start', role);
   const results = [];
@@ -705,7 +730,7 @@ async function walkRole(browser, role) {
     if (DOWNLOADS.some((d) => d.re.test(href)) && !downloads.has(key)) downloads.set(key, href);
     if (SKIP.some((re) => re.test(href))) return;
     if (via.has(key)) {
-      if (key !== href.split('?')[0] && SAMPLES > 1) {
+      if (key !== href.split('?')[0] && SAMPLES > 1 && inScope(href)) {
         const list = samples.get(key) || samples.set(key, new Set()).get(key);
         if (list.size < 40) list.add(href);
       }
@@ -743,6 +768,11 @@ async function walkRole(browser, role) {
     count += 1;
     if (count % PROGRESS_EVERY === 0) progress('page', role, { page: count, pages: count + queue.length });
     const key = pattern(p);
+    if (!inScope(p)) {
+      // Outside a pull request's scope: read for its links only (D-WALK-NIGHTLY).
+      for (const href of await linksOf(views.desktop.page, p)) push(href, 'link', key);
+      continue;
+    }
     // A second or third record of a type already opened (queued by the sample pass below):
     // opened only when it shows the page in a state not seen yet.
     const sample = pages[key] !== undefined;
@@ -798,8 +828,9 @@ async function walkRole(browser, role) {
     for (const href of d.hrefs || []) push(href, 'link', key);
     for (const href of (pages[key].phone && pages[key].phone.hrefs) || []) push(href, 'link', key);
   }
-  if (queue.length) add(`${role}: walkthrough reached every page type`, false, `stopped at ${MAX_PAGES} pages; ${queue.length} not visited`);
+  if (queue.length && !SCOPE) add(`${role}: walkthrough reached every page type`, false, `stopped at ${MAX_PAGES} pages; ${queue.length} not visited`);
   for (const [key, href] of downloads) {
+    if (!inScope(href)) continue;
     const want = DOWNLOADS.find((d) => d.re.test(href));
     let status = 0;
     let type = '';
@@ -864,8 +895,10 @@ async function walkRole(browser, role) {
     inv[width].menu.tile_count = Object.values(hubs).reduce((n, h) => n + h.tiles.length, 0);
     for (const rec of inv[width].pages) delete rec.hrefs;
   }
-  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, errName(e)); }
-  if (role === 'owner') {
+  if (HOME_IN_SCOPE) {
+    try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, errName(e)); }
+  }
+  if (role === 'owner' && HOME_IN_SCOPE) {
     try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, errName(e)); }
   }
   for (const v of Object.values(views)) await v.ctx.close();
@@ -894,7 +927,7 @@ async function walkRole(browser, role) {
   // it runs after the crawl, on its own contexts.
   let effort = null;
   // The board effort pass is part of the whole walk only (not a WALK_ROLES subset).
-  if (process.env.WALK_EFFORT_SPEC && !ONLY.length) {
+  if (process.env.WALK_EFFORT_SPEC && !ONLY.length && !SCOPE) {
     try {
       const secrets = process.env.WALK_EFFORT_SECRETS ? JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SECRETS, 'utf8')) : {};
       effort = await require('./effort.js').run({

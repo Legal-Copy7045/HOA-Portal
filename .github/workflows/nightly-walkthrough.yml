@@ -27,7 +27,11 @@ name: nightly walkthrough
 
 on:
   schedule:
-    - cron: "15 5 * * *"  # 05:15 UTC = 00:15 Eastern standard time (01:15 in summer time), on main; owner 2026-12-09
+    # 06:30 UTC = 1:30 AM Eastern standard time (2:30 in summer time), on main (D-WALK-NIGHTLY, owner
+    # 2026-12-15). GitHub starts this repository's schedules hours late (05:15 runs began at 3-6 PM
+    # Eastern, beside the day's releases), so a scheduled Claude task also starts it by hand at 06:30 UTC,
+    # and a scheduled run that starts outside 05:00-11:59 UTC is skipped (job "where").
+    - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
       ref:
@@ -59,6 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     outputs:
+      go: ${{ steps.where.outputs.go }}
       pc: ${{ steps.where.outputs.pc }}
       ref: ${{ steps.where.outputs.ref }}
     steps:
@@ -84,6 +89,14 @@ jobs:
             "refs/heads/$WALK_REF" >/dev/null; then
             echo "::error::$WALK_REF is not a branch of this repository"; exit 1
           fi
+          # D-WALK-NIGHTLY: a schedule GitHub started late (in the day's release hours) is skipped.
+          hour=$((10#${NOW_UTC_HOUR:-$(date -u +%H)}))  # NOW_UTC_HOUR: the tests' clock only
+          if [ "$EVENT" = schedule ] && { [ "$hour" -lt 5 ] || [ "$hour" -gt 11 ]; }; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "Started late by GitHub (${hour}:00 UTC): skipped, the night's walk runs at 06:30 UTC."
+            exit 0
+          fi
+          echo "go=true" >> "$GITHUB_OUTPUT"
           pc=false
           if [ "$WALK_REF" = main ] && [ "$WORKFLOW_REF" = refs/heads/main ] \
             && { [ "$EVENT" = schedule ] || [ "$WALK_RUNNER" = pc ]; } && [ "${LOCAL_RUNNER,,}" != off ]; then
@@ -95,6 +108,7 @@ jobs:
 
   walkthrough:
     needs: [where]
+    if: needs.where.outputs.go == 'true'
     runs-on: ${{ needs.where.outputs.pc == 'true' && fromJSON('["self-hosted","hoa-walk"]') || 'ubuntu-24.04' }}
     # E5: the private terms (PRIVACY_DENYLIST) only for main on the PC (the environment allows main only).
     environment: ${{ needs.where.outputs.pc == 'true' && 'privacy' || '' }}
@@ -193,6 +207,11 @@ jobs:
         run: >-
           python regression/nightly_report.py --dest "regression/out/nightly/$NAME"
           --commit "$SHA" --ref "$WALK_REF" --started "$STARTED" --summary regression/out/nightly-summary.md
+      # D-WALK-NIGHTLY (owner 2026-12-15: "then we can look at fixes each morning"): before the
+      # artifact check, in the same step (the one that reads the private terms), the night's results
+      # (check names and statuses only) are kept on the PC for the next day's pull request walks to
+      # compare with, and the morning list (failing pages, new since the night before) goes in the
+      # run's summary and in one notice the morning summary reads through the API.
       - name: Check the artifact (expected files, no sign-in material, privacy guard)
         id: artifact
         if: steps.due.outputs.run == 'true' && !cancelled()
@@ -201,7 +220,10 @@ jobs:
           # E5: set only for main on the PC (environment "privacy" above); elsewhere empty, and the
           # check says the private terms were not read.
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
-        run: python .github/scripts/nightly_walk.py artifact "regression/out/nightly/$NAME"
+        run: |
+          python .github/scripts/nightly_walk.py keep
+          python .github/scripts/nightly_walk.py morning
+          python .github/scripts/nightly_walk.py artifact "regression/out/nightly/$NAME"
       # The run's colour and how long to keep the report (owner 2026-12-09; 0.89.0 security review E-1):
       # read from the report's own data. A red walk is kept 7 days, a green one 2.
       - name: Verdict (red or green, and the report's retention)

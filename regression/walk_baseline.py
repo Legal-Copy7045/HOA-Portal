@@ -20,6 +20,7 @@ subset walk (``WALK_ROLES``, ``WALK_FLOWS_ONLY``) or another machine can differ.
 from __future__ import annotations
 
 import json
+import os
 import subprocess  # nosec B404 - git only, fixed arguments
 import sys
 from datetime import UTC, datetime
@@ -28,6 +29,21 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "out" / "walkthrough-checks.json"
 BASELINE = HERE / "baselines" / "walk.json"
+# A pull request's walk plan (regression/walk_scope.py, D-WALK-NIGHTLY): present when the walk
+# covered only what the pull request changes.
+SCOPE = HERE / "out" / "walk-scope.json"
+
+
+def reference() -> Path:
+    """What a walk is compared with: last night's whole walk of main on this machine
+    (WALK_REFERENCE, kept by .github/scripts/nightly_walk.py keep, D-WALK-NIGHTLY) when there
+    is one, else the stored baseline."""
+    night = os.environ.get("WALK_REFERENCE", "").strip()
+    if night and Path(night).is_file():
+        return Path(night)
+    return BASELINE
+
+
 NOT_RUN = "not produced by this run"
 OWN_CHECK = "baseline: "  # the comparison's own check is never part of a baseline
 
@@ -94,7 +110,7 @@ def _rank(status: str) -> int:
 def compare_results(results: list[dict], baseline: Path | None = None) -> dict:
     """The same, for results in memory (the walkthrough stage's own, before it writes them).
     Checks the stage did not produce are left out."""
-    baseline = baseline or BASELINE
+    baseline = baseline or reference()
     if not baseline.is_file():
         return {}
     base = json.loads(baseline.read_text(encoding="utf-8"))
@@ -142,10 +158,32 @@ LAYOUT_WORDS = (
 )
 
 
-def gate(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
+def gate(
+    results_path: Path = RESULTS, baseline: Path | None = None, scoped: bool | None = None
+) -> list[str]:
     """What stops a release (0.110): every failing layout check, and every check that passes in
-    the baseline and fails now. Empty when the walk may pass."""
+    the baseline and fails now. Empty when the walk may pass.
+
+    A pull request's scoped walk (D-WALK-NIGHTLY, owner 2026-12-15) stops only on what it
+    brings: a check that fails now and did not fail in last night's walk of main (layout or
+    not), and a flow that never reported. What already failed last night is the morning list's,
+    not the release's (see ``already``)."""
     results = _results(results_path)
+    scoped = SCOPE.is_file() if scoped is None else scoped
+    if scoped:
+        diff = compare_results(results, baseline)
+        now_failing = {r["check"] for r in results if r["status"] == "fail"}
+        stops = [
+            f"missing: {r['check']}"
+            for r in results
+            if r["status"] == "fail"
+            and (r["check"] == "flows ran" or r["check"].startswith("flows: "))
+        ]
+        if not diff:  # nothing to compare with: every failure is the release's
+            return stops + sorted(f"fails: {c}" for c in now_failing if not c.startswith("flows"))
+        return stops + [
+            f"new: {c}" for c in diff["new"] if c in now_failing and not c.startswith("flows")
+        ]
     stops = [
         f"layout: {r['check']}"
         for r in results
@@ -169,11 +207,29 @@ def gate(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str
     return stops
 
 
+def already(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
+    """Checks failing now that already failed in the reference walk (a scoped walk lets
+    these through: they are on the morning list)."""
+    results = _results(results_path)
+    base = baseline or reference()
+    if not base.is_file():
+        return []
+    was = {r["check"] for r in json.loads(base.read_text(encoding="utf-8")).get("not_passing", [])
+           if r.get("status") == "fail"}  # fmt: skip
+    return sorted(r["check"] for r in results if r["status"] == "fail" and r["check"] in was)
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["gate"]:
         stops = gate()
         for line in stops[:2000]:
             print(f"  {line}")
+        if SCOPE.is_file():
+            old = already()
+            print(f"compared with {reference().name}; {len(old)} failing check(s) already "
+                  "failed on main last night (the morning list's, not this release's)")  # fmt: skip
+            for line in old[:40]:
+                print(f"  already: {line}")
         print(f"walk gate: {len(stops)} problem(s)" if stops else "walk gate: clear")
         return 1 if stops else 0
     if argv[:1] == ["save"]:
