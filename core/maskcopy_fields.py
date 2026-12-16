@@ -1104,7 +1104,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "detail": TEXT,
         "resolution": TEXT,
     },
-    "payments.StripeBalanceTransaction": {"bt_id": REF, "type": K, "source_id": REF},
+    "payments.StripeBalanceTransaction": {
+        "bt_id": REF,
+        "type": K,
+        "source_id": REF,
+        "payment_intent_id": REF,
+    },
     "payments.StripePayout": {"payout_id": REF, "status": K},
     "payments.StripePayoutItem": {"bt_id": REF},
     "payments.StripeReconciliation": {"problems": K, "closed_problems": K},
@@ -1357,6 +1362,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "title": TEXT,
         "tone": K,
     },
+    # D-LETTER-SKIP: the board's reason for not sending a year's letter.
+    "governance.LetterSkip": {"reason": TEXT},
     "governance.PresidentsLetterApproval": {"body_sha256": K, "decision": K, "note": TEXT},
     "governance.PublishedLetter": {
         "body": TEXT,

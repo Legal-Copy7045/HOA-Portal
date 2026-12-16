@@ -41,6 +41,7 @@ from pathlib import Path
 import pytest
 from django.db import transaction
 
+from core.tests import clock
 from regression.scenarios import personas as P
 
 OUT = Path(
@@ -126,7 +127,13 @@ def _persona_world(django_db_setup, django_db_blocker):
         atomic = transaction.atomic()
         atomic.__enter__()
         try:
-            yield P.build()
+            # Built on one day, its moment kept: a scenario after midnight runs
+            # at that moment (``world`` below; core/tests/clock.py, 0.120.1).
+            with clock.one_day():
+                began = clock.began()
+                built = P.build()
+            built.began = began
+            yield built
         finally:
             transaction.set_rollback(True)
             atomic.__exit__(None, None, None)
@@ -134,6 +141,11 @@ def _persona_world(django_db_setup, django_db_blocker):
 
 @pytest.fixture
 def world(_persona_world, db, settings):
+    with clock.at(_persona_world.began):
+        yield _fresh_logins(_persona_world)
+
+
+def _fresh_logins(_persona_world):
     from django.core.cache import cache
 
     # Used authenticator codes and sign-in rate limits live in the cache:

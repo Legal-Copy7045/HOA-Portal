@@ -891,6 +891,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "push",
         "payments_live",
         "livepatch",
+        # The outside heartbeat (0.119.0).
+        "heartbeat",
         # The test box's public key (D132).
         "test_box",
     ),

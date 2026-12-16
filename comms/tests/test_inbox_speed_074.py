@@ -481,9 +481,10 @@ def test_count_chip_words_say_who_has_it(client, w):
 # --- 5. Conversations -------------------------------------------------------------------------
 
 
-def _light(pk, mid, refs="", subject="S", sender="h", days=0):
+def _light(pk, mid, refs="", subject="S", sender="h", days=0, auth="checked"):
     at = timezone.now() - datetime.timedelta(days=days)
     return {
+        "auth": auth,
         "pk": pk,
         "message_id": mid,
         "in_reply_to": refs,
@@ -508,6 +509,21 @@ def test_grouping_by_headers_then_subject_and_sender():
     g = next(g for g in inbox_speed.group(rows) if 1 in g.ids)
     assert g.newest == 4 and g.count == 4 and g.value.startswith("4,")
     assert inbox_speed.subject_key("Re: Fwd:  The  Gate") == "the gate"
+    assert not g.unchecked
+
+
+def test_mail_the_server_could_not_check_never_joins_a_checked_row():
+    """Aikido #50: a forged From with the resident's subject or message id,
+    back-dated so the real email stays the row's face, is its own row, and a
+    row holding any unchecked email shows "Not checked"."""
+    rows = [
+        _light(1, "<a@x>", subject="Fence", days=1),
+        _light(2, "<f@x>", "<a@x>", subject="Re: Fence", days=9, auth="not_checked"),
+        _light(3, "<g@x>", "", subject="Fence", days=8, auth="not_checked"),
+    ]
+    groups = {tuple(sorted(g.ids)): g for g in inbox_speed.group(rows)}
+    assert set(groups) == {(1,), (2, 3)}
+    assert not groups[(1,)].unchecked and groups[(2, 3)].unchecked
 
 
 def test_the_list_shows_one_row_per_conversation_and_files_it_whole(client, w):

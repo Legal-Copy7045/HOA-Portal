@@ -6,6 +6,82 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.120.2 — 2026-12-16
+
+Releases are no longer held up by cosmetic findings (owner, 2026-12-16: "when we find a low severity issue, such as cut-off text or non-functional issues, can we let the test pass, and build the fix into a future release?").
+
+- Change: in a pull request's walk, a problem with how a page looks (cut-off text, spacing, alignment, wrapping, sizes, label wording) is a low finding. It no longer fails the merge check; the run lists it in a notice, the next morning's list keeps it until it is fixed, and the next release fixes it. Anything about what a page or flow does (errors, downloads, who sees what, a flow that does not finish) still stops the merge (D-WALK-LOWS).
+- Change: a release's walk no longer crawls pages; it runs only the multi-person flows its changes touch (and the guide checks). Every page is still crawled every night on main, and what that finds goes on the morning list (owner, 2026-12-16). Measured: the release walk drops from 30-58 minutes to about 10.
+- Change: a multi-person flow that fails in the walk is tried once more on its own before it counts (at most three flows; more failures than that is not a flake). One that passes the second time is listed as flaky and stays on the morning list until its cause is fixed; one that fails again stops the merge as before.
+- Change: the weekly full CI run on main (Sundays) gets a script that lists its failing tests in one notice for the Monday release check, so they are fixed in the next release (owner, 2026-12-16: weekly, not nightly, so no release waits behind it); the CI step that runs it comes with the next release that changes workflows, so this release's CI could run on Bruce. It had been red since 2026-11-29 on one test that read the weekly run's own simulation setting; that test is fixed.
+- Change (release steps, owner 2026-12-16): releases no longer wait for the owner's screenshot review. Screenshots are sent only for meaningful visual changes, with or after the merge, and tweaks go into a later catch-up release.
+- Change (release steps, owner 2026-12-16): when Aikido comments on a release that has just been marked ready, the release goes back to draft and its CI run is cancelled, all the comments are fixed in one push, and then it is marked ready again, so the full CI runs once. After that first round, only a real security issue or a genuine medium-or-higher weakness holds the merge; low-risk and hardening comments go to the catch-up release.
+- Expected time: nothing added to a clean walk; about 5 to 15 minutes saved on every release from the shorter walk, about 1 to 1.5 hours saved whenever a cosmetic finding would have meant another full CI round, and 35 to 60 minutes per flaky flow.
+
+## 0.120.1 — 2026-12-16
+
+Test fix only: the test suite no longer fails when a run crosses midnight in the community's time zone (owner, 2026-12-16; 0.115.0's CI failed that way at 05:00 UTC and held up the night's releases). Nothing on screen changes and nothing needs doing.
+
+- Fix: a test that starts in the last half hour before midnight now runs on that day throughout (it read one day before midnight and another after).
+- Fix: the persona world and the demo seed are built on one day, and their tests run on that day after midnight (the sale "30 days ago" and a check issued "today" moved by a day).
+- Fix: the co-owner deed test reads its date once.
+
+## 0.120.0 — 2026-12-16
+
+A single board member can do all of setup alone (owner, 2026-12-16: "the home owners import needs to allow the single member to import themselves as well"; "the setup mode needs to allow a single board member to do everything, and not have to wait for other board members").
+
+- Fix: the only board member's own home in Import homes and owners. Before, it was imported only if their passkey or app check was still fresh when they opened the check page; once the check had lapsed, the home was quietly marked "Lists you: left for another board member" and skipped. Now it is always planned like any other home (its owners, collection stage and emails), shown as "Your home: you confirm it's you when you import", and Import asks for the passkey or app first, then records it as approved alone. With a second board member, one's own home is still left for them (D65).
+- Change: five steps that needed another board member even in setup mode can now be done alone, after a passkey or app check, in initial setup mode or by the only board member: approving the Annual Board Letter you sent, a committee's sender name you proposed, counting petty cash as its custodian, deciding an owner or contacts change you asked for (for the only board member, also one that removes or renames them; a request that adds them still goes to another board member), and correcting an opening balance with no 24-hour notice. Each is recorded and shown to the next board member, as before.
+- Unchanged (owner's choice): setup mode still refuses anything that moves real money (live payment keys, a live bank connection, real automatic charges and checks). Also unchanged: an owner's account recovery wait, the owners' vote on a special assessment (Declaration § 8.6), no board seat for oneself, and two people to reopen setup mode after it ends.
+
+## 0.119.1 — 2026-12-16
+
+Fix only: the release checks of 0.119.0.
+
+- Fix: a made-up test address in the heartbeat tests looked like a private value to the repository's privacy check, which held back the 0.119.0 release. It is now a plain made-up address. Nothing in the portal changes; 0.119.0's notes below apply.
+
+## 0.119.0 — 2026-12-16
+
+The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).
+
+- Change: production moved from prod.oakcreekhoa.com to oakcreekhoa.com (www and the old address send visitors there with a permanent redirect, keeping the page). The repository's Cloudflare plan now describes the zone as it runs: SSL Full (strict) by default, probes for any `.php` page refused, a one-click browser check for a sign-in whose password is in known leaks (Cloudflare's leaked-password detection), AI crawlers blocked, continuous script monitoring on (report-only: it lists the scripts the pages load and never blocks one), the country check on every portal host, and an old address answered with a redirect (D156 addendum). `apply.py --check` finds no drift.
+- New: a guided way to change the web address of an installed portal. It asks for the new address and whether the old one keeps working, changes only the address settings, recreates the web server and the worker, and checks the site answers at the new address and the worker stays up, putting the old settings back if not. The setup guide's server step shows the address emailed links use.
+- New: Outside heartbeat on Keys and connections (sysadmins): paste a Checkly heartbeat URL and the portal pings it every 5 minutes, so Checkly emails you if the server or its background worker stops. Last ping on the same page shows whether pings get through. Set the Checkly monitor to a period of 5 minutes and a grace of 10 minutes.
+- Action needed (after installing, only if your portal moved address): passkeys belong to the address they were made on. Sign in once with your authenticator app or a recovery code and add a new passkey under Sign-in and security.
+- Security review (0 high, 0 medium; 3 low and 3 info fixed, 2 low accepted): the address change rolls back on a failed restart too, removes its copy of the server settings on every exit and checks the new address reaches the portal through Cloudflare first; the AI crawler setting leaves every other bot setting as it was. Accepted: while the old address is still allowed, only Cloudflare's redirect keeps the operations area there behind its extra sign-in, so run the address change again without the old address once the redirect works; the production run gives the test site the country check only (regression/reviews/release-01190.md).
+- Fix (PR review, Aikido): the Cloudflare token list in the sysadmin guide now names Page Shield: Edit and Bot Management: Edit, and an apply run with any line it could not read ends with a warning instead of success.
+- Fix: on Passkeys, Edit and Remove are two separate buttons instead of one underlined line that read as a single link; Add a passkey is a button too. Other sign-in pages built on the same parts (confirm it's you, its alternative options) show buttons set apart the same way.
+
+## 0.118.0 — 2026-12-16
+
+Fixes for the security scan's verified logic findings (Aikido AI scan, 64 findings checked one by one; owner's choices 2026-12-16). None was reachable by an outsider.
+
+- Fix: a paper statement prepared before a sale keeps the account it was made for, and never prints the buyer's account to the seller. A neighbor acknowledgment made on the closing day belongs to the owner of that moment, not the whole day; ballots the same.
+- Fix: a board member can no longer edit, withdraw, remove, sign or send their own matter's agenda item; when the office named for approving a reversal, an owner credit or a charge reversal is recused or hasn't acted, the board permissions' fallback (D170) lets the rest of the board finish it, so the request is never stranded (a member still can't approve one on their own home). A written consent and a meeting vote on the same item can't both be open.
+- Fix: the Inbox re-checks a message under its lock before adding it to a thread, and "Email checked" now also needs the sender's authentication. The participant list no longer names homeowners added while a thread was anonymous. Members held back by the elevation guard no longer get role mail (action items, test-system copies).
+- Fix: e-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
+- Change (owner): phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once a later board meeting has been held or run live. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review, and the draft and executive-session minutes filed in the library are withheld from them.
+- Fix: an agenda item's description shows as paragraphs again (since 0.111 it showed "<p>" as text). Turning on official notices for another email asks a phone-code login to confirm it's them, then comes back.
+- Security review (0 high, 4 medium fixed): see regression/reviews/release-01180.md. Migrations accounts 0018, payments 0010, governance 0047.
+- Hardening: a code check Twilio refuses counts toward the wrong-code limit; per-person and per-address locks on phone code checks; each sign-in number keeps its own verified date; a Stripe charge the books never recorded is tied to its checkout's home; the update refuses a release tag that moved; record merges, rule edits, demo approvals, key decisions, interfund transfers, check clearing, legal holds and sole-board records re-check under their locks.
+## 0.117.0 — 2026-12-16
+
+Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen changes.
+
+- Fix: forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
+- Fix: the Dependabot auto-merge job runs only for a pull request from Dependabot's own branch in this repository, never a fork's run (the repository is public). No CI time change.
+- Fix: dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
+- Change: HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
+- Fix: the regression tools pass the authenticator command its secret as an argument, never through a shell.
+- Change: the edge plan's country check (`--country-allow US`) is now a one-click browser check on the sign-in, reset, recovery, invitation and registration pages and the vendor form only, never a block and never other pages.
+
+## 0.116.0 — 2026-12-15
+
+The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
+
+- New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
+- Security review (0 high, 0 medium; 2 low and 1 info fixed): a skip and a step on the letter (drafting, sending, approving, signing) (and every other edit to it) now check each other under the letter's lock, so a skip that lands mid-step stops it; a skipped letter's page shows "Not sending this year" instead of a next step (regression/reviews/release-01160.md).
+
 ## 0.115.0 — 2026-12-15
 
 Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.

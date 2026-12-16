@@ -488,6 +488,18 @@ def test_sign_needs_the_signer_and_a_fresh_second_factor(client, w):
         service.save_text(letter, title="x", body="y", actor=w["pres"])
 
 
+def test_a_stale_sign_off_after_the_letter_went_back_is_refused(w):
+    """Aikido #40: the checks run again under the letter's lock."""
+    from governance.models import PresidentsLetter
+
+    letter = _approved(w)
+    stale = PresidentsLetter.objects.get(pk=letter.pk)
+    PresidentsLetter.objects.filter(pk=letter.pk).update(state=LetterState.BOARD_REVIEW)
+    with pytest.raises(service.LetterError, match="changed meanwhile"):
+        service.sign_and_publish(stale, actor=w["pres"])
+    assert not PublishedLetter.objects.exists()
+
+
 def _publish(w, client):
     letter = _approved(w)
     _fresh(client, w["pres"])
@@ -742,6 +754,20 @@ def test_the_letter_is_called_the_annual_board_letter_everywhere_people_read():
             text = path.read_text(encoding="utf-8")
             found += [f"{path.relative_to(root)}" for _ in old.finditer(text)]
     assert not found, sorted(set(found))
+
+
+def test_one_word_names_and_legal_names_are_caught_but_not_surnames_alone():
+    """Aikido #62 (owner 2026-12-16)."""
+    PersonFactory(display_name="Marisol", legal_name="")
+    PersonFactory(display_name="Jo Quill", legal_name="Josephine Quillfeather")
+    terms = letter_facts.personal_terms()
+    assert letter_facts.find_personal("Thanks to Marisol for the plants", terms) == [
+        "a person's name"
+    ]
+    assert letter_facts.find_personal("Josephine Quillfeather led the cleanup", terms) == [
+        "a person's name"
+    ]
+    assert letter_facts.find_personal("The Quillfeathers hosted it", terms) == []
 
 
 def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):

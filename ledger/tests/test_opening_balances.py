@@ -344,7 +344,8 @@ def test_a_waiting_correction_reaches_the_other_board_members_my_items(w):
 def test_the_recorder_sees_waiting_and_agree_only_when_they_may_finish_alone(client, w):
     """Owner report 2026-12-12: no Agree button the service refuses; a row
     set to one board member (its notice ended) still offers it to the one
-    who recorded it. This row has no setup-mode fallback."""
+    who recorded it. In setup mode it is offered too (its setup-mode
+    fallback, owner 2026-12-16: a single board member does everything)."""
     from unittest import mock
 
     from core import approval_rules, setup_mode
@@ -359,7 +360,7 @@ def test_the_recorder_sees_waiting_and_agree_only_when_they_may_finish_alone(cli
     assert 'name="action" value="agree"' not in page
     with mock.patch.object(setup_mode, "on", return_value=True):
         page = client.get(reverse("books_accounts")).content.decode()
-    assert 'name="action" value="agree"' not in page
+    assert 'name="action" value="agree"' in page
     with (
         mock.patch.object(approval_rules, "starter_may_approve", return_value=True),
         mock.patch.object(approval_rules, "notice_waiting", return_value=False),

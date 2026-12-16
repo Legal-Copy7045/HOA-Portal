@@ -178,6 +178,8 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 4. **Signing** by the current president (else the board's choice) with a fresh passkey or authenticator check.
 5. **Publish**: a PDF in Documents → "Annual letters", a paper mailing, one email run, and 60 days on the owners' dashboard.
 
+**Not sending a letter this year?** The letter is the board's choice: no law or governing document requires it. On the Annual Board Letter page (or on a started letter's page) choose **Not sending a letter this year?**, pick the year and say why (seen by the board only). My items stops asking to write, approve or sign that year's letter, and a letter already started is kept but cannot change. **Send it after all** brings it back where it was. A published letter cannot be skipped.
+
 ## Owner notices: one notice, one approval, email and paper (0.83.0)
 
 **Where:** Board Mode → Association → Paper mail → **Owner notices** (board and manager), and My items.

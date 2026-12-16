@@ -346,6 +346,7 @@ def _security_holds(user) -> dict:
                 "usable_from": _iso(phone.usable_from),
                 "previous_number": phone.previous_number,
                 "last_verified_at": _iso(phone.last_verified_at),
+                "previous_verified_at": _iso(phone.previous_verified_at),
                 "created_at": _iso(phone.created_at),
                 "updated_at": _iso(phone.updated_at),
             }
@@ -400,6 +401,7 @@ def _restore_security_holds(user, row: dict) -> None:
             usable_from=_dt(phone["usable_from"]),
             previous_number=phone.get("previous_number", ""),
             last_verified_at=_dt(phone.get("last_verified_at")),
+            previous_verified_at=_dt(phone.get("previous_verified_at")),
             created_at=_dt(phone.get("created_at")) or timezone.now(),
             updated_at=_dt(phone.get("updated_at")) or timezone.now(),
         )

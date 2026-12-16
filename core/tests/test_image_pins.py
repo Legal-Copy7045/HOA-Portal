@@ -269,7 +269,14 @@ def test_ci_is_economical():
     auto = _workflow("dependabot-automerge.yml")
     (job,) = _reusable(auto, "dependabot-automerge.yml")
     # Standard 1.3.0: runs after CI (workflow_run) and confirms ci-result on that exact commit.
-    assert job["if"] == "github.event.workflow_run.actor.login == 'dependabot[bot]'"
+    # 0.117 (Aikido scan): the repository is public, so the actor alone is not
+    # enough; the run must be a pull request from Dependabot's own branch here.
+    cond = " ".join(job["if"].split())
+    assert "github.event.workflow_run.actor.login == 'dependabot[bot]'" in cond
+    assert "github.event.workflow_run.event == 'pull_request'" in cond
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in cond
+    assert "startsWith(github.event.workflow_run.head_branch, 'dependabot/')" in cond
+    assert "||" not in cond  # every part must hold
     trig = auto.get(True) or auto.get("on")
     assert trig["workflow_run"]["workflows"] == [ci["name"]]
     assert job["permissions"]["checks"] == "read"

@@ -350,6 +350,22 @@ def test_the_advance_codes_both_lines_and_keeps_each_fund_balance(w):
     assert event.metadata["amount_cents"] == 300000 and event.metadata["kind"] == "advance"
 
 
+def test_two_lines_weeks_apart_are_not_one_transfer(w):
+    """Aikido #38."""
+    loan = _propose(w)
+    interfund.approve(loan, actor=w["board2"])
+    out = _line(w["rs"], TODAY - datetime.timedelta(days=30), -300000, "TRANSFER TO CHECKING")
+    into = _line(w["op"], TODAY - datetime.timedelta(days=1), 300000, "DEPOSIT")
+    with pytest.raises(interfund.LoanError, match="days apart"):
+        interfund.record_movement(
+            loan,
+            kind="advance",
+            lender_line_id=out.pk,
+            borrower_line_id=into.pk,
+            actor=w["manager"],
+        )
+
+
 def test_repayments_reduce_what_is_owed_and_a_due_repayment_is_a_my_item(w):
     loan = _propose(w)
     interfund.approve(loan, actor=w["board2"])

@@ -1126,7 +1126,12 @@ def post_credit(
         "post_credit",
         request,
     )
-    if actor is not SYSTEM and not can(actor, "ledger.credit_owner"):
+    if actor is not SYSTEM and not can(
+        actor,
+        "ledger.credit_owner",
+        matter=lot,
+        since=credit_request.proposed_at if credit_request is not None else None,
+    ):
         raise LedgerError(
             "A board member approves a credit on an owner's account: propose the credit with "
             "its reason instead."
@@ -1235,14 +1240,18 @@ def own_same_day(actor, entry: LedgerEntry) -> bool:
     )
 
 
-def reverses_alone(actor, entry: LedgerEntry) -> bool:
+def reverses_alone(actor, entry: LedgerEntry, *, since=None) -> bool:
     """May ``actor`` reverse ``entry`` without a second person (D146)? The
     board (``ledger.reverse_charge``) and the system may; on an owner's
     charge anyone else (the manager) only an entry they posted today, and
     otherwise proposes the reversal (``ledger.charge_reversals``)."""
     if actor is SYSTEM or entry.kind not in CHARGE_KINDS:
         return True
-    return can(actor, "ledger.reverse_charge") or own_same_day(actor, entry)
+    # The matter and its waiting time let the board permissions' fallback
+    # judge (D170, Aikido #61): an approved proposal passes when it was made.
+    return can(actor, "ledger.reverse_charge", matter=entry, since=since) or own_same_day(
+        actor, entry
+    )
 
 
 @internal("ledger service")
@@ -1266,7 +1275,8 @@ def reverse_entry(
     # An owner's charge (D146): a board decision; the manager proposes it,
     # except their own entry posted today. Returned bank payments
     # (payments.sync, as SYSTEM) are not charges and are unchanged.
-    if not reverses_alone(actor, entry):
+    since = reversal_request.proposed_at if reversal_request is not None else None
+    if not reverses_alone(actor, entry, since=since):
         raise LedgerError(
             "A board member approves reversing an owner's charge: propose the reversal "
             "with its reason instead."
@@ -1276,7 +1286,11 @@ def reverse_entry(
     if reversal_request is not None:
         how = {"how": "approved", "reversal_request_id": reversal_request.pk}
     elif actor is not SYSTEM and entry.kind in CHARGE_KINDS:
-        how = {"how": "board" if can(actor, "ledger.reverse_charge") else "own_same_day"}
+        how = {
+            "how": "board"
+            if can(actor, "ledger.reverse_charge", matter=entry, since=since)
+            else "own_same_day"
+        }
     if not reason.strip():
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
@@ -3506,7 +3520,12 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 
 @internal("ledger service")
 def paper_statement_paragraphs(
-    lot: Lot, *, names: str, address: str, opening_on: datetime.date | None = None
+    lot: Lot,
+    *,
+    names: str,
+    address: str,
+    opening_on: datetime.date | None = None,
+    account: int | None = None,
 ) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
@@ -3523,11 +3542,16 @@ def paper_statement_paragraphs(
             recipient=(names, address),
             opening=opening_statements.intro_paragraphs(lot, opening_on),
             mailed=True,
+            account=account,
         )
-    return letters.statement_paragraphs(lot, recipient=(names, address), mailed=True)
+    return letters.statement_paragraphs(
+        lot, recipient=(names, address), mailed=True, account=account
+    )
 
 
-def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+def notice_statement_paragraphs(
+    lot: Lot, *, names: str, address: str, account: int | None = None
+) -> tuple[list, int]:
     """The account statement a delinquency notice encloses (its "attached
     statement of your account", ``letters.notice_pdf`` page 2), addressed to
     the owners on one Paper mail letter: printed after each letter of a
@@ -3536,7 +3560,7 @@ def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[
     prefer-email box."""
     from ledger import letters
 
-    return letters.statement_paragraphs(lot, recipient=(names, address))
+    return letters.statement_paragraphs(lot, recipient=(names, address), account=account)
 
 
 @internal("ledger service")

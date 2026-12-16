@@ -2132,7 +2132,7 @@ FUNCTIONS += (
         "board.sole_member",
         "Board",
         "D177: a sole board member completes own-matter steps alone with a fresh check, listed for the next member",
-        ("sole_board_084.yaml",),
+        ("sole_board_084.yaml", "setup_alone_0120.yaml"),
         ("president", "treasurer", "manager", "sysadmin", "auditor", "sole_owner"),
     ),
     F(

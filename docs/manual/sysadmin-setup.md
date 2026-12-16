@@ -454,6 +454,10 @@ Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). Af
 
 See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. (Online payments (Stripe) explains a refused live key as "a sysadmin proposes, another board member approves": that wording is older than this rule.)
 
+### 5.15 Outside heartbeat (Checkly)
+
+An outside service that expects a ping from the portal every few minutes and emails you when the pings stop, so you hear about a stopped server even when it can't send email itself. In Checkly, create a Heartbeat monitor with a period of 5 minutes and a grace of 10 minutes, copy its ping URL (it starts with `https://`), paste it here and press **Test and save**. Only the background worker reads this URL, so it runs the test: it sends one ping (Checkly shows it at once); reload the page after a minute and press Save again with the same URL, as the page says. The background worker then pings every 5 minutes. **Last ping** on this page says Working, Waiting (saved, no ping yet), Late (no ping for over 15 minutes: the worker may be stopped) or Failing (the last ping was refused or timed out). The URL is masked once saved and only the worker reads it. Any service with a plain heartbeat URL works the same way.
+
 ---
 
 ## 6. Load the homes and owners and invite a second board member
@@ -468,13 +472,13 @@ The pre-launch message hold (section 4.3) keeps every message from the owners yo
 2. Fill one row per owner; delete the two EXAMPLE rows. **Joint owners** (a husband and wife, for example) are one row each with the same lot and address; small differences in the address ("Lane" or "Ln", capitals, a period) are fine and the first row's spelling is kept; if they share one email it goes to the first of them listed and the others can add their own later (the check page says so); the same owner typed twice is skipped. A **home with no owner yet** is one row with only the lot and address (or only the lot while it is still being built: it shows as "Lot 41 (no address yet)" until a later upload adds the address); it is charged nothing and not counted for quorum until it has an owner. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
 3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
 4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
-5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone.
+5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone. While you are the only board member, you import your own home like any other: the check shows it as "Your home: you confirm it's you when you import", and Import asks for your passkey or authenticator app first.
 6. **Emails missing?** If you loaded the register without most emails, add them to your copy of the spreadsheet and upload it again. For a home that already has its owners, the check fills in an email only for an owner whose name matches the file (case and spacing do not matter), who has no email on record and has not signed up, when nobody else in the portal has that email and the file gives it to nobody else. Nothing else on those homes changes. The check's headline says "N emails to add" and "N conflicts to look at"; each conflict names only the lot and changes nothing:
    - the owners in the file differ from the current owners on record (if the home was sold, record the sale as a transfer on the home's page);
    - an email is already on record (the recorded one is kept; change it on the person's page);
    - the owner has signed up (their email is theirs to change);
    - the email belongs to someone else in the portal, or the file gives it to two different owners.
-   Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
+   Your own home's emails are left for another board member, like its owners (unless you are the only board member). For a single person, the person's page has an **Email on record** box instead.
    **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
    **Download the current register** (on the same page, Excel or CSV) gives every home with its current owners in the template's format, to edit and upload again; uploading it unedited shows "Nothing to change". It holds owners' names, emails and phones: keep it private and delete your copy afterwards.
 7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
@@ -556,7 +560,7 @@ See section 4.2. The step also shows initial setup mode.
 
 ### Step 8. Account recovery rules
 
-How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24, at most 720, 30 days), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
 
 ### Step 9. The monthly charge
 
@@ -984,6 +988,8 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
+| Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
 | Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
 
@@ -991,19 +997,20 @@ Checklist:
 
 1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
 2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
-3. Run it again with the apply option; it stops at the first error and says what was already done.
+3. Run it again with the apply option; it stops at the first error and says what was already done. If any line said CAN'T READ, the run ends with a warning instead of success: add the missing permission to the token and run it again.
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 
-Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it.
+Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it. It does block AI crawlers, turns on Cloudflare's leaked-password check (a sign-in with a password found in known leaks gets a one-click browser check first) and continuous script monitoring (a report-only list of the scripts the pages load; it never blocks anything).
 
 The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
 
-1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
+1. Set the server's portal address to `https://oakcreekhoa.com` with the guided address change: on the server, `sudo bash /opt/hoa-portal/infra/poc/set-portal-address.sh oakcreekhoa.com`. It shows the current address, asks whether the old one keeps working beside it (answer yes while the old address still redirects), changes only the address settings, recreates the web server and worker (about a minute without the site) and checks the site answers at the new address; if not, it puts the old settings back. Passkeys belong to the address they were made on: afterwards everyone who used a passkey signs in with their authenticator app or a recovery code once and adds a new passkey.
 2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
 3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
-4. Delete the pre-launch redirect rule, "Pre-launch: visitors to the Facebook group (remove at go-live)" (Cloudflare → Rules → Redirect Rules). Until then it sends visitors to the Facebook group, except from the owner's own address.
-5. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+4. If the zone still has a pre-launch redirect rule of its own (Oak Creek's sent visitors to the Facebook group; deleted 2026-12-16), delete it (Cloudflare → Rules → Redirect Rules).
+5. If the portal had an earlier address (Oak Creek's was `prod.oakcreekhoa.com`), run the plan with it as an old host: it answers with a permanent redirect to the domain, keeping the page and its query. Give the test portal as a challenge host so the country check covers it too.
+6. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 **The test portal's styling files and Microsoft Clarity (0.79.0).** Clarity's servers draw a replay by fetching the page's styling files (CSS, JavaScript, fonts, icons under `/static/`). On `portal-dev.oakcreekhoa.com` those sit behind Cloudflare Access, so replays show only unstyled blocks. Run the plan with the dev host also given as a static bypass host: it adds a separate Access application for `portal-dev.oakcreekhoa.com/static` with one bypass rule (everyone), shown as CHANGE in the dry run and OK once made. The trade-off (owner approved 2026-12-05): anyone can download the test portal's styling files, which hold no data and are public on production anyway; every page, sign-in step and record stays behind Access. It is refused for a host with no whole-site Access application and is never offered for the production zone. To undo it, delete that one application in the Zero Trust dashboard (Access → Applications).
 
@@ -1061,7 +1068,7 @@ Why: the runner runs the code of every pull request it takes and keeps running b
 
 ## Nightly walkthrough on your PC
 
-This is for the repository owner too. Every night at 12:15 AM Eastern (05:15 UTC; 1:15 AM in summer time) a second runner on your PC (label `hoa-walk`, set up in the next section) signs in to a throwaway copy of the fictional demo community as every role (owner, household member, view-only contact, tenant, former owner, board member, officer, manager, ARC reviewer, auditor, sysadmin), opens every page each role can reach on a desktop and on a phone, takes a screenshot of each, and runs the automated layout and usability checks. It walks the newest commit on main, and skips quietly (a green run that does nothing) when that commit was already walked. Since 0.110.0 (your choice, 2026-12-15) the same runner also walks a pull request from this repository's own branches that changes pages, styles or the walk, whenever that pull request's tests run on your PC; a layout failure there stops the merge. Forks, Dependabot, pull requests that change pinned dependencies or workflows, and `LOCAL_RUNNER` set to `off` walk on GitHub's machines instead. It has its own runner, so the tests never wait for it. The nightly run starts only once you have set the repository variable `NIGHTLY_WALK` to `on` (next section).
+This is for the repository owner too. Every night at 12:15 AM Eastern (05:15 UTC; 1:15 AM in summer time) a second runner on your PC (label `hoa-walk`, set up in the next section) signs in to a throwaway copy of the fictional demo community as every role (owner, household member, view-only contact, tenant, former owner, board member, officer, manager, ARC reviewer, auditor, sysadmin), opens every page each role can reach on a desktop and on a phone, takes a screenshot of each, and runs the automated layout and usability checks. It walks the newest commit on main, and skips quietly (a green run that does nothing) when that commit was already walked. Since 0.110.0 (your choice, 2026-12-15) the same runner also walks a pull request from this repository's own branches that changes pages, styles or the walk, whenever that pull request's tests run on your PC. Since 0.120.2 that pull-request walk runs only the multi-person flows the change touches (the pages themselves are walked every night); a problem there that affects what a flow does stops the merge; since 0.120.2 (your choice, 2026-12-16) a problem with how a page looks (cut-off text, spacing, alignment) is only listed, stays on the next morning's list, and is fixed in the next release, and a flow that fails is tried once more on its own before it counts. Forks, Dependabot, pull requests that change pinned dependencies or workflows, and `LOCAL_RUNNER` set to `off` walk on GitHub's machines instead. It has its own runner, so the tests never wait for it. The nightly run starts only once you have set the repository variable `NIGHTLY_WALK` to `on` (next section).
 
 **Where to find the report.**
 
@@ -1087,6 +1094,7 @@ The report starts with the date, the commit, the version, how long the walk took
 **The private terms.** On your PC the run reads the repository's private terms list (the `PRIVACY_DENYLIST` secret in the `privacy` environment, the one CI uses on main) and refuses an artifact that contains one. A run on GitHub's machines does not get it and says so in its log.
 
 What is in the artifact: only the report, its data file and the screenshots. The run removes the demo sign-in files first and refuses to upload anything else (any other file type, a link, something that looks like a password or key, the server's address, or an image with camera or location details). Everything shown is the fictional demo community.
+
 
 ## A second runner for the nightly walkthrough
 

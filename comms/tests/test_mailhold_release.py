@@ -11,6 +11,7 @@ board's summary carry counts only."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import time
 from unittest import mock
@@ -20,6 +21,7 @@ from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from comms import mailhold, mailhold_release, push, sms
@@ -776,3 +778,117 @@ def test_the_review_page_shows_the_oldest_age_and_the_limit(client, production, 
 
 def test_the_review_with_nothing_waiting_shows_no_age(client, production, people):
     assert mailhold_release.review()["oldest_days"] is None
+
+
+# --- A home sold while its letter was held (Aikido #18, owner 2026-12-16) -------------------
+
+
+def _sold_mailing(kind, *, same_day=False):
+    from comms.models import Mailing
+    from community import services as community
+    from community.models import Ownership
+    from community.tests.factories import LotFactory, PersonFactory, days_ago
+    from core.policy import SYSTEM
+
+    sold, kept = LotFactory(), LotFactory()
+    seller, stays = PersonFactory(), PersonFactory()
+    community.record_ownership(person=seller, lot=sold, start_date=days_ago(400), actor=SYSTEM)
+    community.record_ownership(person=stays, lot=kept, start_date=days_ago(400), actor=SYSTEM)
+    with system_access("t"):
+        mailing = Mailing.objects.create(
+            kind=kind,
+            subject="Notice",
+            body="b",
+            audience="paper",
+            groups=[
+                {"lot": sold.pk, "people": [seller.pk]},
+                {"lot": kept.pk, "people": [stays.pk]},
+            ],
+            homes_count=2,
+            letters_count=2,
+            letter_date=days_ago(0 if same_day else 3),
+            created_at=timezone.now() - datetime.timedelta(minutes=1 if same_day else 3 * 24 * 60),
+        )
+        sale = days_ago(0 if same_day else 1)
+        Ownership.objects.filter(person=seller, lot=sold).update(end_date=sale)
+    buyer = PersonFactory()
+    community.record_ownership(person=buyer, lot=sold, start_date=sale, actor=SYSTEM)
+    return mailing, sold, kept, seller, stays, buyer
+
+
+def test_a_held_notice_made_before_a_same_day_sale_goes_to_the_buyer(people):
+    """0.118 Aikido PR comment: a sale recorded later on the day the notice
+    was made still counts as a sale during the hold."""
+    from comms import mailhold_release
+
+    mailing, sold, _kept, _seller, _stays, buyer = _sold_mailing("meeting", same_day=True)
+    out = mailhold_release._for_owners_now(mailing, actor=make_member(board=True))
+    assert out.pk != mailing.pk
+    assert {"lot": sold.pk, "people": [buyer.pk]} in out.groups
+
+
+def test_a_held_notice_for_a_sold_home_goes_to_its_owners_now(people):
+    from comms import mailhold_release
+
+    mailing, sold, kept, _seller, stays, buyer = _sold_mailing("meeting")
+    board = make_member(board=True)
+    out = mailhold_release._for_owners_now(mailing, actor=board)
+    assert out.pk != mailing.pk
+    assert out.groups == [
+        {"lot": sold.pk, "people": [buyer.pk]},
+        {"lot": kept.pk, "people": [stays.pk]},
+    ]
+    assert AuditEvent.objects.filter(action="mailing.owners_changed_on_release").exists()
+
+
+def test_a_held_statement_for_a_sold_home_is_left_out(people):
+    from comms import mailhold_release
+
+    mailing, _sold, kept, _seller, stays, _buyer = _sold_mailing("statement")
+    out = mailhold_release._for_owners_now(mailing, actor=make_member(board=True))
+    assert out.groups == [{"lot": kept.pk, "people": [stays.pk]}]
+    assert out.letters_count == 1 and out.homes_count == 1
+
+
+def test_a_held_letter_to_a_former_owner_is_released_as_made(people):
+    """0.118 review BUG-001/EXP-003: a letter made for someone who no longer
+    owned the home then (a former owner's collection letter, a forwarding
+    address) is not a sale during the hold."""
+    from comms import mailhold_release
+    from comms.models import Mailing
+
+    mailing, sold, _kept, seller, _stays, _buyer = _sold_mailing("letter")
+    with system_access("t"):
+        later = Mailing.objects.create(
+            **{
+                f.name: getattr(mailing, f.name)
+                for f in Mailing._meta.concrete_fields
+                if f.name not in ("id", "groups", "created_at")
+            },
+            groups=[{"lot": sold.pk, "people": [seller.pk], "address": "9 Forwarding Rd"}],
+        )
+    assert mailhold_release._for_owners_now(later, actor=None) == later
+
+
+def test_a_held_combined_mailing_for_a_sold_home_is_not_remade(people):
+    from comms import mailhold_release
+
+    mailing, *_ = _sold_mailing("combined")
+    assert mailhold_release._for_owners_now(mailing, actor=None) is None
+
+
+def test_a_held_mailing_with_the_same_owners_is_released_as_it_is(people):
+    from comms import mailhold_release
+    from comms.models import Mailing
+
+    mailing, *_ = _sold_mailing("meeting")
+    with system_access("t"):
+        whole = Mailing.objects.create(
+            **{
+                f.name: getattr(mailing, f.name)
+                for f in Mailing._meta.concrete_fields
+                if f.name not in ("id", "groups")
+            },
+            groups=[mailing.groups[1]],
+        )
+    assert mailhold_release._for_owners_now(whole, actor=None) == whole

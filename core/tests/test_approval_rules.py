@@ -430,6 +430,13 @@ FIXES = {
     ("insurance.settlement", ar.APPROVERS): OTHER,
     ("books.start_history", ar.FRESH): True,
     ("thread.anonymity_off", ar.FRESH): True,
+    # Owner 2026-12-16 (0.120.0): "the setup mode needs to allow a single board
+    # member to do everything": these rows gained the setup-mode fallback.
+    ("board_letter.approve", ar.FALLBACK_SETUP): True,
+    ("committee.sender_name", ar.FALLBACK_SETUP): True,
+    ("ledger.petty_cash_count", ar.FALLBACK_SETUP): True,
+    ("community.account_change", ar.FALLBACK_SETUP): True,
+    ("books.opening_correction", ar.FALLBACK_SETUP): True,
 }
 
 

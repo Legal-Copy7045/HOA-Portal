@@ -337,6 +337,10 @@ def confirm(actor, hold_id: int, *, request) -> None:
         )
         if locked.confirmed_at is not None:
             raise NewMethodError("Another board member has already confirmed it.")
+        if not privileged(row.user):
+            # The same test as the list (Aikido #4): only a hold of someone
+            # with a privileged role is confirmed by the board.
+            raise NewMethodError("That sign-in method does not need the board's confirmation.")
         locked.confirmed_by = actor
         locked.confirmed_at = timezone.now()
         locked.save(update_fields=["confirmed_by", "confirmed_at"])

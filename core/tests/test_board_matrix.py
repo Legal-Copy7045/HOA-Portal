@@ -476,3 +476,28 @@ def test_a_direct_shortening_cancels_a_waiting_lengthening(board):
     )
     community.set_rule(key=WINDOW, value="10", citation="R", actor=board.d2)
     assert delayed.state(action).state == delayed.CANCELLED
+
+
+def test_a_charge_reversal_waiting_past_the_fallback_is_not_stranded(board):
+    """Aikido #61: the reversal's approval passes its matter and waiting time
+    to the board permissions, so a narrowed, idle office falls back after
+    ``board.permission_fallback_days`` like every other board action."""
+    import time_machine
+
+    from core.policy import SYSTEM
+    from ledger import charge_reversals
+    from ledger import services as ledger
+
+    lot = LotFactory()
+    make_member(lots=[lot])
+    manager = make_member(roles=[Role.MANAGER])
+    entry = ledger.post_charge(
+        lot=lot, kind="other_charge", amount_cents=2500, description="Gate fob", actor=SYSTEM
+    )
+    with time_machine.travel(timezone.now() - datetime.timedelta(days=5)):
+        req = charge_reversals.propose(entry, reason="Charged twice", actor=manager)
+    narrow(ledger__reverse_charge=["treasurer"])
+    assert charge_reversals.may_approve(board.d1, req)
+    charge_reversals.approve(req, actor=board.d1)
+    event = AuditEvent.objects.filter(action="board.permission_fallback").latest("id")
+    assert event.metadata["reason"] == "waited"

@@ -397,3 +397,24 @@ class ActionItem(models.Model):
 
     def __str__(self) -> str:
         return f"action item #{self.pk}"
+
+
+class MinutesWithheld(AppendOnlyModel):
+    """A board-only minutes document a member recused from one of that
+    meeting's items never reads in the library (D65, D197; 0.118 review
+    BUG-003): the draft filed for the next meeting, its executive part, and
+    the executive session minutes filed on publication. Written when the
+    document is filed, for each member recused then."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.PROTECT, related_name="+")
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["document", "member"], name="minutes_withheld_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"minutes withheld #{self.pk}"
