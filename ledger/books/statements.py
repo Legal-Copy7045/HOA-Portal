@@ -292,7 +292,7 @@ def budget_vs_actual(
     (``reserve_due.contribution_by_month``, F4); any other transfer into the
     reserve is its own row."""
     from ledger import reserve_due
-    from ledger.models import Budget, BudgetStatus, LineKind
+    from ledger.models import Budget, BudgetStatus, IncomeSource, LineKind
 
     basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
@@ -302,8 +302,14 @@ def budget_vs_actual(
     if budget is None:
         budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
     actual = {r["account"]: r for r in stmt["income_rows"] + stmt["expense_rows"]}
+    # Other income is the operating fund's: interest the reserve earns stays
+    # the reserve's and is never operating income against the budget.
+    op_income = {
+        r["account"]: r for r in income_statement(start, end, Fund.OPERATING, basis)["income_rows"]
+    }
     income = income_accounts()
     used: set[str] = set()
+    from_operating: set[str] = set()
     rows = []
     n = len(stmt["months"])
     transfers = list(income_statement(start, end, Fund.RESERVE, basis)["transfers"])
@@ -322,10 +328,14 @@ def budget_vs_actual(
                     contribution = found if found is not None else list(transfers)
                     months = list(contribution)
             else:
+                other = line.kind == LineKind.INCOME and line.income_source == IncomeSource.OTHER
+                read = op_income if other else actual
                 for a in _line_accounts(line, income):
-                    if a in actual and a not in used:
+                    if a in read and a not in used:
                         used.add(a)
-                        months = [x + y for x, y in zip(months, actual[a]["months"], strict=True)]
+                        if other:
+                            from_operating.add(a)
+                        months = [x + y for x, y in zip(months, read[a]["months"], strict=True)]
             rows.append(
                 {
                     "line": line,
@@ -344,6 +354,20 @@ def budget_vs_actual(
         for r in stmt[key]
         if r["account"] not in used
     ]
+    # The reserve's share of an account other income reads (its interest).
+    for name in sorted(from_operating):
+        rest = [
+            t - o for t, o in zip(actual[name]["months"], op_income[name]["months"], strict=True)
+        ]
+        if any(rest):
+            unbudgeted.append(
+                {
+                    "name": f"{name} (reserve fund)",
+                    "actual_total": sum(rest),
+                    "kind": LineKind.INCOME,
+                    "months": rest,
+                }
+            )
     other = [t - c for t, c in zip(transfers, contribution or [0] * n, strict=True)]
     if contribution is not None and any(other):
         unbudgeted.append(

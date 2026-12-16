@@ -150,7 +150,7 @@ def test_the_sweep_moves_reserve_money_held_in_operating(w, books, monkeypatch):
     # target, and operating's own surplus is smaller by the levy.
     assert after["amount"] == before["amount"]
     assert after["credit"] == before["credit"] - 300_000 or before["credit"] < 300_000
-    rows = dict((r[0], r[1]) for r in after["working"])
+    rows = {r[0]: r[1] for r in after["working"]}
     assert rows["Reserve, after the transfer"] == 2_000_000
 
 

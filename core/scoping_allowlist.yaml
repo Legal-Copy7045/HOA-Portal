@@ -1640,6 +1640,7 @@
 "ledger/year_end.py":
   "_newer_open_sweep": {uses: 1, reason: "year end: a sweep's adoption checks whether a later sweep of the same year is still on the board agenda (agenda states only)"}
   "operating_available": {uses: 1, reason: "year end: operating account"}
+  "owner_receivables": {uses: 1, reason: "year end: what all homes owe, a total for the sweep working (no person data)"}
   "sweep_working": {uses: 2, reason: "year end: operating surplus"}
 "ledger/yearly_summary.py":
   "_board_windows": {uses: 1, reason: "yearly summary: the home's ownership accounts, after the caller's finance.view check and scoped home fetch"}

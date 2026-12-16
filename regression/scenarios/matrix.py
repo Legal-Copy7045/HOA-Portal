@@ -1662,7 +1662,7 @@ FUNCTIONS += (
         "books.chart",
         "Books",
         "Chart of accounts: board changes, manager/auditor read; general ledger CSV audited",
-        ("chart_of_accounts_054.yaml",),
+        ("chart_of_accounts_054.yaml", "finance_fix_0121.yaml"),
         _BOOKS_WALKED,
     ),
     F(
