@@ -511,3 +511,29 @@ def test_with_live_keys_a_reset_does_nothing_to_differences(d, settings):
     live = [{"code": "stripe_without_ledger", "id": "ch_live_x"}]
     assert differences.close_for_test_resets(live, livemode=True) == 0
     assert not StripeDifferenceClosure.objects.exists()
+
+
+def test_a_payouts_lines_carry_their_payment_intent(monkeypatch, settings):
+    """0.118 Aikido PR comment: the payout's own balance lines are read with
+    their source expanded, so an older charge found only through a payout
+    keeps its payment intent (the tie to its home)."""
+    from payments import stripe_api
+
+    asked = []
+
+    def balance(params):
+        asked.append(params)
+        return {"data": [], "has_more": False}
+
+    def payouts(params):
+        return {
+            "data": [{"id": "po_test_1", "status": "paid", "livemode": False, "amount": 0}],
+            "has_more": False,
+        }
+
+    monkeypatch.setattr(sync, "config", lambda: SimpleNamespace(available=True, livemode=False))
+    monkeypatch.setattr(stripe_api, "list_balance_transactions", balance)
+    monkeypatch.setattr(stripe_api, "list_payouts", payouts)
+    sync.sync_balance()
+    by_payout = [p for p in asked if p.get("payout") == "po_test_1"]
+    assert by_payout and all(p.get("expand") == ["data.source"] for p in by_payout)

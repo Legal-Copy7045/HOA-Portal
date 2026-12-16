@@ -247,6 +247,15 @@ def request_install(actor, *, request=None, commit: str = "", confirmation: str 
         )
     try:
         with transaction.atomic():
+            from core.locks import lock
+
+            # One request at a time, checked again under the lock: two
+            # sysadmins asking together never make two approvals (0.118
+            # Aikido PR comment).
+            lock("core_hosttask", "install_preview")
+            problem = preflight_problem(offer)
+            if problem:
+                raise HostTaskRefused(problem)
             task = HostTask.objects.create(
                 kind=Kind.INSTALL_PREVIEW,
                 requested_by=actor,

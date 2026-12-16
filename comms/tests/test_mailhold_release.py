@@ -783,7 +783,7 @@ def test_the_review_with_nothing_waiting_shows_no_age(client, production, people
 # --- A home sold while its letter was held (Aikido #18, owner 2026-12-16) -------------------
 
 
-def _sold_mailing(kind):
+def _sold_mailing(kind, *, same_day=False):
     from comms.models import Mailing
     from community import services as community
     from community.models import Ownership
@@ -806,13 +806,25 @@ def _sold_mailing(kind):
             ],
             homes_count=2,
             letters_count=2,
-            letter_date=days_ago(3),
-            created_at=timezone.now() - datetime.timedelta(days=3),
+            letter_date=days_ago(0 if same_day else 3),
+            created_at=timezone.now() - datetime.timedelta(minutes=1 if same_day else 3 * 24 * 60),
         )
-        Ownership.objects.filter(person=seller, lot=sold).update(end_date=days_ago(1))
+        sale = days_ago(0 if same_day else 1)
+        Ownership.objects.filter(person=seller, lot=sold).update(end_date=sale)
     buyer = PersonFactory()
-    community.record_ownership(person=buyer, lot=sold, start_date=days_ago(1), actor=SYSTEM)
+    community.record_ownership(person=buyer, lot=sold, start_date=sale, actor=SYSTEM)
     return mailing, sold, kept, seller, stays, buyer
+
+
+def test_a_held_notice_made_before_a_same_day_sale_goes_to_the_buyer(people):
+    """0.118 Aikido PR comment: a sale recorded later on the day the notice
+    was made still counts as a sale during the hold."""
+    from comms import mailhold_release
+
+    mailing, sold, _kept, _seller, _stays, buyer = _sold_mailing("meeting", same_day=True)
+    out = mailhold_release._for_owners_now(mailing, actor=make_member(board=True))
+    assert out.pk != mailing.pk
+    assert {"lot": sold.pk, "people": [buyer.pk]} in out.groups
 
 
 def test_a_held_notice_for_a_sold_home_goes_to_its_owners_now(people):

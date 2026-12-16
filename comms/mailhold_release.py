@@ -854,6 +854,18 @@ def _for_owners_now(mailing, *, actor):
             .values_list("lot_id", "person_id")
         ):
             then.setdefault(lot_id, set()).add(person_id)
+        # A sale recorded later on the day the mailing was made: the seller
+        # still owned the home when it was made (the transfer's recorded
+        # moment, as EXP-002 0.109; 0.118 Aikido PR comment).
+        recorded_after = set(
+            Ownership.objects.filter(
+                lot_id__in=lot_ids, start_date=made_on, created_at__gt=mailing.created_at
+            ).values_list("lot_id", flat=True)
+        )
+        for lot_id, person_id in Ownership.objects.filter(
+            lot_id__in=recorded_after, end_date=made_on
+        ).values_list("lot_id", "person_id"):
+            then.setdefault(lot_id, set()).add(person_id)
         kept, changed = [], False
         for g in groups:
             lot_id = g.get("lot") if isinstance(g, dict) else None

@@ -105,3 +105,23 @@ def test_a_closed_private_vote_shows_a_recused_member_the_title_only(w):
     other = c[2].get(url).content.decode()
     assert "For 2" in other and 'data-testid="live-result-recused"' not in other
     assert "For 2" in c[0].get(url).content.decode()  # the chair
+
+
+def test_a_member_recused_after_the_draft_was_filed_is_withheld_when_it_is_edited(w):
+    """0.118 Aikido PR comment: an edit refiles the draft and withholds it
+    from members recused since it was first filed."""
+    from documents.models import Document
+    from governance.models import AgendaItem
+
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title=TITLE)
+    _post(c[0], m, "item", item=item.pk)
+    _post(c[0], m, "end_review")
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "next"})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert Document.objects.for_user(b[1]).filter(pk=minutes.document_id).exists()
+    AgendaItem.objects.unscoped("t").filter(pk=item.pk).update(subject_lot=w["lots"][1])
+    c[0].post(review, {"action": "edit", "text": minutes.text + "\nA correction."})
+    assert not Document.objects.for_user(b[1]).filter(pk=minutes.document_id).exists()

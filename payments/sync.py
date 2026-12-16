@@ -377,7 +377,13 @@ def sync_balance(now=None, days: int = 7) -> dict:
         payout_id = str(po.get("id") or "")
         if not payout_id or StripePayout.objects.filter(payout_id=payout_id).exists():
             continue
-        items = list(_paged(stripe_api.list_balance_transactions, {"payout": payout_id}))
+        items = list(
+            _paged(
+                stripe_api.list_balance_transactions,
+                # The intent ties a charge to its home (0.118 Aikido PR comment).
+                {"payout": payout_id, "expand": ["data.source"]},
+            )
+        )
         gross = refunds = fees = other = 0
         for bt in items:
             if bt.get("type") == "payout":

@@ -738,6 +738,9 @@ def _refile_draft(meeting, minutes, actor, request) -> None:
         actor=actor,
         request=request,
     )
+    # Members recused since it was filed are withheld too (0.118 Aikido PR
+    # comment).
+    withhold_from_recused(meeting, document, private_document)
     if not minutes.private:
         return
     if private_document is not None:
