@@ -34,6 +34,15 @@ from ledger.books import periods, statements
 
 CAVEAT = "Worksheet only: confirm every figure with your tax preparer. The portal files nothing."
 FORM_LABELS = {"1120h": "Form 1120-H", "1120": "Form 1120"}
+# The IRS's current fillable form (owner 2026-12-16): the worksheet's boxes and
+# lines follow it; copy each figure onto it.
+FORM_URL = "https://www.irs.gov/pub/irs-pdf/f1120h.pdf"
+ASSOCIATION_TYPE = "Residential real estate association"
+
+
+def line_ref(n: str) -> str:
+    """ "Box B" for the lettered boxes at the top of the form, else "Line 2"."""
+    return f"Box {n}" if n.isalpha() else f"Line {n}"
 
 
 def _user(actor):
@@ -112,7 +121,12 @@ def form_1120h(fiscal_year: int) -> dict:
     sixty = receipts == 0 or t["exempt_function_cents"] * 100 >= 60 * receipts
     ninety = total_spent == 0 or qualifying * 100 >= 90 * total_spent
     homes = residential_test()
+    # Boxes and lines as numbered on the 2026 Form 1120-H (checked against
+    # FORM_URL, 2026-12-16; the IRS may renumber a later revision).
     lines = [
+        ("B", "Total exempt function income (60% gross income test)", t["exempt_function_cents"]),
+        ("C", "Total expenditures for the 90% expenditure test", qualifying),
+        ("D", "Association's total expenditures for the tax year", total_spent),
         ("2", "Taxable interest", interest),
         ("7", "Other income (non-exempt)", other),
         ("8", "Gross income (lines 1 through 7)", gross),
@@ -122,6 +136,7 @@ def form_1120h(fiscal_year: int) -> dict:
         ("18", "Specific deduction (at most $100)", specific),
         ("19", "Taxable income", taxable),
         ("20", f"Tax ({rate_bp / 100:g}% of line 19)", tax),
+        ("22", "Total tax (line 20 less any tax credits on line 21)", tax),
     ]
     result = {
         "fiscal_year": fiscal_year,
@@ -153,6 +168,9 @@ def form_1120h(fiscal_year: int) -> dict:
         "basis": basis,
         "basis_note": t["basis_note"],
         "caveat": CAVEAT,
+        "form_url": FORM_URL,
+        "line_rows": [(line_ref(n), label, cents) for n, label, cents in lines],
+        "association_type": ASSOCIATION_TYPE,
         "due": filing_due(fiscal_year),
     }
     result["choice"] = form_choice(result)
@@ -379,9 +397,10 @@ def worksheet_rows(w: dict) -> list[list[str]]:
         [w["basis_note"]],
         [],
         ["Exempt-function income (not reported as gross income)", _c(w["exempt_function_cents"])],
-        ["Line", "Description", "Amount"],
+        [f"Box A (type of association): {w['association_type']}"],
+        ["Form 1120-H box or line", "Description", "Amount"],
     ]
-    rows += [[n, label, _c(cents)] for n, label, cents in w["lines"]]
+    rows += [[line_ref(n), label, _c(cents)] for n, label, cents in w["lines"]]
     s, n = w["sixty"], w["ninety"]
     rows += [
         [],
@@ -436,7 +455,9 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         ("row", row("Exempt-function income", format_cents(w["exempt_function_cents"]))),
         ("normal", ""),
     ]
-    out += [("row", row(f"Line {n}: {label}", format_cents(c))) for n, label, c in w["lines"]]
+    out.append(("row", row("Box A: type of association", w["association_type"])))
+    out += [("row", row(f"{line_ref(n)}: {label}", format_cents(c))) for n, label, c in w["lines"]]
+    out.append(("small", f"Copy each figure to its box or line on the IRS form: {w['form_url']}"))
     s, n = w["sixty"], w["ninety"]
     out += [
         ("normal", ""),

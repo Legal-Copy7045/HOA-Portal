@@ -127,3 +127,38 @@ def test_the_auditor_reads_it_without_the_settings_link_and_owners_never(client,
     assert "Record the board" not in page.content.decode()
     client.force_login(w["owner"])
     assert client.get(reverse("tax_worksheet")).status_code in (403, 404)
+
+
+def test_each_figure_names_its_box_or_line_on_the_2026_form(client, w):
+    sheet = tax.form_1120h(w["fy"])
+    refs = [r for r, _label, _c in sheet["line_rows"]]
+    # The 2026 Form 1120-H's boxes and lines (FORM_URL, checked 2026-12-16).
+    assert refs == [
+        "Box B",
+        "Box C",
+        "Box D",
+        "Line 2",
+        "Line 7",
+        "Line 8",
+        "Line 15",
+        "Line 16",
+        "Line 17",
+        "Line 18",
+        "Line 19",
+        "Line 20",
+        "Line 22",
+    ]
+    by = {r: c for r, _l, c in sheet["line_rows"]}
+    assert by["Box B"] == sheet["exempt_function_cents"]
+    assert by["Box C"] == sheet["ninety"]["qualifying_cents"]
+    assert by["Box D"] == sheet["ninety"]["total_cents"]
+    assert by["Line 22"] == by["Line 20"] == sheet["tax_cents"]
+    assert tax.FORM_URL == "https://www.irs.gov/pub/irs-pdf/f1120h.pdf"
+    client.force_login(w["board"])
+    page = client.get(reverse("tax_worksheet") + f"?year={w['fy']}").content.decode()
+    assert 'href="https://www.irs.gov/pub/irs-pdf/f1120h.pdf"' in page
+    assert "Box A" in page and "Residential real estate association" in page
+    flat = [" ".join(r) for r in tax.worksheet_rows(sheet)]
+    assert any(r.startswith("Box B ") for r in flat) and any(r.startswith("Line 22 ") for r in flat)
+    paras = " ".join(str(p[1]) for p in tax.worksheet_paragraphs(sheet))
+    assert "Box C:" in paras and tax.FORM_URL in paras
