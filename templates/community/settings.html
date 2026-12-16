@@ -59,19 +59,17 @@
             {% if r.help %}<p class="small">{{ r.help }}</p>{% endif %}
             {% if r.dues %}<div class="small dues-schedule" data-testid="dues-schedule">
               <p>In effect now: <strong>{% if r.dues.current %}{{ r.dues.current|cents }} a month{% else %}not set{% endif %}</strong>{% if r.dues.citation %} ({{ r.dues.citation }}){% endif %}</p>
+              {% if not r.dues.setup %}<p class="muted" data-testid="dues-resolution-note">It changes only by a board resolution adopting or restating a budget, since that changes the budget's income and reserve contribution too: <a href="{{ r.dues.restate.url }}" data-testid="dues-restate-link">{{ r.dues.restate.label }}</a>.</p>{% endif %}
+              {% include "ledger/_dues_held.html" with held=r.dues.held %}
               {% for s in r.dues.scheduled %}<div class="inline-form" data-testid="dues-scheduled">
                 <p>Scheduled: <strong>{{ s.amount_cents|cents }} a month from {{ s.month|date:"F Y" }}</strong>{% if s.citation %} ({{ s.citation }}){% endif %} <span class="muted">· {{ s.source }}</span></p>
-                {% if can_edit %}<form method="post" action="{% url 'dues_schedule_cancel' s.rate.pk %}" class="inline-form" data-confirm="Cancel {{ s.amount_cents|cents }} a month from {{ s.month|date:'F Y' }}? The amount before it stays in effect.">{% csrf_token %}
-                    <div class="grow"><label class="small" for="why-{{ s.rate.pk }}">Why cancel this change <span class="required-mark" aria-hidden="true">*</span></label><input id="why-{{ s.rate.pk }}" name="reason" required maxlength="300" placeholder="e.g. Board decision of Dec 10: the budget is being restated"></div>
-                    <button type="submit" class="secondary small">Cancel the change</button>
-                  </form>{% endif %}
               </div>{% endfor %}
             </div>{% endif %}
             {% if r.guide %}<dl class="kv small rule-guide"><dt>Usually set in</dt><dd>{{ r.guide.source }}</dd>
               <dt>PA law</dt><dd>{{ r.guide.law }}</dd>
               <dt>Example</dt><dd>{{ r.guide.example }}</dd>
               {% if r.guide.fallback %}<dt>Fallback</dt><dd>{{ r.fallback_shown }}{% if r.spec.kind == "days" %} days{% endif %} ({{ r.guide.fallback_citation }}), used until you record a value.</dd>{% endif %}</dl>{% endif %}
-            {% if can_edit %}
+            {% if can_edit and not r.dues or can_edit and r.dues.setup %}
             <form method="post" action="{% url 'community_rule_save' %}" class="rule-form inline-form">{% csrf_token %}
               <input type="hidden" name="key" value="{{ r.spec.key }}">
               {% if r.spec.choices and r.spec.multiple %}<fieldset class="grow"><legend class="small">Choose any</legend>{% for c in r.choices %}<label class="choice small"><input type="checkbox" name="value" value="{{ c.key }}"{% if c.on %} checked{% endif %}> {{ c.label }}</label>{% endfor %}</fieldset>

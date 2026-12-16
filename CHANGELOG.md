@@ -6,6 +6,36 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.115.0 — 2026-12-15
+
+Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.
+
+### Budget: monthly assessment and restatement
+
+The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
+
+- New: **Monthly assessment** card at the top of the budget page: the amount in effect, changes already scheduled (cancel them there too), what an adopted budget set, and on a draft **Propose assessment amount**, the monthly amount per home the draft is modeled on (today's amount by default when it covers the costs; never below what operating costs need). It replaces the "Keep today's amount" box (D-PROPOSE-AMOUNT).
+- Change: a budget has **one reserve contribution line**, the rest of the assessment (income less operating expenses). It is never typed and moves only with the proposed amount; drafts with two lines are folded into one with the same total (migration ledger 0077). Start next year's budget turns a reserve plan contribution into a proposed amount that covers it.
+- Change: **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps ..."). Adopting schedules it as before.
+- Change: **the monthly amount changes only by a board resolution adopting or restating a budget**, since it changes the budget's income and reserve contribution too (owner, 2026-12-15). Community settings shows the amount and its schedule with a link to Restate budget, but no longer changes or cancels it; the first amount in setup is the only one typed there.
+- New: **Restate budget** opens every line as the draft's editor does (a year spread evenly, or month by month). Months that have begun are locked as budgeted, with each month's actual beside them, and a restatement takes effect next month or later. **Monthly assessment per home** and **Homes expected to pay** set the assessment income from the effective month (amount x homes, never typed); a new amount is charged to owners from that month; the reserve contribution is the rest, so the budget still balances. The restatement's resolution and the yearly cap apply.
+- New: the draft's Monthly assessment card has **Homes expected to pay** (every home by default); the assessment income is the amount x those homes x 12 months.
+- Change: a change typed on Community settings before this release, for a month still to come, is **held** and never applies; the board cancels it to clear it (owner chose, 2026-12-15).
+- Fix (security review): drafts keep the monthly amount they were drafted on when upgrading; adopting a draft that keeps today's amount schedules exactly that amount, never one rounded up; a held change lapses once its month begins; the audit log names the resolution with each scheduled or cancelled amount; the budget motion says the amount starts in its month or the month after adoption if later; clearing the proposed amount always means today's amount again.
+- Migration ledger 0077.
+
+### Payment screens
+
+Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-12-15).
+
+- Auto-pay set-up (monthly and annual) shows three cost cards like One-time payment: Bank account, Debit card and Credit card, each with the amount, any surcharge, the HOA's processing cost (when shown to payers), one Cheapest badge and its own Set up button; side by side on a wide screen, one above another on a phone. The radio buttons and Continue to Stripe are gone. Debit and credit both open Stripe's card page; the surcharge follows the card Stripe reports, as before.
+- One-time payment's first step: one line says where the account stands (balance due, or the credit and how much can be paid ahead), then a short amount box with one hint, the fee note and "Next: choose how to pay". The saved bank is no longer named on this step (it read as the payment method); the next step still offers it with Remove.
+- One-time payment's "Choose how to pay" cards sit side by side too (one above another on a phone), so all three options look the same; HOA costs stand out on their own line in bold; the "Save this bank for future payments" box is gone: a bank payment always remembers the bank (nothing extra on the Bank card), and the next payment offers it with Remove.
+- Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
+- Getting started: "Pay ... automatically" no longer says "(optional)".
+- Restart the server: the When choice uses the standard choice rows.
+- Fix (PR review): annual auto-pay cards show the yearly amount for the month selected, the same figure the authorization names; choosing a month whose year differs returns to the cards with that month's amounts before anything is set up.
+
 ## 0.114.0 — 2026-12-15
 
 Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).

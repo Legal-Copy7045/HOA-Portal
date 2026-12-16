@@ -131,8 +131,10 @@ def test_saving_with_the_tick_end_to_end(client, w, django_capture_on_commit_cal
         "replaced",
     }
     client.force_login(w["owner"])
-    page = client.get(hub.option_url(w["lot"].pk, hub.PAY)).content.decode()
-    assert 'data-testid="saved-bank"' in page and "CHASE ••1234" in page
+    page = client.get(
+        reverse("my_account") + f"?option=pay&home={w['lot'].pk}&all=1"
+    ).content.decode()
+    assert 'data-testid="pay-saved-bank"' in page and "CHASE ••1234" in page
     assert 'data-testid="save-bank"' not in page  # nothing to save while one is saved
 
 

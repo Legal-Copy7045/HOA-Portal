@@ -678,7 +678,11 @@ def test_prepare_uses_adopted_reserve_plan(w):
         return_value=mock.Mock(annual_contribution_cents=480000, needed_contribution_cents=1),
     ):
         new = budget_prep.prepare_next(budget, actor=w["board"])
-    assert new.lines.get(name="Reserve contribution").annual_cents == 480000
+    # Owner 2026-12-15: the plan's contribution becomes a proposed amount that
+    # covers it; the reserve contribution is then the one line holding the rest.
+    [reserve] = new.lines.filter(role="reserve")
+    assert reserve.name == "Reserve contribution" and reserve.annual_cents >= 480000
+    assert new.proposed_monthly_cents is not None
 
 
 def test_budget_prepare_pages(client, w):

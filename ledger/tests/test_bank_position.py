@@ -376,7 +376,10 @@ def test_bank_tiles_stack_on_phones_with_44px_links():
     from django.conf import settings
 
     css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
-    assert ".grid-3.bank-tiles:has(> .stat) { grid-template-columns: minmax(0, 1fr); }" in css
+    assert (
+        ".grid-3.bank-tiles:has(> .stat), .grid-3.pay-cards:has(> .stat) "
+        "{ grid-template-columns: minmax(0, 1fr); }"
+    ) in css
     assert (
         ".link-row a, p.link-row > a { display: inline-flex; align-items: center; "
         "gap: .35rem; min-height: 44px; }"

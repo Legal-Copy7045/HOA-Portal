@@ -1216,7 +1216,10 @@ def community_rule_save(request):
         )
     try:
         result = services.set_rule(
-            actor=request.user, request=request, effective_month=starts, **form.cleaned_data
+            actor=request.user,
+            request=request,
+            effective_month=starts,
+            **form.cleaned_data,
         )
     except CommunityError as exc:
         return _failed(request, exc, back)
@@ -1257,7 +1260,7 @@ def _dues_starts(choice: str):
 def _dues_panel() -> dict:
     """Community settings, monthly {term} row (D149): the amount in effect
     and the changes scheduled, each with Cancel."""
-    from ledger.dues import scheduled
+    from ledger.dues import held, in_setup, scheduled
     from ledger.services import dues_current_with_citation, dues_default_effective
 
     amount, citation = dues_current_with_citation()
@@ -1269,22 +1272,31 @@ def _dues_panel() -> dict:
         "this_month": today,
         "next_month": (today + datetime.timedelta(days=32)).replace(day=1),
         "default_next": dues_default_effective() > today,
+        "held": held(),
+        "restate": dues_restate_url(),
+        "setup": in_setup(),
     }
 
 
 @login_required
 @require_POST
 def dues_schedule_cancel(request, pk):
-    """Cancel a scheduled monthly {term} amount before it starts (D149): one
-    board member with the rule-change permission, with a reason."""
+    """Cancel a held monthly {term} change before it starts (owner
+    2026-12-15): one board member with the rule-change permission, with a
+    reason. Any other change is made by restating the budget."""
     from ledger.dues import DuesError, cancel
     from ledger.models import AssessmentRate
 
     policy.require(request.user, "community.manage_rules")
     rate = get_object_or_404(AssessmentRate, pk=pk)
-    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    back = _dues_back(request)
     try:
-        cancel(rate, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+        cancel(
+            rate,
+            reason=request.POST.get("reason", ""),
+            actor=request.user,
+            request=request,
+        )
     except DuesError as exc:
         messages.error(request, str(exc))
         return redirect(back)
@@ -1292,6 +1304,39 @@ def dues_schedule_cancel(request, pk):
         request, f"Canceled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
     )
     return redirect(back)
+
+
+def _dues_back(request) -> str:
+    """Community settings' monthly amount row, or the budget page's Monthly
+    assessment card when the form came from there (a budget's own address
+    only, never a typed one)."""
+    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    budget_pk = request.POST.get("budget", "")
+    if budget_pk.isdigit():
+        from ledger.models import Budget
+
+        if Budget.objects.filter(pk=int(budget_pk)).exists():
+            back = reverse("budget_detail", args=[int(budget_pk)]) + "#monthly-assessment"
+    return back
+
+
+def dues_restate_url() -> dict:
+    """Where the monthly {term} changes (owner 2026-12-15): Restate budget on
+    this fiscal year's adopted budget, else the Budgets list (adopt next
+    year's budget)."""
+    from ledger.models import Budget
+    from ledger.services import fiscal_months
+
+    today = timezone.localdate()
+    for budget in Budget.objects.filter(
+        status="adopted", fiscal_year__in=(today.year - 1, today.year)
+    ).order_by("fiscal_year", "-id"):
+        if (today.year, today.month) in fiscal_months(budget.fiscal_year):
+            return {
+                "url": reverse("budget_detail", args=[budget.pk]) + "#restate",
+                "label": f"Restate the FY{budget.fiscal_year} budget",
+            }
+    return {"url": reverse("budgets"), "label": "Budgets"}
 
 
 def _money(cents_text: str) -> str:

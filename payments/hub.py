@@ -109,7 +109,7 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         out.update(_one_time(request, lot, due, **state))
         out.update(_pay_options(out.get("quote"), out["saved_bank"]))
     elif option in AUTOPAY_OPTIONS and info is not None:
-        out.update(_autopay(lot, option, info, monthly, year))
+        out.update(_autopay(lot, option, info, monthly, request.GET.get("month")))
     elif option:
         out["option"] = ""
     return out
@@ -200,12 +200,17 @@ def _pay_options(quote, saved) -> dict:
     }
 
 
-def _autopay(lot, option, info, monthly, year) -> dict:
+def _autopay(lot, option, info, monthly, asked_month=None) -> dict:
     from payments import autopay as auto
 
     current = info["schedule"] or MONTHLY
     has = info["status"] != "off"
     month = info.get("annual_month") or 1
+    if str(asked_month or "").isdigit() and 1 <= int(asked_month) <= 12:
+        month = int(asked_month)  # the month the payer chose (autopay_start sent them back)
+    # PR 172 review: an annual card shows what a charge in the selected month
+    # takes (the authorization's figure), not the year from this month.
+    amount = monthly if option == MONTHLY else auto.annual_cents(month)
     return {
         # Automatic payments are on (or paused) on this schedule: show them
         # and how to change or stop them, never a second set-up.
@@ -216,5 +221,25 @@ def _autopay(lot, option, info, monthly, year) -> dict:
         "default_month": month,
         "month_now": auto._today().month,
         "authorization": auto.authorization_text(option, month if option == ANNUAL else None),
-        "card_surcharge_cents": fees.surcharge(monthly if option == MONTHLY else year, fees.CREDIT),
+        "card_surcharge_cents": fees.surcharge(amount, fees.CREDIT),
+        "autopay_cards": _autopay_cards(amount),
     }
+
+
+# Which Stripe set-up each auto-pay card starts. Debit and credit cards share Stripe's card page;
+# the surcharge is set by the card Stripe reports, never by the button pressed.
+_STRIPE_METHOD = {fees.BANK: "us_bank_account", fees.DEBIT: "card", fees.CREDIT: "card"}
+_SET_UP_WITH = {fees.BANK: "bank account", fees.DEBIT: "debit card", fees.CREDIT: "credit card"}
+
+
+def _autopay_cards(amount_cents: int) -> list[dict]:
+    """The auto-pay cards (owner 2026-12-15: "Do costs cards, but split it 3 ways, Bank, Debit,
+    Credit and show each"): the One-time payment's ways to pay for one automatic charge, each
+    with its total, the HOA's cost and exactly one marked Cheapest, in the order bank, debit,
+    credit; side by side on a wide screen, one above another on a phone."""
+    cards = fees.payment_options(amount_cents)
+    for c in cards:
+        c["stripe_method"] = _STRIPE_METHOD[c["method"]]
+        c["set_up_with"] = _SET_UP_WITH[c["method"]]
+        c["base_cents"] = amount_cents
+    return cards

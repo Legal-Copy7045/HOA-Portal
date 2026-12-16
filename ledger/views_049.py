@@ -319,6 +319,33 @@ def budget_action(request, pk):
                 if keep
                 else "The monthly amount follows what the budget needs.",
             )
+        elif action == "propose_amount":
+            # Owner 2026-12-15: "Propose assessment amount", the amount the
+            # draft is modeled on; the reserve contribution is the rest.
+            from core.money import format_cents
+
+            raw = (request.POST.get("amount") or "").strip()
+            extra = {}
+            if "homes" in request.POST:
+                raw_homes = (request.POST.get("homes") or "").strip()
+                if raw_homes and not raw_homes.isdigit():
+                    raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
+                extra["homes"] = int(raw_homes) if raw_homes else None
+            budget = budget_versions.set_proposed_amount(
+                budget,
+                parse_cents(raw) if raw else None,
+                actor=request.user,
+                request=request,
+                **extra,
+            )
+            from ledger import budget_prep
+
+            figures = budget_prep.per_home(budget)
+            messages.success(
+                request,
+                f"The budget is modeled on {format_cents(figures['monthly_cents'])} a month per "
+                "home; the reserve contribution is the rest.",
+            )
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,
@@ -338,6 +365,13 @@ def budget_action(request, pk):
                 raw = (request.POST.get(f"annual_{line.pk}") or "").strip()
                 if raw:
                     annual[line.pk] = parse_cents(raw)
+            effective = _date(request.POST.get("effective_on"))
+            if effective is None:
+                raise budget_versions.BudgetError("Enter the month the restatement takes effect.")
+            # Owner 2026-12-15: the lines open as in the draft's editor; a
+            # changed year with its months untouched is spread over the
+            # months from the effective month.
+            line_months = budget_line_form.restated_months(budget, request.POST, effective)
             line = None  # the restatement's own refusal below, not a line edit's
             # Owner, 2026-11-30: a restatement can add lines (Type, one
             # Category from the Type's list, Name, Annual amount); blank rows
@@ -345,9 +379,6 @@ def budget_action(request, pk):
             new_lines, _typed, refused = budget_line_form.parse_new_lines(request.POST)
             if refused:
                 raise budget_versions.BudgetError("Check the new lines: nothing has been restated.")
-            effective = _date(request.POST.get("effective_on"))
-            if effective is None:
-                raise budget_versions.BudgetError("Enter the date the restatement takes effect.")
             # Over the assessment cap, the owners' approving vote (owner
             # 2026-11-30): a closed formal vote chosen on the form.
             increase_vote = None
@@ -360,9 +391,20 @@ def budget_action(request, pk):
                 )
                 if increase_vote is None:
                     raise budget_versions.BudgetError("Choose a closed formal owners' vote.")
+            raw_monthly = (request.POST.get("monthly_amount") or "").strip()
+            monthly = parse_cents(raw_monthly) if raw_monthly else None
+            extra = {}
+            if "homes" in request.POST:
+                raw_homes = (request.POST.get("homes") or "").strip()
+                if raw_homes and not raw_homes.isdigit():
+                    raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
+                extra["homes"] = int(raw_homes) if raw_homes else None
             budget_versions.restate(
                 budget,
                 annual=annual,
+                line_months=line_months,
+                monthly_cents=monthly,
+                **extra,
                 new_lines=new_lines,
                 resolution=_resolution(request),
                 resolution_ref=request.POST.get("resolution_ref", ""),
@@ -411,6 +453,9 @@ def budget_action(request, pk):
                 "effective_on": request.POST.get("effective_on", ""),
                 "reason": request.POST.get("reason", ""),
                 "increase_vote": request.POST.get("increase_vote", ""),
+                "monthly": request.POST.get("monthly_amount", ""),
+                "homes": request.POST.get("homes", ""),
+                "lines": budget_line_form.restate_typed(request.POST),
                 "rows": budget_line_form.parse_new_lines(request.POST)[1],
                 "error": str(exc) or "Check the amounts.",
             }

@@ -143,12 +143,19 @@ details.nav-group:not(.panel) { margin: 1.1rem 0 0; }
 .grid { display: grid; gap: 1rem; margin-bottom: 1rem; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-/* Ways to pay: one card per row, never side by side, the Cheapest first (owner, 2026-12-05). */
-.pay-methods { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
+/* Ways to pay (One-time payment and auto-pay): side by side on a wide screen, one above another
+   on a phone, the Cheapest first (owner 2026-12-15: "consistent across all 3 options"; the cards
+   are .grid.grid-3.pay-cards). Anything one card has more of (a saved bank's Remove) goes under its HOA costs, so buttons line up. */
+.pay-methods { margin: .6rem 0; }
+.pay-cards > .stat { display: flex; flex-direction: column; align-items: flex-start; }
 /* A saved bank shown alone; the other ways behind "Choose other payment methods" (owner, 2026-12-05). Tap targets 44px on a phone. */
 .pay-other-methods > summary { padding: .7rem 0; cursor: pointer; font-weight: 600; color: var(--green-700); }
 .pay-other-methods > .pay-methods { margin-top: 0; }
 .pay-method button.link, .saved-bank button.link { min-height: 44px; }
+/* Cards side by side keep their figures and buttons level: a Cheapest badge never makes one label taller (auto-pay cards, owner 2026-12-15). */
+.pay-cards > .stat .label { min-height: 1.5rem; }
+/* What each way of paying costs the HOA stands out a little (owner 2026-12-15): its own line under a rule, the amount in bold, in the ink colour. */
+.pay-method .hoa-cost { align-self: stretch; color: var(--ink-2); border-top: 1px solid var(--line-2); padding-top: .4rem; margin-top: .6rem; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 /* .split-flow (owner 2026-12-11, empty gaps): what follows the main card (.split-after: a draft
@@ -266,6 +273,8 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 input[type=month], input[type=time], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
   font: inherit; font-size: 1rem; width: 100%; max-width: 32rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid var(--control-line); border-radius: 8px; background: var(--surface); color: var(--ink); }
 textarea { max-width: 44rem; min-height: 5.5rem; }
+/* A money amount is a short box, not a full-width field (One-time payment, owner 2026-12-15). */
+input.amount-input { max-width: 14rem; }
 /* Letter wording (Letters and certificates, owner 2026-12-01): a full-width card,
    the subject and letter as wide as the card, the placeholders beside the editor
    on wide screens and under it on a phone. */
@@ -1053,8 +1062,9 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   /* Two summary tiles per row, not one (WT-042). */
   .grid-3:has(> .stat), .grid-4:has(> .stat), .grid-2:has(> .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .grid:has(> .stat) > .stat:only-child { grid-column: 1 / -1; }
-  /* Bank account tiles stack one per row: name, two figures and links (0.53). */
-  .grid-3.bank-tiles:has(> .stat) { grid-template-columns: minmax(0, 1fr); }
+  /* Bank account tiles stack one per row: name, two figures and links (0.53); so do the
+     auto-pay cost cards (owner 2026-12-15: side by side on a desktop, stacked on a phone). */
+  .grid-3.bank-tiles:has(> .stat), .grid-3.pay-cards:has(> .stat) { grid-template-columns: minmax(0, 1fr); }
   /* Amounts never break mid-number (WT-026): one line, sized to fit. */
   .stat .value { font-size: clamp(1rem, 5vw, 1.2rem); white-space: nowrap; }
   .stat .value.text, .stat .value.small-value { white-space: normal; overflow-wrap: anywhere; }
@@ -1746,6 +1756,11 @@ table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding
 .month-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem .6rem; }
 .month-grid label { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; font-weight: 600; color: var(--muted); min-width: 0; }
 .month-grid input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+/* Owner 2026-12-15: a restatement's months that have begun are locked as budgeted. */
+.month-grid input:disabled { background: var(--bg); color: var(--muted); border-style: dashed; cursor: not-allowed; }
+.month-grid .restate-actual { font-weight: 400; }
+.restate-line { border-top: 1px solid var(--line); }
+.restate-year input { width: 9rem; }
 .placed-line { margin: .55rem 0 0; }
 @media (max-width: 820px) { .month-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .month-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -3081,6 +3096,8 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .card.prose { max-width: none; }
 /* 0.114 walk (cutOff): an account's name box under "Needs a number" is wide enough for the name. */
 @media (min-width: 961px) { .chart-needs .inline-form input[name="name"] { width: 22rem; } }
+/* On a phone the account name takes the whole row, so a long name is never cut off (walk cutOff, 0.115). */
+@media (max-width: 960px) { .chart-needs .inline-form > div:has(> input[name="name"]) { flex: 1 1 100%; } .chart-needs .inline-form input[name="name"] { width: 100%; } }
 /* 0.114 walk (lopsided): the Bank feed's matching lists take the wide column; on a phone the accounts and import still come first, as before. */
 @media (max-width: 960px) { .split.bank-feed-split > aside { order: -1; } }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */

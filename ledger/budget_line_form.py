@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar
 
-from core.money import parse_cents
+from core.money import format_cents, parse_cents
 from ledger import budget_versions
 from ledger.models import IncomeSource, LineKind
 from ledger.services import LedgerError
@@ -223,3 +223,141 @@ def parse_new_lines(post) -> tuple[list[dict], list[dict], bool]:
             }
         )
     return specs, typed, refused
+
+
+# --- Restating an adopted budget (owner 2026-12-15: "Restating should open up
+# the lines as they are today") -------------------------------------------------------------
+
+
+def _restate_editable(line) -> bool:
+    """Lines the board types in a restatement: not the reserve contribution
+    (the rest) nor the assessment income (amount x homes x months)."""
+    return not budget_versions.is_rest_line(line) and not (
+        line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
+    )
+
+
+def locked_months(budget) -> int:
+    """How many of the fiscal year's months have begun: locked as budgeted
+    (owner chose 2026-12-15, accounting practice)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from ledger.services import fiscal_months
+
+    today = timezone.localdate()
+    this = datetime.date(today.year, today.month, 1)
+    return sum(1 for y, m in fiscal_months(budget.fiscal_year) if datetime.date(y, m, 1) <= this)
+
+
+def restate_typed(post) -> dict:
+    """What was typed into the restatement's line editor, by line id, to
+    show it again after a refusal."""
+    out = {}
+    for key in post:
+        if key.startswith("ry_"):
+            pk = key[3:]
+            if pk.isdigit():
+                out[int(pk)] = {
+                    "year": (post.get(key) or "").strip(),
+                    "months": [(post.get(f"rm_{pk}_{n}") or "").strip() for n in range(1, 13)],
+                }
+    return out
+
+
+def restated_months(budget, post, effective) -> dict[int, list[int]]:
+    """Each editable line's twelve months as the restatement sets them: the
+    month boxes from the effective month on when any was changed, else a
+    changed year spread evenly over those months (the draft's rule). Months
+    before the effective month keep their figures. Only changed lines."""
+    from ledger.services import fiscal_months
+
+    keys = fiscal_months(budget.fiscal_year)
+    try:
+        start = keys.index((effective.year, effective.month))
+    except ValueError as exc:
+        raise LedgerError("The effective month must be in the budget's fiscal year.") from exc
+    out = {}
+    for line in budget_versions.lines_of(budget):
+        if not _restate_editable(line) or f"ry_{line.pk}" not in post:
+            continue
+        old = line.monthly_cents()
+        typed = []
+        for n in range(1, 13):
+            raw = (post.get(f"rm_{line.pk}_{n}") or "").strip()
+            if n - 1 < start or not raw:
+                typed.append(old[n - 1] if n - 1 < start else 0)
+                continue
+            value = _parse(raw)
+            if value is None or value < 0:
+                raise LedgerError(f"{line.name}: enter each month as an amount like 125.00.")
+            typed.append(value)
+        months_changed = typed[start:] != old[start:]
+        year = _parse(post.get(f"ry_{line.pk}") or "")
+        if months_changed:
+            if year is not None and year != line.annual_cents and year != sum(typed):
+                raise LedgerError(
+                    f"{line.name}: the months add up to {format_cents(sum(typed))} but the "
+                    f"year says {format_cents(year)}. Change the months or the year, not both "
+                    "(a changed year alone is spread over the open months)."
+                )
+            months = typed
+        elif year is not None and year != line.annual_cents:
+            months = budget_versions._restated_months(old, year, start)
+        else:
+            continue
+        out[line.pk] = months
+    return out
+
+
+def restate_rows(budget, typed: dict | None, actuals: dict | None) -> list[dict]:
+    """The restatement editor's lines: every line with its year and months,
+    months that have begun locked (with what was actually spent or received
+    beside them, read-only), the assessment income and the reserve
+    contribution shown but not typed."""
+    from ledger.services import fiscal_months
+
+    typed = typed or {}
+    actuals = actuals or {}
+    months = fiscal_months(budget.fiscal_year)
+    locked = locked_months(budget)
+    out = []
+    for line in budget_versions.lines_of(budget):
+        old = line.monthly_cents()
+        t = typed.get(line.pk)
+        editable = _restate_editable(line)
+        values = t["months"] if t and editable else [_plain(c) for c in old]
+        actual = actuals.get(line.pk) or [None] * 12
+        out.append(
+            {
+                "line": line,
+                "editable": editable,
+                "kind_label": line.get_kind_display(),
+                "category_label": (
+                    line.get_income_source_display()
+                    if line.kind == LineKind.INCOME
+                    else (line.category.name if line.category_id else "")
+                ),
+                "year": t["year"] if t and editable else _plain(line.annual_cents),
+                "follows": (
+                    "the rest of the assessment"
+                    if budget_versions.is_rest_line(line)
+                    else "the monthly amount x homes expected to pay"
+                )
+                if not editable
+                else "",
+                "boxes": [
+                    {
+                        "n": i + 1,
+                        "label": calendar.month_abbr[m],
+                        "long": f"{calendar.month_name[m]} {y}",
+                        "value": values[i],
+                        "locked": i < locked,
+                        "actual": _plain(actual[i]) if i < locked and actual[i] is not None else "",
+                    }
+                    for i, (y, m) in enumerate(months)
+                ],
+            }
+        )
+    return out
