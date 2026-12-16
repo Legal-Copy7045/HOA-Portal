@@ -5301,6 +5301,7 @@ def test_c_a_login_off_the_board_gets_403_on_every_letter_page_and_starts_nothin
         ("post", reverse("presidents_letters"), {"fiscal_year": _c_fy() - 1}),
         ("get", _c_letter_url(c_for_approval), {}),
         ("post", _c_letter_url(c_for_approval, "decide"), {"decision": "approve"}),
+        ("post", _c_letter_url(c_for_approval, "skip"), {"reason": "Not this year"}),
         ("get", reverse("presidents_letter_sign", args=[c_for_approval.pk]), {}),
         ("get", reverse("presidents_letter_pdf", args=[c_for_approval.pk]), {}),
     ):
@@ -5309,6 +5310,41 @@ def test_c_a_login_off_the_board_gets_403_on_every_letter_page_and_starts_nothin
     c_for_approval.refresh_from_db()
     assert c_for_approval.state == LetterState.BOARD_REVIEW
     assert _c_approvals(c_for_approval) == [] and effects.audit("letter.decided") == []
+    assert effects.audit("letter.skipped") == []
+
+
+@pytest.mark.scenario("board.annual_letter_flow")
+@pytest.mark.parametrize("who", ["treasurer", "secretary", "director"])
+def test_c_a_board_member_marks_the_letter_as_not_sent_and_nobody_is_asked_to_approve_it(
+    world, as_, effects, c_for_approval, who
+):
+    """D-LETTER-SKIP (owner 2026-12-15): the letter is the board's choice."""
+    from core.my_items import items_for
+    from governance.models_letter import LetterSkip, LetterState
+
+    fy = c_for_approval.fiscal_year
+    approve = f"Approve the Annual Board Letter for {fy}"
+    assert approve in [i.title for i in items_for(world.user(who))]
+    effects.mark()
+    response = as_(who).post(
+        _c_letter_url(c_for_approval, "skip"), {"reason": "Covered at the annual meeting"}
+    )
+    assert response.status_code == 302
+    [row] = _c_rows(LetterSkip)
+    assert (row.fiscal_year, row.skipped, row.decided_by_id) == (fy, True, world.user(who).pk)
+    [skipped] = effects.audit("letter.skipped")
+    assert skipped.metadata == {
+        "skip_id": row.pk,
+        "fiscal_year": fy,
+        "letter_id": c_for_approval.pk,
+    }
+    for key in ("treasurer", "secretary", "director"):
+        assert approve not in [i.title for i in items_for(world.user(key))]
+    response = as_(who).post(_c_letter_url(c_for_approval, "decide"), {"decision": "approve"})
+    assert "chose not to send" in response.content.decode()
+    c_for_approval.refresh_from_db()
+    assert c_for_approval.state == LetterState.BOARD_REVIEW
+    assert _c_approvals(c_for_approval) == []
 
 
 @pytest.mark.scenario("board.annual_letter_flow")

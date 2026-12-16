@@ -251,7 +251,7 @@ _RESET = {
         VoteDocumentFreeze FrozenVoteDocument AgendaItem BoardDecision BoardDecisionReminder
         BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
-        PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
+        PresidentsLetterApproval PublishedLetter PublishedLetterDelivery LetterSkip
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal
         LiveMinutes LiveMinutesApproval ActionItem
