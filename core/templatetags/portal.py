@@ -1179,8 +1179,13 @@ def figures(text):
     """An agenda item's description (owner 2026-12-15, the November sweep's
     working): when every line reads "label: $amount", a two-column table with
     the amounts right-aligned; otherwise the text with line breaks, as before."""
-    from django.template.defaultfilters import linebreaks
+    from django.template.defaultfilters import linebreaks_filter
     from django.utils.html import format_html, format_html_join
+
+    def linebreaks(value):
+        # 0.118: escaped, then marked safe (the plain utils function left
+        # "<p>" showing as text on every agenda item since 0.111).
+        return linebreaks_filter(value, autoescape=True)
 
     lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
     rows = []
