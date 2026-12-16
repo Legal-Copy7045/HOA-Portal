@@ -334,12 +334,16 @@ def _store_bt(bt: dict, livemode: bool) -> None:
         return
     source = bt.get("source")
     source_id = source.get("id") if isinstance(source, dict) else (source or "")
+    intent = source.get("payment_intent") if isinstance(source, dict) else ""
+    if isinstance(intent, dict):
+        intent = intent.get("id") or ""
     try:
         with transaction.atomic():
             StripeBalanceTransaction.objects.create(
                 bt_id=bt_id,
                 type=str(bt.get("type") or "")[:40],
                 source_id=str(source_id)[:255],
+                payment_intent_id=str(intent or "")[:255],
                 amount_cents=int(bt.get("amount") or 0),
                 fee_cents=int(bt.get("fee") or 0),
                 net_cents=int(bt.get("net") or 0),
@@ -360,7 +364,8 @@ def sync_balance(now=None, days: int = 7) -> dict:
     now = now or timezone.now()
     since = int((now - datetime.timedelta(days=days)).timestamp())
     seen = 0
-    for bt in _paged(stripe_api.list_balance_transactions, {"created": {"gte": since}}):
+    window = {"created": {"gte": since}, "expand": ["data.source"]}
+    for bt in _paged(stripe_api.list_balance_transactions, window):
         if bool(bt.get("livemode", cfg.livemode)) != cfg.livemode or not bt.get("id"):
             continue
         _store_bt(bt, cfg.livemode)

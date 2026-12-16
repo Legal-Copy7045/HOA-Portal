@@ -227,6 +227,48 @@ def test_nobody_closes_a_difference_about_their_own_home(client, w):
     assert not differences.open_problems()
 
 
+def test_a_charge_the_ledger_never_recorded_is_tied_to_its_checkouts_home(w):
+    """Aikido #44: ``stripe_without_ledger`` names the charge (ch_), which no
+    payment row has; the charge's payment intent, kept from the balance line,
+    leads to the checkout that started it, so its home's board member can't
+    close it."""
+    from community.models import Person
+    from payments.models import PendingCheckout
+
+    co_owner = make_member(board=True, lots=[w["lot"]])
+    with system_access("t"):
+        PendingCheckout.objects.create(
+            nonce="n-44",
+            lot=w["lot"],
+            person=Person.objects.get(user=co_owner),
+            user=co_owner,
+            method="debit",
+            base_cents=999,
+            total_cents=999,
+            payment_intent_id="pi_test_mine44",
+            expires_at=timezone.now() + datetime.timedelta(hours=1),
+        )
+    w["fake"].balance.append(
+        {
+            "id": "txn_44",
+            "type": "charge",
+            "source": {"id": "ch_test_mine44", "payment_intent": "pi_test_mine44"},
+            "amount": 999,
+            "fee": 59,
+            "net": 940,
+            "created": int(timezone.now().timestamp() - 3 * 86400),
+            "livemode": False,
+        }
+    )
+    sync.sync_balance()
+    run = sync.reconcile()
+    assert {"code": "stripe_without_ledger", "id": "ch_test_mine44"} in run.problems
+    assert differences.tied_to_user(co_owner, "ch_test_mine44")
+    assert not differences.tied_to_user(w["board"], "ch_test_mine44")
+    with pytest.raises(DifferenceError, match="your own home"):
+        _propose(w, actor=co_owner, sid="ch_test_mine44")
+
+
 # --- Initial setup mode ----------------------------------------------------------------------
 
 

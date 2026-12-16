@@ -144,8 +144,18 @@ def _ties(stripe_id: str) -> tuple[set[int], set[int]]:
         ):
             lots.add(lot_id)
             accounts.add(account_id)
+        # A charge the ledger never recorded (``stripe_without_ledger`` names
+        # the ch_/py_ id): its payment intent, kept from the balance line,
+        # leads to the checkout that started it (Aikido #44).
+        intents = {stripe_id} | {
+            pi
+            for pi in StripeBalanceTransaction.objects.filter(source_id=stripe_id).values_list(
+                "payment_intent_id", flat=True
+            )
+            if pi
+        }
         for lot_id, account_id in PendingCheckout.objects.filter(
-            payment_intent_id=stripe_id
+            payment_intent_id__in=intents
         ).values_list("lot_id", "account_id"):
             lots.add(lot_id)
             accounts.add(account_id)
