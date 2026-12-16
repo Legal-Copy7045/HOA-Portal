@@ -839,8 +839,13 @@ def stage_walkthrough(st: Stage) -> None:
     scope = walk_scope_plan(st)
     if scope is False:
         return
-    if scope is not None and not (scope["pages"] or scope["flows"] or scope["guides"]):
-        st.add("walk scope: something to walk", "pass", "nothing people see changed: no walk")
+    # The page crawl is the nightly whole walk's only (D-WALK-LOWS, owner 2026-12-16: "yes" to
+    # "move the crawl to the nightly run only, and keep the scoped flows per release"): a pull
+    # request's walk runs its flows and guide checks; its pages wait for the night (their layout
+    # findings could not stop it anyway). WALK_CRAWL=on crawls the scope's pages too (a builder).
+    crawl = scope is None or os.environ.get("WALK_CRAWL", "").lower() == "on"
+    if scope is not None and not ((crawl and scope["pages"]) or scope["flows"] or scope["guides"]):
+        st.add("walk scope: something to walk", "pass", "no flow or guide in this change's scope")
         return
     shots = OUT / "walkthrough"
     shutil.rmtree(shots, ignore_errors=True)
@@ -885,34 +890,38 @@ def stage_walkthrough(st: Stage) -> None:
             print(shown, flush=True)
 
     try:
-        _code, text = run_streaming(
-            [
-                "node",
-                str(HERE / "walkthrough.js"),
-                f"http://127.0.0.1:{WALK_PORT}",
-                str(OUT / "walk-sessions.json"),
-                str(OUT / "walkthrough.json"),
-                str(shots),
-                str(OUT / "walkthrough-crawl.json"),
-            ],
-            log="walk-crawl.log",
-            env=node_env,
-            on_line=show,
-        )
-        print(
-            f"walkthrough stage took {walk_progress.clock(int(time.time() - started))}", flush=True
-        )
-        crawl = OUT / "walkthrough-crawl.json"
-        if not crawl.exists():
-            st.add("walkthrough ran", "fail", tail(text), "regression/out/logs/walk-crawl.log")
-            return
-        for item in json.loads(crawl.read_text(encoding="utf-8")):
-            st.add(
-                item["check"],
-                item["status"],
-                item.get("detail", ""),
-                item.get("evidence") or "regression/out/logs/walk-crawl.log",
+        if not crawl:
+            st.add("walk: page crawl", "skip", "pages are crawled by the nightly whole walk")
+        else:
+            _code, text = run_streaming(
+                [
+                    "node",
+                    str(HERE / "walkthrough.js"),
+                    f"http://127.0.0.1:{WALK_PORT}",
+                    str(OUT / "walk-sessions.json"),
+                    str(OUT / "walkthrough.json"),
+                    str(shots),
+                    str(OUT / "walkthrough-crawl.json"),
+                ],
+                log="walk-crawl.log",
+                env=node_env,
+                on_line=show,
             )
+            print(
+                f"walkthrough stage took {walk_progress.clock(int(time.time() - started))}",
+                flush=True,
+            )
+            crawled = OUT / "walkthrough-crawl.json"
+            if not crawled.exists():
+                st.add("walkthrough ran", "fail", tail(text), "regression/out/logs/walk-crawl.log")
+                return
+            for item in json.loads(crawled.read_text(encoding="utf-8")):
+                st.add(
+                    item["check"],
+                    item["status"],
+                    item.get("detail", ""),
+                    item.get("evidence") or "regression/out/logs/walk-crawl.log",
+                )
         # The Help guides' pictures and words (owner 2026-12-12) on a demo site of their own,
         # side by side with the flows: on the walk's site the effort pass has approved the
         # invoice they picture and the flows' scene signs board and committee members out
@@ -1335,11 +1344,15 @@ def walk_flows(
     for key in keys:
         if flows and key not in ran:
             st.add(f"flows: {key} ran", "fail", "planned but no result", "regression/out/logs/")
-    dark_run()
+    # Without a crawl (a pull request's walk, D-WALK-LOWS) only the flows' own pages are
+    # checked in dark mode.
+    crawled = (OUT / "walkthrough.json").exists()
+    if crawled:
+        dark_run()
     pages = flows.get("dark", [])
     if dark_out.exists():
         pages = json.loads(dark_out.read_text(encoding="utf-8")).get("pages", []) + pages
-    else:
+    elif crawled:
         st.add(
             "dark phone: the pass ran", "fail", "no results", "regression/out/logs/walk-dark.log"
         )
@@ -1348,7 +1361,10 @@ def walk_flows(
 
 
 def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
-    """The dark-mode phone pass over the crawl's pages, with no flows before it."""
+    """The dark-mode phone pass over the crawl's pages, with no flows before it (nothing to do
+    when nothing was crawled)."""
+    if not (OUT / "walkthrough.json").exists():
+        return
     run(
         [
             "node",

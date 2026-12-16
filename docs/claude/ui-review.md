@@ -16,9 +16,10 @@ Three layers, in this order. A screenshot goes to the owner only after all three
    walkthrough runs them on every page type for every role, desktop and phone, up to three
    records of each type in different states (`WALK_SAMPLES`), and on every page each
    multi-person flow lands on after every step (the states the seed alone never shows). A
-   failure is a low finding (D-WALK-LOWS, 0.120.2): it fails its check and is listed on the
-   pull request's run and the morning list, but never stops the release; the next release
-   fixes it. Fix what you see on your own changed pages before screenshots all the same.
+   failure is a low finding (D-WALK-LOWS, 0.120.2): it fails its check and is listed (the
+   pages on the nightly walk's morning list, a pull request's flows on its run), but never stops
+   the release; the next release fixes it. A pull request's walk crawls no pages, so check your
+   own changed pages before screenshots (`WALK_CRAWL=on` with `WALK_SCOPE_BASE` crawls them).
 3. **This checklist**, read against every changed page before screenshots are taken. Note in the
    PR which items were checked; a "no" is fixed first, or raised with the owner as a question.
 

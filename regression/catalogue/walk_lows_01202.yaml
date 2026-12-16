@@ -9,3 +9,6 @@
 - feature: "The weekly whole-suite run on main names its failing tests (ids only) in one notice for the next release to fix"
   since: "0.120.2"
   match: ["^unit:regression/tests/test_weekly_tests.py::"]
+- feature: "A pull request's walk crawls no pages (the nightly whole walk does); it runs the flows and guide checks in its scope, and WALK_CRAWL=on crawls its pages for a builder"
+  since: "0.120.2"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_a_pull_requests_walk_crawls_no_pages"]

@@ -372,3 +372,33 @@ def test_the_night_keeps_its_results_and_writes_the_morning_list_before_the_arti
     assert lines[0].endswith("nightly_walk.py keep") and lines[1].endswith(
         "nightly_walk.py morning"
     )
+
+
+def _scoped_stage(monkeypatch, scope):
+    from regression import run
+
+    monkeypatch.setattr(run.shutil, "which", lambda _name: "/usr/bin/node")
+    monkeypatch.setattr(run, "walk_scope_plan", lambda st: scope)
+    opened = []
+    monkeypatch.setattr(run, "_demo_site", lambda st, **kw: opened.append(kw) and None)
+    st = run.Stage.__new__(run.Stage)
+    added = []
+    st.add = lambda check, status, detail="", evidence="": added.append((check, status))
+    run.stage_walkthrough(st)
+    return added, opened
+
+
+def test_a_pull_requests_walk_crawls_no_pages_unless_asked(monkeypatch):
+    """D-WALK-LOWS (owner 2026-12-16): the page crawl is the nightly walk's only; a pull
+    request's walk runs its flows and guide checks. WALK_CRAWL=on crawls the scope's pages."""
+    monkeypatch.delenv("WALK_CRAWL", raising=False)
+    pages_only = {"pages": ["/arc/"], "flows": [], "guides": False}
+    added, opened = _scoped_stage(monkeypatch, pages_only)
+    assert added == [("walk scope: something to walk", "pass")] and not opened
+    _added, opened = _scoped_stage(monkeypatch, {**pages_only, "flows": ["arc"]})
+    assert len(opened) == 1  # the flows still walk
+    monkeypatch.setenv("WALK_CRAWL", "on")
+    _added, opened = _scoped_stage(monkeypatch, pages_only)
+    assert len(opened) == 1
+    source = (ROOT / "regression" / "run.py").read_text(encoding="utf-8")
+    assert '"walk: page crawl", "skip"' in source

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24611
+# highest issued: UNIT-24612
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18794,3 +18794,4 @@ UNIT-24608: "regression/tests/test_weekly_tests.py::test_a_clean_week_and_a_week
 UNIT-24609: "regression/tests/test_weekly_tests.py::test_the_affected_tests_output_is_read_when_the_full_run_never_started"
 UNIT-24610: "regression/tests/test_weekly_tests.py::test_a_long_list_is_cut"
 UNIT-24611: "regression/tests/test_weekly_tests.py::test_documented_in_the_development_rules"
+UNIT-24612: "regression/tests/test_walk_scope.py::test_a_pull_requests_walk_crawls_no_pages_unless_asked"
