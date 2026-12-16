@@ -120,6 +120,13 @@ def test_every_action_is_pinned_by_commit_with_a_version_comment():
         text = path.read_text()
         for line in text.splitlines():
             if re.match(r"\s*(- )?uses:", line):
+                ref = line.split("uses:", 1)[1].strip()
+                if ref.startswith("./.github/workflows/"):
+                    continue  # this repository's own reusable workflow, at the caller's commit
+                if ref.startswith("docker://"):
+                    # A container step (0.124.0): an image by digest, its version beside it.
+                    assert re.search(r"@sha256:[0-9a-f]{64}\s+# v?\d", line), f"{path.name}: {ref}"
+                    continue
                 assert re.search(r"@[0-9a-f]{40}\s+# v\d", line), f"{path.name}: {line.strip()}"
         assert "pull_request_target" not in text
         assert "permissions:" in text
@@ -208,7 +215,9 @@ def test_privacy_guard_runs_on_pull_requests_and_the_private_terms_on_main():
     jobs = {job.get("with", {}).get("denylist", False): job for job in _reusable(ci, "privacy.yml")}
     assert jobs[False]["if"] == "github.event_name != 'push'"
     assert "github.event_name == 'push'" in jobs[True]["if"]
-    assert jobs[True]["secrets"] == "inherit"
+    # Only the one secret it reads, never every secret (zizmor secrets-inherit, 0.124.0).
+    assert jobs[True]["secrets"] == {"PRIVACY_DENYLIST": "${{ secrets.PRIVACY_DENYLIST }}"}
+    assert "secrets: inherit" not in "".join(p.read_text() for p in WORKFLOWS.glob("*.yml"))
     assert (ROOT / ".github" / "scripts" / "privacy_guard.py").is_file()
 
 

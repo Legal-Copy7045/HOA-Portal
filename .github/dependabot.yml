@@ -3,10 +3,13 @@ version: 2
 # ecosystem for minor and patch updates, which merge themselves when ci-result passes
 # (dependabot-automerge.yml); each major update on its own pull request for the Monday maintenance session to judge.
 # Security updates still arrive as soon as an advisory is published.
+# Cooldown (0.124.0, zizmor dependabot-cooldown): a new version waits 7 days before Dependabot proposes it, so a
+# hijacked release is usually caught and pulled first. Security updates ignore the cooldown.
 updates:
   - package-ecosystem: pip
     directory: /requirements
     schedule: {interval: weekly, day: sunday, time: "00:30"}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 3
     groups:
       pip-all:
@@ -20,6 +23,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly, day: sunday, time: "00:30"}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 3
     groups:
       github-actions-all:
@@ -29,6 +33,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: {interval: weekly, day: sunday, time: "00:30"}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 3
     groups:
       docker-all:
@@ -41,6 +46,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     schedule: {interval: weekly, day: sunday, time: "00:30"}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 3
     groups:
       docker-compose-all:

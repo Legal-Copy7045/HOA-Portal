@@ -13,3 +13,7 @@
 - {name: Python (image and CI), current: "3.13", source: "docker:python",
    where: "Dockerfile (python:3.13-slim-bookworm@sha256 digest; Dependabot keeps the patch level and the digest) and .github/workflows/ci.yml (python-version)",
    why: "a new minor Python is a planned change: CI, Dockerfile and pyproject together"}
+- {name: OWASP ZAP (weekly outside scan, 0.124.0), current: "2.17.1", source: "docker:zaproxy/zap-stable",
+   where: ".github/workflows/weekly-scan.yml (two docker:// steps, zaproxy/zap-stable@sha256 index digest with a # 2.17.1 comment; move both together)"}
+- {name: Nuclei (weekly outside scan, 0.124.0), current: "3.11.1", source: "docker:projectdiscovery/nuclei",
+   where: ".github/workflows/weekly-scan.yml (one docker:// step, projectdiscovery/nuclei@sha256 index digest with a # v3.11.1 comment); its templates are fetched new each run"}
