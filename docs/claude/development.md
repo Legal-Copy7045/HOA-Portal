@@ -146,13 +146,16 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   ready: both at once start two CI runs and the second cancels the first (0.50.0). A run started by
   hand (`workflow_dispatch`) scans the whole history for secrets; judge its other jobs, and rely on
   the pull request's own run for the secrets result.
-- **Aikido before ready** (owner 2026-12-16, "Yes"): the release pull request stays a draft (a draft runs no
-  tests) while its final changes are pushed; then wait for Aikido's review comments on that head (bot
-  `aikido-pr-checks[bot]`, inline comments and reviews; usually within 5-10 minutes), fix every real one
-  in one push, reply with the reason on each of the others (with the Claude Code footer), and only then
-  mark it ready, so the full CI runs once. A comment that arrives after ready is still answered before
-  merge; fix it in the same release only when it is real. Expected time: 5-10 minutes of waiting per
-  release, against 40-50 minutes for each round of Aikido fixes that used to restart CI (0.118 fixed 9).
+- **Aikido first, then the long run** (owner 2026-12-16, "Yes"; corrected the same day: Aikido skips
+  draft pull requests). Push the final changes, mark the pull request ready, and watch for Aikido's
+  review comments (bot `aikido-pr-checks[bot]`, inline comments and reviews) for the first few minutes.
+  If any arrive, convert it back to a draft at once (`.../pulls/N/ccr/convert_to_draft`) and cancel the
+  CI run it started (`gh api -X POST repos/{owner}/{repo}/actions/runs/<id>/cancel`: converting does
+  not stop a run that has begun), fix every real one in one push, reply with the reason on each of the
+  others (with the Claude Code footer), then mark it ready again, so the full CI runs once to the end.
+  A comment that arrives later is still answered before merge; fix it in the same release only when it
+  is real. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
+  of Aikido fixes that used to restart CI (0.118 fixed 9).
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.
