@@ -489,6 +489,7 @@ def add_to_thread(
         if writer_access is not None and writer_access.post and not writer_access.post_internal:
             author, internal = writer, False
     with transaction.atomic(), system_access("inbox add to thread"):
+        _lock_and_recheck(email)
         message = ThreadMessage.objects.create(
             subject_kind=kind,
             subject_id=obj.pk,
@@ -528,6 +529,18 @@ def add_to_thread(
     return message
 
 
+def _lock_and_recheck(email: InboundEmail) -> None:
+    """Inside the add's transaction: one decision per email (Aikido #49). Two
+    staff members at once, or a double submit, cannot put it on two threads.
+    The staff-reply hold's advisory lock (the email row is append-only and
+    never row-locked), then its state again."""
+    from comms import inbox_staff_reply
+
+    inbox_staff_reply._lock(email.pk)
+    if inbox.current_state(email) in (InboxState.ON_THREAD, InboxState.JUNK_DELETED):
+        raise inbox.InboxError("This email is already on a thread or was deleted.")
+
+
 def _outside_writer(email: InboundEmail, kind: str, obj):
     """The outside code an email may be written as (0.73.0, D-MULTI-REPLY):
     it came to that code, for this very thread, from the address the code
@@ -551,6 +564,7 @@ def _add_outside(email, actor, kind, obj, code, *, confirmed, request=None) -> T
     """Put an outside address's held reply on its thread, marked "from
     outside" (e.g. after "Confirm and add to the thread")."""
     with transaction.atomic(), system_access("inbox add outside reply"):
+        _lock_and_recheck(email)
         message = ThreadMessage.objects.create(
             subject_kind=kind,
             subject_id=obj.pk,

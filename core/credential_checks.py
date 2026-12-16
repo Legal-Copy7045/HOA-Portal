@@ -1094,9 +1094,11 @@ def offsite_read_client(key_id: str | None = None, secret: str | None = None):
 
 def read_only_problem(client, bucket: str) -> TestResult | None:
     """Prove a key lists and reads the bucket and can neither write nor
-    delete (D137). None when it is read-only. The write probe goes outside
-    backups/ (never under the lock); if a write goes through, the probe is
-    removed again with the same key and the key is refused."""
+    delete (D137). None when it is read-only. The storing write probe goes
+    outside backups/ (never under the lock); if a write goes through, the
+    probe is removed again with the same key and the key is refused. Under
+    backups/ only probes that can't store or remove anything are made."""
+    import hashlib
     import uuid
 
     from core import offsite
@@ -1131,8 +1133,55 @@ def read_only_problem(client, bucket: str) -> TestResult | None:
         with contextlib.suppress(Exception):
             client.delete_object(Bucket=bucket, Key=probe)
         return failed("can_write", CAN_WRITE_WORDS)
+    # 0.118 Aikido PR comment (with #19): a write under backups/ itself, where
+    # a key scoped by prefix could still be allowed to write. A write that
+    # can't succeed even where it is allowed (wrong digest, a version that
+    # isn't there), so nothing lands under the lock: refused before the
+    # checks = read-only; refused by the checks = it may write.
+    wrong_md5 = base64.b64encode(hashlib.md5(b"not the body", usedforsecurity=False).digest())
+    backup_probe = f"{offsite.PREFIX}read-only-probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=backup_probe,
+            Body=PROBE_BODY,
+            ContentMD5=wrong_md5.decode(),
+            IfMatch='"00000000000000000000000000000000"',
+        )
+    except Exception as exc:
+        code = s3_code(exc)
+        if code in _WRITE_REFUSED_AFTER_AUTH:
+            return failed("can_write", CAN_WRITE_WORDS)
+        if code not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot write ({code}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            client.delete_object(Bucket=bucket, Key=backup_probe)
+        return failed("can_write", CAN_WRITE_WORDS)
     try:
         client.delete_object(Bucket=bucket, Key=f"connection-test/absent-{uuid.uuid4().hex}.txt")
+    except Exception as exc:
+        if s3_code(exc) not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot delete ({s3_code(exc)}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        return failed("can_write", CAN_WRITE_WORDS)
+    # Aikido #19: also under backups/ itself, where a key scoped by prefix
+    # could still be allowed to change things. A delete of a name that does
+    # not exist (on a versioned bucket, at most a delete marker on that name).
+    try:
+        client.delete_object(
+            Bucket=bucket, Key=f"{offsite.PREFIX}absent-probe-{uuid.uuid4().hex}.txt"
+        )
     except Exception as exc:
         if s3_code(exc) not in _DENIED:
             return failed(
@@ -1232,9 +1281,31 @@ def _twilio_verify() -> TestResult:
         ok = client.check_service()
     except twilio_verify.VerifyError:
         return failed("unreachable", "Twilio could not be reached.")
-    if ok:
-        return passed("Twilio accepted the keys and found the Verify Service; nothing was sent.")
-    return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+    if not ok:
+        return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+    # Aikido #1 (owner 2026-12-16): a code is refused unless every line check
+    # answers, so say which ones this Twilio account has.
+    checks = client.lookup_checks()
+    if checks is None:
+        return passed(
+            "Twilio accepted the keys and found the Verify Service; nothing was sent. The "
+            "line checks were not tried (no test phone is set): a code is refused whenever "
+            "one of them gives no answer."
+        )
+    words = "; ".join(
+        f"{twilio_verify.PACKAGES[key]}: {'answers' if on else 'NO ANSWER'}"
+        for key, on in checks.items()
+    )
+    if all(checks.values()):
+        return passed(
+            "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
+            f"checks on the test phone: {words}."
+        )
+    return failed(
+        "lookup_checks",
+        f"Line checks on the test phone: {words}. Codes are refused until every check "
+        "answers: ask Twilio to turn on Lookup's missing packages for this account.",
+    )
 
 
 def _push() -> TestResult:

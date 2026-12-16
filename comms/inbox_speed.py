@@ -170,6 +170,9 @@ class Group:
     oldest_at: datetime.datetime
     newest_at: datetime.datetime
     emails: list = field(default_factory=list)
+    # Any email in the row the mail server could not check (Aikido #50): the
+    # row says "Not checked" whatever its newest email is.
+    unchecked: bool = False
 
     @property
     def count(self) -> int:
@@ -181,7 +184,16 @@ class Group:
 
 
 GROUP_ROWS_MAX = 5000  # the rows a list groups at once (a 44-home community has far fewer)
-LIGHT = ("pk", "message_id", "in_reply_to", "subject", "sender_hash", "imported_at", "received_at")
+LIGHT = (
+    "pk",
+    "message_id",
+    "in_reply_to",
+    "subject",
+    "sender_hash",
+    "imported_at",
+    "received_at",
+    "auth",
+)
 
 
 def group(rows) -> list[Group]:
@@ -205,17 +217,20 @@ def group(rows) -> list[Group]:
 
     # Owner 2026-12-04 (review S1): one row holds one sender's emails only, so
     # a neighbor's Reply all (or a forged References id) never joins another
-    # person's row, claim or bulk File.
+    # person's row, claim or bulk File. Aikido #50: nor does mail the server
+    # could not check join a checked row (a forged From with the resident's
+    # subject or message id would otherwise be filed with their real mail).
     by_ref: dict[tuple, int] = {}
     by_subject: dict[tuple, list[dict]] = {}
     for r in rows:
+        checked = r.get("auth") == "checked"
         for ref in _ids(r["message_id"]) + _ids(r["in_reply_to"]):
-            key = (ref, r["sender_hash"])
+            key = (ref, r["sender_hash"], checked)
             if key in by_ref:
                 union(r["pk"], by_ref[key])
             else:
                 by_ref[key] = r["pk"]
-        key = (subject_key(r["subject"]), r["sender_hash"])
+        key = (subject_key(r["subject"]), r["sender_hash"], checked)
         if key[0] and key[1]:
             by_subject.setdefault(key, []).append(r)
     # The fallback: an email without those headers (a reply written as a new
@@ -238,6 +253,7 @@ def group(rows) -> list[Group]:
                 newest=members[0]["pk"],
                 oldest_at=min(m["imported_at"] for m in members),
                 newest_at=members[0]["received_at"],
+                unchecked=any(m.get("auth") == "not_checked" for m in members),
             )
         )
     return out

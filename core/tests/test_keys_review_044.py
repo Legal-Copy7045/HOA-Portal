@@ -173,6 +173,29 @@ def test_gemini_changes_wait_for_the_board_too(admin, board):
     assert credentials.get("GEMINI_API_KEY") != "TESTONLY-gemini-key-000"
 
 
+def test_a_refusal_that_read_the_state_before_the_approval_is_refused(
+    admin, board, board2, monkeypatch
+):
+    """Aikido #46: the state is judged again under the change's lock, so a
+    refusal racing the approval that made the key active fails."""
+    change = credentials.save(admin, "ai", {"GEMINI_API_KEY": "TESTONLY-gemini-key-001"})
+    stale = credentials.change_state(change)
+    credentials.decide(board, change, "approve")
+    assert credentials.change_state(change).state == credentials.ACTIVE
+    real = credentials.change_state
+    calls = []
+
+    def first_stale(c):
+        calls.append(c.pk)
+        return stale if len(calls) == 1 else real(c)
+
+    monkeypatch.setattr(credentials, "change_state", first_stale)
+    with pytest.raises(credentials.CredentialError, match="no longer be decided"):
+        credentials.decide(board2, change, "reject")
+    monkeypatch.undo()
+    assert credentials.change_state(change).state == credentials.ACTIVE
+
+
 def test_open_changes_show_on_system_status_and_in_the_boards_my_items(
     client, admin, board, board2
 ):

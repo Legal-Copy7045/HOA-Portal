@@ -242,6 +242,34 @@ def due_item(on: datetime.date | None = None) -> dict | None:
     return period if paper else None
 
 
+def _saved_groups(groups: list[dict]) -> list[dict]:
+    """The batch's letters as saved: the home, its people, and the account
+    open when it was prepared (Aikido #53). A batch printed after a sale
+    closes still shows that account, so the seller is never mailed the
+    buyer's account number, charges or balance."""
+    from ledger.accounts import current_account_id
+
+    return [
+        {
+            "lot": g["lot"].pk,
+            "people": list(g["people"]),
+            "account": current_account_id(g["lot"].pk),
+        }
+        for g in groups
+    ]
+
+
+def letter_account(mailing: Mailing, letter: dict) -> int | None:
+    """The account one statement letter shows: the one saved when the batch
+    was prepared, or (a batch saved before 0.118) the one open on the
+    letter's date, never simply today's."""
+    from ledger.accounts import account_on
+
+    if letter.get("account"):
+        return int(letter["account"])
+    return account_on(letter["lot"].pk, mailing.letter_date)
+
+
 def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
     """Record this period's batch (append-only) with who it goes to now."""
     require(actor, "mail.print")
@@ -269,7 +297,7 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
             body=body(),
             audience=MailingAudience.PAPER,
             statement_period=period["key"],
-            groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
+            groups=_saved_groups(groups),
             homes_count=len({g["lot"].pk for g in groups}),
             letters_count=len(groups),
             consent_version=CONSENT_VERSION,
@@ -311,7 +339,7 @@ def prepare_opening(groups: list[dict], *, opening_on, actor, request=None) -> M
         audience=MailingAudience.PAPER,
         statement_period=OPENING,
         shared_values={"opening_on": opening_on.isoformat()},
-        groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
+        groups=_saved_groups(groups),
         homes_count=len({g["lot"].pk for g in groups}),
         letters_count=len(groups),
         consent_version=CONSENT_VERSION,
@@ -376,6 +404,7 @@ def batch_pdf(
             letter["lot"],
             names=letter["owner_names"],
             address=letter["address"],
+            account=letter_account(mailing, letter),
             **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
@@ -444,6 +473,7 @@ def statement_part(mailing: Mailing, letter: dict):
         letter["lot"],
         names=letter["owner_names"],
         address=letter["address"],
+        account=letter_account(mailing, letter),
         **({"opening_on": opening_on} if opening_on else {}),
     )
     return ("flow", paras, _margin())

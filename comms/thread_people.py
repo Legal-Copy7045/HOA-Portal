@@ -1123,21 +1123,28 @@ def added_notes(kind: str, obj, viewer, *, codes=None, rows=None) -> list[str]:
     from comms import thread_anonymity
 
     rows = rows or thread_anonymity.rows_for(kind, obj.pk)
-    hidden = rows.on
     codes = outside_codes(kind, obj.pk) if codes is None else codes
+
+    def hidden(at) -> bool:
+        # Switching Anonymous mode off reveals nothing already said
+        # (D-MULTI-REPLY): someone added while it was on stays anonymous, or
+        # the note would name the writer of the anonymous messages (Aikido #54).
+        return rows.on or rows.on_at(at)
+
     entries = []
     for row in participants(kind, obj.pk):
         if row.person.user_id and row.person.user_id == getattr(viewer, "pk", None):
             label = "You were"
         else:
-            name = thread_anonymity.ANON_LABEL if hidden else _person_name(row.person)
+            name = thread_anonymity.ANON_LABEL if hidden(row.added_at) else _person_name(row.person)
             label = f"{name or 'A homeowner'} was"
         entries.append((row.added_at, label))
     for code in codes:
+        hide = hidden(code.issued_at)
         if code.person_id:
-            name = thread_anonymity.ANON_LABEL if hidden else _person_name(code.person)
+            name = thread_anonymity.ANON_LABEL if hide else _person_name(code.person)
         else:
-            name = OUTSIDE_LABEL if hidden else code.name
+            name = OUTSIDE_LABEL if hide else code.name
         entries.append((code.issued_at, f"{name or OUTSIDE_LABEL} was"))
     entries.sort(key=lambda e: e[0])
     return [f"{label} added to this conversation." for _at, label in entries]

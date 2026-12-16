@@ -438,3 +438,25 @@ def test_the_choice_is_audited_and_shown_in_the_wizard(client, board):
     assert event.metadata["key"] == "records.keep_forever"
     page = client.get(reverse("community_settings")).content.decode()
     assert "Keep every record forever" in page
+
+
+def test_a_hold_and_a_disposal_take_the_same_lock(board, board2, monkeypatch):
+    """Aikido #35: placing a legal hold and carrying out a disposal are
+    serialized, so a hold placed at that moment is never lost."""
+    from documents.models import LegalHold
+
+    taken = []
+    real = retention.lock
+
+    def spy(model, *keys, **kw):
+        taken.append((model, keys))
+        return real(model, *keys, **kw)
+
+    monkeypatch.setattr(retention, "lock", spy)
+    doc = old_doc(board, "financial", "2014 ledger", 12)
+    req = retention.propose([doc.current_version_id], reason="Schedule", actor=board)
+    retention.decide(req, approve=True, note="Checked", actor=board2)
+    assert (LegalHold, (0,)) in taken
+    taken.clear()
+    retention.place_hold(category="financial", reason="Claim (test)", actor=board2)
+    assert (LegalHold, (0,)) in taken

@@ -59,7 +59,9 @@ from core.site_name import short_name
 # Floors and ceilings that hold whatever the board's settings say.
 MIN_WAIT_HOURS = 48
 MIN_LOCK_HOURS = 24
-MAX_HOURS = 14 * 24
+# 30 days: the most the approval rule ``accounts.recovery_lock`` accepts
+# (owner 2026-12-16, Aikido #45); the wait's own setting still stops at 336.
+MAX_HOURS = 30 * 24
 # Staff roles ended this recently still rule out self-service recovery.
 STAFF_LOOKBACK_DAYS = 30
 # At most this many recoveries started per login in 30 days.

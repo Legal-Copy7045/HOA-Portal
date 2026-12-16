@@ -254,3 +254,14 @@ def test_the_year_reads_start_plus_recorded_less_paid(w, books, contribution):
     with time_machine.travel(NOV, tick=False):
         d = reserve_due.year_to_date(2027)
     assert d["earlier"] + d["accrued"] - d["settled"] - d["released"] == d["owed"] == 200_000
+
+
+def test_a_plain_description_renders_as_paragraphs_not_tag_text():
+    """0.118: a description that isn't figures shows as paragraphs (the
+    filter left "<p>" as visible text since 0.111), its own markup escaped."""
+    from django.template import engines
+
+    t = engines["django"].from_string("{% load portal %}{{ d|figures }}")
+    html = t.render({"d": "Due by January 31.\n\nSee <b>this</b>."})
+    assert html.startswith("<p>Due by January 31.</p>")
+    assert "&lt;p&gt;" not in html and "&lt;b&gt;this&lt;/b&gt;" in html

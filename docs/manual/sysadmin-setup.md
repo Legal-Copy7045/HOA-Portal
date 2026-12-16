@@ -556,7 +556,7 @@ See section 4.2. The step also shows initial setup mode.
 
 ### Step 8. Account recovery rules
 
-How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24, at most 720, 30 days), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
 
 ### Step 9. The monthly charge
 

@@ -100,8 +100,10 @@ class DocumentQuerySet(ScopedQuerySet):
                 # D197: a member recused from an item reads their own copy,
                 # never the full packet of that meeting; nobody else reads
                 # a member's copy.
-                scoped = scoped.exclude(pk__in=recused_copy_document_ids(user)).exclude(
-                    pk__in=packets_with_recused_copy_document_ids(user)
+                scoped = (
+                    scoped.exclude(pk__in=recused_copy_document_ids(user))
+                    .exclude(pk__in=packets_with_recused_copy_document_ids(user))
+                    .exclude(pk__in=withheld_minutes_document_ids(user))
                 )
         return scoped
 
@@ -189,6 +191,14 @@ def recused_copy_document_ids(user):
         .exclude(member_id=getattr(user, "pk", None))
         .values("document_id")
     )
+
+
+def withheld_minutes_document_ids(user):
+    """Board-only minutes withheld from a member recused from an item of
+    that meeting (0.118 review BUG-003). A subquery."""
+    from governance.minutes_withheld import withheld_document_ids
+
+    return withheld_document_ids(user)
 
 
 def packets_with_recused_copy_document_ids(user):

@@ -2723,6 +2723,20 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
     rule = _change_rule(change)
     alone = decision == "approve" and approval_rules.fallback(rule, actor, request)
     with transaction.atomic():
+        # Aikido #46: one decision at a time per change (append-only: an
+        # advisory lock), and its state judged again under it, so a refusal
+        # or cancel never lands after an approval made the change active.
+        from core.locks import lock
+
+        lock(type(change), change.pk)
+        forget()
+        now = change_state(change)
+        if decision == "approve" and now.state != PENDING:
+            raise CredentialError(
+                f"This change is not waiting for a decision ({now.words.lower()})."
+            )
+        if now.state not in OPEN_STATES:
+            raise CredentialError(f"This change can no longer be decided ({now.words.lower()}).")
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
         if alone:
             approval_rules.record_alone(

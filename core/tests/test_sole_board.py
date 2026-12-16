@@ -408,3 +408,33 @@ def test_the_import_records_the_sole_member_and_their_co_owner(client, monkeypat
             Ownership.objects.active().filter(lot__number=9).values_list("person_id", flat=True)
         )
     assert mine.pk in people and len(people) == 2
+
+
+def test_a_step_alone_and_a_new_seat_share_one_lock(monkeypatch):
+    """Aikido #16: the sole-board re-check and recording a seat take the same
+    advisory lock, so a seat cannot commit between the re-check and the step."""
+    from core import locks
+
+    taken = []
+    real = locks.lock
+
+    def spy(model_or_table, *keys, **kw):
+        taken.append((model_or_table, keys))
+        return real(model_or_table, *keys, **kw)
+
+    monkeypatch.setattr(locks, "lock", spy)
+    lot = LotFactory()
+    b = make_member(board=True, lots=[lot])
+    from django.db import transaction
+
+    with transaction.atomic():
+        conflicts.refuse(b, lot, area="account", action="t", request=fresh(b))
+    assert ("sole_board", (0,)) in taken
+    taken.clear()
+    community.record_board_seat(
+        person=PersonFactory(),
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=days_ago(1),
+        actor=SYSTEM,
+    )
+    assert ("sole_board", (0,)) in taken

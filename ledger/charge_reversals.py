@@ -271,7 +271,10 @@ def approve(
     from ledger import services as ledger_services
 
     permission = _approve_permission(req)
-    require(actor, permission)
+    # The board permissions' fallback (D170) judges on the matter and how
+    # long it waited (Aikido #61): a narrowed office that is recused or idle
+    # never strands the proposal.
+    require(actor, permission, matter=_matter(req), since=req.proposed_at, request=request)
     # Own matters: the home and the account the proposal is about (the
     # proposer field is checked just below, so it is left out here).
     _refuse_own_matter(actor, req, "reversal_approve", request)
@@ -334,7 +337,13 @@ def refuse(req: ChargeReversalRequest, *, note: str, actor, request=None):
         require(actor, PROPOSE_CREDIT if req.is_credit else PROPOSE)
         outcome = ReversalOutcome.WITHDRAWN
     else:
-        require(actor, _approve_permission(req))
+        require(
+            actor,
+            _approve_permission(req),
+            matter=_matter(req),
+            since=req.proposed_at,
+            request=request,
+        )
         _refuse_own_matter(actor, req, "reversal_refuse", request)
         if len(note) < 3:
             raise ReversalError(
@@ -410,9 +419,15 @@ def pending() -> list[ChargeReversalRequest]:
         )
 
 
+def _matter(req):
+    """The record the board permissions' fallback judges recusal on: the
+    charge, or for a credit the home."""
+    return req.lot if req.is_credit else _entry(req)
+
+
 def may_approve(user, req: ChargeReversalRequest) -> bool:
     return (
-        can(user, _approve_permission(req))
+        can(user, _approve_permission(req), matter=_matter(req), since=req.proposed_at)
         and req.proposed_by_id != user.pk
         and not _own_matter(user, req)
     )
