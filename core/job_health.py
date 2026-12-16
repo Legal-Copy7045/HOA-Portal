@@ -46,6 +46,7 @@ WORDS = {
     "monthly_assessments": "Posting the monthly assessment",
     "monthly_assessments_check": "The check that the monthly assessment was posted",
     "late_fees": "Late fees",
+    "own_era_check": "Keeping charges from before an ownership off the owner's account",
     "courtesy_reminders": "Courtesy payment reminders",
     "weekly_digest": "Weekly summary emails",
     "board_digest_daily": "The daily board digest",

@@ -645,7 +645,12 @@ def test_a_fresh_board_member_still_cannot_grant_themselves_a_role_office_or_hom
         ("person_add_office", {"office": Office.TREASURER, "start_date": today}),
         (
             "person_add_ownership",
-            {"lot": world["paper_owner"].lot.label, "ownership_type": "sole", "start_date": today},
+            {
+                "lot": world["paper_owner"].lot.label,
+                "ownership_type": "sole",
+                "start_date": today,
+                "joins_household": "on",
+            },
         ),
     )
     roles, offices = (
@@ -2583,7 +2588,12 @@ def test_a_new_owner_with_a_login_is_emailed_the_letter_only_when_after_sale_is_
     effects.mark()
     response = as_("president").post(
         reverse("person_add_ownership", args=[world["tenant"].person.pk]),
-        {"lot": lot.label, "ownership_type": "joint", "start_date": _days_ago(0).isoformat()},
+        {
+            "lot": lot.label,
+            "ownership_type": "joint",
+            "start_date": _days_ago(0).isoformat(),
+            "joins_household": "on",  # joins the owners there (D-OWN-ERA)
+        },
     )
     assert response.status_code == 302 and "Ownership recorded." in _messages(response)
     sent = [m for m in effects.emailed("tenant") if m.attachments]

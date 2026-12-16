@@ -104,7 +104,9 @@ def _budget(by):
         actor=by,
     )
     from ledger import budget_versions
+    from ledger.tests.budget_helpers import propose_collecting
 
+    propose_collecting(budget, 1_000_000, actor=by)
     budget_versions.ensure_balanced(budget, actor=by)  # 0.48.0: only a balanced one is sent
     return budget
 
@@ -205,7 +207,9 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
     _rule("board.open_meeting_items", "none")
     budget = _budget(board[0])
     item = _item_for("budget")
-    assert "Adopt the FY2027 budget" in item.title and "income $10,000.00" in item.motion_text
+    assert "Adopt the FY2027 budget" in item.title and "income $10,000" in item.motion_text
+    # Owner 2026-12-15: the board reviews the budget and the amount together.
+    assert "and sets the monthly assessment at" in item.motion_text
     with django_capture_on_commit_callbacks(execute=True):
         decision = agenda.send(item, path="consent", actor=board[0])
     assert decision.closes_at.date() == (timezone.now() + datetime.timedelta(days=7)).date()

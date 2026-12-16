@@ -615,6 +615,7 @@
 "community/docread.py":
   "sources": {uses: 1, reason: "governing documents for setup"}
 "community/forms.py":
+  "LotOwnershipForm.clean": {uses: 1, reason: "board ownership form: whether the home has owners that day (no person data read)"}
   "_PersonLabels.label_from_instance": {uses: 1, reason: "person picker labels"}
 "community/help_views.py":
   "_own_welcome_letter": {uses: 1, reason: "welcome letter for the signed-in person"}
@@ -1192,6 +1193,7 @@
   "void_deposit": {uses: 1, reason: "void deposit items"}
 "ledger/accounts.py":
   "_read_periods": {uses: 1, reason: "ledger accounts"}
+  "before_opening": {uses: 1, reason: "ledger accounts: entries dated before their account opened (D-OWN-ERA)"}
   "check_account": {uses: 1, reason: "ledger accounts"}
   "for_new_entry": {uses: 1, reason: "ledger accounts"}
   "lot_accounts": {uses: 1, reason: "ledger accounts"}
@@ -1528,6 +1530,7 @@
   "charges_began": {uses: 1, reason: "charges began"}
   "check_move_notice": {uses: 1, reason: "check move notice"}
   "delinquent_lots": {uses: 2, reason: "delinquency list; ledger service"}
+  "detach_before_ownership": {uses: 2, reason: "system or board account-period change: locks the home row and moves its misplaced entries by the ledger rule; ids only, nothing shown to anyone"}
   "first_owner_start": {uses: 1, reason: "first owner"}
   "homes_owing": {uses: 2, reason: "paper statement homes; ledger service"}
   "insurance_fidelity_basis": {uses: 1, reason: "count of homes for the fidelity formula (D205); no row is read"}
@@ -1606,6 +1609,8 @@
   "enclosure_paragraphs": {uses: 2, reason: "paper mail: one home's statement"}
   "history": {uses: 1, reason: "statement sends of a home"}
   "send": {uses: 1, reason: "statement send record"}
+"ledger/tasks.py":
+  "own_era_check": {uses: 1, reason: "daily D-OWN-ERA check: every home with an account (ids only)"}
 "ledger/views.py":
   "_account_opened": {uses: 1, reason: "period statement account"}
   "_reserve_suggestion": {uses: 1, reason: "reserve per-lot figure"}

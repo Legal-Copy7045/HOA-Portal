@@ -127,6 +127,12 @@ def _budget(w):
         category=cat,
         actor=w["board"],
     )
+    from ledger.tests.budget_helpers import propose_collecting
+
+    propose_collecting(budget, 1_200_000, actor=w["board"])
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(budget, actor=w["board"])
     return budget
 
 

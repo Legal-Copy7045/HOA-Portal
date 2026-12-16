@@ -209,7 +209,7 @@ def test_debit_and_bank_payments_carry_no_surcharge(client, w, books, method, fu
 
 def test_declined_cancelled_expired_and_abandoned_checkouts_record_nothing(client, w, books):
     declined = _start(client, w)  # a declined card leaves Stripe's page open
-    assert b"Waiting for Stripe" in _return(client, declined).content
+    assert b"Waiting for the payment provider" in _return(client, declined).content
     cancelled = _start(client, w)
     assert _return(client, cancelled, cancelled="1").status_code == 302
     expired = _start(client, w)

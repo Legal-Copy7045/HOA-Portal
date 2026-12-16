@@ -3489,9 +3489,11 @@ def _b_budget(world):
         income_source="assessments",
         actor=treasurer,
     )
-    # Owner 2026-12-12: the board sets the amount from this budget rather
-    # than keep today's (the box is ticked by default).
-    budget_versions.set_keep_current(budget, False, actor=treasurer)
+    # Owner 2026-12-15: the draft is modeled on a proposed monthly amount,
+    # here the one that collects the typed $10,000 a year.
+    from ledger.tests.budget_helpers import propose_collecting
+
+    propose_collecting(budget, 1_000_000, actor=treasurer)
     budget_versions.ensure_balanced(budget, actor=treasurer)
     return budget
 
@@ -3736,7 +3738,8 @@ def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_wait
 
     budget = _b_budget(world)
     item = _b_source_item("budget")
-    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,000.00" in item.motion_text
+    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,00" in item.motion_text
+    assert "monthly assessment at" in item.motion_text  # proposed with the budget (2026-12-15)
     _b_send_for_consent(as_, "treasurer", item)
     effects.mark()
     _b_sign_with_the_worker(as_, effects, item)

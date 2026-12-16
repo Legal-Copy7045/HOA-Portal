@@ -1481,7 +1481,7 @@ _LATER: dict[str, dict[str, str]] = {
     "community.CommunityProfile": {"resale_code_notices": TEXT, "resale_leaseholds": TEXT},
     "ledger.AssessmentIncreaseApproval": {"rule_citation": K},
     "ledger.AssessmentRate": {"citation": K, "source": K},
-    "ledger.AssessmentRateCancel": {"reason": TEXT},
+    "ledger.AssessmentRateCancel": {"reason": TEXT, "resolution_ref": K},
     "ledger.BankSignerEvent": {"capacity": K, "change": K, "resolution_ref": K},
     "ledger.CapitalContribution": {
         "basis": K,

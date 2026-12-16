@@ -63,7 +63,7 @@ def test_saving_needs_no_bank_already_saved_and_waits_out_a_recovery_lock(
     from accounts import recovery
 
     _save(client, w)
-    with pytest.raises(flow.PaymentError, match="already saved"):
+    with pytest.raises(flow.PaymentError, match="was saved for this home"):
         flow.start(w["owner"], w["lot"], method="bank", charge_ids=[w["c2"].pk], save_bank=True)
     client.post(reverse("saved_bank_remove", args=[w["lot"].pk]))
     until = timezone.now() + datetime.timedelta(hours=24)
