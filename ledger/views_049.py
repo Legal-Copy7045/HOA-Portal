@@ -8,6 +8,7 @@ import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -244,190 +245,200 @@ def budget_action(request, pk):
     action = request.POST.get("action", "")
     line = None
     try:
-        if action in ("save_line", "remove_line", "spread_rest"):
-            line = get_object_or_404(BudgetLine, pk=request.POST.get("line") or 0, budget=budget)
-            if action == "remove_line":
-                budget_versions.remove_line(line, actor=request.user, request=request)
-                messages.success(request, "Line removed.")
-            else:
-                boxes = budget_versions.parse_month_boxes(request.POST, "m")
-                raw_annual = (request.POST.get("annual") or "").strip()
-                annual = parse_cents(raw_annual) if raw_annual else None
-                if action == "spread_rest":
-                    # Owner, 2026-11-29: the blank months share what is left
-                    # of the year, cents exact (budget_versions.spread_rest).
-                    months = budget_versions.spread_rest(annual, boxes)
-                    filled = sum(1 for c in boxes if c is None)
+        # One transaction: an expense line made for a chosen chart account is
+        # kept only if the edit it belongs to is saved (PR 187 review).
+        with transaction.atomic():
+            if action in ("save_line", "remove_line", "spread_rest"):
+                line = get_object_or_404(
+                    BudgetLine, pk=request.POST.get("line") or 0, budget=budget
+                )
+                if action == "remove_line":
+                    budget_versions.remove_line(line, actor=request.user, request=request)
+                    messages.success(request, "Line removed.")
                 else:
-                    months = budget_versions.parse_months(request.POST, "m")
-                    if months is None and annual is None:
-                        raise ValueError("Enter an amount.")
-                typed = {}
-                if "kind" in request.POST and not line.role:
-                    # One Category, from the list matching the Type (owner,
-                    # 2026-11-30); a value from the other list is refused.
-                    from ledger import budget_line_form
+                    boxes = budget_versions.parse_month_boxes(request.POST, "m")
+                    raw_annual = (request.POST.get("annual") or "").strip()
+                    annual = parse_cents(raw_annual) if raw_annual else None
+                    if action == "spread_rest":
+                        # Owner, 2026-11-29: the blank months share what is left
+                        # of the year, cents exact (budget_versions.spread_rest).
+                        months = budget_versions.spread_rest(annual, boxes)
+                        filled = sum(1 for c in boxes if c is None)
+                    else:
+                        months = budget_versions.parse_months(request.POST, "m")
+                        if months is None and annual is None:
+                            raise ValueError("Enter an amount.")
+                    typed = {}
+                    if "kind" in request.POST and not line.role:
+                        # One Category, from the list matching the Type (owner,
+                        # 2026-11-30); a value from the other list is refused.
+                        from ledger import budget_line_form
 
-                    kind = request.POST.get("kind", "")
-                    try:
-                        cat, source = budget_line_form.resolve(
-                            kind,
-                            request.POST.get("category", ""),
-                            keep=line.category,
-                            actor=request.user,
-                            request=request,
+                        kind = request.POST.get("kind", "")
+                        try:
+                            cat, source = budget_line_form.resolve(
+                                kind,
+                                request.POST.get("category", ""),
+                                keep=line.category,
+                                actor=request.user,
+                                request=request,
+                            )
+                        except budget_line_form.LedgerError as exc:
+                            raise budget_versions.BudgetError(str(exc)) from exc
+                        typed = {"kind": kind, "category": cat, "income_source": source}
+                    budget_versions.save_line(
+                        line,
+                        **typed,
+                        name=request.POST.get("name"),
+                        annual_cents=annual,
+                        month_cents=months,
+                        actor=request.user,
+                        request=request,
+                    )
+                    if action == "spread_rest":
+                        messages.success(
+                            request,
+                            f"Line saved: what was left of the year is spread over {filled} "
+                            f"empty month{'s' if filled != 1 else ''}.",
                         )
-                    except budget_line_form.LedgerError as exc:
-                        raise budget_versions.BudgetError(str(exc)) from exc
-                    typed = {"kind": kind, "category": cat, "income_source": source}
-                budget_versions.save_line(
-                    line,
-                    **typed,
-                    name=request.POST.get("name"),
-                    annual_cents=annual,
-                    month_cents=months,
+                    else:
+                        messages.success(request, "Line saved.")
+            elif action == "link_increase_vote":
+                # 0.55.0: the owners' vote approving an increase above the cap.
+                policy.require(request.user, "budget.adopt")
+                from governance.models import Vote
+                from ledger import dues_cap
+
+                vote = get_object_or_404(
+                    Vote, pk=request.POST.get("vote") or 0, status="closed", kind="formal"
+                )
+                try:
+                    dues_cap.link_vote(budget, vote, actor=request.user, request=request)
+                except dues_cap.CapError as exc:
+                    messages.error(request, str(exc))
+                else:
+                    messages.success(request, "The owners' vote approving the increase is linked.")
+            elif action == "keep_current":
+                # Owner 2026-12-12: the board keeps today's monthly amount (the
+                # difference to the reserve) or lowers it to what the budget needs.
+                keep = request.POST.get("keep") == "1"
+                budget_versions.set_keep_current(budget, keep, actor=request.user, request=request)
+                messages.success(
+                    request,
+                    "Today's monthly amount is kept; the difference goes into the reserve."
+                    if keep
+                    else "The monthly amount follows what the budget needs.",
+                )
+            elif action == "propose_amount":
+                # Owner 2026-12-15: "Propose assessment amount", the amount the
+                # draft is modeled on; the reserve contribution is the rest.
+                from core.money import format_cents
+
+                raw = (request.POST.get("amount") or "").strip()
+                extra = {}
+                if "homes" in request.POST:
+                    raw_homes = (request.POST.get("homes") or "").strip()
+                    if raw_homes and not raw_homes.isdigit():
+                        raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
+                    extra["homes"] = int(raw_homes) if raw_homes else None
+                budget = budget_versions.set_proposed_amount(
+                    budget,
+                    parse_cents(raw) if raw else None,
+                    actor=request.user,
+                    request=request,
+                    **extra,
+                )
+                from ledger import budget_prep
+
+                figures = budget_prep.per_home(budget)
+                messages.success(
+                    request,
+                    f"The budget is modeled on {format_cents(figures['monthly_cents'])} a month "
+                    "per home; the reserve contribution is the rest.",
+                )
+            elif action == "balance":
+                r = budget_versions.balance_to_zero(
+                    budget,
+                    shortfall=request.POST.get("shortfall", ""),
                     actor=request.user,
                     request=request,
                 )
-                if action == "spread_rest":
-                    messages.success(
-                        request,
-                        f"Line saved: what was left of the year is spread over {filled} "
-                        f"empty month{'s' if filled != 1 else ''}.",
-                    )
-                else:
-                    messages.success(request, "Line saved.")
-        elif action == "link_increase_vote":
-            # 0.55.0: the owners' vote approving an increase above the cap.
-            policy.require(request.user, "budget.adopt")
-            from governance.models import Vote
-            from ledger import dues_cap
-
-            vote = get_object_or_404(
-                Vote, pk=request.POST.get("vote") or 0, status="closed", kind="formal"
-            )
-            try:
-                dues_cap.link_vote(budget, vote, actor=request.user, request=request)
-            except dues_cap.CapError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.success(request, "The owners' vote approving the increase is linked.")
-        elif action == "keep_current":
-            # Owner 2026-12-12: the board keeps today's monthly amount (the
-            # difference to the reserve) or lowers it to what the budget needs.
-            keep = request.POST.get("keep") == "1"
-            budget_versions.set_keep_current(budget, keep, actor=request.user, request=request)
-            messages.success(
-                request,
-                "Today's monthly amount is kept; the difference goes into the reserve."
-                if keep
-                else "The monthly amount follows what the budget needs.",
-            )
-        elif action == "propose_amount":
-            # Owner 2026-12-15: "Propose assessment amount", the amount the
-            # draft is modeled on; the reserve contribution is the rest.
-            from core.money import format_cents
-
-            raw = (request.POST.get("amount") or "").strip()
-            extra = {}
-            if "homes" in request.POST:
-                raw_homes = (request.POST.get("homes") or "").strip()
-                if raw_homes and not raw_homes.isdigit():
-                    raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
-                extra["homes"] = int(raw_homes) if raw_homes else None
-            budget = budget_versions.set_proposed_amount(
-                budget,
-                parse_cents(raw) if raw else None,
-                actor=request.user,
-                request=request,
-                **extra,
-            )
-            from ledger import budget_prep
-
-            figures = budget_prep.per_home(budget)
-            messages.success(
-                request,
-                f"The budget is modeled on {format_cents(figures['monthly_cents'])} a month per "
-                "home; the reserve contribution is the rest.",
-            )
-        elif action == "balance":
-            r = budget_versions.balance_to_zero(
-                budget,
-                shortfall=request.POST.get("shortfall", ""),
-                actor=request.user,
-                request=request,
-            )
-            messages.success(
-                request, f"Balanced: {r['line'].name} changed by ${r['amount_cents'] / 100:,.2f}."
-            )
-        elif action == "restate":
-            policy.require(request.user, "budget.adopt")
-            from ledger import budget_line_form
-
-            annual = {}
-            for line in budget.lines.all():
-                raw = (request.POST.get(f"annual_{line.pk}") or "").strip()
-                if raw:
-                    annual[line.pk] = parse_cents(raw)
-            effective = _date(request.POST.get("effective_on"))
-            if effective is None:
-                raise budget_versions.BudgetError("Enter the month the restatement takes effect.")
-            # Owner 2026-12-15: the lines open as in the draft's editor; a
-            # changed year with its months untouched is spread over the
-            # months from the effective month.
-            line_months = budget_line_form.restated_months(budget, request.POST, effective)
-            line = None  # the restatement's own refusal below, not a line edit's
-            # Owner, 2026-11-30: a restatement can add lines (Type, one
-            # Category from the Type's list, Name, Annual amount); blank rows
-            # are ignored, a refused row keeps what was typed.
-            new_lines, _typed, refused = budget_line_form.parse_new_lines(
-                request.POST, actor=request.user, request=request
-            )
-            if refused:
-                raise budget_versions.BudgetError("Check the new lines: nothing has been restated.")
-            # Over the assessment cap, the owners' approving vote (owner
-            # 2026-11-30): a closed formal vote chosen on the form.
-            increase_vote = None
-            raw_vote = (request.POST.get("increase_vote") or "").strip()
-            if raw_vote:
-                from ledger import dues_cap
-
-                increase_vote = next(
-                    (v for v in dues_cap.vote_choices() if str(v.pk) == raw_vote), None
+                messages.success(
+                    request,
+                    f"Balanced: {r['line'].name} changed by ${r['amount_cents'] / 100:,.2f}.",
                 )
-                if increase_vote is None:
-                    raise budget_versions.BudgetError("Choose a closed formal owners' vote.")
-            raw_monthly = (request.POST.get("monthly_amount") or "").strip()
-            monthly = parse_cents(raw_monthly) if raw_monthly else None
-            extra = {}
-            if "homes" in request.POST:
-                raw_homes = (request.POST.get("homes") or "").strip()
-                if raw_homes and not raw_homes.isdigit():
-                    raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
-                extra["homes"] = int(raw_homes) if raw_homes else None
-            budget_versions.restate(
-                budget,
-                annual=annual,
-                line_months=line_months,
-                monthly_cents=monthly,
-                **extra,
-                new_lines=new_lines,
-                resolution=_resolution(request),
-                resolution_ref=request.POST.get("resolution_ref", ""),
-                effective_on=effective,
-                reason=request.POST.get("reason", ""),
-                increase_vote=increase_vote,
-                actor=request.user,
-                request=request,
-            )
-            added = ", ".join(x["name"] for x in new_lines)
-            messages.success(
-                request,
-                "Budget restated: a new version is recorded."
-                + (f" Lines added: {added}." if added else ""),
-            )
-        else:
-            raise Http404
+            elif action == "restate":
+                policy.require(request.user, "budget.adopt")
+                from ledger import budget_line_form
+
+                annual = {}
+                for line in budget.lines.all():
+                    raw = (request.POST.get(f"annual_{line.pk}") or "").strip()
+                    if raw:
+                        annual[line.pk] = parse_cents(raw)
+                effective = _date(request.POST.get("effective_on"))
+                if effective is None:
+                    raise budget_versions.BudgetError(
+                        "Enter the month the restatement takes effect."
+                    )
+                # Owner 2026-12-15: the lines open as in the draft's editor; a
+                # changed year with its months untouched is spread over the
+                # months from the effective month.
+                line_months = budget_line_form.restated_months(budget, request.POST, effective)
+                line = None  # the restatement's own refusal below, not a line edit's
+                # Owner, 2026-11-30: a restatement can add lines (Type, one
+                # Category from the Type's list, Name, Annual amount); blank rows
+                # are ignored, a refused row keeps what was typed.
+                new_lines, _typed, refused = budget_line_form.parse_new_lines(
+                    request.POST, actor=request.user, request=request
+                )
+                if refused:
+                    raise budget_versions.BudgetError(
+                        "Check the new lines: nothing has been restated."
+                    )
+                # Over the assessment cap, the owners' approving vote (owner
+                # 2026-11-30): a closed formal vote chosen on the form.
+                increase_vote = None
+                raw_vote = (request.POST.get("increase_vote") or "").strip()
+                if raw_vote:
+                    from ledger import dues_cap
+
+                    increase_vote = next(
+                        (v for v in dues_cap.vote_choices() if str(v.pk) == raw_vote), None
+                    )
+                    if increase_vote is None:
+                        raise budget_versions.BudgetError("Choose a closed formal owners' vote.")
+                raw_monthly = (request.POST.get("monthly_amount") or "").strip()
+                monthly = parse_cents(raw_monthly) if raw_monthly else None
+                extra = {}
+                if "homes" in request.POST:
+                    raw_homes = (request.POST.get("homes") or "").strip()
+                    if raw_homes and not raw_homes.isdigit():
+                        raise budget_versions.BudgetError("Homes expected to pay: a whole number.")
+                    extra["homes"] = int(raw_homes) if raw_homes else None
+                budget_versions.restate(
+                    budget,
+                    annual=annual,
+                    line_months=line_months,
+                    monthly_cents=monthly,
+                    **extra,
+                    new_lines=new_lines,
+                    resolution=_resolution(request),
+                    resolution_ref=request.POST.get("resolution_ref", ""),
+                    effective_on=effective,
+                    reason=request.POST.get("reason", ""),
+                    increase_vote=increase_vote,
+                    actor=request.user,
+                    request=request,
+                )
+                added = ", ".join(x["name"] for x in new_lines)
+                messages.success(
+                    request,
+                    "Budget restated: a new version is recorded."
+                    + (f" Lines added: {added}." if added else ""),
+                )
+            else:
+                raise Http404
     except (budget_versions.BudgetError, ValueError) as exc:
         if line is not None and action in ("save_line", "spread_rest") and budget.status == "draft":
             # A refused line edit comes back with what was typed (forms rule:

@@ -3,6 +3,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -1547,18 +1548,22 @@ def budget_detail(request, pk):
                 )
                 return redirect("agenda_item", pk=item.pk)
         else:
-            form = LineForm(request.POST, actor=request.user, request=request)
-            if form.is_valid():
-                try:
-                    services.add_line(
-                        budget, actor=request.user, request=request, **form.cleaned_data
-                    )
-                except services.LedgerError as exc:
-                    on_category = str(exc).startswith(("Expense lines", "Income lines"))
-                    form.add_error("category" if on_category else None, str(exc))
-                else:
-                    messages.success(request, "Line added.")
-                    return redirect("budget_detail", pk=budget.pk)
+            # One transaction: an expense line made for a chosen chart account
+            # is kept only if the line is added (PR 187 review).
+            with transaction.atomic():
+                form = LineForm(request.POST, actor=request.user, request=request)
+                if form.is_valid():
+                    try:
+                        services.add_line(
+                            budget, actor=request.user, request=request, **form.cleaned_data
+                        )
+                    except services.LedgerError as exc:
+                        on_category = str(exc).startswith(("Expense lines", "Income lines"))
+                        form.add_error("category" if on_category else None, str(exc))
+                    else:
+                        messages.success(request, "Line added.")
+                        return redirect("budget_detail", pk=budget.pk)
+                transaction.set_rollback(True)
             # A refused line comes back with what was typed (forms rule).
             messages.error(request, "Check the line.")
             return render(

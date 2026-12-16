@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24637
+# highest issued: UNIT-24639
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18838,3 +18838,5 @@ UNIT-24634: "ledger/tests/test_finance_review_0121.py::test_the_contributions_ac
 UNIT-24635: "ledger/tests/test_finance_review_0121.py::test_every_page_reads_the_same_budget_versus_actual"
 UNIT-24636: "ledger/tests/test_finance_review_0121.py::test_every_income_account_maps_to_a_source"
 UNIT-24637: "ledger/tests/test_finance_review_0121.py::test_accounts_with_a_job_are_never_merged_into_another"
+UNIT-24638: "ledger/tests/test_chart_budget_align_0121.py::test_a_forged_expense_line_outside_the_list_is_refused"
+UNIT-24639: "ledger/tests/test_chart_budget_align_0121.py::test_a_refused_line_makes_no_expense_line"

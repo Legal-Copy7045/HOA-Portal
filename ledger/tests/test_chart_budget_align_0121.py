@@ -234,6 +234,44 @@ def test_an_account_not_offered_is_refused(people):
         chart.expense_line_for(roof, actor=people["board"])
 
 
+def test_a_forged_expense_line_outside_the_list_is_refused(people):
+    """PR 187 review: an expense line whose account the list does not offer
+    (a reserve expenditure) is refused even when its value is typed in."""
+    funds.ensure_default_categories()
+    chart.sync()
+    roof = ExpenseCategory.objects.create(code="7100", name="Roof replacement")
+    chart.sync()
+    with pytest.raises(ledger.LedgerError):
+        budget_line_form.resolve("expense", f"expense:{roof.pk}", actor=people["board"])
+    # Kept when it is the line's own category already.
+    assert budget_line_form.resolve("expense", f"expense:{roof.pk}", keep=roof)[0] == roof
+
+
+def test_a_refused_line_makes_no_expense_line(client, people):
+    """PR 187 review: picking a chart account on a line that is then
+    refused (here: no name) leaves no new expense line or audit behind."""
+    funds.ensure_default_categories()
+    chart.sync()
+    heading = ChartAccount.objects.get(number="5000")
+    postage = ChartAccount.objects.create(
+        number="5250", name="Postage", kind="expense", parent=heading
+    )
+    budget = ledger.create_budget(fiscal_year=2027, actor=people["manager"])
+    client.force_login(people["manager"])
+    r = client.post(
+        reverse("budget_detail", args=[budget.pk]),
+        {
+            "kind": "expense",
+            "name": "",
+            "annual_cents": "300",
+            "category": f"expense:a{postage.pk}",
+        },
+    )
+    assert r.status_code == 200
+    assert not ExpenseCategory.objects.filter(code="5250").exists()
+    assert not AuditEvent.objects.filter(action="category.created").exists()
+
+
 def test_renaming_an_expense_line_back_renames_its_account(people):
     from operations import services as ops
 

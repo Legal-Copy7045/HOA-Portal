@@ -141,9 +141,19 @@ def resolve(kind: str, value: str, *, keep=None, actor=None, request=None):
             raise LedgerError(NEEDS[LineKind.EXPENSE])
         if keep is not None and keep.pk == int(pk):
             return keep, ""
+        from ledger import chart
+
+        # Only an expense line the list offers (its chart account is one a
+        # budget may use): a forged or stale value naming a reserve or
+        # retired account is refused (PR 187 review).
+        offered = {
+            line.pk for _account, line in chart.budget_expense_accounts() if line is not None
+        }
         category = ExpenseCategory.objects.filter(active=True, pk=int(pk)).first()
         if category is None:
             raise LedgerError(NEEDS[LineKind.EXPENSE])
+        if category.pk not in offered:
+            raise LedgerError("Choose an expense account from the chart of accounts.")
         return category, ""
     raise LedgerError("Choose the line's type: income or expense.")
 
