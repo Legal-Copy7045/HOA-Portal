@@ -3,8 +3,9 @@ found that walk results were never kept, so a walk could not say what got worse)
 
     python3 regression/walk_baseline.py save      # after a whole walk: keep its results
     python3 regression/walk_baseline.py compare   # print what changed since the baseline
-    python3 regression/walk_baseline.py gate      # the release gate (0.110): exit 1 on a layout
-                                                  # failure or any failure new since the baseline
+    python3 regression/walk_baseline.py gate      # the release gate (0.110): exit 1 on a failure
+                                                  # new since the reference walk; low findings
+                                                  # (how a page looks) are listed, never a stop
 
 ``save`` reads the walkthrough stage's results (``regression/out/walkthrough-checks.json``)
 and writes ``regression/baselines/walk.json``: the version, commit and date, the count of
@@ -129,10 +130,16 @@ def compare_results(results: list[dict], baseline: Path | None = None) -> dict:
     }
 
 
-# The layout checks the release never tolerates (0.110, owner 2026-12-14: fail the release on
-# spacing, alignment, button rows, overflow and full-width bands). Words from the check names in
-# regression/walkthrough.js and layout_rules.js RULE_CHECKS, and the flows' "flow layout:" checks.
-LAYOUT_WORDS = (
+# Low findings (0.120.2, D-WALK-LOWS, owner 2026-12-16: "when we find a low severity issue, such
+# as cut-off text or non-functional issues, can we let the test pass, and build the fix into a
+# future release?"). A check about how a page looks (spacing, alignment, cut-off or wrapping text,
+# sizes, wording of labels and headings) never stops a release: the gate lists it, the nightly
+# whole walk of main keeps it on the morning list, and the next release fixes it. What a page or
+# a flow does (errors, downloads, who sees what, flows that finish) still stops it; a layout
+# problem that blocks a button shows up there, as the flow that presses it. Words from the check
+# names in regression/walkthrough.js and layout_rules.js RULE_CHECKS, and the flows' "flow
+# layout:" checks (regression/tests/test_walk_baseline.py holds every RULE_CHECKS name low).
+LOW_WORDS = (
     "has no sideways scroll",
     "nothing runs off screen or out of its box",
     "buttons and boxes do not overlap or touch",
@@ -142,6 +149,15 @@ LAYOUT_WORDS = (
     "tables compared side by side line up their columns",
     "menu items stay on one line",
     "status chips stay on one line",
+    "event titles are not underlined at rest",
+    "every circle is round",
+    "tap targets at least",
+    "menu entries are at least",
+    "top bar is the Menu icon",
+    "the mode switch has two visible segments",
+    "no duplicate labels in the menu",
+    "matches its page heading",
+    "landing page has an obvious next step",
     "no word is broken letter by letter in a squeezed column",
     "fields side by side line up their boxes",
     "no tinted strip runs to one edge of its box only",
@@ -154,57 +170,71 @@ LAYOUT_WORDS = (
     "every icon draws",
     "buttons side by side keep a gap",
     "an opening section shows its + or arrow",
+    "long pick-several lists are searchable",
+    "cards stacked in one column share its width",
+    "no text is cut off inside a narrow box",
+    "no side column runs far longer than the page beside it",
     "flow layout: ",
+    "dark phone: ",
 )
+
+
+def low(check: str) -> bool:
+    """A finding about how a page looks: listed, never a stop (D-WALK-LOWS)."""
+    return any(w in check for w in LOW_WORDS)
+
+
+def _missing(r: dict) -> bool:
+    return r["status"] == "fail" and (r["check"] == "flows ran" or r["check"].startswith("flows: "))
+
+
+def _new_failing(results: list[dict], baseline: Path | None) -> set[str] | None:
+    """Checks failing now that did not fail in the reference walk; None with nothing to compare."""
+    diff = compare_results(results, baseline)
+    if not diff:
+        return None
+    now_failing = {r["check"] for r in results if r["status"] == "fail"}
+    return {c for c in diff["new"] if c in now_failing}
 
 
 def gate(
     results_path: Path = RESULTS, baseline: Path | None = None, scoped: bool | None = None
 ) -> list[str]:
-    """What stops a release (0.110): every failing layout check, and every check that passes in
-    the baseline and fails now. Empty when the walk may pass.
+    """What stops a release: a check that does something (not a low finding) failing now and not
+    failing in the reference walk, and a flow that never reported. Empty when the walk may pass.
 
-    A pull request's scoped walk (D-WALK-NIGHTLY, owner 2026-12-15) stops only on what it
-    brings: a check that fails now and did not fail in last night's walk of main (layout or
-    not), and a flow that never reported. What already failed last night is the morning list's,
-    not the release's (see ``already``)."""
+    A pull request's scoped walk (D-WALK-NIGHTLY, owner 2026-12-15) compares with last night's
+    walk of main; with nothing to compare, every failure that is not low stops it. The whole
+    walk (``scoped`` False) compares with the reference the same way. Low findings never stop
+    (D-WALK-LOWS); ``lows`` lists them."""
     results = _results(results_path)
     scoped = SCOPE.is_file() if scoped is None else scoped
-    if scoped:
-        diff = compare_results(results, baseline)
-        now_failing = {r["check"] for r in results if r["status"] == "fail"}
-        stops = [
-            f"missing: {r['check']}"
-            for r in results
-            if r["status"] == "fail"
-            and (r["check"] == "flows ran" or r["check"].startswith("flows: "))
-        ]
-        if not diff:  # nothing to compare with: every failure is the release's
-            return stops + sorted(f"fails: {c}" for c in now_failing if not c.startswith("flows"))
-        return stops + [
-            f"new: {c}" for c in diff["new"] if c in now_failing and not c.startswith("flows")
-        ]
-    stops = [
-        f"layout: {r['check']}"
-        for r in results
-        if r["status"] == "fail" and any(w in r["check"] for w in LAYOUT_WORDS)
-    ]
-    # A flow planned and never reported, or no flows at all, always stops (0.110 review BUG-001).
-    stops += [
-        f"missing: {r['check']}"
-        for r in results
-        if r["status"] == "fail" and (r["check"] == "flows ran" or r["check"].startswith("flows: "))
-    ]
-    diff = compare_results(results, baseline)
-    now_failing = {r["check"] for r in results if r["status"] == "fail"}
-    stops += [
-        f"new: {c}"
-        for c in diff.get("new", [])
-        if c in now_failing
-        and not any(w in c for w in LAYOUT_WORDS)
-        and not (c == "flows ran" or c.startswith("flows: "))
-    ]
-    return stops
+    stops = [f"missing: {r['check']}" for r in results if _missing(r)]
+    new = _new_failing(results, baseline)
+    if new is None:
+        failing = {r["check"] for r in results if r["status"] == "fail"}
+        return stops + sorted(
+            f"fails: {c}" for c in failing if not c.startswith("flows") and not low(c)
+        )
+    return stops + [f"new: {c}" for c in sorted(new) if not c.startswith("flows") and not low(c)]
+
+
+def lows(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
+    """Low findings this walk brings (new since the reference walk, or all failing ones with
+    nothing to compare): listed for the next release, never a stop (D-WALK-LOWS)."""
+    results = _results(results_path)
+    new = _new_failing(results, baseline)
+    failing = {r["check"] for r in results if r["status"] == "fail"} if new is None else new
+    return sorted(c for c in failing if low(c))
+
+
+RETRIED = "flow retried: "
+
+
+def flaky(results_path: Path = RESULTS) -> list[str]:
+    """Flows that failed once and passed when retried alone (D-WALK-LOWS): listed, fix the
+    cause in the next release."""
+    return sorted(r["check"] for r in _results(results_path) if r["check"].startswith(RETRIED))
 
 
 def already(results_path: Path = RESULTS, baseline: Path | None = None) -> list[str]:
@@ -219,6 +249,16 @@ def already(results_path: Path = RESULTS, baseline: Path | None = None) -> list[
     return sorted(r["check"] for r in results if r["status"] == "fail" and r["check"] in was)
 
 
+def notice(queued: list[str]) -> None:
+    """One notice on the run (GitHub Actions) naming the low findings, check names only."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not queued:
+        return
+    body = "%0A".join(
+        c.replace("%", "%25").replace("\r", "").replace("\n", " ") for c in queued[:60]
+    )
+    print(f"::notice title=Low findings for the next release ({len(queued)})::{body}")
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["gate"]:
         stops = gate()
@@ -230,6 +270,13 @@ def main(argv: list[str]) -> int:
                   "failed on main last night (the morning list's, not this release's)")  # fmt: skip
             for line in old[:40]:
                 print(f"  already: {line}")
+        queued = lows() + flaky()
+        if queued:
+            print(f"{len(queued)} low finding(s): not stopping this release, fix in the next one "
+                  "(the nightly walk keeps them on the morning list)")  # fmt: skip
+            for line in queued[:200]:
+                print(f"  low: {line}")
+            notice(queued)
         print(f"walk gate: {len(stops)} problem(s)" if stops else "walk gate: clear")
         return 1 if stops else 0
     if argv[:1] == ["save"]:

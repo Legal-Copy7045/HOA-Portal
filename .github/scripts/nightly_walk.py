@@ -228,7 +228,13 @@ def keep(sha: str, store: Path | None, path: Path = RESULTS) -> Path | None:
 
 
 def _failing(summary: dict) -> set[str]:
-    return {r["check"] for r in summary.get("not_passing", []) if r.get("status") == "fail"}
+    """Failing checks, and flows that passed only when retried alone (D-WALK-LOWS: flaky, on
+    the list until their cause is fixed)."""
+    return {
+        r["check"]
+        for r in summary.get("not_passing", [])
+        if r.get("status") == "fail" or r["check"].startswith("flow retried: ")
+    }
 
 
 def _by_page(checks: set[str]) -> list[str]:

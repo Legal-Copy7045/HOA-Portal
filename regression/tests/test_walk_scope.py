@@ -198,10 +198,12 @@ def test_a_scoped_walk_stops_only_on_what_the_change_brings(tmp_path):
     results = _write(tmp_path, [(OLD, "fail"), (NEW, "fail"), ("flow: ARC request", "pass")])
     night = _night(tmp_path, [OLD])
     stops = walk_baseline.gate(results, night, scoped=True)
-    assert stops == [f"new: {NEW}"]
+    assert stops == []  # a layout finding is low (D-WALK-LOWS): listed, not a stop
+    assert walk_baseline.lows(results, night) == [NEW]
     assert walk_baseline.already(results, night) == [OLD]
-    # The whole walk's gate (0.110) still stops on every layout failure.
-    assert len(walk_baseline.gate(results, night, scoped=False)) == 2
+    # The whole walk's gate stops on no layout failure (D-WALK-LOWS): it lists the new one.
+    assert walk_baseline.gate(results, night, scoped=False) == []
+    assert walk_baseline.lows(results, night) == [NEW]
 
 
 def test_a_scoped_walk_always_stops_on_a_flow_that_never_reported(tmp_path):
@@ -213,7 +215,12 @@ def test_a_scoped_walk_always_stops_on_a_flow_that_never_reported(tmp_path):
 
 def test_with_nothing_to_compare_every_failure_is_the_releases(tmp_path):
     results = _write(tmp_path, [(OLD, "fail")])
-    assert walk_baseline.gate(results, tmp_path / "none.json", scoped=True) == [f"fails: {OLD}"]
+    assert walk_baseline.gate(results, tmp_path / "none.json", scoped=True) == []
+    assert walk_baseline.lows(results, tmp_path / "none.json") == [OLD]
+    errors = _write(tmp_path, [("board desktop: /arc/ has no console or CSP errors", "fail")])
+    assert walk_baseline.gate(errors, tmp_path / "none.json", scoped=True) == [
+        "fails: board desktop: /arc/ has no console or CSP errors"
+    ]
 
 
 def test_the_reference_is_last_nights_walk_when_there_is_one(tmp_path, monkeypatch):
@@ -286,6 +293,20 @@ def test_the_morning_list_groups_by_page_new_first_then_still_failing_then_fixed
 def test_the_morning_list_without_an_earlier_night_lists_everything():
     lines = nightly_walk.morning({"not_passing": [{"check": OLD, "status": "fail"}]}, None)
     assert "no earlier night to compare with" in lines[1] and "Failing:" in lines
+
+
+def test_the_morning_list_keeps_a_flow_that_passed_only_when_retried():
+    """D-WALK-LOWS: a flaky flow stays on the list until its cause is fixed; other warnings
+    (dark-mode contrast) stay off it as before."""
+    night = {
+        "not_passing": [
+            {"check": "flow retried: Live meeting", "status": "warn"},
+            {"check": "dark phone: owner /directory/ color contrast", "status": "warn"},
+        ]
+    }
+    lines = nightly_walk.morning(night, None)
+    assert "- flow retried: Live meeting" in lines
+    assert not any("dark phone" in line for line in lines)
 
 
 def test_a_long_morning_list_is_cut():

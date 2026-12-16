@@ -1216,13 +1216,16 @@ def walk_flows(
     lane_sites = [(env, base)]
     cloned: list[str] = []
 
-    def lane_run(i: int) -> Path:
+    def lane_run(i: int, again: list[str] | None = None) -> Path:
+        """Lane i's flows, or (``again``) those flows retried alone on lane 1 (D-WALK-LOWS)."""
         lane_env, lane_base = lane_sites[i]
         people = OUT / (FLOW_PEOPLE if i == 0 else f"flow-people-lane{i + 1}.json")
         out = flows_out if len(lanes) == 1 else OUT / f"walk-flows-lane{i + 1}.json"
-        out.unlink(missing_ok=True)
         subset = ",".join(lanes[i])
         tag = "" if i == 0 else f"-lane{i + 1}"
+        if again is not None:
+            out, subset, tag = OUT / "walk-flows-retry.json", ",".join(again), "-retry"
+        out.unlink(missing_ok=True)
         try:
             code, text = run(
                 [PY, "regression/page_setup.py", "flow-scene", str(people), subset],
@@ -1239,7 +1242,7 @@ def walk_flows(
                 return out
             run_streaming(
                 ["node", str(HERE / "flows" / "run.js"), lane_base, str(people), str(out),
-                 str(shots), "--only", subset],
+                 str(shots / "retry" if again is not None else shots), "--only", subset],
                 log=f"walk-flows{tag}.log",
                 env=lane_env,
                 on_line=lambda line: line.startswith("FLOW ") and print(line, flush=True),
@@ -1308,6 +1311,13 @@ def walk_flows(
                 order = {k: n for n, (_o, k) in enumerate(_flow_keys())}
                 merged["flows"].sort(key=lambda f: order.get(f["key"], 999))
                 flows_out.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+        # A flow that failed (or never reported) runs once more, alone, on lane 1 (D-WALK-LOWS,
+        # owner 2026-12-16): a flake costs minutes, not a second walk. Passing the second time
+        # is listed as flaky ("flow retried:"); failing again stops the release as before.
+        again = flows_to_retry(flows_out, keys)
+        if again:
+            print(f"flows retried alone: {','.join(again)}", flush=True)
+            merge_retry(flows_out, lane_run(0, again))
     finally:
         # Whatever happened, no lane server or database copy is left behind (0.110 review BUG-002).
         for name in [n for n in servers if n.startswith("lane")]:
@@ -1360,6 +1370,45 @@ def _dark_only(st: Stage, env: dict, base: str, dark_out: Path) -> None:
         st.add(*dark_check(page), "regression/out/logs/walk-dark.log")
 
 
+# At most this many flows are retried: more failures than that is not a flake (D-WALK-LOWS).
+FLOW_RETRIES = 3
+
+
+def flows_to_retry(flows_out: Path, keys: list[str]) -> list[str]:
+    """The planned flows that failed or never reported, in plan order; none when more than
+    FLOW_RETRIES did, or when there are no results at all (a crash is not a flake)."""
+    if not flows_out.exists():
+        return []
+    got = {f.get("key"): f for f in json.loads(flows_out.read_text(encoding="utf-8"))["flows"]}
+    again = [k for k in keys if k not in got or got[k].get("status") != "pass"]
+    return again if len(again) <= FLOW_RETRIES else []
+
+
+def merge_retry(flows_out: Path, retry_out: Path) -> None:
+    """Fold the retry's results into the walk's: a flow that passed the second time takes the
+    second run's record, marked ``retried`` with the first try's detail; one that failed again
+    keeps the first record, marked the same. The retry's dark pages join the rest."""
+    data = json.loads(flows_out.read_text(encoding="utf-8"))
+    if not retry_out.exists():
+        return
+    again = json.loads(retry_out.read_text(encoding="utf-8"))
+    by_key = {f["key"]: n for n, f in enumerate(data["flows"])}
+    for rec in again.get("flows", []):
+        n = by_key.get(rec["key"])
+        first = data["flows"][n] if n is not None else None
+        why = (first or {}).get("detail") or "planned but no result"
+        if rec.get("status") == "pass" or first is None:
+            rec["retried"] = why
+            if n is None:
+                data["flows"].append(rec)
+            else:
+                data["flows"][n] = rec
+        else:
+            first["retried"] = why
+    data["dark"] = data.get("dark", []) + again.get("dark", [])
+    flows_out.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
 def _flow_results(st: Stage, flows_out: Path) -> dict:
     if not flows_out.exists():
         st.add("flows ran", "fail", "no results", "regression/out/logs/walk-flows.log")
@@ -1367,9 +1416,19 @@ def _flow_results(st: Stage, flows_out: Path) -> dict:
     data = json.loads(flows_out.read_text(encoding="utf-8"))
     for flow in data.get("flows", []):
         detail = flow.get("detail") or f"{len(flow.get('steps', []))} steps in {flow['seconds']} s"
+        if flow.get("retried") and flow["status"] != "pass":
+            detail += " (failed again when retried alone)"
         st.add(
             f"flow: {flow['title']}", flow["status"], detail, "regression/out/logs/walk-flows.log"
         )
+        if flow.get("retried") and flow["status"] == "pass":
+            # The first try's failure, kept beside the pass (D-WALK-LOWS): flaky, fix the cause.
+            st.add(
+                f"{walk_baseline.RETRIED}{flow['title']}",
+                "warn",
+                f"first try: {flow['retried']}",
+                "regression/out/logs/walk-flows.log",
+            )
         # 0.110: every page the flow's people landed on, after every step, passes the layout
         # rules (regression/layout_rules.js; the states the crawl of the seed never sees).
         layout = flow.get("layout") or []

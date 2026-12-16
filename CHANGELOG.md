@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.120.2 — 2026-12-16
+
+Releases are no longer held up by cosmetic findings (owner, 2026-12-16: "when we find a low severity issue, such as cut-off text or non-functional issues, can we let the test pass, and build the fix into a future release?").
+
+- Change: in a pull request's walk, a problem with how a page looks (cut-off text, spacing, alignment, wrapping, sizes, label wording) is a low finding. It no longer fails the merge check; the run lists it in a notice, the next morning's list keeps it until it is fixed, and the next release fixes it. Anything about what a page or flow does (errors, downloads, who sees what, a flow that does not finish) still stops the merge (D-WALK-LOWS).
+- Change: a multi-person flow that fails in the walk is tried once more on its own before it counts (at most three flows; more failures than that is not a flake). One that passes the second time is listed as flaky and stays on the morning list until its cause is fixed; one that fails again stops the merge as before.
+- Expected time: nothing added to a clean walk; about 1 to 1.5 hours saved whenever a cosmetic finding would have meant another full CI round, and 35 to 60 minutes per flaky flow.
+
 ## 0.119.0 — 2026-12-16
 
 The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).

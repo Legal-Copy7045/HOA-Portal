@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24057
+# highest issued: UNIT-24605
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18517,7 +18517,7 @@ UNIT-22819: "regression/tests/test_reported_layouts.py::test_the_fix_for_each_re
 UNIT-22820: "regression/tests/test_reported_layouts.py::test_the_fix_for_each_report_is_clean[budget-month-tables]"
 UNIT-22821: "regression/tests/test_reported_layouts.py::test_the_fix_for_each_report_is_clean[icon-not-in-sprite]"
 UNIT-22822: "regression/tests/test_reported_layouts.py::test_every_report_names_its_date_and_rule"
-UNIT-22823: "regression/tests/test_walk_baseline.py::test_the_gate_stops_on_any_layout_failure_and_on_new_other_failures"
+UNIT-22823: "regression/tests/test_walk_baseline.py::test_the_gate_stops_on_new_failures_and_lists_low_findings"
 UNIT-22824: "regression/tests/test_walk_baseline.py::test_the_gate_is_clear_on_a_clean_walk"
 UNIT-22825: "core/tests/test_ci_local_runner.py::test_the_walk_goes_to_the_pc_exactly_when_the_tests_do"
 UNIT-22826: "regression/tests/test_walk_baseline.py::test_the_gate_stops_when_a_planned_flow_never_reported"
@@ -18782,3 +18782,9 @@ UNIT-24054: "core/tests/test_portal_address.py::test_success_needs_the_worker_up
 UNIT-24055: "core/tests/test_portal_address.py::test_success_needs_the_worker_up_as_well_as_web[crash-looping]"
 UNIT-24056: "core/tests/test_portal_address.py::test_success_needs_the_worker_up_as_well_as_web[restarted]"
 UNIT-24057: "core/tests/test_portal_address.py::test_success_needs_the_worker_up_as_well_as_web[exited]"
+UNIT-24600: "regression/tests/test_walk_baseline.py::test_every_layout_rule_is_a_low_finding_and_what_pages_do_is_not"
+UNIT-24601: "regression/tests/test_walk_baseline.py::test_a_flow_that_passed_when_retried_is_listed_never_a_stop"
+UNIT-24602: "regression/tests/test_walk_baseline.py::test_the_notice_names_the_low_findings_only_on_github"
+UNIT-24603: "regression/tests/test_walk_baseline.py::test_failed_and_missing_flows_are_retried_unless_too_many_failed"
+UNIT-24604: "regression/tests/test_walk_baseline.py::test_a_retry_that_passes_replaces_the_failure_and_is_marked"
+UNIT-24605: "regression/tests/test_walk_scope.py::test_the_morning_list_keeps_a_flow_that_passed_only_when_retried"
