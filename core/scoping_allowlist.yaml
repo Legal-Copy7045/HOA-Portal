@@ -1081,6 +1081,8 @@
   "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
 "governance/live_views.py":
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
+"governance/minutes_withheld.py":
+  "withhold_from_recused": {uses: 1, reason: "Lists the members recused from this meeting's items when its board-only minutes are filed, to withhold them (0.118 review BUG-003); no actor, called by the filing services"}
 "governance/packet_notice.py":
   "due_meetings": {uses: 1, reason: "packet notice: meetings with a board packet, for the scheduled ready notice (no actor)"}
 "governance/packet_sections.py":

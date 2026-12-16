@@ -726,7 +726,7 @@ def test_update_script_refuses_anything_but_a_branch_name(args):
 def test_update_script_and_agent_follow_release_tags():
     update = (POC / "update-portal.sh").read_text()
     assert "g tag --merged \"origin/main\" --list 'v*' | pick_release_tag" in update
-    assert 'g fetch --quiet --tags origin "$WANT"' in update
+    assert 'g fetch --tags origin "$WANT"' in update
     assert 'g merge --ff-only --quiet "$TARGET"' in update  # never past the tag, never a reset
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent

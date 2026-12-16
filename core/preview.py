@@ -162,9 +162,12 @@ class OwnerPreviewMiddleware:
             session.pop(SESSION_KEY, None)
             session.pop(PERSON_KEY, None)
             return self.get_response(request)
-        if wanted and not policy.can(user, "person.manage"):
-            # A person preview also needed person.manage when it started
-            # (start_person); losing it ends the preview (Aikido #23).
+        from_home = isinstance(wanted, dict) and bool(wanted.get("lot"))
+        if wanted and not from_home and not policy.can(user, "person.manage"):
+            # A person preview from People also needed person.manage when it
+            # started (start_person); losing it ends the preview (Aikido #23).
+            # One started from a home's Preview as owner needed only
+            # portal.preview_as_owner, checked above.
             session.pop(PERSON_KEY, None)
             wanted = None
             if not lot_id:

@@ -79,7 +79,7 @@ def test_new_and_existing_installs_get_both_files():
     first_exit = update.index('echo "Nothing to do.')
     assert update.index("ensure_compose_file .env") < first_exit
     assert update.index("cloudflared_edge_only") < first_exit
-    assert update.index("cloudflared_edge_only") < update.index("g fetch --quiet --tags")
+    assert update.index("cloudflared_edge_only") < update.index("g fetch --tags")
     # Every script that runs compose names both files.
     for name in ("start-portal.sh", "update-portal.sh", "portal-agent.sh", "restart-portal.sh"):
         text = (POC / name).read_text()
