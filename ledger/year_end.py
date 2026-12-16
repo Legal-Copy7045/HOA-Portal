@@ -470,10 +470,12 @@ def owner_receivables(on: datetime.date) -> int:
 def reserve_now() -> tuple[int, list]:
     """The reserve now (the books' reserve fund, cash and investments at
     principal) plus transfers already on their way to it."""
-    from ledger import reserve_minimum
+    from ledger import money
     from ledger.books.models import Fund
 
-    cents, _source, _as_of = reserve_minimum.balance()
+    # The reserve's own accounts: what operating holds for it is moved by
+    # this sweep (section 4), so it is not counted here too (F3).
+    cents = money.position().reserve_cash
     rows = [["Reserve now", cents]]
     setup = _account(Fund.RESERVE)
     transit = _in_transit_in(setup.connection_id) if setup is not None else 0

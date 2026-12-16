@@ -2286,3 +2286,7 @@
   check: "On the POC, desktop and phone: a draft survey reads Details, Questions, Documents, Open the survey with every card the same width; a draft vote shows Open voting after Documents; an event's What to bring lines up the two tables' columns and, on a phone, the quantity sits right beside each name; the Annual Board Letter's facts sheet is one table with Leave out beside each value and muted notes for facts the portal cannot give (MAN-998, D-REWORK)."
   steps: "POC demo data; board and owner logins, desktop and phone."
   last: "not done yet"
+- key: "finance fix 1: chart of accounts, budget categories and the reserve between funds"
+  check: "On the POC as a board member: Chart of accounts shows no Needs a number card for the reserve contribution and lists 1960, 1970, 2960 and 2970 among the books' own accounts; a draft budget's Category list shows the chart's expense accounts by number under their headings (no Reserve contribution, no reserve expenditures) and picking an account saves the line; Financial statements' balance sheet shows Due to the reserve fund under operating, Due from the operating fund under reserve, and an All funds table whose totals leave them out; the Finance overview's reserve card shows its fund balance with what operating holds for it; the November sweep working lists bills approved but not yet paid; on a phone each of these reads clearly."
+  steps: "POC demo data with the books in use; a board login; desktop and phone."
+  last: "not done yet"

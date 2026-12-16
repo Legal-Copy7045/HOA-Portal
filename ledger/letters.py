@@ -1324,6 +1324,25 @@ def _correction_lines(f) -> list[tuple[str, str]]:
     ]
 
 
+def _reserves_text(f) -> str:
+    """Item 5's reserve figure: the reserve fund balance, with what the
+    operating account holds for it until the annual transfer (finance review
+    F3, owner chose 2026-12-16)."""
+    if f.reserve_cents is None:
+        return _unanswered("no reserve balance is recorded")
+    held = f.reserve_held_cents
+    return (
+        _rb(format_cents(f.reserve_cents))
+        + (
+            f" (the reserve fund balance, of which {_rb(format_cents(held))} is held in the "
+            "operating account until the annual transfer)"
+            if held > 0
+            else ""
+        )
+        + f" ({f.reserve_source})"
+    )
+
+
 def resale_certificate_blocks(f) -> list[list]:
     """The certificate as blocks, each kept whole on a page where it fits:
     its top, each numbered item, the additional information, the
@@ -1333,22 +1352,7 @@ def resale_certificate_blocks(f) -> list[list]:
         + ("; ".join(f"{label} {format_cents(cents)}" for label, cents in items) or "None")
         for fy, items in f.capital
     )
-    if f.reserve_cents is None:
-        reserves = _unanswered("no reserve balance is recorded")
-    else:
-        # The reserve fund balance, with what operating holds for it until
-        # the annual transfer (finance review F3, owner chose 2026-12-16).
-        held = f.reserve_held_cents
-        reserves = (
-            _rb(format_cents(f.reserve_cents))
-            + (
-                f" (the reserve fund balance, of which {_rb(format_cents(held))} is held in the "
-                "operating account until the annual transfer)"
-                if held > 0
-                else ""
-            )
-            + f" ({f.reserve_source})"
-        )
+    reserves = _reserves_text(f)
     item2 = (
         "2. The regular monthly common expense assessment of the Unit is "
         + (_rb(format_cents(f.dues_cents)) if f.dues_cents else _rb("not set"))
