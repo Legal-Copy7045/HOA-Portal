@@ -2573,6 +2573,8 @@ def decline_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
     from community.models import NominationOutcome, SysadminNomination
 
     _authorize(actor, "role.sysadmin.nominate")
+    # A demo persona never closes a real person's nomination (Aikido #25).
+    _refuse_real_login(nomination.person_id)
     with transaction.atomic(), system_access("decline_sysadmin"):
         nomination = SysadminNomination.objects.select_for_update().get(pk=nomination.pk)
         if not nomination.is_open:
