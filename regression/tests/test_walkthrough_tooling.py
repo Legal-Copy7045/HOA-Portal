@@ -354,3 +354,12 @@ def test_the_page_and_walkthrough_sites_keep_seeded_files_on_disk_per_database()
     assert media_dir("postgres://x/../../etc").name == "etc"  # never outside out/media
     # A fresh database starts with no files of an earlier run.
     assert '"out" / "media" / name' in (HERE / "page_setup.py").read_text()
+
+
+@pytest.mark.parametrize("name", ["effort.js", "passkey.js"])
+def test_the_authenticator_code_command_runs_without_a_shell(name):
+    # Aikido scan (0.117): the persona's secret goes to the code command as an
+    # argument, never through a shell line.
+    text = (HERE / name).read_text(encoding="utf-8")
+    assert "execSync" not in text and "shell:" not in text
+    assert "execFileSync(" in text

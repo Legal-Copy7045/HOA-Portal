@@ -123,6 +123,7 @@ _SPECS = [
         "password.reset_verified", "Password reset: passkey, app or recovery code checked", "type"
     ),
     _spec("password.reset_verify_failed", "Password reset: wrong code for the second step"),
+    _spec("password.reset_verify_limited", "Password reset: too many tries at the second step"),
     _spec("mfa.recovery_codes_viewed", "Recovery codes shown, printed or downloaded", "how"),
     # 0.60.0: a homeowner-side login turned a reminder off or back on (the key only).
     _spec("mfa.reminder_dismissed", "Reminder turned off by the person", "key"),

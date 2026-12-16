@@ -368,8 +368,13 @@ def edge_hsts_item(cf, zone_id, wanted: dict) -> Item:
     try:
         value = cf.get(f"/zones/{zone_id}/settings/security_header") or {}
     except ApiError as exc:
-        item.status = "unreadable" if exc.denied else "note"
-        return item
+        # Only a missing permission is a CAN'T READ; any other failure stops the
+        # run (as for the zone settings), so --check and --apply never pass while
+        # the required HSTS is unknown (0.117 PR review).
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
     current = dict(value.get("value") or {})
     sts = dict(current.get("strict_transport_security") or {})
     todo = {k: v for k, v in wanted.items() if sts.get(k) != v}

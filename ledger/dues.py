@@ -13,16 +13,19 @@ it; nothing else reads rule ``dues.monthly_cents`` for an amount.
   (``budget_prep.per_home``) from the budget's first month, citing the
   adoption resolution. A budget adopted after its first month has begun
   takes effect the next month (the current month may be posted already).
-* **Restatement** (``schedule_from_restatement``): when a restatement
-  changes what owners must pay, the change is spread over the months left
-  from the restatement's effective month and scheduled from that month.
+* **Restatement** (``schedule_from_restatement``): the new monthly amount a
+  restatement names, from its effective month (next month once that has
+  begun) and in place of later amounts in the budget's year; without one
+  the amount stays and the reserve contribution takes up the change.
 * **Community settings** (``schedule_from_rule``, called by
   ``community.services.set_rule``): a typed amount takes effect next month
   unless the board picks this month; with no amount in effect yet it starts
-  this month.
+  this month. Once an amount is in effect a person's change is refused: it
+  changes only by a board resolution adopting or restating a budget (owner
+  2026-12-15, D-ASSESS-RESOLUTION).
 * **Cancel** (``cancel``): a board member with ``community.manage_rules``
-  (the rule-change pattern, one person) cancels a scheduled amount before
-  its month starts, with a reason: a new ``AssessmentRateCancel`` row.
+  cancels a held change (typed before 0.115) before its month starts, with
+  a reason: a new ``AssessmentRateCancel`` row.
 
 Months before the first row fall back to the rule's value (a community that
 has never scheduled anything). Integer cents throughout.
@@ -58,6 +61,8 @@ _spec(
     "effective_month",
     "source",
     "budget_id",
+    "resolution_id",
+    "resolution_ref",
 )
 _spec(
     "ledger.assessment_increase_over_cap_refused",
@@ -74,6 +79,8 @@ _spec(
     "rate_id",
     "amount_cents",
     "effective_month",
+    "resolution_id",
+    "resolution_ref",
 )
 
 
@@ -95,7 +102,29 @@ def this_month(on: datetime.date | None = None) -> datetime.date:
 
 
 def _live():
-    return AssessmentRate.objects.filter(cancellation__isnull=True)
+    # Held changes (owner 2026-12-15) apply only once the board confirms them.
+    return AssessmentRate.objects.filter(cancellation__isnull=True, hold__isnull=True)
+
+
+def held() -> list[dict]:
+    """Changes typed without a board resolution before 0.115, held (they
+    never apply) until the board cancels them (``AssessmentRateHold``),
+    month order."""
+    # Review BUG-004 (0.115): once its month begins a held change can no
+    # longer be canceled; it lapsed, never applied.
+    rows = AssessmentRate.objects.filter(
+        cancellation__isnull=True, hold__isnull=False, effective_month__gt=this_month()
+    ).order_by("effective_month", "created_at", "id")
+    return [
+        {
+            "rate": r,
+            "amount_cents": r.amount_cents,
+            "month": r.effective_month,
+            "source": r.get_source_display(),
+            "citation": r.citation,
+        }
+        for r in rows
+    ]
 
 
 def _live_rows() -> list[AssessmentRate]:
@@ -220,6 +249,7 @@ def _record(
     actor,
     budget=None,
     resolution=None,
+    resolution_ref: str = "",
     request=None,
 ) -> AssessmentRate:
     if not isinstance(amount_cents, int) or not 0 <= amount_cents <= MAX_AMOUNT_CENTS:
@@ -245,6 +275,7 @@ def _record(
             "effective_month": row.effective_month.isoformat(),
             "source": source,
             "budget_id": getattr(budget, "pk", None),
+            **_resolution_meta(resolution, resolution_ref),
         },
     )
     return row
@@ -304,20 +335,83 @@ def refuse_over_cap(
     )
 
 
+RESTATE_WORDS = (
+    "The monthly amount changes only by a board resolution adopting or restating the "
+    "budget, since it changes the budget's income and reserve contribution too: use "
+    "Restate budget on the adopted budget (Budgets), or adopt next year's budget."
+)
+
+
+def _resolution_meta(resolution, resolution_ref: str) -> dict:
+    """Which board resolution a change named, for the audit log (review
+    EXP-002, 0.115)."""
+    return {
+        "resolution_id": getattr(resolution, "pk", None),
+        "resolution_ref": "" if resolution is not None else (resolution_ref or "").strip()[:120],
+    }
+
+
+def _resolution_citation(citation: str, resolution, resolution_ref: str) -> str:
+    named = (
+        f"Board resolution {resolution.number}"
+        if resolution is not None
+        else (resolution_ref or "").strip()
+    )
+    citation = (citation or "").strip()
+    # Whole parts only (review BUG-005): "2026-1" is not named by "2026-14".
+    if not named or named in [part.strip() for part in citation.split(";")]:
+        return citation
+    return f"{named}; {citation}" if citation else named
+
+
+def in_setup() -> bool:
+    """Setup (review BUG-104): no amount has started yet and every amount
+    scheduled was typed (no budget set one), so the first amount may still be
+    corrected on Community settings before it starts."""
+    live = _live()
+    return (
+        not live.filter(effective_month__lte=this_month()).exists()
+        and not live.exclude(source=RateSource.RULE).exists()
+    )
+
+
+def _changes_amount(amount_cents: int, month: datetime.date) -> bool:
+    """Whether recording ``amount_cents`` from ``month`` changes what owners
+    pay: never for the very first amount (setup), nor for the same amount
+    with nothing scheduled after it (a citation fixed on Community settings).
+    Demo data and system steps (``SYSTEM``) are not people changing it."""
+    rows = _live_rows()
+    if not rows:
+        # Review BUG-003: a held amount is an amount already chosen.
+        return AssessmentRate.objects.filter(cancellation__isnull=True).exists()
+    if in_setup():
+        return False
+    later = any(r.effective_month > month for r in rows)
+    return later or amount_for(month.year, month.month) != amount_cents
+
+
 def schedule_from_rule(
     *,
     amount_cents: int,
     citation: str,
     effective_month: datetime.date | None = None,
+    resolution=None,
+    resolution_ref: str = "",
     actor,
     request=None,
 ) -> AssessmentRate:
-    """A change typed on Community settings (or the setup wizard)."""
+    """An amount typed on Community settings (or the setup wizard): the first
+    amount, or the same amount (a citation fixed). Once an amount is set it
+    changes only by adopting or restating a budget (owner 2026-12-15), so a
+    person's typed change is refused (``RESTATE_WORDS``); system steps and
+    demo data (``SYSTEM``) are not people changing it."""
     require(actor, MANAGE)
     start = this_month()
     month = first_of(effective_month) if effective_month else default_effective()
     if month < start:
         raise DuesError("A new amount starts this month or later, never in a month gone by.")
+    if actor is not SYSTEM and _changes_amount(amount_cents, month):
+        raise DuesError(RESTATE_WORDS)
     refuse_over_cap(
         amount_cents=amount_cents,
         month=month,
@@ -329,7 +423,9 @@ def schedule_from_rule(
         amount_cents=amount_cents,
         effective_month=month,
         source=RateSource.RULE,
-        citation=citation,
+        citation=_resolution_citation(citation, resolution, resolution_ref),
+        resolution=resolution,
+        resolution_ref=resolution_ref,
         actor=actor,
         request=request,
     )
@@ -399,27 +495,26 @@ def schedule_from_budget(budget, *, resolution=None, actor, request=None) -> Ass
 def schedule_from_restatement(
     budget,
     *,
-    need_before: int,
+    need_before: int = 0,
     effective_on: datetime.date,
     resolution=None,
     resolution_ref: str = "",
     increase_vote=None,
+    amount_cents: int | None = None,
     actor,
     request=None,
 ) -> AssessmentRate | None:
-    """After a restatement: the change in the year's need (expenses less
-    other income), spread over the homes and the months left from the
-    effective month, on top of the amount in effect then, rounded up like
-    budget preparation. Nothing when the need did not change. A month gone
-    by is never charged again: an effective month already begun starts
-    next month."""
-    from ledger import budget_prep
+    """After a restatement that names a new monthly amount (``amount_cents``,
+    owner 2026-12-15: the amount changes only when the board names it; a
+    restatement without one keeps it and the reserve contribution takes up
+    the change): scheduled from the effective month, or next month once that
+    has begun, and in place of any amount already scheduled for a later month
+    of the budget's year (review BUG-101), so what owners pay matches the
+    restated lines. ``need_before`` is kept for old callers."""
     from ledger.services import fiscal_months
 
     require(actor, "budget.adopt")
-    figures = budget_prep.per_home(budget)
-    delta = figures["need_cents"] - need_before
-    if not delta or not figures["homes"]:
+    if amount_cents is None or amount_cents <= 0:
         return None
     start = first_of(effective_on)
     if start <= this_month():
@@ -427,20 +522,19 @@ def schedule_from_restatement(
     keys = fiscal_months(budget.fiscal_year)
     if (start.year, start.month) not in keys:
         return None  # the budget's year is over: nothing left to charge
-    months_left = len(keys) - keys.index((start.year, start.month))
+    last = datetime.date(*keys[-1], 1)
+    later = sorted(
+        {
+            r.effective_month
+            for r in _live_rows()
+            if start < r.effective_month <= last and r.amount_cents != amount_cents
+        }
+    )
     base = amount_for(start.year, start.month) or 0
-    step = figures["rounding_cents"]
-    shares = figures["homes"] * months_left
-    if delta > 0:  # rounded up to the step, like budget preparation
-        each = -(-delta // shares)  # whole cents, rounded up
-        extra = -(-each // step) * step
-    else:  # a smaller need lowers the amount by whole steps only
-        extra = -((-delta // shares) // step * step)
-    amount = base + extra
-    if amount <= 0 or amount == base:
+    if amount_cents == base and not later:
         return None
     refuse_over_cap(
-        amount_cents=amount,
+        amount_cents=amount_cents,
         month=start,
         source=RateSource.RESTATED,
         actor=actor,
@@ -448,27 +542,45 @@ def schedule_from_restatement(
         budget=budget,
         vote=increase_vote,
     )
-    return _record(
-        amount_cents=amount,
-        effective_month=start,
-        source=RateSource.RESTATED,
-        citation=budget_citation(budget, resolution, resolution_ref),
-        budget=budget,
-        resolution=resolution,
-        actor=actor,
-        request=request,
-    )
+    citation = budget_citation(budget, resolution, resolution_ref)
+    first = None
+    for month in ([start] if amount_cents != base else []) + later:
+        row = _record(
+            amount_cents=amount_cents,
+            effective_month=month,
+            source=RateSource.RESTATED,
+            citation=citation,
+            budget=budget,
+            resolution=resolution,
+            resolution_ref=resolution_ref,
+            actor=actor,
+            request=request,
+        )
+        first = first or row
+    return first
 
 
-def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> AssessmentRateCancel:
-    """Cancel a scheduled amount before its month starts (one board member,
-    the rule-change pattern)."""
+def cancel(
+    rate: AssessmentRate,
+    *,
+    reason: str,
+    resolution=None,
+    resolution_ref: str = "",
+    actor,
+    request=None,
+) -> AssessmentRateCancel:
+    """Cancel a held change (typed before 0.115 without a resolution) before
+    its month starts: a board member, with a reason. Cancelling it only keeps
+    what the adopted budget set. Any other scheduled amount changes by
+    restating the budget (owner 2026-12-15), so it is refused here."""
     from core.locks import lock
 
     require(actor, MANAGE)
     reason = (reason or "").strip()
     if not reason:
         raise DuesError("Say why the scheduled amount is canceled.")
+    if not hasattr(rate, "hold"):
+        raise DuesError(RESTATE_WORDS)
     with transaction.atomic():
         lock(AssessmentRate, rate.pk)
         if AssessmentRateCancel.objects.filter(rate=rate).exists():
@@ -478,7 +590,11 @@ def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> Assessm
                 "That amount has started already: set a new amount on Community settings instead."
             )
         row = AssessmentRateCancel.objects.create(
-            rate=rate, reason=reason[:300], cancelled_by=actor
+            rate=rate,
+            reason=reason[:300],
+            resolution=resolution,
+            resolution_ref="" if resolution is not None else (resolution_ref or "").strip()[:120],
+            cancelled_by=actor,
         )
         record_event(
             "ledger.assessment_schedule_cancelled",
@@ -489,6 +605,7 @@ def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> Assessm
                 "rate_id": rate.pk,
                 "amount_cents": rate.amount_cents,
                 "effective_month": rate.effective_month.isoformat(),
+                **_resolution_meta(resolution, resolution_ref),
             },
         )
     return row

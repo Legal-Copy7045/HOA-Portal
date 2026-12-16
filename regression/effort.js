@@ -8,7 +8,7 @@
 // opens a menu or a section, or an in-page change, is not); seconds run from
 // the loaded dashboard to the task's confirmation.
 const fs = require('fs');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 const WIDTHS = {
   desktop: { viewport: { width: 1280, height: 900 } },
@@ -204,7 +204,9 @@ async function one(browser, opts, task, width, round) {
   const code = () => {
     const secret = (opts.secrets || {})[role] || '';
     if (!secret || !opts.totpCmd) throw new Error('no authenticator secret for the persona');
-    return execSync(`${opts.totpCmd} ${secret}`).toString().trim().split('\n').pop();
+    // No shell (Aikido 0.117): the command's words and the secret go as arguments.
+    const [cmd, ...args] = opts.totpCmd.trim().split(/\s+/);
+    return execFileSync(cmd, [...args, secret]).toString().trim().split('\n').pop();
   };
   const started = Date.now();
   let problem = '';
