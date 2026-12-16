@@ -1298,10 +1298,11 @@ class LineForm(forms.Form):
     # value from the other list gets the type's own message.
     category = forms.CharField(label="Category", required=False, widget=forms.Select)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, actor=None, request=None, **kwargs):
         from ledger import budget_line_form
 
         super().__init__(*args, **kwargs)
+        self.actor, self.request = actor, request
         kind = (self.data.get("kind") if self.is_bound else None) or LineKind.EXPENSE
         field = self.fields["category"]
         field.widget.choices = [("", "Choose…"), *budget_line_form.category_groups(kind)]
@@ -1316,7 +1317,7 @@ class LineForm(forms.Form):
         if kind:
             try:
                 data["category"], data["income_source"] = budget_line_form.resolve(
-                    kind, data.get("category", "")
+                    kind, data.get("category", ""), actor=self.actor, request=self.request
                 )
             except services.LedgerError as exc:
                 self.add_error("category", str(exc))
@@ -1546,7 +1547,7 @@ def budget_detail(request, pk):
                 )
                 return redirect("agenda_item", pk=item.pk)
         else:
-            form = LineForm(request.POST)
+            form = LineForm(request.POST, actor=request.user, request=request)
             if form.is_valid():
                 try:
                     services.add_line(

@@ -110,13 +110,31 @@ def balance_sheet(as_of: datetime.date, basis: str | None = None) -> dict:
             "liabilities": sum(liabilities.values()),
             "fund_balance": fund_balance,
         }
+    # What one fund owes another (the reserve contribution held in operating,
+    # loans between funds) is a liability of one fund and an asset of the
+    # other: shown in each fund, eliminated from the all-funds totals (fund
+    # accounting; owner 2026-12-16). The fund balances are unchanged by it.
+    owed_assets = sum(
+        v
+        for f in out.values()
+        for a, v in f["assets_rows"]
+        if a in funds.INTERFUND_BALANCE_ACCOUNTS
+    )
+    owed_liabilities = sum(
+        v
+        for f in out.values()
+        for a, v in f["liabilities_rows"]
+        if a in funds.INTERFUND_BALANCE_ACCOUNTS
+    )
     return {
         "as_of": as_of,
         "basis": basis,
         "funds": out,
-        "total_assets": sum(f["assets"] for f in out.values()),
-        "total_liabilities": sum(f["liabilities"] for f in out.values()),
+        "total_assets": sum(f["assets"] for f in out.values()) - owed_assets,
+        "total_liabilities": sum(f["liabilities"] for f in out.values()) - owed_liabilities,
         "total_fund_balance": sum(f["fund_balance"] for f in out.values()),
+        "between_funds_assets": owed_assets,
+        "between_funds_liabilities": owed_liabilities,
         "homes_owing": owing,
     }
 
@@ -729,7 +747,18 @@ def pdf_paragraphs(
             out.append(("row", _row(f"  Less {account}", format_cents(cents))))
         out.append(("row", _row("  Fund balance", format_cents(f["fund_balance"]))))
     bs = s["balance_sheet"]
-    out.append(("rowhead", _row("All funds", format_cents(bs["total_fund_balance"]))))
+    out.append(("rowhead", _row("All funds", "")))
+    out.append(("row", _row("  Assets", format_cents(bs["total_assets"]))))
+    out.append(("row", _row("  Less liabilities", format_cents(bs["total_liabilities"]))))
+    out.append(("row", _row("  Fund balances", format_cents(bs["total_fund_balance"]))))
+    if bs.get("between_funds_liabilities") or bs.get("between_funds_assets"):
+        out.append(
+            (
+                "small",
+                f"{format_cents(bs['between_funds_liabilities'])} owed between the funds is "
+                "shown in each fund and left out of the all-funds totals.",
+            )
+        )
     for text in s.get("loans") or []:
         out.append(("small", f"Loan between funds: {text}"))
     if s.get("reconciling"):

@@ -53,21 +53,55 @@ def _parse(text: str) -> int | None:
         return None
 
 
-def _categories(keep=None):
-    from operations.models import ExpenseCategory
+ACCOUNT = "a"  # expense:a<chart account id>: an account not yet an expense line
 
-    qs = ExpenseCategory.objects.filter(active=True)
-    cats = list(qs.order_by("name"))
-    if keep is not None and all(c.pk != keep.pk for c in cats):
-        cats.append(keep)  # an edited line keeps its retired category
-    return cats
+
+def _income_options() -> list[tuple[str, str]]:
+    """The income sources, each with the chart account its money is booked to
+    (owner 2026-12-16: the budget's categories are the chart's)."""
+    from ledger.models import AccountingSetup
+
+    gl = AccountingSetup.get().accounts()
+    accounts = {
+        IncomeSource.ASSESSMENTS: gl.get("assessment"),
+        IncomeSource.RESALE_FEES: gl.get("resale_fee"),
+        IncomeSource.SPECIAL: gl.get("special_assess"),
+        IncomeSource.OTHER: "late fees, other charges, interest",
+    }
+    out = []
+    for value, label in IncomeSource.choices:
+        where = accounts.get(value)
+        out.append((f"{INCOME}{value}", f"{label} · {where}" if where else label))
+    return out
+
+
+def _expense_groups(keep=None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The chart's operating expense accounts under their headings
+    (``chart.budget_expense_groups``); an edited line keeps its current
+    category even if it is no longer offered."""
+    from ledger import chart
+
+    out, seen = [], set()
+    for heading, items in chart.budget_expense_groups():
+        options = []
+        for account, line in items:
+            if line is not None:
+                seen.add(line.pk)
+                options.append((f"{EXPENSE}{line.pk}", account.label))
+            else:
+                options.append((f"{EXPENSE}{ACCOUNT}{account.pk}", account.label))
+        out.append((heading, options))
+    if keep is not None and keep.pk not in seen:
+        out.insert(0, ("This line's category", [(f"{EXPENSE}{keep.pk}", str(keep))]))
+    return out
 
 
 def category_groups(kind: str = LineKind.EXPENSE, keep=None) -> list[tuple[str, list]]:
-    """The one Category select's two lists, the list for ``kind`` first."""
-    income = ("Income sources", [(f"{INCOME}{v}", label) for v, label in IncomeSource.choices])
-    expense = ("Expense categories", [(f"{EXPENSE}{c.pk}", c.name) for c in _categories(keep)])
-    return [income, expense] if kind == LineKind.INCOME else [expense, income]
+    """The one Category select's lists: the chart's expense accounts under
+    their headings and the income sources, the list for ``kind`` first."""
+    income = [("Income", _income_options())]
+    expense = _expense_groups(keep)
+    return income + expense if kind == LineKind.INCOME else expense + income
 
 
 def category_value(line) -> str:
@@ -76,11 +110,12 @@ def category_value(line) -> str:
     return f"{EXPENSE}{line.category_id}" if line.category_id else ""
 
 
-def resolve(kind: str, value: str, *, keep=None):
+def resolve(kind: str, value: str, *, keep=None, actor=None, request=None):
     """(category, income_source) for a line of type ``kind`` from the one
     Category value; a value from the other list, or none, is refused with the
     message for the type. ``keep`` is an edited line's current category (kept
-    even if since retired)."""
+    even if since retired). A chart account not yet an expense line becomes
+    one for ``actor`` (``chart.expense_line_for``)."""
     from operations.models import ExpenseCategory
 
     value = (value or "").strip()
@@ -91,6 +126,17 @@ def resolve(kind: str, value: str, *, keep=None):
         return None, source
     if kind == LineKind.EXPENSE:
         pk = value[len(EXPENSE) :] if value.startswith(EXPENSE) else ""
+        if pk.startswith(ACCOUNT) and pk[len(ACCOUNT) :].isdigit():
+            # A chart account that is not yet an expense line: it becomes one.
+            from ledger import chart
+
+            account = chart.get(int(pk[len(ACCOUNT) :]))
+            if account is None or actor is None:
+                raise LedgerError(NEEDS[LineKind.EXPENSE])
+            try:
+                return chart.expense_line_for(account, actor=actor, request=request), ""
+            except chart.ChartError as exc:
+                raise LedgerError(str(exc)) from exc
         if not pk.isdigit():
             raise LedgerError(NEEDS[LineKind.EXPENSE])
         if keep is not None and keep.pk == int(pk):
@@ -180,7 +226,7 @@ def new_line_rows(typed: list[dict] | None = None) -> list[dict]:
     return rows
 
 
-def parse_new_lines(post) -> tuple[list[dict], list[dict], bool]:
+def parse_new_lines(post, *, actor=None, request=None) -> tuple[list[dict], list[dict], bool]:
     """(new_lines for ``budget_versions.restate``, the rows as typed, any
     refused). A row with no name, amount or category is blank and ignored;
     the category comes only from the list matching the row's Type."""
@@ -204,7 +250,7 @@ def parse_new_lines(post) -> tuple[list[dict], list[dict], bool]:
             cents = parse_cents(row["annual"]) if row["annual"] else 0
             if cents <= 0:
                 raise LedgerError("A new line needs an amount for the year.")
-            category, source = resolve(row["kind"], row["category"])
+            category, source = resolve(row["kind"], row["category"], actor=actor, request=request)
         except LedgerError as exc:  # before ValueError: LedgerError is one
             row["error"] = str(exc)
             refused = True

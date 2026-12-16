@@ -40,6 +40,10 @@ FUNDS = [Fund.OPERATING, Fund.RESERVE]
 TRANSFER_ACCOUNT = "3900 Transfers between funds"
 INTERFUND_ACCOUNT = "3950 Due to and from other funds"
 OPENING_EQUITY = "3000 Fund balance at the start of the books"
+# The budget's reserve contribution owed by operating to the reserve until
+# the money moves (D-RESERVE-DUE, 0.111.0; in the standard chart since 0.121).
+DUE_TO_RESERVE_ACCOUNT = "2960 Due to the reserve fund"
+DUE_FROM_OPERATING_ACCOUNT = "1960 Due from the operating fund"
 # The accrual basis (D138): one of each per fund (the fund is the journal's
 # class, as for cash).
 PAYABLE_ACCOUNT = "2100 Accounts payable"
@@ -56,6 +60,16 @@ LOAN_RECEIVABLE_ACCOUNT = "1950 Loans to other funds"
 LOAN_PAYABLE_ACCOUNT = "2950 Loans from other funds"
 PETTY_CASH_ACCOUNT = "1060 Petty cash"
 RESERVED_CATEGORIES = frozenset({"interfund_loan_receivable", "interfund_loan_payable"})
+# Accounts that only ever hold what one fund owes another: both sides cancel
+# in the all-funds totals of the balance sheet (owner 2026-12-16).
+INTERFUND_BALANCE_ACCOUNTS = frozenset(
+    {
+        DUE_TO_RESERVE_ACCOUNT,
+        DUE_FROM_OPERATING_ACCOUNT,
+        LOAN_RECEIVABLE_ACCOUNT,
+        LOAN_PAYABLE_ACCOUNT,
+    }
+)
 
 # key, name, account, kind, exempt-function income (Form 1120-H)
 DEFAULT_CATEGORIES = [

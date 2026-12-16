@@ -44,9 +44,9 @@ from django.utils import timezone
 from audit import actions as audit_actions
 from audit.services import record_event
 from core.scoping import system_access
+from ledger.books.funds import DUE_FROM_OPERATING_ACCOUNT as DUE_FROM_ACCOUNT
+from ledger.books.funds import DUE_TO_RESERVE_ACCOUNT as DUE_TO_ACCOUNT
 
-DUE_TO_ACCOUNT = "2960 Due to the reserve fund"
-DUE_FROM_ACCOUNT = "1960 Due from the operating fund"
 JOURNAL = "Reserve due"
 
 audit_actions.register(

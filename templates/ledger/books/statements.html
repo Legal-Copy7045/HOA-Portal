@@ -17,7 +17,11 @@
       {% for a, c in f.assets_rows %}<tr><td class="cell-title">{{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       {% for a, c in f.liabilities_rows %}<tr><td class="cell-title">Less {{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       <tr><th>Fund balance</th><th class="num">{{ f.fund_balance|cents }}</th></tr></tbody></table></div></div>{% endfor %}</div>
-    <p><strong>All funds: {{ s.balance_sheet.total_fund_balance|cents }}</strong></p>
+    <div data-testid="all-funds"><h3>All funds</h3><div class="table-wrap"><table class="stack-sm"><tbody>
+      <tr><td class="cell-title">Assets</td><td class="num" data-label="Amount">{{ s.balance_sheet.total_assets|cents }}</td></tr>
+      <tr><td class="cell-title">Less liabilities</td><td class="num" data-label="Amount">{{ s.balance_sheet.total_liabilities|cents }}</td></tr>
+      <tr><th>Fund balances</th><th class="num">{{ s.balance_sheet.total_fund_balance|cents }}</th></tr></tbody></table></div>
+      {% if s.balance_sheet.between_funds_assets or s.balance_sheet.between_funds_liabilities %}<p class="small muted" data-testid="between-funds">{{ s.balance_sheet.between_funds_liabilities|cents }} owed between the funds (such as the reserve contribution held in operating until it moves) is shown in each fund above and left out of these totals: one fund's liability is the other's asset.</p>{% endif %}</div>
     {% if s.loans %}<div data-testid="interfund-disclosure"><h3>Loans between funds</h3><ul class="small">{% for t in s.loans %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}</section>
   {% if s.reconciling %}<section class="card" data-testid="accrual-to-bank"><h2>From the accrual balance sheet to the bank</h2>
     <p class="small muted">{% explain "reconciled" "Reconciliation" %} to the bank stays on cash ({% explain "close" "Month and year close" %}). These lines explain the difference between each fund's {% explain "accrual" "accrual" %} balance and its bank balances.</p>

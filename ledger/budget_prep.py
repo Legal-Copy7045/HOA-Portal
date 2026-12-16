@@ -372,7 +372,6 @@ def prepare_next(
     request=None,
 ) -> Budget:
     """A draft budget for the year after ``source``, pre-filled (see module)."""
-    from operations import services as ops
     from operations.models import ExpenseCategory
 
     require(actor, "budget.manage")
@@ -386,13 +385,10 @@ def prepare_next(
     actuals = expense_actuals(source.fiscal_year)
     income = income_actuals(source.fiscal_year)
     reserve_cents, _snapshot = reserve_contribution() if include_reserve else (None, None)
-    reserve_cat = None
-    if reserve_cents is not None:
-        reserve_cat = ExpenseCategory.objects.filter(code=RESERVE_CODE).first()
-        if reserve_cat is None:
-            reserve_cat = ops.save_category(
-                code=RESERVE_CODE, name=RESERVE_NAME, actor=actor, request=request
-            )
+    # The reserve contribution is a transfer between the funds (3900), never
+    # an expense line (owner 2026-12-16): before 0.121 it was carried by an
+    # expense line coded RESERVE, which older budgets still name.
+    legacy = ExpenseCategory.objects.filter(code=RESERVE_CODE).first()
     plan: list[dict] = []
     seen: set[int] = set()
     for line in source.lines.select_related("category").order_by("kind", "name"):
@@ -400,7 +396,7 @@ def prepare_next(
             # The Balance-to-Zero reserve contribution (no category, D115;
             # 0.48.0 BUG-002): the reserve plan's figure replaces it below, or
             # it is carried as it is, with its role.
-            if reserve_cat is None:
+            if reserve_cents is None:
                 plan.append(
                     {
                         "kind": LineKind.EXPENSE,
@@ -413,8 +409,21 @@ def prepare_next(
             continue
         if line.kind == LineKind.EXPENSE:
             seen.add(line.category_id)
-            if reserve_cat is not None and line.category_id == reserve_cat.pk:
-                continue  # replaced by the adopted reserve plan's figure below
+            if legacy is not None and line.category_id == legacy.pk:
+                if reserve_cents is not None:
+                    continue  # replaced by the adopted reserve plan's figure below
+                # An older budget's reserve contribution: carried as the
+                # contribution line, without the old expense line.
+                plan.append(
+                    {
+                        "kind": LineKind.EXPENSE,
+                        "name": RESERVE_NAME,
+                        "category": None,
+                        "annual_cents": line.annual_cents,
+                        "role": "reserve",
+                    }
+                )
+                continue
             cents = _pick(line.annual_cents, actuals.get(line.category_id, 0), basis)
             plan.append(
                 {
@@ -436,7 +445,7 @@ def prepare_next(
             )
     if basis != "budget":
         for cat in ExpenseCategory.objects.filter(pk__in=set(actuals) - seen).order_by("code"):
-            if reserve_cat is not None and cat.pk == reserve_cat.pk:
+            if legacy is not None and cat.pk == legacy.pk:
                 continue
             plan.append(
                 {
@@ -446,12 +455,12 @@ def prepare_next(
                     "annual_cents": grow(actuals[cat.pk], increase_bp),
                 }
             )
-    if reserve_cat is not None:
+    if reserve_cents is not None:
         plan.append(
             {
                 "kind": LineKind.EXPENSE,
                 "name": RESERVE_NAME,
-                "category": reserve_cat,
+                "category": None,
                 "annual_cents": reserve_cents,
                 "role": "reserve",  # the equity contribution, shown apart (D115)
             }
@@ -737,16 +746,11 @@ def prepare_from_historic(
             )
         reserve_cents, _snapshot = reserve_contribution() if include_reserve else (None, None)
         if reserve_cents is not None:
-            reserve_cat = ExpenseCategory.objects.filter(code=RESERVE_CODE).first()
-            if reserve_cat is None:
-                reserve_cat = ops.save_category(
-                    code=RESERVE_CODE, name=RESERVE_NAME, actor=actor, request=request
-                )
             plan.append(
                 {
                     "kind": LineKind.EXPENSE,
                     "name": RESERVE_NAME,
-                    "category": reserve_cat,
+                    "category": None,
                     "annual_cents": reserve_cents,
                     "role": "reserve",
                 }

@@ -271,7 +271,11 @@ def budget_action(request, pk):
                     kind = request.POST.get("kind", "")
                     try:
                         cat, source = budget_line_form.resolve(
-                            kind, request.POST.get("category", ""), keep=line.category
+                            kind,
+                            request.POST.get("category", ""),
+                            keep=line.category,
+                            actor=request.user,
+                            request=request,
                         )
                     except budget_line_form.LedgerError as exc:
                         raise budget_versions.BudgetError(str(exc)) from exc
@@ -376,7 +380,9 @@ def budget_action(request, pk):
             # Owner, 2026-11-30: a restatement can add lines (Type, one
             # Category from the Type's list, Name, Annual amount); blank rows
             # are ignored, a refused row keeps what was typed.
-            new_lines, _typed, refused = budget_line_form.parse_new_lines(request.POST)
+            new_lines, _typed, refused = budget_line_form.parse_new_lines(
+                request.POST, actor=request.user, request=request
+            )
             if refused:
                 raise budget_versions.BudgetError("Check the new lines: nothing has been restated.")
             # Over the assessment cap, the owners' approving vote (owner
@@ -456,7 +462,9 @@ def budget_action(request, pk):
                 "monthly": request.POST.get("monthly_amount", ""),
                 "homes": request.POST.get("homes", ""),
                 "lines": budget_line_form.restate_typed(request.POST),
-                "rows": budget_line_form.parse_new_lines(request.POST)[1],
+                "rows": budget_line_form.parse_new_lines(
+                    request.POST, actor=request.user, request=request
+                )[1],
                 "error": str(exc) or "Check the amounts.",
             }
             return render(
