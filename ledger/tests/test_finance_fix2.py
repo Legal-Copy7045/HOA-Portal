@@ -88,9 +88,11 @@ def test_investment_bought_before_the_books_start_opens_as_an_asset():
     rs = BankConnection.objects.create(
         provider="file", display_name="Reserve savings", account_last_four="0202", created_by=board
     )
+    op = BankConnection.objects.create(provider="file", display_name="Operating", created_by=board)
     funds.save_account(
-        rs, fund=Fund.RESERVE, is_primary=True, opening_balance_cents=100_000, actor=SYSTEM
+        op, fund=Fund.OPERATING, is_primary=True, opening_balance_cents=0, actor=SYSTEM
     )
+    funds.save_account(rs, fund=Fund.RESERVE, opening_balance_cents=100_000, actor=SYSTEM)
     holding = investments.record_purchase(
         kind="cd",
         institution="Example Bank",
@@ -157,7 +159,7 @@ def w():
 
 
 NOV = "2026-11"
-OTHER_NEW = "4250 Other owner charges B"
+OTHER_NEW = "4260 Other owner charges B"
 
 
 def _closed_october(w):
@@ -293,7 +295,7 @@ def test_fund_statement_has_a_column_per_fund_and_rolls_forward(w):
 
     coding.apply_rules()
     fs = statements.fund_statement(datetime.date(2026, 10, 1), datetime.date(2026, 10, 31))
-    assert fs["funds"] == ["Operating", "Reserve"]
+    assert fs["funds"] == ["Operating fund", "Reserve fund"]
     income = {r["account"]: r for r in fs["income_rows"]}
     assert income["4500 Interest income"]["funds"] == [0, 125]
     expense = {r["account"]: r for r in fs["expense_rows"]}
@@ -309,7 +311,9 @@ def test_fund_statement_has_a_column_per_fund_and_rolls_forward(w):
     assert wide["other_rows"][0]["funds"] == [100000, 500000]
     assert wide["adds_up"]
     s = statements.statement_set(statements.period_for(month=OCT))
-    text = paragraph_text(statements.pdf_paragraphs(s))
+    text = " ".join(
+        paragraph_text(t) for style, t in statements.pdf_paragraphs(s) if style != "letterhead"
+    )
     assert statements.EXCESS_LABEL in text and "Net income" not in text
     assert "Fund balances, end of period" in text
     csv = statements.csv_bytes(s).decode()

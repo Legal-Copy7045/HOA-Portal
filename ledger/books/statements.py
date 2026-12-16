@@ -940,6 +940,13 @@ def _fund_statement_paragraphs(s: dict) -> list[tuple[str, str]]:
             "" if ytd_cents is None else format_cents(ytd_cents),
         ]
 
+    def row(style: str, label: str, values: list[str]) -> list[tuple[str, str]]:
+        # Four amounts leave a label about 38 characters: a longer one (the
+        # excess line) gets its own line above its amounts.
+        if len(label) > 36:
+            return [(style, _row(label, "")), (style, _row("", *values))]
+        return [(style, _row(label, *values))]
+
     for heading, key, total_label, total_key, ytd_total in (
         ("Revenues", "income_rows", "Total revenues", "revenues", ytd["income_total"]),
         ("Expenses", "expense_rows", "Total expenses", "expenses", ytd["expense_total"]),
@@ -948,12 +955,12 @@ def _fund_statement_paragraphs(s: dict) -> list[tuple[str, str]]:
         for r in fs[key]:
             out.append(("row", _row(f"  {r['account']}", *cells(r, ytd_by.get(r["account"], 0)))))
         out.append(("rowhead", _row(total_label, *cells(fs[total_key], ytd_total))))
-    out.append(("rowhead", _row(EXCESS_LABEL, *cells(fs["excess"], ytd["net_total"]))))
-    out.append(("row", _row("Transfers between funds", *cells(fs["transfers"]))))
+    out += row("rowhead", EXCESS_LABEL, cells(fs["excess"], ytd["net_total"]))
+    out += row("row", "Transfers between funds", cells(fs["transfers"]))
     for r in fs["other_rows"]:
-        out.append(("row", _row(r["account"], *cells(r))))
-    out.append(("row", _row("Fund balances, beginning of period", *cells(fs["opening"]))))
-    out.append(("rowhead", _row("Fund balances, end of period", *cells(fs["closing"]))))
+        out += row("row", r["account"], cells(r))
+    out += row("row", "Fund balances, beginning of period", cells(fs["opening"]))
+    out += row("rowhead", "Fund balances, end of period", cells(fs["closing"]))
     if not fs["adds_up"]:
         out.append(("small", "The changes do not add up to the fund balances at the end."))
     return out
