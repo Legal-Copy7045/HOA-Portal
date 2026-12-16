@@ -4,7 +4,8 @@
 
     python3 infra/cloudflare/apply.py --zone oakcreekhoa.com \
         --portal-host portal.oakcreekhoa.com --dev-host portal-dev.oakcreekhoa.com
-    ... --apply                         # make exactly the changes the plan shows
+    ... --apply                         # make exactly the changes the plan shows;
+                                        # exit 2 when an item could not be read
     ... --check                         # exit 1 when the live zone differs, 2 when unreadable
     ... --access-emails-file emails.txt # one address a line: who may open /ops/
     ... --alias-host www.example.org    # protected like the portal, redirected to it
@@ -1344,6 +1345,14 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
             print(f"stopped at {item.name}: {exc}. {done} item(s) applied before it.")
             return 1
         done += 1
+    if unreadable:
+        # A control the token cannot read was neither checked nor applied: the run
+        # is not complete until the token has every permission (0.119 PR review).
+        print(
+            f"Applied {done} item(s), but {len(unreadable)} item(s) could not be read "
+            "(see Missing token permissions above): the zone is not fully in line yet."
+        )
+        return 2
     print(f"Applied {done} item(s). Run again without --apply to confirm nothing is left.")
     return 0
 

@@ -988,6 +988,8 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
+| Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
 | Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
 
@@ -995,7 +997,7 @@ Checklist:
 
 1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
 2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
-3. Run it again with the apply option; it stops at the first error and says what was already done.
+3. Run it again with the apply option; it stops at the first error and says what was already done. If any line said CAN'T READ, the run ends with a warning instead of success: add the missing permission to the token and run it again.
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 

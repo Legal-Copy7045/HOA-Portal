@@ -905,3 +905,22 @@ def test_a_challenge_host_needs_the_country_check():
         ["--zone", "z", "--portal-host", "p", "--challenge-host", "d", "--country-allow", "US"]
     )
     assert args.challenge_host == ["d"]
+
+
+def test_an_apply_with_an_unreadable_item_does_not_end_as_success(capsys):
+    """A token without Page Shield (or any other permission) must not let --apply
+    report success while a control went unchecked (0.119 PR review, Aikido)."""
+    fake = FakeCloudflare(deny=["/page_shield"])
+    assert run(fake, "--apply") == 2
+    out = capsys.readouterr().out
+    assert "Zone → Page Shield: Edit" in out and "not fully in line" in out
+
+
+def test_the_manual_lists_every_permission_the_plan_can_ask_for():
+    from pathlib import Path
+
+    manual = (Path(__file__).resolve().parents[2] / "docs/manual/sysadmin-setup.md").read_text()
+    perms = {v for k, v in vars(cf_apply).items() if k.startswith("PERM_")}
+    for perm in perms:
+        base = perm.split(" (")[0].replace("DNS: Read", "DNS: Edit")
+        assert base in manual, perm

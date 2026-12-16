@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24051
+# highest issued: UNIT-24053
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18776,3 +18776,5 @@ UNIT-24048: "core/tests/test_portal_address.py::test_the_address_is_cleaned_and_
 UNIT-24049: "core/tests/test_portal_address.py::test_the_address_is_cleaned_and_checked_like_the_script_does[space]"
 UNIT-24050: "core/tests/test_portal_address.py::test_every_way_out_rolls_back_and_shreds_the_backup"
 UNIT-24051: "core/tests/test_portal_address.py::test_it_checks_the_new_address_reaches_the_portal_through_the_edge_first"
+UNIT-24052: "core/tests/test_cloudflare_edge.py::test_an_apply_with_an_unreadable_item_does_not_end_as_success"
+UNIT-24053: "core/tests/test_cloudflare_edge.py::test_the_manual_lists_every_permission_the_plan_can_ask_for"
