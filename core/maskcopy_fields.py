@@ -789,8 +789,16 @@ FIELDS: dict[str, dict[str, str]] = {
         "kind": K,
         "location": TEXT,
         "join_url": CLEAR,
+        "attend_mode": K,
         "agenda": TEXT,
         "status": K,
+    },
+    # Meeting places (owner 2026-12-16): may be a member's home address.
+    "governance.MeetingPlace": {
+        "name": TEXT,
+        "street": ADDRESS,
+        "town": CITY,
+        "zip_code": ZIP,
     },
     "governance.Resolution": {
         "number": K,

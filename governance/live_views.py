@@ -78,6 +78,8 @@ def _board_meeting(request, pk):
 @login_required
 def meeting_live(request, pk):
     meeting = _board_meeting(request, pk)
+    # Owner 2026-12-16: the live page open counts as present.
+    attendance_log.seen(meeting, request.user, request)
     ctx = {
         "m": meeting,
         **live.board_page(meeting, request.user, request),
@@ -275,6 +277,7 @@ def meeting_live_status(request, pk):
     """Owners watching an open meeting: "Now discussing" and the results."""
     policy.require(request.user, "meeting.view")
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
+    attendance_log.seen(meeting, request.user, request)
     return render(
         request,
         "governance/live/_owner.html",
@@ -383,9 +386,11 @@ def meeting_here(request, pk, code):
             messages.error(request, str(exc))
         else:
             at = timezone.localtime(arrival.arrived_at)
+            me = checkin._person(request.user)
+            name = f", {me.display_name}" if me is not None else ""
             messages.success(
                 request,
-                f"You're checked in ({at:%-I:%M %p})."
+                f"You're checked in{name}. Welcome."
                 if new
                 else f"You were already checked in at {at:%-I:%M %p}.",
             )
@@ -405,8 +410,19 @@ def meeting_here(request, pk, code):
             "ended": checkin.ended(meeting),
             "arrival": checkin.my_arrival(meeting, request.user),
             "meeting_url": _after_checkin(request.user, meeting),
+            "where": _scan_where(meeting),
         },
     )
+
+
+def _scan_where(meeting) -> str:
+    """Where someone who scans the code is: the room for a meeting held
+    only in person, online for an online-only one; not known for both."""
+    if meeting.has_place and not meeting.is_online:
+        return "room"
+    if meeting.is_online and not meeting.has_place:
+        return "online"
+    return ""
 
 
 def _after_checkin(user, meeting) -> str:
@@ -440,9 +456,14 @@ def meeting_checkin(request, pk):
     if not show_homes:
         for r in rows:
             r["homes"] = []
+    # Owner 2026-12-16: board and owners' meetings show the code only on the
+    # screen share (people join from the room or online and scan it there);
+    # a committee meeting, which has no screen share, keeps it here.
+    committee = meeting.kind == "committee"
     ctx = {
         "m": meeting,
-        "show": show and checkin.is_open(meeting),
+        "show": show and committee and checkin.is_open(meeting),
+        "code_on_screen": not committee and show and checkin.is_open(meeting),
         "applies": checkin.applies(meeting),
         "ended": checkin.ended(meeting),
         "arrivals": rows,
@@ -523,8 +544,47 @@ def meeting_leave(request, pk):
     except attendance_log.AttendanceError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Thanks for coming. Scan the code again if you come back.")
+        messages.success(request, "Thanks for coming. Open the meeting again if you come back.")
     return redirect(_after_checkin(request.user, meeting))
+
+
+@login_required
+def meeting_join(request, pk):
+    """The portal's join page (owner 2026-12-16): what invitations link to,
+    instead of the video link. Signing in (D79) tells us who is joining;
+    "Join the online meeting" logs them and opens the video link in a new
+    window while this one goes on to the meeting; "I'm in the room" (only
+    for a meeting with a place) logs them there."""
+    meeting = _visible_meeting(request, pk)
+    if request.method == "POST":
+        where = request.POST.get("where", "")
+        try:
+            attendance_log.join_by_link(meeting, where=where, actor=request.user, request=request)
+        except attendance_log.AttendanceError as exc:
+            messages.error(request, str(exc))
+            return redirect("meeting_join", pk=meeting.pk)
+        if where == "online":
+            # The stored link only (https, checked when saved): never one
+            # taken from the request.
+            return redirect(meeting.join_url)
+        return redirect(_after_checkin(request.user, meeting))
+    return render(
+        request,
+        "governance/join.html",
+        {
+            "m": meeting,
+            "ended": checkin.ended(meeting),
+            "cancelled": meeting.status == "cancelled",
+            "early": not attendance_log.join_open(meeting) and not checkin.ended(meeting),
+            "meeting_url": _after_checkin(request.user, meeting),
+            "me_in": _me_in(meeting, request.user),
+        },
+    )
+
+
+def _me_in(meeting, user) -> bool:
+    me = checkin._person(user)
+    return me is not None and attendance_log.is_in(meeting, me.pk)
 
 
 @login_required

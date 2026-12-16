@@ -573,6 +573,8 @@ From the walkthrough (WT-008, WT-026, WT-044) and the owner's decisions of 2026-
 
 **Amendment (owner, 2026-11-26).** "Mark held" is available at any time (no wait for the start time); Cancel stays available throughout. The notice email carries the join link (above).
 
+**Superseded in part (owner, 2026-12-16; D-JOIN).** Notices, paper notices, calendar files and every page now carry the portal's join page instead of the video link; the video link is opened only from that page, after sign-in.
+
 ## D50. Walkthrough fixes: flow, naming, merges and navigation (2026-11-26)
 
 From the walkthrough (owner: "fix them all"), builder C's part.
@@ -3581,3 +3583,12 @@ Owner 2026-12-15: "were hitting a bunch of failures and releases are taking a lo
 - Expected time (2026-12-15 estimate): PR CI back to about 40-45 minutes (scoped walk about 10-25 minutes beside the tests); on PRs 171-173 the plan covered 87-190 of 875 page routes and 3-8 of 21 flows.
 - Trade-off accepted: a site-wide style change that breaks a page the release did not touch is found the next morning, not before merge.
 
+## D-JOIN. How people attend, meeting places, the portal's join page and presence (owner, 2026-12-16; 0.123.0)
+
+Owner 2026-12-16: "if it's a virtual meeting, the link is a proxy link through our portal that has them log in, to then click on the teams or zoom meeting ... That way we're capturing everyone who joins virtually and they can't skip the logging. If the email is forwarded, it would still capture the right attendees because they would be authenticating themselves." Also: "Don't assume zoom"; "Make the I'm in the room only appear for meetings that have a physical location"; "presence is enough for quorum and its counted even if they leave"; the QR code only on the screen share ("a nice shortcut to voting buttons"), with no "I'm here" tap after scanning.
+
+1. **How people attend.** A new meeting says In person, Online or Both (`Meeting.attend_mode`); in person needs a place, online needs the link, both needs both. Older meetings have none and are read from their place and link (`Meeting.has_place`, `is_online`).
+2. **Meeting places.** The community has no clubhouse and its common areas are stormwater land (owner), so places are their own list (`MeetingPlace`: optional name, street, town, ZIP), entered once as a street address when first used and then picked; a web link is refused as a place. `Meeting.location` keeps the place's one-line text for every page, notice and PDF. No outside address lookup (it would send typed addresses to a mapping service and need another key).
+3. **The portal's join page** (`meeting_join`, signed in like every page, D79): "Join the online meeting" logs the person (`AttendanceHow.JOIN`, online) and opens the stored video link in a new window while the page goes on to the meeting; "I'm in the room" only for a meeting with a place. Notices (email and paper), calendar entries and files, the meeting page, the dashboard and the workspace link here, never to the video link (supersedes D49's amendment). Joining before the window (30 minutes before the start) logs nothing; a cancelled or ended meeting is refused.
+4. **Presence.** The live meeting's page open counts as present (`attendance_log.seen`, `AttendanceHow.PAGE`, one write per 30 s per person, `AttendancePing`); a page quiet for 10 minutes is logged as left at its last sign (`close_quiet`, `TIMEOUT`), but an open page never counts someone back in after "I'm leaving" or the chair's "Not present". Everyone logged as joined, by any route, counts toward the board's quorum (`live_meeting.present_ids`) and an owners' meeting's quorum (`elections.quorum_status`) and still counts after leaving; the chair's "Not present" takes them out. Voting on one's own device still needs "I'm here" (D-LIVE).
+5. **The QR code** shows only on the screen share for board and owners' meetings ("Check in"); a committee meeting, which has no screen share, keeps it on its Attendance page. A fresh code checks the person in by itself after sign-in (the form submits on load; its button stays for a browser without JavaScript) and goes on to the meeting (board: the live page with its voting buttons).

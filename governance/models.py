@@ -52,6 +52,47 @@ class MeetingQuerySet(models.QuerySet):
         return self.exclude(kind=MeetingKind.EXECUTIVE)
 
 
+class AttendMode(models.TextChoices):
+    """How people attend a meeting (owner 2026-12-16): chosen when it is
+    scheduled, so "virtual" is never typed in as a place. Older meetings
+    have none and are read from their place and link."""
+
+    IN_PERSON = "in_person", "In person"
+    ONLINE = "online", "Online"
+    BOTH = "both", "Both"
+
+
+class MeetingPlace(models.Model):
+    """A place the association meets (owner 2026-12-16: there is no
+    clubhouse, and the common areas are stormwater land, so meeting places
+    are their own short list). Entered once as a street address when a
+    meeting is first scheduled there, then picked from the list. Reference
+    data, not a record: it can be taken off the list, never deleted while a
+    meeting uses it."""
+
+    name = models.CharField(max_length=80, blank=True)
+    street = models.CharField(max_length=120)
+    town = models.CharField(max_length=80)
+    zip_code = models.CharField(max_length=10)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "street"]
+
+    def __str__(self) -> str:
+        return self.label
+
+    @property
+    def label(self) -> str:
+        """One line: "Township building, 12 Example Road, Exampletown 19000"."""
+        where = f"{self.street}, {self.town} {self.zip_code}".strip()
+        return f"{self.name}, {where}" if self.name else where
+
+
 class Meeting(models.Model):
     title = models.CharField(max_length=200)
     kind = models.CharField(max_length=16, choices=MeetingKind.choices)
@@ -64,6 +105,13 @@ class Meeting(models.Model):
     # open the meeting and never goes into emails (D24, D49).
     location = models.CharField(max_length=200, blank=True)
     join_url = models.URLField(max_length=500, blank=True)
+    # Owner 2026-12-16: in person, online or both, and the saved place
+    # (``location`` keeps the place's one-line text for every page, notice
+    # and PDF that prints it). Empty on older meetings.
+    attend_mode = models.CharField(max_length=10, choices=AttendMode.choices, blank=True)
+    place = models.ForeignKey(
+        MeetingPlace, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     agenda = models.TextField(blank=True)
     status = models.CharField(
         max_length=16, choices=MeetingStatus.choices, default=MeetingStatus.SCHEDULED
@@ -109,6 +157,18 @@ class Meeting(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Meetings are canceled, not deleted.")
+
+    @property
+    def has_place(self) -> bool:
+        """People can be in the room: a place is given and the meeting is not
+        online only (the form keeps an online meeting's place empty)."""
+        return bool(self.location) and self.attend_mode != AttendMode.ONLINE
+
+    @property
+    def is_online(self) -> bool:
+        """People can join online: an https link is set (the form keeps an
+        in-person meeting's link empty)."""
+        return self.join_url.startswith("https://")
 
     @property
     def ends_at_or_default(self):
@@ -1418,6 +1478,7 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     AttendanceEvent,
     AttendanceHow,
     AttendanceKind,
+    AttendancePing,
     AttendanceWhere,
     CheckInHow,
     DisputeOutcome,

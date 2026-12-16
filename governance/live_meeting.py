@@ -192,11 +192,18 @@ def present_ids(meeting) -> set[int]:
     marked as present") checked in with the QR code or added by the chair.
     A QR arrival counts for the quorum and the attendance; voting on one's
     own device still needs "I'm here" (D-LIVE), so an arrival who does not
-    vote is "present, did not vote"."""
+    vote is "present, did not vote".
+
+    Owner 2026-12-16: anyone the attendance log shows as having joined (the
+    live page open, the portal's join link, any route) is present, and
+    still counts after leaving ("presence is enough for quorum and it's
+    counted even if they leave")."""
+    from governance import attendance_log
+
     live = live_of(meeting)
     if live is None:
         return set()
-    return _checkin_ids(meeting) | _arrival_ids(meeting)
+    return _checkin_ids(meeting) | _arrival_ids(meeting) | attendance_log.present_ids(meeting)
 
 
 def _qr_ids(meeting) -> set[int]:
@@ -1408,7 +1415,8 @@ def joinable_now(user, now=None) -> list[dict]:
                 "meeting": m,
                 "started_at": row.started_at,
                 "url": reverse("meeting_live" if board else "meeting_detail", args=[m.pk]),
-                "join_url": m.join_url if m.join_url.startswith("https://") else "",
+                # Owner 2026-12-16: the portal's join page, never the video link.
+                "join_url": reverse("meeting_join", args=[m.pk]) if m.is_online else "",
                 "board": board,
             }
         )

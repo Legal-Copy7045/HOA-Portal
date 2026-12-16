@@ -559,6 +559,32 @@ def attendance(meeting) -> list[dict]:
                 "walk_in": False,
                 "how_words": "By phone" if c.how == CheckInHow.PHONE else "I'm here",
             }
+    # Owner 2026-12-16: everyone else the attendance log shows as having
+    # joined (the meeting page open while live, the portal's join link).
+    from governance import attendance_log
+    from governance.models import AttendanceEvent, AttendanceKind
+
+    more = attendance_log.present_ids(meeting) - set(rows)
+    if more:
+        firsts: dict[int, AttendanceEvent] = {}
+        for e in AttendanceEvent.objects.filter(
+            meeting=meeting, person_id__in=more, kind=AttendanceKind.JOINED
+        ).order_by("at", "pk"):
+            firsts.setdefault(e.person_id, e)
+        with system_access("attendance: names of who joined online or had the page open"):
+            names = dict(
+                Person.objects.filter(pk__in=list(firsts)).values_list("pk", "display_name")
+            )
+        for pid, e in firsts.items():
+            rows[pid] = {
+                "id": None,
+                "person_id": pid,
+                "name": names.get(pid, ""),
+                "at": e.at,
+                "how": e.how,
+                "walk_in": False,
+                "how_words": e.get_how_display(),
+            }
     on = timezone.localtime(meeting.starts_at).date()
     homes = homes_of(rows, on)
     out = sorted(rows.values(), key=lambda r: (r["at"], r["person_id"]))

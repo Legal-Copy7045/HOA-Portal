@@ -17,13 +17,20 @@ the homes represented (``governance.checkin``); the log itself is read as a
 PDF and a spreadsheet beside the minutes, by the board and the manager
 (``meeting.manage``). The audit carries ids only.
 
-Leaving is recorded for the log only: it does not change who counts toward
-a quorum (that rule is unchanged).
+Presence (owner 2026-12-16, "presence is enough for quorum and it's
+counted even if they leave"): anyone logged as joined, by any route,
+counts toward the quorum and still counts after leaving
+(:func:`present_ids`); only the chair's "Not present" takes them out.
+Having the live meeting's page open counts as joining (:func:`seen`); a
+page quiet for :data:`QUIET_MINUTES` minutes is logged as having left at
+its last sign. The portal's join link (:func:`join_by_link`) logs who joins
+online before sending them to the meeting's video link.
 """
 
 from __future__ import annotations
 
 import csv
+import datetime
 import io
 
 from django.db import transaction
@@ -32,18 +39,29 @@ from django.utils import timezone
 from audit.services import record_event
 from community.models import Person
 from core import locks
-from core.policy import can
+from core.policy import can, require
 from core.scoping import system_access
 from governance.models import (
     AttendanceDevice,
     AttendanceEvent,
     AttendanceHow,
     AttendanceKind,
+    AttendancePing,
     AttendanceWhere,
     LiveMeeting,
+    Meeting,
+    MeetingStatus,
 )
 
 WHERE_CHOICES = (AttendanceWhere.ROOM, AttendanceWhere.ONLINE)
+# A live page that has not asked for news for this long is logged as closed.
+QUIET_MINUTES = 10
+# How often an open page refreshes its "last seen" (the page asks every few
+# seconds; one write per half minute is plenty).
+PING_SECONDS = 30
+# Leaves after which an open page does not count someone back in: they said
+# they left, or the chair did.
+_STAYS_OUT = (AttendanceHow.SELF, AttendanceHow.CHAIR, AttendanceHow.NOT_PRESENT)
 
 
 class AttendanceError(ValueError):
@@ -150,9 +168,10 @@ def log_join(meeting, person_id, how, *, where="", actor, request=None, own=True
     return event
 
 
-def log_leave(meeting, person_id, how, *, actor, request=None):
-    """Record that someone left (they tapped "I'm leaving", or the person
-    running the meeting marked it). Refused when they are not in."""
+def log_leave(meeting, person_id, how, *, actor, request=None, at=None):
+    """Record that someone left (they tapped "I'm leaving", the person
+    running the meeting marked it, or their page went quiet). Refused when
+    they are not in."""
     with transaction.atomic():
         locks.lock(AttendanceEvent, meeting.pk * 1_000_003 + int(person_id))
         last = _last(meeting, person_id)
@@ -162,6 +181,7 @@ def log_leave(meeting, person_id, how, *, actor, request=None):
             meeting=meeting,
             person_id=person_id,
             kind=AttendanceKind.LEFT,
+            at=at or timezone.now(),
             how=how,
             where=last.where,
             device=device_of(request) if how == AttendanceHow.SELF else "",
@@ -206,6 +226,132 @@ def mark_left(meeting, person_id, *, actor, request=None):
     return log_leave(meeting, pk, AttendanceHow.CHAIR, actor=actor, request=request)
 
 
+# --- Presence: the open page, the join link, the quorum ------------------------------------------
+
+
+def present_ids(meeting) -> set[int]:
+    """Everyone who joined the meeting by any route (owner 2026-12-16:
+    presence counts toward the quorum, and still counts after they leave),
+    less anyone whose latest line is the chair's "Not present"."""
+    last: dict[int, AttendanceEvent] = {}
+    joined: set[int] = set()
+    for e in AttendanceEvent.objects.filter(meeting=meeting).order_by("at", "pk"):
+        last[e.person_id] = e
+        if e.kind == AttendanceKind.JOINED:
+            joined.add(e.person_id)
+    return {
+        pid
+        for pid in joined
+        if not (
+            last[pid].kind == AttendanceKind.LEFT and last[pid].how == AttendanceHow.NOT_PRESENT
+        )
+    }
+
+
+def join_open(meeting, now=None) -> bool:
+    """Joining is logged from half an hour before the start until the
+    meeting ends (the same window as the QR code)."""
+    from governance import checkin
+
+    now = now or timezone.now()
+    return not checkin.ended(meeting, now) and now >= meeting.starts_at - datetime.timedelta(
+        minutes=checkin.OPENS_EARLY_MINUTES
+    )
+
+
+def _live_now(meeting):
+    return LiveMeeting.objects.filter(meeting=meeting, ended_at__isnull=True).first()
+
+
+def seen(meeting, user, request=None) -> AttendanceEvent | None:
+    """The live meeting's page, open in ``user``'s browser, asked for news
+    (owner 2026-12-16: "If they're looking at the page during the live
+    meeting, they should just be logged as being present"). The first time,
+    they are logged as joined ("Had the meeting page open"); after that,
+    only when they had closed the page, never after "I'm leaving" or the
+    chair's "Not present" (they come back with "I'm here" or the code)."""
+    from governance import checkin
+
+    if not getattr(user, "is_authenticated", False) or not can(user, "meeting.view"):
+        return None
+    if _live_now(meeting) is None or checkin.ended(meeting):
+        return None
+    me = checkin._person(user)
+    if me is None:
+        return None
+    now = timezone.now()
+    fresh = now - datetime.timedelta(seconds=PING_SECONDS)
+    if AttendancePing.objects.filter(meeting=meeting, person=me, last_seen__gte=fresh).exists():
+        return None
+    AttendancePing.objects.update_or_create(meeting=meeting, person=me, defaults={"last_seen": now})
+    close_quiet(meeting, now)
+    last = _last(meeting, me.pk)
+    if last is not None and (last.kind == AttendanceKind.JOINED or last.how in _STAYS_OUT):
+        return None
+    return log_join(meeting, me.pk, AttendanceHow.PAGE, actor=user, request=request)
+
+
+def close_quiet(meeting, now=None) -> int:
+    """Log as left, at their page's last sign, everyone counted in only by
+    an open page that has been quiet for :data:`QUIET_MINUTES` minutes. Run
+    as pages refresh and before the log is read. Someone who joined another
+    way (the code, "I'm here", the join link) stays in until they say they
+    are leaving or the meeting ends: their video call or seat in the room
+    does not depend on the portal page."""
+    now = min(now or timezone.now(), meeting_end(meeting))
+    cutoff = now - datetime.timedelta(minutes=QUIET_MINUTES)
+    closed = 0
+    for ping in AttendancePing.objects.filter(meeting=meeting, last_seen__lt=cutoff):
+        last = _last(meeting, ping.person_id)
+        if last is None or last.kind != AttendanceKind.JOINED or last.how != AttendanceHow.PAGE:
+            continue
+        with system_access("attendance log: the page's own person"):
+            owner = Person.objects.filter(pk=ping.person_id).values_list("user", flat=True).first()
+        if owner is None:
+            continue
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.get(pk=owner)
+        try:
+            log_leave(
+                meeting,
+                ping.person_id,
+                AttendanceHow.TIMEOUT,
+                actor=user,
+                at=max(ping.last_seen, last.at),
+            )
+        except AttendanceError:
+            continue
+        closed += 1
+    return closed
+
+
+def join_by_link(meeting, *, where, actor, request=None) -> AttendanceEvent | None:
+    """The portal's join page (owner 2026-12-16): invitations carry this
+    link, never the video link, so whoever joins signs in and is logged
+    ("Join the online meeting" or "I'm in the room"). Outside the join
+    window nothing is logged; a cancelled or ended meeting is refused."""
+    from governance import checkin
+
+    require(actor, "meeting.view", request=request)
+    if not Meeting.objects.for_user(actor).filter(pk=meeting.pk).exists():
+        raise AttendanceError("This meeting is not open to you.")
+    if meeting.status == MeetingStatus.CANCELLED:
+        raise AttendanceError("This meeting was canceled.")
+    if checkin.ended(meeting):
+        raise AttendanceError("This meeting has ended.")
+    if where == AttendanceWhere.ONLINE and not meeting.is_online:
+        raise AttendanceError("This meeting has no online link.")
+    if where == AttendanceWhere.ROOM and not meeting.has_place:
+        raise AttendanceError("This meeting is online only.")
+    if where not in WHERE_CHOICES:
+        raise AttendanceError("Choose how you are joining.")
+    me = checkin._person(actor)
+    if me is None or not join_open(meeting):
+        return None
+    return log_join(meeting, me.pk, AttendanceHow.JOIN, where=where, actor=actor, request=request)
+
+
 # --- Reading the log ---------------------------------------------------------------------------
 
 
@@ -230,6 +376,7 @@ def meeting_end(meeting):
 def visits(meeting) -> list[dict]:
     """One row per visit (a join and the leave that follows it), in the
     order people arrived; a visit with no leave ran to the meeting's end."""
+    close_quiet(meeting)
     events = list(AttendanceEvent.objects.filter(meeting=meeting).order_by("at", "pk"))
     with system_access("attendance log: names, for the board's log"):
         names = dict(
@@ -467,4 +614,12 @@ def my_status(meeting, user) -> dict | None:
     if not events.exists():
         return None
     homes = checkin.homes_summary(meeting)
-    return {"in": is_in(meeting, me.pk), "represented": homes["represented"], "of": homes["of"]}
+    last = _last(meeting, me.pk)
+    return {
+        "in": is_in(meeting, me.pk),
+        "where": {"room": "in the room", "online": "online"}.get(last.where, "")
+        if last is not None
+        else "",
+        "represented": homes["represented"],
+        "of": homes["of"],
+    }

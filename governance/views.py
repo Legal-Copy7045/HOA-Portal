@@ -15,9 +15,11 @@ from documents.models import Document
 from governance import meeting_workspace, services
 from governance.election_views import meeting_extras
 from governance.models import (
+    AttendMode,
     Ballot,
     Meeting,
     MeetingKind,
+    MeetingPlace,
     MeetingStatus,
     PacketVariant,
     RecordsRequest,
@@ -61,6 +63,9 @@ def _saved(request, form, fn, ok: str):
 # --- Meetings -----------------------------------------------------------------------
 
 
+NEW_PLACE = "new"
+
+
 class MeetingForm(forms.Form):
     title = forms.CharField(max_length=200)
     kind = forms.ChoiceField(choices=MeetingKind.choices, label="Type")
@@ -73,23 +78,42 @@ class MeetingForm(forms.Form):
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
         help_text="Optional. Calendars assume one hour if left empty.",
     )
-    location = forms.CharField(
-        max_length=200,
+    # Owner 2026-12-16: say how people attend, so a web link is never typed
+    # in as a place; places are a saved list (the community has no
+    # clubhouse), a new one entered once as a street address.
+    attend_mode = forms.ChoiceField(
+        choices=AttendMode.choices,
+        widget=forms.RadioSelect(attrs={"class": "mode-choice"}),
+        label="How will people attend?",
+        initial=AttendMode.IN_PERSON,
+    )
+    place = forms.ChoiceField(
         required=False,
-        label="Place",
-        help_text=(
-            "Where people meet in person, e.g. the clubhouse. "
-            "Leave empty for an online-only meeting."
-        ),
+        label="Where",
+        help_text="Places you have met before. Choose \u201cA new place\u201d to add one.",
+    )
+    place_name = forms.CharField(
+        max_length=80,
+        required=False,
+        label="Name of the place (optional)",
+        widget=forms.TextInput(attrs={"placeholder": "e.g. Township building, meeting room B"}),
+    )
+    street = forms.CharField(max_length=120, required=False, label="Street address")
+    town = forms.CharField(max_length=80, required=False, label="Town")
+    zip_code = forms.CharField(
+        max_length=10,
+        required=False,
+        label="ZIP code",
+        widget=forms.TextInput(attrs={"inputmode": "numeric"}),
     )
     join_url = forms.CharField(
         max_length=500,
         required=False,
-        label="Link to join online",
+        label="Link to the online meeting",
         widget=forms.URLInput(attrs={"placeholder": "https://"}),
         help_text=(
-            "For an online or hybrid meeting. Shown only to people who can open the meeting "
-            "page, never in emails."
+            "Any https meeting link. It is never sent in emails: invitations carry the "
+            "portal's join link, which asks each person to sign in and counts them as attending."
         ),
     )
     agenda = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 4}))
@@ -108,6 +132,14 @@ class MeetingForm(forms.Form):
         kwargs.setdefault("auto_id", "meeting_%s")
         super().__init__(*args, **kwargs)
         self.fields["committee"].queryset = Committee.objects.filter(active=True).order_by("name")
+        places = list(MeetingPlace.objects.filter(active=True))
+        self.fields["place"].choices = [
+            ("", "(choose)"),
+            *[(str(p.pk), p.label) for p in places],
+            (NEW_PLACE, "A new place\u2026"),
+        ]
+        if not places:
+            self.fields["place"].initial = NEW_PLACE
 
     def clean_join_url(self):
         from comms.calendar_links import clean_join_url
@@ -116,10 +148,35 @@ class MeetingForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        if "join_url" in data and not (data.get("location") or "").strip() and not data["join_url"]:
-            raise forms.ValidationError(
-                "Say where the meeting is: a place, a link to join online, or both."
-            )
+        mode = data.get("attend_mode")
+        new_place = {
+            "name": data.pop("place_name", ""),
+            "street": data.pop("street", ""),
+            "town": data.pop("town", ""),
+            "zip_code": data.pop("zip_code", ""),
+        }
+        chosen = data.pop("place", "")
+        data["place"], data["new_place"] = None, None
+        if mode in (AttendMode.IN_PERSON, AttendMode.BOTH):
+            if chosen == NEW_PLACE or not chosen:
+                from governance.services import GovernanceError, clean_new_place
+
+                try:
+                    data["new_place"] = clean_new_place(new_place)
+                except GovernanceError as exc:
+                    self.add_error("street", str(exc))
+                else:
+                    if data["new_place"] is None:
+                        self.add_error("place", "Choose where the meeting is, or add a new place.")
+            else:
+                data["place"] = MeetingPlace.objects.filter(active=True, pk=chosen).first()
+                if data["place"] is None:
+                    self.add_error("place", "Choose where the meeting is, or add a new place.")
+        if mode in (AttendMode.ONLINE, AttendMode.BOTH) and "join_url" in data:
+            if not data["join_url"]:
+                self.add_error("join_url", "Give the link to the online meeting.")
+        elif mode == AttendMode.IN_PERSON:
+            data["join_url"] = ""
         if data.get("ends_at") and data.get("starts_at") and data["ends_at"] < data["starts_at"]:
             self.add_error("ends_at", "A meeting cannot end before it starts.")
         if data.get("committee") is not None and data.get("kind") != MeetingKind.COMMITTEE:
@@ -314,6 +371,10 @@ def render_meeting(
     if not workspace:
         from governance import attendance_log
 
+        # Owner 2026-12-16: the meeting's page open while it is live counts
+        # as present (the page's refreshes keep it so).
+        if live_state is not None:
+            attendance_log.seen(meeting, user, request)
         extra["my_attendance"] = attendance_log.my_status(meeting, user)
     return render(
         request,

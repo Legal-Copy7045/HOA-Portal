@@ -673,6 +673,9 @@ PROTECTED = {
     # the attendance log (PDF or spreadsheet) for the board and manager only.
     "meeting_leave": ("POST", "executive_meeting"),
     "meeting_attendance_log": ("GET", "executive_meeting"),
+    # The portal's join page (owner 2026-12-16, D-JOIN): anyone who may open
+    # the meeting; an executive session, the board only.
+    "meeting_join": ("GET", "executive_meeting"),
     "live_minutes": ("GET", "executive_meeting"),
     "action_item": ("GET", "action_item_b"),
     # Board agenda (D124): board and manager only; owners get 404.

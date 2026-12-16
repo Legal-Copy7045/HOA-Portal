@@ -11,5 +11,5 @@
         {# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide><tbody>{% for row in p.result.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% endif %}
   </section>
-  {% if p.qr %}<aside class="present-qr" data-testid="present-qr"><p class="present-qr-title">Check in with your phone</p><div class="present-qr-code" role="img" aria-label="Check-in QR code">{{ p.qr.svg|safe }}</div><p>Scan, sign in and tap "I'm here". Your name goes in the minutes.</p><p class="present-qr-note">Code changes every minute</p></aside>{% endif %}
+  {% if p.qr %}<aside class="present-qr" data-testid="present-qr"><p class="present-qr-title">Check in</p><div class="present-qr-code" role="img" aria-label="Check-in QR code">{{ p.qr.svg|safe }}</div></aside>{% endif %}
 </div>

@@ -417,6 +417,11 @@ class AttendanceHow(models.TextChoices):
     SELF = "self", "Tapped I'm leaving"
     CHAIR = "chair", "Marked as left by the chair"
     NOT_PRESENT = "absent", "Marked not present by the chair"
+    # Owner 2026-12-16: having the live meeting's page open counts as
+    # present; the portal's join link logs who joins online.
+    PAGE = "page", "Had the meeting page open"
+    JOIN = "join", "Through the portal's join link"
+    TIMEOUT = "timeout", "Closed the meeting page"
 
 
 class AttendanceWhere(models.TextChoices):
@@ -461,3 +466,23 @@ class AttendanceEvent(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"attendance event #{self.pk}"
+
+
+class AttendancePing(models.Model):
+    """When someone's open meeting page last checked in (owner 2026-12-16:
+    having the live page open counts as present). Not a record: one row per
+    person and meeting, overwritten as the page refreshes, so that someone
+    whose page has been quiet for ten minutes is logged as having left
+    (governance.attendance_log.seen and close_quiet)."""
+
+    meeting = models.ForeignKey("governance.Meeting", on_delete=models.CASCADE, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.CASCADE, related_name="+")
+    last_seen = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["meeting", "person"], name="attendance_ping_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"attendance ping #{self.pk}"

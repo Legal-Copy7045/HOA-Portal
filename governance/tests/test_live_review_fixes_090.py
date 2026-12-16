@@ -396,7 +396,8 @@ def test_the_meeting_form_asks_for_the_committee_of_a_committee_meeting(w):
         "title": "Landscape committee",
         "kind": "committee",
         "starts_at": "2026-12-20T18:00",
-        "location": "Clubhouse",
+        "attend_mode": "online",
+        "join_url": "https://video.example.com/j/1",
     }
     assert "committee" in MeetingForm(base).errors
     assert MeetingForm({**base, "committee": landscape.pk}).is_valid()
@@ -512,8 +513,10 @@ def test_the_chair_marks_a_check_in_not_present_and_quorum_ignores_it(w):
         reversal.delete()
     with pytest.raises(checkin.CheckInError):
         checkin.not_present(m, arrival.pk, reason="Again", actor=b[0])
-    # The code stays on the screen share.
+    # The code stays on the screen share (owner 2026-12-16: only there).
     page = _client(b[0]).get(reverse("meeting_checkin", args=[m.pk])).content.decode()
+    assert 'data-testid="checkin-code-note"' in page
+    page = _client(b[0]).get(reverse("meeting_present", args=[m.pk])).content.decode()
     assert 'aria-label="Check-in QR code"' in page
 
 

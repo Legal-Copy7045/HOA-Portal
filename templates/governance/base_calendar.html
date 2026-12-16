@@ -38,7 +38,7 @@
         {% if can_plan and plan.open_lines %}<section class="card" data-testid="plan-confirm"><h2>Confirm</h2>
           <p class="help">New meetings go on the community calendar with this place or link. You can change any meeting afterwards on its own page.</p>
           <div class="form-grid">
-            <div class="field"><label for="bc-location">Place</label><input id="bc-location" type="text" name="location" maxlength="200" value="{{ location }}" placeholder="The clubhouse"></div>
+            <div class="field"><label for="bc-location">Place</label><input id="bc-location" type="text" name="location" maxlength="200" value="{{ location }}" placeholder="e.g. Township building, meeting room B"></div>
             <div class="field"><label for="bc-join">Link to join online</label><input id="bc-join" type="url" name="join_url" maxlength="500" value="{{ join_url }}" placeholder="https://"><p class="help">Shown only to people who can open the meeting page, never in emails.</p></div>
           </div>
           <div class="form-actions"><button type="submit" data-testid="confirm-plan">Add the checked lines to the calendar</button></div>

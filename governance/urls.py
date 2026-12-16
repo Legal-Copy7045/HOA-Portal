@@ -144,6 +144,7 @@ urlpatterns = [
     path("meetings/<int:pk>/here/<str:code>/", lmv.meeting_here, name="meeting_here"),
     path("meetings/<int:pk>/check-in/", lmv.meeting_checkin, name="meeting_checkin"),
     path("meetings/<int:pk>/leave/", lmv.meeting_leave, name="meeting_leave"),
+    path("meetings/<int:pk>/join/", lmv.meeting_join, name="meeting_join"),
     re_path(
         r"^meetings/(?P<pk>[0-9]+)/attendance-log/(?P<fmt>pdf|csv)/$",
         lmv.meeting_attendance_log,

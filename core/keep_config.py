@@ -254,6 +254,7 @@ _RESET = {
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal AttendanceEvent
+        AttendancePing MeetingPlace
         LiveMinutes LiveMinutesApproval ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer

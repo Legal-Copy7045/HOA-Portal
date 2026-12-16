@@ -115,14 +115,12 @@ def test_a_full_meeting_from_check_in_to_published_minutes(
 
     m, item, own = _started(world, as_)
     chair = as_("president")
-    # Two owners scan the code, sign in and tap I'm here (once each).
+    # Two owners scan the code and sign in; the page checks them in by
+    # itself (owner 2026-12-16), once each.
     code = checkin.current_code(m)
     here = reverse("meeting_here", args=[m.pk, code])
     for k in ("sole_owner", "joint_a"):
-        assert (
-            "I&#x27;m here" in as_(k).get(here).content.decode()
-            or "I'm here" in as_(k).get(here).content.decode()
-        )
+        assert "data-submit-on-load" in as_(k).get(here).content.decode()
         as_(k).post(here, {"code": code})
     as_("sole_owner").post(here, {"code": code})
     assert _count(MeetingArrival, meeting=m) == 2
@@ -247,7 +245,10 @@ def test_the_manager_reads_shows_the_code_and_keeps_an_action_item_but_never_cha
     mgr = as_("manager")
     assert mgr.get(reverse("meeting_live", args=[m.pk])).status_code == 200
     page = mgr.get(reverse("meeting_checkin", args=[m.pk])).content.decode()
-    assert "Check in with your phone" in page
+    # Owner 2026-12-16: the code shows on the screen share, not this page.
+    assert 'data-testid="checkin-code-note"' in page
+    page = mgr.get(reverse("meeting_present", args=[m.pk])).content.decode()
+    assert 'aria-label="Check-in QR code"' in page
     effects.mark()
     for action, data in (
         ("save_item", {"item": item.pk, "notes": "Manager note"}),
