@@ -68,12 +68,14 @@ def propose_drafted_amounts(apps, schema_editor):
 def hold_unresolved_changes(apps, schema_editor):
     """Owner 2026-12-15: the monthly amount changes only by a board
     resolution. A change typed on Community settings without one, for a month
-    still to come and not cancelled, is held until the board confirms it."""
-    import datetime
+    still to come and not cancelled, is held: it never applies and the board
+    may only cancel it. The month is the portal's local month, as
+    ``dues.this_month`` reads it (PR review: never the server's date)."""
+    from django.utils import timezone
 
     AssessmentRate = apps.get_model("ledger", "AssessmentRate")
     AssessmentRateHold = apps.get_model("ledger", "AssessmentRateHold")
-    this_month = datetime.date.today().replace(day=1)
+    this_month = timezone.localdate().replace(day=1)
     # Review BUG-003: a first amount (nothing in effect yet) is setup, not a
     # change, so it is not held.
     if not AssessmentRate.objects.filter(
