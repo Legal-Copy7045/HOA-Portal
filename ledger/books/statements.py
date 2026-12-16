@@ -70,6 +70,11 @@ def _owner_split(as_of: datetime.date) -> tuple[int, int, int]:
     return owed, held, sum(1 for s in rows if s > 0)
 
 
+def owner_receivables(as_of: datetime.date) -> int:
+    """What homes owe at the end of ``as_of`` (the operating receivable)."""
+    return _owner_split(as_of)[0]
+
+
 def owner_credit_held(as_of: datetime.date) -> int:
     """Prepayments and credits held for homes at the end of ``as_of``: money
     in the operating account that is already owed back to owners (the

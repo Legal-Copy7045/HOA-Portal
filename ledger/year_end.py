@@ -439,6 +439,34 @@ def operating_available() -> tuple[int | None, list]:
     return base - transit, rows
 
 
+def unpaid_operating_bills() -> int:
+    """Operating bills the board approved and has not paid yet (accounts
+    payable in the operating fund): money already owed to vendors (finance
+    review F2, 68 Pa.C.S. § 5313 "after payment of or provision for common
+    expenses")."""
+    from django.db.models import F, Sum, Value
+    from django.db.models.functions import Coalesce
+
+    from operations.models import Invoice
+
+    rows = (
+        Invoice.objects.filter(state="approved", fund="operating")
+        .annotate(paid=Coalesce(Sum("payments__amount_cents"), Value(0)))
+        .annotate(left=F("amount_cents") - F("paid"))
+        .filter(left__gt=0)
+        .values_list("left", flat=True)
+    )
+    return sum(rows)
+
+
+def owner_receivables(on: datetime.date) -> int:
+    """What homes owe the association on ``on`` (operating receivables)."""
+    from ledger.books import statements
+
+    with system_access("year end: owner receivables"):
+        return statements.owner_receivables(on)
+
+
 def reserve_now() -> tuple[int, list]:
     """The reserve now (the books' reserve fund, cash and investments at
     principal) plus transfers already on their way to it."""
@@ -484,19 +512,42 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     awaiting = credits_awaiting()
     floor, how = operating_floor(fy, on=today)
     target_row = target_in_force(today)
-    usable = available - held - awaiting
+    # The surplus is the operating fund balance (finance review F2, owner
+    # chose 2026-12-16): cash plus what homes owe, less bills approved but not
+    # yet paid and prepayments and credits owed to owners. Cash alone could
+    # move or credit money already owed to vendors (§ 5313).
+    unpaid = unpaid_operating_bills()
+    receivable = owner_receivables(today)
+    cash_usable = available - held - awaiting - unpaid
+    usable = cash_usable + receivable
     from ledger import reserve_due
 
     with system_access("year end: reserve due"):
-        due = max(0, reserve_due.owed(today) - in_transit_to_reserve())
+        contribution = max(0, reserve_due.owed(today) - in_transit_to_reserve())
+        held_for_reserve = max(
+            0, reserve_due.owed_in_all(today) - in_transit_to_reserve() - contribution
+        )
+    due = contribution
 
-    # 1. The operating account.
-    working = [[SECTION + "1. The operating account", ""], *rows]
+    # 1. The operating fund.
+    working = [[SECTION + "1. The operating fund", ""], *rows]
+    if receivable:
+        working.append(["Plus what homes owe (owner receivables)", receivable])
+    if unpaid:
+        working.append(["Less bills approved but not yet paid", -unpaid])
     if held:
         working.append(["Less prepayments and credits already owed to owners", -held])
     if awaiting:
         working.append(["Less owner credits adopted earlier, waiting for approval", -awaiting])
-    working.append(["Operating cash that is the association's", usable])
+    if held_for_reserve:
+        # Reserve money operating holds (a reserve special assessment, F1):
+        # the reserve's, never operating surplus.
+        working.append(
+            ["Less reserve money held in operating (owed to the reserve)", -held_for_reserve]
+        )
+        usable -= held_for_reserve
+        cash_usable -= held_for_reserve
+    working.append(["Operating fund balance", usable])
     if due:
         working.append(
             ["Of which the budget's reserve contribution, due to the reserve (held here)", due]
@@ -524,17 +575,21 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # review BUG-002: never kept back to hold operating's minimum); what the
     # reserve has no room for is released (owner 2026-12-15: "the target caps
     # it all") and becomes operating money, credited with the rest.
-    due_move = min(due, room, max(0, usable))
+    due_move = min(due, room, max(0, cash_usable))
     release = max(0, due - room)
     still_due = max(0, due - due_move - release)
     own = usable - due + release
     above = max(0, own - floor)
-    extra = min(above, room - due_move)
+    # Only cash moves: what homes still owe is credited, never transferred.
+    cash_above = max(0, cash_usable - due + release - floor)
+    extra = min(above, room - due_move, cash_above)
     amount = due_move + extra
     rest = above - extra
     credit = rest if rule("reserves.year_end_credit") else 0
     if due:
-        working.append(["Operating's own money (less what is due to the reserve)", usable - due])
+        working.append(
+            ["Operating's own fund balance (less what is due to the reserve)", usable - due]
+        )
 
     # 2. The reserve account.
     working.append([SECTION + "2. The reserve account", ""])
@@ -564,7 +619,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         working.append(["Operating's own money after that", own])
     working.append([f"Less the operating minimum ({how})", -floor])
     working.append(["Above the operating minimum", above])
-    working.append(["Operating → reserve: money above the minimum, up to the target", extra])
+    working.append(["Operating → reserve: cash above the minimum, up to the target", extra])
     working.append(["Transfer to reserve", amount])
     if still_due:
         working.append(
@@ -582,7 +637,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
 
     # 5. Both accounts after.
     working.append([SECTION + "5. After the sweep", ""])
-    working.append(["Operating cash that is the association's, after", usable - amount - credit])
+    working.append(["Operating fund balance, after", usable - amount - credit])
     working.append(["Reserve, after the transfer", reserve + amount])
 
     if amount and _account("reserve") is None:

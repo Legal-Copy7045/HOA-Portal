@@ -3402,7 +3402,8 @@ def insurance_fidelity_basis(today: datetime.date) -> tuple[int | None, int]:
     pos = money.position(today)
     known = pos.from_books or reserve_plan.starting_balance().source != "none"
     homes = Lot.objects.unscoped("insurance fidelity requirement: number of homes").count()
-    return (pos.reserve if known else None), homes * monthly_assessment_cents(today)
+    # Money in the association's custody: the reserve's own cash (F3).
+    return (pos.reserve_cash if known else None), homes * monthly_assessment_cents(today)
 
 
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------

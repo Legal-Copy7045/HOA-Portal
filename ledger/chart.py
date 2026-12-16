@@ -71,6 +71,9 @@ FIXED = (
     # of the standard chart (owner 2026-12-16), never an expense.
     (funds.DUE_TO_RESERVE_ACCOUNT, AccountKind.LIABILITY, Fund.OPERATING),
     (funds.DUE_FROM_OPERATING_ACCOUNT, AccountKind.ASSET, Fund.RESERVE),
+    # What the reserve owes operating (finance review F1/F16).
+    (funds.DUE_TO_OPERATING_ACCOUNT, AccountKind.LIABILITY, Fund.RESERVE),
+    (funds.DUE_FROM_RESERVE_ACCOUNT, AccountKind.ASSET, Fund.OPERATING),
 )
 # The expense line that carried the budget's reserve contribution before
 # 0.121 (switched off by migration ledger 0078); its account is 3900's.
@@ -1096,10 +1099,14 @@ def claim(
         locks.lock(ChartAccount, 0)
         index = _index()
         found = index.get(label)
-        if found is not None:
-            return found
         number, name = parse(label)
         prev = index.get(norm(previous)) if previous else None
+        if found is not None and not (
+            # Renamed back to a name it had before: still a rename of this
+            # account, not a reuse of its past label.
+            prev is not None and found.pk == prev.pk and found.label != label
+        ):
+            return found
         if prev is not None and number and prev.number == number and not prev.fixed:
             if len(label) > 80:
                 raise ChartError("The number and name together are at most 80 characters.")

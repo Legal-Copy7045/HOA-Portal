@@ -179,6 +179,24 @@ def owed(on: datetime.date | None = None) -> int:
     return max(0, total)
 
 
+def owed_in_all(on: datetime.date | None = None) -> int:
+    """Everything the operating fund owes the reserve fund on ``on`` (today),
+    from the books: the budget contribution held (``owed``) plus reserve
+    money operating holds for other reasons, a reserve special assessment or
+    capital contribution owed by or paid in by a home (finance review F1,
+    owner 2026-12-16), less what the reserve owes operating. A transfer from
+    operating to the reserve pays this down."""
+    from ledger.books import close, funds, journal
+
+    on = on or timezone.localdate()
+    if not close.books_in_use() or funds.books_start() is None:
+        return owed(on)
+    b = journal.balances_as_of(on)
+    owes = -b.net.get((funds.Fund.OPERATING, funds.DUE_TO_RESERVE_ACCOUNT), 0)
+    owed_back = b.net.get((funds.Fund.OPERATING, funds.DUE_FROM_RESERVE_ACCOUNT), 0)
+    return max(0, owes - owed_back)
+
+
 PAIR_DAYS = 5  # the operating side of a transfer may post a few days apart
 
 
@@ -259,7 +277,10 @@ def settle(today: datetime.date | None = None) -> int:
         try:
             with transaction.atomic():
                 _lock()
-                due = owed(today)
+                # The contribution held and any other reserve money held in
+                # operating (F1): the transfer pays the reserve, never fund
+                # balance twice.
+                due = owed_in_all(today)
                 if due <= 0:
                     break
                 row = ReserveDue.objects.create(
@@ -346,7 +367,7 @@ def operating_short(on: datetime.date | None = None) -> tuple[int, int]:
     from ledger import year_end
     from ledger.books import statements
 
-    due = owed(on)
+    due = owed_in_all(on)
     if not due:
         return 0, 0
     available, _rows = year_end.operating_available()

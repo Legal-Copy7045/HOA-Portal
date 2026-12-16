@@ -18,7 +18,7 @@ from django.db.models import Sum
 
 from core.scoping import internal, system_access
 from ledger.books import funds
-from ledger.books.funds import EQUITY, INTERFUND_ACCOUNT, OPENING_EQUITY, account_kind
+from ledger.books.funds import ASSET, EQUITY, LIABILITY, OPENING_EQUITY, account_kind
 
 
 def _cents(value: int) -> str:
@@ -148,9 +148,12 @@ def journal(start: datetime.date, end: datetime.date, basis: str = "modified_cas
 
 def with_interfund(lines: list[JLine]) -> list[JLine]:
     """Each fund balances by itself: a pair whose two sides are in different
-    funds (a surplus credit from the reserve fund to owner receivables, a
-    vendor paid from the reserve account...) gets a "due to / due from"
-    line in each fund."""
+    funds (a reserve special assessment owed by a home, whose receivable and
+    cash are in operating; a surplus credit from the reserve fund to owner
+    receivables; a vendor paid from the reserve account...) gets what one
+    fund owes the other: a "due to" liability in the fund whose side was the
+    debit, a "due from" asset in the other (finance review F1, owner
+    2026-12-16; before, both went to 3950 in fund balance)."""
     out = list(lines)
     by_pair: dict[int, list[JLine]] = defaultdict(list)
     for line in lines:
@@ -161,18 +164,20 @@ def with_interfund(lines: list[JLine]) -> list[JLine]:
         debit, credit = sorted(pair_lines, key=lambda x: x.credit)
         cents = debit.debit
         base = debit
+        owes_account, owed_account = funds.interfund_accounts(debit.fund, credit.fund)
+        two_sided = owes_account != owed_account
         out.append(
             JLine(
                 base.date,
                 base.journal,
                 base.ref,
-                INTERFUND_ACCOUNT,
+                owes_account,
                 0,
                 cents,
                 base.memo,
                 base.lot_number,
                 debit.fund,
-                EQUITY,
+                LIABILITY if two_sided else EQUITY,
                 base.pair,
             )
         )
@@ -181,13 +186,13 @@ def with_interfund(lines: list[JLine]) -> list[JLine]:
                 base.date,
                 base.journal,
                 base.ref,
-                INTERFUND_ACCOUNT,
+                owed_account,
                 cents,
                 0,
                 base.memo,
                 base.lot_number,
                 credit.fund,
-                EQUITY,
+                ASSET if two_sided else EQUITY,
                 base.pair,
             )
         )

@@ -1336,7 +1336,19 @@ def resale_certificate_blocks(f) -> list[list]:
     if f.reserve_cents is None:
         reserves = _unanswered("no reserve balance is recorded")
     else:
-        reserves = f"{_rb(format_cents(f.reserve_cents))} ({f.reserve_source})"
+        # The reserve fund balance, with what operating holds for it until
+        # the annual transfer (finance review F3, owner chose 2026-12-16).
+        held = f.reserve_held_cents
+        reserves = (
+            _rb(format_cents(f.reserve_cents))
+            + (
+                f" (the reserve fund balance, of which {_rb(format_cents(held))} is held in the "
+                "operating account until the annual transfer)"
+                if held > 0
+                else ""
+            )
+            + f" ({f.reserve_source})"
+        )
     item2 = (
         "2. The regular monthly common expense assessment of the Unit is "
         + (_rb(format_cents(f.dues_cents)) if f.dues_cents else _rb("not set"))

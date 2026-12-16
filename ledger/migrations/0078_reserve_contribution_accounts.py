@@ -17,6 +17,9 @@ from django.db import migrations
 
 DUE_TO = ("2960", "Due to the reserve fund", "liability", "operating")
 DUE_FROM = ("1960", "Due from the operating fund", "asset", "reserve")
+# What the reserve owes operating (finance review F1/F16, owner 2026-12-16).
+DUE_TO_OP = ("2970", "Due to the operating fund", "liability", "reserve")
+DUE_FROM_RES = ("1970", "Due from the reserve fund", "asset", "operating")
 TRANSFERS = ("3900", "Transfers between funds")
 
 
@@ -73,6 +76,8 @@ def forwards(apps, schema_editor):
     if ChartAccount.objects.exists():
         _standard(ChartAccount, *DUE_TO)
         _standard(ChartAccount, *DUE_FROM)
+        _standard(ChartAccount, *DUE_TO_OP)
+        _standard(ChartAccount, *DUE_FROM_RES)
 
     legacy = ExpenseCategory.objects.filter(code="RESERVE").first()
     if legacy is None:

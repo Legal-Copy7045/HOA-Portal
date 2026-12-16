@@ -44,6 +44,24 @@ OPENING_EQUITY = "3000 Fund balance at the start of the books"
 # the money moves (D-RESERVE-DUE, 0.111.0; in the standard chart since 0.121).
 DUE_TO_RESERVE_ACCOUNT = "2960 Due to the reserve fund"
 DUE_FROM_OPERATING_ACCOUNT = "1960 Due from the operating fund"
+# What the reserve fund owes the operating fund (finance review F1, owner
+# 2026-12-16): a surplus credit or an operating bill paid out of the reserve.
+DUE_TO_OPERATING_ACCOUNT = "2970 Due to the operating fund"
+DUE_FROM_RESERVE_ACCOUNT = "1970 Due from the reserve fund"
+
+
+def interfund_accounts(owes: str, owed: str) -> tuple[str, str]:
+    """(the liability in the fund that owes, the asset in the fund owed) for
+    an amount one fund holds for another (finance review F1, owner
+    2026-12-16: due to / due from, never fund balance). 3950 only for a fund
+    pair the books do not know (none today; history keeps its 3950 lines)."""
+    if (owes, owed) == (Fund.OPERATING, Fund.RESERVE):
+        return DUE_TO_RESERVE_ACCOUNT, DUE_FROM_OPERATING_ACCOUNT
+    if (owes, owed) == (Fund.RESERVE, Fund.OPERATING):
+        return DUE_TO_OPERATING_ACCOUNT, DUE_FROM_RESERVE_ACCOUNT
+    return INTERFUND_ACCOUNT, INTERFUND_ACCOUNT
+
+
 # The accrual basis (D138): one of each per fund (the fund is the journal's
 # class, as for cash).
 PAYABLE_ACCOUNT = "2100 Accounts payable"
@@ -66,6 +84,8 @@ INTERFUND_BALANCE_ACCOUNTS = frozenset(
     {
         DUE_TO_RESERVE_ACCOUNT,
         DUE_FROM_OPERATING_ACCOUNT,
+        DUE_TO_OPERATING_ACCOUNT,
+        DUE_FROM_RESERVE_ACCOUNT,
         LOAN_RECEIVABLE_ACCOUNT,
         LOAN_PAYABLE_ACCOUNT,
     }
