@@ -1052,6 +1052,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "reference": REF,
     },
     "ledger.PeriodClose": {"kind": K, "period": K, "how": K, "summary": K},
+    # Finance review F7: a closed month's nets by fund and account; account changes.
+    "ledger.ClosedFigures": {"figures": K},
+    "ledger.GLMappingChange": {"key": K, "old_account": K, "new_account": K},
     "ledger.PeriodReopenRequest": {"reason": TEXT},
     "ledger.PeriodReopenDecision": {"note": TEXT},
     "ledger.ExceptionNote": {"period": K, "check_key": K, "item": K, "reason": TEXT},
