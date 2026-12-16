@@ -545,6 +545,15 @@ def test_proposals_made_before_still_resolve(client, world):
         assert not ContactMethod.objects.filter(value="pat.other@else.example").exists()
 
 
+def test_a_reviewer_never_sees_proposals_about_mail_they_cannot_open(world):
+    """Aikido #26: an open legacy proposal shows only to someone who may open
+    its email."""
+    email = mail(sender="pat.home@else.example")
+    inbox_ui.propose_save_address(email, world["person_a"], world["board"])
+    assert [r["email_id"] for r in inbox_ui.pending_addresses(world["board"])] == [email.pk]
+    assert inbox_ui.pending_addresses(world["arc"]) == []
+
+
 # --- File, block, delete -------------------------------------------------------------------
 
 

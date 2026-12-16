@@ -540,6 +540,7 @@ psql_run() {
     *"RETURNING id, kind"*) printf '%s\n' "$CLAIM" ;;
     *"SELECT preview_tag, preview_commit FROM core_hosttask"*)
       printf '%s|%s\n' "${PTAG:-}" "${PCOMMIT:-}" ;;
+    *"FROM core_hosttaskdecision"*) printf '%s\n' "${APPROVED:-1}" ;;
   esac
   return 0
 }
@@ -563,9 +564,10 @@ def vm(tmp_path):
     return tmp_path
 
 
-def _task(vm: Path, stage: str, tag: str, commit: str) -> tuple[str, str]:
+def _task(vm: Path, stage: str, tag: str, commit: str, approved: str = "1") -> tuple[str, str]:
     (vm / ".env").write_text(f"DEPLOYMENT_STAGE={stage}\n")
     env = {
+        "APPROVED": approved,
         "PATH": f"{vm}/bin:/usr/bin:/bin",
         "CLAIM": "7|install_preview",
         "PTAG": tag,
@@ -621,6 +623,14 @@ def test_the_kind_maps_to_the_update_script_only():
     body = body[: body.index(";;")]
     assert 'TASK_CMD=(bash "$APP_DIR/infra/poc/update-portal.sh")' in body
     assert "TASK_NEEDS_PREVIEW=1" in body and "TASK_IDLE=1" in body
+    assert "TASK_NEEDS_APPROVAL=1" in body  # Aikido #22
+
+
+def test_the_task_needs_its_approval_decision(vm):
+    """Aikido #22: the agent itself checks the approval, as for other tasks."""
+    ran, psql = _task(vm, "poc", "preview/0.90.0-2", "e" * 40, approved="0")
+    assert ran == ""
+    assert "[state=refused]" in psql
 
 
 def test_the_release_notes_helper_reads_the_unreleased_section(tmp_path):

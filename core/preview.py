@@ -162,6 +162,13 @@ class OwnerPreviewMiddleware:
             session.pop(SESSION_KEY, None)
             session.pop(PERSON_KEY, None)
             return self.get_response(request)
+        if wanted and not policy.can(user, "person.manage"):
+            # A person preview also needed person.manage when it started
+            # (start_person); losing it ends the preview (Aikido #23).
+            session.pop(PERSON_KEY, None)
+            wanted = None
+            if not lot_id:
+                return self.get_response(request)
         preview = None
         if isinstance(wanted, dict) and str(wanted.get("person", "")).isdigit():
             with system_access("preview: person"):
