@@ -1096,8 +1096,6 @@ The report starts with the date, the commit, the version, how long the walk took
 What is in the artifact: only the report, its data file and the screenshots. The run removes the demo sign-in files first and refuses to upload anything else (any other file type, a link, something that looks like a password or key, the server's address, or an image with camera or location details). Everything shown is the fictional demo community.
 
 
-Since 0.120.2 (your choice, 2026-12-16) the same night also runs the whole test suite on your PC's test runner (`hoa-local`), workflow `nightly-tests.yml`, in a new shuffled order each night, about 50 minutes beside the walk. It needs nothing from you: it uses the runner your pull requests' tests already use. A failing test is listed on that run and fixed in the next release; a pull request whose tests start while it runs waits for it.
-
 ## A second runner for the nightly walkthrough
 
 Once, in a `hoa-runner` WSL distribution of its own for the walk (made as in "A distribution of its own for the runner" above). CI's runner may still live in your everyday distribution until you move it there later; the two runners do not need to share a distribution. The walk has its own runner so that CI's runner (`hoa-local`) is never busy with it.

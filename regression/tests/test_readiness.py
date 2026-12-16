@@ -26,6 +26,9 @@ def test_only_and_one_worker():
 def test_a_new_seed_each_run_and_the_database_is_its_own(monkeypatch):
     assert len({readiness.new_seed() for _ in range(5)}) > 1
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    # The weekly CI run sets SIM_SMOKE=1 (a red weekly run since 2026-11-29): readiness keeps a
+    # value already set and only defaults to 0.
+    monkeypatch.delenv("SIM_SMOKE", raising=False)
     monkeypatch.setenv("REGRESSION_DATABASE_URL", "postgres://u:p@localhost:5432/x")
     env = readiness.environment()
     assert env["DATABASE_URL"].endswith("/x_ready") and env["SIM_SMOKE"] == "0"

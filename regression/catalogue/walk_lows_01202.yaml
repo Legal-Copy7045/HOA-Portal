@@ -6,6 +6,6 @@
 - feature: "A failed or unreported flow runs once more alone; passing then is listed as flaky and kept on the morning list, failing again stops the release"
   since: "0.120.2"
   match: ["^unit:regression/tests/test_walk_baseline.py::test_(a_flow_that_passed|failed_and_missing|a_retry_that)", "^unit:regression/tests/test_walk_scope.py::test_the_morning_list_keeps"]
-- feature: "The whole suite runs nightly on main on the PC's test runner in a shuffled order, and its failing tests (ids only) go in one notice for the nightly thread to fix"
+- feature: "The weekly whole-suite run on main names its failing tests (ids only) in one notice for the next release to fix"
   since: "0.120.2"
-  match: ["^unit:regression/tests/test_nightly_tests.py::"]
+  match: ["^unit:regression/tests/test_weekly_tests.py::"]

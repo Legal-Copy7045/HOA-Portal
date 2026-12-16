@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The nightly test run's list (nightly-tests.yml, D-WALK-LOWS, owner 2026-12-16).
+"""The weekly whole-suite run's list (ci.yml's Sunday run on main, D-WALK-LOWS, owner 2026-12-16:
+"if we're scanning each release, let's just do it weekly").
 
-    python3 .github/scripts/nightly_tests.py pytest-output.txt
+    python3 .github/scripts/weekly_tests.py pytest-output.txt affected-output.txt
 
-Reads pytest's short summary and prints one notice on the run ("Nightly tests: N failing", or
+Reads pytest's short summary and prints one notice on the run ("Weekly tests: N failing", or
 "all passed" with the final counts) naming the failing tests by id only: never a message, which
-can carry page text. The same list goes in the run's summary. The nightly thread reads the notice
-beside the walk's morning list and fixes the failures in the next release. Standard library only.
+can carry page text. The same list goes in the run's summary. The weekday release check reads
+the notice on Monday and the failures are fixed in the next release. Standard library only.
 """
 
 from __future__ import annotations
@@ -45,23 +46,26 @@ def report(text: str) -> tuple[str, list[str]]:
     """(the notice line, the summary's markdown lines)."""
     bad = failing(text)
     if not text.strip():
-        title, body = "Nightly tests: no result", "the suite did not run; see the log"
+        title, body = "Weekly tests: no result", "the suite did not run; see the log"
         return f"::notice title={title}::{body}", [f"### {title}", body]
     if not bad:
         end = last_line(text)
-        return f"::notice title=Nightly tests: all passed::{_clean(end)}", [
-            "### Nightly tests: all passed",
+        return f"::notice title=Weekly tests: all passed::{_clean(end)}", [
+            "### Weekly tests: all passed",
             end,
         ]
-    title = f"Nightly tests: {len(bad)} failing"
+    title = f"Weekly tests: {len(bad)} failing"
     shown = bad[:LIMIT] + ([f"... and {len(bad) - LIMIT} more"] if len(bad) > LIMIT else [])
     body = "%0A".join(_clean(b) for b in shown)
     return f"::notice title={title}::{body}", [f"### {title}", *[f"- {b}" for b in shown]]
 
 
 def main(argv: list[str]) -> int:
-    path = Path(argv[0]) if argv else Path("pytest-output.txt")
-    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    # The first output that exists: the full run's, else the affected tests' (a failure there
+    # ends the job before the full run).
+    paths = [Path(a) for a in argv] or [Path("pytest-output.txt")]
+    path = next((p for p in paths if p.is_file()), None)
+    text = path.read_text(encoding="utf-8", errors="replace") if path else ""
     notice, summary = report(text)
     print(notice)
     out = os.environ.get("GITHUB_STEP_SUMMARY")
