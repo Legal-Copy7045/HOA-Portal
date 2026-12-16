@@ -840,6 +840,7 @@ def change_schedule(user, lot, *, schedule: str, annual_month=None, request=None
 
     _refuse_read_only(user)
     flow.require_can_pay(user, lot)
+    _refuse_if_locked(user)  # Aikido #11: moving charges is like a partial cancel
     if not autopay_enabled():
         raise AutopayError("Automatic payments are not available right now.")
     schedule, annual_month = clean_schedule(schedule, annual_month)
@@ -940,8 +941,9 @@ def set_installments(user, lot, *, include: bool, request=None) -> AutopayEvent:
 
     _refuse_read_only(user)
     flow.require_can_pay(user, lot)
-    if include:
-        _refuse_if_locked(user)
+    # Both ways (Aikido #11, owner 2026-12-16): taking installments out stops
+    # their charges, like a partial cancel.
+    _refuse_if_locked(user)
     if not autopay_enabled():
         raise AutopayError("Automatic payments are not available right now.")
     account = _current_account(lot.pk)
