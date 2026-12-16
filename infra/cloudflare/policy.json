@@ -6,12 +6,12 @@
     "automatic_https_rewrites": "on",
     "browser_check": "on",
     "security_level": "medium",
-    "ssl": "full"
+    "ssl": "strict"
   },
-  "_ssl": "Full, not Full (strict), by default: the zone's apex and www records point at a separate website host whose certificate is not checked here. The portal itself is served through the tunnel, which is encrypted end to end whatever this setting says. Pass --ssl-strict once every proxied origin in the zone has a valid certificate.",
+  "_ssl": "Full (strict) by default (owner 2026-12-16): since production moved to the apex no separate website sits on the zone, and every portal host reaches its origin through the tunnel, whose certificate Cloudflare checks. --ssl-full puts back plain Full, for a zone that still has a proxied origin without a valid certificate.",
   "dnssec": "active",
-  "edge_hsts": "off",
-  "_edge_hsts": "Off at the edge: in production the portal sends HSTS itself (a year, the production settings' default, D57), for its own host only. An edge HSTS header would apply to every proxied host in the zone, including the separate website.",
+  "edge_hsts": {"enabled": true, "max_age": 31536000, "include_subdomains": false, "preload": false},
+  "_edge_hsts": "On at the edge (owner 2026-12-16, 0.117, Aikido scan): Cloudflare's own answers (the Access sign-in redirect on dev and test hosts, the apex and www redirects) never reach the portal, so only the edge can give them HSTS. A year, like the portal's own header (D57); no subdomains and no preload, so a host is covered only once it answers over HTTPS. Always Use HTTPS is on for the whole zone. The portal still sends its own header.",
   "managed_ruleset": {
     "id": "77454fe2d30c4220b5701f6fdfb893ba",
     "name": "Cloudflare Free Managed Ruleset"
@@ -21,20 +21,31 @@
       "key": "methods",
       "description": "hoa-portal: only GET, HEAD and POST",
       "action": "block",
-      "expression": "({hosts}) and not (http.request.method in {\"GET\" \"HEAD\" \"POST\"})"
+      "expression": "({hosts}) and not (http.request.method in {\"GET\" \"HEAD\" \"POST\"})",
+      "hosts": "site+old"
     },
     {
       "key": "bad-paths",
       "description": "hoa-portal: probes for other software",
       "action": "block",
-      "expression": "({hosts}) and (starts_with(http.request.uri.path, \"/wp-\") or http.request.uri.path contains \"xmlrpc.php\" or http.request.uri.path contains \"/.env\" or http.request.uri.path contains \"/.git\" or http.request.uri.path contains \"phpmyadmin\")"
+      "expression": "({hosts}) and (starts_with(http.request.uri.path, \"/wp-\") or http.request.uri.path contains \"xmlrpc.php\" or http.request.uri.path contains \"/.env\" or http.request.uri.path contains \"/.git\" or http.request.uri.path contains \"phpmyadmin\" or ends_with(lower(http.request.uri.path), \".php\"))",
+      "hosts": "site+old"
     },
     {
       "key": "country",
-      "description": "hoa-portal: challenge outside the allowed countries",
+      "description": "hoa-portal: challenge sign-in pages outside the allowed countries",
       "action": "managed_challenge",
-      "expression": "({hosts}) and not (ip.geoip.country in {{countries}})",
-      "optional": true
+      "expression": "({hosts}) and not (ip.geoip.country in {{countries}}) and (starts_with(http.request.uri.path, \"/accounts/login/\") or starts_with(http.request.uri.path, \"/accounts/signup/\") or starts_with(http.request.uri.path, \"/accounts/password/reset/\") or starts_with(http.request.uri.path, \"/accounts/2fa/authenticate/\") or starts_with(http.request.uri.path, \"/accounts/2fa/webauthn/login/\") or starts_with(http.request.uri.path, \"/invite/\") or starts_with(http.request.uri.path, \"/account/enroll-code/\") or starts_with(http.request.uri.path, \"/account/phone/code/\") or starts_with(http.request.uri.path, \"/sign-in-help/\") or starts_with(http.request.uri.path, \"/vendor-form/\"))",
+      "optional": true,
+      "_why": "Owner 2026-12-16 (Aikido follow-up): a one-click browser check, not a block, for visitors outside --country-allow (US) on the sign-in, emailed-code, phone-code, passkey sign-in, password reset, recovery, invitation and registration pages and the vendor onboarding form (owner chose to include it) only. Owners abroad get through; scripted guessing does not. Nothing to exempt: the portal takes no incoming callbacks (Stripe, email delivery reports and texts are pulled, never pushed). Every signed-in page is left alone.",
+      "hosts": "all"
+    },
+    {
+      "key": "leaked-password",
+      "description": "hoa-portal: challenge sign-ins with a leaked password",
+      "action": "managed_challenge",
+      "expression": "({hosts}) and cf.waf.credential_check.password_leaked",
+      "_why": "Owner 2026-12-16: Cloudflare compares the password posted to the sign-in page with known leaked passwords (zone setting leaked_credential_checks, turned on by this plan) and asks for a one-click browser check before the portal sees it. Never a block: the portal's own second factor still stands. Needs no host list beyond the portal and its aliases (the old address only redirects)."
     }
   ],
   "rate_limit": {
@@ -76,11 +87,20 @@
   "_tunnel_service": "Cutover: where the tunnel sends the portal's hostnames (docker-compose.tunnel.yml: cloudflared reaches web on the edge network, port 8000).",
   "production": {
     "_about": "Only with --production, the run for the production zone (the 1.0 host; D-EDGE). The managed ruleset above is on in every run. Bot Fight Mode is zone-wide. The one rate-limit rule (Free plan) then also covers every page that takes a code or a password: allauth's re-authentication (password and authenticator) and the phone code pages (accounts/urls.py). The sign-in, emailed-code (/accounts/login/code/), authenticator (/accounts/2fa/authenticate/), invitation code (/invite/code/) and recovery (/sign-in-help/recover/) pages are already in rate_limit.paths.",
-    "bot_fight_mode": true,
     "rate_limit_paths": [
       "/accounts/reauthenticate/",
       "/accounts/2fa/reauthenticate/",
       "/account/phone/"
-    ]
+    ],
+    "ai_bots_protection": "block",
+    "_bots": "Cloudflare's AI crawler block is set to block (owner 2026-12-16). Bot Fight Mode stays off and is only reported (owner 2026-12-07: it needs Cloudflare's JavaScript detections, whose inline script the portal's Content Security Policy blocks)."
+  },
+  "_custom_rules_hosts": "Which hosts each rule names: site = the portal host, its aliases and the dev hosts (as before); site+old adds --old-host (an old address that only redirects, so probes and odd methods are refused there too); all adds --challenge-host as well (another host in the zone, such as the dev site in a production run, that gets the country challenge only). Free plan: at most 5 custom rules; this plan makes 4.",
+  "leaked_credential_checks": true,
+  "script_monitor": true,
+  "_script_monitor": "Continuous script monitoring (Page Shield, owner 2026-12-16): Cloudflare adds a report-only Content-Security-Policy header and lists the JavaScript the pages load, so an injected or changed script shows up. Report-only: it never blocks anything, and the portal sends no report-only header of its own to clash with. Zone-wide, every run.",
+  "old_host_redirect": {
+    "description": "hoa-portal: old prod address to apex",
+    "_why": "Owner 2026-12-16: production moved from prod.oakcreekhoa.com to the apex; --old-host answers the old address with a 301 to the portal host, same path, query string kept, first in the redirect phase."
   }
 }

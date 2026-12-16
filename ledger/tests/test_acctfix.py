@@ -30,7 +30,9 @@ def w():
     ):
         community.set_rule(key=key, value=value, citation="Declaration §7.2 (test)", actor=SYSTEM)
     lot = LotFactory()
-    return {"board": board, "lot": lot, "owner": make_member(lots=[lot])}
+    # Owned since before the dated entries below: an owner never owes what
+    # came before their ownership (D-OWN-ERA).
+    return {"board": board, "lot": lot, "owner": make_member(lots=[lot], since=D(2025, 1, 1))}
 
 
 def _charge(w, cents, on, desc="Fine", lot=None):

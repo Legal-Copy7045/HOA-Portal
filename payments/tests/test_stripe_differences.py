@@ -227,6 +227,48 @@ def test_nobody_closes_a_difference_about_their_own_home(client, w):
     assert not differences.open_problems()
 
 
+def test_a_charge_the_ledger_never_recorded_is_tied_to_its_checkouts_home(w):
+    """Aikido #44: ``stripe_without_ledger`` names the charge (ch_), which no
+    payment row has; the charge's payment intent, kept from the balance line,
+    leads to the checkout that started it, so its home's board member can't
+    close it."""
+    from community.models import Person
+    from payments.models import PendingCheckout
+
+    co_owner = make_member(board=True, lots=[w["lot"]])
+    with system_access("t"):
+        PendingCheckout.objects.create(
+            nonce="n-44",
+            lot=w["lot"],
+            person=Person.objects.get(user=co_owner),
+            user=co_owner,
+            method="debit",
+            base_cents=999,
+            total_cents=999,
+            payment_intent_id="pi_test_mine44",
+            expires_at=timezone.now() + datetime.timedelta(hours=1),
+        )
+    w["fake"].balance.append(
+        {
+            "id": "txn_44",
+            "type": "charge",
+            "source": {"id": "ch_test_mine44", "payment_intent": "pi_test_mine44"},
+            "amount": 999,
+            "fee": 59,
+            "net": 940,
+            "created": int(timezone.now().timestamp() - 3 * 86400),
+            "livemode": False,
+        }
+    )
+    sync.sync_balance()
+    run = sync.reconcile()
+    assert {"code": "stripe_without_ledger", "id": "ch_test_mine44"} in run.problems
+    assert differences.tied_to_user(co_owner, "ch_test_mine44")
+    assert not differences.tied_to_user(w["board"], "ch_test_mine44")
+    with pytest.raises(DifferenceError, match="your own home"):
+        _propose(w, actor=co_owner, sid="ch_test_mine44")
+
+
 # --- Initial setup mode ----------------------------------------------------------------------
 
 
@@ -469,3 +511,29 @@ def test_with_live_keys_a_reset_does_nothing_to_differences(d, settings):
     live = [{"code": "stripe_without_ledger", "id": "ch_live_x"}]
     assert differences.close_for_test_resets(live, livemode=True) == 0
     assert not StripeDifferenceClosure.objects.exists()
+
+
+def test_a_payouts_lines_carry_their_payment_intent(monkeypatch, settings):
+    """0.118 Aikido PR comment: the payout's own balance lines are read with
+    their source expanded, so an older charge found only through a payout
+    keeps its payment intent (the tie to its home)."""
+    from payments import stripe_api
+
+    asked = []
+
+    def balance(params):
+        asked.append(params)
+        return {"data": [], "has_more": False}
+
+    def payouts(params):
+        return {
+            "data": [{"id": "po_test_1", "status": "paid", "livemode": False, "amount": 0}],
+            "has_more": False,
+        }
+
+    monkeypatch.setattr(sync, "config", lambda: SimpleNamespace(available=True, livemode=False))
+    monkeypatch.setattr(stripe_api, "list_balance_transactions", balance)
+    monkeypatch.setattr(stripe_api, "list_payouts", payouts)
+    sync.sync_balance()
+    by_payout = [p for p in asked if p.get("payout") == "po_test_1"]
+    assert by_payout and all(p.get("expand") == ["data.source"] for p in by_payout)

@@ -426,6 +426,7 @@ def test_add_ownership_by_address(client, w):
             "lot": "167 Imaginary Orchard Way",
             "ownership_type": "sole",
             "start_date": timezone.localdate().isoformat(),
+            "joins_household": "on",
         },
     )
     with system_access("t"):

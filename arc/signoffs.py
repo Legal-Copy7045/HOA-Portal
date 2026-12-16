@@ -1120,6 +1120,10 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
         not attachments_for(req).filter(pk=attachment_id).exists()
     ):
         raise SignoffError("Choose one of this request's files.")
+    if not _is_signed_form(req, attachment_id):
+        # Gemini reads only signed sign-off forms (core/ai.py), never a plan,
+        # photo or permit (Aikido #20).
+        raise SignoffError("Only an uploaded signed acknowledgment form is read automatically.")
     reading = ScanReading.objects.create(
         arc_request=req, attachment_id=attachment_id, requested_by=actor
     )
@@ -1134,6 +1138,13 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
 PROPOSAL_OBJECTION_MARKED = SignoffState.OBJECTED
 
 
+def _is_signed_form(req: ArcRequest, attachment_id: int) -> bool:
+    from arc.signoff_views import SIGNED_FORM_LABELS
+    from documents.attachments import attachments_for
+
+    return attachments_for(req).filter(pk=attachment_id, label__in=SIGNED_FORM_LABELS).exists()
+
+
 def run_reading(reading: ScanReading) -> int:
     """Read the form with Gemini and store its proposals (worker task)."""
     from core import ai
@@ -1141,6 +1152,8 @@ def run_reading(reading: ScanReading) -> int:
 
     req = ArcRequest.objects.unscoped("scan reading").get(pk=reading.arc_request_id)
     attachment = attachments_for(req).filter(pk=reading.attachment_id).first()
+    if attachment is not None and not _is_signed_form(req, attachment.pk):
+        attachment = None  # checked again in the worker (Aikido #20)
     if attachment is None or not scan_allows_download(current_scan(attachment)):
         ScanReading.objects.filter(pk=reading.pk).update(state="failed", error="File not available")
         return 0

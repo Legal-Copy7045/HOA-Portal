@@ -251,10 +251,10 @@ _RESET = {
         VoteDocumentFreeze FrozenVoteDocument AgendaItem BoardDecision BoardDecisionReminder
         BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
-        PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
+        PresidentsLetterApproval PublishedLetter PublishedLetterDelivery LetterSkip
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
         LivePhase LiveItemWork MeetingQR MeetingArrival MeetingArrivalReversal
-        LiveMinutes LiveMinutesApproval ActionItem
+        LiveMinutes LiveMinutesApproval MinutesWithheld ActionItem
         CommitteeSenderProposal CommitteeConversation BaseCalendarEntry
         CandidateSessionRequest CandidateSession MeetingRecording AmendmentReviewer
         AmendmentReviewCertificate QuorumAdjournment
@@ -293,7 +293,7 @@ _RESET = {
         ReserveExcessProposal CapitalContribution CapitalContributionDecision
         CapitalContributionEntry ReturnedCheck CollectionMailingCost
         BankSignerEvent CheckSignature AssessmentIncreaseApproval AssessmentRate
-        AssessmentRateCancel SpecialAssessment SpecialAssessmentShare
+        AssessmentRateCancel AssessmentRateHold SpecialAssessment SpecialAssessmentShare
         SpecialAssessmentInstallment SpecialAssessmentCharge SpecialAssessmentLateFee
         SpecialAssessmentCancel SpecialAssessmentNotice PaymentPlan PaymentPlanInstallment
         PaymentPlanEvent InterfundLoan InterfundLoanInstallment InterfundLoanDecision

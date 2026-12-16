@@ -407,8 +407,20 @@ def signoff_file(request, pk, file_id):
         req,
         file_id,
         exclude_labels=SIGNED_FORM_LABELS,
-        exclude_ids=services.removed_file_ids(req),
+        exclude_ids=_hidden_from_neighbors(req),
     )
+
+
+def _hidden_from_neighbors(req) -> set[int]:
+    """Files a neighbor never sees: those the applicant took off, and the
+    township permits (Aikido #15, owner 2026-12-16: neighbors see the plans
+    only, never permit papers)."""
+    permits = (
+        attachments.attachments_for(req)
+        .filter(label__startswith=services.PERMIT_LABEL)
+        .values_list("pk", flat=True)
+    )
+    return set(services.removed_file_ids(req)) | set(permits)
 
 
 def _answer_context(signoff, *, can_answer, token=None):
@@ -416,7 +428,7 @@ def _answer_context(signoff, *, can_answer, token=None):
     files = (
         attachments.attachments_for(req)
         .exclude(label__in=SIGNED_FORM_LABELS)
-        .exclude(pk__in=services.removed_file_ids(req))
+        .exclude(pk__in=_hidden_from_neighbors(req))
     )
     from documents.services import scan_allows_download
 

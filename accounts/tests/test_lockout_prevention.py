@@ -69,6 +69,23 @@ def test_wrong_code_is_refused_and_audited(client, django_capture_on_commit_call
     assert AuditEvent.objects.filter(action="password.reset_verify_failed").exists()
 
 
+def test_wrong_codes_after_a_reset_link_are_limited_per_login(
+    client, django_capture_on_commit_callbacks
+):
+    # 0.117 (Aikido scan): five tries an hour per login, then even the right code waits.
+    user, secret = _owner()
+    url = _reset_link(client, user, django_capture_on_commit_callbacks)
+    for _ in range(5):
+        page = client.post(url, {"step": "verify", "code": "000000"})
+        assert b"That code is not right" in page.content
+    page = client.post(url, {"step": "verify", "code": totp_code(secret)})
+    assert page.status_code == 429
+    assert b'name="password1"' not in page.content
+    assert AuditEvent.objects.filter(action="password.reset_verify_limited").exists()
+    user.refresh_from_db()
+    assert user.check_password(PASSWORD)
+
+
 def test_app_code_then_new_password_never_signs_in(client, django_capture_on_commit_callbacks):
     user, secret = _owner()
     url = _reset_link(client, user, django_capture_on_commit_callbacks)

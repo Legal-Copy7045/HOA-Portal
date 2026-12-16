@@ -351,7 +351,7 @@ def _paying(request=None) -> list[Section]:
         ways.paras.append(
             "The quickest way to pay is online: open My account and use Make a payment. Pay "
             f"from your bank account or with a debit card with no fee, {card}. Payment happens "
-            "on Stripe's secure page; the portal never sees your card or bank numbers."
+            "on a secure payment page; the portal never sees your card or bank numbers."
         )
     from payments.autopay import autopay_enabled, review_cents
     from payments.services import checks_accepted
@@ -670,8 +670,8 @@ def _switching(request=None) -> list[Section]:
         pay = Section("Paying on the portal")
         pay.items.append(
             "To pay once: open My account, choose Make a one-time payment, type the amount and "
-            "choose Continue. You pay on Stripe's secure page; the portal never sees your card "
-            "or bank numbers."
+            "choose Next: choose how to pay. You pay on a secure payment page; the portal "
+            "never sees your card or bank numbers."
         )
         if autopay:
             pay.items.append(

@@ -57,6 +57,10 @@ class PaymentError(ValueError):
 # --- Who may pay ---------------------------------------------------------------------------
 
 
+# What the payer reads when a payment cannot start (never the provider's name, owner 2026-12-15).
+START_FAILED = "The payment could not start right now. Please try again later."
+
+
 def payable_lot_ids(user) -> frozenset[int]:
     """Lots this login may pay for: owners on the deed and authorized
     contacts. Not view-only contacts, tenants, former owners or managers, and
@@ -87,8 +91,13 @@ class Quote:
 def _own_open_charges(user, lot):
     from ledger import allocation
 
-    since = policy.roles_for(user).lot_since.get(lot.pk)
-    return allocation.open_charges(lot.pk, since=since, account=CURRENT)
+    # The household's whole account (D-OWN-ERA, owner 2026-12-15); a home
+    # with no account today has nothing of anyone's to pay.
+    from ledger.accounts import current_account_id
+
+    if current_account_id(lot.pk) is None:
+        return []
+    return allocation.open_charges(lot.pk, account=CURRENT)
 
 
 def payable_cents(lot_id: int) -> int:
@@ -400,8 +409,8 @@ def start(
             raise PaymentError(str(exc)) from exc
         if saved_bank.current(account.pk) is not None:
             raise PaymentError(
-                "A bank is already saved for this home. Remove it on My account before "
-                "saving another, or pay without saving."
+                "A bank was saved for this home since this page opened. Reload the page to "
+                "pay from it, or remove it on My account first."
             )
         customer_id = saved_bank.customer_for(account, cfg.livemode)
     checkout = PendingCheckout.objects.create(
@@ -428,7 +437,7 @@ def start(
         )
     except stripe_api.StripeError as exc:
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("Stripe could not start the payment. Please try again later.") from exc
+        raise PaymentError(START_FAILED) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (
@@ -437,7 +446,7 @@ def start(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_state(checkout, CheckoutState.FAILED)
-        raise PaymentError("Stripe could not start the payment. Please try again later.")
+        raise PaymentError(START_FAILED)
     PendingCheckout.objects.unscoped("checkout session").filter(pk=checkout.pk).update(
         session_id=session_id
     )

@@ -454,6 +454,10 @@ Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). Af
 
 See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. (Online payments (Stripe) explains a refused live key as "a sysadmin proposes, another board member approves": that wording is older than this rule.)
 
+### 5.15 Outside heartbeat (Checkly)
+
+An outside service that expects a ping from the portal every few minutes and emails you when the pings stop, so you hear about a stopped server even when it can't send email itself. In Checkly, create a Heartbeat monitor with a period of 5 minutes and a grace of 10 minutes, copy its ping URL (it starts with `https://`), paste it here and press **Test and save**. Only the background worker reads this URL, so it runs the test: it sends one ping (Checkly shows it at once); reload the page after a minute and press Save again with the same URL, as the page says. The background worker then pings every 5 minutes. **Last ping** on this page says Working, Waiting (saved, no ping yet), Late (no ping for over 15 minutes: the worker may be stopped) or Failing (the last ping was refused or timed out). The URL is masked once saved and only the worker reads it. Any service with a plain heartbeat URL works the same way.
+
 ---
 
 ## 6. Load the homes and owners and invite a second board member
@@ -556,7 +560,7 @@ See section 4.2. The step also shows initial setup mode.
 
 ### Step 8. Account recovery rules
 
-How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24, at most 720, 30 days), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
 
 ### Step 9. The monthly charge
 
@@ -984,6 +988,8 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Zone → Page Shield: Edit | continuous script monitoring (lists the scripts pages load; blocks nothing) |
+| Zone → Bot Management: Edit | production zone: block AI crawlers (Bot Fight Mode is only read) |
 | Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
 | Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
 
@@ -991,19 +997,20 @@ Checklist:
 
 1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
 2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
-3. Run it again with the apply option; it stops at the first error and says what was already done.
+3. Run it again with the apply option; it stops at the first error and says what was already done. If any line said CAN'T READ, the run ends with a warning instead of success: add the missing permission to the token and run it again.
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 
-Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it.
+Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it. It does block AI crawlers, turns on Cloudflare's leaked-password check (a sign-in with a password found in known leaks gets a one-click browser check first) and continuous script monitoring (a report-only list of the scripts the pages load; it never blocks anything).
 
 The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
 
-1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
+1. Set the server's portal address to `https://oakcreekhoa.com` with the guided address change: on the server, `sudo bash /opt/hoa-portal/infra/poc/set-portal-address.sh oakcreekhoa.com`. It shows the current address, asks whether the old one keeps working beside it (answer yes while the old address still redirects), changes only the address settings, recreates the web server and worker (about a minute without the site) and checks the site answers at the new address; if not, it puts the old settings back. Passkeys belong to the address they were made on: afterwards everyone who used a passkey signs in with their authenticator app or a recovery code once and adds a new passkey.
 2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
 3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
-4. Delete the pre-launch redirect rule, "Pre-launch: visitors to the Facebook group (remove at go-live)" (Cloudflare → Rules → Redirect Rules). Until then it sends visitors to the Facebook group, except from the owner's own address.
-5. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+4. If the zone still has a pre-launch redirect rule of its own (Oak Creek's sent visitors to the Facebook group; deleted 2026-12-16), delete it (Cloudflare → Rules → Redirect Rules).
+5. If the portal had an earlier address (Oak Creek's was `prod.oakcreekhoa.com`), run the plan with it as an old host: it answers with a permanent redirect to the domain, keeping the page and its query. Give the test portal as a challenge host so the country check covers it too.
+6. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 **The test portal's styling files and Microsoft Clarity (0.79.0).** Clarity's servers draw a replay by fetching the page's styling files (CSS, JavaScript, fonts, icons under `/static/`). On `portal-dev.oakcreekhoa.com` those sit behind Cloudflare Access, so replays show only unstyled blocks. Run the plan with the dev host also given as a static bypass host: it adds a separate Access application for `portal-dev.oakcreekhoa.com/static` with one bypass rule (everyone), shown as CHANGE in the dry run and OK once made. The trade-off (owner approved 2026-12-05): anyone can download the test portal's styling files, which hold no data and are public on production anyway; every page, sign-in step and record stays behind Access. It is refused for a host with no whole-site Access application and is never offered for the production zone. To undo it, delete that one application in the Zero Trust dashboard (Access → Applications).
 

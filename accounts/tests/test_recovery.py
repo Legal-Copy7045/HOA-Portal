@@ -551,7 +551,7 @@ def test_minimums_and_maximums_are_enforced_on_the_settings():
         ("recovery.wait_hours", "47"),
         ("recovery.wait_hours", "337"),
         ("recovery.lock_hours", "12"),
-        ("recovery.lock_hours", "400"),
+        ("recovery.lock_hours", "721"),
     ):
         with pytest.raises(community.CommunityError):
             community.set_rule(key=key, value=value, actor=board)
@@ -560,6 +560,16 @@ def test_minimums_and_maximums_are_enforced_on_the_settings():
     community.set_rule(key="recovery.lock_hours", value="24", citation="R-1", actor=SYSTEM)
     assert recovery.wait_hours() == 72 and recovery.lock_hours() == 24
     assert AuditEvent.objects.filter(action="community.rule_changed").count() == 2
+
+
+def test_the_lock_may_last_up_to_30_days_like_its_approval_rule():
+    """Aikido #45 (owner 2026-12-16): the lock's ceiling is the approval
+    rule's 720 hours; a stored value past it reads as 720."""
+    board = make_member(board=True)
+    community.set_rule(key="recovery.lock_hours", value="720", citation="R-1", actor=board)
+    assert recovery.lock_hours() == 720
+    GoverningRule.objects.filter(key="recovery.lock_hours").update(value="9999")
+    assert recovery.lock_hours() == recovery.MAX_HOURS == 720
 
 
 def test_the_minimum_wait_holds_even_if_the_stored_value_is_lower():
@@ -662,6 +672,10 @@ def _locked_calls(user):
         "texts stop": lambda: sms.stop(user=user),
         "autopay setup": lambda: autopay.start_setup(user, lot, method_type="card"),
         "autopay cancel": lambda: autopay.cancel(user, lot),
+        # Aikido #11: changing when it charges, or taking installments out.
+        "autopay schedule": lambda: autopay.change_schedule(user, lot, schedule="annual"),
+        "autopay installments out": lambda: autopay.set_installments(user, lot, include=False),
+        "autopay installments in": lambda: autopay.set_installments(user, lot, include=True),
         "account change": lambda: community.request_account_change(
             account, action="add", kind="authorized", name="X", email="x@example.com", actor=user
         ),

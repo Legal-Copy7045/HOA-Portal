@@ -288,8 +288,10 @@ def test_settling_the_last_dispute_publishes_minutes_a_majority_approved(w):
     answer = PhoneVoteAnswer.objects.get(vote=vote)
     c[1].post(
         reverse("phone_votes"),
-        {"action": "resolve", "answer": answer.pk, "outcome": "minutes", "note": "Corrected"},
+        {"action": "resolve", "answer": answer.pk, "outcome": "revote", "note": "Next meeting"},
     )
+    # A "minutes corrected" outcome holds them for the correction instead
+    # (Aikido #37, governance/tests/test_minutes_holds_0118.py).
     assert LiveMinutes.objects.get(meeting=m).published_at
 
 

@@ -302,6 +302,38 @@ def test_a_persona_never_approves_the_real_users_own_seat_proposal(w):
             services.decide_seat_nomination(nomination, approve=True, actor=w["p_president"])
 
 
+def test_a_persona_never_declines_a_real_persons_nomination(w):
+    """Aikido #25."""
+    alex = PersonFactory(display_name="Alex Example")
+    nomination = services.nominate_sysadmin(person=alex, actor=w["board"])
+    with _Switched(w["real_sysadmin"], w["p_president"]), pytest.raises(services.CommunityError):
+        services.decline_sysadmin(nomination, actor=w["p_president"])
+    services.decline_sysadmin(nomination, actor=w["board2"])
+
+
+def test_a_persona_never_agrees_to_the_real_users_own_delayed_proposal(w, monkeypatch):
+    """Aikido #13 (D97): whatever the rule's fresh check says."""
+    from core import delayed
+    from core.tests.approval_before import before_0870
+    from core.tests.test_board_matrix import fresh
+
+    before_0870(monkeypatch, "security.window_longer", "security.lower")
+
+    action = services.set_rule(
+        key="security.confirm_window_minutes",
+        value="25",
+        citation="R",
+        actor=w["board"],
+        request=fresh(w["board"]),
+    )
+    with (
+        _Switched(w["board"], w["p_president"]),
+        pytest.raises(delayed.DelayedError, match=demo_mode.OWN_PROPOSAL_MESSAGE[:20]),
+    ):
+        delayed.agree(action, actor=w["p_president"], request=fresh(w["p_president"]))
+    delayed.agree(action, actor=w["board2"], request=fresh(w["board2"]))
+
+
 def test_demo_people_the_seed_made_still_work_while_switched(w):
     with _Switched(w["board"], w["p_president"]):
         nomination = services.nominate_sysadmin(person=w["seeded"], actor=w["p_president"])

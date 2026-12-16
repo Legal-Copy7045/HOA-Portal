@@ -321,7 +321,7 @@ def email_rows(user, request=None, *, q: str = "") -> list[Row]:
                 mine=bool(holder and holder.actor_id == user.pk),
                 phishing=bool(phishing.get(e.pk)),
                 phishing_reasons=list(phishing.get(e.pk) or []),
-                not_checked=e.auth == "not_checked",
+                not_checked=e.auth == "not_checked" or g.unchecked,
                 role=sort.role,
                 place=sort.place,
                 preview=inbox_ui.first_line(e),

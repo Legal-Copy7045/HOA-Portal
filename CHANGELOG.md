@@ -14,6 +14,78 @@ A single board member can do all of setup alone (owner, 2026-12-16: "the home ow
 - Change: five steps that needed another board member even in setup mode can now be done alone, after a passkey or app check, in initial setup mode or by the only board member: approving the Annual Board Letter you sent, a committee's sender name you proposed, counting petty cash as its custodian, deciding an owner or contacts change you asked for (for the only board member, also one that adds or removes them), and correcting an opening balance with no 24-hour notice. Each is recorded and shown to the next board member, as before.
 - Unchanged (owner's choice): setup mode still refuses anything that moves real money (live payment keys, a live bank connection, real automatic charges and checks). Also unchanged: an owner's account recovery wait, the owners' vote on a special assessment (Declaration § 8.6), no board seat for oneself, and two people to reopen setup mode after it ends.
 
+## 0.119.0 — 2026-12-16
+
+The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).
+
+- Change: production moved from prod.oakcreekhoa.com to oakcreekhoa.com (www and the old address send visitors there with a permanent redirect, keeping the page). The repository's Cloudflare plan now describes the zone as it runs: SSL Full (strict) by default, probes for any `.php` page refused, a one-click browser check for a sign-in whose password is in known leaks (Cloudflare's leaked-password detection), AI crawlers blocked, continuous script monitoring on (report-only: it lists the scripts the pages load and never blocks one), the country check on every portal host, and an old address answered with a redirect (D156 addendum). `apply.py --check` finds no drift.
+- New: a guided way to change the web address of an installed portal. It asks for the new address and whether the old one keeps working, changes only the address settings, recreates the web server and the worker, and checks the site answers at the new address and the worker stays up, putting the old settings back if not. The setup guide's server step shows the address emailed links use.
+- New: Outside heartbeat on Keys and connections (sysadmins): paste a Checkly heartbeat URL and the portal pings it every 5 minutes, so Checkly emails you if the server or its background worker stops. Last ping on the same page shows whether pings get through. Set the Checkly monitor to a period of 5 minutes and a grace of 10 minutes.
+- Action needed (after installing, only if your portal moved address): passkeys belong to the address they were made on. Sign in once with your authenticator app or a recovery code and add a new passkey under Sign-in and security.
+- Security review (0 high, 0 medium; 3 low and 3 info fixed, 2 low accepted): the address change rolls back on a failed restart too, removes its copy of the server settings on every exit and checks the new address reaches the portal through Cloudflare first; the AI crawler setting leaves every other bot setting as it was. Accepted: while the old address is still allowed, only Cloudflare's redirect keeps the operations area there behind its extra sign-in, so run the address change again without the old address once the redirect works; the production run gives the test site the country check only (regression/reviews/release-01190.md).
+- Fix (PR review, Aikido): the Cloudflare token list in the sysadmin guide now names Page Shield: Edit and Bot Management: Edit, and an apply run with any line it could not read ends with a warning instead of success.
+- Fix: on Passkeys, Edit and Remove are two separate buttons instead of one underlined line that read as a single link; Add a passkey is a button too. Other sign-in pages built on the same parts (confirm it's you, its alternative options) show buttons set apart the same way.
+
+## 0.118.0 — 2026-12-16
+
+Fixes for the security scan's verified logic findings (Aikido AI scan, 64 findings checked one by one; owner's choices 2026-12-16). None was reachable by an outsider.
+
+- Fix: a paper statement prepared before a sale keeps the account it was made for, and never prints the buyer's account to the seller. A neighbor acknowledgment made on the closing day belongs to the owner of that moment, not the whole day; ballots the same.
+- Fix: a board member can no longer edit, withdraw, remove, sign or send their own matter's agenda item; when the office named for approving a reversal, an owner credit or a charge reversal is recused or hasn't acted, the board permissions' fallback (D170) lets the rest of the board finish it, so the request is never stranded (a member still can't approve one on their own home). A written consent and a meeting vote on the same item can't both be open.
+- Fix: the Inbox re-checks a message under its lock before adding it to a thread, and "Email checked" now also needs the sender's authentication. The participant list no longer names homeowners added while a thread was anonymous. Members held back by the elevation guard no longer get role mail (action items, test-system copies).
+- Fix: e-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
+- Change (owner): phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once a later board meeting has been held or run live. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review, and the draft and executive-session minutes filed in the library are withheld from them.
+- Fix: an agenda item's description shows as paragraphs again (since 0.111 it showed "<p>" as text). Turning on official notices for another email asks a phone-code login to confirm it's them, then comes back.
+- Security review (0 high, 4 medium fixed): see regression/reviews/release-01180.md. Migrations accounts 0018, payments 0010, governance 0047.
+- Hardening: a code check Twilio refuses counts toward the wrong-code limit; per-person and per-address locks on phone code checks; each sign-in number keeps its own verified date; a Stripe charge the books never recorded is tied to its checkout's home; the update refuses a release tag that moved; record merges, rule edits, demo approvals, key decisions, interfund transfers, check clearing, legal holds and sole-board records re-check under their locks.
+## 0.117.0 — 2026-12-16
+
+Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen changes.
+
+- Fix: forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
+- Fix: the Dependabot auto-merge job runs only for a pull request from Dependabot's own branch in this repository, never a fork's run (the repository is public). No CI time change.
+- Fix: dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
+- Change: HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
+- Fix: the regression tools pass the authenticator command its secret as an argument, never through a shell.
+- Change: the edge plan's country check (`--country-allow US`) is now a one-click browser check on the sign-in, reset, recovery, invitation and registration pages and the vendor form only, never a block and never other pages.
+
+## 0.116.0 — 2026-12-15
+
+The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
+
+- New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
+- Security review (0 high, 0 medium; 2 low and 1 info fixed): a skip and a step on the letter (drafting, sending, approving, signing) (and every other edit to it) now check each other under the letter's lock, so a skip that lands mid-step stops it; a skipped letter's page shows "Not sending this year" instead of a next step (regression/reviews/release-01160.md).
+
+## 0.115.0 — 2026-12-15
+
+Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.
+
+### Budget: monthly assessment and restatement
+
+The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
+
+- New: **Monthly assessment** card at the top of the budget page: the amount in effect, changes already scheduled (cancel them there too), what an adopted budget set, and on a draft **Propose assessment amount**, the monthly amount per home the draft is modeled on (today's amount by default when it covers the costs; never below what operating costs need). It replaces the "Keep today's amount" box (D-PROPOSE-AMOUNT).
+- Change: a budget has **one reserve contribution line**, the rest of the assessment (income less operating expenses). It is never typed and moves only with the proposed amount; drafts with two lines are folded into one with the same total (migration ledger 0077). Start next year's budget turns a reserve plan contribution into a proposed amount that covers it.
+- Change: **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps ..."). Adopting schedules it as before.
+- Change: **the monthly amount changes only by a board resolution adopting or restating a budget**, since it changes the budget's income and reserve contribution too (owner, 2026-12-15). Community settings shows the amount and its schedule with a link to Restate budget, but no longer changes or cancels it; the first amount in setup is the only one typed there.
+- New: **Restate budget** opens every line as the draft's editor does (a year spread evenly, or month by month). Months that have begun are locked as budgeted, with each month's actual beside them, and a restatement takes effect next month or later. **Monthly assessment per home** and **Homes expected to pay** set the assessment income from the effective month (amount x homes, never typed); a new amount is charged to owners from that month; the reserve contribution is the rest, so the budget still balances. The restatement's resolution and the yearly cap apply.
+- New: the draft's Monthly assessment card has **Homes expected to pay** (every home by default); the assessment income is the amount x those homes x 12 months.
+- Change: a change typed on Community settings before this release, for a month still to come, is **held** and never applies; the board cancels it to clear it (owner chose, 2026-12-15).
+- Fix (security review): drafts keep the monthly amount they were drafted on when upgrading; adopting a draft that keeps today's amount schedules exactly that amount, never one rounded up; a held change lapses once its month begins; the audit log names the resolution with each scheduled or cancelled amount; the budget motion says the amount starts in its month or the month after adoption if later; clearing the proposed amount always means today's amount again.
+- Migration ledger 0077.
+
+### Payment screens
+
+Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-12-15).
+
+- Auto-pay set-up (monthly and annual) shows three cost cards like One-time payment: Bank account, Debit card and Credit card, each with the amount, any surcharge, the HOA's processing cost (when shown to payers), one Cheapest badge and its own Set up button; side by side on a wide screen, one above another on a phone. The radio buttons and Continue to Stripe are gone. Debit and credit both open Stripe's card page; the surcharge follows the card Stripe reports, as before.
+- One-time payment's first step: one line says where the account stands (balance due, or the credit and how much can be paid ahead), then a short amount box with one hint, the fee note and "Next: choose how to pay". The saved bank is no longer named on this step (it read as the payment method); the next step still offers it with Remove.
+- One-time payment's "Choose how to pay" cards sit side by side too (one above another on a phone), so all three options look the same; HOA costs stand out on their own line in bold; the "Save this bank for future payments" box is gone: a bank payment always remembers the bank (nothing extra on the Bank card), and the next payment offers it with Remove.
+- Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
+- Getting started: "Pay ... automatically" no longer says "(optional)".
+- Restart the server: the When choice uses the standard choice rows.
+- Fix (PR review): annual auto-pay cards show the yearly amount for the month selected, the same figure the authorization names; choosing a month whose year differs returns to the cards with that month's amounts before anything is set up.
+
 ## 0.114.0 — 2026-12-15
 
 Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).

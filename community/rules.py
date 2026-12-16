@@ -1346,10 +1346,10 @@ REGISTRY: dict[str, RuleSpec] = {
             "48",
             "Account recovery",
             "For this long after a self-service recovery the account cannot vote, give a "
-            "proxy, change email, phone, mailing address, notice or text choices, set up "
-            "automatic payments or ask for account changes. At least 24, at most 336 (14 "
-            "days). A change applies to recoveries started afterwards.",
-            maximum=336,
+            "proxy, change email, phone, mailing address, notice or text choices, set up, "
+            "change or cancel automatic payments or ask for account changes. At least 24, at "
+            "most 720 (30 days). A change applies to recoveries started afterwards.",
+            maximum=720,
             minimum=24,
         ),
         # D104: when two board members shorten a recovery's wait after

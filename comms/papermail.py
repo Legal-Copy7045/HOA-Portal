@@ -1214,11 +1214,17 @@ def _letter_enclosure(mailing: Mailing, letter: dict):
 
         return paper_statements.statement_part(mailing, letter)
     if encloses_statement(mailing):
+        from comms.paper_statements import letter_account
         from ledger.letters import STATEMENT_MARGIN
         from ledger.services import notice_statement_paragraphs
 
+        # The account open when the mailing was made (Aikido #53), never
+        # one a sale opened since.
         paras, _amount = notice_statement_paragraphs(
-            letter["lot"], names=letter["owner_names"], address=letter["address"]
+            letter["lot"],
+            names=letter["owner_names"],
+            address=letter["address"],
+            account=letter_account(mailing, letter),
         )
         return ("flow", paras, STATEMENT_MARGIN)
     return enclosure_part(mailing)

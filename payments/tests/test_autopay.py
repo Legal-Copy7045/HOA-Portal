@@ -118,7 +118,14 @@ def test_card_enrolment_end_to_end(client, aw):
     ).content.decode()
     assert 'data-testid="autopay-monthly"' in page and "Set up monthly auto-pay" in page
     assert "Bank account (no fee)" in page and "credit cards add a surcharge of up to 3%" in page
-    assert "$6.00 each month" in page and "TEST MODE" in page
+    assert "+ $6.00 surcharge, each month" in page and "TEST MODE" in page
+    # Owner 2026-12-15: three cost cards, Bank, Debit and Credit, each with its own button; the
+    # debit and credit buttons both open Stripe's card page.
+    for method in ("bank", "debit", "credit"):
+        assert f'data-testid="autopay-card-{method}"' in page
+    assert page.count('name="method" value="card"') == 2
+    assert page.count('name="method" value="us_bank_account"') == 1
+    assert 'type="radio" name="method"' not in page
     setup = _enrol(client, aw, "card")
     fake = aw["fake"]
     customer_call, session_call = fake.posts()
