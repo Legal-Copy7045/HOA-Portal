@@ -267,6 +267,13 @@ jobs:
       - name: Remove the throwaway database
         if: always()
         run: docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
+      # The weekly run's list (D-WALK-LOWS, owner 2026-12-16: "let's just do it weekly"): the
+      # failing tests by id only, in one notice the weekday release check reads; fixed in the
+      # next release.
+      - name: Weekly tests notice
+        if: always() && github.event_name == 'schedule'
+        shell: bash
+        run: python .github/scripts/weekly_tests.py pytest-output.txt affected-output.txt
       - name: Test summary
         if: always()
         shell: bash
@@ -294,14 +301,6 @@ jobs:
             fi
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # The weekly run's list (D-WALK-LOWS, owner 2026-12-16: "let's just do it weekly"): the
-      # failing tests by id only, in one notice the weekday release check reads; fixed in the
-      # next release.
-      - name: Weekly tests notice
-        if: always() && github.event_name == 'schedule'
-        shell: bash
-        run: python .github/scripts/weekly_tests.py pytest-output.txt affected-output.txt
 
   # One "test" line for people reading the run, green only when every shard is
   # (ci-result is the required check; this one is kept for its familiar name).
