@@ -165,6 +165,15 @@ SKIPPED_MESSAGE = (
 REASON_MAX = 500
 
 
+def _hold(letter: PresidentsLetter) -> None:
+    """Inside a transaction: lock the letter's row and check the skip again,
+    so a skip and a step on the letter never pass each other (0.116.0
+    review BUG-001/002; ``skip_year`` locks the same row)."""
+    PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).exists()
+    if skip_for(letter.fiscal_year) is not None:
+        raise LetterError(SKIPPED_MESSAGE)
+
+
 def skip_for(fiscal_year: int) -> LetterSkip | None:
     """The standing choice not to send ``fiscal_year``'s letter, if any."""
     latest = LetterSkip.objects.filter(fiscal_year=fiscal_year).first()
@@ -203,7 +212,10 @@ def skip_year(fiscal_year: int, *, reason: str, actor, request=None) -> LetterSk
         raise LetterError("Choose a fiscal year that has ended.")
     with transaction.atomic():
         lock(LetterSkip, fiscal_year)
-        letter = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        # The letter's row lock orders this skip with any step on the letter (_hold).
+        letter = (
+            PresidentsLetter.objects.select_for_update().filter(fiscal_year=fiscal_year).first()
+        )
         if letter is not None and letter.state == LetterState.PUBLISHED:
             raise LetterError("This year's letter is already published.")
         if skip_for(fiscal_year) is not None:
@@ -529,6 +541,28 @@ def draft(
         fallback = "No Gemini key is configured (Keys and connections)."
     if source == DraftSource.TEMPLATE:
         text = letter_draft.template_draft(letter.facts, notes=notes)
+    # The AI call can take a minute and a half: check the skip again under the
+    # letter's lock before the text changes (0.116.0 review BUG-002).
+    with transaction.atomic():
+        _hold(letter)
+        _save_draft(letter, text, tone=tone, length_words=length_words, notes=notes, source=source)
+    unverified = letter_draft.check_numbers(letter.body, letter.facts)
+    record_event(
+        "letter.drafted",
+        actor=actor,
+        request=request,
+        target=letter,
+        metadata={
+            "letter_id": letter.pk,
+            "source": source,
+            "unverified": len(unverified),
+            "fallback": bool(fallback),
+        },
+    )
+    return {"source": source, "fallback": fallback, "unverified": unverified}
+
+
+def _save_draft(letter, text: str, *, tone, length_words, notes, source) -> None:
     letter.body = letter_draft.clean(text)
     letter.tone, letter.length_words, letter.personal_notes = tone, length_words, notes
     letter.draft_source = source
@@ -545,20 +579,6 @@ def draft(
         "drafted_at",
         "title",
     )
-    unverified = letter_draft.check_numbers(letter.body, letter.facts)
-    record_event(
-        "letter.drafted",
-        actor=actor,
-        request=request,
-        target=letter,
-        metadata={
-            "letter_id": letter.pk,
-            "source": source,
-            "unverified": len(unverified),
-            "fallback": bool(fallback),
-        },
-    )
-    return {"source": source, "fallback": fallback, "unverified": unverified}
 
 
 def unverified(letter: PresidentsLetter) -> list[str]:
@@ -710,18 +730,20 @@ def send_for_approval(letter: PresidentsLetter, *, actor, request=None) -> None:
         raise LetterError(f'Add the heading "{missing[0]}" (a line starting "## ").')
     if signer(letter)[0] is None:
         raise LetterError("Nobody holds the office of president: choose who signs first.")
-    letter.state = LetterState.BOARD_REVIEW
-    letter.sent_for_approval_by = actor
-    letter.sent_for_approval_at = timezone.now()
-    letter.sent_sha256 = body_sha(letter)
-    _touch(letter, "state", "sent_for_approval_by", "sent_for_approval_at", "sent_sha256")
-    record_event(
-        "letter.sent_for_approval",
-        actor=actor,
-        request=request,
-        target=letter,
-        metadata={"letter_id": letter.pk},
-    )
+    with transaction.atomic():
+        _hold(letter)
+        letter.state = LetterState.BOARD_REVIEW
+        letter.sent_for_approval_by = actor
+        letter.sent_for_approval_at = timezone.now()
+        letter.sent_sha256 = body_sha(letter)
+        _touch(letter, "state", "sent_for_approval_by", "sent_for_approval_at", "sent_sha256")
+        record_event(
+            "letter.sent_for_approval",
+            actor=actor,
+            request=request,
+            target=letter,
+            metadata={"letter_id": letter.pk},
+        )
 
 
 def decide(
@@ -757,6 +779,7 @@ def decide(
     if sha != letter.sent_sha256:
         raise LetterError("The text changed since it was sent: send it again.")
     with transaction.atomic():
+        _hold(letter)
         approval = PresidentsLetterApproval.objects.create(
             letter=letter, body_sha256=sha, decision=decision, note=note, decided_by=actor
         )
@@ -872,7 +895,7 @@ def sign_and_publish(letter: PresidentsLetter, *, actor, request=None) -> Publis
         f"presidents-letter-{letter.fiscal_year}.pdf", data, content_type="application/pdf"
     )
     with transaction.atomic():
-        PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).exists()
+        _hold(letter)  # locks the row; a skip that won the race stops it (review BUG-001)
         if PublishedLetter.objects.filter(letter=letter).exists():
             raise LetterError("This letter is already published.")
         try:

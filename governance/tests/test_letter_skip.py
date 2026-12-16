@@ -190,3 +190,57 @@ def test_owners_and_the_manager_cannot_skip_by_post(client, w):
         assert r1.status_code in (403, 404) and r2.status_code in (403, 404)
     assert not LetterSkip.objects.exists()
     assert PresidentsLetter.objects.get().state == LetterState.FACTS
+
+
+def test_a_skip_that_lands_mid_step_stops_the_step(w, monkeypatch):
+    """0.116.0 review BUG-001/002: each step checks the skip again under the
+    letter's row lock, so a skip recorded after the first check (a long AI
+    draft, a sign-off being rendered) still stops it."""
+    _president(w["pres"])
+    letter = _ready(w)
+    body_before = letter.body
+    real = service._check_draft
+
+    def check_then_skip(*args, **kwargs):
+        notes = real(*args, **kwargs)
+        service.skip_year(FY, reason=REASON, actor=w["other"])
+        return notes
+
+    monkeypatch.setattr(service, "_check_draft", check_then_skip)
+    with pytest.raises(service.LetterError, match="chose not to send"):
+        service.draft(
+            letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"]
+        )
+    letter.refresh_from_db()
+    assert letter.body == body_before
+    monkeypatch.undo()
+    service.unskip_year(FY, actor=w["pres"])
+    letter.refresh_from_db()
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    service.decide(letter, decision="approve", actor=w["other"])
+    letter.refresh_from_db()
+    real_lock = service._refuse_locked
+    calls = []
+
+    def refuse_then_skip(letter_):
+        real_lock(letter_)
+        if not calls:
+            calls.append(1)
+            service.skip_year(FY, reason=REASON, actor=w["other"])
+
+    monkeypatch.setattr(service, "_refuse_locked", refuse_then_skip)
+    with pytest.raises(service.LetterError, match="chose not to send"):
+        service.sign_and_publish(letter, actor=w["pres"])
+    from governance.models_letter import PublishedLetter
+
+    assert not PublishedLetter.objects.exists()
+
+
+def test_a_skipped_letter_page_names_no_next_step(client, w):
+    letter = service.start(FY, actor=w["pres"])
+    service.skip_year(FY, reason=REASON, actor=w["pres"])
+    client.force_login(w["pres"])
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    assert 'data-testid="letter-status-skipped"' in page
+    assert "check and approve the facts" not in page
