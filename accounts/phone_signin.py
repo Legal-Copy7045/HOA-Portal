@@ -373,18 +373,35 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
     code = "".join((code or "").split())
     ip_hash = _ip_hash(request)
     now = timezone.now()
-    with system_access("phone code check"):
+    refused = ""
+    ok = False
+    # Aikido #63: one check at a time per person and per address (the
+    # person's row lock as sends take, and an advisory lock on the address),
+    # so parallel guesses cannot all pass the count before any is noted. A
+    # refusal is raised after the block, so its own record stays.
+    with transaction.atomic(), system_access("phone code check"):
+        _lock(user)
+        if ip_hash:
+            from core.locks import lock
+
+            lock("accounts_phone_check_ip", ip_hash)
         if _over(PhoneCodeEventKind.CHECK_FAILED, user, ip_hash, now):
-            raise _refuse(user, request, "check_limit", purpose)
-        if not code.isdigit() or not CODE_LENGTHS[0] <= len(code) <= CODE_LENGTHS[1]:
-            ok = False
+            refused = "check_limit"
         else:
-            try:
-                with _for(user):
-                    ok = provider().check(number, code)
-            except VerifyError as exc:
-                raise _refuse(user, request, exc.code, purpose) from None
-        _note(PhoneCodeEventKind.CHECK_OK if ok else PhoneCodeEventKind.CHECK_FAILED, user, ip_hash)
+            if code.isdigit() and CODE_LENGTHS[0] <= len(code) <= CODE_LENGTHS[1]:
+                try:
+                    with _for(user):
+                        ok = provider().check(number, code)
+                except VerifyError as exc:
+                    refused = exc.code or "unreachable"
+            if not refused:
+                _note(
+                    PhoneCodeEventKind.CHECK_OK if ok else PhoneCodeEventKind.CHECK_FAILED,
+                    user,
+                    ip_hash,
+                )
+    if refused:
+        raise _refuse(user, request, refused, purpose)
     if not ok:
         record_event(
             "phone_signin.code_failed",

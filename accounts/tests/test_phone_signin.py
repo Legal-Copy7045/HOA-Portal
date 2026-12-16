@@ -886,6 +886,24 @@ def test_the_twilio_client_reads_a_lookup_network_failure_as_a_refusal(monkeypat
     assert check.ok is False and check.code == "unreachable"
 
 
+def test_each_code_check_holds_the_persons_and_the_addresss_lock(feature_on, fake, monkeypatch):
+    """Aikido #63: checks are serialized per person and per address, so
+    parallel guesses cannot all pass the count before any is noted."""
+    from core import locks
+
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    rows, addresses = [], []
+    real_lock, real_row = locks.lock, phone_signin._lock
+    monkeypatch.setattr(
+        locks, "lock", lambda table, *k, **kw: (addresses.append(table), real_lock(table, *k, **kw))
+    )
+    monkeypatch.setattr(phone_signin, "_lock", lambda u: (rows.append(u.pk), real_row(u))[1])
+    assert phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+    assert rows == [owner.pk] and "accounts_phone_check_ip" in addresses
+
+
 def test_landline_refusals_count_toward_the_line_check_limit(feature_on, fake):
     """BUG-004: each refused landline text is counted, so the paid Lookup
     stops after the per-person limit instead of repeating without end."""
