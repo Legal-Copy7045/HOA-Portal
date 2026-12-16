@@ -383,6 +383,23 @@ def test_no_key_means_enter_by_hand(w, settings):
         signoffs.request_reading(w["req"], form.pk, actor=w["board"])
 
 
+def test_only_a_signed_form_is_ever_sent_to_be_read(w, settings):
+    """Aikido #20: a plan, photo or permit never goes to Gemini, also when a
+    reading for one was queued some other way."""
+    from arc.models import ScanReading
+
+    settings.GEMINI_API_KEY = "test-key"
+    plan = attach(w["req"], pdf("plan.pdf"), actor=w["board"], label="Site plan")
+    with pytest.raises(signoffs.SignoffError, match="signed acknowledgment form"):
+        signoffs.request_reading(w["req"], plan.pk, actor=w["board"])
+    reading = ScanReading.objects.create(
+        arc_request=w["req"], attachment_id=plan.pk, requested_by=w["board"]
+    )
+    with mock.patch("core.ai.read_signed_form") as read:
+        assert signoffs.run_reading(reading) == 0
+    read.assert_not_called()
+
+
 def test_recused_reviewer_cannot_handle_sign_offs(w):
     reviewer = make_member(lots=[LotFactory()], roles=[Role.ARC_REVIEWER])
     with system_access("t"):

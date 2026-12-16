@@ -150,7 +150,7 @@ def test_a_read_only_key_passes():
     client = FakeS3()
     assert credential_checks.read_only_problem(client, "b") is None
     kinds = [c[0] for c in client.calls]
-    assert kinds == ["list", "get", "put", "delete"]
+    assert kinds == ["list", "get", "put", "delete", "delete"]
     # The write probe is outside backups/, never under the lock.
     put = next(kw for k, kw in client.calls if k == "put")
     assert put["Key"].startswith("connection-test/")
@@ -166,6 +166,23 @@ def test_a_key_that_can_write_is_refused_and_its_probe_removed():
     assert result.code == "can_write" and "refused" in result.words
     put = next(kw for k, kw in client.calls if k == "put")
     assert ("delete", {"Bucket": "b", "Key": put["Key"]}) in client.calls
+
+
+class PrefixScoped(FakeS3):
+    """A key whose policy allows changes under backups/ only (Aikido #19)."""
+
+    def delete_object(self, **kw):
+        self.calls.append(("delete", kw))
+        if kw["Key"].startswith("backups/"):
+            return {}
+        raise self._err("AccessDenied")
+
+
+def test_a_key_that_can_delete_under_backups_only_is_refused():
+    client = PrefixScoped()
+    result = credential_checks.read_only_problem(client, "b")
+    assert result.code == "can_write"
+    assert any(k == "delete" and kw["Key"].startswith("backups/") for k, kw in client.calls)
 
 
 def test_a_key_that_can_delete_is_refused():

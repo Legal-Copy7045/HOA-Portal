@@ -1142,6 +1142,22 @@ def read_only_problem(client, bucket: str) -> TestResult | None:
             )
     else:
         return failed("can_write", CAN_WRITE_WORDS)
+    # Aikido #19: also under backups/ itself, where a key scoped by prefix
+    # could still be allowed to change things. A delete of a name that does
+    # not exist (on a versioned bucket, at most a delete marker on that name).
+    try:
+        client.delete_object(
+            Bucket=bucket, Key=f"{offsite.PREFIX}absent-probe-{uuid.uuid4().hex}.txt"
+        )
+    except Exception as exc:
+        if s3_code(exc) not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot delete ({s3_code(exc)}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        return failed("can_write", CAN_WRITE_WORDS)
     return None
 
 
