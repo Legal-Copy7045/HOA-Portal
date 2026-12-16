@@ -1,0 +1,5 @@
+# Tax worksheet states the federal form (0.125, D-TAX-FORM). `match` runs over "<stage>:<check>".
+- feature: "Tax worksheet names the federal return the association files (rule tax.federal_form, Form 1120-H by default, the board's recorded choice with its citation), a warning only when a test fails, the 85% residential-lots test (rule tax.nonresidential_lots) beside the 60% and 90% tests on the page, PDF, CSV and year close, the Form 1120 comparison folded away unless a test fails; board and auditor read, owners refused"
+  since: "0.125"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_tax_form_choice\\.py::test_"]

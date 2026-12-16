@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.125.0 — 2026-12-16
+
+The tax worksheet says which federal return the association files (owner, 2026-12-16).
+
+- New: the Tax worksheet opens with "Files Form 1120-H" and whether this year's tests allow it. The form is a setting (Settings, Books and close: "Federal tax return the association files"), Form 1120-H unless the board records Form 1120; the board's recorded choice shows its minute beside it. A warning appears only when a test fails, saying to file Form 1120 that year.
+- New: the 85% test (at least 85% of the lots are for homes, Treas. Reg. § 1.528-4(c)) beside the 60% and 90% tests, on the page, the PDF and CSV, and the year-close checks. Every lot counts as a home unless listed in "Lots not for residences".
+- Change: the Form 1120 comparison is a fold-out under the worksheet, open only in a year when a test fails.
+
 ## 0.119.1 — 2026-12-16
 
 Fix only: the release checks of 0.119.0.

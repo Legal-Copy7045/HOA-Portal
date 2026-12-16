@@ -32,10 +32,8 @@ from core.policy import SYSTEM, require
 from core.scoping import internal
 from ledger.books import periods, statements
 
-CAVEAT = (
-    "Worksheet only: confirm the form (1120-H or 1120) and every figure with your tax "
-    "preparer. The portal files nothing."
-)
+CAVEAT = "Worksheet only: confirm every figure with your tax preparer. The portal files nothing."
+FORM_LABELS = {"1120h": "Form 1120-H", "1120": "Form 1120"}
 
 
 def _user(actor):
@@ -63,7 +61,9 @@ def form_1120h(fiscal_year: int) -> dict:
     tests (IRC § 528(c)): at least 60% of gross income is exempt-function
     income, and at least 90% of expenditures are for acquiring, building,
     managing, maintaining and caring for association property (amounts set
-    aside in reserves for that count, Treas. Reg. § 1.528-6)."""
+    aside in reserves for that count, Treas. Reg. § 1.528-6); and the 85%
+    test (Treas. Reg. § 1.528-4(c)): at least 85% of the lots are for
+    residences. ``choice`` says which form the association files."""
     t = statements.tax_worksheet(fiscal_year)
     basis = t["basis"]  # the year's official basis (D138)
     start, end = periods.year_bounds(fiscal_year)
@@ -111,6 +111,7 @@ def form_1120h(fiscal_year: int) -> dict:
     receipts = t["exempt_function_cents"] + gross
     sixty = receipts == 0 or t["exempt_function_cents"] * 100 >= 60 * receipts
     ninety = total_spent == 0 or qualifying * 100 >= 90 * total_spent
+    homes = residential_test()
     lines = [
         ("2", "Taxable interest", interest),
         ("7", "Other income (non-exempt)", other),
@@ -146,13 +147,15 @@ def form_1120h(fiscal_year: int) -> dict:
             "reserves_cents": reserves,
             "excluded_cents": not_property,
         },
+        "eighty_five": homes,
         "bad_debt_cents": bad_debt,
-        "qualifies": sixty and ninety,
+        "qualifies": sixty and ninety and homes["passes"],
         "basis": basis,
         "basis_note": t["basis_note"],
         "caveat": CAVEAT,
         "due": filing_due(fiscal_year),
     }
+    result["choice"] = form_choice(result)
     result["comparison"] = compare_forms(
         result,
         expense_total=stmt["expense_total"],
@@ -161,6 +164,68 @@ def form_1120h(fiscal_year: int) -> dict:
         deductions_cents=deductions,
     )
     return result
+
+
+def _lot_numbers(text: str) -> set[int]:
+    return {int(p) for p in _prefixes(text) if p.isdigit()}
+
+
+def residential_test() -> dict:
+    """The 85% test (IRC § 528(c)(1), Treas. Reg. § 1.528-4(c)): at least
+    85% of the lots are for residences. Every lot counts as one unless the
+    rule ``tax.nonresidential_lots`` lists its number."""
+    from community.models import Lot
+
+    numbers = set(Lot.objects.unscoped("tax: lot count").values_list("number", flat=True))
+    other = _lot_numbers(rule("tax.nonresidential_lots") or "") & numbers
+    homes = len(numbers) - len(other)
+    total = len(numbers)
+    return {
+        "passes": total == 0 or homes * 100 >= 85 * total,
+        "percent": round(homes * 100 / total) if total else None,
+        "homes": homes,
+        "lots": total,
+    }
+
+
+def form_choice(w: dict) -> dict:
+    """The federal form the association files (rule ``tax.federal_form``)
+    and what the year's tests say about it, in one sentence for the top of
+    the worksheet (D-TAX-FORM, owner 2026-12-16)."""
+    from community.rules import rule_origin
+
+    chosen, citation = rule_with_citation("tax.federal_form")
+    chosen = chosen if chosen in FORM_LABELS else "1120h"
+    recorded = rule_origin("tax.federal_form") == "recorded"
+    form = FORM_LABELS[chosen]
+    who = "the board's choice" if recorded else "the portal's default until the board records one"
+    failing = [
+        name
+        for name, test in (("60%", w["sixty"]), ("90%", w["ninety"]), ("85%", w["eighty_five"]))
+        if not test["passes"]
+    ]
+    if chosen == "1120h" and not failing:
+        tone = "success"
+        text = f"Files {form} ({who}): all three tests pass this year."
+    elif chosen == "1120h":
+        tone = "warning"
+        text = (
+            f"{form} is not available this year: the {' and '.join(failing)} "
+            f"{'test fails' if len(failing) == 1 else 'tests fail'}. File Form 1120 instead, "
+            "and ask the tax preparer."
+        )
+    else:
+        tone = "info"
+        text = f"Files {form} ({who})."
+    return {
+        "form": form,
+        "key": chosen,
+        "recorded": recorded,
+        "citation": citation if recorded else "",
+        "tone": tone,
+        "text": text,
+        "failing": failing,
+    }
 
 
 # --- Form 1120 against Form 1120-H (0.55) ---------------------------------------------------------
@@ -205,7 +270,7 @@ def compare_forms(
             "rate_bp": w["rate_bp"],
             "tax_cents": w["tax_cents"],
             "assumptions": [
-                "The association qualifies (the 60% and 90% tests above)"
+                "The association qualifies (the 60%, 90% and 85% tests above)"
                 + ("" if w["qualifies"] else ": a test fails this year"),
                 "Only non-exempt income is taxed (bank interest and other income), less the "
                 "$100 specific deduction",
@@ -289,6 +354,19 @@ def filing_due(fiscal_year: int) -> datetime.date:
     return day.replace(day=15)
 
 
+def _homes_text(h: dict) -> str:
+    return f"{h['homes']} of {h['lots']} lots" if h["lots"] else "no lots yet"
+
+
+def _homes_row(w: dict) -> list[str]:
+    h = w["eighty_five"]
+    return [
+        f"85% test: lots for residences ({_homes_text(h)})",
+        f"{h['percent']}%" if h["percent"] is not None else "",
+        "pass" if h["passes"] else "FAIL",
+    ]
+
+
 def worksheet_rows(w: dict) -> list[list[str]]:
     rows = [
         [
@@ -296,6 +374,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             f"Fiscal year {w['fiscal_year']}",
             "closed" if w["closed"] else "not closed",
         ],
+        [w["choice"]["text"]],
         [w["caveat"]],
         [w["basis_note"]],
         [],
@@ -316,6 +395,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             f"{n['percent']}%" if n["percent"] is not None else "",
             "pass" if n["passes"] else "FAIL",
         ],
+        _homes_row(w),
         ["Spending counted", _c(n["total_cents"]), ""],
         ["Of which not for association property", _c(n["excluded_cents"]), ""],
         [
@@ -326,8 +406,6 @@ def worksheet_rows(w: dict) -> list[list[str]]:
         ["Rate", f"{w['rate_bp'] / 100:g}%", w["rate_citation"]],
         ["Due", w["due"].isoformat(), "IRC § 6072(a); Form 1120-H instructions"],
     ]
-    if not w["qualifies"]:
-        rows.append(["A test fails: Form 1120 may be needed instead of Form 1120-H."])
     if w["insurance_proceeds_cents"]:
         rows.append(
             [
@@ -351,6 +429,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", f"Form 1120-H worksheet, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
+        ("normal", w["choice"]["text"]),
         ("small", w["caveat"]),
         ("small", w["basis_note"]),
         ("normal", ""),
@@ -383,6 +462,16 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         (
             "row",
             row(
+                f"85% lots for residences ({_homes_text(w['eighty_five'])})",
+                f"{w['eighty_five']['percent']}% "
+                + ("pass" if w["eighty_five"]["passes"] else "FAIL")
+                if w["eighty_five"]["percent"] is not None
+                else "pass",
+            ),
+        ),
+        (
+            "row",
+            row(
                 "Bad debt written off (not in the 90% test)",
                 format_cents(w.get("bad_debt_cents", 0)),
             ),
@@ -394,8 +483,6 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
             + ".",
         ),
     ]
-    if not w["qualifies"]:
-        out.append(("normal", "A test fails: Form 1120 may be needed instead of Form 1120-H."))
     c = w.get("comparison")
     if c:
         out += [("normal", ""), ("subheading", "Form 1120 against Form 1120-H (estimates)")]

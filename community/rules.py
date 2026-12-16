@@ -1214,6 +1214,28 @@ REGISTRY: dict[str, RuleSpec] = {
             "For example rent paid for a meeting room. Separated by spaces; blank: all on "
             "1099-NEC (services).",
         ),
+        RuleSpec(
+            "tax.federal_form",
+            "Federal tax return the association files",
+            TEXT,
+            "1120h",
+            "Books and close",
+            "The tax worksheet states this form and checks it against the year's tests: Form "
+            "1120-H needs the 60%, 90% and 85% tests to pass, or Form 1120 is filed that "
+            "year. Confirm with your tax preparer.",
+            choices=(("1120h", "Form 1120-H"), ("1120", "Form 1120")),
+        ),
+        RuleSpec(
+            "tax.nonresidential_lots",
+            "Lots not for residences (85% test)",
+            TEXT,
+            "",
+            "Books and close",
+            "Lot numbers, separated by spaces, of lots that are not zoned or used for homes "
+            "(for example a commercial lot). Blank: every lot is for a home. Form 1120-H needs "
+            "at least 85% of the lots to be for residences.",
+            optional=True,
+        ),
         # --- Finance gaps (D75-D78): special assessments, payment plans,
         # reimbursements and budget preparation. Self-contained block.
         RuleSpec(
@@ -2909,6 +2931,7 @@ BOARD_CALL_KEYS: frozenset[str] = frozenset(
         "insurance.second_approval_cents",
         "collections.min_balance_cents",
         "finance.operating_cash_floor_cents",
+        "tax.federal_form",
         "reserves.sweep_month",
         "board.consent_days",
     }

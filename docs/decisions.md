@@ -3606,3 +3606,6 @@ Owner 2026-12-15: "were hitting a bunch of failures and releases are taking a lo
 - Expected time (2026-12-15 estimate): PR CI back to about 40-45 minutes (scoped walk about 10-25 minutes beside the tests); on PRs 171-173 the plan covered 87-190 of 875 page routes and 3-8 of 21 flows.
 - Trade-off accepted: a site-wide style change that breaks a page the release did not touch is found the next morning, not before merge.
 
+## D-TAX-FORM. The tax worksheet states the federal form the association files (owner, 2026-12-16; 0.125.0)
+
+Owner 2026-12-16: "does the portal suggest which form to complete?"; with no Declarant money from 2026 and only a few dollars of interest a year (under the $100 specific deduction), the association files Form 1120-H from fiscal year 2026. The worksheet used to end with "ask your accountant" and a lowest-estimate badge. Now rule `tax.federal_form` (default Form 1120-H; the board's call, recorded with its minute) is stated at the top with the three IRC § 528(c) tests: 60% exempt-function income, 90% spending on association property and, new, 85% of the lots for residences (Treas. Reg. § 1.528-4(c); rule `tax.nonresidential_lots` lists any lot that is not). A failed test is the only warning; the Form 1120 comparison stays as a fold-out for the preparer. The portal still files nothing.

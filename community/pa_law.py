@@ -870,6 +870,20 @@ GUIDES["tax.nonqualifying_accounts"] = Guide(
     "decides which accounts do not qualify.",
     "6400 6900: tax preparer's advice, 2027 (income taxes and penalties).",
 )
+GUIDES["tax.federal_form"] = Guide(
+    BOARD,
+    "Federal, not the Act: a homeowners association that meets the tests of IRC § 528(c) may "
+    "elect each year to file Form 1120-H (the election is made by filing it); otherwise, or by "
+    "choice, it files Form 1120. Have the tax preparer confirm the form each year.",
+    "Form 1120-H: board decision recorded in the minutes (e.g. from fiscal year 2026).",
+)
+GUIDES["tax.nonresidential_lots"] = Guide(
+    DECLARATION,
+    "Federal, not the Act: Treas. Reg. § 1.528-4(c) counts a subdivision's lots as residential "
+    "when at least 85% of them are zoned for residences. The Declaration's use restrictions "
+    "say which lots may be used for homes.",
+    "Blank (every lot is for a home): Declaration, use restrictions.",
+)
 GUIDES["tax.1099_misc_categories"] = Guide(
     BOARD,
     "Federal, not the Act: the IRS Instructions for Forms 1099-MISC and 1099-NEC say which "
