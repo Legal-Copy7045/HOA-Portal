@@ -514,3 +514,27 @@ def test_a_refused_confirm_can_be_tried_again(board, monkeypatch):
         rw.apply(token, actor=board)
     monkeypatch.setattr(rw, "_apply", real)
     assert rw.apply(token, actor=board)["saved"] == 1
+
+
+def test_the_preview_value_is_checked_again_under_the_rules_lock(board):
+    """Aikido #34: set_rule takes the row's lock first, then refuses when the
+    value is not the one the preview showed (a change between the workbook's
+    first look and the write)."""
+    from community.services import CommunityError, set_rule
+
+    set_rule(key="vote.min_open_days", value="12", citation="Bylaws § 2.11", actor=board)
+    with pytest.raises(CommunityError, match="Changed by someone"):
+        set_rule(
+            key="vote.min_open_days",
+            value="10",
+            citation="Bylaws § 2.11(a)",
+            expected=["", ""],
+            actor=board,
+        )
+    set_rule(
+        key="vote.min_open_days",
+        value="10",
+        citation="Bylaws § 2.11(a)",
+        expected=["12", "Bylaws § 2.11"],
+        actor=board,
+    )

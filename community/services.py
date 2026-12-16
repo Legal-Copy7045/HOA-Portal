@@ -2631,6 +2631,7 @@ def set_rule(
     actor,
     request: HttpRequest | None = None,
     effective_month=None,
+    expected=None,
     _agreed: bool = False,
 ):
     """Record a rule's value and citation. The monthly {term} amount
@@ -2655,22 +2656,34 @@ def set_rule(
     problem = citation_problem(key, value, citation)
     if problem:
         raise CommunityError(problem)
-    if not _agreed:
-        # Control thresholds and the confirm window (owner 2026-12-02, D168
-        # addendum, core.rule_guard): tightening is one board member's at
-        # once; loosening goes the way of lowering the security level and
-        # returns the waiting proposal instead of the rule.
-        from core import rule_guard
-
-        try:
-            waiting = rule_guard.check(
-                key=key, value=value, citation=citation, notes=notes, actor=actor, request=request
-            )
-        except rule_guard.RuleGuardError as exc:
-            raise CommunityError(str(exc)) from exc
-        if waiting is not None:
-            return waiting
     with transaction.atomic():
+        # The row's lock first (Aikido #34): the guard below judges the value
+        # as it stands under the lock, and ``expected`` (the workbook's
+        # preview) refuses a change someone made since.
+        locked = GoverningRule.objects.select_for_update().filter(key=key).first()
+        now = [locked.value, locked.citation] if locked is not None else ["", ""]
+        if expected is not None and now != list(expected):
+            raise CommunityError("Changed by someone since the preview: upload the workbook again.")
+        if not _agreed:
+            # Control thresholds and the confirm window (owner 2026-12-02, D168
+            # addendum, core.rule_guard): tightening is one board member's at
+            # once; loosening goes the way of lowering the security level and
+            # returns the waiting proposal instead of the rule.
+            from core import rule_guard
+
+            try:
+                waiting = rule_guard.check(
+                    key=key,
+                    value=value,
+                    citation=citation,
+                    notes=notes,
+                    actor=actor,
+                    request=request,
+                )
+            except rule_guard.RuleGuardError as exc:
+                raise CommunityError(str(exc)) from exc
+            if waiting is not None:
+                return waiting
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
