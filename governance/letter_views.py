@@ -68,7 +68,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
     run = service.draft_run(letter) if policy.can(request.user, "letter.manage") else None
     return {
         "letter": letter,
-        "sheet": letter.facts,
+        "sheet": letter_facts.for_page(letter.facts),
         "unverified": found,
         "preview": letter_draft.highlighted(letter.body, found),
         "missing_headings": letter_draft.missing_headings(letter.body) if letter.body else [],
@@ -122,7 +122,11 @@ def presidents_letter_action(request, pk, action):
                     if post.get(f"drop-{key}"):
                         removed.append(key)
                     elif f"v-{key}" in post:
-                        values[key] = post.get(f"v-{key}", "")
+                        value = post.get(f"v-{key}", "")
+                        # A fact the records cannot give keeps its note until someone
+                        # types it (0.114 review BUG-001).
+                        if value.strip() or not letter_facts.unavailable(item):
+                            values[key] = value
             service.save_facts(letter, values=values, removed=removed, actor=user, request=request)
             messages.success(request, "Facts sheet saved. Approve it before drafting.")
         elif action == "refresh":

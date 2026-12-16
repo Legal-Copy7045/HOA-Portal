@@ -12,11 +12,6 @@
     </div>{% endif %}
   </div>
   {% workflow_stages vote %}
-  {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
-    {% include "governance/_vote_rule_warning.html" with testid="open-rule-warning" %}
-    <p class="small muted">Set when voting opens and closes. Voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Options and rules are frozen once open, and owners are emailed a personal link to their ballot.</p>
-    <form method="post" action="{% url 'vote_action' vote.pk 'open' %}" class="form-grid" data-confirm="Open voting? Options, rules and the opening time are frozen once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
-  </section>{% endif %}
   {% if can_extend %}<details class="panel"{% if extend_open %} open{% else %} hidden{% endif %} id="extend" data-hide-closed><summary>Extend the deadline</summary><div class="panel-body">
     <p class="small muted">Once only, before {{ vote.closes_at|date:"M j, Y g:i A" }}. Owners are told the new deadline and the reason.</p>
     <form method="post" action="{% url 'vote_action' vote.pk 'extend' %}" class="form-grid" data-confirm="Extend the deadline? This can be done only once.">{% csrf_token %}{% include "partials/form_errors.html" with form=extend_form %}{{ extend_form }}<div class="form-actions"><button type="submit">Extend deadline</button></div></form></div></details>{% endif %}
@@ -28,9 +23,9 @@
   {% if window_not_started %}<div class="alert info">{% icon "calendar" %}<span>Voting opens {{ vote.opens_at|date:"F j, Y g:i A" }} and closes {{ vote.closes_at|date:"F j, Y g:i A" }}.</span></div>{% endif %}
   {% if vote.kind == "formal" %}<div class="alert info" data-testid="vote-rules">{% icon "vote" %}<span>Formal vote: the result is binding, one ballot per home.{% if vote.vote_type != "general" %} <strong data-testid="vote-type">{{ vote.type_label }}.</strong>{% endif %}{% if vote.rules_sentence %} {{ vote.rules_sentence }}{% if vote.rules_source %} <span class="small muted">(From {{ vote.rules_source }}.)</span>{% endif %}{% endif %}</span></div>{% endif %}
   {% if vote.status != "draft" %}{% include "governance/_vote_rule_warning.html" %}{% endif %}
-  <div class="split">
+  <div class="{% if vote.status == "draft" %}draft-flow{% else %}split{% endif %}">
     <div>
-      {% if vote.description %}<section class="card prose">{{ vote.description|linebreaks }}</section>{% endif %}
+      {% if vote.description %}<section class="card" id="description">{% if vote.status == "draft" %}<h2>Description</h2>{% endif %}<div class="prose">{{ vote.description|linebreaks }}</div></section>{% endif %}
       {% if my_ballots %}
         <section class="card" id="ballot-recorded"><h2>Your ballot</h2>
           <ul class="list">{% for b in my_ballots %}<li class="voted">{% icon "check-circle" %}<span class="grow">{% if vote.secret %}{% if b.lot %}{{ b.lot.label }}: your{% else %}Your{% endif %} ballot was recorded.{% else %}{% if b.lot %}{{ b.lot.label }}: you{% else %}You{% endif %} voted on {{ b.cast_at|date:"M j, Y" }}{% if b.option %} for &ldquo;{{ b.option.label }}&rdquo;{% endif %}.{% endif %}</span></li>{% endfor %}</ul>
@@ -68,4 +63,10 @@
     <aside>{% include "governance/_who_voted.html" %}{% if voters %}<section class="card"><h3>Who voted</h3><ul class="list">{% for b in voters %}<li><div class="grow">{{ b.person.display_name }}{% if b.lot %} <span class="muted small">{{ b.lot.label }}</span>{% endif %}</div><span class="small">{{ b.option.label }}</span></li>{% endfor %}</ul></section>{% endif %}</aside>
   </div>
   {% include "governance/_documents.html" with target_pk=vote.pk %}
+  {# D-REWORK (owner 2026-12-15): Open voting comes last, after the documents it fixes. #}
+  {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
+    {% include "governance/_vote_rule_warning.html" with testid="open-rule-warning" %}
+    <p class="small muted">Set when voting opens and closes. Voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Options and rules are frozen once open, and owners are emailed a personal link to their ballot.</p>
+    <form method="post" action="{% url 'vote_action' vote.pk 'open' %}" class="form-grid" data-confirm="Open voting? Options, rules and the opening time are frozen once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
+  </section>{% endif %}
 {% endblock %}

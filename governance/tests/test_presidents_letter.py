@@ -720,10 +720,14 @@ def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client,
         url = reverse("presidents_letter_action", args=[letter.pk, action])
         assert f'id="{form_id}" action="{url}"' in page
         assert f'form="{form_id}"' in row.group(1)
-    # No definition-list indent: the label, box and "Leave out" share one .field.
+    # No definition-list indent. D-REWORK (owner 2026-12-15, "This is also a mess"): one table
+    # row per fact, its label tied to its box, then the Leave out box and the source.
     assert '<dl class="facts">' not in page
     assert re.search(
-        r'<div class="field facts-field">\s*<label for="v-[^"]+">.*?<input id="v-', page, re.S
+        r'<tr data-testid="fact-row">\s*<th scope="row" class="fact"><label for="v-([^"]+)">'
+        r'.*?<input id="v-\1".*?name="drop-\1"',
+        page,
+        re.S,
     )
     assert "Leave out" in page
 
@@ -764,3 +768,30 @@ def test_one_word_names_and_legal_names_are_caught_but_not_surnames_alone():
         "a person's name"
     ]
     assert letter_facts.find_personal("The Quillfeathers hosted it", terms) == []
+
+
+def test_a_fact_the_records_cannot_give_can_still_be_typed(w, client):
+    """0.113 review BUG-001: a fact shown as a note ("Not in the imported history") keeps an
+    Enter it box; saving the sheet with the box empty keeps the note, a typed value replaces it."""
+    letter = service.start(FY, actor=w["pres"])
+    item = next(
+        i
+        for s in letter.facts["sections"]
+        for i in s["items"]
+        if i.get("kind") not in ("list", "money", "count", "percent")
+    )
+    key = item["key"]
+    service.save_facts(
+        letter, values={key: letter_facts.NOT_IN_HISTORY}, removed=[], actor=w["pres"]
+    )
+    _fresh(client, w["pres"])
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    assert 'data-testid="fact-unavailable"' in page
+    assert f'<summary>Enter it</summary><label for="v-{key}" class="sr-only">' in page
+    url = reverse("presidents_letter_action", args=[letter.pk, "facts"])
+    client.post(url, {f"v-{key}": ""})
+    letter.refresh_from_db()
+    assert _facts(letter.facts)[key] == letter_facts.NOT_IN_HISTORY
+    client.post(url, {f"v-{key}": "Closed March 3"})
+    letter.refresh_from_db()
+    assert _facts(letter.facts)[key] == "Closed March 3"

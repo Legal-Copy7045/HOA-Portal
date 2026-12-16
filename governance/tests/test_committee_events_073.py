@@ -285,7 +285,7 @@ def test_owners_sign_up_for_an_item_and_cannot_take_more_than_is_wanted(client, 
     client.force_login(w["bob"])
     page = html.unescape(client.get(reverse("event_detail", args=[e.pk])).content.decode())
     sheet_html = page.split('data-testid="want-list"')[1].split("</table>")[0]
-    assert "Chairs" in sheet_html and "Nobody yet" in sheet_html and "remaining" in sheet_html
+    assert "Chairs" in sheet_html and "Nobody yet" in sheet_html and "still needed" in sheet_html
     assert (
         client.post(reverse("event_want_signup", args=[chairs.pk]), {"quantity": 4}).status_code
         == 302

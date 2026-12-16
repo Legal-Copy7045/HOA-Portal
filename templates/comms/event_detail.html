@@ -104,42 +104,41 @@
         <span class="small muted">To change how many or the note, use Change on its line below.</span>{% elif r.asked == "accepted" %}<span class="status tone-success">Accepted</span>{% endif %}</li>{% endfor %}</ul>
     </div></div>{% endif %}
     {% if social.wants %}<p class="small muted" data-testid="bring-summary">{{ social.wants|length }} item{{ social.wants|length|pluralize }} · {{ social.still_needed }} still need{{ social.still_needed|pluralize:"s," }} people</p>
-    {# The sign-up sheet (owner 2026-12-05): Item | Requested | Quantity | Person; each sign-up its own row, then what remains with "I'll bring". Stacked rows on a phone. #}
+    {# The sign-up sheet (owner 2026-12-05): Item | Requested | Quantity | Person. D-REWORK (owner 2026-12-15, "Can we line up the What to bring items?"): one row per item (what is requested, what is still needed, "I'll bring", "Change item") and one row per person under it; both tables share one column grid (comms/_bring_cols.html), so their columns line up. Stacked rows on a phone. #}
     {# data-wide: stacks on phones with its own layout (table.bring in site.css), as the approved mockup #}
     <table class="bring" data-wide data-testid="want-list">
-      <thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th><th>Person</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      {% include "comms/_bring_cols.html" %}
       {% for w in social.wants %}<tbody class="item" data-testid="want-row">
+        <tr class="item-head"{% if w.left > 0 %} data-testid="want-count"{% endif %}>
+          <td class="itemcell"><span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span></td>
+          <td class="num requested">{{ w.want.needed }}</td>
+          {% if w.left > 0 %}<td class="num left"><strong>{{ w.left }}</strong> <span class="small">still needed</span></td>
+          <td class="who">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup actions-row">{% csrf_token %}
+            <button type="submit" class="small" data-testid="want-signup"{% clarity_unmask %}>I'll bring</button>
+            <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }}</label><select id="wq-{{ w.want.pk }}" name="quantity">{% for n in w.choices %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+            {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
+          </form>{% endif %}</td>
+          {% else %}<td class="num left"><span class="status tone-success" data-testid="want-covered">Covered</span></td><td class="who"></td>{% endif %}
+          <td class="acts">{% if social.runs and social.bring_open %}<details class="bring-change want-change"><summary{% clarity_unmask %}>Change item</summary><div class="change-body">
+            <form method="post" action="{% url 'event_want_action' w.want.pk 'change' %}" class="inline-fields">{% csrf_token %}
+              <label for="wi-{{ w.want.pk }}">Item</label><input id="wi-{{ w.want.pk }}" type="text" name="item" value="{{ w.want.item }}" maxlength="80" required>
+              <label for="wn-{{ w.want.pk }}">Requested</label><input id="wn-{{ w.want.pk }}" type="number" name="needed" value="{{ w.want.needed }}" min="1" max="999" class="qty" required>
+              <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
+            <form method="post" action="{% url 'event_want_action' w.want.pk 'remove' %}" data-confirm="Take this item off the list? People who signed up keep their lines.">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove item</button></form>
+          </div></details>{% endif %}</td>
+        </tr>
         {% for r in w.lines %}<tr class="signer" data-testid="bring-signer">
-          <td class="itemcell">{% if forloop.first %}<span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span>{% endif %}</td>
-          <td class="num requested">{% if forloop.first %}{{ w.want.needed }}{% endif %}</td>
+          <td class="itemcell"></td><td class="num requested"></td>
           <td class="num qty">{{ r.line.quantity }}</td>
           <td class="who">{{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}{% include "comms/_bring_asked.html" %}{% if social.sees_homes %}{% if r.added_by %}<div class="small muted" data-testid="bring-added-by">Added by {{ r.added_by }}</div>{% endif %}{% if r.changed_by %}<div class="small muted" data-testid="bring-changed-by">Changed by {{ r.changed_by }}</div>{% endif %}{% endif %}{% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}</td>
           <td class="acts">{% if r.can_change %}<details class="bring-change"><summary{% clarity_unmask %}>Change</summary><div class="change-body">
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}" class="inline-fields">{% csrf_token %}<input type="hidden" name="item" value="{{ r.line.item }}">
               <label for="bq-{{ r.line.pk }}">How many</label><input id="bq-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="{{ r.line.quantity|add:w.left }}" class="qty" inputmode="numeric">
-          <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
+              <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
               <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
           </div></details>{% endif %}</td>
-        </tr>{% empty %}<tr class="signer">
-          <td class="itemcell"><span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span></td>
-          <td class="num requested">{{ w.want.needed }}</td><td class="num qty muted">–</td><td class="who muted">Nobody yet</td><td></td>
-        </tr>{% endfor %}
-        {% if w.left > 0 %}<tr class="remaining" data-testid="want-count">
-          <td class="itemcell"></td><td class="num lbl">remaining</td><td class="num left"><strong>{{ w.left }}</strong><span class="phone-only"> remaining</span></td>
-          <td colspan="2">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup">{% csrf_token %}
-            <button type="submit" class="small" data-testid="want-signup"{% clarity_unmask %}>I'll bring</button>
-            <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }}</label><select id="wq-{{ w.want.pk }}" name="quantity">{% for n in w.choices %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
-            {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
-          </form>{% endif %}</td>
-        </tr>{% else %}<tr class="covered"><td class="itemcell"></td><td class="num lbl"></td><td class="num left"></td><td colspan="2"><span class="status tone-success" data-testid="want-covered">Covered</span></td></tr>{% endif %}
-        {% if social.runs and social.bring_open %}<tr class="item-edit"><td colspan="5"><details class="bring-change want-change"><summary{% clarity_unmask %}>Change this item</summary><div class="change-body">
-          <form method="post" action="{% url 'event_want_action' w.want.pk 'change' %}" class="inline-fields">{% csrf_token %}
-            <label for="wi-{{ w.want.pk }}">Item</label><input id="wi-{{ w.want.pk }}" type="text" name="item" value="{{ w.want.item }}" maxlength="80" required>
-            <label for="wn-{{ w.want.pk }}">Requested</label><input id="wn-{{ w.want.pk }}" type="number" name="needed" value="{{ w.want.needed }}" min="1" max="999" class="qty" required>
-            <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
-          <form method="post" action="{% url 'event_want_action' w.want.pk 'remove' %}" data-confirm="Take this item off the list? People who signed up keep their lines.">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
-        </div></details></td></tr>{% endif %}
+        </tr>{% empty %}<tr class="signer"><td class="itemcell"></td><td class="num requested"></td><td class="num qty muted">–</td><td class="who muted">Nobody yet</td><td class="acts"></td></tr>{% endfor %}
       </tbody>{% endfor %}
     </table>
     {% endif %}
@@ -153,20 +152,24 @@
 
     {% if social.others %}<h3{% clarity_unmask %}>Also bringing</h3>
     {# Same name (any case or spacing) is one entry with how many homes bring it. Other owners never see which home; the committee and the board do (owner 2026-12-08). #}
-    {# 0.108 (owner 2026-12-14): laid out as the "What to bring" table above, Item | Requested | Quantity | Person, so both read the same. Nobody requested these, so Requested is a dash. #}
+    {# D-REWORK (owner 2026-12-15): the same column grid as What to bring (comms/_bring_cols.html): one row per item with its total, then, for the committee and the board, one row per home. Nobody requested these, so Requested is a dash. #}
     {# data-wide: stacks on phones with its own layout (table.bring in site.css), as the What to bring table #}
     <table class="bring" data-wide data-testid="others-list">
-      <thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th><th>Person</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      {% include "comms/_bring_cols.html" %}
       {% for g in social.others %}<tbody class="item bring-row" data-testid="bring-row"{% if social.sees_homes %} data-home-list="1"{% endif %}>
-        {% if social.sees_homes %}{% for r, home in g.detail %}<tr class="signer">
-          <td class="itemcell">{% if forloop.first %}<span class="itemname nowrap" data-testid="bring-other-item">{{ g.item }}</span>{% if g.many_homes %} <span class="small muted" data-testid="bring-homes">{{ g.homes }} homes bringing</span>{% endif %}{% endif %}</td>
-          <td class="num requested muted">{% if forloop.first %}–{% endif %}</td>
+        {% if social.sees_homes %}<tr class="item-head">
+          <td class="itemcell"><span class="itemname" data-testid="bring-other-item">{{ g.item }}</span>{% if g.many_homes %} <span class="small muted" data-testid="bring-homes">{{ g.homes }} homes bringing</span>{% endif %}</td>
+          <td class="num requested muted">–</td>
+          <td class="num total">{{ g.quantity }}</td><td class="who"></td><td class="acts"></td>
+        </tr>
+        {% for r, home in g.detail %}<tr class="signer">
+          <td class="itemcell"></td><td class="num requested"></td>
           <td class="num qty">{{ r.line.quantity }}</td>
           <td class="who" data-testid="bring-home">{{ home }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}<div class="small muted">{% if r.added_by %}<span data-testid="bring-added-by">Added by {{ r.added_by }}</span>{% else %}added by the home{% endif %}{% if r.changed_by %} &middot; <span data-testid="bring-changed-by">Changed by {{ r.changed_by }}</span>{% endif %}</div>{% include "comms/_bring_asked.html" %}{% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}</td>
           <td class="acts">{% include "comms/_bring_other_change.html" %}</td>
         </tr>{% endfor %}
-        {% else %}<tr class="signer">
-          <td class="itemcell"><span class="itemname nowrap" data-testid="bring-other-item">{{ g.item }}</span></td>
+        {% else %}<tr class="item-head">
+          <td class="itemcell"><span class="itemname" data-testid="bring-other-item">{{ g.item }}</span></td>
           <td class="num requested muted">–</td>
           <td class="num qty">{{ g.quantity }}</td>
           <td class="who">{% if g.many_homes %}<span data-testid="bring-homes">{{ g.homes }} homes bringing</span>{% elif g.mine %}You{% else %}A neighbor{% endif %}{% if g.mine and g.many_homes %} <span class="small muted">(you too)</span>{% endif %}{% for n in g.notes %}<div class="small">{{ n }}</div>{% endfor %}</td>
