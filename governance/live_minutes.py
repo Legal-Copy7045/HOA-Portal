@@ -941,6 +941,64 @@ def deliver(minutes_id: int, *, actor) -> dict:
 # --- Reading -----------------------------------------------------------------------------------
 
 
+RECUSED_LINE = (
+    "You're recused: this is your own matter, so its details are withheld here, as in your packet."
+)
+WITHHELD_ALL = (
+    "You're recused from an item of this meeting, and its part of these minutes could not be "
+    "told apart from the rest, so the text is withheld here. Ask the chair."
+)
+# Paragraphs that start a new part of the minutes after an item's block.
+_SECTION_STARTS = (
+    "Executive session:",
+    "Owner vote sent at the meeting",
+    "Actions taken without a meeting",
+    "Action items",
+    "General",
+    "Adjourned",
+)
+
+
+def text_for(meeting, user, text: str, *, private: bool = False) -> str:
+    """The minutes ``text`` as ``user`` may read it on the review page: an
+    item that is their own matter (D65) keeps its heading, with
+    ``RECUSED_LINE`` instead of its block (Aikido #12, owner 2026-12-16,
+    the packet's rule D197). When an own item's heading can't be found (the
+    chair rewrote it), nothing is shown (fail closed)."""
+    import re
+
+    if not text:
+        return text
+    items = agenda.meeting_items(meeting)
+    whole_executive = meeting.kind == MeetingKind.EXECUTIVE
+    own = [
+        i
+        for i in items
+        if (i.private and not whole_executive) == private and agenda.is_own_item(user, i)
+    ]
+    if not own:
+        return text
+    heads = {i.pk: re.compile(rf"^\d+\. {re.escape(i.title)}(?: \(.*\))?$") for i in items}
+    own_ids = {i.pk for i in own}
+    out, found, hiding = [], set(), False
+    for block in text.split("\n\n"):
+        head = block.split("\n", 1)[0]
+        hit = next((pk for pk, rx in heads.items() if rx.match(head)), None)
+        if hit is not None:
+            hiding = hit in own_ids
+            if hiding:
+                found.add(hit)
+                out.append(head + "\n" + RECUSED_LINE)
+                continue
+        elif hiding and head.startswith(_SECTION_STARTS):
+            hiding = False
+        if not hiding:
+            out.append(block)
+    if found != own_ids:
+        return WITHHELD_ALL
+    return "\n\n".join(out)
+
+
 def review_context(meeting, user) -> dict:
     minutes = minutes_of(meeting)
     me = agenda._person(user)
@@ -964,9 +1022,25 @@ def review_context(meeting, user) -> dict:
             .distinct()
             .count()
         )
+    may_edit = minutes is not None and _may_edit(meeting, user) and not minutes.published_at
     return {
         "minutes": minutes,
-        "may_edit": minutes is not None and _may_edit(meeting, user) and not minutes.published_at,
+        # Aikido #12: what a recused reader sees (the chair edits the whole).
+        "text_shown": (
+            ""
+            if minutes is None
+            else minutes.text
+            if may_edit
+            else text_for(meeting, user, minutes.text)
+        ),
+        "private_shown": (
+            ""
+            if minutes is None
+            else minutes.private
+            if may_edit
+            else text_for(meeting, user, minutes.private, private=True)
+        ),
+        "may_edit": may_edit,
         "approvers": sorted(_names(approvers).values()),
         "approved_by_me": me is not None and me.pk in approvers,
         "hold": approval_hold(meeting, minutes) if minutes and not minutes.published_at else "",

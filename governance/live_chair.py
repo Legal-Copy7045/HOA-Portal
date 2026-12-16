@@ -875,9 +875,17 @@ def extend_board(out: dict, meeting, user, request) -> dict:
         else []
     )
     current = live_row.current_item if live_row is not None else None
+    # Aikido #12 (owner 2026-12-16): a member whose own matter the current
+    # item is reads its title only, as in their packet copy (D197): no
+    # description, documents, motion or notes. The chair runs it as before.
+    out["own_current"] = bool(
+        current is not None and not out.get("is_chair") and agenda.is_own_item(user, current)
+    )
     if current is not None:
         out["current_work"] = work_for(meeting, current)
-        out["current_documents"] = agenda.item_documents(current, user)
+        out["current_documents"] = (
+            [] if out["own_current"] else agenda.item_documents(current, user)
+        )
         out["may_owner_vote"] = bool(
             out.get("is_chair") and current.needs_decision and not current.private
         )

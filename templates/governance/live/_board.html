@@ -47,10 +47,10 @@
       </div>{% endif %}
     </section>
     {% else %}
-    <section class="card stack" data-testid="live-current"><p class="eyebrow">Now discussing</p><h2>{{ item.title }}</h2>{% if item.brought_forward %}<p class="small muted" data-testid="live-forward-note">Brought forward from the floor: not in the posted notice.</p>{% endif %}
+    <section class="card stack" data-testid="live-current"><p class="eyebrow">Now discussing</p><h2>{{ item.title }}</h2>{% if own_current %}<p class="alert info small" data-testid="live-own-item">You're recused: this is your own matter. Its details are withheld here, as in your packet.</p>{% else %}{% if item.brought_forward %}<p class="small muted" data-testid="live-forward-note">Brought forward from the floor: not in the posted notice.</p>{% endif %}
       {% if item.description %}<p class="small">{{ item.description|truncatechars:400 }}</p>{% endif %}
       {% if current_documents %}<p class="small">From the packet: {% for d in current_documents %}<a href="{% url 'document_detail' d.pk %}" target="_blank" rel="noopener">{{ d.title }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-      {% if not decision and item.needs_decision %}<p><strong>Motion:</strong> {% if item.motion_text %}{{ item.motion_text }}{% else %}<span class="muted">(being written)</span>{% endif %}</p>{% endif %}
+      {% if not decision and item.needs_decision %}<p><strong>Motion:</strong> {% if item.motion_text %}{{ item.motion_text }}{% else %}<span class="muted">(being written)</span>{% endif %}</p>{% endif %}{% endif %}
     </section>
     {% endif %}
   {% endwith %}{% endif %}

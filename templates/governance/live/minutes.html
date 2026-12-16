@@ -15,8 +15,8 @@
         <label for="mn-text">Minutes</label><textarea id="mn-text" name="text" rows="24" maxlength="60000" data-testid="minutes-text">{{ minutes.text }}</textarea>
         {% if private_visible and minutes.private or private_visible and m.kind != "executive" %}<label for="mn-private">Executive session (board only, never sent to owners)</label><textarea id="mn-private" name="private" rows="6" maxlength="60000">{{ minutes.private }}</textarea>{% endif %}
         <div><button type="submit" class="secondary" data-testid="minutes-save">Save the draft</button></div></form>
-      {% else %}<pre class="minutes-text" data-testid="minutes-text">{{ minutes.text }}</pre>
-        {% if private_visible and minutes.private %}<h2>Executive session (board only)</h2><pre class="minutes-text">{{ minutes.private }}</pre>{% endif %}{% endif %}
+      {% else %}<pre class="minutes-text" data-testid="minutes-text">{{ text_shown }}</pre>
+        {% if private_visible and minutes.private %}<h2>Executive session (board only)</h2><pre class="minutes-text">{{ private_shown }}</pre>{% endif %}{% endif %}
     </section>
     <aside class="stack">
       <section class="card stack" data-testid="minutes-approve"><h2>{% if minutes.published_at %}Published{% else %}Publish now, or approve next meeting{% endif %}</h2>
