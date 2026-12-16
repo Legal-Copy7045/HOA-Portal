@@ -23,3 +23,7 @@ Release 0.118.0 (owner 2026-12-16): fixes for the Aikido AI scan's verified logi
 ## Queued
 
 - **BUG-006 (info):** a written consent opened before a member became a party to its item can no longer reach its signatures (roadmap.md).
+
+## Readiness
+
+- Whole suite on Bruce (run 49726452397, merged with 0.114): 26,171 passed; 2 failed on test text for the agent's fetch (fixed). Walk: live_meeting step 10 (known lane timing) and `/finance/accounting/chart/` phone "Name" cut off, which main's nightly walk on 0.114 also fails (not this release's).
