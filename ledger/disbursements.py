@@ -871,7 +871,14 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             RULE, batch.total_cents
         )
         again = any(d.approver_id == actor.pk for d in state.approvals)
-        short = proposer or again or state.have + 1 < state.needed
+        recipient = person_id is not None and person_id in recipient_person_ids(batch)
+        # D67: a surplus distribution approved by one of its recipients needs
+        # two approvals, even where the row is set to one board member: the
+        # proposer who is a recipient never completes it by the row (Aikido
+        # #33, owner 2026-12-16).
+        surplus_recipient = recipient and batch.kind == DisbursementKind.SURPLUS
+        needed = max(state.needed, 2) if surplus_recipient else state.needed
+        short = proposer or again or state.have + 1 < needed
         alone = short and approval_rules.fallback(RULE, actor, request, started_at=batch.created_at)
         if proposer and not alone:
             raise DisbursementError(
@@ -890,13 +897,12 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             RULE,
             actor,
             request,
-            is_starter=batch.proposed_by_id == actor.pk and not alone,
+            is_starter=batch.proposed_by_id == actor.pk and not alone and not surplus_recipient,
             amount_cents=batch.total_cents,
             started_at=batch.created_at,
             error=DisbursementError,
             words="You proposed this disbursement; a different board member must approve it.",
         )
-        recipient = person_id is not None and person_id in recipient_person_ids(batch)
         if recipient and batch.kind != DisbursementKind.SURPLUS:
             raise DisbursementError(
                 "You are an owner on the account this refunds; another board member must approve."

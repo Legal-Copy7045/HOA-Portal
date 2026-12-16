@@ -214,6 +214,21 @@ def test_a_disbursement_approved_by_its_proposer_under_one_is_recorded_and_email
     assert any("Done by one person" in m.subject for m in mail.outbox)
 
 
+def test_a_surplus_proposer_who_is_a_recipient_still_needs_a_second_approver_under_one(board):
+    """Aikido #33 (owner 2026-12-16): D67's two approvers hold for a
+    recipient, the proposer included, even with the row set to one."""
+    from community.tests.factories import LotFactory
+    from ledger import disbursements as disb
+
+    b1 = make_member(board=True, lots=[LotFactory(street_address="9 Review Way")])
+    ar._record("disbursement.approve", ar.APPROVERS, ONE, actor=None, how="test")
+    batch = _surplus(b1)
+    state = disb.approve(batch, actor=b1, request=fresh(b1))
+    assert state.status == "awaiting" and state.needed == 2
+    assert not ApprovalRuleUse.objects.filter(key="disbursement.approve").exists()
+    assert disb.approve(batch, actor=board[0], request=fresh(board[0])).status == "approved"
+
+
 # --- B5 ------------------------------------------------------------------------------------
 
 
