@@ -229,6 +229,20 @@ def test_a_surplus_proposer_who_is_a_recipient_still_needs_a_second_approver_und
     assert disb.approve(batch, actor=board[0], request=fresh(board[0])).status == "approved"
 
 
+def test_a_surplus_recipient_never_approves_alone_by_a_fallback(board, monkeypatch):
+    """0.118 Aikido PR comment: setup mode or a sole board member's fallback
+    never lets a recipient complete a surplus distribution alone (D67)."""
+    from community.tests.factories import LotFactory
+    from ledger import disbursements as disb
+
+    b1 = make_member(board=True, lots=[LotFactory(street_address="9 Review Way")])
+    ar._record("disbursement.approve", ar.APPROVERS, ONE, actor=None, how="test")
+    batch = _surplus(b1)
+    monkeypatch.setattr(ar, "fallback", lambda *a, **k: "Nobody else can act (test).")
+    state = disb.approve(batch, actor=b1, request=fresh(b1))
+    assert state.status == "awaiting" and state.needed == 2
+
+
 # --- B5 ------------------------------------------------------------------------------------
 
 

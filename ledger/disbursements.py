@@ -879,7 +879,13 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
         surplus_recipient = recipient and batch.kind == DisbursementKind.SURPLUS
         needed = max(state.needed, 2) if surplus_recipient else state.needed
         short = proposer or again or state.have + 1 < needed
-        alone = short and approval_rules.fallback(RULE, actor, request, started_at=batch.created_at)
+        # Nor by a fallback (setup mode, a sole board member): D67's two
+        # approvers hold for a recipient (0.118 Aikido PR comment).
+        alone = (
+            not surplus_recipient
+            and short
+            and approval_rules.fallback(RULE, actor, request, started_at=batch.created_at)
+        )
         if proposer and not alone:
             raise DisbursementError(
                 approval_rules.refusal(

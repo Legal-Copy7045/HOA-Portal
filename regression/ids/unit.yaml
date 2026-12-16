@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-23668
+# highest issued: UNIT-23670
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18718,3 +18718,5 @@ UNIT-23280: "core/tests/test_cloudflare_edge.py::test_a_failed_hsts_read_stops_t
 UNIT-23281: "core/tests/test_cloudflare_edge.py::test_a_denied_hsts_read_is_shown_as_unreadable_and_check_fails"
 UNIT-23282: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[account-phone-code]"
 UNIT-23668: "governance/tests/test_live_recusal_0118.py::test_a_closed_private_vote_shows_a_recused_member_the_title_only"
+UNIT-23669: "core/tests/test_approval_rules_review_0870.py::test_a_surplus_recipient_never_approves_alone_by_a_fallback"
+UNIT-23670: "core/tests/test_recovery_kit_d137.py::test_a_key_that_can_write_under_backups_only_is_refused_and_stores_nothing"

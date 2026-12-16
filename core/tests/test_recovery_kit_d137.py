@@ -150,10 +150,12 @@ def test_a_read_only_key_passes():
     client = FakeS3()
     assert credential_checks.read_only_problem(client, "b") is None
     kinds = [c[0] for c in client.calls]
-    assert kinds == ["list", "get", "put", "delete", "delete"]
-    # The write probe is outside backups/, never under the lock.
-    put = next(kw for k, kw in client.calls if k == "put")
-    assert put["Key"].startswith("connection-test/")
+    assert kinds == ["list", "get", "put", "put", "delete", "delete"]
+    # The storing write probe is outside backups/, never under the lock; the
+    # one under backups/ can't store anything (0.118 Aikido PR comment).
+    puts = [kw for k, kw in client.calls if k == "put"]
+    assert puts[0]["Key"].startswith("connection-test/") and "ContentMD5" not in puts[0]
+    assert puts[1]["Key"].startswith("backups/") and puts[1]["IfMatch"]
 
 
 def test_an_empty_bucket_still_proves_read_access():
@@ -183,6 +185,25 @@ def test_a_key_that_can_delete_under_backups_only_is_refused():
     result = credential_checks.read_only_problem(client, "b")
     assert result.code == "can_write"
     assert any(k == "delete" and kw["Key"].startswith("backups/") for k, kw in client.calls)
+
+
+class PrefixScopedWrite(FakeS3):
+    """A key allowed to write under backups/ only (0.118 Aikido PR comment):
+    the never-stores probe there is refused by its checks, not its rights."""
+
+    def put_object(self, **kw):
+        self.calls.append(("put", kw))
+        if kw["Key"].startswith("backups/"):
+            raise self._err("BadDigest")
+        raise self._err("AccessDenied")
+
+
+def test_a_key_that_can_write_under_backups_only_is_refused_and_stores_nothing():
+    client = PrefixScopedWrite()
+    result = credential_checks.read_only_problem(client, "b")
+    assert result.code == "can_write"
+    put = next(kw for k, kw in client.calls if k == "put" and kw["Key"].startswith("backups/"))
+    assert put["ContentMD5"] and put["IfMatch"]
 
 
 def test_a_key_that_can_delete_is_refused():

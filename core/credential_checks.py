@@ -1094,9 +1094,11 @@ def offsite_read_client(key_id: str | None = None, secret: str | None = None):
 
 def read_only_problem(client, bucket: str) -> TestResult | None:
     """Prove a key lists and reads the bucket and can neither write nor
-    delete (D137). None when it is read-only. The write probe goes outside
-    backups/ (never under the lock); if a write goes through, the probe is
-    removed again with the same key and the key is refused."""
+    delete (D137). None when it is read-only. The storing write probe goes
+    outside backups/ (never under the lock); if a write goes through, the
+    probe is removed again with the same key and the key is refused. Under
+    backups/ only probes that can't store or remove anything are made."""
+    import hashlib
     import uuid
 
     from core import offsite
@@ -1130,6 +1132,37 @@ def read_only_problem(client, bucket: str) -> TestResult | None:
 
         with contextlib.suppress(Exception):
             client.delete_object(Bucket=bucket, Key=probe)
+        return failed("can_write", CAN_WRITE_WORDS)
+    # 0.118 Aikido PR comment (with #19): a write under backups/ itself, where
+    # a key scoped by prefix could still be allowed to write. A write that
+    # can't succeed even where it is allowed (wrong digest, a version that
+    # isn't there), so nothing lands under the lock: refused before the
+    # checks = read-only; refused by the checks = it may write.
+    wrong_md5 = base64.b64encode(hashlib.md5(b"not the body", usedforsecurity=False).digest())
+    backup_probe = f"{offsite.PREFIX}read-only-probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=backup_probe,
+            Body=PROBE_BODY,
+            ContentMD5=wrong_md5.decode(),
+            IfMatch='"00000000000000000000000000000000"',
+        )
+    except Exception as exc:
+        code = s3_code(exc)
+        if code in _WRITE_REFUSED_AFTER_AUTH:
+            return failed("can_write", CAN_WRITE_WORDS)
+        if code not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot write ({code}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            client.delete_object(Bucket=bucket, Key=backup_probe)
         return failed("can_write", CAN_WRITE_WORDS)
     try:
         client.delete_object(Bucket=bucket, Key=f"connection-test/absent-{uuid.uuid4().hex}.txt")
