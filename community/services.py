@@ -635,6 +635,9 @@ def _reopen_account(account_id: int | None) -> None:
 def set_account_number(account: Account, number: str, *, actor, request=None) -> Account:
     """Use the management company's account number (shown on statements)."""
     _authorize(actor, "account.manage")
+    # Never on one's own home's account (D65, Aikido #29): the number goes
+    # on its statements and payment slips.
+    _refuse_own_account(actor, account, "number_set", request)
     number = (number or "").strip()
     if not number or len(number) > 40:
         raise CommunityError("Enter the account number (up to 40 characters).")

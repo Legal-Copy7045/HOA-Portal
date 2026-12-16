@@ -682,6 +682,8 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             raise LiveMeetingError("This item has already been decided.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("A vote is already open.")
+        if agenda._open_consent(item) is not None:  # never both paths (Aikido #39)
+            raise LiveMeetingError("A written consent is open for this item.")
         agenda._refuse_own(actor, item, "live_open_vote", request)
         eligible, excluded = agenda.voters(item)
         q = quorum(meeting, [p.pk for p in eligible])
