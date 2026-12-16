@@ -401,4 +401,4 @@ def test_a_pull_requests_walk_crawls_no_pages_unless_asked(monkeypatch):
     _added, opened = _scoped_stage(monkeypatch, pages_only)
     assert len(opened) == 1
     source = (ROOT / "regression" / "run.py").read_text(encoding="utf-8")
-    assert '"walk: page crawl", "skip"' in source
+    assert "walk: no page crawl" in source

@@ -891,7 +891,8 @@ def stage_walkthrough(st: Stage) -> None:
 
     try:
         if not crawl:
-            st.add("walk: page crawl", "skip", "pages are crawled by the nightly whole walk")
+            # A printed line, not a check: a new skip would read as "new since the baseline".
+            print("walk: no page crawl (pages are crawled by the nightly whole walk)", flush=True)
         else:
             _code, text = run_streaming(
                 [
