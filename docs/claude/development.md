@@ -146,6 +146,14 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   ready: both at once start two CI runs and the second cancels the first (0.50.0). A run started by
   hand (`workflow_dispatch`) scans the whole history for secrets; judge its other jobs, and rely on
   the pull request's own run for the secrets result.
+- **Function first, polish after; never wait for the owner** (owner 2026-12-16: "my goal is to try and
+  get releases out quickly, while allowing non-critical issues (UI etc) to be swept in a catch-up
+  release after the fact"; "I only really want screenshots on meaningful changes. Don't hold releases
+  because of me."). A release merges once its checks pass. Screenshots go to the owner only for a
+  meaningful visual change (a new or reworked page or flow, not spacing, wording or small fixes), sent
+  with or after the merge, never as a gate; his tweaks, low walk findings and other non-critical issues
+  go into a later catch-up release. Decisions that change a rule, money, security or the law still go
+  to him first.
 - **Aikido first, then the long run** (owner 2026-12-16, "Yes"; corrected the same day: Aikido skips
   draft pull requests). Push the final changes, mark the pull request ready, and watch for Aikido's
   review comments (bot `aikido-pr-checks[bot]`, inline comments and reviews) for the first few minutes.
