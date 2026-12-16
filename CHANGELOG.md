@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.119.1 — 2026-12-16
+
+Fix only: the release checks of 0.119.0.
+
+- Fix: a made-up test address in the heartbeat tests looked like a private value to the repository's privacy check, which held back the 0.119.0 release. It is now a plain made-up address. Nothing in the portal changes; 0.119.0's notes below apply.
+
 ## 0.119.0 — 2026-12-16
 
 The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).
