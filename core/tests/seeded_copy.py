@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import hashlib
 import io
 import json
@@ -45,11 +46,11 @@ from pathlib import Path
 from django.conf import settings
 from django.db import connections, transaction
 
-from core.tests import template_db
+from core.tests import clock, template_db
 
 ALIAS = template_db.ALIAS
 # Bump when the way a seed is made or kept changes.
-FORMAT = "hoa-test-seed/1"
+FORMAT = "hoa-test-seed/2"  # 2: the kept files name the moment the seed began
 DATASET = "oak_creek"
 
 
@@ -82,7 +83,11 @@ def demo_module(stdout=None):
     Inside, the default connection holds the seeded community in an open
     transaction (a test's own transaction is a savepoint within it); ``seed_demo``'s
     summary is written to ``stdout``. Needs the database unblocked (a module
-    fixture's ``django_db_blocker.unblock()``)."""
+    fixture's ``django_db_blocker.unblock()``).
+
+    Gives the moment the seed began: the seed is made on one day
+    (``core/tests/clock.py``), and a test that uses it after midnight runs
+    ``clock.at`` that moment (0.120.1)."""
     out = stdout if stdout is not None else io.StringIO()
     if not enabled():
         atomic = transaction.atomic()
@@ -90,18 +95,19 @@ def demo_module(stdout=None):
         try:
             from django.core.management import call_command
 
-            with _seed_settings():
+            with _seed_settings(), clock.one_day():
+                began = clock.began()
                 call_command("seed_demo", stdout=out)
-            yield
+            yield began
         finally:
             transaction.set_rollback(True)
             atomic.__exit__(None, None, None)
         return
-    with _copy_of_the_seed(out):
+    with _copy_of_the_seed(out) as began:
         atomic = transaction.atomic()
         atomic.__enter__()
         try:
-            yield
+            yield began
         finally:
             transaction.set_rollback(True)
             atomic.__exit__(None, None, None)
@@ -226,7 +232,7 @@ def _copy_of_the_seed(out):
         template_db._say(f"{_worker()}: demo copy {copy} in {took:.1f} s")
         with _files_in_store(kept["files"]):
             out.write(kept["stdout"])
-            yield
+            yield datetime.datetime.fromisoformat(kept["began"])
     finally:
         _point_at(connection, own)
         connection.close()
@@ -252,7 +258,8 @@ def _make_seed(connection, lock, own: str, seed: str, day: str) -> None:
     try:
         _point_at(connection, seed)
         apply_runtime_grants(using=ALIAS)
-        with _store_swapped(fresh), _seed_settings(), transaction.atomic():
+        with _store_swapped(fresh), _seed_settings(), clock.one_day(), transaction.atomic():
+            began = clock.began()
             call_command("seed_demo", stdout=out)
             # A module seeded inside its own transaction, never committed, so
             # nothing waiting for a commit ever ran (an audit row, a queued task):
@@ -273,6 +280,7 @@ def _make_seed(connection, lock, own: str, seed: str, day: str) -> None:
         json.dumps(
             {
                 "stdout": out.getvalue(),
+                "began": began.isoformat(),
                 "files": {n: base64.b64encode(b).decode("ascii") for n, b in files.items()},
             }
         ),

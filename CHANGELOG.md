@@ -18,6 +18,28 @@ Releases are no longer held up by cosmetic findings (owner, 2026-12-16: "when we
 - Change (release steps, owner 2026-12-16): when Aikido comments on a release that has just been marked ready, the release goes back to draft and its CI run is cancelled, all the comments are fixed in one push, and then it is marked ready again, so the full CI runs once. After that first round, only a real security issue or a genuine medium-or-higher weakness holds the merge; low-risk and hardening comments go to the catch-up release.
 - Expected time: nothing added to a clean walk; about 5 to 15 minutes saved on every release from the shorter walk, about 1 to 1.5 hours saved whenever a cosmetic finding would have meant another full CI round, and 35 to 60 minutes per flaky flow.
 
+## 0.120.1 — 2026-12-16
+
+Test fix only: the test suite no longer fails when a run crosses midnight in the community's time zone (owner, 2026-12-16; 0.115.0's CI failed that way at 05:00 UTC and held up the night's releases). Nothing on screen changes and nothing needs doing.
+
+- Fix: a test that starts in the last half hour before midnight now runs on that day throughout (it read one day before midnight and another after).
+- Fix: the persona world and the demo seed are built on one day, and their tests run on that day after midnight (the sale "30 days ago" and a check issued "today" moved by a day).
+- Fix: the co-owner deed test reads its date once.
+
+## 0.120.0 — 2026-12-16
+
+A single board member can do all of setup alone (owner, 2026-12-16: "the home owners import needs to allow the single member to import themselves as well"; "the setup mode needs to allow a single board member to do everything, and not have to wait for other board members").
+
+- Fix: the only board member's own home in Import homes and owners. Before, it was imported only if their passkey or app check was still fresh when they opened the check page; once the check had lapsed, the home was quietly marked "Lists you: left for another board member" and skipped. Now it is always planned like any other home (its owners, collection stage and emails), shown as "Your home: you confirm it's you when you import", and Import asks for the passkey or app first, then records it as approved alone. With a second board member, one's own home is still left for them (D65).
+- Change: five steps that needed another board member even in setup mode can now be done alone, after a passkey or app check, in initial setup mode or by the only board member: approving the Annual Board Letter you sent, a committee's sender name you proposed, counting petty cash as its custodian, deciding an owner or contacts change you asked for (for the only board member, also one that removes or renames them; a request that adds them still goes to another board member), and correcting an opening balance with no 24-hour notice. Each is recorded and shown to the next board member, as before.
+- Unchanged (owner's choice): setup mode still refuses anything that moves real money (live payment keys, a live bank connection, real automatic charges and checks). Also unchanged: an owner's account recovery wait, the owners' vote on a special assessment (Declaration § 8.6), no board seat for oneself, and two people to reopen setup mode after it ends.
+
+## 0.119.1 — 2026-12-16
+
+Fix only: the release checks of 0.119.0.
+
+- Fix: a made-up test address in the heartbeat tests looked like a private value to the repository's privacy check, which held back the 0.119.0 release. It is now a plain made-up address. Nothing in the portal changes; 0.119.0's notes below apply.
+
 ## 0.119.0 — 2026-12-16
 
 The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).

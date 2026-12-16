@@ -434,6 +434,7 @@ def test_a_file_with_problems_cannot_be_imported(client, board):
 
 def test_the_importers_own_home_is_left_for_another_board_member(client):
     importer = make_member(board=True)
+    make_member(board=True)  # a colleague: the D65 guard applies, not the sole member's D177
     client.force_login(importer)
     with system_access("t"):
         mine = Person.objects.get(user=importer)
@@ -842,6 +843,7 @@ def test_own_owned_home_with_a_stage_is_left_and_the_rest_imported(client):
 
     own = LotFactory(number=71, street_address="71 Fictional Lane")
     me = make_member(board=True, lots=[own], email="board-own@example.test")
+    make_member(board=True)  # a colleague: the D65 guard applies, not the sole member's D177
     client.force_login(me)
     notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
     text = (
@@ -877,6 +879,7 @@ def test_own_stage_refusal_audit_survives_a_failed_import(client):
 
     own = LotFactory(number=73, street_address="73 Fictional Lane")
     me = make_member(board=True, lots=[own], email="board-own2@example.test")
+    make_member(board=True)  # a colleague: the D65 guard applies, not the sole member's D177
     client.force_login(me)
     notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
     text = (

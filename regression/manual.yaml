@@ -2297,3 +2297,7 @@
   check: "On the POC as a board member, desktop and phone: on Annual Board Letter choose Not sending a letter this year?, pick the closed year and give a reason; the year shows as No letter for <year> with the reason, and My items no longer asks to write it. Start a letter for another year, mark it as not being sent from its page: the page says so with the reason, nothing can be edited or signed, and Send it after all brings it back where it was (MAN-1021, D-LETTER-SKIP)."
   steps: "POC demo data; two board logins, desktop and phone."
   last: "not done yet"
+- key: "sole board member imports their own home after the check lapsed"
+  check: "On the POC with one board member, more than the confirm window after their last passkey or app check: Homes and owners → Import a register listing their own home: the check page shows the home as 'Your home: you confirm it's you when you import' and the note above the Import button, not 'left for another board member'; Import asks for the passkey or app, then imports it with the other homes; the home's owners include them and Settings → Sole board member lists the step (MAN-1022, 0.120.0)."
+  steps: "POC with the Blank dataset and one board member; a fictional register CSV listing their own email; desktop and phone."
+  last: "not done yet"
