@@ -21,6 +21,7 @@ from types import SimpleNamespace
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
 from audit.models import AuditEvent
 from community import register_import as ri
@@ -127,7 +128,7 @@ def test_sole_member_carries_their_own_homes_stage(client):
     own = LotFactory(number=71, street_address="71 Fictional Lane")
     me = make_member(board=True, lots=[own], email="board-own@example.test")
     _fresh(client, me)
-    notice = (datetime.date.today() - datetime.timedelta(days=12)).isoformat()
+    notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
     text = (
         f"{HEADER},collection_stage,last_notice_on,collection_citation\n"
         f"71,71 Fictional Lane,Me Myself,board-own@example.test,2019-06-14,,first,{notice},"
@@ -275,7 +276,7 @@ def test_sole_member_still_cannot_approve_a_request_that_adds_them():
         name="Board Member",
         email=sole.email,
         ownership_type="joint",
-        deed_date=datetime.date.today(),
+        deed_date=timezone.localdate(),
         deed=pdf("deed.pdf"),
         actor=owner,
     )
