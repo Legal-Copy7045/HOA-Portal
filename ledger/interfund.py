@@ -419,6 +419,11 @@ def line_choices(loan: InterfundLoan, kind: str) -> dict[str, list]:
     return {"lender": newest(lender), "borrower": newest(borrower)}
 
 
+# Both sides of one transfer between the funds' bank accounts post within
+# this many days of each other (Aikido #38).
+TRANSFER_DAYS = 5
+
+
 def record_movement(
     loan: InterfundLoan,
     *,
@@ -457,6 +462,13 @@ def record_movement(
     if abs(borrower_line.amount_cents) != amount:
         raise LoanError(
             "The two lines are different amounts: choose both sides of the same transfer."
+        )
+    if abs((lender_line.posted_on - borrower_line.posted_on).days) > TRANSFER_DAYS:
+        # Aikido #38: two unrelated lines of the same amount are not one
+        # transfer; both sides post within a few days of each other.
+        raise LoanError(
+            f"The two lines are more than {TRANSFER_DAYS} days apart: choose both sides of the "
+            "same transfer."
         )
     lender_cat = GLCategory.objects.filter(key=LENDER_KEY).first()
     borrower_cat = GLCategory.objects.filter(key=BORROWER_KEY).first()

@@ -1174,12 +1174,7 @@ def issue_checks(
     else:
         with system_access("checks to write"):
             _refuse_payment(actor, lines_to_issue(batch, line_ids), "issue", request)
-    today = timezone.localdate()
-    if issued_on > today:
-        raise DisbursementError("The issue date cannot be in the future.")
-    from ledger.books.periods import refuse_closed
-
-    refuse_closed(issued_on, error=DisbursementError, what="The issue date")  # D70
+    _check_issue_date(issued_on)
     out = []
     with transaction.atomic(), system_access("issue checks"):
         _lock(_BATCH_LOCK, batch.pk)
@@ -1299,10 +1294,18 @@ def mark_cleared(
     on = _event_date(on, check, "cleared")
     if bank_transaction is not None and bank_transaction.amount_cents != -check.amount_cents:
         raise DisbursementError("That bank line is not this check's amount.")
+    if bank_transaction is not None and bank_transaction.posted_on < check.issued_on:
+        # Aikido #41: a line from before the check was written is another payment.
+        raise DisbursementError("That bank line is from before the check was issued.")
     with transaction.atomic(), system_access("clear check"):
         _lock(_CHECK_LOCK, 0)
         if check_status(check) != "issued":
             raise DisbursementError("Only an issued check can be marked cleared.")
+        if (
+            bank_transaction is not None
+            and DisbursementCheckEvent.objects.filter(bank_transaction=bank_transaction).exists()
+        ):
+            raise DisbursementError("That bank line already cleared another check.")
         event = DisbursementCheckEvent.objects.create(
             check_record=check,
             kind=CheckEventKind.CLEARED,
@@ -1999,6 +2002,21 @@ def check_page(
 TWO_SIGNATURES_TEXT = "TWO SIGNATURES REQUIRED"
 
 
+def _check_issue_date(on: datetime.date, batch: DisbursementBatch | None = None) -> None:
+    """The date rules a check's date keeps, when written and when printed
+    (Aikido #48): never in the future, never in a closed period (D70), and
+    (with ``batch``) never before its approval."""
+    if on > timezone.localdate():
+        raise DisbursementError("The issue date cannot be in the future.")
+    from ledger.books.periods import refuse_closed
+
+    refuse_closed(on, error=DisbursementError, what="The issue date")  # D70
+    if batch is not None:
+        state = batch_state(batch)
+        if state.approved_at and on < timezone.localdate(state.approved_at):
+            raise DisbursementError("The issue date cannot be before the approval.")
+
+
 def checks_pdf(
     batch: DisbursementBatch, *, on: datetime.date, line_ids=None, actor, request=None
 ) -> bytes:
@@ -2016,6 +2034,7 @@ def checks_pdf(
         _refuse_payment(actor, lines, "print", request)
     if not lines:
         raise DisbursementError("There are no checks to print for this disbursement.")
+    _check_issue_date(on, batch)
     settings = CheckPrintSettings.get()
     from ledger.signers import needs_two, two_signatures_rule
 
@@ -2045,7 +2064,7 @@ def checks_pdf(
         actor=actor,
         request=request,
         target=batch,
-        metadata={"batch_id": batch.pk, "count": len(lines)},
+        metadata={"batch_id": batch.pk, "count": len(lines), "on": on.isoformat()},
     )
     return pdf.render_positioned(pages, title="Checks")
 

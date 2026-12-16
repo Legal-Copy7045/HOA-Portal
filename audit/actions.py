@@ -2747,7 +2747,9 @@ _SPECS = [
     _spec(
         "disbursement.register_exported", "Check register downloaded", "batch_id", "rows", "format"
     ),
-    _spec("disbursement.checks_printed", "Checks printed for check stock", "batch_id", "count"),
+    _spec(
+        "disbursement.checks_printed", "Checks printed for check stock", "batch_id", "count", "on"
+    ),
     _spec("disbursement.print_settings_saved", "Check printing positions saved"),
     _spec(
         "payments.unreachable",
