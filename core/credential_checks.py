@@ -868,6 +868,13 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
         problems.append("The sending number must be in +1... form.")
     if values.get("SMS_TEST_TO") and not _E164.match(values["SMS_TEST_TO"]):
         problems.append("The test number must be in +1... form.")
+    url = values.get("HEARTBEAT_URL")
+    if url:
+        from core import heartbeat_ping
+
+        problem = heartbeat_ping.url_problem(url)
+        if problem:
+            problems.append(f"The ping URL {problem}.")
     token = values.get("UBUNTU_PRO_TOKEN")
     if token and not re.match(r"^[A-Za-z0-9]{16,64}$", token):
         problems.append("An Ubuntu Pro token is 16 to 64 letters and digits.")
@@ -1316,8 +1323,21 @@ def _test_box() -> TestResult:
     return passed("The key is well formed. Nothing was sent anywhere.")
 
 
+def _heartbeat() -> TestResult:
+    from core import heartbeat_ping
+
+    url = credentials.get("HEARTBEAT_URL")
+    if not url:
+        return failed("not_configured", "No ping URL entered.")
+    ok, words = heartbeat_ping.send(str(url))
+    if not ok:
+        return failed("refused", words + " Check the URL in the monitor's settings.")
+    return passed(words + " One ping was sent; the monitor shows it as received.")
+
+
 TESTERS = {
     "livepatch": _livepatch,
+    "heartbeat": _heartbeat,
     "offsite_backup": _offsite_backup,
     "offsite_readonly": _offsite_readonly,
     "file_store_r2": _file_store_r2,

@@ -454,6 +454,10 @@ Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). Af
 
 See section 5.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live. Switching it on is one sysadmin's with a fresh check, and the board is told; no second board member approves it. (Online payments (Stripe) explains a refused live key as "a sysadmin proposes, another board member approves": that wording is older than this rule.)
 
+### 5.15 Outside heartbeat (Checkly)
+
+An outside service that expects a ping from the portal every few minutes and emails you when the pings stop, so you hear about a stopped server even when it can't send email itself. In Checkly, create a Heartbeat monitor with a period of 5 minutes and a grace of 10 minutes, copy its ping URL (it starts with `https://`), paste it here and press **Test and save**. Only the background worker reads this URL, so it runs the test: it sends one ping (Checkly shows it at once); reload the page after a minute and press Save again with the same URL, as the page says. The background worker then pings every 5 minutes. **Last ping** on this page says Working, Waiting (saved, no ping yet), Late (no ping for over 15 minutes: the worker may be stopped) or Failing (the last ping was refused or timed out). The URL is masked once saved and only the worker reads it. Any service with a plain heartbeat URL works the same way.
+
 ---
 
 ## 6. Load the homes and owners and invite a second board member

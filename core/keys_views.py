@@ -431,11 +431,19 @@ def _keys_service(request, svc):
             "default_model": _default_model() if svc.key == "ai_model" else "",
             "model_in_use": _model_in_use() if svc.key == "ai_model" else "",
             "livepatch": credential_checks.livepatch_state() if svc.key == "livepatch" else None,
+            "ping": _heartbeat_status() if svc.key == "heartbeat" else None,
             # D-KEYS: a test the background worker ran for this person.
             "worker_test": credential_checks.worker_test_shown(request.user, svc.key),
             "lock_result": _lock_result() if svc.key == "offsite_backup" else None,
         },
     )
+
+
+def _heartbeat_status():
+    """The outside heartbeat's last pings (0.119.0): times only, never the URL."""
+    from core import heartbeat_ping
+
+    return heartbeat_ping.status()
 
 
 def _lock_result():
