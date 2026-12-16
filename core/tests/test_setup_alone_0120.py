@@ -224,3 +224,36 @@ def test_with_a_colleague_the_requester_still_cannot_decide():
         services.decide_account_change(
             change, approve=True, actor=asker, request=_fresh_request(asker)
         )
+
+
+def test_sole_member_fills_their_co_owners_email_recorded_alone(client):
+    """Review of PR 179: the sole member's own-home email fill is recorded as
+    approved alone (SoloApproval and audit), like every other own-home step."""
+    from community.tests.factories import days_ago
+    from core.models import SoloApproval
+    from core.policy import SYSTEM
+
+    lot = LotFactory(number=1, street_address="100 Fictional Lane")
+    importer = make_member(board=True, lots=[lot])
+    mine = _person(importer)
+    with system_access("t"):
+        spouse = Person.objects.create(display_name="Lee Imaginary", email="")
+    services.record_ownership(person=spouse, lot=lot, start_date=days_ago(300), actor=SYSTEM)
+    _fresh(client, importer)
+    text = (
+        f"{HEADER}\n1,100 Fictional Lane,{mine.display_name},{mine.email},2019-06-14,joint\n"
+        "1,100 Fictional Lane,Lee Imaginary,lee.i@example.com,2019-06-14,joint\n"
+    )
+    record = _upload(client, text)
+    page = _check(client, record)
+    result = page.context["result"]
+    assert result.own_emails == [] and 1 in result.alone_lots
+    assert [f["lot"] for f in result.emails] == [1]
+    before = SoloApproval.objects.count()
+    client.post(
+        reverse("register_import_run", args=[record.pk]), {"expect": page.context["fingerprint"]}
+    )
+    with system_access("t"):
+        assert Person.objects.get(pk=spouse.pk).email == "lee.i@example.com"
+    assert SoloApproval.objects.count() > before
+    assert AuditEvent.objects.filter(action="sole_board.approved_alone").exists()

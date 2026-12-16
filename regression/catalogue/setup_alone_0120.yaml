@@ -2,7 +2,7 @@
 - feature: "The sole board member imports their own home in the register import whether or not their passkey or app check is fresh at the check: the home is planned like any other (owners, stage, emails), Import asks the fresh check first and each step is recorded as approved alone; with a colleague on the board the own home is still left for them (D65, D177)"
   since: "0.120.0"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_setup_alone_0120\\.py::test_(sole_member_imports|sole_member_carries|with_a_colleague_the_own_home|needs_fresh_counts)"]
+  match: ["^unit:core/tests/test_setup_alone_0120\\.py::test_(sole_member_imports|sole_member_carries|sole_member_fills|with_a_colleague_the_own_home|needs_fresh_counts)"]
 - feature: "The approval rules that had no fallback (Annual Board Letter, committee sender name, petty cash count, an account change one asked for, opening balance correction) fall back to setup mode and the sole board member with a fresh check; setup mode still refuses real money (owner's choice); with a colleague the requester still cannot decide their own account change (D112, D177, D181)"
   since: "0.120.0"
   docs: docs/claude/authorization.md

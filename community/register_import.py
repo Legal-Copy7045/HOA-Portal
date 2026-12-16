@@ -1244,6 +1244,22 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
         # D54 addendum: missing emails first, so an owner of another home in
         # the file with the same name and email is matched to them.
         for fill in result.emails:
+            if fill["lot"] in result.alone_lots:
+                # The sole board member's own home or household (D177): the
+                # step is recorded as approved alone, in this transaction
+                # (review of PR 179: the register-only fill records nothing).
+                from core import conflicts
+
+                with system_access("register import: own step"):
+                    person = Person.objects.get(pk=fill["person_id"])
+                conflicts.record_own_step(
+                    actor,
+                    person,
+                    area="register",
+                    action="fill_email",
+                    request=request,
+                    household=True,
+                )
             filled += services.fill_email_from_register(fill["person_id"], fill["email"])
         if filled:
             from audit.services import record_event
