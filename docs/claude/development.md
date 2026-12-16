@@ -161,8 +161,10 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   CI run it started (`gh api -X POST repos/{owner}/{repo}/actions/runs/<id>/cancel`: converting does
   not stop a run that has begun), fix every real one in one push, reply with the reason on each of the
   others (with the Claude Code footer), then mark it ready again, so the full CI runs once to the end.
-  A comment that arrives later is still answered before merge; fix it in the same release only when it
-  is real. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
+  After that first round (owner 2026-12-16, "yes"), a later comment (Aikido reviews every push) holds
+  the merge only when it is a real security issue, or a medium or higher that is a genuine weakness;
+  a low-risk or hardening comment gets a reply on the pull request ("queued for the catch-up
+  release"), goes on the catch-up list (`docs/claude/roadmap.md`), and starts no new push or CI run. Expected time: a few minutes of watching per release, against 40-50 minutes for each round
   of Aikido fixes that used to restart CI (0.118 fixed 9).
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
