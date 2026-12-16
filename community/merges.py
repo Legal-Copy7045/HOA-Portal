@@ -439,20 +439,22 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
     moved: list[dict] = []
     for o in list(_open(Ownership.objects.filter(person=dup)).order_by("pk")):
         end = max(on, o.start_date)
-        overlap = (
-            Ownership.objects.filter(person=keeper, lot_id=o.lot_id)
-            .filter(Q(end_date__isnull=True) | Q(end_date__gt=o.start_date))
-            .exists()
-        )
+        keeper_rows = Ownership.objects.filter(person=keeper, lot_id=o.lot_id)
+        # Aikido #21: only a row the keeper still holds makes a new one
+        # needless. An ended row that overlaps the duplicate's period only
+        # moves the new row's start to its end (periods never overlap), so
+        # the keeper never loses the home's current ownership.
+        still_holds = keeper_rows.filter(Q(end_date__isnull=True) | Q(end_date__gt=end)).exists()
         new = None
-        if not overlap:
+        if not still_holds:
+            ended = keeper_rows.filter(end_date__gt=o.start_date).order_by("-end_date").first()
             new = _create(
                 Ownership,
                 person=keeper,
                 lot_id=o.lot_id,
                 account_id=o.account_id,
                 ownership_type=o.ownership_type,
-                start_date=o.start_date,
+                start_date=max(o.start_date, ended.end_date) if ended else o.start_date,
                 end_date=o.end_date,
                 recorded_by=by,
             )
@@ -577,12 +579,16 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
     if _mailing(dp) and not _mailing(kp):
         if kp is None:
             kp = ContactProfile.objects.create(person=keeper)
-        before = kp.mail_to_home
+        before, before_lot = kp.mail_to_home, kp.mail_lot_id
         for name in MAILING_FIELDS:
             setattr(kp, name, getattr(dp, name))
         kp.mail_to_home = dp.mail_to_home
-        kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "updated_at"])
-        moved.append({"kind": "mailing", "before_to_home": before})
+        # The home "Same as my home's address" means goes with it (Aikido #59).
+        kp.mail_lot_id = dp.mail_lot_id
+        kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "mail_lot", "updated_at"])
+        moved.append(
+            {"kind": "mailing", "before_to_home": before, "before_mail_lot": before_lot}
+        )
     return moved
 
 
@@ -715,7 +721,8 @@ def _move_back(merge: PersonMerge, actor) -> list[dict]:
                 for name in MAILING_FIELDS:
                     setattr(kp, name, "")
                 kp.mail_to_home = item.get("before_to_home")
-                kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "updated_at"])
+                kp.mail_lot_id = item.get("before_mail_lot")
+                kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "mail_lot", "updated_at"])
                 back.append({"kind": kind})
     from community.services import _sync_profile_phone
 
