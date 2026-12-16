@@ -203,6 +203,7 @@ COUNTRY_PATHS = (
     "/accounts/2fa/webauthn/login/",
     "/invite/",
     "/account/enroll-code/",
+    "/account/phone/code/",
     "/sign-in-help/",
     "/vendor-form/",
 )
