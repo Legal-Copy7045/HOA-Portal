@@ -1250,8 +1250,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                 # (review of PR 179: the register-only fill records nothing).
                 from core import conflicts
 
-                with system_access("register import: own step"):
-                    person = Person.objects.get(pk=fill["person_id"])
+                person = Person(pk=fill["person_id"])  # its id is all the record needs
                 conflicts.record_own_step(
                     actor,
                     person,

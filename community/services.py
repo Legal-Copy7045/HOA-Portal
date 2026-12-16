@@ -3457,10 +3457,15 @@ def _refuse_own_owner_change(change, actor) -> None:
         return
     from core import sole_board
 
-    if sole_board.may_act_alone(actor):
-        # The sole board member (D177; owner 2026-12-16): their own deed
-        # change too, with a fresh check, recorded as approved alone by the
-        # own-matter step (``conflicts.record_own_step``).
+    if sole_board.may_act_alone(actor) and change.action in (
+        AccountChangeAction.REMOVE_OWNER,
+        AccountChangeAction.RENAME_OWNER,
+    ):
+        # The sole board member (D177; owner 2026-12-16): removing or
+        # renaming themselves on a deed, with a fresh check, recorded as
+        # approved alone by the own-matter step (``conflicts.record_own_step``).
+        # A request that adds them stays refused (D41, review of PR 179: an
+        # owner's request could name the member's email on any home).
         return
     if change.action in (AccountChangeAction.REMOVE_OWNER, AccountChangeAction.RENAME_OWNER):
         mine = _person_of(actor)

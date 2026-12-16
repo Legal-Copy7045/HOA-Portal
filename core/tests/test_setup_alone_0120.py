@@ -257,3 +257,28 @@ def test_sole_member_fills_their_co_owners_email_recorded_alone(client):
         assert Person.objects.get(pk=spouse.pk).email == "lee.i@example.com"
     assert SoloApproval.objects.count() > before
     assert AuditEvent.objects.filter(action="sole_board.approved_alone").exists()
+
+
+def test_sole_member_still_cannot_approve_a_request_that_adds_them():
+    """Review of PR 179: D41's no-self-grant check stays for additions, even
+    for the sole board member with a fresh check."""
+    from documents.tests.helpers import pdf
+
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    sole = make_member(board=True)
+    with system_access("t"):
+        account = Account.objects.get(lot=lot, closed_on__isnull=True)
+    change = services.request_account_change(
+        account,
+        action="add_owner",
+        name="Board Member",
+        email=sole.email,
+        ownership_type="joint",
+        deed_date=datetime.date.today(),
+        deed=pdf("deed.pdf"),
+        actor=owner,
+    )
+    fresh = _fresh_request(sole)
+    with sole_board.serving(fresh), pytest.raises(services.CommunityError):
+        services.decide_account_change(change, approve=True, actor=sole, request=fresh)

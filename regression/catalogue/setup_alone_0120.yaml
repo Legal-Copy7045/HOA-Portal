@@ -6,4 +6,4 @@
 - feature: "The approval rules that had no fallback (Annual Board Letter, committee sender name, petty cash count, an account change one asked for, opening balance correction) fall back to setup mode and the sole board member with a fresh check; setup mode still refuses real money (owner's choice); with a colleague the requester still cannot decide their own account change (D112, D177, D181)"
   since: "0.120.0"
   docs: docs/claude/authorization.md
-  match: ["^unit:core/tests/test_setup_alone_0120\\.py::test_(the_opened_rows|the_sole_member_completes|setup_mode_still_refuses|sole_member_decides|with_a_colleague_the_requester)"]
+  match: ["^unit:core/tests/test_setup_alone_0120\\.py::test_(the_opened_rows|the_sole_member_completes|setup_mode_still_refuses|sole_member_decides|sole_member_still_cannot|with_a_colleague_the_requester)"]
