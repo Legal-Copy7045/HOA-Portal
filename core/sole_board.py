@@ -218,6 +218,18 @@ def _lot_number(obj) -> str:
     return ",".join(str(n) for n in numbers)[:40]
 
 
+def serialize() -> None:
+    """One advisory lock (inside the caller's transaction) taken by a step
+    done alone as the sole board member and by recording a board seat, so
+    the two never interleave (Aikido #16). Outside a transaction: nothing."""
+    from django.db import connection
+
+    from core.locks import lock
+
+    if connection.in_atomic_block:
+        lock("sole_board", 0)
+
+
 def record(actor, request, action: str, obj, *, area: str = ""):
     """Record that the sole board member completed ``action`` on ``obj``
     alone (append-only, audited; ids, area and action only)."""
@@ -227,7 +239,9 @@ def record(actor, request, action: str, obj, *, area: str = ""):
     # Review 0.84.0 L5: the board read once per request may be stale if a
     # second seat was recorded meanwhile; read it again, uncached, before the
     # step is recorded (inside the step's transaction) and refuse if the rule
-    # no longer holds.
+    # no longer holds. Aikido #16: under the lock a new seat takes too, so a
+    # seat committed between this read and the step's commit cannot slip in.
+    serialize()
     if board_people_now() != {policy.roles_for(actor).person_id}:
         from django.core.exceptions import PermissionDenied
 

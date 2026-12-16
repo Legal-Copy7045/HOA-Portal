@@ -276,6 +276,37 @@ pick_release_tag() {
   printf '%s\n' "$best"
 }
 
+# tag_commit_known <tag> <commit> <file>: refuses (fails) when this machine
+# has seen <tag> at another commit before: a release tag moved on GitHub is
+# never installed (Aikido #31). A tag seen for the first time is remembered,
+# one "<tag> <commit>" line each. A file that can't be read or written never
+# blocks an install, but a remembered mismatch always does.
+tag_commit_known() {
+  local tag="${1:-}" commit="${2:-}" file="${3:-}" seen_tag seen_commit
+  [[ "$tag" =~ ^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ && "$commit" =~ ^[0-9a-f]{40}$ && -n "$file" ]] || return 0
+  if [ -f "$file" ]; then
+    while read -r seen_tag seen_commit _; do
+      if [ "$seen_tag" = "$tag" ]; then
+        [ "$seen_commit" = "$commit" ] && return 0
+        return 1
+      fi
+    done <"$file"
+  fi
+  (umask 077; printf '%s %s\n' "$tag" "$commit" >>"$file") 2>/dev/null || true
+  return 0
+}
+
+# clobbered_tag <git fetch output>: the release tag git refused to move
+# ("would clobber existing tag"), or nothing. git keeps this machine's copy
+# of a tag that moved on GitHub and fails the fetch, so the move must be
+# read here, before tag_commit_known could ever see it (0.118 review
+# EXP-001).
+clobbered_tag() {
+  printf '%s\n' "${1:-}" \
+    | sed -n 's/.*\[rejected\][[:space:]]*\(v[0-9]\{1,6\}\.[0-9]\{1,6\}\.[0-9]\{1,6\}\)[[:space:]].*would clobber existing tag.*/\1/p' \
+    | head -n 1
+}
+
 # --- Previews of the next release (D198, 0.90.0) ------------------------------
 # The coordinator publishes a preview by pushing a lightweight tag
 # preview/<version>-<n> (for example preview/0.90.0-1) that points at a gated
@@ -581,6 +612,8 @@ update_reason_message() {
       echo "Not installed: that preview is no longer on GitHub. Check again for the newest preview." ;;
     12:preview-not-integration)
       echo "Not installed: that preview is not on an integration branch on GitHub, so it is not installed." ;;
+    13:tag-moved)
+      echo "Not installed: the release's tag on GitHub now points at different code than when this server first saw it, so it is not installed. Whoever manages the repository should check who moved it. $see" ;;
     9:checkout-broken)
       echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
     *)

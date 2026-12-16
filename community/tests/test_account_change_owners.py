@@ -460,6 +460,32 @@ def test_the_person_added_cannot_approve_it(w):
     services.decide_account_change(change, approve=True, actor=w["board2"])
 
 
+def test_the_contact_added_cannot_approve_it_by_email_or_name(w):
+    """Aikido #5: D41 applies to adding a contact too, and a second address
+    with the approver's own name is caught by the name."""
+    change = services.request_account_change(
+        _account(w["lot"]),
+        action="add",
+        name="Someone Else",
+        email=w["board"].email,
+        kind="authorized",
+        actor=w["owner"],
+    )
+    with pytest.raises(services.CommunityError, match="adds you"):
+        services.decide_account_change(change, approve=True, actor=w["board"])
+    named = services.request_account_change(
+        _account(w["lot"]),
+        action="add",
+        name=_person(w["board"]).display_name.upper(),
+        kind="view_only",
+        no_login=True,
+        actor=w["owner"],
+    )
+    with pytest.raises(services.CommunityError, match="adds you"):
+        services.decide_account_change(named, approve=True, actor=w["board"])
+    services.decide_account_change(named, approve=True, actor=w["board2"])
+
+
 def test_the_requester_cannot_approve_their_own_deed_change(w):
     board_owner = make_member(board=True, lots=[w["lot"]])
     change = _add_owner(w, actor=board_owner)

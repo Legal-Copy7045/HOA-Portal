@@ -617,6 +617,11 @@ def _server_status():
         # D178: a POC install can be made the production site (Server tasks).
         "stage": getattr(settings, "DEPLOYMENT_STAGE", "local"),
         "production_offered": _production_offered(),
+        # 0.119.0: the address the portal answers at and puts in emailed links.
+        "address": {
+            "base_url": settings.PORTAL_BASE_URL,
+            "hosts": [h for h in settings.ALLOWED_HOSTS if h and h != "*"],
+        },
         # D163: who a test system's mail reaches (None in production).
         "testers": _testers_status(),
         "provider_tests": provider_tests,

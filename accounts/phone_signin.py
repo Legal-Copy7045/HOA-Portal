@@ -114,6 +114,11 @@ WORDS = {
         "code was sent. Please ask the board for help."
     ),
     "invalid": "That doesn't look like a phone number that can get calls or texts.",
+    # Aikido #1 (owner 2026-12-16): no code unless every line check answered.
+    "checks_missing": (
+        "The phone company's safety checks on this number could not be completed, so no "
+        "code was sent. Please try again later, or sign in another way."
+    ),
     "unavailable": "The phone service could not be reached. Please try again in a few minutes.",
     "unreachable": "The phone service could not be reached. Please try again in a few minutes.",
     "refused": "The phone service did not accept the request. Please try again later.",
@@ -329,9 +334,8 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         ):
             refused = "limit"
         else:
-            last_verified = (
-                timezone.localdate(row.last_verified_at) if row and row.last_verified_at else None
-            )
+            verified_at = getattr(row, row.verified_field(number)) if row else None
+            last_verified = timezone.localdate(verified_at) if verified_at else None
             try:
                 check = _lookup(user, number, last_verified)
             except VerifyError as exc:
@@ -373,18 +377,40 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
     code = "".join((code or "").split())
     ip_hash = _ip_hash(request)
     now = timezone.now()
-    with system_access("phone code check"):
+    refused = ""
+    ok = False
+    # Aikido #63: one check at a time per person and per address (the
+    # person's row lock as sends take, and an advisory lock on the address),
+    # so parallel guesses cannot all pass the count before any is noted. A
+    # refusal is raised after the block, so its own record stays.
+    with transaction.atomic(), system_access("phone code check"):
+        _lock(user)
+        if ip_hash:
+            from core.locks import lock
+
+            lock("accounts_phone_check_ip", ip_hash)
         if _over(PhoneCodeEventKind.CHECK_FAILED, user, ip_hash, now):
-            raise _refuse(user, request, "check_limit", purpose)
-        if not code.isdigit() or not CODE_LENGTHS[0] <= len(code) <= CODE_LENGTHS[1]:
-            ok = False
+            refused = "check_limit"
         else:
-            try:
-                with _for(user):
-                    ok = provider().check(number, code)
-            except VerifyError as exc:
-                raise _refuse(user, request, exc.code, purpose) from None
-        _note(PhoneCodeEventKind.CHECK_OK if ok else PhoneCodeEventKind.CHECK_FAILED, user, ip_hash)
+            if code.isdigit() and CODE_LENGTHS[0] <= len(code) <= CODE_LENGTHS[1]:
+                try:
+                    with _for(user):
+                        ok = provider().check(number, code)
+                except VerifyError as exc:
+                    refused = exc.code or "unreachable"
+            # 0.118 review EXP-002: a check Twilio refused counts toward
+            # the limit too; Twilio being down or not set up doesn't, so an
+            # outage never locks people out.
+            if refused in ("", "refused"):
+                _note(
+                    PhoneCodeEventKind.CHECK_OK
+                    if ok and not refused
+                    else PhoneCodeEventKind.CHECK_FAILED,
+                    user,
+                    ip_hash,
+                )
+    if refused:
+        raise _refuse(user, request, refused, purpose)
     if not ok:
         record_event(
             "phone_signin.code_failed",
@@ -416,7 +442,7 @@ def check_signin_code(user, code: str, *, request) -> bool:
         ok = _check(user, number, code, request=request, purpose="signin")
         if ok:
             PhoneSignIn.objects.unscoped("phone sign-in verified").filter(pk=row.pk).update(
-                last_verified_at=timezone.now()
+                **{row.verified_field(number): timezone.now()}
             )
     return ok
 
@@ -703,7 +729,9 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
                 user=user, number=number, usable_from=usable_from, last_verified_at=now
             )
         else:
+            old_verified = getattr(row, row.verified_field(old))
             row.previous_number = old if old != number else ""
+            row.previous_verified_at = old_verified if old != number else None
             row.number = number
             row.usable_from = now if old == number else usable_from
             row.last_verified_at = now

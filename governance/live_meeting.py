@@ -682,6 +682,8 @@ def open_vote(meeting, *, actor, request=None, text_prefix: str = "") -> BoardDe
             raise LiveMeetingError("This item has already been decided.")
         if open_decision(meeting) is not None:
             raise LiveMeetingError("A vote is already open.")
+        if agenda._open_consent(item) is not None:  # never both paths (Aikido #39)
+            raise LiveMeetingError("A written consent is open for this item.")
         agenda._refuse_own(actor, item, "live_open_vote", request)
         eligible, excluded = agenda.voters(item)
         q = quorum(meeting, [p.pk for p in eligible])
@@ -1195,6 +1197,18 @@ def _result_row(result, *, names: bool) -> dict:
     return row
 
 
+def _withheld_result(result, user, is_chair: bool) -> bool:
+    """A private item's result is withheld from a member whose own matter it
+    is (Aikido #12, 0.118 PR comment), as the item itself is; the chair
+    reads it. An open item's result is what every owner reads anyway."""
+    item = result.decision.item
+    return bool(item.private and not is_chair and agenda.is_own_item(user, item))
+
+
+def _recused_row(result) -> dict:
+    return {"title": result.decision.item.title, "recused": True}
+
+
 def _numbered(meeting, *, board: bool) -> list[dict]:
     """The agenda as one numbered list (typed lines, then items). Owners'
     numbering leaves private items out (they get one line at the end)."""
@@ -1315,7 +1329,12 @@ def board_view(meeting, user, request) -> dict:
     from core.people import display_name
 
     out["chair_name"] = display_name(live.chair) or "A board member"
-    out["results"] = [_result_row(r, names=True) for r in _closed_here(meeting, live)]
+    out["results"] = [
+        _recused_row(r)
+        if _withheld_result(r, user, out["is_chair"])
+        else _result_row(r, names=True)
+        for r in _closed_here(meeting, live)
+    ]
     checkin = _my_device_checkin(meeting, me, request)
     out["checkin"] = checkin
     # Present by phone is offered to members not yet present (a member the

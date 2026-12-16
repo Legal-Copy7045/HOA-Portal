@@ -1517,6 +1517,15 @@ _SPECS = [
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # Owner 2026-12-04: Send queued for the background worker, and a send that
     # stopped (letters already accepted canceled); counts and ids only.
+    # Aikido #18 (owner 2026-12-16): a held mailing released after a sale:
+    # notices re-addressed to the owners now, other letters for the sold home
+    # left out, as a new mailing (ids only).
+    _spec(
+        "mailing.owners_changed_on_release",
+        "Held paper mailing remade for the owners now (a home was sold meanwhile)",
+        "mailing_id",
+        "new_mailing_id",
+    ),
     _spec(
         "mailing.service_queued",
         "Paper mailing queued to send through the print-and-mail service",
@@ -2748,7 +2757,9 @@ _SPECS = [
     _spec(
         "disbursement.register_exported", "Check register downloaded", "batch_id", "rows", "format"
     ),
-    _spec("disbursement.checks_printed", "Checks printed for check stock", "batch_id", "count"),
+    _spec(
+        "disbursement.checks_printed", "Checks printed for check stock", "batch_id", "count", "on"
+    ),
     _spec("disbursement.print_settings_saved", "Check printing positions saved"),
     _spec(
         "payments.unreachable",

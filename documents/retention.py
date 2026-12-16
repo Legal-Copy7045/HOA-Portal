@@ -367,6 +367,7 @@ def place_hold(*, document=None, category: str = "", reason: str, actor, request
     if category and category not in Category.values:
         raise RetentionError("Choose a category.")
     with transaction.atomic():
+        lock(LegalHold, 0)  # serialized with a disposal being carried out (Aikido #35)
         hold = LegalHold.objects.create(
             document=document, category=category or "", reason=reason, placed_by=actor
         )
@@ -563,6 +564,9 @@ def _carry_out(req: DisposalRequest, actor, today=None) -> tuple[int, int]:
     """Dispose of the request's files that are still due (re-checked now: a
     hold placed or a rule changed since the proposal stops that file)."""
     disposed = skipped = 0
+    # One lock with place_hold (Aikido #35): a hold placed while this runs
+    # waits for it, and one committed first is seen by due() below.
+    lock(LegalHold, 0)
     items = list(req.items.select_related("version__document"))
     still_due = {d.version.pk: d for d in due(today) if not d.held}
     done = []

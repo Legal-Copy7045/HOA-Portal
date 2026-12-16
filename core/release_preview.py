@@ -189,6 +189,11 @@ def preflight_problem(offer: Preview | None = None) -> str:
     busy = host_tasks.current() or HostTask.objects.filter(state=State.SEALING).first()
     if busy is not None:
         return f"“{busy.get_kind_display()}” is waiting or running. Ask again once it has finished."
+    from core import browser_ops
+
+    if browser_ops.pending(Kind.INSTALL_PREVIEW).exists():
+        # One request at a time (Aikido #60): no pile of approvals and emails.
+        return "A request to use the preview is already waiting for approval."
     if not host_tasks.agent_ok():
         return "The server's update agent is not answering, so nothing on the server can change."
     return ""
@@ -242,6 +247,15 @@ def request_install(actor, *, request=None, commit: str = "", confirmation: str 
         )
     try:
         with transaction.atomic():
+            from core.locks import lock
+
+            # One request at a time, checked again under the lock: two
+            # sysadmins asking together never make two approvals (0.118
+            # Aikido PR comment).
+            lock("core_hosttask", "install_preview")
+            problem = preflight_problem(offer)
+            if problem:
+                raise HostTaskRefused(problem)
             task = HostTask.objects.create(
                 kind=Kind.INSTALL_PREVIEW,
                 requested_by=actor,

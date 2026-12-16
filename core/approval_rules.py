@@ -410,7 +410,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "A board member changing their own home's ownership or contacts.",
         escalate=False,
         approvers=OTHER,
-        setup=False,
+        setup=True,  # owner 2026-12-16: a single setup member does it alone
         decision="D41, D65",
     ),
     _entry(
@@ -785,7 +785,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Correct an opening balance after the lock",
         "Changing opening balances alone.",
         approvers=OTHER,
-        setup=False,
+        setup=True,  # owner 2026-12-16: a single setup member does it alone
         high_before=True,
         start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
@@ -876,7 +876,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Count the petty cash box",
         "The custodian hiding a shortfall.",
         approvers=OTHER,
-        setup=False,
+        setup=True,  # owner 2026-12-16: a single setup member does it alone
         escalate=False,
         role="person",
         fresh=None,  # no fresh-check setting: signers, the review and the count ask none
@@ -949,7 +949,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Approve a committee's sender name",
         "Self-approved impersonating sender names.",
         approvers=OTHER,
-        setup=False,
+        setup=True,  # owner 2026-12-16: a single setup member does it alone
         decision="0.72.0",
     ),
     # --- Governance ------------------------------------------------------------------------
@@ -969,7 +969,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Approve the Annual Board Letter",
         "One person publishing the board's letter.",
         approvers=OTHER,
-        setup=False,
+        setup=True,  # owner 2026-12-16: a single setup member does it alone
         decision="D128",
     ),
     _entry(

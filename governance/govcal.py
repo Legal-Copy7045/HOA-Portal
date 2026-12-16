@@ -407,7 +407,14 @@ def _open_coi_envelope(item, due: Due) -> None:
 
     envelope = esign.send_conflict_of_interest(year=due.due_on.year, due_on=due.due_on)
     if envelope is not None:
-        note = " Sent to every board member to sign electronically."
+        missing = esign.coi_not_sent()
+        if missing:
+            note = (
+                " Sent to the board members with a portal login to sign electronically. "
+                f"Not sent to: {', '.join(f'{name} (no login)' for name in missing)}."
+            )
+        else:
+            note = " Sent to every board member to sign electronically."
         link = reverse("signature_detail", args=[envelope.pk])
     else:
         note = (

@@ -165,6 +165,12 @@ class Check:
     # the importer (D65, as ``set_email_by_board``): left for another board
     # member, noted and audited like the importer's own homes.
     household_emails: list[int] = field(default_factory=list)
+    # The sole board member's own homes (D177; owner 2026-12-16: "the home
+    # owners import needs to allow the single member to import themselves"):
+    # planned like any other home whether or not their passkey or app check
+    # is fresh now, and the import asks for one first (``needs_fresh``), so
+    # the plan, and its fingerprint, never depend on the check's timing.
+    alone_lots: list[int] = field(default_factory=list)
 
     @property
     def owners(self) -> int:
@@ -630,6 +636,26 @@ def _importer_email(actor) -> str:
     return (email or "").lower()
 
 
+def _own_or_alone(result: Check, actor, obj, number: int, *, sole: bool) -> bool:
+    """Whether ``obj`` (a home, or a person sharing one) is left for another
+    board member as the importer's own matter (D65). The sole board member's
+    own matter is never left (D177): it is noted in ``result.alone_lots``
+    and the import asks a fresh check before it is written."""
+    from core import conflicts
+
+    if not sole:
+        if isinstance(obj, Person):
+            return conflicts.shares_a_home(actor, obj)
+        return conflicts.own_matter(actor, obj)
+    if isinstance(obj, Person):
+        mine = conflicts.shares_a_home(actor, obj, override=False)
+    else:
+        mine = conflicts.is_own(actor, obj)
+    if mine and number not in result.alone_lots:
+        result.alone_lots.append(number)
+    return False
+
+
 def check(sheet: Sheet, *, actor=None) -> Check:
     """Read-only: what an import of ``sheet`` would do now. ``actor`` is the
     board member importing in the portal; lots listing them are left for
@@ -647,12 +673,13 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     if problems:
         return result
     from community import services
-    from core import conflicts
 
     me = _person_of(actor)
     from core import sole_board
 
-    sole_alone = sole_board.may_act_alone(actor)
+    # The sole board member (D177), fresh check or not: their own homes are
+    # planned like any other and the import asks the check (``alone_lots``).
+    sole = sole_board.applies(actor)
     emails = {o["email"].lower() for lot in lots.values() for o in lot["owners"] if o["email"]}
     with system_access("register import: check"):
         existing = {lot.number: lot for lot in Lot.objects.filter(number__in=list(lots))}
@@ -698,7 +725,7 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         elif lot["address"] and not current.has_address:
             # A home recorded while still being built gets its address
             # (owner 2026-12-07); a blank in the file never wipes one.
-            if conflicts.own_matter(actor, current):
+            if _own_or_alone(result, actor, current, number, sole=sole):
                 result.notes.append(Problem(OWN_ADDRESS, lot=number))
             else:
                 result.addresses[number] = lot["address"]
@@ -708,18 +735,21 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         if not lot["owners"] and not (current is not None and number in owned):
             result.empty_homes.append(number)
             continue
-        # The sole board member with a fresh check (D177) imports their own
-        # home like any other.
-        lists_me = (
-            me is not None
-            and any(known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"])
-            and not sole_alone
+        # The sole board member (D177) imports their own home like any other,
+        # confirming it's them at the import (``alone_lots``).
+        lists_me = me is not None and any(
+            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
         )
+        if lists_me and sole:
+            lists_me = False
+            if number not in result.alone_lots:
+                result.alone_lots.append(number)
         # One's own home (the file lists you, or the portal already records
         # it as yours, D65): its stage is left for another board member,
         # whether or not the home already has owners (BUG-002).
         if number in result.stages and (
-            lists_me or (current is not None and conflicts.own_matter(actor, current))
+            lists_me
+            or (current is not None and _own_or_alone(result, actor, current, number, sole=sole))
         ):
             result.stages.pop(number)
             result.own_stages.append(number)
@@ -900,7 +930,6 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
     by ``run_import``). Different owners are never changed by an import: a
     sale is a transfer on the home's page (D41)."""
     from community import services
-    from core import conflicts
     from core import phones as phone_rules
 
     key = services.name_key
@@ -911,30 +940,32 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
                 given[o["email"].lower()].add(key(o["name"]))
     from core import sole_board
 
-    sole_alone = sole_board.may_act_alone(actor)
+    sole = sole_board.applies(actor)
     own_cache: dict[int, bool] = {}
     household_cache: dict[int, bool] = {}
 
-    def household(person_id: int) -> bool:
+    def household(person_id: int, number: int) -> bool:
         """``set_email_by_board``'s household refusal (D65): someone who
         shares a home with the importer has their email recorded by
         another board member."""
         if person_id not in household_cache:
-            household_cache[person_id] = conflicts.shares_a_home(actor, Person(pk=person_id))
+            household_cache[person_id] = _own_or_alone(
+                result, actor, Person(pk=person_id), number, sole=sole
+            )
         return household_cache[person_id]
 
     def own(number: int) -> bool:
         if number not in own_cache:
-            lists_me = (
-                me is not None
-                and any(
-                    known.get(o["email"].lower()) == me
-                    for o in lots[number]["owners"]
-                    if o["email"]
-                )
-                and not sole_alone
+            lists_me = me is not None and any(
+                known.get(o["email"].lower()) == me for o in lots[number]["owners"] if o["email"]
             )
-            own_cache[number] = lists_me or conflicts.own_matter(actor, existing.get(number))
+            if lists_me and sole:
+                lists_me = False
+                if number not in result.alone_lots:
+                    result.alone_lots.append(number)
+            own_cache[number] = lists_me or _own_or_alone(
+                result, actor, existing.get(number), number, sole=sole
+            )
         return own_cache[number]
 
     def add(number, field_, message, *, portal="", file="", person=None, value=None, choice=False):
@@ -1041,7 +1072,7 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
                 result.own_emails.append(number)
                 result.notes.append(Problem(OWN_EMAILS, lot=number))
             continue
-        if household(person["pk"]):
+        if household(person["pk"], number):
             if number not in result.household_emails:
                 result.household_emails.append(number)
                 result.notes.append(Problem(HOUSEHOLD_EMAILS, lot=number))
@@ -1117,7 +1148,11 @@ def needs_fresh(result: Check, choices: dict | None) -> bool:
     email, phone or mailing address, and for any missing email the import
     fills in (release review R-1: the email decides where an invitation
     goes, the same rule as the person page's ``set_email_by_board``)."""
-    return bool(result.emails) or any(c.field in FRESH_FIELDS for c in chosen(result, choices))
+    return (
+        bool(result.emails)
+        or bool(result.alone_lots)
+        or any(c.field in FRESH_FIELDS for c in chosen(result, choices))
+    )
 
 
 def _apply(conflict: Conflict, *, actor, request) -> None:
@@ -1209,7 +1244,23 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
         # D54 addendum: missing emails first, so an owner of another home in
         # the file with the same name and email is matched to them.
         for fill in result.emails:
-            filled += services.fill_email_from_register(fill["person_id"], fill["email"])
+            filled_now = services.fill_email_from_register(fill["person_id"], fill["email"])
+            if filled_now and fill["lot"] in result.alone_lots:
+                # The sole board member's own home or household (D177): a fill
+                # actually made is recorded as approved alone, in this
+                # transaction (review of PR 179).
+                from core import conflicts
+
+                person = Person(pk=fill["person_id"])  # its id is all the record needs
+                conflicts.record_own_step(
+                    actor,
+                    person,
+                    area="register",
+                    action="fill_email",
+                    request=request,
+                    household=True,
+                )
+            filled += filled_now
         if filled:
             from audit.services import record_event
             from core.policy import SYSTEM
