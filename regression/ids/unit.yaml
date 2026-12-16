@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24605
+# highest issued: UNIT-24611
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18788,3 +18788,9 @@ UNIT-24602: "regression/tests/test_walk_baseline.py::test_the_notice_names_the_l
 UNIT-24603: "regression/tests/test_walk_baseline.py::test_failed_and_missing_flows_are_retried_unless_too_many_failed"
 UNIT-24604: "regression/tests/test_walk_baseline.py::test_a_retry_that_passes_replaces_the_failure_and_is_marked"
 UNIT-24605: "regression/tests/test_walk_scope.py::test_the_morning_list_keeps_a_flow_that_passed_only_when_retried"
+UNIT-24606: "regression/tests/test_nightly_tests.py::test_started_by_hand_on_main_only_on_the_pcs_test_runner"
+UNIT-24607: "regression/tests/test_nightly_tests.py::test_runs_the_whole_suite_like_a_readiness_run"
+UNIT-24608: "regression/tests/test_nightly_tests.py::test_the_list_names_failing_tests_by_id_only"
+UNIT-24609: "regression/tests/test_nightly_tests.py::test_a_clean_night_and_a_night_that_did_not_run"
+UNIT-24610: "regression/tests/test_nightly_tests.py::test_a_long_list_is_cut"
+UNIT-24611: "regression/tests/test_nightly_tests.py::test_documented_for_the_owner_and_in_the_development_rules"
