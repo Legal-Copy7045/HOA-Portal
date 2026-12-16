@@ -703,6 +703,40 @@ def test_the_board_sees_only_a_count(client, feature_on):
     assert 'name="feature__phone_signin"' in page
 
 
+def test_each_number_keeps_its_own_verified_date(client, fake, feature_on, monkeypatch):
+    """Aikido #0: a code to the old number during the 24-hour wait moves only
+    the old number's date; the new number's reassignment check still asks
+    "since it was confirmed"."""
+    owner = _owner()
+    _plant(owner, NUMBER)
+    _sign_in(client, owner)
+    _reconfirmed(client)
+    _cool_down()
+    client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    confirmed = PhoneSignIn.objects.unscoped("t").get(user=owner).last_verified_at
+    PhoneSignIn.objects.unscoped("t").update(
+        last_verified_at=confirmed - datetime.timedelta(days=3)
+    )
+    client.logout()
+    _cool_down()
+    _sign_in(client, owner)  # to the old number, during the wait
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    assert row.last_verified_at == confirmed - datetime.timedelta(days=3)
+    assert row.previous_verified_at and row.previous_verified_at > confirmed
+    asked = []
+    monkeypatch.setattr(
+        fake,
+        "lookup",
+        lambda number, *, last_verified=None: asked.append((number, last_verified)) or fake.line,
+    )
+    PhoneSignIn.objects.unscoped("t").update(usable_from=timezone.now())
+    client.logout()
+    PhoneCodeEvent.objects.unscoped("t").update(at=timezone.now() - datetime.timedelta(hours=2))
+    _sign_in(client, owner)
+    assert asked == [(OTHER, timezone.localdate(confirmed - datetime.timedelta(days=3)))]
+
+
 # --- The masked copy -----------------------------------------------------------------------
 
 

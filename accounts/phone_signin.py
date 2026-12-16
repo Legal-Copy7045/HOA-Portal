@@ -329,9 +329,8 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         ):
             refused = "limit"
         else:
-            last_verified = (
-                timezone.localdate(row.last_verified_at) if row and row.last_verified_at else None
-            )
+            verified_at = getattr(row, row.verified_field(number)) if row else None
+            last_verified = timezone.localdate(verified_at) if verified_at else None
             try:
                 check = _lookup(user, number, last_verified)
             except VerifyError as exc:
@@ -433,7 +432,7 @@ def check_signin_code(user, code: str, *, request) -> bool:
         ok = _check(user, number, code, request=request, purpose="signin")
         if ok:
             PhoneSignIn.objects.unscoped("phone sign-in verified").filter(pk=row.pk).update(
-                last_verified_at=timezone.now()
+                **{row.verified_field(number): timezone.now()}
             )
     return ok
 
@@ -720,7 +719,9 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
                 user=user, number=number, usable_from=usable_from, last_verified_at=now
             )
         else:
+            old_verified = getattr(row, row.verified_field(old))
             row.previous_number = old if old != number else ""
+            row.previous_verified_at = old_verified if old != number else None
             row.number = number
             row.usable_from = now if old == number else usable_from
             row.last_verified_at = now

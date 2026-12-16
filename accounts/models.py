@@ -490,6 +490,9 @@ class PhoneSignIn(ScopedModel):
     # The last time a code to this number was approved (Lookup's
     # number-reassignment check asks "reassigned since?").
     last_verified_at = models.DateTimeField(null=True, blank=True)
+    # The same for ``previous_number`` while the new one waits (Aikido #0):
+    # each number's own date, so a code to one never moves the other's.
+    previous_verified_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
 
@@ -506,6 +509,12 @@ class PhoneSignIn(ScopedModel):
         if self.usable_from <= now:
             return self.number
         return self.previous_number
+
+    def verified_field(self, number: str) -> str:
+        """The field holding when a code to ``number`` was last approved."""
+        if number and number == self.previous_number and number != self.number:
+            return "previous_verified_at"
+        return "last_verified_at"
 
 
 class PhoneCodeEventKind(models.TextChoices):
