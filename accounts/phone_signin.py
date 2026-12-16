@@ -114,6 +114,11 @@ WORDS = {
         "code was sent. Please ask the board for help."
     ),
     "invalid": "That doesn't look like a phone number that can get calls or texts.",
+    # Aikido #1 (owner 2026-12-16): no code unless every line check answered.
+    "checks_missing": (
+        "The phone company's safety checks on this number could not be completed, so no "
+        "code was sent. Please try again later, or sign in another way."
+    ),
     "unavailable": "The phone service could not be reached. Please try again in a few minutes.",
     "unreachable": "The phone service could not be reached. Please try again in a few minutes.",
     "refused": "The phone service did not accept the request. Please try again later.",

@@ -1248,9 +1248,31 @@ def _twilio_verify() -> TestResult:
         ok = client.check_service()
     except twilio_verify.VerifyError:
         return failed("unreachable", "Twilio could not be reached.")
-    if ok:
-        return passed("Twilio accepted the keys and found the Verify Service; nothing was sent.")
-    return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+    if not ok:
+        return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+    # Aikido #1 (owner 2026-12-16): a code is refused unless every line check
+    # answers, so say which ones this Twilio account has.
+    checks = client.lookup_checks()
+    if checks is None:
+        return passed(
+            "Twilio accepted the keys and found the Verify Service; nothing was sent. The "
+            "line checks were not tried (no test phone is set): a code is refused whenever "
+            "one of them gives no answer."
+        )
+    words = "; ".join(
+        f"{twilio_verify.PACKAGES[key]}: {'answers' if on else 'NO ANSWER'}"
+        for key, on in checks.items()
+    )
+    if all(checks.values()):
+        return passed(
+            "Twilio accepted the keys and found the Verify Service; nothing was sent. Line "
+            f"checks on the test phone: {words}."
+        )
+    return failed(
+        "lookup_checks",
+        f"Line checks on the test phone: {words}. Codes are refused until every check "
+        "answers: ask Twilio to turn on Lookup's missing packages for this account.",
+    )
 
 
 def _push() -> TestResult:

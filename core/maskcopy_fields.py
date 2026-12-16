@@ -1104,7 +1104,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "detail": TEXT,
         "resolution": TEXT,
     },
-    "payments.StripeBalanceTransaction": {"bt_id": REF, "type": K, "source_id": REF},
+    "payments.StripeBalanceTransaction": {
+        "bt_id": REF,
+        "type": K,
+        "source_id": REF,
+        "payment_intent_id": REF,
+    },
     "payments.StripePayout": {"payout_id": REF, "status": K},
     "payments.StripePayoutItem": {"bt_id": REF},
     "payments.StripeReconciliation": {"problems": K, "closed_problems": K},

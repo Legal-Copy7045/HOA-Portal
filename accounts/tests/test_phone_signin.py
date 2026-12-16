@@ -438,12 +438,62 @@ def test_lookup_answers_are_read():
     read = twilio_verify.read_lookup
     assert read({"line_type_intelligence": {"type": "nonFixedVoip"}}).code == "voip"
     assert read({"line_type_intelligence": {"type": "fixedVoip"}}).code == "voip"
-    assert read({"sim_swap": {"last_sim_swap": {"swapped_in_period": True}}}).code == "sim_swap"
-    assert read({"reassigned_number": {"is_number_reassigned": "yes"}}).code == "reassigned"
+    ok_swap = {"last_sim_swap": {"swapped_in_period": False}, "error_code": None}
+    mobile = {"type": "mobile", "error_code": None}
+    swapped = {"last_sim_swap": {"swapped_in_period": True}}
+    assert read({"line_type_intelligence": mobile, "sim_swap": swapped}).code == "sim_swap"
+    assert (
+        read(
+            {
+                "line_type_intelligence": mobile,
+                "sim_swap": ok_swap,
+                "reassigned_number": {"is_number_reassigned": "yes"},
+            },
+            reassigned_asked=True,
+        ).code
+        == "reassigned"
+    )
     assert read({"valid": False}).code == "invalid"
-    # A package the account lacks answers with an error code: no data, no refusal.
-    assert read({"sim_swap": {"error_code": 60606}, "line_type_intelligence": {"type": "mobile"}})
-    assert read({"line_type_intelligence": {"type": "landline"}}).landline
+    assert read({"line_type_intelligence": mobile, "sim_swap": ok_swap})
+    # Aikido #1 (owner 2026-12-16): a check that gives no answer refuses.
+    for data in (
+        {"sim_swap": {"error_code": 60606}, "line_type_intelligence": mobile},
+        {"line_type_intelligence": mobile},
+        {"line_type_intelligence": {"error_code": 60600}, "sim_swap": ok_swap},
+        {},
+    ):
+        assert read(data).code == "checks_missing", data
+    landline = {"type": "landline", "error_code": None}
+    assert read({"line_type_intelligence": landline, "sim_swap": {"error_code": 60606}}).landline
+    asked = {"line_type_intelligence": mobile, "sim_swap": ok_swap}
+    assert read(asked, reassigned_asked=True).code == "checks_missing"
+    assert read(
+        {**asked, "reassigned_number": {"is_number_reassigned": "no", "error_code": None}},
+        reassigned_asked=True,
+    )
+
+
+def test_the_keys_test_names_each_line_check(monkeypatch, settings):
+    from accounts import twilio_verify as tv
+    from core import credential_checks
+
+    class Client:
+        available = True
+        checks = None
+
+        def check_service(self):
+            return True
+
+        def lookup_checks(self):
+            return self.checks
+
+    monkeypatch.setattr(tv, "TwilioVerify", Client)
+    assert credential_checks._twilio_verify().ok
+    Client.checks = {"line_type_intelligence": True, "sim_swap": True, "reassigned_number": True}
+    assert credential_checks._twilio_verify().ok
+    Client.checks = {**Client.checks, "sim_swap": False}
+    result = credential_checks._twilio_verify()
+    assert not result.ok and "Recent SIM card change: NO ANSWER" in result.words
 
 
 # --- Notices when details change -----------------------------------------------------------
