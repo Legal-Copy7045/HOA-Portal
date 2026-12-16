@@ -757,9 +757,22 @@ def sign_and_publish(letter: PresidentsLetter, *, actor, request=None) -> Publis
         f"presidents-letter-{letter.fiscal_year}.pdf", data, content_type="application/pdf"
     )
     with transaction.atomic():
-        PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).exists()
+        fresh = PresidentsLetter.objects.select_for_update().filter(pk=letter.pk).first()
         if PublishedLetter.objects.filter(letter=letter).exists():
             raise LetterError("This letter is already published.")
+        # Again under the lock (Aikido #40): a signer changed or the text sent
+        # back meanwhile stops the old signer.
+        if fresh is None or fresh.state != letter.state:
+            raise LetterError("The letter changed meanwhile: open it again.")
+        again = current_approval(fresh)
+        now_signer, _office = signer(fresh)
+        if (
+            again is None
+            or again.pk != approval.pk
+            or now_signer is None
+            or now_signer.user_id != actor.pk
+        ):
+            raise LetterError("Only the letter's signer signs it.")
         try:
             document = documents.create_document(
                 title=letter.title,

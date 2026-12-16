@@ -488,6 +488,18 @@ def test_sign_needs_the_signer_and_a_fresh_second_factor(client, w):
         service.save_text(letter, title="x", body="y", actor=w["pres"])
 
 
+def test_a_stale_sign_off_after_the_letter_went_back_is_refused(w):
+    """Aikido #40: the checks run again under the letter's lock."""
+    from governance.models import PresidentsLetter
+
+    letter = _approved(w)
+    stale = PresidentsLetter.objects.get(pk=letter.pk)
+    PresidentsLetter.objects.filter(pk=letter.pk).update(state=LetterState.BOARD_REVIEW)
+    with pytest.raises(service.LetterError, match="changed meanwhile"):
+        service.sign_and_publish(stale, actor=w["pres"])
+    assert not PublishedLetter.objects.exists()
+
+
 def _publish(w, client):
     letter = _approved(w)
     _fresh(client, w["pres"])
