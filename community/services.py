@@ -1995,9 +1995,10 @@ def record_board_seat(
         )
     from core import sole_board
 
-    before = sole_board.board_people_now()
     try:
         with transaction.atomic(), system_access("record_board_seat"):
+            sole_board.serialize()  # Aikido #16
+            before = sole_board.board_people_now()
             seat = BoardSeat.objects.create(
                 person=person,
                 seat_type=seat_type,
