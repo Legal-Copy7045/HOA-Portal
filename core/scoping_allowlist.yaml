@@ -391,6 +391,7 @@
 "comms/mailhold_release.py":
   "_contact": {uses: 1, reason: "held mail: consent"}
   "_current": {uses: 1, reason: "held mail: still current"}
+  "_for_owners_now": {uses: 1, reason: "A held paper mailing being released by the worker: reads the homes' owners and accounts now to re-address a notice or leave out a sold home's letter (Aikido #18); writes only a new mailing"}
   "_person": {uses: 1, reason: "held mail: recipient"}
   "_person_for_number": {uses: 1, reason: "held text: whose number"}
   "_release_one": {uses: 1, reason: "held push: devices"}
@@ -492,9 +493,9 @@
   "resale_certificate.render": {uses: 1, reason: "document send: issued certificate"}
 "comms/sends.py":
   "_people": {uses: 1, reason: "Sends and deliveries names the person each email went to; the page itself is gated by comms.view_deliveries (board, manager, auditor), who see every person already"}
+  "_send_matter": {uses: 1, reason: "Reads the matter a send was about (an owner notice, a mailing's notice, an ARC or meeting record) only to check the viewer's recusal; recused rows lose their recipient, sender and reference (Aikido #55)"}
   "emails": {uses: 1, reason: "Sends and deliveries lists every email the relay took or refused, association-wide; the page and the daily reconciliation are gated by comms.view_deliveries or run by the worker"}
   "letters": {uses: 1, reason: "Sends and deliveries lists every paper mailing piece with its print service status, association-wide, behind comms.view_deliveries or for the worker's daily reconciliation"}
-  "withhold_recused.recused": {uses: 1, reason: "Sends and deliveries loads the matter a send was about only to check the viewer's recusal; recused rows lose their recipient, sender and reference"}
 "comms/service_send.py":
   "_recorded": {uses: 1, reason: "service pieces"}
   "_steps": {uses: 1, reason: "service send steps"}
@@ -997,8 +998,8 @@
 "governance/agenda.py":
   "_doc_hashes": {uses: 1, reason: "agenda: document hashes"}
   "_items": {uses: 1, reason: "board agenda service"}
+  "_lock_sendable": {uses: 1, reason: "Locks and re-reads the agenda item being sent for a consent or to a meeting, after the caller's permission and own-matter checks (Aikido #22)"}
   "_person.read": {uses: 1, reason: "agenda: person of actor"}
-  "_send_consent": {uses: 1, reason: "lock"}
   "_subject": {uses: 1, reason: "agenda: topic request of item"}
   "_topic_adopted": {uses: 1, reason: "closes the owner topic request linked to the agenda item the board just adopted (system step after the board decision; the owner is not the actor)"}
   "_topic_follows": {uses: 2, reason: "accept; considering"}
@@ -1012,6 +1013,7 @@
   "serving_people": {uses: 1, reason: "agenda: serving board members"}
   "sign": {uses: 1, reason: "lock"}
   "topic_request_for_item": {uses: 1, reason: "topic of item"}
+  "update_item": {uses: 1, reason: "Locks and re-reads the agenda item being edited, after the caller's permission and own-matter checks, to refuse an edit once it left the editable state (Aikido #7)"}
   "withdraw_item": {uses: 3, reason: "lock; topic of item; withdraw"}
   "withdraw_topic": {uses: 1, reason: "withdraw"}
 "governance/agenda_sources.py":
@@ -1076,6 +1078,7 @@
 "governance/live_minutes.py":
   "_publish": {uses: 1, reason: "live minutes: the meeting's minutes document, after a board majority approved on their own devices"}
   "_refile_draft": {uses: 1, reason: "live minutes: the draft filed for the next meeting and its executive part, refiled after the chair's edit"}
+  "approval_hold": {uses: 1, reason: "Reads this meeting's dispute resolutions and whether a later meeting started, only to hold the minutes' approval; behind minutes.adopt (Aikido #37, #51)"}
 "governance/live_views.py":
   "_person_from_post": {uses: 1, reason: "live meeting: a serving board member"}
 "governance/packet_notice.py":

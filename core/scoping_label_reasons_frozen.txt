@@ -802,7 +802,6 @@ documents/services.py :: set_transfers_with_lot :: 1
 governance/agenda.py :: _doc_hashes :: 1
 governance/agenda.py :: _items :: 1
 governance/agenda.py :: _person.read :: 1
-governance/agenda.py :: _send_consent :: 1
 governance/agenda.py :: _subject :: 1
 governance/agenda.py :: _topic_follows :: 2
 governance/agenda.py :: _vote_rows :: 1

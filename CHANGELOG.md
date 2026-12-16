@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.118.0 — 2026-12-16
+
+Fixes for the security scan's verified logic findings (Aikido AI scan, 64 findings checked one by one; owner's choices 2026-12-16). None was reachable by an outsider.
+
+- Fix: a paper statement prepared before a sale keeps the account it was made for, and never prints the buyer's account to the seller. A neighbor acknowledgment made on the closing day belongs to the owner of that moment, not the whole day; ballots the same.
+- Fix: a board member can no longer edit, withdraw, remove, sign or send their own matter's agenda item; a reversal, an owner credit or a charge reversal on their own home now needs another member even when it was proposed long ago. A written consent and a meeting vote on the same item can't both be open.
+- Fix: the Inbox re-checks a message under its lock before adding it to a thread, and "Email checked" now also needs the sender's authentication. The participant list no longer names homeowners added while a thread was anonymous. Members held back by the elevation guard no longer get role mail (action items, test-system copies).
+- Fix: e-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
+- Change (owner): phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once that meeting has started. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review.
+- Hardening: per-person and per-address locks on phone code checks; each sign-in number keeps its own verified date; a Stripe charge the books never recorded is tied to its checkout's home; the update refuses a release tag that moved; record merges, rule edits, demo approvals, key decisions, interfund transfers, check clearing, legal holds and sole-board records re-check under their locks.
+
 ## 0.113.0 — 2026-12-15
 
 Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).
