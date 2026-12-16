@@ -2763,7 +2763,18 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: plain text on one line, with no line breaks or "
                 "hidden characters. Type it again rather than pasting it."
             )
+        if key in LOT_NUMBER_RULES and not LOT_NUMBERS.fullmatch(raw):
+            # 0.125 review EXP-001/BUG-004: lot numbers only (no ranges or
+            # suffixes, which would be silently ignored).
+            raise ValueError(
+                f"{spec.shown_label}: lot numbers separated by spaces, e.g. 12 40. No ranges."
+            )
     return raw
+
+
+# Free-text rules whose value is a list of lot numbers (0.125).
+LOT_NUMBER_RULES = frozenset({"tax.nonresidential_lots"})
+LOT_NUMBERS = re.compile(r"[ ,]*(?:[0-9]{1,5}(?:[ ,]+[0-9]{1,5})*[ ,]*)?")
 
 
 # Control (Cc), invisible formatting (Cf: direction overrides, zero-width

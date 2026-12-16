@@ -8,7 +8,14 @@ two words, so no board could record an office's duties."""
 import pytest
 
 from community import services
-from community.rules import REGISTRY, TERM_RULES, TEXT, TEXT_MAX, validate_value
+from community.rules import (
+    LOT_NUMBER_RULES,
+    REGISTRY,
+    TERM_RULES,
+    TEXT,
+    TEXT_MAX,
+    validate_value,
+)
 from community.tests.factories import make_member
 
 pytestmark = pytest.mark.django_db
@@ -38,7 +45,7 @@ def test_free_text_is_one_line_that_fits(bad):
 def test_every_free_text_rule_but_the_term_is_plain_text():
     free = {k for k, s in REGISTRY.items() if s.kind == TEXT and not s.choices}
     assert free >= TERM_RULES
-    for key in free - TERM_RULES:
+    for key in free - TERM_RULES - LOT_NUMBER_RULES:
         assert validate_value(key, "Plain words, numbers 12 and 34.") == (
             "Plain words, numbers 12 and 34."
         )
@@ -102,3 +109,13 @@ def test_the_board_cannot_store_a_hidden_character_and_nothing_is_recorded():
 
     assert "\u202e" not in (rule("office.treasurer_duties") or "")
     assert AuditEvent.objects.filter(action__startswith="rule.").count() == before
+
+
+def test_a_lot_number_list_takes_only_lot_numbers():
+    # 0.125: tax.nonresidential_lots (review EXP-001, BUG-004).
+    assert {"tax.nonresidential_lots"} == LOT_NUMBER_RULES
+    assert validate_value("tax.nonresidential_lots", "12 40, 41") == "12 40, 41"
+    assert validate_value("tax.nonresidential_lots", "") == ""
+    for bad in ("12-14", "12A", "Plain words", "1 \u00b2"):
+        with pytest.raises(ValueError):
+            validate_value("tax.nonresidential_lots", bad)

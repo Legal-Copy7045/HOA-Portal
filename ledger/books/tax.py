@@ -185,7 +185,8 @@ def form_1120h(fiscal_year: int) -> dict:
 
 
 def _lot_numbers(text: str) -> set[int]:
-    return {int(p) for p in _prefixes(text) if p.isdigit()}
+    # ASCII digits only (0.125 review EXP-001: int() refuses "²", which isdigit accepts).
+    return {int(p) for p in _prefixes(text) if p.isascii() and p.isdigit()}
 
 
 def residential_test() -> dict:
@@ -195,14 +196,17 @@ def residential_test() -> dict:
     from community.models import Lot
 
     numbers = set(Lot.objects.unscoped("tax: lot count").values_list("number", flat=True))
-    other = _lot_numbers(rule("tax.nonresidential_lots") or "") & numbers
+    listed = _lot_numbers(rule("tax.nonresidential_lots") or "")
+    other = listed & numbers
     homes = len(numbers) - len(other)
     total = len(numbers)
     return {
         "passes": total == 0 or homes * 100 >= 85 * total,
-        "percent": round(homes * 100 / total) if total else None,
+        # Rounded down (0.125 review BUG-001): a failing share never reads as 85%.
+        "percent": homes * 100 // total if total else None,
         "homes": homes,
         "lots": total,
+        "unknown": sorted(listed - numbers),
     }
 
 
@@ -253,7 +257,7 @@ CORPORATE_RATE_CITE = "IRC § 11(b)"
 ASK_ACCOUNTANT = (
     "Estimates only, to talk through with your accountant: the choice between Form 1120-H and "
     "Form 1120 is made each year, and Form 1120 depends on elections and facts the books do not "
-    "hold. The portal chooses and files nothing."
+    "hold. The board records the form the association files; the portal files nothing."
 )
 
 
@@ -398,6 +402,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
         [],
         ["Exempt-function income (not reported as gross income)", _c(w["exempt_function_cents"])],
         [f"Box A (type of association): {w['association_type']}"],
+        [f"Copy each figure to its box or line on the IRS form: {w['form_url']}"],
         ["Form 1120-H box or line", "Description", "Amount"],
     ]
     rows += [[line_ref(n), label, _c(cents)] for n, label, cents in w["lines"]]

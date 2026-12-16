@@ -1139,8 +1139,9 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
         help="A failed test means Form 1120 may be needed instead of Form 1120-H: ask the tax "
         "preparer, then explain with their advice.",
     )
-    if first is not None and end >= first:
-        w = tax.form_1120h(fiscal_year)
+    w = tax.form_1120h(fiscal_year) if first is not None and end >= first else None
+    # 0.125 review BUG-005: a board that records Form 1120 has nothing to explain here.
+    if w is not None and w["choice"]["key"] == "1120h":
         if not w["sixty"]["passes"]:
             tax_check.items.append(
                 Item(

@@ -45,7 +45,7 @@ def _set(key, value, citation="Board minutes 2026-12-16 (fictional)"):
 
 def test_every_lot_counts_as_a_home_by_default(w):
     h = tax.residential_test()
-    assert h == {"passes": True, "percent": 100, "homes": 20, "lots": 20}
+    assert h == {"passes": True, "percent": 100, "homes": 20, "lots": 20, "unknown": []}
 
 
 def test_the_85_percent_test_counts_listed_lots_out(w):
@@ -53,9 +53,10 @@ def test_the_85_percent_test_counts_listed_lots_out(w):
     _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:3]))
     h = tax.residential_test()
     assert (h["homes"], h["percent"], h["passes"]) == (17, 85, True)  # 85% exactly passes
-    _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:4]) + " 999 x")
-    h = tax.residential_test()  # an unknown number or a word is ignored
+    _set("tax.nonresidential_lots", " ".join(str(n) for n in numbers[:4]) + " 999")
+    h = tax.residential_test()  # a number with no lot is listed, not counted
     assert (h["homes"], h["percent"], h["passes"]) == (16, 80, False)
+    assert h["unknown"] == [999]
 
 
 def test_the_default_form_is_1120h_and_says_so(w):
@@ -162,3 +163,39 @@ def test_each_figure_names_its_box_or_line_on_the_2026_form(client, w):
     assert any(r.startswith("Box B ") for r in flat) and any(r.startswith("Line 22 ") for r in flat)
     paras = " ".join(str(p[1]) for p in tax.worksheet_paragraphs(sheet))
     assert "Box C:" in paras and tax.FORM_URL in paras
+
+
+@pytest.mark.parametrize(
+    "value", ["12-14", "12A", "1 \u00b2", "x"], ids=["range", "suffix", "other-digit", "word"]
+)
+def test_only_plain_lot_numbers_are_saved(w, value):
+    # 0.125 review EXP-001 / BUG-004: ranges, suffixes and other digits are refused.
+    with pytest.raises(ValueError):
+        _set("tax.nonresidential_lots", value)
+    assert tax.residential_test()["passes"]
+
+
+def test_a_failing_share_never_reads_as_85_percent(w):
+    # 0.125 review BUG-001: 22 of 26 lots is 84.6%: shown as 84%, never "85% · Fail".
+    for n in range(21, 27):
+        LotFactory(street_address=f"{n} Lakeview Way")
+    _set("tax.nonresidential_lots", " ".join(str(lot.number) for lot in w["lots"][:4]))
+    h = tax.residential_test()
+    assert (h["homes"], h["lots"], h["percent"], h["passes"]) == (22, 26, 84, False)
+
+
+def test_a_recorded_form_1120_raises_no_close_items(w):
+    _set("tax.federal_form", "1120")
+    _set("tax.nonresidential_lots", " ".join(str(lot.number) for lot in w["lots"][:10]))
+    ev = close.evaluate_year(w["fy"])
+    check = next(c for c in ev.checks if c.key == "tax_tests")
+    assert check.items == []
+
+
+def test_a_failing_year_heading_names_no_form_and_the_csv_has_the_link(client, w):
+    _set("tax.nonresidential_lots", " ".join(str(lot.number) for lot in w["lots"][:10]))
+    client.force_login(w["board"])
+    page = client.get(reverse("tax_worksheet") + f"?year={w['fy']}").content.decode()
+    assert "<h2>Federal tax return</h2>" in page
+    flat = [" ".join(r) for r in tax.worksheet_rows(tax.form_1120h(w["fy"]))]
+    assert any(tax.FORM_URL in r for r in flat)
