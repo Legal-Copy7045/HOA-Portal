@@ -586,9 +586,7 @@ def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
         # The home "Same as my home's address" means goes with it (Aikido #59).
         kp.mail_lot_id = dp.mail_lot_id
         kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "mail_lot", "updated_at"])
-        moved.append(
-            {"kind": "mailing", "before_to_home": before, "before_mail_lot": before_lot}
-        )
+        moved.append({"kind": "mailing", "before_to_home": before, "before_mail_lot": before_lot})
     return moved
 
 

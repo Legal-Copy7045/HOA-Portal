@@ -282,6 +282,7 @@ def _message(rc: int, reason: str) -> str:
         (7, "diverged", "has changes this release does not have"),
         (8, "no-release", "no release to install"),
         (9, "checkout-broken", "not on a branch"),
+        (13, "tag-moved", "points at different code"),
         (1, "", "stopped before it finished"),
         # 0.80.0 R-5: a step that failed with code 3 and gave no reason.
         (3, "", "stopped before it finished"),
@@ -379,3 +380,28 @@ def test_no_message_or_timeline_names_the_log_file():
     for line in AGENT.splitlines():
         if "MESSAGE=" in line or "TL_TEXT=" in line or "message=" in line:
             assert "/var/log" not in line and "$LOG" not in line, line
+
+
+# --- A release tag that moved (Aikido #31) ---------------------------------------------------
+
+
+def test_a_release_tag_seen_at_another_commit_is_refused(tmp_path):
+    seen = tmp_path / "release-tags"
+    a, b = "a" * 40, "b" * 40
+
+    def known(tag, commit):
+        return _bash(f"source infra/poc/lib.sh\ntag_commit_known {tag} {commit} {seen}").returncode
+
+    assert known("v0.118.0", a) == 0  # first seen: remembered
+    assert known("v0.118.0", a) == 0  # same commit again
+    assert known("v0.119.0", b) == 0  # another release
+    assert known("v0.118.0", b) == 1  # moved: refused
+    assert seen.read_text().splitlines() == [f"v0.118.0 {a}", f"v0.119.0 {b}"]
+
+
+def test_the_update_checks_the_tag_before_moving_the_checkout():
+    pick = UPDATE.index("pick_release_tag)")
+    check = UPDATE.index("tag_commit_known")
+    merge = UPDATE.index("merge --ff-only")
+    assert pick < check < merge
+    assert "stop 13 tag-moved" in UPDATE

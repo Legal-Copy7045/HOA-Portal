@@ -226,7 +226,7 @@ def owned_since_q(
     as ``owner_era_q`` does (EXP-002; Aikido #6 and #27): what was made that
     morning, before the transfer, stays the seller's."""
     lot = {f"{lot_path}_id": lot_id}
-    at = dict(((lot_, day), at) for lot_, day, at in roles.era_moments).get((lot_id, since))
+    at = {(lot_, day): at for lot_, day, at in roles.era_moments}.get((lot_id, since))
     if at is None:
         return models.Q(**lot, **{f"{field}__date__gte": since})
     return models.Q(**lot, **{f"{field}__date__gt": since}) | models.Q(
@@ -245,7 +245,7 @@ def owned_at(roles, lot_id: int, moment) -> bool:
     day = timezone.localdate(moment)
     if day != since:
         return day > since
-    at = dict(((lot_, d), at) for lot_, d, at in roles.era_moments).get((lot_id, since))
+    at = {(lot_, d): at for lot_, d, at in roles.era_moments}.get((lot_id, since))
     return at is None or moment >= at
 
 

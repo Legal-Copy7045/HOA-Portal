@@ -89,7 +89,6 @@ def test_account_number_is_board_set_and_unique(w):
 # --- Contacts by kind --------------------------------------------------------------------------
 
 
-
 def test_a_board_member_cannot_renumber_their_own_homes_account(w):
     """Aikido #29 (D65): the number prints on statements and payment slips."""
     from audit.models import AuditEvent
@@ -101,6 +100,7 @@ def test_a_board_member_cannot_renumber_their_own_homes_account(w):
     assert AuditEvent.objects.filter(action="policy.own_matter_refused").count() == before + 1
     assert _account(w["other"]).number != "OWN-1"
     services.set_account_number(_account(w["other"]), "OWN-1", actor=w["board"])
+
 
 def test_authorized_contact_sees_the_account_but_cannot_vote_or_apply(client, w):
     user = _contact_user(w["account"], "authorized")

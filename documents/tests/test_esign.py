@@ -1093,7 +1093,7 @@ def test_a_recused_member_never_opens_the_packet_through_an_envelope(
 
     def recused(user):
         ids = list(real(user))
-        return ids + [library_doc.pk] if user.pk == signer2.pk else ids
+        return [*ids, library_doc.pk] if user.pk == signer2.pk else ids
 
     monkeypatch.setattr(doc_models, "packets_with_recused_copy_document_ids", recused)
     assert envelope not in list(esign.envelopes(signer2))

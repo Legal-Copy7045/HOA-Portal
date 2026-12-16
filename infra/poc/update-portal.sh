@@ -29,7 +29,7 @@
 #   4 newer-than-release   5 github-unreachable   6 local-edits
 #   7 diverged             8 no-release           9 checkout-broken
 #   10 preview-refused (the production stage)   11 preview-missing
-#   12 preview-not-integration
+#   12 preview-not-integration  13 tag-moved (a release tag now at other code)
 #   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
@@ -154,6 +154,9 @@ if [ -z "$REF" ]; then
   }
   TARGET="$TAG"
   LABEL="release $TAG"
+  # Aikido #31: a release tag this machine saw at another commit has moved.
+  tag_commit_known "$TAG" "$(g rev-parse "$TAG^{commit}")" "${TAG_SEEN_FILE:-/var/lib/hoa-portal/release-tags}" \
+    || stop 13 tag-moved "Refusing: $TAG points at different code than when this server first saw it."
 else
   TARGET="origin/$REF"
   LABEL="branch $REF (not a release)"

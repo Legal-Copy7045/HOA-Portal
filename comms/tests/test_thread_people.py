@@ -926,3 +926,29 @@ def test_someone_added_while_anonymous_stays_anonymous_after_it_is_off(
     assert f"{thread_anonymity.ANON_LABEL} was added to this conversation." in notes
     # Someone added before the mode was on is named, as before.
     assert f"{OTHER_NAME} was added to this conversation." in notes
+
+
+def test_an_old_unflagged_message_keeps_the_board_voice_after_its_writer_left(
+    two_homeowners,
+):
+    """Aikido #56: a message from before 0.70.0 (no ``as_board``) is judged by
+    the writer's roles on the day it was written, so a member who later left
+    the board is still shown as the board on it."""
+    from community.models import BoardSeat
+    from community.tests.factories import days_ago
+
+    w = two_homeowners
+    former = make_member(board=True, since=days_ago(300))
+    with system_access("test"):
+        old = ThreadMessage.objects.create(
+            subject_kind="request",
+            subject_id=w["req"].pk,
+            author=former,
+            body="Written as the board long ago",
+            as_board=None,
+            created_at=timezone.now() - datetime.timedelta(days=200),
+        )
+        BoardSeat.objects.filter(person__user=former).update(
+            ended_on=days_ago(10), end_reason="resigned"
+        )
+    assert threads.is_board_message(old)

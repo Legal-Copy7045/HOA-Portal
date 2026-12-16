@@ -223,9 +223,7 @@ def test_an_ended_overlapping_row_never_costs_the_keeper_the_current_home(rf, w)
     )
     with system_access("t"):
         Ownership.objects.filter(pk=earlier.pk).update(end_date=days_ago(50))
-    _done, proposal = merges.start(
-        dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"])
-    )
+    _done, proposal = merges.start(dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"]))
     merges.decide(proposal, decision="approve", actor=w["board2"], request=_req(rf, w["board2"]))
     with system_access("t"):
         current = Ownership.objects.active().get(person=w["keeper"], lot=w["other_lot"])
@@ -248,9 +246,7 @@ def test_the_chosen_mailing_home_moves_with_the_address_and_comes_back_on_undo(r
             mail_to_home=True,
             mail_lot=w["other_lot"],
         )
-    _done, proposal = merges.start(
-        dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"])
-    )
+    _done, proposal = merges.start(dup, w["keeper"], actor=w["board"], request=_req(rf, w["board"]))
     merge = merges.decide(
         proposal, decision="approve", actor=w["board2"], request=_req(rf, w["board2"])
     )
