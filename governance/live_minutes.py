@@ -515,6 +515,43 @@ def needed() -> int:
     return len(agenda.serving_people()) // 2 + 1
 
 
+def approval_hold(meeting, minutes) -> str:
+    """Why these minutes can't be approved or published yet, or "".
+
+    * A phone-vote dispute settled as "the minutes are corrected" (Aikido
+      #37, owner 2026-12-16): held until the chair has edited the text since,
+      and the board approves the corrected text.
+    * "Approve at the next meeting" (Aikido #51, owner 2026-12-16): a hard
+      gate, approved only once a later meeting has started."""
+    from governance.models import DisputeOutcome, Meeting, PhoneVoteDisputeResolution
+
+    if minutes is None:
+        return ""
+    with system_access("minutes: holds"):
+        corrected = PhoneVoteDisputeResolution.objects.filter(
+            answer__meeting=meeting,
+            outcome=DisputeOutcome.MINUTES,
+            resolved_at__gt=minutes.edited_at,
+        ).exists()
+        if corrected:
+            return (
+                "A disputed phone vote was settled by correcting the minutes: the chair "
+                "corrects them first, then the board approves the corrected text."
+            )
+        if minutes.mode == MinutesMode.NEXT:
+            later = (
+                Meeting.objects.filter(
+                    starts_at__gt=meeting.starts_at, starts_at__lte=timezone.now()
+                )
+                .exclude(pk=meeting.pk)
+                .exclude(status=MeetingStatus.CANCELLED)
+                .exists()
+            )
+            if not later:
+                return "These minutes are approved at the next meeting, once it has started."
+    return ""
+
+
 def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
     """A board member approves the text they read (its SHA-256 from the
     page), on their own device. Published once a majority of the serving
@@ -539,6 +576,9 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
             )
         if me.pk in _approvers(minutes):
             raise MinutesError("You have already approved these minutes.")
+        hold = approval_hold(meeting, minutes)
+        if hold:
+            raise MinutesError(hold)
         approval = LiveMinutesApproval.objects.create(
             minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor
         )
@@ -569,12 +609,14 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
 
 
 def ready_to_publish(minutes) -> bool:
-    """A majority approved the current text and it is not yet published."""
+    """A majority approved the current text, it is not yet published, and
+    nothing holds it (``approval_hold``)."""
     return bool(
         minutes is not None
         and minutes.sha256
         and not minutes.published_at
         and len(_approvers(minutes)) >= needed()
+        and not approval_hold(minutes.meeting, minutes)
     )
 
 
@@ -727,6 +769,9 @@ def _publish(meeting, *, actor, request=None) -> LiveMinutes:
         if len(approvers) < needed():
             raise MinutesError("A majority of the board has not approved these minutes yet.")
         live.refuse_minutes_with_disputes(meeting, MinutesError)
+        hold = approval_hold(meeting, minutes)
+        if hold:
+            raise MinutesError(hold)
         when = timezone.localtime(meeting.starts_at)
         text = undraft(minutes.text)
         on = timezone.localdate()
@@ -924,10 +969,12 @@ def review_context(meeting, user) -> dict:
         "may_edit": minutes is not None and _may_edit(meeting, user) and not minutes.published_at,
         "approvers": sorted(_names(approvers).values()),
         "approved_by_me": me is not None and me.pk in approvers,
+        "hold": approval_hold(meeting, minutes) if minutes and not minutes.published_at else "",
         "may_approve": bool(
             minutes is not None
             and minutes.sha256
             and not minutes.published_at
+            and not approval_hold(meeting, minutes)
             and can(user, "minutes.adopt")
             and me is not None
             and me.pk in {p.pk for p in agenda.serving_people()}
@@ -973,7 +1020,8 @@ def waiting_for(user) -> list[LiveMinutes]:
         return []
     out = []
     for m in waiting:
-        if m.mode and me.pk not in _approvers(m):
+        # Held minutes (a correction first, or the next meeting) wait off the list.
+        if m.mode and me.pk not in _approvers(m) and not approval_hold(m.meeting, m):
             out.append(m)
     return out
 

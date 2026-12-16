@@ -574,8 +574,31 @@ def test_approve_at_the_next_meeting_files_a_board_only_draft(w):
     # It waits in each board member's My items.
     from core import my_items
 
+    # A hard gate (Aikido #51, owner 2026-12-16): approved only once a later
+    # meeting has started; until then nobody is asked and nobody can approve.
+    titles = [i.title for i in my_items.items_for(w["board"][1])]
+    assert not any(t.startswith("Approve the minutes of") for t in titles)
+    review = reverse("live_minutes", args=[m.pk])
+    c[1].post(review, {"action": "approve", "sha": minutes.sha256})
+    assert not LiveMinutesApproval.objects.exists()
+    assert "approved at the next meeting" in c[1].get(review).content.decode()
+    from governance import services as governance
+
+    later = governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=20),
+        actor=w["board"][0],
+    )
+    with system_access("t"):
+        type(later).objects.filter(pk=later.pk).update(
+            starts_at=timezone.now() - datetime.timedelta(minutes=5)
+        )
     titles = [i.title for i in my_items.items_for(w["board"][1])]
     assert any(t.startswith("Approve the minutes of") for t in titles)
+    c[1].post(review, {"action": "approve", "sha": minutes.sha256})
+    assert LiveMinutesApproval.objects.count() == 1
 
 
 # --- Action items --------------------------------------------------------------------------------
