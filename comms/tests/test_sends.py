@@ -281,3 +281,65 @@ def test_a_plain_smtp_batch_that_stopped_part_way_is_not_called_refused(settings
     get_connection(fail_silently=True).send_messages(msgs)
     rows = [r for r in _rows() if r.state == sends.FAILED]
     assert rows and all(r.label == sends.SMTP_PARTIAL_WORDS for r in rows)
+
+
+def test_owner_notices_and_their_letters_about_your_home_are_masked():
+    """Aikido #55: an owner notice to only some homes, and the paper mailing
+    that carries it, are a board member's own matter when their home is one
+    of them; a member of another home sees them whole."""
+    from comms.models import (
+        CommunicationKind,
+        CommunicationRelease,
+        Mailing,
+        MailingAudience,
+        MailingKind,
+        OwnerCommunication,
+    )
+    from community.tests.factories import days_ago
+
+    lot = LotFactory()
+    mine = make_member(board=True, lots=[lot], since=days_ago(400))
+    other = make_member(board=True)
+    with system_access("t"):
+        comm = OwnerCommunication.objects.create(
+            kind=CommunicationKind.ANNOUNCEMENT,
+            subject="Notice",
+            body="b",
+            notice_date=timezone.localdate(),
+            matter_lot_ids=[lot.pk],
+        )
+        mailing = Mailing.objects.create(
+            kind=MailingKind.values[0],
+            subject="Notice",
+            body="b",
+            audience=MailingAudience.values[0],
+            groups=[{"lot": lot.pk, "people": []}],
+            homes_count=1,
+            letters_count=1,
+            letter_date=timezone.localdate(),
+        )
+        CommunicationRelease.objects.create(communication=comm, mailing=mailing)
+
+    def rows():
+        now = timezone.now()
+        return [
+            sends.Send(
+                channel=ch,
+                at=now,
+                what="x",
+                about="x",
+                to="Home",
+                by="B",
+                service="s",
+                reference="ref",
+                state=sends.CONFIRMED,
+                label="",
+                about_key=key,
+            )
+            for ch, key in (("email", f"owner_comm:{comm.pk}"), ("mail", f"mailing:{mailing.pk}"))
+        ]
+
+    for row in sends.withhold_recused(mine, rows()):
+        assert row.about == "A matter you are recused from" and not row.reference
+    for row in sends.withhold_recused(other, rows()):
+        assert row.reference == "ref" and row.about_key
