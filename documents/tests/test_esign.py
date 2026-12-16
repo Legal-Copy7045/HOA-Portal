@@ -1079,3 +1079,27 @@ def test_the_signer_sees_the_document_without_a_fresh_check(client, board, signe
     client.force_login(signer1)
     assert client.get(reverse("signature_sign", args=[slot.pk])).status_code == 200
     assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 200
+
+
+def test_a_recused_member_never_opens_the_packet_through_an_envelope(
+    client, board, signer1, signer2, library_doc, monkeypatch
+):
+    """Aikido #52 (D197): the board's envelope list, detail page and the
+    original follow the library's per-member scope; a signer keeps their own."""
+    from documents import models as doc_models
+
+    envelope = send(board, library_doc, [signer1])
+    real = doc_models.packets_with_recused_copy_document_ids
+
+    def recused(user):
+        ids = list(real(user))
+        return ids + [library_doc.pk] if user.pk == signer2.pk else ids
+
+    monkeypatch.setattr(doc_models, "packets_with_recused_copy_document_ids", recused)
+    assert envelope not in list(esign.envelopes(signer2))
+    assert envelope in list(esign.envelopes(board))
+    assert not esign.may_open(signer2, envelope)
+    fresh(client, signer2)
+    assert client.get(reverse("signature_detail", args=[envelope.pk])).status_code == 404
+    assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 404
+    assert esign.may_open(signer1, envelope)

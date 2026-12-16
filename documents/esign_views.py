@@ -138,7 +138,7 @@ def signature_new(request):
 @login_required
 def signature_detail(request, pk):
     _board(request)
-    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    envelope = get_object_or_404(esign.envelopes(request.user), pk=pk)
     st = esign.state(envelope)
     return render(
         request,
@@ -158,7 +158,7 @@ def signature_detail(request, pk):
 @require_POST
 def signature_action(request, pk):
     _board(request, "esign.send")
-    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    envelope = get_object_or_404(esign.envelopes(request.user), pk=pk)
     action = request.POST.get("action", "")
     try:
         if action == "remind":
