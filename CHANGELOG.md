@@ -15,6 +15,7 @@ Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen chang
 - Fix: dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
 - Change: HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
 - Fix: the regression tools pass the authenticator command its secret as an argument, never through a shell.
+- Change: the edge plan's country check (`--country-allow US`) is now a one-click browser check on the sign-in, reset, recovery, invitation and registration pages and the vendor form only, never a block and never other pages.
 
 ## 0.113.0 — 2026-12-15
 

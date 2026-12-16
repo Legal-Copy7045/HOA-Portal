@@ -15,3 +15,7 @@
   since: "0.117.0"
   docs: docs/claude/development.md
   match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_authenticator_code_command_runs_without_a_shell"]
+- feature: "Country check on the sign-in pages (owner 2026-12-16, 0.117): with --country-allow, visitors from elsewhere get a Managed Challenge (never a block) on sign-in, emailed code, passkey sign-in, password reset, recovery, invitation, registration and the vendor form only; each path still resolves"
+  since: "0.117.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(the_country_check|each_country_check_path)"]

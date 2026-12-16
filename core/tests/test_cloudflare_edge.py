@@ -195,6 +195,49 @@ def test_the_free_plan_limits_hold():
     assert len(cf_apply.desired_custom_rules(policy, ["p.example.org"], [])) == len(custom) - 1
 
 
+COUNTRY_PATHS = (
+    "/accounts/login/",
+    "/accounts/signup/",
+    "/accounts/password/reset/",
+    "/accounts/2fa/authenticate/",
+    "/accounts/2fa/webauthn/login/",
+    "/invite/",
+    "/account/enroll-code/",
+    "/sign-in-help/",
+    "/vendor-form/",
+)
+
+
+def test_the_country_check_is_a_challenge_on_the_sign_in_pages_only():
+    """Owner 2026-12-16: visitors outside the allowed countries get a one-click
+    browser check on the sign-in, reset, recovery, invitation and registration
+    pages and the vendor form (owner chose it); never a block, and no other page."""
+    policy = json.loads((ROOT / "infra/cloudflare/policy.json").read_text())
+    custom = cf_apply.desired_custom_rules(policy, ["p.example.org"], ["US"])
+    (rule,) = [r for r in custom if "ip.geoip.country" in r["expression"]]
+    assert rule["action"] == "managed_challenge"
+    expr = rule["expression"]
+    assert 'not (ip.geoip.country in {"US"})' in expr
+    assert '(http.host in {"p.example.org"})' in expr
+    for path in COUNTRY_PATHS:
+        assert f"starts_with(http.request.uri.path, {json.dumps(path)})" in expr
+    assert expr.count("starts_with(") == len(COUNTRY_PATHS)
+
+
+@pytest.mark.parametrize(
+    "path", COUNTRY_PATHS, ids=[p.strip("/").replace("/", "-") for p in COUNTRY_PATHS]
+)
+def test_each_country_check_path_is_a_real_sign_in_page(path):
+    """A renamed sign-in page would silently drop out of the check."""
+    from django.urls import Resolver404, resolve
+
+    probe = {"/invite/": "/invite/code/", "/sign-in-help/": "/sign-in-help/"}.get(path, path)
+    try:
+        resolve(probe)
+    except Resolver404:  # pragma: no cover - the failure being guarded
+        pytest.fail(f"{path} no longer resolves")
+
+
 def test_rules_not_made_by_this_tool_are_kept(emails_file):
     theirs = {"description": "someone else's rule", "action": "block", "expression": "true"}
     fake = FakeCloudflare(rules={"http_request_firewall_custom": [dict(theirs, id="r9")]})
