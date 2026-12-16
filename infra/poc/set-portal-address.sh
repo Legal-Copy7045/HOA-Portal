@@ -94,23 +94,34 @@ recreate() {
 }
 
 # The container health check asks for the first allowed host, the new address:
-# "healthy" means the portal answers at it.
+# "healthy" means the portal answers at it. The worker has no health check of its
+# own, so it must still be running, with no restart, 30 seconds after web is
+# healthy (0.119 PR review: a crash-looping worker is a failed change too).
 healthy() {
-  local web state=""
+  local web worker state="" before="" after="" status=""
   web="$("${COMPOSE[@]}" ps -q web 2>/dev/null | head -1 | tr -cd '0-9a-f')"
-  [ -n "$web" ] || return 1
+  worker="$("${COMPOSE[@]}" ps -q worker 2>/dev/null | head -1 | tr -cd '0-9a-f')"
+  [ -n "$web" ] && [ -n "$worker" ] || return 1
+  before="$(docker inspect -f '{{.RestartCount}}' "$worker" 2>/dev/null | tr -cd '0-9')" || true
   for _ in $(seq 1 36); do
     state="$(docker inspect -f '{{.State.Health.Status}}' "$web" 2>/dev/null | tr -cd 'a-z')" || true
-    [ "$state" = "healthy" ] && return 0
+    if [ "$state" = "healthy" ]; then
+      sleep 30
+      status="$(docker inspect -f '{{.State.Status}}' "$worker" 2>/dev/null | tr -cd 'a-z')" || true
+      after="$(docker inspect -f '{{.RestartCount}}' "$worker" 2>/dev/null | tr -cd '0-9')" || true
+      [ "$status" = "running" ] && [ -n "$before" ] && [ "$before" = "$after" ] && return 0
+      echo "The worker is not running steadily (state ${status:-unknown})." >&2
+      return 1
+    fi
     sleep 5
   done
   return 1
 }
 
 # A failed recreate rolls back too, not only a site that does not answer (BUG-001).
-if ! recreate || { echo "==> Waiting for the web server to answer at $NEW"; ! healthy; }; then
+if ! recreate || { echo "==> Waiting for the web server to answer at $NEW and the worker to stay up"; ! healthy; }; then
   env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  echo "The web server did not answer at the new address. The previous address settings are back in .env (nothing else in it was changed); recreating." >&2
+  echo "The web server did not answer at the new address, or the worker did not stay up. The previous address settings are back in .env (nothing else in it was changed); recreating." >&2
   recreate || true
   exit 1
 fi

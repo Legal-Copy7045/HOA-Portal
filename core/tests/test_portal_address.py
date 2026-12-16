@@ -98,3 +98,43 @@ def test_it_checks_the_new_address_reaches_the_portal_through_the_edge_first():
     edge = text.index('"https://$NEW/healthz"')
     assert edge < text.index("env_backup .env portal-address")
     assert "200|400)" in text and "Change the address anyway?" in text
+
+
+def _healthy_fn() -> str:
+    text = _text()
+    start = text.index("healthy() {")
+    return text[start : text.index("\n}\n", start) + 3]
+
+
+@pytest.mark.parametrize(
+    ("worker_status", "restarts_after", "ok"),
+    [
+        ("running", "0", True),
+        ("restarting", "1", False),
+        ("running", "2", False),
+        ("exited", "0", False),
+    ],
+    ids=["steady", "crash-looping", "restarted", "exited"],
+)
+def test_success_needs_the_worker_up_as_well_as_web(worker_status, restarts_after, ok):
+    """0.119 PR review (Aikido): web healthy with a dead or restarting worker is a
+    failed change, so the script rolls back instead of printing Done."""
+    stubs = (
+        'COMPOSE=(fake_compose); sleep() { :; }; CNT="$(mktemp)"; trap \'rm -f "$CNT"\' EXIT\n'
+        'fake_compose() { [ "$3" = web ] && echo aaa || echo bbb; }\n'
+        "docker() {\n"
+        '  case "$3" in\n'
+        "    *Health*) echo healthy ;;\n"
+        f"    *State.Status*) echo {worker_status} ;;\n"
+        f'    *RestartCount*) [ -s "$CNT" ] && echo {restarts_after} '
+        '|| { echo 0; echo x > "$CNT"; } ;;\n'
+        "  esac\n"
+        "}\n"
+    )
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", stubs + _healthy_fn() + "healthy"],
+        cwd=ROOT,
+        capture_output=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is ok, result.stderr
