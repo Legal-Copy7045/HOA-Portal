@@ -14,6 +14,7 @@
 not_persona:
   ui_checks_0110.yaml: layout_or_wording  # 0.110.0 email vs paper mail icons and words, walk layout rules, one-off spacing guard and walk gate: the same for every role; the walk runs each rule per role (D-MAIL-ICONS, D-WALK-GATE)
   walk_nightly_0113.yaml: tooling  # 0.113.0 a release walks only what it changes, the whole walk nightly, the morning list (D-WALK-NIGHTLY)
+  walk_lows_01202.yaml: tooling  # 0.120.2 low walk findings listed not stopping, a failed flow retried once alone, the weekly whole-suite list script (D-WALK-LOWS)
   aikido_logic_0118.yaml: tooling  # 0.118.0 review-fix bundle for the Aikido AI scan: each fix is tested with its own area (cross-owner, recusal and audit checks there), no new page or role flow
   owner_account_tidy_0105.yaml: layout_or_wording  # 0.105.0 My account order, Payment processing status, one Pay now, the Overdue tag: the owner's own pages; owner/other-owner access is tested with the pages (payments/tests/test_bank_status.py)
   citations_free_text_0105.yaml: layout_or_wording  # 0.105 free-text citation boxes, silent-documents answers, aligned wizard rows and dollar separators: the same for every role that can open the wizard (board only); tests in community/tests/test_free_citations_and_currency.py
