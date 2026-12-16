@@ -296,6 +296,9 @@ ACCOUNT_RATE_LIMITS = {
     "account_recovery": "10/h/ip,3/h/key",
     # D62: "Ask the board for a new setup link" on Can't sign in?
     "setup_link_request": "10/h/ip,3/h/key",
+    # 0.117 (Aikido scan): the passkey or app step after an emailed reset link,
+    # per login and per client, so a stolen mailbox cannot guess app codes.
+    "password_reset_verify": "20/h/ip,5/h/key",  # nosec B105 - a rate, not a password
 }
 # D58: emailed password reset links work once (the token changes with the
 # password) and only for an hour. The link still needs the passkey or app.

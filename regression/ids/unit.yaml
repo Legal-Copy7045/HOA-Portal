@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-23263
+# highest issued: UNIT-23282
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18630,3 +18630,22 @@ UNIT-23260: "governance/tests/test_letter_skip.py::test_a_skip_that_lands_mid_st
 UNIT-23261: "governance/tests/test_letter_skip.py::test_a_skipped_letter_page_names_no_next_step"
 UNIT-23262: "governance/tests/test_letter_skip.py::test_every_step_that_saves_rechecks_the_skip"
 UNIT-23263: "governance/tests/test_letter_skip.py::test_a_skip_recorded_while_the_facts_are_computed_stops_the_start"
+UNIT-23264: "core/tests/test_cloudflare_edge.py::test_edge_hsts_is_turned_on_for_a_year_without_subdomains_and_keeps_other_headers"
+UNIT-23265: "core/tests/test_cloudflare_edge.py::test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload"
+UNIT-23266: "regression/tests/test_walkthrough_tooling.py::test_the_authenticator_code_command_runs_without_a_shell[effort.js]"
+UNIT-23267: "regression/tests/test_walkthrough_tooling.py::test_the_authenticator_code_command_runs_without_a_shell[passkey.js]"
+UNIT-23268: "accounts/tests/test_lockout_prevention.py::test_wrong_codes_after_a_reset_link_are_limited_per_login"
+UNIT-23269: "core/tests/test_cloudflare_edge.py::test_the_country_check_is_a_challenge_on_the_sign_in_pages_only"
+UNIT-23270: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[accounts-login]"
+UNIT-23271: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[accounts-signup]"
+UNIT-23272: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[accounts-password-reset]"
+UNIT-23273: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[accounts-2fa-authenticate]"
+UNIT-23274: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[accounts-2fa-webauthn-login]"
+UNIT-23275: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[invite]"
+UNIT-23276: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[account-enroll-code]"
+UNIT-23277: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[sign-in-help]"
+UNIT-23278: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[vendor-form]"
+UNIT-23279: "core/tests/test_cloudflare_edge.py::test_a_failed_hsts_read_stops_the_run_instead_of_passing[--check]"
+UNIT-23280: "core/tests/test_cloudflare_edge.py::test_a_failed_hsts_read_stops_the_run_instead_of_passing[--apply]"
+UNIT-23281: "core/tests/test_cloudflare_edge.py::test_a_denied_hsts_read_is_shown_as_unreadable_and_check_fails"
+UNIT-23282: "core/tests/test_cloudflare_edge.py::test_each_country_check_path_is_a_real_sign_in_page[account-phone-code]"

@@ -7,3 +7,15 @@
   since: "0.56.0"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_cloudflare_cutover\\.py::test_"]
+- feature: "HSTS at the edge (owner 2026-12-16, 0.117, Aikido scan): the plan turns Cloudflare's HSTS on for a year, no subdomains, no preload, so the Access sign-in redirect and the apex redirect carry it; other security-header fields are kept; once on, nothing left to change"
+  since: "0.117.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(edge_hsts|the_policy_asks_for_edge_hsts)"]
+- feature: "Regression tools: the authenticator code command in the board effort pass and the passkey check runs without a shell (Aikido scan, 0.117)"
+  since: "0.117.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_walkthrough_tooling\\.py::test_the_authenticator_code_command_runs_without_a_shell"]
+- feature: "Country check on the sign-in pages (owner 2026-12-16, 0.117): with --country-allow, visitors from elsewhere get a Managed Challenge (never a block) on sign-in, emailed code, phone code, passkey sign-in, password reset, recovery, invitation, registration and the vendor form only; each path still resolves"
+  since: "0.117.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(the_country_check|each_country_check_path)"]
