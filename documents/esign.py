@@ -1261,6 +1261,15 @@ def send_conflict_of_interest(*, year: int, due_on: datetime.date | None = None)
         return None
 
 
+def coi_not_sent(on: datetime.date | None = None) -> list[str]:
+    """Serving board members the yearly conflict-of-interest envelope can't
+    reach (no active login), by name: the agenda item lists them (Aikido
+    #42, owner 2026-12-16: send it and flag who is missing)."""
+    _signers, warnings = resolve([("board", None)], on)
+    suffix = " has no portal login, so was left out."
+    return [w[: -len(suffix)] for w in warnings if w.endswith(suffix)]
+
+
 def standing_sweep() -> int:
     """Daily: seats that started since (a future-dated seat, a person who got
     a login later) get their standing acknowledgements."""
