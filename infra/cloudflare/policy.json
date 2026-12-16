@@ -10,8 +10,8 @@
   },
   "_ssl": "Full, not Full (strict), by default: the zone's apex and www records point at a separate website host whose certificate is not checked here. The portal itself is served through the tunnel, which is encrypted end to end whatever this setting says. Pass --ssl-strict once every proxied origin in the zone has a valid certificate.",
   "dnssec": "active",
-  "edge_hsts": "off",
-  "_edge_hsts": "Off at the edge: in production the portal sends HSTS itself (a year, the production settings' default, D57), for its own host only. An edge HSTS header would apply to every proxied host in the zone, including the separate website.",
+  "edge_hsts": {"enabled": true, "max_age": 31536000, "include_subdomains": false, "preload": false},
+  "_edge_hsts": "On at the edge (owner 2026-12-16, 0.117, Aikido scan): Cloudflare's own answers (the Access sign-in redirect on dev and test hosts, the apex and www redirects) never reach the portal, so only the edge can give them HSTS. A year, like the portal's own header (D57); no subdomains and no preload, so a host is covered only once it answers over HTTPS. Always Use HTTPS is on for the whole zone. The portal still sends its own header.",
   "managed_ruleset": {
     "id": "77454fe2d30c4220b5701f6fdfb893ba",
     "name": "Cloudflare Free Managed Ruleset"

@@ -312,22 +312,31 @@ def settings_item(cf, zone_id, wanted: dict) -> Item:
     return item
 
 
-def edge_hsts_item(cf, zone_id) -> Item:
-    item = Item("HSTS at the edge (stays off; the portal sends its own)", PERM_SETTINGS)
+def edge_hsts_item(cf, zone_id, wanted: dict) -> Item:
+    """HSTS on Cloudflare's own answers too (owner 2026-12-16, 0.117): the Access
+    sign-in redirect and the apex redirect come from the edge, never the portal,
+    so only the edge can put HSTS on them. The portal still sends its own."""
+    item = Item("HSTS at the edge (every proxied host, no subdomains)", PERM_SETTINGS)
     try:
         value = cf.get(f"/zones/{zone_id}/settings/security_header") or {}
     except ApiError as exc:
         item.status = "unreadable" if exc.denied else "note"
         return item
-    sts = ((value.get("value") or {}).get("strict_transport_security")) or {}
-    if sts.get("enabled"):
-        item.status = "note"
-        item.lines.append(
-            "edge HSTS is on for the whole zone: check every proxied host is HTTPS-only "
-            "(this tool does not turn it off)"
-        )
-    else:
-        item.lines.append("off")
+    current = dict(value.get("value") or {})
+    sts = dict(current.get("strict_transport_security") or {})
+    todo = {k: v for k, v in wanted.items() if sts.get(k) != v}
+    if not todo:
+        item.lines.append(", ".join(f"{k}={v}" for k, v in wanted.items()))
+        return item
+    item.status = "change"
+    item.lines += [f"{k}: {sts.get(k)} -> {v}" for k, v in todo.items()]
+
+    def apply():
+        # Only the HSTS fields this plan names change; nosniff and the rest stay.
+        current["strict_transport_security"] = {**sts, **wanted}
+        cf.call("PATCH", f"/zones/{zone_id}/settings/security_header", {"value": current})
+
+    item.apply = apply
     return item
 
 
@@ -697,7 +706,7 @@ def build_plan(cf: Client, args) -> list[Item]:
     hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
         settings_item(cf, zone_id, policy["zone_settings"]),
-        edge_hsts_item(cf, zone_id),
+        edge_hsts_item(cf, zone_id, policy["edge_hsts"]),
         dnssec_item(cf, zone_id),
         dns_item(cf, zone_id, hosts, (args.portal_host, *args.alias_host)),
         ruleset_item(

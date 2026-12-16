@@ -18574,3 +18574,8 @@ UNIT-23240: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_
 UNIT-23241: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_late_is_skipped[schedule-21-false]"
 UNIT-23242: "regression/tests/test_walk_scope.py::test_a_schedule_github_starts_late_is_skipped[workflow_dispatch-21-true]"
 UNIT-23243: "regression/tests/test_walk_scope.py::test_the_night_keeps_its_results_and_writes_the_morning_list_before_the_artifact_check"
+UNIT-23244: "core/tests/test_cloudflare_edge.py::test_edge_hsts_is_turned_on_for_a_year_without_subdomains_and_keeps_other_headers"
+UNIT-23245: "core/tests/test_cloudflare_edge.py::test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload"
+UNIT-23246: "regression/tests/test_walkthrough_tooling.py::test_the_authenticator_code_command_runs_without_a_shell[effort.js]"
+UNIT-23247: "regression/tests/test_walkthrough_tooling.py::test_the_authenticator_code_command_runs_without_a_shell[passkey.js]"
+UNIT-23248: "accounts/tests/test_lockout_prevention.py::test_wrong_codes_after_a_reset_link_are_limited_per_login"

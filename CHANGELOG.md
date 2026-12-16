@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.117.0 — 2026-12-16
+
+Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen changes.
+
+- Fix: forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
+- Fix: the Dependabot auto-merge job runs only for a pull request from Dependabot's own branch in this repository, never a fork's run (the repository is public). No CI time change.
+- Fix: dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
+- Change: HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
+- Fix: the regression tools pass the authenticator command its secret as an argument, never through a shell.
+
 ## 0.113.0 — 2026-12-15
 
 Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).

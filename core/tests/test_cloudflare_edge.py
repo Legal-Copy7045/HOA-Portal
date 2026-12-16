@@ -59,7 +59,8 @@ class FakeCloudflare:
             if method == "PATCH":
                 self.settings[key] = data["value"]
                 return 200, {"success": True, "result": {"id": key, "value": data["value"]}}
-            return 200, {"success": True, "result": {"value": {"strict_transport_security": {}}}}
+            default = {"strict_transport_security": {}, "nosniff": "kept"}
+            return 200, {"success": True, "result": {"value": self.settings.get(key, default)}}
         if path == f"/zones/{ZONE}/dnssec":
             if method == "PATCH":
                 self.dnssec = "pending"
@@ -160,6 +161,7 @@ def test_apply_makes_exactly_the_planned_changes_and_then_nothing_is_left(capsys
     assert run(fake, "--apply", emails_file=emails_file) == 0
     writes = fake.writes()
     assert ("PATCH", f"/zones/{ZONE}/settings/always_use_https") in writes
+    assert ("PATCH", f"/zones/{ZONE}/settings/security_header") in writes
     assert ("PATCH", f"/zones/{ZONE}/dnssec") in writes
     phases = {p.split("/phases/")[1].split("/")[0] for m, p in writes if "/phases/" in p}
     assert phases == {
@@ -581,3 +583,41 @@ def test_the_portal_host_and_its_aliases_are_never_a_dev_host_or_a_bypass(extra)
     """0.79.0 review R-4: refused by host name, not only by --production."""
     with pytest.raises(SystemExit):
         cf_apply.parse(["--zone", "z", "--portal-host", "p", *extra])
+
+
+# --- Edge HSTS (owner 2026-12-16, 0.117): Cloudflare's own answers carry HSTS too ---------
+
+
+def test_edge_hsts_is_turned_on_for_a_year_without_subdomains_and_keeps_other_headers():
+    fake = FakeCloudflare()
+    item = cf_apply.edge_hsts_item(
+        cf_apply.Client(TOKEN, transport=fake),
+        ZONE,
+        {"enabled": True, "max_age": 31536000, "include_subdomains": False, "preload": False},
+    )
+    assert item.status == "change"
+    item.apply()
+    sent = fake.settings["security_header"]
+    assert sent["strict_transport_security"] == {
+        "enabled": True,
+        "max_age": 31536000,
+        "include_subdomains": False,
+        "preload": False,
+    }
+    assert sent["nosniff"] == "kept"  # fields the plan does not name are left alone
+    # Once on, the next look finds nothing to change.
+    again = cf_apply.edge_hsts_item(
+        cf_apply.Client(TOKEN, transport=fake), ZONE, sent["strict_transport_security"]
+    )
+    assert again.status == "ok" and again.apply is None
+
+
+def test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload():
+    import json
+    from pathlib import Path
+
+    policy = json.loads((Path(cf_apply.__file__).parent / "policy.json").read_text())
+    hsts = policy["edge_hsts"]
+    assert hsts["enabled"] is True and hsts["max_age"] >= 31536000
+    # Subdomains or preload would lock every name under the zone to HTTPS for a year.
+    assert hsts["include_subdomains"] is False and hsts["preload"] is False
