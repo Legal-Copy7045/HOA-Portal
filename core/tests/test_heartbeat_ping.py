@@ -21,7 +21,7 @@ from core.models import Heartbeat
 
 pytestmark = pytest.mark.django_db
 
-URL = "https://ping.example.org/TESTONLY-11111111-2222-3333-4444-555555555555"
+URL = "https://ping.example.org/heartbeat-test-value"
 
 
 class _Response:
