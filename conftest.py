@@ -325,23 +325,31 @@ def _clock_on_the_modules_today(request):
     is 29 days away, and on the 1st the month is a different one. For such a module,
     when the date has moved on since import, the clock is put back to the same time of
     day on the module's ``TODAY`` (and keeps ticking), so its tests see one day. A run
-    that stays on one day is untouched (core/tests/test_local_dates.py)."""
+    that stays on one day is untouched (core/tests/test_local_dates.py).
+
+    And every test stays on one day (0.120.1, ``core/tests/clock.py``): one that
+    starts in the last half hour before midnight is put back to the start of
+    that half hour, so it never starts on one day and checks on the next."""
+    import contextlib
     import datetime
 
+    from core.tests import clock
+
+    if "fixed_day" in request.fixturenames:  # noon on its own day
+        yield
+        return
     today = getattr(request.module, "TODAY", None)
-    if type(today) is not datetime.date or "fixed_day" in request.fixturenames:
-        yield
-        return
-    from django.utils import timezone
+    with contextlib.ExitStack() as stack:
+        if type(today) is datetime.date:
+            from django.utils import timezone
 
-    now = timezone.localtime()
-    if now.date() == today:
-        yield
-        return
-    import time_machine
+            now = timezone.localtime()
+            if now.date() != today:
+                import time_machine
 
-    moment = datetime.datetime.combine(today, now.time(), tzinfo=now.tzinfo)
-    with time_machine.travel(moment, tick=True):
+                moment = datetime.datetime.combine(today, now.time(), tzinfo=now.tzinfo)
+                stack.enter_context(time_machine.travel(moment, tick=True))
+        stack.enter_context(clock.one_day())
         yield
 
 

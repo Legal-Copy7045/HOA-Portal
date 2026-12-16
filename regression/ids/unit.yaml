@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24068
+# highest issued: UNIT-24506
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18793,3 +18793,10 @@ UNIT-24065: "core/tests/test_setup_alone_0120.py::test_sole_member_decides_a_cha
 UNIT-24066: "core/tests/test_setup_alone_0120.py::test_with_a_colleague_the_requester_still_cannot_decide"
 UNIT-24067: "core/tests/test_setup_alone_0120.py::test_sole_member_fills_their_co_owners_email_recorded_alone"
 UNIT-24068: "core/tests/test_setup_alone_0120.py::test_sole_member_still_cannot_approve_a_request_that_adds_them"
+UNIT-24500: "core/tests/test_clock.py::test_a_test_begun_just_before_midnight_reads_one_day_throughout"
+UNIT-24501: "core/tests/test_clock.py::test_earlier_in_the_day_the_clock_is_left_alone"
+UNIT-24502: "core/tests/test_clock.py::test_the_last_stretch_is_longer_than_a_seed_or_a_world_takes"
+UNIT-24503: "core/tests/test_clock.py::test_a_world_built_before_midnight_is_read_on_its_own_day_after_it"
+UNIT-24504: "core/tests/test_clock.py::test_on_the_worlds_own_day_the_clock_is_left_alone"
+UNIT-24505: "core/tests/test_clock.py::test_the_root_conftest_keeps_every_test_on_one_day"
+UNIT-24506: "core/tests/test_clock.py::test_shared_worlds_are_built_on_one_day_and_read_on_it"

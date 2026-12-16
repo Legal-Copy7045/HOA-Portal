@@ -25,7 +25,7 @@ from django.core.management import CommandError, call_command
 
 from community.demo.states import PERSONAS
 from core.scoping import system_access
-from core.tests import seeded_copy
+from core.tests import clock, seeded_copy
 
 pytestmark = pytest.mark.django_db
 
@@ -33,12 +33,20 @@ GUIDE = Path(__file__).resolve().parents[2] / "docs" / "demo-test-guide.md"
 
 
 @pytest.fixture(scope="module")
-def seeded(django_db_setup, django_db_blocker):
+def _seeded(django_db_setup, django_db_blocker):
     # The run's one seed, copied for this module (core/tests/seeded_copy.py), rolled back
     # at its end: the same seed_demo with SEED_DEMO_ALLOWED and no vendor key.
     out = io.StringIO()
-    with django_db_blocker.unblock(), seeded_copy.demo_module(out):
-        yield out.getvalue()
+    with django_db_blocker.unblock(), seeded_copy.demo_module(out) as began:
+        yield out.getvalue(), began
+
+
+@pytest.fixture
+def seeded(_seeded):
+    # After midnight, each test runs on the seed's day (core/tests/clock.py).
+    summary, began = _seeded
+    with clock.at(began):
+        yield summary
 
 
 # (model, field, values that must each appear at least once)
