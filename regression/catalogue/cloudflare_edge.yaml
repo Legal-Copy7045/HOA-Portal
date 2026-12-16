@@ -7,3 +7,11 @@
   since: "0.56.0"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_cloudflare_cutover\\.py::test_"]
+- feature: "Production on the apex (owner 2026-12-16, 0.119): --old-host answers the old address with a 301 first in the redirect phase, rules name their hosts (site, site+old, all with --challenge-host), SSL strict by default (--ssl-full), .php probes refused, leaked-password challenge and detection, AI crawlers blocked in production, script monitoring on; the apex run finds no drift"
+  since: "0.119.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(the_apex_run|ssl_is_strict|leaked_password|ai_crawlers|an_old_host|several_old_hosts|script_monitoring|the_portal_sends_no_report_only)"]
+- feature: "Guided address change of an installed portal (0.119): set-portal-address.sh changes only DJANGO_ALLOWED_HOSTS, DJANGO_CSRF_TRUSTED_ORIGINS and PORTAL_BASE_URL through env_update, new address first for the health check, recreates web and worker with both compose files, puts the three back if the site does not answer; the setup wizard's server step shows the address without naming a script"
+  since: "0.119.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_portal_address\\.py::test_", "^unit:community/tests/test_setup_wizard_guard\\.py::test_the_server_step_shows_the_portal_address"]

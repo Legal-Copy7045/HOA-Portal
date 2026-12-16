@@ -8,6 +8,8 @@
     ... --check                         # exit 1 when the live zone differs, 2 when unreadable
     ... --access-emails-file emails.txt # one address a line: who may open /ops/
     ... --alias-host www.example.org    # protected like the portal, redirected to it
+    ... --old-host prod.example.org     # an old address: 301 to the portal host
+    ... --challenge-host <dev host>     # another host in the zone: country challenge only
     ... --cutover --tunnel prod --check-url https://<host on prod>/healthz [--apply]
                                         # deployment day; rollback file first
     ... --rollback <file> --apply       # put back what a cutover changed
@@ -54,6 +56,7 @@ PERM_ZONE_READ = "Zone → Zone: Read"
 PERM_TUNNEL = "Account → Cloudflare Tunnel: Edit"
 PERM_DNS_EDIT = "Zone → DNS: Edit"
 PERM_BOTS = "Zone → Bot Management: Edit"
+PERM_PAGE_SHIELD = "Zone → Page Shield: Edit"
 TUNNEL_SUFFIX = ".cfargotunnel.com"
 
 
@@ -143,19 +146,33 @@ def host_expr(hosts: list[str]) -> str:
 
 def load_policy(args) -> dict:
     policy = json.loads(POLICY.read_text())
-    if args.ssl_strict:
-        policy["zone_settings"]["ssl"] = "strict"
+    if args.ssl_full:
+        policy["zone_settings"]["ssl"] = "full"
     if args.security_high:
         policy["zone_settings"]["security_level"] = "high"
     return policy
 
 
-def desired_custom_rules(policy: dict, hosts: list[str], countries: list[str]) -> list[dict]:
+def desired_custom_rules(
+    policy: dict,
+    hosts: list[str],
+    countries: list[str],
+    old: list[str] | tuple = (),
+    challenge: list[str] | tuple = (),
+) -> list[dict]:
+    """Each rule names the hosts its ``hosts`` key asks for (policy.json
+    ``_custom_rules_hosts``): ``site`` the portal, aliases and dev hosts;
+    ``site+old`` adds the old addresses; ``all`` adds the challenge-only hosts too."""
+    sets = {
+        "site": list(hosts),
+        "site+old": [*hosts, *old],
+        "all": [*hosts, *challenge, *old],
+    }
     rules = []
     for rule in policy["custom_rules"]:
         if rule.get("optional") and not countries:
             continue
-        expr = rule["expression"].replace("{hosts}", host_expr(hosts))
+        expr = rule["expression"].replace("{hosts}", host_expr(sets[rule.get("hosts", "site")]))
         expr = expr.replace("{{countries}}", "{" + " ".join(json.dumps(c) for c in countries) + "}")
         rules.append(
             {
@@ -219,6 +236,27 @@ def desired_redirect_rule(portal_host: str, aliases: list[str]) -> dict:
             }
         },
         "expression": host_expr(aliases),
+        "enabled": True,
+    }
+
+
+def desired_old_host_rule(policy: dict, portal_host: str, old: list[str]) -> dict:
+    """An old address of the portal (owner 2026-12-16: prod.oakcreekhoa.com after the
+    move to the apex) answers with a 301 to the portal host, path and query kept."""
+    match = f"http.host eq {json.dumps(old[0])}" if len(old) == 1 else host_expr(old)
+    return {
+        "description": policy["old_host_redirect"]["description"],
+        "action": "redirect",
+        "action_parameters": {
+            "from_value": {
+                "status_code": 301,
+                "target_url": {
+                    "expression": f'concat("https://{portal_host}", http.request.uri.path)'
+                },
+                "preserve_query_string": True,
+            }
+        },
+        "expression": match,
         "enabled": True,
     }
 
@@ -312,22 +350,31 @@ def settings_item(cf, zone_id, wanted: dict) -> Item:
     return item
 
 
-def edge_hsts_item(cf, zone_id) -> Item:
-    item = Item("HSTS at the edge (stays off; the portal sends its own)", PERM_SETTINGS)
+def edge_hsts_item(cf, zone_id, wanted: dict) -> Item:
+    """HSTS on Cloudflare's own answers too (owner 2026-12-16, 0.117): the Access
+    sign-in redirect and the apex redirect come from the edge, never the portal,
+    so only the edge can put HSTS on them. The portal still sends its own."""
+    item = Item("HSTS at the edge (every proxied host, no subdomains)", PERM_SETTINGS)
     try:
         value = cf.get(f"/zones/{zone_id}/settings/security_header") or {}
     except ApiError as exc:
         item.status = "unreadable" if exc.denied else "note"
         return item
-    sts = ((value.get("value") or {}).get("strict_transport_security")) or {}
-    if sts.get("enabled"):
-        item.status = "note"
-        item.lines.append(
-            "edge HSTS is on for the whole zone: check every proxied host is HTTPS-only "
-            "(this tool does not turn it off)"
-        )
-    else:
-        item.lines.append("off")
+    current = dict(value.get("value") or {})
+    sts = dict(current.get("strict_transport_security") or {})
+    todo = {k: v for k, v in wanted.items() if sts.get(k) != v}
+    if not todo:
+        item.lines.append(", ".join(f"{k}={v}" for k, v in wanted.items()))
+        return item
+    item.status = "change"
+    item.lines += [f"{k}: {sts.get(k)} -> {v}" for k, v in todo.items()]
+
+    def apply():
+        # Only the HSTS fields this plan names change; nosniff and the rest stay.
+        current["strict_transport_security"] = {**sts, **wanted}
+        cf.call("PATCH", f"/zones/{zone_id}/settings/security_header", {"value": current})
+
+    item.apply = apply
     return item
 
 
@@ -566,6 +613,87 @@ def bot_fight_item(cf, zone_id) -> Item:
     return item
 
 
+def leaked_credentials_item(cf, zone_id) -> Item:
+    """Cloudflare's leaked-password check (owner 2026-12-16): the zone setting that
+    feeds ``cf.waf.credential_check.password_leaked`` in the custom rule."""
+    item = Item("Leaked password detection", PERM_WAF)
+    path = f"/zones/{zone_id}/leaked-credential-checks"
+    try:
+        current = cf.get(path) or {}
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    if current.get("enabled") is True:
+        item.lines.append("on")
+        return item
+    item.status = "change"
+    item.lines.append("off -> on")
+
+    def apply():
+        cf.call("POST", path, {"enabled": True})
+
+    item.apply = apply
+    return item
+
+
+def script_monitor_item(cf, zone_id) -> Item:
+    """Continuous script monitoring (Page Shield, owner 2026-12-16): report-only,
+    it lists the scripts the pages load and never blocks one."""
+    item = Item("Continuous script monitoring", PERM_PAGE_SHIELD)
+    path = f"/zones/{zone_id}/page_shield"
+    try:
+        current = cf.get(path) or {}
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    if current.get("enabled") is True:
+        item.lines.append("on")
+        return item
+    item.status = "change"
+    item.lines.append("off -> on")
+
+    def apply():
+        cf.call("PUT", path, {"enabled": True})
+
+    item.apply = apply
+    return item
+
+
+def ai_bots_item(cf, zone_id, wanted: str) -> Item:
+    """Cloudflare's AI crawler block (production zone, owner 2026-12-16). Only
+    ``ai_bots_protection`` changes; Bot Fight Mode and JavaScript detections are
+    sent back exactly as they were read."""
+    item = Item("AI crawlers (production zone)", PERM_BOTS)
+    path = f"/zones/{zone_id}/bot_management"
+    try:
+        current = cf.get(path) or {}
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    have = current.get("ai_bots_protection")
+    if have == wanted:
+        item.lines.append(f"ai_bots_protection={wanted}")
+        return item
+    item.status = "change"
+    item.lines.append(f"ai_bots_protection: {have} -> {wanted}")
+    body = {"ai_bots_protection": wanted}
+    for key in ("fight_mode", "enable_js"):
+        if key in current:
+            body[key] = current[key]
+
+    def apply():
+        cf.call("PUT", path, body)
+
+    item.apply = apply
+    return item
+
+
 def _bypass_item(cf, account_id, policy, *, host, path, label, policy_name, site_ok) -> Item:
     """A separate Access application for ``<host>/<path>`` with one bypass
     policy (include everyone), made only when ``site_ok(site_app)`` accepts the
@@ -697,9 +825,9 @@ def build_plan(cf: Client, args) -> list[Item]:
     hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
         settings_item(cf, zone_id, policy["zone_settings"]),
-        edge_hsts_item(cf, zone_id),
+        edge_hsts_item(cf, zone_id, policy["edge_hsts"]),
         dnssec_item(cf, zone_id),
-        dns_item(cf, zone_id, hosts, (args.portal_host, *args.alias_host)),
+        dns_item(cf, zone_id, [*hosts, *args.old_host], (args.portal_host, *args.alias_host)),
         ruleset_item(
             cf,
             zone_id,
@@ -722,8 +850,10 @@ def build_plan(cf: Client, args) -> list[Item]:
             "WAF: custom rules",
             "http_request_firewall_custom",
             PERM_WAF,
-            desired_custom_rules(policy, hosts, args.countries),
+            desired_custom_rules(policy, hosts, args.countries, args.old_host, args.challenge_host),
         ),
+        leaked_credentials_item(cf, zone_id),
+        *([script_monitor_item(cf, zone_id)] if policy.get("script_monitor") else []),
         ruleset_item(
             cf,
             zone_id,
@@ -741,19 +871,28 @@ def build_plan(cf: Client, args) -> list[Item]:
             [desired_cache_rule(policy, hosts)],
         ),
     ]
-    if args.alias_host:
+    if args.alias_host or args.old_host:
+        # The old address first, then www (the order Cloudflare runs them in).
+        redirects = []
+        if args.old_host:
+            redirects.append(desired_old_host_rule(policy, args.portal_host, args.old_host))
+        if args.alias_host:
+            redirects.append(desired_redirect_rule(args.portal_host, args.alias_host))
         plan.append(
             ruleset_item(
                 cf,
                 zone_id,
-                "Redirect: " + ", ".join(args.alias_host) + f" to {args.portal_host}",
+                "Redirect: "
+                + ", ".join([*args.old_host, *args.alias_host])
+                + f" to {args.portal_host}",
                 "http_request_dynamic_redirect",
                 PERM_REDIRECT,
-                [desired_redirect_rule(args.portal_host, args.alias_host)],
+                redirects,
             )
         )
     if args.production:
         plan.append(bot_fight_item(cf, zone_id))
+        plan.append(ai_bots_item(cf, zone_id, policy["production"]["ai_bots_protection"]))
     plan += access_items(cf, account_id, args, policy)
     for host in args.healthz_bypass:
         plan.append(healthz_bypass_item(cf, account_id, host, policy))
@@ -1052,10 +1191,28 @@ def parse(argv):
         default=[],
         help="e.g. www.example.org: protected like the portal and redirected to it",
     )
+    p.add_argument(
+        "--old-host",
+        action="append",
+        default=[],
+        help="an old address of the portal (e.g. prod.example.org): 301 to the portal host",
+    )
     p.add_argument("--dev-host", action="append", default=[])
+    p.add_argument(
+        "--challenge-host",
+        action="append",
+        default=[],
+        help="another host in the zone (e.g. the dev site in a production run) that gets "
+        "the country challenge only",
+    )
     p.add_argument("--access-emails-file")
     p.add_argument("--country-allow", default="", help="e.g. US,CA: challenge everyone else")
-    p.add_argument("--ssl-strict", action="store_true")
+    p.add_argument(
+        "--ssl-full",
+        action="store_true",
+        help="plain Full instead of Full (strict): only for a zone with a proxied origin "
+        "that has no valid certificate",
+    )
     p.add_argument("--security-high", action="store_true")
     p.add_argument(
         "--production",
@@ -1101,9 +1258,14 @@ def parse(argv):
     if [h for h in args.static_bypass if h not in args.dev_host]:
         p.error("--static-bypass takes a host also given as --dev-host")
     production_hosts = {args.portal_host, *args.alias_host}
-    if production_hosts & {*args.static_bypass, *args.healthz_bypass, *args.dev_host}:
+    others = {*args.static_bypass, *args.healthz_bypass, *args.dev_host, *args.challenge_host}
+    if production_hosts & (others | set(args.old_host)):
         # 0.79.0 review R-4: never the production host by another flag.
-        p.error("the portal host and its aliases are never a dev host or a bypass")
+        p.error("the portal host and its aliases are never a dev host, a bypass or an old host")
+    if set(args.old_host) & others:
+        p.error("an old host only redirects: never a dev, challenge or bypass host")
+    if args.old_host and (args.cutover or args.rollback):
+        p.error("--old-host belongs to the plan run, not a cutover or rollback")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
     args.emails = read_emails(args.access_emails_file)
     return args
