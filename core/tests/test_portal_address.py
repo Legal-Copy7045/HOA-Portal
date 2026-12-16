@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 - runs bash on a fixed snippet
 from pathlib import Path
 
 import pytest
