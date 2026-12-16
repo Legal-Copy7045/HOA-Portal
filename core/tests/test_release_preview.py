@@ -351,6 +351,14 @@ def test_tightened_it_waits_for_another_sysadmin(poc, admin, admin2, monkeypatch
     assert task.state == State.REQUESTED
 
 
+def test_a_second_request_while_one_waits_is_refused(poc, admin, monkeypatch):
+    """Aikido #60: one waiting request; no pile of approvals and board emails."""
+    _second_person(monkeypatch)
+    task, _told = _ask(admin)
+    assert task.state == State.APPROVAL
+    assert "already waiting" in release_preview.preflight_problem()
+
+
 def test_a_board_member_may_approve_too(poc, admin, monkeypatch):
     _second_person(monkeypatch)
     task, _ = _ask(admin)

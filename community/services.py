@@ -890,6 +890,8 @@ def set_method_notices(
     _may_edit_methods(actor, method.person_id)
     if method.kind != ContactMethodKind.EMAIL:
         raise CommunityError("Only email addresses receive notices.")
+    # As adding or removing an email (EXP-003, Aikido #58).
+    _refuse_stale_email_change(request, method.person.user_id)
     with transaction.atomic(), system_access("set method notices"):
         if (
             notices

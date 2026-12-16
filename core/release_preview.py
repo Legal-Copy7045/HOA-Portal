@@ -189,6 +189,11 @@ def preflight_problem(offer: Preview | None = None) -> str:
     busy = host_tasks.current() or HostTask.objects.filter(state=State.SEALING).first()
     if busy is not None:
         return f"“{busy.get_kind_display()}” is waiting or running. Ask again once it has finished."
+    from core import browser_ops
+
+    if browser_ops.pending(Kind.INSTALL_PREVIEW).exists():
+        # One request at a time (Aikido #60): no pile of approvals and emails.
+        return "A request to use the preview is already waiting for approval."
     if not host_tasks.agent_ok():
         return "The server's update agent is not answering, so nothing on the server can change."
     return ""

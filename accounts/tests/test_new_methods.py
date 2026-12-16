@@ -496,6 +496,22 @@ def test_a_phone_code_users_email_change_needs_a_fresh_check_and_tells_every_ema
     assert services  # the service itself refuses too (above, through the view)
 
 
+def test_a_stale_phone_code_session_cannot_switch_notices_on_an_email(client, fake, feature_on):
+    """Aikido #58: as adding or removing an email."""
+    from community import services
+    from community.models import ContactMethod, ContactMethodKind
+    from core.scoping import system_access
+
+    owner = _phone_owner_signed_in(client)
+    with system_access("t"):
+        extra = ContactMethod.objects.create(
+            person=owner.person, kind=ContactMethodKind.EMAIL, value="extra@example.com"
+        )
+    request = client.get(reverse("home")).wsgi_request
+    with pytest.raises((services.CommunityError, phone_signin.PhoneSignInError)):
+        services.set_method_notices(extra, notices=False, actor=owner, request=request)
+
+
 def test_people_without_phone_codes_change_emails_as_before(client):
     from community.models import ContactMethod
 
