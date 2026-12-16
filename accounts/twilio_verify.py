@@ -53,6 +53,24 @@ TIMEOUT_SECONDS = 10
 SMS, CALL = "sms", "call"
 CHANNELS = (SMS, CALL)
 VOIP_TYPES = frozenset({"nonFixedVoip", "fixedVoip"})
+# The line types Lookup names (Twilio Line Type Intelligence). An answer
+# without one of them is no answer (0.118, Aikido PR comment): "unknown" or
+# a missing type refuses like a check that did not answer.
+LINE_TYPES = frozenset(
+    {
+        "landline",
+        "mobile",
+        "fixedVoip",
+        "nonFixedVoip",
+        "personal",
+        "tollFree",
+        "premium",
+        "sharedCost",
+        "uan",
+        "voicemail",
+        "pager",
+    }
+)
 
 
 class VerifyError(Exception):
@@ -268,7 +286,7 @@ class TwilioVerify(Provider):
         status, data = self._lookup(number, list(PACKAGES), params)
         if status is None or not 200 <= status < 300:
             return dict.fromkeys(PACKAGES, False)
-        return {key: _answered(data.get(key)) for key in PACKAGES}
+        return {key: _answered(data.get(key), key) for key in PACKAGES}
 
     def check_service(self) -> bool:
         """The Keys and connections test: Twilio accepts the keys and knows
@@ -287,8 +305,10 @@ PACKAGES = {
 }
 
 
-def _answered(field) -> bool:
-    return isinstance(field, dict) and bool(field) and not field.get("error_code")
+def _answered(field, key: str = "") -> bool:
+    if not (isinstance(field, dict) and field and not field.get("error_code")):
+        return False
+    return key != "line_type_intelligence" or field.get("type") in LINE_TYPES
 
 
 def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
@@ -297,7 +317,7 @@ def read_lookup(data: dict, *, reassigned_asked: bool = False) -> LineCheck:
     if data.get("valid") is False:
         return LineCheck(False, "invalid")
     line = data.get("line_type_intelligence")
-    if not _answered(line):
+    if not _answered(line, "line_type_intelligence"):
         return LineCheck(False, "checks_missing")
     kind = line.get("type")
     if kind in VOIP_TYPES:

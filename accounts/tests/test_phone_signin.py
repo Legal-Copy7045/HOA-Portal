@@ -461,6 +461,9 @@ def test_lookup_answers_are_read():
         {"line_type_intelligence": mobile},
         {"line_type_intelligence": {"error_code": 60600}, "sim_swap": ok_swap},
         {},
+        # Aikido PR comment (0.118): an answer without a known line type.
+        {"line_type_intelligence": {"carrier_name": "X", "error_code": None}, "sim_swap": ok_swap},
+        {"line_type_intelligence": {"type": "unknown"}, "sim_swap": ok_swap},
     ):
         assert read(data).code == "checks_missing", data
     landline = {"type": "landline", "error_code": None}
