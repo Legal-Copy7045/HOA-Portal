@@ -218,6 +218,37 @@ def owner_era_q(roles, *, lot_path: str = "lot", created_field: str = "created_a
     return condition
 
 
+def owned_since_q(
+    roles, lot_id: int, since, *, lot_path: str = "lot", field: str = "created_at"
+) -> models.Q:
+    """Rows about ``lot_id`` made since this person's ownership began on
+    ``since``, splitting the sale day at the moment the transfer was recorded
+    as ``owner_era_q`` does (EXP-002; Aikido #6 and #27): what was made that
+    morning, before the transfer, stays the seller's."""
+    lot = {f"{lot_path}_id": lot_id}
+    at = dict(((lot_, day), at) for lot_, day, at in roles.era_moments).get((lot_id, since))
+    if at is None:
+        return models.Q(**lot, **{f"{field}__date__gte": since})
+    return models.Q(**lot, **{f"{field}__date__gt": since}) | models.Q(
+        **lot, **{f"{field}__date": since, f"{field}__gte": at}
+    )
+
+
+def owned_at(roles, lot_id: int, moment) -> bool:
+    """Whether ``moment`` (an aware datetime) falls in this person's current
+    ownership of ``lot_id``, the sale day split as in ``owned_since_q``."""
+    from django.utils import timezone
+
+    since = dict(roles.owned_since).get(lot_id)
+    if since is None or moment is None:
+        return False
+    day = timezone.localdate(moment)
+    if day != since:
+        return day > since
+    at = dict(((lot_, d), at) for lot_, d, at in roles.era_moments).get((lot_id, since))
+    return at is None or moment >= at
+
+
 def own_records(queryset, user):
     """Narrow an already scoped queryset to what this person sees as an owner,
     for the homeowner side of someone who is also on the board ("mine")."""

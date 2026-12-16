@@ -4149,6 +4149,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "lot_id", "number"
             )
         )
+        # A statement batch saves the account open when it was prepared
+        # (Aikido #53): its number, not today's, goes on that letter.
+        saved = {int(g["account"]) for g in groups if g.get("account")}
+        saved_numbers = (
+            dict(Account.objects.filter(pk__in=saved).values_list("pk", "number")) if saved else {}
+        )
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=person_ids)}
         olds: dict[int, str] = {}
         for pid, value in (
@@ -4187,7 +4193,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "owner_names": _names(names),
                 "address": address.strip(),
                 "kept": bool(g.get("address")),
-                "account_number": str(numbers.get(lot.pk) or ""),
+                "account": int(g["account"]) if g.get("account") else None,
+                "account_number": str(
+                    (saved_numbers.get(int(g["account"])) if g.get("account") else None)
+                    or numbers.get(lot.pk)
+                    or ""
+                ),
             }
         )
     return out

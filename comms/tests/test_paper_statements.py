@@ -340,3 +340,51 @@ def test_my_items_asks_only_when_the_batch_would_hold_a_letter(w, django_assert_
     assert paper_statements.due_item() is not None  # every paper home
     assert paper_statements.prepare(actor=w["board"])
     assert paper_statements.due_item() is None  # prepared
+
+
+def test_batch_printed_after_a_sale_shows_the_sellers_account_not_the_buyers(w, client):
+    """Aikido #53: a batch prepared before a sale closes but printed after it
+    keeps the account saved at prepare, so the seller is never mailed the
+    buyer's account number, charges or balance."""
+    _rule("statements.paper_frequency", "monthly")
+    mailing = paper_statements.prepare(actor=w["board"])
+    lot = w["lots"][0]
+    saved = next(g for g in mailing.groups if g["lot"] == lot.pk)
+    assert saved["account"]
+    buyer = PersonFactory(display_name="Bea Buyer")
+    community.transfer_lot(
+        lot,
+        new_owners=[buyer],
+        actor=w["board"],
+    )
+    # The buyer's new account gets a charge the seller must never see.
+    ledger.post_charge(
+        lot=lot,
+        kind="other_charge",
+        amount_cents=98765,
+        description="Buyer only fee",
+        posted_on=TODAY,
+        actor=SYSTEM,
+    )
+    client.force_login(w["manager"])
+    response = client.get(reverse("paper_mail_letters", args=[mailing.pk]))
+    text = pdf_text(response.content)
+    assert "Nora Nologin" in text
+    assert "Buyer only fee" not in text and "987.65" not in text
+    # The print-service path prints the same pinned account.
+    letter = next(x for x in papermail._letters(mailing) if x["lot"].pk == lot.pk)
+    assert paper_statements.letter_account(mailing, letter) == saved["account"]
+    _kind, paras, _margin = paper_statements.statement_part(mailing, letter)
+    assert "Buyer only fee" not in str(paras)
+
+
+def test_a_batch_saved_before_accounts_were_pinned_uses_the_account_on_its_date(w):
+    _rule("statements.paper_frequency", "monthly")
+    mailing = paper_statements.prepare(actor=w["board"])
+    lot = w["lots"][0]
+    from ledger.accounts import current_account_id
+
+    old = [{"lot": g["lot"], "people": g["people"]} for g in mailing.groups]
+    mailing.groups = old  # as a batch saved before 0.118 (never saved: append-only)
+    letter = next(x for x in papermail._letters(mailing) if x["lot"].pk == lot.pk)
+    assert paper_statements.letter_account(mailing, letter) == current_account_id(lot.pk)

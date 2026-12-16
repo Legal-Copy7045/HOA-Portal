@@ -3394,7 +3394,12 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 
 @internal("ledger service")
 def paper_statement_paragraphs(
-    lot: Lot, *, names: str, address: str, opening_on: datetime.date | None = None
+    lot: Lot,
+    *,
+    names: str,
+    address: str,
+    opening_on: datetime.date | None = None,
+    account: int | None = None,
 ) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
@@ -3411,11 +3416,16 @@ def paper_statement_paragraphs(
             recipient=(names, address),
             opening=opening_statements.intro_paragraphs(lot, opening_on),
             mailed=True,
+            account=account,
         )
-    return letters.statement_paragraphs(lot, recipient=(names, address), mailed=True)
+    return letters.statement_paragraphs(
+        lot, recipient=(names, address), mailed=True, account=account
+    )
 
 
-def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+def notice_statement_paragraphs(
+    lot: Lot, *, names: str, address: str, account: int | None = None
+) -> tuple[list, int]:
     """The account statement a delinquency notice encloses (its "attached
     statement of your account", ``letters.notice_pdf`` page 2), addressed to
     the owners on one Paper mail letter: printed after each letter of a
@@ -3424,7 +3434,7 @@ def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[
     prefer-email box."""
     from ledger import letters
 
-    return letters.statement_paragraphs(lot, recipient=(names, address))
+    return letters.statement_paragraphs(lot, recipient=(names, address), account=account)
 
 
 @internal("ledger service")
