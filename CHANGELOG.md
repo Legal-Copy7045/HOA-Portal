@@ -14,6 +14,12 @@ A single board member can do all of setup alone (owner, 2026-12-16: "the home ow
 - Change: five steps that needed another board member even in setup mode can now be done alone, after a passkey or app check, in initial setup mode or by the only board member: approving the Annual Board Letter you sent, a committee's sender name you proposed, counting petty cash as its custodian, deciding an owner or contacts change you asked for (for the only board member, also one that adds or removes them), and correcting an opening balance with no 24-hour notice. Each is recorded and shown to the next board member, as before.
 - Unchanged (owner's choice): setup mode still refuses anything that moves real money (live payment keys, a live bank connection, real automatic charges and checks). Also unchanged: an owner's account recovery wait, the owners' vote on a special assessment (Declaration § 8.6), no board seat for oneself, and two people to reopen setup mode after it ends.
 
+## 0.119.1 — 2026-12-16
+
+Fix only: the release checks of 0.119.0.
+
+- Fix: a made-up test address in the heartbeat tests looked like a private value to the repository's privacy check, which held back the 0.119.0 release. It is now a plain made-up address. Nothing in the portal changes; 0.119.0's notes below apply.
+
 ## 0.119.0 — 2026-12-16
 
 The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).
