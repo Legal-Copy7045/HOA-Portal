@@ -2283,3 +2283,7 @@
   check: "On the POC, desktop and phone: a draft survey reads Details, Questions, Documents, Open the survey with every card the same width; a draft vote shows Open voting after Documents; an event's What to bring lines up the two tables' columns and, on a phone, the quantity sits right beside each name; the Annual Board Letter's facts sheet is one table with Leave out beside each value and muted notes for facts the portal cannot give (MAN-998, D-REWORK)."
   steps: "POC demo data; board and owner logins, desktop and phone."
   last: "not done yet"
+- key: "sole board member imports their own home after the check lapsed"
+  check: "On the POC with one board member, more than the confirm window after their last passkey or app check: Homes and owners → Import a register listing their own home: the check page shows the home as 'Your home: you confirm it's you when you import' and the note above the Import button, not 'left for another board member'; Import asks for the passkey or app, then imports it with the other homes; the home's owners include them and Settings → Sole board member lists the step (MAN-999, 0.120.0)."
+  steps: "POC with the Blank dataset and one board member; a fictional register CSV listing their own email; desktop and phone."
+  last: "not done yet"

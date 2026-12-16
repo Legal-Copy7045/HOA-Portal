@@ -3434,6 +3434,13 @@ def _refuse_own_owner_change(change, actor) -> None:
 
     if actor is SYSTEM:
         return
+    from core import sole_board
+
+    if sole_board.may_act_alone(actor):
+        # The sole board member (D177; owner 2026-12-16): their own deed
+        # change too, with a fresh check, recorded as approved alone by the
+        # own-matter step (``conflicts.record_own_step``).
+        return
     if change.action in (AccountChangeAction.REMOVE_OWNER, AccountChangeAction.RENAME_OWNER):
         mine = _person_of(actor)
         if mine is not None and mine == change.ownership.person_id:
@@ -3453,16 +3460,23 @@ def _refuse_own_owner_change(change, actor) -> None:
 ACCOUNT_CHANGE_RULE = "community.account_change"  # its approval rule (D181)
 
 
-def own_change_refusal(change, actor) -> str:
+def own_change_refusal(change, actor, request=None) -> str:
     """Why this board member may not decide this account change (they asked
     for it, or it adds or removes them), or "": shown on the page before any
-    button (D64). decide_account_change refuses the same cases itself."""
+    button (D64). decide_account_change refuses the same cases itself, with
+    ``request`` (its fallbacks need this request's fresh check); a page
+    (no ``request``) offers the button when a fallback could apply."""
     from core import approval_rules
 
     if (
         actor is not SYSTEM
         and change.requested_by_id == getattr(actor, "pk", None)
         and approval_rules.needs_second(ACCOUNT_CHANGE_RULE)
+        and not (
+            approval_rules.fallback(ACCOUNT_CHANGE_RULE, actor, request)
+            if request is not None
+            else approval_rules.starter_could_finish(ACCOUNT_CHANGE_RULE, actor)
+        )
     ):
         # Its approval rule (D181): by default a board member other than the
         # requester. A change to one's own home stays refused (D65, below).
@@ -3592,7 +3606,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
 
     # Own matters (D65): a change to the account of the actor's own home, or
     # one they asked for or that removes them, is another board member's.
-    refusal = own_change_refusal(change, actor)
+    refusal = own_change_refusal(change, actor, request)
     if refusal:
         conflicts.audit_refusal(
             actor,
@@ -3601,16 +3615,27 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             action="approve" if approve else "decline",
             request=request,
         )
-        if change.requested_by_id == getattr(actor, "pk", None):
+        if change.requested_by_id == getattr(actor, "pk", None) and refusal.startswith("You asked"):
             refusal = "Another board member must decide a change you asked for."
         raise CommunityError(refusal)
+    from core import approval_rules
+
+    # Its approval rule's fallbacks (setup mode D112, the sole board member
+    # D177; owner 2026-12-16): the requester decides it alone, recorded.
+    alone = ""
+    if actor is not SYSTEM and change.requested_by_id == actor.pk:
+        alone = approval_rules.alone(ACCOUNT_CHANGE_RULE, actor, request)
     person = None
     with transaction.atomic(), system_access("decide account change"):
         change = AccountChangeRequest.objects.select_for_update().get(pk=change.pk)
         if change.state != "pending":
             raise CommunityError("This request has already been decided.")
         if actor is not SYSTEM and change.requested_by_id == actor.pk:
-            raise CommunityError("Another board member must decide a change you asked for.")
+            if not alone:
+                raise CommunityError("Another board member must decide a change you asked for.")
+            approval_rules.record_alone(
+                ACCOUNT_CHANGE_RULE, actor, request, "account_change.decide", change, basis=alone
+            )
         conflicts.record_own_step(
             actor,
             change,
