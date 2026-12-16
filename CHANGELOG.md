@@ -16,8 +16,26 @@ Fixes for the security scan's verified logic findings (Aikido AI scan, 64 findin
 - Fix: e-signature envelopes follow the document library's rules for recused members; Sends hides owner notices and their letters about a member's own home, and fails closed.
 - Change (owner): phone sign-in codes are refused unless every line check (line type, SIM change, number reassigned) answers; the Keys and connections test names each check. A board-only governing document stops a resale certificate. Changing the automatic payment schedule or taking installments out is locked after a recovery, like cancelling; the recovery lock may now be set up to 30 days. Neighbors never see township permit papers. A held letter for a home sold meanwhile is re-addressed to the new owners if it is a notice, and left out otherwise. A surplus distribution approved by a recipient who proposed it needs a second approver, even when the rule is set to one. Minutes settled as "corrected" after a disputed phone vote wait for the chair's correction; "approve at the next meeting" is approved only once a later board meeting has been held or run live. The conflict-of-interest item names members without a login. The letter privacy check also catches one-word and legal names. A member whose own matter an item is sees only its title in the live meeting and in the minutes under review, and the draft and executive-session minutes filed in the library are withheld from them.
 - Fix: an agenda item's description shows as paragraphs again (since 0.111 it showed "<p>" as text). Turning on official notices for another email asks a phone-code login to confirm it's them, then comes back.
-- Security review (0 high, 4 medium fixed): see regression/reviews/release-01180.md. Migrations accounts 0018, payments 0010, governance 0046.
+- Security review (0 high, 4 medium fixed): see regression/reviews/release-01180.md. Migrations accounts 0018, payments 0010, governance 0047.
 - Hardening: a code check Twilio refuses counts toward the wrong-code limit; per-person and per-address locks on phone code checks; each sign-in number keeps its own verified date; a Stripe charge the books never recorded is tied to its checkout's home; the update refuses a release tag that moved; record merges, rule edits, demo approvals, key decisions, interfund transfers, check clearing, legal holds and sole-board records re-check under their locks.
+## 0.117.0 — 2026-12-16
+
+Security fixes from the Aikido scan (owner, 2026-12-16). Nothing on screen changes.
+
+- Fix: forgot password: the passkey or authenticator step after the emailed link now allows 5 tries an hour per login (20 per client); over that it waits and the attempt is audited.
+- Fix: the Dependabot auto-merge job runs only for a pull request from Dependabot's own branch in this repository, never a fork's run (the repository is public). No CI time change.
+- Fix: dependency upgrades: cryptography 51.0.1, pyhanko-certvalidator 0.33.1, pypdf 7.4.0.
+- Change: HSTS is also sent by Cloudflare's edge (a year, no subdomains), so its own sign-in and redirect answers carry it; the edge plan (`infra/cloudflare`) now expects it on.
+- Fix: the regression tools pass the authenticator command its secret as an argument, never through a shell.
+- Change: the edge plan's country check (`--country-allow US`) is now a one-click browser check on the sign-in, reset, recovery, invitation and registration pages and the vendor form only, never a block and never other pages.
+
+## 0.116.0 — 2026-12-15
+
+The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
+
+- New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
+- Security review (0 high, 0 medium; 2 low and 1 info fixed): a skip and a step on the letter (drafting, sending, approving, signing) (and every other edit to it) now check each other under the letter's lock, so a skip that lands mid-step stops it; a skipped letter's page shows "Not sending this year" instead of a next step (regression/reviews/release-01160.md).
+
 ## 0.115.0 — 2026-12-15
 
 Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.

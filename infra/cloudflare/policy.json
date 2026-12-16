@@ -10,8 +10,8 @@
   },
   "_ssl": "Full, not Full (strict), by default: the zone's apex and www records point at a separate website host whose certificate is not checked here. The portal itself is served through the tunnel, which is encrypted end to end whatever this setting says. Pass --ssl-strict once every proxied origin in the zone has a valid certificate.",
   "dnssec": "active",
-  "edge_hsts": "off",
-  "_edge_hsts": "Off at the edge: in production the portal sends HSTS itself (a year, the production settings' default, D57), for its own host only. An edge HSTS header would apply to every proxied host in the zone, including the separate website.",
+  "edge_hsts": {"enabled": true, "max_age": 31536000, "include_subdomains": false, "preload": false},
+  "_edge_hsts": "On at the edge (owner 2026-12-16, 0.117, Aikido scan): Cloudflare's own answers (the Access sign-in redirect on dev and test hosts, the apex and www redirects) never reach the portal, so only the edge can give them HSTS. A year, like the portal's own header (D57); no subdomains and no preload, so a host is covered only once it answers over HTTPS. Always Use HTTPS is on for the whole zone. The portal still sends its own header.",
   "managed_ruleset": {
     "id": "77454fe2d30c4220b5701f6fdfb893ba",
     "name": "Cloudflare Free Managed Ruleset"
@@ -31,10 +31,11 @@
     },
     {
       "key": "country",
-      "description": "hoa-portal: challenge outside the allowed countries",
+      "description": "hoa-portal: challenge sign-in pages outside the allowed countries",
       "action": "managed_challenge",
-      "expression": "({hosts}) and not (ip.geoip.country in {{countries}})",
-      "optional": true
+      "expression": "({hosts}) and not (ip.geoip.country in {{countries}}) and (starts_with(http.request.uri.path, \"/accounts/login/\") or starts_with(http.request.uri.path, \"/accounts/signup/\") or starts_with(http.request.uri.path, \"/accounts/password/reset/\") or starts_with(http.request.uri.path, \"/accounts/2fa/authenticate/\") or starts_with(http.request.uri.path, \"/accounts/2fa/webauthn/login/\") or starts_with(http.request.uri.path, \"/invite/\") or starts_with(http.request.uri.path, \"/account/enroll-code/\") or starts_with(http.request.uri.path, \"/account/phone/code/\") or starts_with(http.request.uri.path, \"/sign-in-help/\") or starts_with(http.request.uri.path, \"/vendor-form/\"))",
+      "optional": true,
+      "_why": "Owner 2026-12-16 (Aikido follow-up): a one-click browser check, not a block, for visitors outside --country-allow (US) on the sign-in, emailed-code, phone-code, passkey sign-in, password reset, recovery, invitation and registration pages and the vendor onboarding form (owner chose to include it) only. Owners abroad get through; scripted guessing does not. Nothing to exempt: the portal takes no incoming callbacks (Stripe, email delivery reports and texts are pulled, never pushed). Every signed-in page is left alone."
     }
   ],
   "rate_limit": {

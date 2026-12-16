@@ -59,7 +59,8 @@ class FakeCloudflare:
             if method == "PATCH":
                 self.settings[key] = data["value"]
                 return 200, {"success": True, "result": {"id": key, "value": data["value"]}}
-            return 200, {"success": True, "result": {"value": {"strict_transport_security": {}}}}
+            default = {"strict_transport_security": {}, "nosniff": "kept"}
+            return 200, {"success": True, "result": {"value": self.settings.get(key, default)}}
         if path == f"/zones/{ZONE}/dnssec":
             if method == "PATCH":
                 self.dnssec = "pending"
@@ -160,6 +161,7 @@ def test_apply_makes_exactly_the_planned_changes_and_then_nothing_is_left(capsys
     assert run(fake, "--apply", emails_file=emails_file) == 0
     writes = fake.writes()
     assert ("PATCH", f"/zones/{ZONE}/settings/always_use_https") in writes
+    assert ("PATCH", f"/zones/{ZONE}/settings/security_header") in writes
     assert ("PATCH", f"/zones/{ZONE}/dnssec") in writes
     phases = {p.split("/phases/")[1].split("/")[0] for m, p in writes if "/phases/" in p}
     assert phases == {
@@ -191,6 +193,50 @@ def test_the_free_plan_limits_hold():
         assert json.dumps(path) in rl["expression"]
     # The country rule is off unless countries are given.
     assert len(cf_apply.desired_custom_rules(policy, ["p.example.org"], [])) == len(custom) - 1
+
+
+COUNTRY_PATHS = (
+    "/accounts/login/",
+    "/accounts/signup/",
+    "/accounts/password/reset/",
+    "/accounts/2fa/authenticate/",
+    "/accounts/2fa/webauthn/login/",
+    "/invite/",
+    "/account/enroll-code/",
+    "/account/phone/code/",
+    "/sign-in-help/",
+    "/vendor-form/",
+)
+
+
+def test_the_country_check_is_a_challenge_on_the_sign_in_pages_only():
+    """Owner 2026-12-16: visitors outside the allowed countries get a one-click
+    browser check on the sign-in, reset, recovery, invitation and registration
+    pages and the vendor form (owner chose it); never a block, and no other page."""
+    policy = json.loads((ROOT / "infra/cloudflare/policy.json").read_text())
+    custom = cf_apply.desired_custom_rules(policy, ["p.example.org"], ["US"])
+    (rule,) = [r for r in custom if "ip.geoip.country" in r["expression"]]
+    assert rule["action"] == "managed_challenge"
+    expr = rule["expression"]
+    assert 'not (ip.geoip.country in {"US"})' in expr
+    assert '(http.host in {"p.example.org"})' in expr
+    for path in COUNTRY_PATHS:
+        assert f"starts_with(http.request.uri.path, {json.dumps(path)})" in expr
+    assert expr.count("starts_with(") == len(COUNTRY_PATHS)
+
+
+@pytest.mark.parametrize(
+    "path", COUNTRY_PATHS, ids=[p.strip("/").replace("/", "-") for p in COUNTRY_PATHS]
+)
+def test_each_country_check_path_is_a_real_sign_in_page(path):
+    """A renamed sign-in page would silently drop out of the check."""
+    from django.urls import Resolver404, resolve
+
+    probe = {"/invite/": "/invite/code/", "/sign-in-help/": "/sign-in-help/"}.get(path, path)
+    try:
+        resolve(probe)
+    except Resolver404:  # pragma: no cover - the failure being guarded
+        pytest.fail(f"{path} no longer resolves")
 
 
 def test_rules_not_made_by_this_tool_are_kept(emails_file):
@@ -581,3 +627,64 @@ def test_the_portal_host_and_its_aliases_are_never_a_dev_host_or_a_bypass(extra)
     """0.79.0 review R-4: refused by host name, not only by --production."""
     with pytest.raises(SystemExit):
         cf_apply.parse(["--zone", "z", "--portal-host", "p", *extra])
+
+
+# --- Edge HSTS (owner 2026-12-16, 0.117): Cloudflare's own answers carry HSTS too ---------
+
+
+def test_edge_hsts_is_turned_on_for_a_year_without_subdomains_and_keeps_other_headers():
+    fake = FakeCloudflare()
+    item = cf_apply.edge_hsts_item(
+        cf_apply.Client(TOKEN, transport=fake),
+        ZONE,
+        {"enabled": True, "max_age": 31536000, "include_subdomains": False, "preload": False},
+    )
+    assert item.status == "change"
+    item.apply()
+    sent = fake.settings["security_header"]
+    assert sent["strict_transport_security"] == {
+        "enabled": True,
+        "max_age": 31536000,
+        "include_subdomains": False,
+        "preload": False,
+    }
+    assert sent["nosniff"] == "kept"  # fields the plan does not name are left alone
+    # Once on, the next look finds nothing to change.
+    again = cf_apply.edge_hsts_item(
+        cf_apply.Client(TOKEN, transport=fake), ZONE, sent["strict_transport_security"]
+    )
+    assert again.status == "ok" and again.apply is None
+
+
+class HstsReadFails(FakeCloudflare):
+    def __call__(self, method, url, headers, body):
+        if method == "GET" and url.endswith("/settings/security_header"):
+            return 500, {"success": False, "errors": [{"code": 1000, "message": "server"}]}
+        return super().__call__(method, url, headers, body)
+
+
+@pytest.mark.parametrize("mode", ["--check", "--apply"])
+def test_a_failed_hsts_read_stops_the_run_instead_of_passing(mode):
+    """A read error other than a missing permission must not let --check or
+    --apply report success while the edge's HSTS is unknown (0.117 PR review)."""
+    fake = HstsReadFails()
+    with pytest.raises(cf_apply.ApiError):
+        run(fake, mode)
+    assert fake.writes() == []
+
+
+def test_a_denied_hsts_read_is_shown_as_unreadable_and_check_fails(capsys):
+    fake = FakeCloudflare(deny=["/settings/security_header"])
+    assert run(fake, "--check") != 0
+    assert "HSTS at the edge" in capsys.readouterr().out
+
+
+def test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload():
+    import json
+    from pathlib import Path
+
+    policy = json.loads((Path(cf_apply.__file__).parent / "policy.json").read_text())
+    hsts = policy["edge_hsts"]
+    assert hsts["enabled"] is True and hsts["max_age"] >= 31536000
+    # Subdomains or preload would lock every name under the zone to HTTPS for a year.
+    assert hsts["include_subdomains"] is False and hsts["preload"] is False

@@ -20,3 +20,7 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:governance/tests/test_presidents_letter.py::test_(published_letter_is_append_only|published_pdf_is_filed|email_is_multipart|owner_sees_the_published)", "^manual:president's letter drafted with live gemini on the poc"]
+- feature: "Not sending the Annual Board Letter for a year (D-LETTER-SKIP, owner 2026-12-15): the board records why (required, board only); My items and Decisions waiting stop asking to write, approve or sign that year's letter; a letter already started is read only and cannot be signed; Send it after all carries on where it was; a published letter cannot be skipped; append-only, audited with ids only"
+  since: "0.116"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_letter_skip\\.py::", "^manual:not sending the annual board letter for a year"]

@@ -163,3 +163,23 @@ class PublishedLetterDelivery(AppendOnlyModel):
     emailed = models.PositiveIntegerField(default=0)
     paper = models.PositiveIntegerField(default=0)
     sent_at = models.DateTimeField(default=timezone.now)
+
+
+class LetterSkip(AppendOnlyModel):
+    """The board's choice not to send the Annual Board Letter for a year
+    (owner 2026-12-15, D-LETTER-SKIP), or to send it after all. The newest
+    row for a year stands; earlier ones stay as the record. Nothing in the
+    Declaration or the Act requires the letter (D128 was the owner's idea),
+    so skipping it is the board's call."""
+
+    fiscal_year = models.PositiveSmallIntegerField()
+    # True: not sending this year's letter; False: sending it after all.
+    skipped = models.BooleanField(default=True)
+    reason = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
