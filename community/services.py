@@ -3441,15 +3441,21 @@ def _refuse_own_owner_change(change, actor) -> None:
         mine = _person_of(actor)
         if mine is not None and mine == change.ownership.person_id:
             raise CommunityError("Another board member must decide a change to your own ownership.")
-    elif change.action == AccountChangeAction.ADD_OWNER and change.email:
+    elif change.action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.ADD):
+        # Adding an owner or a contact (Aikido #5: D41 for both): never the
+        # approver, by email or by name.
         from accounts.models import normalize_email_address
 
         addresses = {normalize_email_address(actor.email or "")}
         with system_access("self-grant check"):
             person = Person.objects.filter(user=actor).first()
+        names = set()
         if person is not None:
             addresses.add(normalize_email_address(person.email or ""))
-        if normalize_email_address(change.email) in addresses - {""}:
+            names = {name_key(person.display_name), name_key(person.legal_name or "")}
+        if (change.email and normalize_email_address(change.email) in addresses - {""}) or (
+            change.name and name_key(change.name) in names - {""}
+        ):
             raise CommunityError("Another board member must decide a change that adds you.")
 
 
@@ -3648,6 +3654,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
                     request=request,
                 )
             elif change.action == AccountChangeAction.ADD:
+                _refuse_own_owner_change(change, actor)
                 person = record_person(
                     display_name=change.name, email=change.email, actor=actor, request=request
                 )

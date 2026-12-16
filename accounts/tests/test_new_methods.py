@@ -385,6 +385,25 @@ def test_homeowners_need_no_board_confirmation(client, fake, feature_on):
     assert elevation.waiting(owner) == ""  # nothing to lift: no role
 
 
+def test_a_hand_posted_hold_of_a_homeowner_is_not_confirmed(fake, feature_on, rf):
+    """Aikido #4: confirm() checks the person holds a privileged role, as
+    the list does, so a hold id posted by hand is refused."""
+    owner = _owner()
+    _plant(owner)
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    hold = new_methods.hold(owner, passkey)
+    other = make_member(board=True)
+    request = rf.post("/")
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    request.user = other
+    with pytest.raises(new_methods.NewMethodError, match="does not need"):
+        new_methods.confirm(other, hold.pk, request=request)
+    hold.refresh_from_db()
+    assert hold.confirmed_at is None
+
+
 # --- EXP-003: a fresh check before the sign-in phone or emails change ---------------------
 
 
