@@ -325,3 +325,23 @@ def test_routine_updates_choice_reads_plainly(client, owner):
     assert _profile(owner).weekly_digest
     client.post(reverse("my_profile"), {"section": "prefs", "weekly_digest": "now"})
     assert not _profile(owner).weekly_digest
+
+
+def test_notices_for_a_phone_code_login_ask_it_to_confirm_first(client, owner, monkeypatch):
+    """0.118 review BUG-005: a phone-code login whose check is stale is sent
+    to confirm it's them, then back to its emails (not a dead end)."""
+    from accounts import phone_signin
+
+    client.post(reverse("my_profile"), {"section": "email_add", "email": "two@example.test"})
+    (method,) = _methods(owner, "email")
+    services.record_notice_choice(user=owner, consent=True)
+    monkeypatch.setattr(phone_signin, "needs_fresh_for_email", lambda request, uid: True)
+    monkeypatch.setattr(
+        phone_signin, "reconfirm_url", lambda request, next_url: "/confirm/?next=" + next_url
+    )
+    response = client.post(reverse("contact_method_notices", args=[method.pk]), {"notices": "on"})
+    assert response.status_code == 302
+    assert response.url.startswith("/confirm/?next=")
+    assert response.url.endswith(reverse("my_profile") + "#email")
+    method.refresh_from_db()
+    assert not method.notices

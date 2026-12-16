@@ -74,7 +74,10 @@ REASONS = {
     "number_changed": "the number is no longer theirs",
     "no_device": "no device signed up for notifications now",
     "paper_refused": "the paper mailing could not be sent again",
-    "owner_changed": "the home was sold while it was held, and it is not a notice",
+    "owner_changed": (
+        "a home was sold while it was held and the letter is not a notice to re-address: "
+        "prepare it again if it is still needed"
+    ),
     "not_sent": "the channel did not send it",
     "unreadable": "the kept copy could not be opened",
     "hold_on": "the message hold was switched on again",
@@ -833,9 +836,11 @@ def _for_owners_now(mailing, *, actor):
     from ledger.accounts import current_account_id
 
     groups = list(mailing.groups or [])
+    made_on = timezone.localdate(mailing.created_at)
     with system_access("held paper: owners now"):
         lot_ids = {g.get("lot") for g in groups if isinstance(g, dict) and g.get("lot")}
         owners: dict[int, list[int]] = {}
+        then: dict[int, set[int]] = {}
         for lot_id, person_id in (
             Ownership.objects.active()
             .filter(lot_id__in=lot_ids)
@@ -843,6 +848,12 @@ def _for_owners_now(mailing, *, actor):
             .values_list("lot_id", "person_id")
         ):
             owners.setdefault(lot_id, []).append(person_id)
+        for lot_id, person_id in (
+            Ownership.objects.active(made_on)
+            .filter(lot_id__in=lot_ids)
+            .values_list("lot_id", "person_id")
+        ):
+            then.setdefault(lot_id, set()).add(person_id)
         kept, changed = [], False
         for g in groups:
             lot_id = g.get("lot") if isinstance(g, dict) else None
@@ -850,15 +861,25 @@ def _for_owners_now(mailing, *, actor):
                 kept.append(g)
                 continue
             now = owners.get(lot_id, [])
-            stale = bool(set(g.get("people") or []) - set(now)) or (
+            # Sold during the hold: someone the letter names owned the home
+            # when it was made and no longer does (a letter made for a former
+            # owner, a contact or a forwarding address is not; 0.118 review
+            # BUG-001, EXP-003). A statement's account changed likewise.
+            sold = bool((set(g.get("people") or []) & then.get(lot_id, set())) - set(now))
+            stale = sold or (
                 g.get("account") is not None and g["account"] != current_account_id(lot_id)
             )
             if not stale:
                 kept.append(g)
                 continue
             changed = True
+            if mailing.kind == "combined":
+                # Its envelopes carry parts of other mailings: never remade
+                # here; the board prepares it again (review BUG-001).
+                return None
             if mailing.kind in READDRESSED_KINDS and now:
-                kept.append({**g, "people": now})
+                readdressed = {k: v for k, v in g.items() if k != "address"}
+                kept.append({**readdressed, "people": now})
         if not changed:
             return mailing
         if not kept:
@@ -887,19 +908,30 @@ def _for_owners_now(mailing, *, actor):
 def _release_paper(release, content: dict) -> tuple[str, str]:
     """Queue the same mailing's send again through the print service (its
     own page then follows it; the service's plan reads the addresses now)."""
-    from django.core.exceptions import PermissionDenied
-
-    from comms import service_send
     from comms.models import Mailing
-    from comms.print_mail import PrintMailError
 
     with system_access("held paper: mailing"):
         mailing = Mailing.objects.filter(pk=content["mailing_id"]).first()
     if mailing is None:
         return "skipped", "paper_refused"
-    mailing = _for_owners_now(mailing, actor=release.decided_by)
-    if mailing is None:
-        return "skipped", "owner_changed"
+    with transaction.atomic():
+        sid = transaction.savepoint()
+        made = _for_owners_now(mailing, actor=release.decided_by)
+        if made is None:
+            return "skipped", "owner_changed"
+        outcome = _queue_paper(made, release, content)
+        if outcome[0] != "released" and made.pk != mailing.pk:
+            # The remade copy never lingers on Paper mail (review BUG-001).
+            transaction.savepoint_rollback(sid)
+        return outcome
+
+
+def _queue_paper(mailing, release, content: dict) -> tuple[str, str]:
+    from django.core.exceptions import PermissionDenied
+
+    from comms import service_send
+    from comms.print_mail import PrintMailError
+
     category = None
     if content.get("category_id"):
         from operations.models import ExpenseCategory

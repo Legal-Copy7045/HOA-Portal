@@ -398,9 +398,14 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
                         ok = provider().check(number, code)
                 except VerifyError as exc:
                     refused = exc.code or "unreachable"
-            if not refused:
+            # 0.118 review EXP-002: a check Twilio refused counts toward
+            # the limit too; Twilio being down or not set up doesn't, so an
+            # outage never locks people out.
+            if refused in ("", "refused"):
                 _note(
-                    PhoneCodeEventKind.CHECK_OK if ok else PhoneCodeEventKind.CHECK_FAILED,
+                    PhoneCodeEventKind.CHECK_OK
+                    if ok and not refused
+                    else PhoneCodeEventKind.CHECK_FAILED,
                     user,
                     ip_hash,
                 )

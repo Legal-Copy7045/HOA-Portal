@@ -11,6 +11,7 @@ board's summary carry counts only."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import time
 from unittest import mock
@@ -805,7 +806,8 @@ def _sold_mailing(kind):
             ],
             homes_count=2,
             letters_count=2,
-            letter_date=timezone.localdate(),
+            letter_date=days_ago(3),
+            created_at=timezone.now() - datetime.timedelta(days=3),
         )
         Ownership.objects.filter(person=seller, lot=sold).update(end_date=days_ago(1))
     buyer = PersonFactory()
@@ -834,6 +836,33 @@ def test_a_held_statement_for_a_sold_home_is_left_out(people):
     out = mailhold_release._for_owners_now(mailing, actor=make_member(board=True))
     assert out.groups == [{"lot": kept.pk, "people": [stays.pk]}]
     assert out.letters_count == 1 and out.homes_count == 1
+
+
+def test_a_held_letter_to_a_former_owner_is_released_as_made(people):
+    """0.118 review BUG-001/EXP-003: a letter made for someone who no longer
+    owned the home then (a former owner's collection letter, a forwarding
+    address) is not a sale during the hold."""
+    from comms import mailhold_release
+    from comms.models import Mailing
+
+    mailing, sold, _kept, seller, _stays, _buyer = _sold_mailing("letter")
+    with system_access("t"):
+        later = Mailing.objects.create(
+            **{
+                f.name: getattr(mailing, f.name)
+                for f in Mailing._meta.concrete_fields
+                if f.name not in ("id", "groups", "created_at")
+            },
+            groups=[{"lot": sold.pk, "people": [seller.pk], "address": "9 Forwarding Rd"}],
+        )
+    assert mailhold_release._for_owners_now(later, actor=None) == later
+
+
+def test_a_held_combined_mailing_for_a_sold_home_is_not_remade(people):
+    from comms import mailhold_release
+
+    mailing, *_ = _sold_mailing("combined")
+    assert mailhold_release._for_owners_now(mailing, actor=None) is None
 
 
 def test_a_held_mailing_with_the_same_owners_is_released_as_it_is(people):

@@ -2655,6 +2655,9 @@ def publish(
             private_document=private_doc,
             published_by=actor,
         )
+        from governance.minutes_withheld import withhold_from_recused
+
+        withhold_from_recused(meeting, private_doc)
         for item in meeting_items(meeting):
             if not item.needs_decision and item.state in (AgendaState.PROPOSED, AgendaState.SENT):
                 _set_state(item, AgendaState.NOTED, "Discussed at the meeting")

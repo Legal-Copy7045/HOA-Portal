@@ -56,3 +56,36 @@ def test_the_minutes_under_review_withhold_the_item_from_a_recused_member(w):
     minutes = LiveMinutes.objects.get(meeting=m)
     text = minutes.text.replace(TITLE, "Renamed item")
     assert live_minutes.text_for(m, w["board"][1], text) == live_minutes.WITHHELD_ALL
+
+
+def test_the_draft_minutes_filed_in_the_library_are_withheld_from_a_recused_member(w):
+    """0.118 review BUG-003: the filed draft (next-meeting approval) carries
+    the whole text, so a member recused from an item never reads it in the
+    library; the other members do."""
+    from documents.models import Document
+
+    m, c, _item_row = _own_item_meeting(w)
+    _post(c[0], m, "end_review")
+    review = reverse("live_minutes", args=[m.pk])
+    c[0].post(review, {"action": "send", "mode": "next"})
+    minutes = LiveMinutes.objects.get(meeting=m)
+    assert minutes.document_id
+    recused, other = w["board"][1], w["board"][2]
+    assert not Document.objects.for_user(recused).filter(pk=minutes.document_id).exists()
+    assert Document.objects.for_user(other).filter(pk=minutes.document_id).exists()
+    assert c[1].get(reverse("document_detail", args=[minutes.document_id])).status_code == 404
+    assert c[2].get(reverse("document_detail", args=[minutes.document_id])).status_code == 200
+
+
+def test_a_general_paragraph_after_a_withheld_item_stays_hidden(w):
+    """0.118 review BUG-004: only a real section heading ends the hiding, so
+    a paragraph of the item's notes that begins "General" stays withheld."""
+    m, c, _item_row = _own_item_meeting(w)
+    _post(c[0], m, "end_review")
+    text = LiveMinutes.objects.get(meeting=m).text.replace(
+        NOTE, NOTE + "\n\nGeneral discussion of the fictional fence."
+    )
+    assert "General discussion" in text
+    shown = live_minutes.text_for(m, w["board"][1], text)
+    assert TITLE in shown and "General discussion" not in shown
+    assert "General discussion" in live_minutes.text_for(m, w["board"][2], text)

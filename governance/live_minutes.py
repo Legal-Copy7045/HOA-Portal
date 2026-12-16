@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import re
 
 from django.conf import settings
 from django.db import transaction
@@ -41,6 +42,7 @@ from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
 from governance import live_meeting as live
+from governance.minutes_withheld import withhold_from_recused
 from governance.models import (
     BoardDecisionResult,
     BoardVote,
@@ -464,6 +466,7 @@ def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
             LiveMinutes.objects.filter(pk=minutes.pk).update(
                 document=document, private_document=private_document
             )
+            withhold_from_recused(meeting, document, private_document)
         record_event(
             "meeting.minutes_sent_for_approval",
             actor=actor,
@@ -539,12 +542,22 @@ def approval_hold(meeting, minutes) -> str:
                 "corrects them first, then the board approves the corrected text."
             )
         if minutes.mode == MinutesMode.NEXT:
+            from django.db.models import Q
+
+            from governance.models import LiveMeeting
+
+            # The next board meeting (an executive session too), really
+            # started: held, or run live; never a committee or owners'
+            # meeting, nor one whose time merely passed (0.118 review BUG-002).
+            started_live = LiveMeeting.objects.values("meeting_id")
             later = (
                 Meeting.objects.filter(
-                    starts_at__gt=meeting.starts_at, starts_at__lte=timezone.now()
+                    kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+                    starts_at__gt=meeting.starts_at,
+                    starts_at__lte=timezone.now(),
                 )
+                .filter(Q(status=MeetingStatus.HELD) | Q(pk__in=started_live))
                 .exclude(pk=meeting.pk)
-                .exclude(status=MeetingStatus.CANCELLED)
                 .exists()
             )
             if not later:
@@ -738,9 +751,9 @@ def _refile_draft(meeting, minutes, actor, request) -> None:
             request=request,
         )
     else:
-        LiveMinutes.objects.filter(pk=minutes.pk).update(
-            private_document=_file_private_draft(meeting, minutes.private, actor, request)
-        )
+        private_document = _file_private_draft(meeting, minutes.private, actor, request)
+        LiveMinutes.objects.filter(pk=minutes.pk).update(private_document=private_document)
+        withhold_from_recused(meeting, private_document)
 
 
 def publish(meeting, *, actor, request=None) -> LiveMinutes:
@@ -948,14 +961,15 @@ WITHHELD_ALL = (
     "You're recused from an item of this meeting, and its part of these minutes could not be "
     "told apart from the rest, so the text is withheld here. Ask the chair."
 )
-# Paragraphs that start a new part of the minutes after an item's block.
+# Paragraphs that start a new part of the minutes after an item's block,
+# exactly as assembled. "General:" and "Action items:" are left out on
+# purpose: an item's free-text notes could start a paragraph that way, so
+# after a withheld item those parts stay withheld too (0.118 review BUG-004).
 _SECTION_STARTS = (
-    "Executive session:",
-    "Owner vote sent at the meeting",
-    "Actions taken without a meeting",
-    "Action items",
-    "General",
-    "Adjourned",
+    re.compile(r"^Executive session: .* Its business is recorded in the board's"),
+    re.compile(r"^Owner vote sent at the meeting of .+: .+\. Result: .+\.$"),
+    re.compile(r"^Actions taken without a meeting since the last meeting:$"),
+    re.compile(r"^(Adjourned \d{1,2}:\d{2} [AP]M\.|Not yet adjourned\.)$"),
 )
 
 
@@ -965,8 +979,6 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
     ``RECUSED_LINE`` instead of its block (Aikido #12, owner 2026-12-16,
     the packet's rule D197). When an own item's heading can't be found (the
     chair rewrote it), nothing is shown (fail closed)."""
-    import re
-
     if not text:
         return text
     items = agenda.meeting_items(meeting)
@@ -990,7 +1002,7 @@ def text_for(meeting, user, text: str, *, private: bool = False) -> str:
                 found.add(hit)
                 out.append(head + "\n" + RECUSED_LINE)
                 continue
-        elif hiding and head.startswith(_SECTION_STARTS):
+        elif hiding and any(rx.match(head) for rx in _SECTION_STARTS):
             hiding = False
         if not hiding:
             out.append(block)

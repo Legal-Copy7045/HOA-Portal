@@ -405,3 +405,39 @@ def test_the_update_checks_the_tag_before_moving_the_checkout():
     merge = UPDATE.index("merge --ff-only")
     assert pick < check < merge
     assert "stop 13 tag-moved" in UPDATE
+
+
+@needs_git
+def test_a_tag_moved_on_github_is_read_from_the_refused_fetch(tmp_path):
+    """0.118 review EXP-001: git keeps the local copy of a moved tag and
+    fails the fetch ("would clobber existing tag"); that failure is read as
+    the moved tag, not as GitHub being unreachable."""
+    origin, clone = tmp_path / "origin", tmp_path / "clone"
+    origin.mkdir()
+    _git(origin, "init", "-q", "-b", "main")
+    (origin / "a.txt").write_text("one\n")
+    _git(origin, "add", "a.txt")
+    _git(origin, "commit", "-q", "-m", "one")
+    _git(origin, "tag", "v0.118.0")
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    (origin / "a.txt").write_text("two\n")
+    _git(origin, "commit", "-q", "-am", "two")
+    _git(origin, "tag", "-f", "v0.118.0")
+    script = (
+        "source infra/poc/lib.sh\n"
+        f'out="$(git -C {clone} fetch --tags origin main 2>&1)" && exit 9\n'
+        'clobbered_tag "$out"\n'
+    )
+    done = _bash(script)
+    assert done.stdout.strip() == "v0.118.0", done.stderr
+    assert _bash('source infra/poc/lib.sh\nclobbered_tag "fatal: unable to access"').stdout == ""
+
+
+def test_the_update_and_the_agent_read_a_moved_tag_from_the_fetch():
+    assert 'clobbered_tag "$FETCH_OUT"' in UPDATE
+    # Not --quiet: it hides git's "[rejected] ... would clobber" line.
+    fetch = UPDATE.index('FETCH_OUT="$(g fetch --tags')
+    moved = UPDATE.index("stop 13 tag-moved", fetch)
+    assert moved < UPDATE.index("stop 5 github-unreachable", fetch)
+    assert 'clobbered_tag "$fetch_out"' in AGENT
+    assert 'fetch_out="$(g fetch --tags' in AGENT

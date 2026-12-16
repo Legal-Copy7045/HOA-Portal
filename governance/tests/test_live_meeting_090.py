@@ -591,10 +591,22 @@ def test_approve_at_the_next_meeting_files_a_board_only_draft(w):
         starts_at=timezone.now() + datetime.timedelta(days=20),
         actor=w["board"][0],
     )
+    owners_meeting = governance.create_meeting(
+        title="Annual owners' meeting",
+        kind="annual",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=21),
+        actor=w["board"][0],
+    )
+    past = timezone.now() - datetime.timedelta(minutes=5)
     with system_access("t"):
-        type(later).objects.filter(pk=later.pk).update(
-            starts_at=timezone.now() - datetime.timedelta(minutes=5)
-        )
+        # Review BUG-002: an owners' meeting, or a board meeting whose time
+        # merely passed, does not open the gate; a held board meeting does.
+        type(later).objects.filter(pk__in=[later.pk, owners_meeting.pk]).update(starts_at=past)
+        type(later).objects.filter(pk=owners_meeting.pk).update(status="held")
+    assert live_minutes.approval_hold(m, minutes)
+    with system_access("t"):
+        type(later).objects.filter(pk=later.pk).update(status="held")
     titles = [i.title for i in my_items.items_for(w["board"][1])]
     assert any(t.startswith("Approve the minutes of") for t in titles)
     c[1].post(review, {"action": "approve", "sha": minutes.sha256})

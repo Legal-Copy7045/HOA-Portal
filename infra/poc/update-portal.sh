@@ -142,7 +142,11 @@ else
 WANT="${REF:-main}"
 echo "==> Fetching $WANT and the release tags (now at $OLD on $BRANCH)"
 for attempt in 1 2 3 4; do
-  if g fetch --quiet --tags origin "$WANT"; then break; fi
+  if FETCH_OUT="$(g fetch --tags origin "$WANT" 2>&1)"; then break; fi
+  printf '%s\n' "$FETCH_OUT" >&2
+  # 0.118 review EXP-001: a release tag moved on GitHub fails the fetch.
+  MOVED="$(clobbered_tag "$FETCH_OUT")"
+  [ -z "$MOVED" ] || stop 13 tag-moved "Refusing: $MOVED on GitHub points at different code than when this server first saw it."
   [ "$attempt" -lt 4 ] || stop 5 github-unreachable "Could not reach GitHub after 4 tries."
   sleep $((attempt * 2))
 done

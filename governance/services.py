@@ -463,6 +463,10 @@ def attach_minutes(meeting, document, *, actor, request=None):
                 "document instead."
             )
         Meeting.objects.filter(pk=meeting.pk).update(minutes_document=document)
+        if meeting.kind == MeetingKind.EXECUTIVE:
+            from governance.minutes_withheld import withhold_from_recused
+
+            withhold_from_recused(meeting, document)
     record_event(
         "meeting.minutes_attached",
         actor=actor,

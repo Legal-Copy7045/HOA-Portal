@@ -296,6 +296,17 @@ tag_commit_known() {
   return 0
 }
 
+# clobbered_tag <git fetch output>: the release tag git refused to move
+# ("would clobber existing tag"), or nothing. git keeps this machine's copy
+# of a tag that moved on GitHub and fails the fetch, so the move must be
+# read here, before tag_commit_known could ever see it (0.118 review
+# EXP-001).
+clobbered_tag() {
+  printf '%s\n' "${1:-}" \
+    | sed -n 's/.*\[rejected\][[:space:]]*\(v[0-9]\{1,6\}\.[0-9]\{1,6\}\.[0-9]\{1,6\}\)[[:space:]].*would clobber existing tag.*/\1/p' \
+    | head -n 1
+}
+
 # --- Previews of the next release (D198, 0.90.0) ------------------------------
 # The coordinator publishes a preview by pushing a lightweight tag
 # preview/<version>-<n> (for example preview/0.90.0-1) that points at a gated

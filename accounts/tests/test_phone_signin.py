@@ -1106,3 +1106,34 @@ def test_a_removed_passkey_no_longer_lifts_the_guard():
     assert elevation.strong_used(session, user) is True
     Authenticator.objects.filter(pk=key.pk).delete()
     assert elevation.strong_used(session, user) is False
+
+
+def test_checks_twilio_refused_count_toward_the_limit_but_an_outage_does_not(
+    feature_on, fake, monkeypatch
+):
+    """0.118 review EXP-002: a refused check counts like a wrong code; a
+    Twilio outage never does."""
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+
+    def down(to, code):
+        raise phone_signin.VerifyError("unreachable")
+
+    monkeypatch.setattr(fake, "check", down)
+    for _ in range(6):
+        with pytest.raises(phone_signin.PhoneSignInError) as exc:
+            phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+        assert exc.value.code != "check_limit"
+
+    def refused(to, code):
+        raise phone_signin.VerifyError("refused")
+
+    monkeypatch.setattr(fake, "check", refused)
+    for _ in range(5):
+        with pytest.raises(phone_signin.PhoneSignInError) as exc:
+            phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+        assert exc.value.code == "refused"
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+    assert exc.value.code == "check_limit"
