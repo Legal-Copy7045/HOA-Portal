@@ -903,3 +903,26 @@ def test_f13_owner_side_is_told_when_an_added_person_writes(w, django_capture_on
         threads.post("request", w["req"], body="Neighbor 9910", actor=w["other"])
     to_owner = [m for m in mail.outbox if m.to == [OWNER_ADDR]]
     assert len(to_owner) == 1 and "Neighbor 9910" not in to_owner[0].body
+
+
+def test_someone_added_while_anonymous_stays_anonymous_after_it_is_off(
+    client, two_homeowners, django_capture_on_commit_callbacks
+):
+    """Aikido #54 (D-MULTI-REPLY: switching off reveals nothing already said):
+    the "was added" note keeps a homeowner added while the mode was on as
+    "Another Homeowner", or it would name the writer of anonymous messages."""
+    w = two_homeowners
+    thread_anonymity.turn_on("request", w["req"], actor=w["board"])
+    third = make_member(lots=[LotFactory()])
+    with system_access("test"):
+        third.person.display_name = "Quinn Thirdhome"
+        third.person.save()
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, body="Adding a neighbor.", people=[third.person])
+    thread_anonymity.turn_off("request", w["req"], actor=w["board"])
+    assert not thread_anonymity.is_on("request", w["req"].pk)
+    notes = thread_people.added_notes("request", w["req"], w["owner"])
+    assert not any("Quinn Thirdhome" in n for n in notes)
+    assert f"{thread_anonymity.ANON_LABEL} was added to this conversation." in notes
+    # Someone added before the mode was on is named, as before.
+    assert f"{OTHER_NAME} was added to this conversation." in notes
