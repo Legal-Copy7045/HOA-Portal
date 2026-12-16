@@ -3096,6 +3096,8 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .card.prose { max-width: none; }
 /* 0.114 walk (cutOff): an account's name box under "Needs a number" is wide enough for the name. */
 @media (min-width: 961px) { .chart-needs .inline-form input[name="name"] { width: 22rem; } }
+/* On a phone the account name takes the whole row, so a long name is never cut off (walk cutOff, 0.115). */
+@media (max-width: 960px) { .chart-needs .inline-form > div:has(> input[name="name"]) { flex: 1 1 100%; } .chart-needs .inline-form input[name="name"] { width: 100%; } }
 /* 0.114 walk (lopsided): the Bank feed's matching lists take the wide column; on a phone the accounts and import still come first, as before. */
 @media (max-width: 960px) { .split.bank-feed-split > aside { order: -1; } }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */
