@@ -57,6 +57,16 @@ PERM_TUNNEL = "Account → Cloudflare Tunnel: Edit"
 PERM_DNS_EDIT = "Zone → DNS: Edit"
 PERM_BOTS = "Zone → Bot Management: Edit"
 PERM_PAGE_SHIELD = "Zone → Page Shield: Edit"
+# Bot management settings sent back unchanged when the AI crawler block is set.
+BOT_KEPT = (
+    "fight_mode",
+    "enable_js",
+    "is_robots_txt_managed",
+    "crawler_protection",
+    "content_bots_protection",
+    "ai_bots_migration_opt_out",
+    "bot_preference_sync_enabled",
+)
 TUNNEL_SUFFIX = ".cfargotunnel.com"
 
 
@@ -683,7 +693,9 @@ def ai_bots_item(cf, zone_id, wanted: str) -> Item:
     item.status = "change"
     item.lines.append(f"ai_bots_protection: {have} -> {wanted}")
     body = {"ai_bots_protection": wanted}
-    for key in ("fight_mode", "enable_js"):
+    # Every other setting the API takes back is sent as it was read, so the PUT
+    # changes nothing else (0.119.0 review BUG-003).
+    for key in BOT_KEPT:
         if key in current:
             body[key] = current[key]
 
@@ -1257,6 +1269,8 @@ def parse(argv):
         p.error("--static-bypass is for a dev or test host, never the production zone")
     if [h for h in args.static_bypass if h not in args.dev_host]:
         p.error("--static-bypass takes a host also given as --dev-host")
+    if args.challenge_host and not args.country_allow.strip():
+        p.error("--challenge-host needs --country-allow (it only joins the country challenge)")
     production_hosts = {args.portal_host, *args.alias_host}
     others = {*args.static_bypass, *args.healthz_bypass, *args.dev_host, *args.challenge_host}
     if production_hosts & (others | set(args.old_host)):

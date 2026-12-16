@@ -81,3 +81,20 @@ def test_the_address_is_cleaned_and_checked_like_the_script_does(given, ok):
         [BASH, "-c", snippet, "x", given], cwd=ROOT, capture_output=True, check=False
     )
     assert (result.returncode == 0) is ok
+
+
+def test_every_way_out_rolls_back_and_shreds_the_backup():
+    """0.119.0 review BUG-001: a failed recreate rolls back like a site that does not
+    answer, and the .env copy (every server secret) is shredded on any exit."""
+    text = _text()
+    assert "trap 'env_discard_backup \"$BACKUP\"' EXIT" in text
+    assert "--force-recreate web worker || return 1" in text
+    assert "if ! recreate || {" in text
+
+
+def test_it_checks_the_new_address_reaches_the_portal_through_the_edge_first():
+    """Review BUG-002: the container's health check cannot see the tunnel or DNS."""
+    text = _text()
+    edge = text.index('"https://$NEW/healthz"')
+    assert edge < text.index("env_backup .env portal-address")
+    assert "200|400)" in text and "Change the address anyway?" in text

@@ -138,7 +138,7 @@
   where: [docs/claude/operations.md, docs/decisions.md D31 D57]
   code: ["infra/poc/backup.sh", "infra/poc/backup_mac.py", "infra/poc/restore-drill.sh", "core/offsite.py"]
 - id: CLM-035
-  claim: Postgres and the object store are never exposed to the public internet; the POC is reachable only through a Cloudflare Tunnel behind Cloudflare Access; web publishes no port.
+  claim: Postgres and the object store are never exposed to the public internet; web publishes no port and every host is reachable only through the Cloudflare Tunnel; dev and test hosts sit behind whole-site Cloudflare Access, and production's /ops/ behind Access too (since 2026-12-16 the production apex is open with the portal's own sign-in as the front door, D156 addendum).
   where: [CLAUDE.md, docs/claude/deployment.md]
   code: ["docker-compose.yml", "docker-compose.tunnel.yml", "infra/poc/*.sh"]
 - id: CLM-036

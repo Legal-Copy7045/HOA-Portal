@@ -840,3 +840,44 @@ def test_the_portal_sends_no_report_only_policy_for_the_edge_to_clash_with(clien
     response = client.get("/accounts/login/")
     assert "Content-Security-Policy" in response.headers
     assert "Content-Security-Policy-Report-Only" not in response.headers
+
+
+def test_the_ai_crawler_put_sends_every_other_setting_back_as_read():
+    """0.119.0 review BUG-003: the PUT replaces the configuration, so the settings it
+    does not mean to change go back exactly as they were read."""
+    current = {
+        "fight_mode": False,
+        "enable_js": False,
+        "is_robots_txt_managed": True,
+        "crawler_protection": "enabled",
+        "ai_bots_protection": "disabled",
+        "using_latest_model": True,  # read-only: never sent
+    }
+    sent = []
+
+    def transport(method, url, headers, body):
+        if method == "PUT":
+            sent.append(json.loads(body))
+        return 200, {"success": True, "result": current}
+
+    item = cf_apply.ai_bots_item(cf_apply.Client(TOKEN, transport=transport), ZONE, "block")
+    item.apply()
+    assert sent == [
+        {
+            "ai_bots_protection": "block",
+            "fight_mode": False,
+            "enable_js": False,
+            "is_robots_txt_managed": True,
+            "crawler_protection": "enabled",
+        }
+    ]
+
+
+def test_a_challenge_host_needs_the_country_check():
+    """Review BUG-004: it only joins the country rule, so alone it would do nothing."""
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", "--challenge-host", "d"])
+    args = cf_apply.parse(
+        ["--zone", "z", "--portal-host", "p", "--challenge-host", "d", "--country-allow", "US"]
+    )
+    assert args.challenge_host == ["d"]

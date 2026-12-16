@@ -54,6 +54,22 @@ if [ -n "$OLD_HOSTS" ]; then
   fi
 fi
 
+# The new address must already reach this server through Cloudflare (0.119.0 review
+# BUG-002): the container's own health check cannot see the tunnel or DNS. With the
+# old address still allowed, the portal answers 400 there now; anything else (no
+# answer, a Cloudflare error) means the tunnel or DNS is not in place yet.
+if command -v curl >/dev/null 2>&1; then
+  EDGE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$NEW/healthz" || true)"
+  case "$EDGE" in
+    200|400) echo "https://$NEW reaches a portal through Cloudflare ($EDGE)." ;;
+    *)
+      echo "https://$NEW/healthz does not reach the portal yet (${EDGE:-no answer}): add it to the tunnel first (the edge plan's cutover)." >&2
+      read -r -p "Change the address anyway? [y/N] " ANYWAY
+      [[ "${ANYWAY:-n}" =~ ^[Yy] ]] || { echo "Nothing was changed."; exit 1; }
+      ;;
+  esac
+fi
+
 ALLOWED="$(IFS=','; echo "${HOSTS[*]}")"
 ORIGINS="$(printf 'https://%s,' "${HOSTS[@]}")"
 ORIGINS="${ORIGINS%,}"
@@ -65,12 +81,14 @@ read -r -p "Change the address now? The site is unavailable for about a minute. 
 # Only these keys change (env_update, infra/poc/lib.sh).
 KEYS=(DJANGO_ALLOWED_HOSTS DJANGO_CSRF_TRUSTED_ORIGINS PORTAL_BASE_URL)
 BACKUP="$(env_backup .env portal-address)"
+# The backup holds every server secret: shredded on every way out (review BUG-001).
+trap 'env_discard_backup "$BACKUP"' EXIT
 env_update .env DJANGO_ALLOWED_HOSTS "$ALLOWED" DJANGO_CSRF_TRUSTED_ORIGINS "$ORIGINS" \
   PORTAL_BASE_URL "https://$NEW"
 
 recreate() {
   echo "==> Recreating the web server and the worker so they read the new settings"
-  "${COMPOSE[@]}" up -d --no-deps --force-recreate web worker
+  "${COMPOSE[@]}" up -d --no-deps --force-recreate web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh   # web was recreated (D101)
 }
@@ -89,15 +107,15 @@ healthy() {
   return 1
 }
 
-recreate
-echo "==> Waiting for the web server to answer at $NEW"
-if ! healthy; then
+# A failed recreate rolls back too, not only a site that does not answer (BUG-001).
+if ! recreate || { echo "==> Waiting for the web server to answer at $NEW"; ! healthy; }; then
   env_restore_keys .env "$BACKUP" "${KEYS[@]}"
-  env_discard_backup "$BACKUP"
   echo "The web server did not answer at the new address. The previous address settings are back in .env (nothing else in it was changed); recreating." >&2
   recreate || true
   exit 1
 fi
-env_discard_backup "$BACKUP"
 echo "Done: the portal answers at https://$NEW."
+if [ "${#HOSTS[@]}" -gt 1 ]; then
+  echo "Once the edge redirects the old address(es) to https://$NEW, run this again and answer n to keeping them, so only the new address is allowed (review EXP-001)."
+fi
 echo "Passkeys made on another address no longer work here: people add a new one after signing in with their authenticator app or a recovery code."
