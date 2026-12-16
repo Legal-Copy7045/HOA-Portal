@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.119.0 — 2026-12-16
+
+The portal on oakcreekhoa.com: the edge plan, a guided address change and the passkey buttons (owner, 2026-12-16).
+
+- Change: production moved from prod.oakcreekhoa.com to oakcreekhoa.com (www and the old address send visitors there with a permanent redirect, keeping the page). The repository's Cloudflare plan now describes the zone as it runs: SSL Full (strict) by default, probes for any `.php` page refused, a one-click browser check for a sign-in whose password is in known leaks (Cloudflare's leaked-password detection), AI crawlers blocked, continuous script monitoring on (report-only: it lists the scripts the pages load and never blocks one), the country check on every portal host, and an old address answered with a redirect (D156 addendum). `apply.py --check` finds no drift.
+- New: a guided way to change the web address of an installed portal. It asks for the new address and whether the old one keeps working, changes only the address settings, recreates the web server and the worker, and checks the site answers at the new address and the worker stays up, putting the old settings back if not. The setup guide's server step shows the address emailed links use.
+- New: Outside heartbeat on Keys and connections (sysadmins): paste a Checkly heartbeat URL and the portal pings it every 5 minutes, so Checkly emails you if the server or its background worker stops. Last ping on the same page shows whether pings get through. Set the Checkly monitor to a period of 5 minutes and a grace of 10 minutes.
+- Action needed (after installing, only if your portal moved address): passkeys belong to the address they were made on. Sign in once with your authenticator app or a recovery code and add a new passkey under Sign-in and security.
+- Security review (0 high, 0 medium; 3 low and 3 info fixed, 2 low accepted): the address change rolls back on a failed restart too, removes its copy of the server settings on every exit and checks the new address reaches the portal through Cloudflare first; the AI crawler setting leaves every other bot setting as it was. Accepted: while the old address is still allowed, only Cloudflare's redirect keeps the operations area there behind its extra sign-in, so run the address change again without the old address once the redirect works; the production run gives the test site the country check only (regression/reviews/release-01190.md).
+- Fix (PR review, Aikido): the Cloudflare token list in the sysadmin guide now names Page Shield: Edit and Bot Management: Edit, and an apply run with any line it could not read ends with a warning instead of success.
+- Fix: on Passkeys, Edit and Remove are two separate buttons instead of one underlined line that read as a single link; Add a passkey is a button too. Other sign-in pages built on the same parts (confirm it's you, its alternative options) show buttons set apart the same way.
+
 ## 0.118.0 — 2026-12-16
 
 Fixes for the security scan's verified logic findings (Aikido AI scan, 64 findings checked one by one; owner's choices 2026-12-16). None was reachable by an outsider.

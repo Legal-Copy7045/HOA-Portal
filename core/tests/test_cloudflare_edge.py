@@ -33,12 +33,16 @@ class FakeCloudflare:
             "automatic_https_rewrites": "on",
             "browser_check": "on",
             "security_level": "medium",
-            "ssl": "full",
+            "ssl": "strict",
         }
         self.dnssec = dnssec
         self.apps = apps if apps is not None else []
         self.rules = rules or {}
         self.fight_mode = False
+        self.ai_bots = "disabled"
+        self.bot_puts: list[dict] = []
+        self.leaked = False
+        self.page_shield = False
         self.calls: list[tuple[str, str, dict | None]] = []
 
     def __call__(self, method, url, headers, body):
@@ -80,8 +84,23 @@ class FakeCloudflare:
             return 200, {"success": True, "result": rows}
         if path == f"/zones/{ZONE}/bot_management":
             if method == "PUT":
-                self.fight_mode = data["fight_mode"]
-            return 200, {"success": True, "result": {"fight_mode": self.fight_mode}}
+                self.bot_puts.append(data)
+                self.fight_mode = data.get("fight_mode", self.fight_mode)
+                self.ai_bots = data.get("ai_bots_protection", self.ai_bots)
+            result = {
+                "fight_mode": self.fight_mode,
+                "enable_js": False,
+                "ai_bots_protection": self.ai_bots,
+            }
+            return 200, {"success": True, "result": result}
+        if path == f"/zones/{ZONE}/page_shield":
+            if method == "PUT":
+                self.page_shield = data["enabled"]
+            return 200, {"success": True, "result": {"enabled": self.page_shield}}
+        if path == f"/zones/{ZONE}/leaked-credential-checks":
+            if method == "POST":
+                self.leaked = data["enabled"]
+            return 200, {"success": True, "result": {"enabled": self.leaked}}
         if "/rulesets/phases/" in path:
             phase = path.split("/phases/")[1].split("/")[0]
             if method == "PUT":
@@ -459,7 +478,10 @@ def test_production_leaves_bot_fight_mode_alone_and_widens_the_sign_in_rate_limi
     out = capsys.readouterr().out
     assert "Bot Fight Mode (production zone)" in out and "left as it is" in out
     assert run_production(fake, "--apply") == 0
-    assert not any("bot_management" in p for m, p in fake.writes())
+    # Only the AI crawler setting is written; Bot Fight Mode goes back as it was read.
+    assert fake.bot_puts == [
+        {"ai_bots_protection": "block", "fight_mode": False, "enable_js": False}
+    ]
     assert fake.fight_mode is False
     # The managed ruleset is on, and the one rate-limit rule covers every code page.
     managed = fake.rules["http_request_firewall_managed"]
@@ -688,3 +710,217 @@ def test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload():
     assert hsts["enabled"] is True and hsts["max_age"] >= 31536000
     # Subdomains or preload would lock every name under the zone to HTTPS for a year.
     assert hsts["include_subdomains"] is False and hsts["preload"] is False
+
+
+# --- 0.119.0 (owner 2026-12-16): production on the apex, the old address redirected -------
+
+APEX_RUN = [
+    "--zone",
+    "example.org",
+    "--portal-host",
+    "example.org",
+    "--alias-host",
+    "www.example.org",
+    "--old-host",
+    "prod.example.org",
+    "--challenge-host",
+    "dev.example.org",
+    "--country-allow",
+    "US",
+    "--production",
+]
+
+
+def _rule(fake, phase, description):
+    (rule,) = [r for r in fake.rules[phase] if r["description"] == description]
+    return rule
+
+
+def test_the_apex_run_matches_the_live_zone_and_then_finds_no_drift(capsys):
+    """The run that describes oakcreekhoa.com since the move: the hosts each rule names
+    are the ones set by hand on 2026-12-16, so --check after it shows nothing to do."""
+    fake = FakeCloudflare()
+    assert cf_apply.main([*APEX_RUN, "--apply"], transport=fake) == 0
+    custom = "http_request_firewall_custom"
+    methods = _rule(fake, custom, "hoa-portal: only GET, HEAD and POST")["expression"]
+    assert methods.startswith('(http.host in {"example.org" "www.example.org" "prod.example.org"})')
+    probes = _rule(fake, custom, "hoa-portal: probes for other software")["expression"]
+    assert 'ends_with(lower(http.request.uri.path), ".php")' in probes
+    assert '"prod.example.org"' in probes and '"dev.example.org"' not in probes
+    country = _rule(
+        fake, custom, "hoa-portal: challenge sign-in pages outside the allowed countries"
+    )
+    assert country["expression"].startswith(
+        '(http.host in {"example.org" "www.example.org" "dev.example.org" "prod.example.org"})'
+    )
+    leaked = _rule(fake, custom, "hoa-portal: challenge sign-ins with a leaked password")
+    assert leaked["action"] == "managed_challenge"
+    assert leaked["expression"] == (
+        '(http.host in {"example.org" "www.example.org"}) '
+        "and cf.waf.credential_check.password_leaked"
+    )
+    assert len(fake.rules[custom]) == 4  # Free plan: at most 5
+    assert fake.leaked is True
+    assert fake.ai_bots == "block" and fake.fight_mode is False
+    # The rate limit and the cache rule stay on the portal and its alias only.
+    for phase in ("http_ratelimit", "http_request_cache_settings"):
+        assert fake.rules[phase][0]["expression"].startswith(
+            '(http.host in {"example.org" "www.example.org"})'
+        )
+    redirects = fake.rules["http_request_dynamic_redirect"]
+    assert [r["description"] for r in redirects] == [
+        "hoa-portal: old prod address to apex",
+        "hoa-portal: www to apex",
+    ]
+    old = redirects[0]
+    assert old["expression"] == 'http.host eq "prod.example.org"'
+    to = old["action_parameters"]["from_value"]
+    assert to["status_code"] == 301 and to["preserve_query_string"] is True
+    assert to["target_url"]["expression"] == 'concat("https://example.org", http.request.uri.path)'
+    capsys.readouterr()
+    fake.calls.clear()
+    assert cf_apply.main([*APEX_RUN, "--check"], transport=fake) == 0
+    assert fake.writes() == []
+
+
+def test_ssl_is_strict_by_default_and_full_only_when_asked(capsys):
+    fake = FakeCloudflare()
+    fake.settings["ssl"] = "full"
+    assert run(fake) == 0
+    assert "ssl: full -> strict" in capsys.readouterr().out
+    fake = FakeCloudflare()
+    assert run(fake, "--ssl-full") == 0
+    assert "ssl: strict -> full" in capsys.readouterr().out
+    assert fake.writes() == []
+
+
+def test_leaked_password_detection_is_turned_on_once(capsys):
+    fake = FakeCloudflare()
+    assert run(fake) == 0
+    assert "[CHANGE    ] Leaked password detection" in capsys.readouterr().out
+    item = cf_apply.leaked_credentials_item(cf_apply.Client(TOKEN, transport=fake), ZONE)
+    item.apply()
+    assert fake.leaked is True
+    again = cf_apply.leaked_credentials_item(cf_apply.Client(TOKEN, transport=fake), ZONE)
+    assert again.status == "ok" and again.apply is None
+    denied = FakeCloudflare(deny=["/leaked-credential-checks"])
+    item = cf_apply.leaked_credentials_item(cf_apply.Client(TOKEN, transport=denied), ZONE)
+    assert item.status == "unreadable" and item.permission == cf_apply.PERM_WAF
+
+
+def test_ai_crawlers_are_for_the_production_zone_only(capsys):
+    fake = FakeCloudflare()
+    assert run(fake, "--apply") == 0
+    assert fake.bot_puts == []
+    assert "AI crawlers" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--old-host", "p"],
+        ["--alias-host", "w", "--old-host", "w"],
+        ["--old-host", "o", "--dev-host", "o"],
+        ["--old-host", "o", "--challenge-host", "o"],
+        ["--challenge-host", "p"],
+        ["--old-host", "o", "--cutover", "--tunnel", "t"],
+    ],
+    ids=[
+        "old-is-portal",
+        "old-is-alias",
+        "old-is-dev",
+        "old-is-challenge",
+        "challenge-is-portal",
+        "old-in-cutover",
+    ],
+)
+def test_an_old_host_only_redirects(extra):
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", *extra])
+
+
+def test_several_old_hosts_share_one_redirect():
+    policy = json.loads((ROOT / "infra/cloudflare/policy.json").read_text())
+    rule = cf_apply.desired_old_host_rule(policy, "example.org", ["a.example.org", "b.example.org"])
+    assert rule["expression"] == 'http.host in {"a.example.org" "b.example.org"}'
+
+
+def test_script_monitoring_is_turned_on_once_and_only_reports():
+    fake = FakeCloudflare()
+    assert run(fake, "--apply") == 0
+    assert fake.page_shield is True
+    assert ("PUT", f"/zones/{ZONE}/page_shield") in fake.writes()
+    again = cf_apply.script_monitor_item(cf_apply.Client(TOKEN, transport=fake), ZONE)
+    assert again.status == "ok" and again.apply is None
+    denied = FakeCloudflare(deny=["/page_shield"])
+    item = cf_apply.script_monitor_item(cf_apply.Client(TOKEN, transport=denied), ZONE)
+    assert item.status == "unreadable" and item.permission == cf_apply.PERM_PAGE_SHIELD
+
+
+@pytest.mark.django_db
+def test_the_portal_sends_no_report_only_policy_for_the_edge_to_clash_with(client):
+    """Page Shield adds Content-Security-Policy-Report-Only at the edge; the portal's own
+    policy is the enforcing header only."""
+    response = client.get("/accounts/login/")
+    assert "Content-Security-Policy" in response.headers
+    assert "Content-Security-Policy-Report-Only" not in response.headers
+
+
+def test_the_ai_crawler_put_sends_every_other_setting_back_as_read():
+    """0.119.0 review BUG-003: the PUT replaces the configuration, so the settings it
+    does not mean to change go back exactly as they were read."""
+    current = {
+        "fight_mode": False,
+        "enable_js": False,
+        "is_robots_txt_managed": True,
+        "crawler_protection": "enabled",
+        "ai_bots_protection": "disabled",
+        "using_latest_model": True,  # read-only: never sent
+    }
+    sent = []
+
+    def transport(method, url, headers, body):
+        if method == "PUT":
+            sent.append(json.loads(body))
+        return 200, {"success": True, "result": current}
+
+    item = cf_apply.ai_bots_item(cf_apply.Client(TOKEN, transport=transport), ZONE, "block")
+    item.apply()
+    assert sent == [
+        {
+            "ai_bots_protection": "block",
+            "fight_mode": False,
+            "enable_js": False,
+            "is_robots_txt_managed": True,
+            "crawler_protection": "enabled",
+        }
+    ]
+
+
+def test_a_challenge_host_needs_the_country_check():
+    """Review BUG-004: it only joins the country rule, so alone it would do nothing."""
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", "--challenge-host", "d"])
+    args = cf_apply.parse(
+        ["--zone", "z", "--portal-host", "p", "--challenge-host", "d", "--country-allow", "US"]
+    )
+    assert args.challenge_host == ["d"]
+
+
+def test_an_apply_with_an_unreadable_item_does_not_end_as_success(capsys):
+    """A token without Page Shield (or any other permission) must not let --apply
+    report success while a control went unchecked (0.119 PR review, Aikido)."""
+    fake = FakeCloudflare(deny=["/page_shield"])
+    assert run(fake, "--apply") == 2
+    out = capsys.readouterr().out
+    assert "Zone → Page Shield: Edit" in out and "not fully in line" in out
+
+
+def test_the_manual_lists_every_permission_the_plan_can_ask_for():
+    from pathlib import Path
+
+    manual = (Path(__file__).resolve().parents[2] / "docs/manual/sysadmin-setup.md").read_text()
+    perms = {v for k, v in vars(cf_apply).items() if k.startswith("PERM_")}
+    for perm in perms:
+        base = perm.split(" (")[0].replace("DNS: Read", "DNS: Edit")
+        assert base in manual, perm

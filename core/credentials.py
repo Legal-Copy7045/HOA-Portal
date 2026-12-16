@@ -770,6 +770,24 @@ SERVICES: tuple[Service, ...] = (
         approval=True,
     ),
     Service(
+        "heartbeat",
+        "Outside heartbeat (Checkly)",
+        "A heartbeat monitor's ping URL (Checkly, or any service that waits for a regular "
+        "ping). The background worker pings it every 5 minutes; if the pings stop, the "
+        "monitor alerts you, even when the whole server is down. Saved encrypted; only the "
+        "worker can read it.",
+        (
+            Field(
+                "HEARTBEAT_URL",
+                "Ping URL",
+                SECRET,
+                "Checkly -> Heartbeat monitor -> its ping URL (https://ping.checklyhq.com/...).",
+                max_length=300,
+            ),
+        ),
+        # Owner 2026-12-16: a monitoring ping, one sysadmin, like the push keys.
+    ),
+    Service(
         "payments_live",
         "Allow live payments",
         "The brake on real money: live Stripe keys are refused until this is on. One "
@@ -979,6 +997,8 @@ WORKER_ONLY = frozenset(
         # Owner decision 2026-12-02 (D-KEYS): the Ubuntu Pro token is sealed
         # for the server's agent by a worker job (core.tasks.seal_pro_token).
         "UBUNTU_PRO_TOKEN",
+        # 0.119.0 (owner 2026-12-16): the worker pings it (core.heartbeat_ping).
+        "HEARTBEAT_URL",
     }
 )
 # Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each
