@@ -2,7 +2,7 @@
 """The weekly whole-suite run's list (ci.yml's Sunday run on main, D-WALK-LOWS, owner 2026-12-16:
 "if we're scanning each release, let's just do it weekly").
 
-    python3 .github/scripts/weekly_tests.py pytest-output.txt affected-output.txt
+    python3 regression/weekly_tests.py pytest-output.txt affected-output.txt
 
 Reads pytest's short summary and prints one notice on the run ("Weekly tests: N failing", or
 "all passed" with the final counts) naming the failing tests by id only: never a message, which

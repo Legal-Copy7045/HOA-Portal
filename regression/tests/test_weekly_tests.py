@@ -1,6 +1,6 @@
 """The weekly whole-suite run's list (D-WALK-LOWS, owner 2026-12-16: "if we're scanning each
 release, let's just do it weekly"): ci.yml's Sunday run on main names its failing tests in one
-notice (.github/scripts/weekly_tests.py) for the next release to fix."""
+notice (regression/weekly_tests.py) for the next release to fix."""
 
 import importlib.util
 from pathlib import Path
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _script():
     spec = importlib.util.spec_from_file_location(
-        "weekly_tests_script", ROOT / ".github" / "scripts" / "weekly_tests.py"
+        "weekly_tests_script", ROOT / "regression" / "weekly_tests.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -22,15 +22,15 @@ def _script():
 weekly_tests = _script()
 
 
-def test_the_weekly_run_names_its_failing_tests_only_on_the_schedule():
+def test_the_whole_suite_runs_weekly_and_its_notice_waits_for_a_workflow_release():
+    # The "Weekly tests notice" step in ci.yml ships with the next release that changes
+    # workflows (owner 2026-12-16: 0.120.2 left ci.yml alone so its CI ran on Bruce).
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     on = ci.get("on") or ci.get(True)
     assert on["schedule"] == [{"cron": "17 3 * * 0"}]  # Sundays, unchanged
-    steps = ci["jobs"]["test-shard"]["steps"]
-    notice = next(s for s in steps if s.get("name") == "Weekly tests notice")
-    assert notice["if"] == "always() && github.event_name == 'schedule'"
-    assert "weekly_tests.py pytest-output.txt affected-output.txt" in notice["run"]
     assert not (ROOT / ".github" / "workflows" / "nightly-tests.yml").exists()
+    roadmap = (ROOT / "docs" / "claude" / "roadmap.md").read_text()
+    assert "Weekly tests notice" in roadmap
 
 
 def test_the_list_names_failing_tests_by_id_only():
