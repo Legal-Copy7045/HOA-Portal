@@ -763,6 +763,15 @@ def test_board_and_staff_roles_count_and_owners_do_not(test_system, people, home
     assert not testmail.holds_board_or_staff_role(None)
 
 
+def test_a_held_back_tester_gets_no_role_mail_by_cause(test_system, people, monkeypatch):
+    """Aikido #24 (D164): the elevation guard's hold applies to cause routing."""
+    from core import elevation
+
+    assert testmail.holds_board_or_staff_role(people["alice"].pk)
+    monkeypatch.setattr(elevation, "mail_held", lambda user: True)
+    assert not testmail.holds_board_or_staff_role(people["alice"].pk)
+
+
 def test_the_testers_page_and_the_person_card_say_what_a_homeowner_tester_gets():
     from pathlib import Path
 

@@ -635,6 +635,9 @@ def _reopen_account(account_id: int | None) -> None:
 def set_account_number(account: Account, number: str, *, actor, request=None) -> Account:
     """Use the management company's account number (shown on statements)."""
     _authorize(actor, "account.manage")
+    # Never on one's own home's account (D65, Aikido #29): the number goes
+    # on its statements and payment slips.
+    _refuse_own_account(actor, account, "number_set", request)
     number = (number or "").strip()
     if not number or len(number) > 40:
         raise CommunityError("Enter the account number (up to 40 characters).")
@@ -887,6 +890,8 @@ def set_method_notices(
     _may_edit_methods(actor, method.person_id)
     if method.kind != ContactMethodKind.EMAIL:
         raise CommunityError("Only email addresses receive notices.")
+    # As adding or removing an email (EXP-003, Aikido #58).
+    _refuse_stale_email_change(request, method.person.user_id)
     with transaction.atomic(), system_access("set method notices"):
         if (
             notices
@@ -1992,9 +1997,10 @@ def record_board_seat(
         )
     from core import sole_board
 
-    before = sole_board.board_people_now()
     try:
         with transaction.atomic(), system_access("record_board_seat"):
+            sole_board.serialize()  # Aikido #16
+            before = sole_board.board_people_now()
             seat = BoardSeat.objects.create(
                 person=person,
                 seat_type=seat_type,
@@ -2570,6 +2576,8 @@ def decline_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
     from community.models import NominationOutcome, SysadminNomination
 
     _authorize(actor, "role.sysadmin.nominate")
+    # A demo persona never closes a real person's nomination (Aikido #25).
+    _refuse_real_login(nomination.person_id)
     with transaction.atomic(), system_access("decline_sysadmin"):
         nomination = SysadminNomination.objects.select_for_update().get(pk=nomination.pk)
         if not nomination.is_open:
@@ -2625,6 +2633,7 @@ def set_rule(
     actor,
     request: HttpRequest | None = None,
     effective_month=None,
+    expected=None,
     _agreed: bool = False,
 ):
     """Record a rule's value and citation. The monthly {term} amount
@@ -2649,22 +2658,34 @@ def set_rule(
     problem = citation_problem(key, value, citation)
     if problem:
         raise CommunityError(problem)
-    if not _agreed:
-        # Control thresholds and the confirm window (owner 2026-12-02, D168
-        # addendum, core.rule_guard): tightening is one board member's at
-        # once; loosening goes the way of lowering the security level and
-        # returns the waiting proposal instead of the rule.
-        from core import rule_guard
-
-        try:
-            waiting = rule_guard.check(
-                key=key, value=value, citation=citation, notes=notes, actor=actor, request=request
-            )
-        except rule_guard.RuleGuardError as exc:
-            raise CommunityError(str(exc)) from exc
-        if waiting is not None:
-            return waiting
     with transaction.atomic():
+        # The row's lock first (Aikido #34): the guard below judges the value
+        # as it stands under the lock, and ``expected`` (the workbook's
+        # preview) refuses a change someone made since.
+        locked = GoverningRule.objects.select_for_update().filter(key=key).first()
+        now = [locked.value, locked.citation] if locked is not None else ["", ""]
+        if expected is not None and now != list(expected):
+            raise CommunityError("Changed by someone since the preview: upload the workbook again.")
+        if not _agreed:
+            # Control thresholds and the confirm window (owner 2026-12-02, D168
+            # addendum, core.rule_guard): tightening is one board member's at
+            # once; loosening goes the way of lowering the security level and
+            # returns the waiting proposal instead of the rule.
+            from core import rule_guard
+
+            try:
+                waiting = rule_guard.check(
+                    key=key,
+                    value=value,
+                    citation=citation,
+                    notes=notes,
+                    actor=actor,
+                    request=request,
+                )
+            except rule_guard.RuleGuardError as exc:
+                raise CommunityError(str(exc)) from exc
+            if waiting is not None:
+                return waiting
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
@@ -3438,15 +3459,21 @@ def _refuse_own_owner_change(change, actor) -> None:
         mine = _person_of(actor)
         if mine is not None and mine == change.ownership.person_id:
             raise CommunityError("Another board member must decide a change to your own ownership.")
-    elif change.action == AccountChangeAction.ADD_OWNER and change.email:
+    elif change.action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.ADD):
+        # Adding an owner or a contact (Aikido #5: D41 for both): never the
+        # approver, by email or by name.
         from accounts.models import normalize_email_address
 
         addresses = {normalize_email_address(actor.email or "")}
         with system_access("self-grant check"):
             person = Person.objects.filter(user=actor).first()
+        names = set()
         if person is not None:
             addresses.add(normalize_email_address(person.email or ""))
-        if normalize_email_address(change.email) in addresses - {""}:
+            names = {name_key(person.display_name), name_key(person.legal_name or "")}
+        if (change.email and normalize_email_address(change.email) in addresses - {""}) or (
+            change.name and name_key(change.name) in names - {""}
+        ):
             raise CommunityError("Another board member must decide a change that adds you.")
 
 
@@ -3645,6 +3672,7 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
                     request=request,
                 )
             elif change.action == AccountChangeAction.ADD:
+                _refuse_own_owner_change(change, actor)
                 person = record_person(
                     display_name=change.name, email=change.email, actor=actor, request=request
                 )
@@ -4149,6 +4177,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "lot_id", "number"
             )
         )
+        # A statement batch saves the account open when it was prepared
+        # (Aikido #53): its number, not today's, goes on that letter.
+        saved = {int(g["account"]) for g in groups if g.get("account")}
+        saved_numbers = (
+            dict(Account.objects.filter(pk__in=saved).values_list("pk", "number")) if saved else {}
+        )
         profiles = {p.person_id: p for p in ContactProfile.objects.filter(person_id__in=person_ids)}
         olds: dict[int, str] = {}
         for pid, value in (
@@ -4187,7 +4221,12 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "owner_names": _names(names),
                 "address": address.strip(),
                 "kept": bool(g.get("address")),
-                "account_number": str(numbers.get(lot.pk) or ""),
+                "account": int(g["account"]) if g.get("account") else None,
+                "account_number": str(
+                    (saved_numbers.get(int(g["account"])) if g.get("account") else None)
+                    or numbers.get(lot.pk)
+                    or ""
+                ),
             }
         )
     return out

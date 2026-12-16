@@ -385,6 +385,25 @@ def test_homeowners_need_no_board_confirmation(client, fake, feature_on):
     assert elevation.waiting(owner) == ""  # nothing to lift: no role
 
 
+def test_a_hand_posted_hold_of_a_homeowner_is_not_confirmed(fake, feature_on, rf):
+    """Aikido #4: confirm() checks the person holds a privileged role, as
+    the list does, so a hold id posted by hand is refused."""
+    owner = _owner()
+    _plant(owner)
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    hold = new_methods.hold(owner, passkey)
+    other = make_member(board=True)
+    request = rf.post("/")
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    request.user = other
+    with pytest.raises(new_methods.NewMethodError, match="does not need"):
+        new_methods.confirm(other, hold.pk, request=request)
+    hold.refresh_from_db()
+    assert hold.confirmed_at is None
+
+
 # --- EXP-003: a fresh check before the sign-in phone or emails change ---------------------
 
 
@@ -475,6 +494,22 @@ def test_a_phone_code_users_email_change_needs_a_fresh_check_and_tells_every_ema
     told = {a for m in mail.outbox if "account details changed" in m.subject for a in m.to}
     assert {"old.extra@example.com", owner.email} <= told
     assert services  # the service itself refuses too (above, through the view)
+
+
+def test_a_stale_phone_code_session_cannot_switch_notices_on_an_email(client, fake, feature_on):
+    """Aikido #58: as adding or removing an email."""
+    from community import services
+    from community.models import ContactMethod, ContactMethodKind
+    from core.scoping import system_access
+
+    owner = _phone_owner_signed_in(client)
+    with system_access("t"):
+        extra = ContactMethod.objects.create(
+            person=owner.person, kind=ContactMethodKind.EMAIL, value="extra@example.com"
+        )
+    request = client.get(reverse("home")).wsgi_request
+    with pytest.raises((services.CommunityError, phone_signin.PhoneSignInError)):
+        services.set_method_notices(extra, notices=False, actor=owner, request=request)
 
 
 def test_people_without_phone_codes_change_emails_as_before(client):

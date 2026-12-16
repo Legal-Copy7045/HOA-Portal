@@ -438,12 +438,65 @@ def test_lookup_answers_are_read():
     read = twilio_verify.read_lookup
     assert read({"line_type_intelligence": {"type": "nonFixedVoip"}}).code == "voip"
     assert read({"line_type_intelligence": {"type": "fixedVoip"}}).code == "voip"
-    assert read({"sim_swap": {"last_sim_swap": {"swapped_in_period": True}}}).code == "sim_swap"
-    assert read({"reassigned_number": {"is_number_reassigned": "yes"}}).code == "reassigned"
+    ok_swap = {"last_sim_swap": {"swapped_in_period": False}, "error_code": None}
+    mobile = {"type": "mobile", "error_code": None}
+    swapped = {"last_sim_swap": {"swapped_in_period": True}}
+    assert read({"line_type_intelligence": mobile, "sim_swap": swapped}).code == "sim_swap"
+    assert (
+        read(
+            {
+                "line_type_intelligence": mobile,
+                "sim_swap": ok_swap,
+                "reassigned_number": {"is_number_reassigned": "yes"},
+            },
+            reassigned_asked=True,
+        ).code
+        == "reassigned"
+    )
     assert read({"valid": False}).code == "invalid"
-    # A package the account lacks answers with an error code: no data, no refusal.
-    assert read({"sim_swap": {"error_code": 60606}, "line_type_intelligence": {"type": "mobile"}})
-    assert read({"line_type_intelligence": {"type": "landline"}}).landline
+    assert read({"line_type_intelligence": mobile, "sim_swap": ok_swap})
+    # Aikido #1 (owner 2026-12-16): a check that gives no answer refuses.
+    for data in (
+        {"sim_swap": {"error_code": 60606}, "line_type_intelligence": mobile},
+        {"line_type_intelligence": mobile},
+        {"line_type_intelligence": {"error_code": 60600}, "sim_swap": ok_swap},
+        {},
+        # Aikido PR comment (0.118): an answer without a known line type.
+        {"line_type_intelligence": {"carrier_name": "X", "error_code": None}, "sim_swap": ok_swap},
+        {"line_type_intelligence": {"type": "unknown"}, "sim_swap": ok_swap},
+    ):
+        assert read(data).code == "checks_missing", data
+    landline = {"type": "landline", "error_code": None}
+    assert read({"line_type_intelligence": landline, "sim_swap": {"error_code": 60606}}).landline
+    asked = {"line_type_intelligence": mobile, "sim_swap": ok_swap}
+    assert read(asked, reassigned_asked=True).code == "checks_missing"
+    assert read(
+        {**asked, "reassigned_number": {"is_number_reassigned": "no", "error_code": None}},
+        reassigned_asked=True,
+    )
+
+
+def test_the_keys_test_names_each_line_check(monkeypatch, settings):
+    from accounts import twilio_verify as tv
+    from core import credential_checks
+
+    class Client:
+        available = True
+        checks = None
+
+        def check_service(self):
+            return True
+
+        def lookup_checks(self):
+            return self.checks
+
+    monkeypatch.setattr(tv, "TwilioVerify", Client)
+    assert credential_checks._twilio_verify().ok
+    Client.checks = {"line_type_intelligence": True, "sim_swap": True, "reassigned_number": True}
+    assert credential_checks._twilio_verify().ok
+    Client.checks = {**Client.checks, "sim_swap": False}
+    result = credential_checks._twilio_verify()
+    assert not result.ok and "Recent SIM card change: NO ANSWER" in result.words
 
 
 # --- Notices when details change -----------------------------------------------------------
@@ -703,6 +756,40 @@ def test_the_board_sees_only_a_count(client, feature_on):
     assert 'name="feature__phone_signin"' in page
 
 
+def test_each_number_keeps_its_own_verified_date(client, fake, feature_on, monkeypatch):
+    """Aikido #0: a code to the old number during the 24-hour wait moves only
+    the old number's date; the new number's reassignment check still asks
+    "since it was confirmed"."""
+    owner = _owner()
+    _plant(owner, NUMBER)
+    _sign_in(client, owner)
+    _reconfirmed(client)
+    _cool_down()
+    client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    confirmed = PhoneSignIn.objects.unscoped("t").get(user=owner).last_verified_at
+    PhoneSignIn.objects.unscoped("t").update(
+        last_verified_at=confirmed - datetime.timedelta(days=3)
+    )
+    client.logout()
+    _cool_down()
+    _sign_in(client, owner)  # to the old number, during the wait
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    assert row.last_verified_at == confirmed - datetime.timedelta(days=3)
+    assert row.previous_verified_at and row.previous_verified_at > confirmed
+    asked = []
+    monkeypatch.setattr(
+        fake,
+        "lookup",
+        lambda number, *, last_verified=None: asked.append((number, last_verified)) or fake.line,
+    )
+    PhoneSignIn.objects.unscoped("t").update(usable_from=timezone.now())
+    client.logout()
+    PhoneCodeEvent.objects.unscoped("t").update(at=timezone.now() - datetime.timedelta(hours=2))
+    _sign_in(client, owner)
+    assert asked == [(OTHER, timezone.localdate(confirmed - datetime.timedelta(days=3)))]
+
+
 # --- The masked copy -----------------------------------------------------------------------
 
 
@@ -886,6 +973,24 @@ def test_the_twilio_client_reads_a_lookup_network_failure_as_a_refusal(monkeypat
     assert check.ok is False and check.code == "unreachable"
 
 
+def test_each_code_check_holds_the_persons_and_the_addresss_lock(feature_on, fake, monkeypatch):
+    """Aikido #63: checks are serialized per person and per address, so
+    parallel guesses cannot all pass the count before any is noted."""
+    from core import locks
+
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    rows, addresses = [], []
+    real_lock, real_row = locks.lock, phone_signin._lock
+    monkeypatch.setattr(
+        locks, "lock", lambda table, *k, **kw: (addresses.append(table), real_lock(table, *k, **kw))
+    )
+    monkeypatch.setattr(phone_signin, "_lock", lambda u: (rows.append(u.pk), real_row(u))[1])
+    assert phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+    assert rows == [owner.pk] and "accounts_phone_check_ip" in addresses
+
+
 def test_landline_refusals_count_toward_the_line_check_limit(feature_on, fake):
     """BUG-004: each refused landline text is counted, so the paid Lookup
     stops after the per-person limit instead of repeating without end."""
@@ -1004,3 +1109,34 @@ def test_a_removed_passkey_no_longer_lifts_the_guard():
     assert elevation.strong_used(session, user) is True
     Authenticator.objects.filter(pk=key.pk).delete()
     assert elevation.strong_used(session, user) is False
+
+
+def test_checks_twilio_refused_count_toward_the_limit_but_an_outage_does_not(
+    feature_on, fake, monkeypatch
+):
+    """0.118 review EXP-002: a refused check counts like a wrong code; a
+    Twilio outage never does."""
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+
+    def down(to, code):
+        raise phone_signin.VerifyError("unreachable")
+
+    monkeypatch.setattr(fake, "check", down)
+    for _ in range(6):
+        with pytest.raises(phone_signin.PhoneSignInError) as exc:
+            phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+        assert exc.value.code != "check_limit"
+
+    def refused(to, code):
+        raise phone_signin.VerifyError("refused")
+
+    monkeypatch.setattr(fake, "check", refused)
+    for _ in range(5):
+        with pytest.raises(phone_signin.PhoneSignInError) as exc:
+            phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+        assert exc.value.code == "refused"
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+    assert exc.value.code == "check_limit"

@@ -442,7 +442,7 @@ def test_the_agent_tracks_main_while_a_preview_runs():
     """The release check, Install now's branch rule, the test-box soak and
     the update's arguments all follow main on a preview (D198)."""
     assert 'TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"' in AGENT
-    assert 'g fetch --quiet --tags origin "$TRACK"' in AGENT
+    assert 'g fetch --tags origin "$TRACK"' in AGENT  # not --quiet (0.118 EXP-001)
     assert 'branch_allowed "$TRACK"' in AGENT
     assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
     assert 'elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]' in AGENT
@@ -508,7 +508,7 @@ def test_a_failed_release_check_says_why_and_a_working_one_clears_it():
     is recorded for System status instead of freezing "Last checked"."""
     check = AGENT[AGENT.index("check() {") :]
     check = check[: check.index("\n}\n")]
-    fail = check.index('if ! g fetch --quiet --tags origin "$TRACK"; then')
+    fail = check.index('if ! fetch_out="$(g fetch --tags origin "$TRACK" 2>&1)"; then')
     assert check.index('record_check_error "Could not fetch', fail) < check.index("return 0", fail)
     assert check.index('record_check_error ""') < check.index("TARGET=")
     assert "UPDATE core_updatestatus SET check_error = :'err' WHERE id = 1;" in AGENT
@@ -540,6 +540,7 @@ psql_run() {
     *"RETURNING id, kind"*) printf '%s\n' "$CLAIM" ;;
     *"SELECT preview_tag, preview_commit FROM core_hosttask"*)
       printf '%s|%s\n' "${PTAG:-}" "${PCOMMIT:-}" ;;
+    *"FROM core_hosttaskdecision"*) printf '%s\n' "${APPROVED:-1}" ;;
   esac
   return 0
 }
@@ -563,9 +564,10 @@ def vm(tmp_path):
     return tmp_path
 
 
-def _task(vm: Path, stage: str, tag: str, commit: str) -> tuple[str, str]:
+def _task(vm: Path, stage: str, tag: str, commit: str, approved: str = "1") -> tuple[str, str]:
     (vm / ".env").write_text(f"DEPLOYMENT_STAGE={stage}\n")
     env = {
+        "APPROVED": approved,
         "PATH": f"{vm}/bin:/usr/bin:/bin",
         "CLAIM": "7|install_preview",
         "PTAG": tag,
@@ -621,6 +623,14 @@ def test_the_kind_maps_to_the_update_script_only():
     body = body[: body.index(";;")]
     assert 'TASK_CMD=(bash "$APP_DIR/infra/poc/update-portal.sh")' in body
     assert "TASK_NEEDS_PREVIEW=1" in body and "TASK_IDLE=1" in body
+    assert "TASK_NEEDS_APPROVAL=1" in body  # Aikido #22
+
+
+def test_the_task_needs_its_approval_decision(vm):
+    """Aikido #22: the agent itself checks the approval, as for other tasks."""
+    ran, psql = _task(vm, "poc", "preview/0.90.0-2", "e" * 40, approved="0")
+    assert ran == ""
+    assert "[state=refused]" in psql
 
 
 def test_the_release_notes_helper_reads_the_unreleased_section(tmp_path):

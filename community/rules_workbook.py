@@ -616,6 +616,7 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
         else:
             fresh.append(raw)
     result = check_rows(fresh, sheet=sheet)
+    was_of = {r.get("key"): r.get("was") for r in fresh if isinstance(r.get("was"), list)}
     for raw in moved:
         result.left_out.append(
             Row(
@@ -636,6 +637,8 @@ def _apply(sheet: str, rows: list[dict], *, actor, request=None, preview: str = 
                     # A blank Notes cell keeps the notes on record (the download
                     # leaves the column empty; 0.103.0 review BUG-004).
                     notes=row.notes or _recorded_notes(row.key),
+                    # Checked again under the rule's lock (Aikido #34).
+                    expected=was_of.get(row.key),
                     actor=actor,
                     request=request,
                 )

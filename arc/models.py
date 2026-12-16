@@ -639,10 +639,13 @@ class SignoffRequest(ScopedModel):
         only those sent since they own the lot: a buyer never sees what the
         seller was asked or answered (SEC-001); and those on their own ARC
         requests."""
+        from core.scoping import owned_since_q
+
         asked = models.Q(pk__in=[])
         for lot_id, since in roles.owned_since:
             if lot_id in roles.owned_lot_ids:
-                asked |= models.Q(lot_id=lot_id, sent_at__date__gte=since)
+                # The sale day splits at the transfer (Aikido #6).
+                asked |= owned_since_q(roles, lot_id, since, field="sent_at")
         still_open = models.Q(arc_request__state__in=NEIGHBOR_VISIBLE_STATES)
         return queryset.filter(
             (asked & still_open)

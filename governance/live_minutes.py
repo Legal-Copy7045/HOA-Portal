@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import re
 
 from django.conf import settings
 from django.db import transaction
@@ -41,6 +42,7 @@ from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
 from governance import live_meeting as live
+from governance.minutes_withheld import withhold_from_recused
 from governance.models import (
     BoardDecisionResult,
     BoardVote,
@@ -464,6 +466,7 @@ def send_for_approval(meeting, *, mode, actor, request=None) -> LiveMinutes:
             LiveMinutes.objects.filter(pk=minutes.pk).update(
                 document=document, private_document=private_document
             )
+            withhold_from_recused(meeting, document, private_document)
         record_event(
             "meeting.minutes_sent_for_approval",
             actor=actor,
@@ -515,6 +518,53 @@ def needed() -> int:
     return len(agenda.serving_people()) // 2 + 1
 
 
+def approval_hold(meeting, minutes) -> str:
+    """Why these minutes can't be approved or published yet, or "".
+
+    * A phone-vote dispute settled as "the minutes are corrected" (Aikido
+      #37, owner 2026-12-16): held until the chair has edited the text since,
+      and the board approves the corrected text.
+    * "Approve at the next meeting" (Aikido #51, owner 2026-12-16): a hard
+      gate, approved only once a later meeting has started."""
+    from governance.models import DisputeOutcome, Meeting, PhoneVoteDisputeResolution
+
+    if minutes is None:
+        return ""
+    with system_access("minutes: holds"):
+        corrected = PhoneVoteDisputeResolution.objects.filter(
+            answer__meeting=meeting,
+            outcome=DisputeOutcome.MINUTES,
+            resolved_at__gt=minutes.edited_at,
+        ).exists()
+        if corrected:
+            return (
+                "A disputed phone vote was settled by correcting the minutes: the chair "
+                "corrects them first, then the board approves the corrected text."
+            )
+        if minutes.mode == MinutesMode.NEXT:
+            from django.db.models import Q
+
+            from governance.models import LiveMeeting
+
+            # The next board meeting (an executive session too), really
+            # started: held, or run live; never a committee or owners'
+            # meeting, nor one whose time merely passed (0.118 review BUG-002).
+            started_live = LiveMeeting.objects.values("meeting_id")
+            later = (
+                Meeting.objects.filter(
+                    kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+                    starts_at__gt=meeting.starts_at,
+                    starts_at__lte=timezone.now(),
+                )
+                .filter(Q(status=MeetingStatus.HELD) | Q(pk__in=started_live))
+                .exclude(pk=meeting.pk)
+                .exists()
+            )
+            if not later:
+                return "These minutes are approved at the next meeting, once it has started."
+    return ""
+
+
 def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
     """A board member approves the text they read (its SHA-256 from the
     page), on their own device. Published once a majority of the serving
@@ -539,6 +589,9 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
             )
         if me.pk in _approvers(minutes):
             raise MinutesError("You have already approved these minutes.")
+        hold = approval_hold(meeting, minutes)
+        if hold:
+            raise MinutesError(hold)
         approval = LiveMinutesApproval.objects.create(
             minutes=minutes, person=me, sha256=minutes.sha256, approved_by=actor
         )
@@ -569,12 +622,14 @@ def approve(meeting, *, sha: str, actor, request=None) -> LiveMinutes:
 
 
 def ready_to_publish(minutes) -> bool:
-    """A majority approved the current text and it is not yet published."""
+    """A majority approved the current text, it is not yet published, and
+    nothing holds it (``approval_hold``)."""
     return bool(
         minutes is not None
         and minutes.sha256
         and not minutes.published_at
         and len(_approvers(minutes)) >= needed()
+        and not approval_hold(minutes.meeting, minutes)
     )
 
 
@@ -683,6 +738,9 @@ def _refile_draft(meeting, minutes, actor, request) -> None:
         actor=actor,
         request=request,
     )
+    # Members recused since it was filed are withheld too (0.118 Aikido PR
+    # comment).
+    withhold_from_recused(meeting, document, private_document)
     if not minutes.private:
         return
     if private_document is not None:
@@ -696,9 +754,9 @@ def _refile_draft(meeting, minutes, actor, request) -> None:
             request=request,
         )
     else:
-        LiveMinutes.objects.filter(pk=minutes.pk).update(
-            private_document=_file_private_draft(meeting, minutes.private, actor, request)
-        )
+        private_document = _file_private_draft(meeting, minutes.private, actor, request)
+        LiveMinutes.objects.filter(pk=minutes.pk).update(private_document=private_document)
+        withhold_from_recused(meeting, private_document)
 
 
 def publish(meeting, *, actor, request=None) -> LiveMinutes:
@@ -727,6 +785,9 @@ def _publish(meeting, *, actor, request=None) -> LiveMinutes:
         if len(approvers) < needed():
             raise MinutesError("A majority of the board has not approved these minutes yet.")
         live.refuse_minutes_with_disputes(meeting, MinutesError)
+        hold = approval_hold(meeting, minutes)
+        if hold:
+            raise MinutesError(hold)
         when = timezone.localtime(meeting.starts_at)
         text = undraft(minutes.text)
         on = timezone.localdate()
@@ -896,6 +957,63 @@ def deliver(minutes_id: int, *, actor) -> dict:
 # --- Reading -----------------------------------------------------------------------------------
 
 
+RECUSED_LINE = (
+    "You're recused: this is your own matter, so its details are withheld here, as in your packet."
+)
+WITHHELD_ALL = (
+    "You're recused from an item of this meeting, and its part of these minutes could not be "
+    "told apart from the rest, so the text is withheld here. Ask the chair."
+)
+# Paragraphs that start a new part of the minutes after an item's block,
+# exactly as assembled. "General:" and "Action items:" are left out on
+# purpose: an item's free-text notes could start a paragraph that way, so
+# after a withheld item those parts stay withheld too (0.118 review BUG-004).
+_SECTION_STARTS = (
+    re.compile(r"^Executive session: .* Its business is recorded in the board's"),
+    re.compile(r"^Owner vote sent at the meeting of .+: .+\. Result: .+\.$"),
+    re.compile(r"^Actions taken without a meeting since the last meeting:$"),
+    re.compile(r"^(Adjourned \d{1,2}:\d{2} [AP]M\.|Not yet adjourned\.)$"),
+)
+
+
+def text_for(meeting, user, text: str, *, private: bool = False) -> str:
+    """The minutes ``text`` as ``user`` may read it on the review page: an
+    item that is their own matter (D65) keeps its heading, with
+    ``RECUSED_LINE`` instead of its block (Aikido #12, owner 2026-12-16,
+    the packet's rule D197). When an own item's heading can't be found (the
+    chair rewrote it), nothing is shown (fail closed)."""
+    if not text:
+        return text
+    items = agenda.meeting_items(meeting)
+    whole_executive = meeting.kind == MeetingKind.EXECUTIVE
+    own = [
+        i
+        for i in items
+        if (i.private and not whole_executive) == private and agenda.is_own_item(user, i)
+    ]
+    if not own:
+        return text
+    heads = {i.pk: re.compile(rf"^\d+\. {re.escape(i.title)}(?: \(.*\))?$") for i in items}
+    own_ids = {i.pk for i in own}
+    out, found, hiding = [], set(), False
+    for block in text.split("\n\n"):
+        head = block.split("\n", 1)[0]
+        hit = next((pk for pk, rx in heads.items() if rx.match(head)), None)
+        if hit is not None:
+            hiding = hit in own_ids
+            if hiding:
+                found.add(hit)
+                out.append(head + "\n" + RECUSED_LINE)
+                continue
+        elif hiding and any(rx.match(head) for rx in _SECTION_STARTS):
+            hiding = False
+        if not hiding:
+            out.append(block)
+    if found != own_ids:
+        return WITHHELD_ALL
+    return "\n\n".join(out)
+
+
 def review_context(meeting, user) -> dict:
     minutes = minutes_of(meeting)
     me = agenda._person(user)
@@ -919,15 +1037,33 @@ def review_context(meeting, user) -> dict:
             .distinct()
             .count()
         )
+    may_edit = minutes is not None and _may_edit(meeting, user) and not minutes.published_at
     return {
         "minutes": minutes,
-        "may_edit": minutes is not None and _may_edit(meeting, user) and not minutes.published_at,
+        # Aikido #12: what a recused reader sees (the chair edits the whole).
+        "text_shown": (
+            ""
+            if minutes is None
+            else minutes.text
+            if may_edit
+            else text_for(meeting, user, minutes.text)
+        ),
+        "private_shown": (
+            ""
+            if minutes is None
+            else minutes.private
+            if may_edit
+            else text_for(meeting, user, minutes.private, private=True)
+        ),
+        "may_edit": may_edit,
         "approvers": sorted(_names(approvers).values()),
         "approved_by_me": me is not None and me.pk in approvers,
+        "hold": approval_hold(meeting, minutes) if minutes and not minutes.published_at else "",
         "may_approve": bool(
             minutes is not None
             and minutes.sha256
             and not minutes.published_at
+            and not approval_hold(meeting, minutes)
             and can(user, "minutes.adopt")
             and me is not None
             and me.pk in {p.pk for p in agenda.serving_people()}
@@ -973,7 +1109,8 @@ def waiting_for(user) -> list[LiveMinutes]:
         return []
     out = []
     for m in waiting:
-        if m.mode and me.pk not in _approvers(m):
+        # Held minutes (a correction first, or the next meeting) wait off the list.
+        if m.mode and me.pk not in _approvers(m) and not approval_hold(m.meeting, m):
             out.append(m)
     return out
 

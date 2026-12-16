@@ -401,6 +401,11 @@ def agree(action, *, actor, request=None):
 
         if demo_mode.switched(request):
             raise DelayedError("Stop viewing as someone else first.")
+    from core import demo_mode
+
+    # A persona never agrees to what the real user behind the switch
+    # proposed as themselves (D97, Aikido #13).
+    demo_mode.refuse_own_proposal(action.proposed_by_id, error=DelayedError)
     alone = False
     key = handler(action.kind).rule_key
     if action.proposed_by_id == getattr(actor, "pk", None):

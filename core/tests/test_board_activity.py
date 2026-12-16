@@ -129,6 +129,24 @@ def test_each_role_sees_only_what_its_role_allows(client, w):
     assert not [t for t in _texts(w["auditor"]) if "Gate squeaks" in t]
 
 
+def test_an_arc_reviewers_governance_rows_are_what_every_owner_reads(w):
+    """Aikido #30: the ARC reviewer's non-ARC rows are those any owner reads
+    anyway (votes, meetings, open resolutions, announcements), no more."""
+    from governance.services import create_meeting
+
+    create_meeting(
+        title="Spring meeting",
+        kind="board",
+        starts_at=timezone.now() - datetime.timedelta(hours=1),
+        location="Clubhouse",
+        actor=w["board"],
+    )
+    arc_rows = sorted(r.text for r in activity._governance(w["arc"], None, None))
+    owner_rows = sorted(r.text for r in activity._governance(w["owner"], None, None))
+    assert arc_rows == owner_rows
+    assert not [r for r in activity.feed(w["arc"]) if r.kind in ("money", "requests", "people")]
+
+
 def test_a_recused_matter_says_only_that_something_happened(client, w):
     html = _get(client, w["board"], "?range=all&kind=arc").content.decode()
     assert "Own fence" not in html and "12 Activity Lane" not in html

@@ -1429,6 +1429,7 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     MeetingCheckIn,
     MeetingQR,
     MinutesMode,
+    MinutesWithheld,
     PhoneVoteAnswer,
     PhoneVoteDisputeResolution,
 )

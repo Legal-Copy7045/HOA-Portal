@@ -385,6 +385,33 @@ def flagged_count(now=None) -> int:
     )
 
 
+def _send_matter(area: str, pk: str, about_items, apps):
+    """The matter a send's ``area:pk`` key names, or None. Owner notices
+    (``owner_comm``) and their paper letters (``mailing``, through the
+    communication the mailing carries) count too (Aikido #55)."""
+    if not pk.isdigit():
+        return None
+    with system_access("sends: is the viewer recused from this matter"):
+        if area == "owner_comm":
+            from comms.models import OwnerCommunication
+
+            return OwnerCommunication.objects.filter(pk=int(pk)).first()
+        if area == "mailing":
+            from comms import owner_comms
+            from comms.models import Mailing
+
+            mailing = Mailing.objects.filter(pk=int(pk)).first()
+            return owner_comms.for_mailing(mailing) if mailing is not None else None
+        item = about_items.get(area)
+        if not item:
+            return None
+        model, path = item
+        obj = apps.get_model(model)._default_manager.filter(pk=int(pk)).first()
+        for part in [p for p in path.split("__") if p] if obj is not None else []:
+            obj = getattr(obj, part, None)
+        return obj
+
+
 def withhold_recused(user, rows: list[Send]) -> list[Send]:
     """Sends about a matter this viewer is recused from (an ARC request by
     its applicant, affected and neighboring homes; any other D65 own matter)
@@ -403,22 +430,16 @@ def withhold_recused(user, rows: list[Send]) -> list[Send]:
         if key in cache:
             return cache[key]
         area, _sep, pk = key.partition(":")
-        item = ABOUT_ITEMS.get(area)
         out = False
-        if item and pk.isdigit():
-            model, path = item
-            with system_access("sends: is the viewer recused from this matter"):
-                obj = apps.get_model(model)._default_manager.filter(pk=int(pk)).first()
-                for part in [p for p in path.split("__") if p] if obj is not None else []:
-                    obj = getattr(obj, part, None)
+        try:
+            obj = _send_matter(area, pk, ABOUT_ITEMS, apps)
             if obj is not None:
-                try:
-                    if isinstance(obj, ArcRequest):
-                        out = is_recused(user, obj)
-                    else:
-                        out = conflicts.own_matter(user, obj)
-                except Exception:  # not a matter own_matter knows
-                    out = False
+                if isinstance(obj, ArcRequest):
+                    out = is_recused(user, obj)
+                else:
+                    out = conflicts.own_matter(user, obj)
+        except Exception:  # fail closed (Aikido #55): a matter we can't judge is withheld
+            out = True
         cache[key] = out
         return out
 
