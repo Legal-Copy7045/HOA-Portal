@@ -165,7 +165,11 @@ def owner_statement(lot_id: int, since: datetime.date | None, *, account=CURRENT
     default; D33-acctfix-1), entries from their ownership start, with any
     earlier balance on that account shown as one 'brought forward' line (not
     the detail). Another account's money (a former owner's) is never in it,
-    nor an entry moved to another account with its reversal (D34-fixmoney-1)."""
+    nor an entry moved to another account with its reversal (D34-fixmoney-1).
+    A home with no account today shows nothing: its money is no owner's
+    (D-OWN-ERA; 0.117 review EXP-002, the owner preview)."""
+    if account == CURRENT and accounts.current_account_id(lot_id) is None:
+        return OwnerStatement(0, [], 0)
     qs = (
         LedgerEntry.objects.filter(lot_id=lot_id)
         .filter(account_q(lot_id, account))
@@ -1355,6 +1359,7 @@ def account_periods_change(lot_id: int, *, actor, request=None):
             before = accounts.periods(lot_id)
             yield
             move_entries(lot_id, before, actor=actor, request=request)
+            detach_before_ownership(lot_id, actor=actor, request=request)
             # Automatic payments end with the ownership account (D46).
             from payments.services import ownership_changed
 
@@ -1364,7 +1369,9 @@ def account_periods_change(lot_id: int, *, actor, request=None):
 
 
 @internal("ledger service")
-def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[LedgerEntry]:
+def move_entries(
+    lot_id: int, before: list | None, *, actor, request=None, plan: list | None = None
+) -> list[LedgerEntry]:
     """Move to the right ownership account every entry the old account
     periods (``before``) had put on another one (ledger.accounts.
     moves_after_change). Each move is two new entries and never changes an
@@ -1379,7 +1386,8 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
     from ledger import allocation
     from ledger.models import EntryMoveNotice
 
-    plan = accounts.moves_after_change(lot_id, before)
+    if plan is None:
+        plan = accounts.moves_after_change(lot_id, before)
     if not plan:
         return []
     numbers = dict(Account.objects.filter(lot_id=lot_id).values_list("pk", "number"))
@@ -1403,7 +1411,7 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 kind=EntryKind.REVERSAL,
                 amount_cents=-entry.amount_cents,
                 reverses=entry,
-                description=f"Moved to account {numbers.get(target, target)}: #{entry.pk}"[:200],
+                description=f"Moved to {_account_words(numbers, target)}: #{entry.pk}"[:200],
                 posted_by=_user(actor),
             )
         copies: dict[int, LedgerEntry] = {}
@@ -1421,6 +1429,7 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 posted_by=_user(actor),
             )
             copy._defer_allocation = True  # applied below, all together
+            copy._no_account = target is None
             copy.save()
             copies[entry.pk] = copy
         allocation.post_moved(
@@ -1432,14 +1441,17 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
         )
         out = list(copies.values())
         old_ids = sorted({e.account_id for e, _t in plan if e.account_id})
-        new_ids = sorted({t for _e, t in plan})
+        new_ids = sorted({t for _e, t in plan if t is not None})
+        nowhere = any(t is None for _e, t in plan)
         EntryMoveNotice.objects.create(
             lot_id=lot_id,
             copy_ids=[c.pk for c in out],
             from_accounts=(", ".join(numbers.get(a, str(a)) for a in old_ids) or "no account")[
                 :200
             ],
-            to_accounts=", ".join(numbers.get(a, str(a)) for a in new_ids)[:200],
+            to_accounts=", ".join(
+                [numbers.get(a, str(a)) for a in new_ids] + ([NO_OWNER_WORDS] if nowhere else [])
+            )[:200],
         )
         record_event(
             "ledger.entries_moved",
@@ -1449,10 +1461,39 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
                 "lot_id": lot_id,
                 "count": len(out),
                 "from_accounts": ",".join(str(a) for a in old_ids),
-                "to_accounts": ",".join(str(a) for a in new_ids),
+                "to_accounts": ",".join([str(a) for a in new_ids] + (["none"] if nowhere else [])),
             },
         )
     return out
+
+
+# Where an entry goes when nobody on record owned the home on its date
+# (D-OWN-ERA): no owner's account.
+NO_OWNER_WORDS = "no owner on record"
+
+
+def _account_words(numbers: dict, target) -> str:
+    if target is None:
+        return NO_OWNER_WORDS
+    return f"account {numbers.get(target, target)}"
+
+
+@internal("ledger service")
+def detach_before_ownership(lot_id: int, *, actor, request=None) -> list[LedgerEntry]:
+    """Take off every ownership account what is dated before that account
+    opened (``accounts.before_opening``, D-OWN-ERA, owner 2026-12-15: an
+    owner is never liable for charges from before their ownership). Moves
+    them to no account, the home's "no owner on record" group the board
+    collects or writes off, by the usual move (reversal + copy, nothing
+    edited). Run after every change of account periods and once a day for
+    what older releases placed (idempotent)."""
+    with transaction.atomic():
+        with system_access("lock lot for account periods"):
+            list(Lot.objects.select_for_update().filter(pk=lot_id).values_list("pk"))
+        plan = accounts.before_opening(lot_id)
+        if not plan:
+            return []
+        return move_entries(lot_id, None, actor=actor, request=request, plan=plan)
 
 
 REASSIGNABLE = {EntryKind.PAYMENT, EntryKind.CREDIT}
@@ -2096,9 +2137,18 @@ def adopt_budget(
             "The draft changed after the board was asked to adopt it: send it for board "
             "approval again."
         )
+    # Review BUG-002 (0.115): the amount the draft was modeled on (proposed,
+    # or today's amount kept) is the one adoption schedules, never re-rounded
+    # to the rounding step once adopted.
+    from ledger.budget_prep import per_home
+
+    modeled = per_home(budget)
     with transaction.atomic():
         Budget.objects.filter(pk=budget.pk).update(
-            status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
+            status=BudgetStatus.ADOPTED,
+            adopted_on=timezone.localdate(),
+            adopted_by=actor,
+            proposed_monthly_cents=modeled["monthly_cents"] if modeled["homes"] else None,
         )
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)

@@ -11,6 +11,48 @@
     </div>{% endif %}
   </div>
   <div class="alert info">{% icon "info" %}<span>This survey is informal. It is not a vote, and nothing is decided by it.{% if survey.committee_id %} It is only for the members of the {{ survey.committee.name }} committee.{% endif %}{% if survey.anonymous %} It is anonymous: your answers are stored without your name, and the portal never shows anyone, including the board, which answers are yours.{% elif survey.committee_id %} The committee members who run this survey can see who gave each answer.{% else %} The board can see who gave each answer.{% endif %}</span></div>
+  {% if can_manage and survey.status == "draft" %}
+  {# D-REWORK (owner 2026-12-15, "This page needs some rework"): a draft is set up in one column, one card width, in the order it is done: details, questions, documents, then Open last (the documents are fixed when it opens). #}
+  <div class="draft-flow" data-testid="survey-draft">
+    <section class="card" id="details"><div class="card-head"><h2>Details</h2></div>
+      <dl class="kv">
+        <dt>Description</dt><dd>{% if survey.intro %}<div class="prose">{{ survey.intro|linebreaks }}</div>{% else %}<span class="muted">No description yet.</span>{% endif %}</dd>
+        <dt>Open</dt><dd>{{ survey.opens_on|date:"M j, Y" }} to {{ survey.closes_on|date:"M j, Y" }}</dd>
+        <dt>For</dt><dd>{% if survey.committee_id %}{{ survey.committee.name }} committee members{% else %}{{ survey.get_audience_display }}{% endif %}</dd>
+        <dt>Answers</dt><dd>{% if survey.anonymous %}Anonymous{% else %}With the person's name, seen by {% if survey.committee_id %}the committee members who run it{% else %}the board{% endif %}{% endif %}</dd>
+      </dl>
+      <details class="panel"{% if settings_form.errors %} open{% endif %}><summary>Edit the details</summary><div class="panel-body">
+        <form method="post" action="{% url 'survey_action' survey.pk 'settings' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=settings_form %}{{ settings_form }}<div class="form-actions"><button type="submit">Save details</button></div></form>
+      </div></details>
+    </section>
+    <section class="card" id="questions"><div class="card-head"><h2>Questions</h2><span class="small muted">{{ question_rows|length }} question{{ question_rows|length|pluralize }}</span></div>
+      {% if question_rows %}<ol class="list questions">{% for q, qform in question_rows %}
+        <li class="question" data-testid="survey-question"><div class="grow"><strong>{{ forloop.counter }}. {{ q.prompt }}</strong>{% if q.required %} <span class="small muted">(required)</span>{% endif %}
+            <div class="small muted">{{ q.get_kind_display }}{% if q.kind == "multiple" and q.max_picks %}, up to {{ q.max_picks }}{% endif %}{% if q.choices.all %}: {% for c in q.choices.all %}{{ c.label }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</div></div>
+          <div class="actions">
+            {% if not forloop.first %}<form method="post" action="{% url 'survey_question_action' q.pk 'up' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move up: {{ q.prompt }}">Up</button></form>{% endif %}
+            {% if not forloop.last %}<form method="post" action="{% url 'survey_question_action' q.pk 'down' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move down: {{ q.prompt }}">Down</button></form>{% endif %}
+            <form method="post" action="{% url 'survey_question_action' q.pk 'remove' %}" data-confirm="Remove this question from the draft?">{% csrf_token %}<button type="submit" class="danger small" aria-label="Remove: {{ q.prompt }}">Remove</button></form>
+          </div>
+          <details class="panel"{% if qform.errors %} open{% endif %}><summary>Edit this question</summary><div class="panel-body">
+            <form method="post" action="{% url 'survey_question_action' q.pk 'edit' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=qform %}{{ qform }}<div class="form-actions"><button type="submit">Save question</button></div></form>
+          </div></details></li>
+      {% endfor %}</ol>
+      {% else %}{% include "partials/empty.html" with icon="list" title="No questions yet" %}{% endif %}
+      <details class="panel"{% if question_form.errors or not question_rows %} open{% endif %}><summary>Add a question</summary><div class="panel-body">
+        <form method="post" action="{% url 'survey_action' survey.pk 'question' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=question_form %}{{ question_form }}<div class="form-actions"><button type="submit">Add question</button></div></form>
+      </div></details>
+    </section>
+    {% include "governance/_documents.html" with target_pk=survey.pk %}
+    <section class="card" id="open-survey"><h2>Open the survey</h2>
+      {% if question_rows %}<p class="small muted">Its details, questions and documents are fixed once it opens.</p>
+      <form method="post" action="{% url 'survey_action' survey.pk 'open' %}" data-confirm="Open this survey? Its questions, details and documents are fixed once it opens.">{% csrf_token %}
+        <div class="field checkbox"><label for="notify"><input type="checkbox" id="notify" name="notify" value="1" checked> Email everyone it is for</label><div class="help">People who chose the weekly digest get it there.</div></div>
+        <div class="form-actions"><button type="submit">Open survey</button></div>
+      </form>{% else %}<p class="muted">Add at least one question first.</p>{% endif %}
+    </section>
+  </div>
+  {% else %}
   <div class="split">
     <div>
       {% if survey.intro %}<section class="card prose">{{ survey.intro|linebreaks }}</section>{% endif %}
@@ -52,34 +94,7 @@
 
       {% if results_visible and not can_manage %}<p><a href="{% url 'survey_results' survey.pk %}">{% icon "chart" %} See the results</a></p>{% endif %}
 
-      {% if can_manage and survey.status == "draft" %}
-        <section class="card"><div class="card-head"><h2>Questions</h2><span class="small muted">{{ question_rows|length }} question{{ question_rows|length|pluralize }}</span></div>
-          {% if question_rows %}<ol class="list">{% for q, qform in question_rows %}
-            <li><div class="grow"><strong>{{ q.prompt }}</strong>{% if q.required %} <span class="small muted">(required)</span>{% endif %}
-              <div class="small muted">{{ q.get_kind_display }}{% if q.kind == "multiple" and q.max_picks %}, up to {{ q.max_picks }}{% endif %}{% if q.choices.all %}: {% for c in q.choices.all %}{{ c.label }}{% if not forloop.last %} · {% endif %}{% endfor %}{% endif %}</div>
-              <details class="panel"{% if qform.errors %} open{% endif %}><summary>Edit this question</summary><div class="panel-body">
-                <form method="post" action="{% url 'survey_question_action' q.pk 'edit' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=qform %}{{ qform }}<div class="form-actions"><button type="submit">Save question</button></div></form>
-              </div></details></div>
-              <div class="actions">
-                {% if not forloop.first %}<form method="post" action="{% url 'survey_question_action' q.pk 'up' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move up: {{ q.prompt }}">Up</button></form>{% endif %}
-                {% if not forloop.last %}<form method="post" action="{% url 'survey_question_action' q.pk 'down' %}">{% csrf_token %}<button type="submit" class="secondary small" aria-label="Move down: {{ q.prompt }}">Down</button></form>{% endif %}
-                <form method="post" action="{% url 'survey_question_action' q.pk 'remove' %}" data-confirm="Remove this question from the draft?">{% csrf_token %}<button type="submit" class="danger small" aria-label="Remove: {{ q.prompt }}">Remove</button></form>
-              </div></li>
-          {% endfor %}</ol>
-          {% else %}{% include "partials/empty.html" with icon="list" title="No questions yet" %}{% endif %}
-        </section>
-        <details class="panel"{% if question_form.errors or not question_rows %} open{% endif %}><summary>Add a question</summary><div class="panel-body">
-          <form method="post" action="{% url 'survey_action' survey.pk 'question' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=question_form %}{{ question_form }}<div class="form-actions"><button type="submit">Add question</button></div></form>
-        </div></details>
-        <details class="panel"{% if settings_form.errors %} open{% endif %}><summary>Survey details</summary><div class="panel-body">
-          <form method="post" action="{% url 'survey_action' survey.pk 'settings' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=settings_form %}{{ settings_form }}<div class="form-actions"><button type="submit">Save details</button></div></form>
-        </div></details>
-        {% if question_rows %}<section class="card"><h2>Open the survey</h2>
-          <form method="post" action="{% url 'survey_action' survey.pk 'open' %}" data-confirm="Open this survey? Its questions and details are fixed once it opens.">{% csrf_token %}
-            <div class="field checkbox"><label for="notify"><input type="checkbox" id="notify" name="notify" value="1" checked> Email everyone it is for</label><div class="help">People who chose the weekly digest get it there.</div></div>
-            <div class="form-actions"><button type="submit">Open survey</button></div>
-          </form></section>{% endif %}
-      {% elif can_manage %}
+      {% if can_manage and survey.status != "draft" %}
         <section class="card"><h2>Questions</h2><ol class="list">{% for q in questions %}<li><div class="grow">{{ q.prompt }}<div class="small muted">{{ q.get_kind_display }}{% if q.required %} · required{% endif %}</div></div></li>{% endfor %}</ol></section>
       {% endif %}
     </div>
@@ -89,4 +104,5 @@
     </section></aside>{% endif %}
   </div>
   {% include "governance/_documents.html" with target_pk=survey.pk %}
+  {% endif %}
 {% endblock %}

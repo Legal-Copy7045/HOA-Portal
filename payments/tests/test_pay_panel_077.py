@@ -109,14 +109,14 @@ def test_remove_from_the_card_removes_it(client, w):  # noqa: F811
     assert "-remove-bank" not in page
 
 
-def test_the_amount_step_names_the_saved_bank_with_remove(client, w):  # noqa: F811
-    # Before the cards (no quote yet) the payer can still see and remove it.
+def test_the_amount_step_does_not_name_the_saved_bank(client, w):  # noqa: F811
+    # Owner 2026-12-15: naming it before the cards read as "the bank is the payment method";
+    # the next step offers it as one card, with Remove.
     _save(client, w)
     client.force_login(w["owner"])
     page = html.unescape(client.get(hub.option_url(w["lot"].pk, hub.PAY)).content.decode())
-    line = re.search(r'<p class="small saved-bank" data-testid="saved-bank">.*?</p>', page, re.S)
-    assert line and "CHASE ••6789" in line.group(0) and "Remove saved bank" in line.group(0)
-    assert "saved by you" not in page
+    assert 'data-testid="saved-bank"' not in page and "CHASE ••6789" not in page
+    assert "Remove saved bank" not in page
 
 
 def test_another_payer_keeps_a_short_line_with_remove_and_no_pay_card(client, w):  # noqa: F811

@@ -20,6 +20,7 @@ from core.policy import SYSTEM
 from ledger import budget_versions as bv
 from ledger import services as ledger
 from ledger.books import itemized, statements
+from ledger.tests.budget_helpers import propose_collecting
 from operations.models import ExpenseCategory
 
 pytestmark = pytest.mark.django_db
@@ -47,6 +48,7 @@ def w(monkeypatch):
     ledger.add_line(
         budget, kind="expense", name="Grounds", annual_cents=900_000, category=cat, actor=manager
     )
+    propose_collecting(budget, 1_200_000, actor=manager)
     bv.balance_to_zero(budget, actor=manager)
     community.set_rule(key="board.open_meeting_items", value="none", citation="t", actor=SYSTEM)
     ledger.adopt_budget(budget, actor=board)

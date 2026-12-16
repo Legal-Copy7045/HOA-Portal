@@ -43,7 +43,7 @@ Decisions are never done this way: approvals, votes, write-offs, fines, refunds,
 **Where items come from:**
 
 - approvals that need the board (a draft budget, reserve plan changes, contracts needing two approvals, collection cases at the final notice, year-end resolutions, budget restatements, the reserve minimum);
-- board members and the manager (Add an item, also during a meeting: "added at the meeting");
+- board members and the manager (Add an item, also during a meeting: "added at the meeting"; to attach library documents, type part of a title in **Documents from the library**, newest first, and remove a choice with the remove button on its chip);
 - owners' topics (My home → My requests → Ask for a board meeting topic);
 - the **governance calendar**: yearly topics (budget preparation and adoption, annual meeting, board terms, officer appointments, reserve review, renewals, financial review, tax filings, PA annual report) put on the agenda a set number of days ahead (wizard: Meetings, voting, records and resale).
 
@@ -132,7 +132,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 **Elections**: nominations, candidates, ballots and proxies, with the same window and turnout rules. Winners of a certified owners' election may be seated without the usual second approval while fewer than two seats are active (D66).
 
-**Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
+**Setting up a draft** (0.114.0): a draft survey reads top to bottom: Details, Questions (Up, Down and Remove beside each), Documents, then **Open the survey** last; a draft vote or election shows **Open voting** after its documents. **Surveys** (informal): one response per person; anonymous answers kept apart from "has responded"; audited CSV export. A poll is a one-question survey. **Committee surveys** (D114) are run by that committee's members for that committee only.
 
 ### Rules from the 2022 amendments to the Act (0.95.0)
 
@@ -172,11 +172,13 @@ On a request's page (0.88.0) you see who it comes from and their home. **What do
 
 **Where:** Finance → Finance overview → Year end and tax → **Annual Board Letter**. Board only.
 
-1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it.
+1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it: one table by section with each fact, its value, **Leave out** and where it came from; facts the portal cannot give (for example years before the imported history) are shown as notes to fill in the letter by hand. Approve, Save and Compute again are under the table.
 2. **Draft**: Gemini writes from the approved sheet and a style brief (without a key, a template draft). Every number must be in the sheet; an unverified number is marked and blocks sending.
 3. **Approval** by a board member other than the sender, bound to the text (on Decisions waiting for you, one at a time).
 4. **Signing** by the current president (else the board's choice) with a fresh passkey or authenticator check.
 5. **Publish**: a PDF in Documents → "Annual letters", a paper mailing, one email run, and 60 days on the owners' dashboard.
+
+**Not sending a letter this year?** The letter is the board's choice: no law or governing document requires it. On the Annual Board Letter page (or on a started letter's page) choose **Not sending a letter this year?**, pick the year and say why (seen by the board only). My items stops asking to write, approve or sign that year's letter, and a letter already started is kept but cannot change. **Send it after all** brings it back where it was. A published letter cannot be skipped.
 
 ## Owner notices: one notice, one approval, email and paper (0.83.0)
 
@@ -239,6 +241,8 @@ At a sale you can choose them all at once. **Transfer to new owner**'s Review st
 **Action needed after updating to 0.89.0:** home documents added before this release are now seen only by the owners of their time. Check **Goes with the home** on any the next owner should see.
 
 ## A home's yearly summary (0.91.0, D202)
+
+Each owner's account carries only money from their own time as owner: an owner never owes what came before their ownership. A charge dated when nobody was on record as the home's owner (before the first owner, or between two) shows on the home's account page as **No owner on record**, on no owner's account. Usually an ownership date needs correcting (record the owner from their deed date and the charge moves onto their account); otherwise reverse a charge posted in error. People added to a household without a sale (a spouse, a trust) see the whole shared account, like the owners already on it; a sale, or a transfer to family after the owners' death, starts a new account and the old balance stays with the old one.
 
 On a home's account page (Finance → Owner accounts → the home), **Yearly summary for** a year (last year by default) shows the whole year for that home, with each owner's time marked (their names and the dates the home was bought or sold): balances, what was billed, paid and credited, fees with their citations, payment plans, architectural requests and decisions, violations opened or closed, and the home's documents. **Download PDF** prints it on the letterhead. **Send to the current owners…** sends their own part of that year the way each chose to get statements (you see who gets it before anything goes); a former owner's part is downloaded and printed instead. Owners open their own summary on My account and see only their own time. Never send your own home's summary: another board member does.
 

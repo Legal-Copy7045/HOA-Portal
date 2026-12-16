@@ -1,0 +1,29 @@
+{% load portal %}{# The Annual Board Letter's signer and approval card (D-REWORK, owner 2026-12-15: above the facts sheet while the facts are checked, beside the letter afterwards). #}
+<section class="card" id="approval"><h2>Signer and approval</h2>
+  <p>{% if signer %}Signed by <strong>{{ signature }}</strong>{% if not president %} (chosen by the board: nobody holds the office of president){% endif %}.{% else %}Nobody holds the office of president: the board chooses who signs.{% endif %}</p>
+  {% if not president and editable %}
+    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'signer' %}" class="inline-form">{% csrf_token %}
+      <label for="person">Signer</label> <select id="person" name="person">{% for p in board_people %}<option value="{{ p.pk }}"{% if letter.signer_id == p.pk %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select>
+      <button type="submit" class="secondary">Choose</button>
+    </form>
+  {% endif %}
+  {% if skip %}
+    <p class="small muted">Not being sent this year: nothing to approve or sign.</p>
+  {% elif letter.state == "drafting" and letter.body %}
+    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'send' %}" data-confirm="Send this text to the board? A board member other than you approves it; any change afterwards needs a new approval.">{% csrf_token %}
+      <button type="submit">Send for board approval</button></form>
+    <p class="help">Until the board agenda is in use here, one board member other than you approves it on this page.</p>
+  {% elif letter.state == "board_review" %}
+    <p>Sent by {{ letter.sent_for_approval_by.person.display_name|default:"a board member" }} on {{ letter.sent_for_approval_at|short_date }}: waiting for a board member's approval.</p>
+    {% if can_approve %}
+    <form method="post" action="{% url 'presidents_letter_action' letter.pk 'decide' %}" class="form-grid">{% csrf_token %}
+      <div class="field"><label for="note">Comment (needed to return it)</label><input id="note" name="note" maxlength="500"></div>
+      <div class="form-actions"><button type="submit" name="decision" value="approve">Approve this text</button> <button type="submit" name="decision" value="return" class="secondary">Return for changes</button></div>
+    </form>
+    {% endif %}
+  {% elif letter.state == "approved" %}
+    <p>Approved by the board{% if approval %} on {{ approval.decided_at|short_date }}{% endif %}.</p>
+    {% if is_signer %}<a class="btn" href="{% url 'presidents_letter_sign' letter.pk %}">Sign and publish</a>{% else %}<p class="small muted">Waiting for the signer's sign-off.</p>{% endif %}
+  {% endif %}
+  {% if approvals %}<h3>Decisions</h3><ul class="list">{% for a in approvals %}<li><div class="grow">{{ a.get_decision_display }} by {{ a.decided_by.person.display_name|default:"a board member" }} · {{ a.decided_at|short_date }}{% if a.note %}<div class="small muted">{{ a.note }}</div>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
+</section>

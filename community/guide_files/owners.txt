@@ -31,15 +31,15 @@ Open [[My account]] from the menu (under My home). It shows, top to bottom, your
 ### Pay once
 1. On [[My account]], choose [[Make a one-time payment]].
 2. Type the amount, or open [[Pay only some charges]] and tick the charges you want to pay.
-3. Choose [[Continue]], then pick bank account, debit card or credit card. A credit card shows its surcharge before you pay.
-4. You pay on Stripe's secure page: the portal never sees your card or bank number. A receipt comes by email.
+3. Choose [[Next: choose how to pay]], then pick bank account, debit card or credit card. A credit card shows its surcharge before you pay.
+4. You pay on a secure payment page: the portal never sees your card or bank number. A receipt comes by email.
 
 ![Making a one-time payment on My account](owners-pay-once)
 
 > Tip: prefer a check? [[How to pay]] on My account gives the address to send it to.
 
 ### Pay automatically every month
-Choose [[Set up monthly auto-pay]] on My account. Auto-pay pays each monthly assessment on its due day, from a bank account (no fee) or a card. It never pays late fees. You can also include special assessment installments, or choose [[Set up annual auto-pay]] to pay once a year.
+Choose [[Set up monthly auto-pay]] on My account. Pick one of the three cards, bank account (no fee), debit card (no fee) or credit card (with its surcharge); each shows what auto-pay takes. Auto-pay pays each monthly assessment on its due day. It never pays late fees. You can also include special assessment installments, or choose [[Set up annual auto-pay]] to pay once a year.
 
 ![Setting up monthly auto-pay](owners-autopay)
 

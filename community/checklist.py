@@ -514,7 +514,7 @@ def _autopay_step(user, roles, marks, request) -> Step | None:
     on = any(state(a.pk).status != OFF for a in accounts)
     return Step(
         "autopay",
-        term_text("Pay {terms} automatically (optional)"),
+        term_text("Pay {terms} automatically"),
         term_text(
             "Each month's {term} paid on its due day from a saved bank account or card, or "
             "twelve months once a year. Turn it off at any time."

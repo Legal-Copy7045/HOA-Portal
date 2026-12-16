@@ -1113,6 +1113,8 @@ def books_workbench(request, pk):
         source=(request.GET.get("source") or "")[:12],
     )
     bench = workbench.build(setup, key, filters)
+    from ledger.bankfeeds.views import statement_upload_context
+
     return render(
         request,
         "ledger/books/workbench.html",
@@ -1123,6 +1125,8 @@ def books_workbench(request, pk):
             "close_url": reverse("books_close") + f"?period={key}",
             # D169: possible double payments in the first 60 days.
             "double_payments": _double_payments(request),
+            # Owner 2026-12-15: upload this account's statement here.
+            **statement_upload_context(request.user, [setup], bench.end, bench=(pk, key)),
         },
     )
 

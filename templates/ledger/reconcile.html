@@ -14,9 +14,10 @@
       <p class="link-row">{% if books_on and user|can:"accounting.manage" %}<a href="{% url 'accounting' %}?tab=setup">Start the books: the opening balance and its date</a>{% elif can_setup_books %}<a href="{% url 'setup_step' 'books' %}">Start the books in the Setup guide (Books and close)</a>{% else %}<span class="muted">A board member starts the books in the Setup guide (Books and close).</span>{% endif %}</p>
     </section>
   {% elif not rows %}
-    <section class="card"><p>The books have started, but no bank account is set up in them yet.</p>
+    <section class="card"><p>The books have started, but no bank account is set up in them yet. Once one is, its statements are uploaded here: no bank connection is needed.</p>
       {% if can_view_books %}<p class="link-row"><a href="{% url 'books_accounts' %}">Set up the bank accounts</a></p>{% endif %}</section>
   {% else %}
+    {% include "ledger/_statement_upload.html" %}
     <section class="card">
       <form method="get" class="inline-form"><div><label for="sd">Statement closing date</label><input id="sd" type="date" name="date" value="{{ as_of|date:'Y-m-d' }}" required></div><button type="submit" class="secondary">Show</button></form>
     </section>

@@ -37,15 +37,16 @@ def _set_dues(cents):
 
 
 def test_dues_are_shown_back_in_dollars_per_month(client, board):
-    _set_dues(7500)
     client.force_login(board)
     page = client.get(reverse("community_settings")).content.decode()
-    assert "= $75.00 per month" in page
-    assert 'data-money-preview="per month"' in page
+    assert 'data-money-preview="per month"' in page  # the first amount is typed here
+    _set_dues(7500)
+    page = client.get(reverse("community_settings")).content.decode()
+    assert "$75.00" in page
+    assert 'data-testid="dues-restate-link"' in page  # 0.115.0: changed only by restating
 
 
 def test_saving_dues_names_the_parsed_amount(client, board):
-    _set_dues(7500)
     client.force_login(board)
     response = client.post(
         reverse("community_rule_save"),
@@ -58,28 +59,22 @@ def test_saving_dues_names_the_parsed_amount(client, board):
     )
 
 
-def test_big_dues_change_asks_for_confirmation_first(client, board):
+def test_a_typed_dues_change_is_refused_once_an_amount_is_in_effect(client, board):
+    """0.115.0 (owner 2026-12-15): the monthly amount changes only by adopting
+    or restating a budget, so Community settings no longer takes a new amount
+    (the big-change confirmation it had is not reached)."""
     _set_dues(7500)
     client.force_login(board)
     data = {"key": "dues.monthly_cents", "value": "150", "citation": "Board resolution 2026-4"}
-    response = client.post(reverse("community_rule_save"), data)
-    page = response.content.decode()
-    assert response.status_code == 200
-    assert "up by 100%" in page and "$75.00" in page and "$150.00 per month" in page
-    assert 'name="value" value="150"' in page  # the typed dollars, not cents
-    assert rule("dues.monthly_cents") == 7500  # nothing saved yet
     client.post(reverse("community_rule_save"), {**data, "confirm": "yes"})
-    assert rule("dues.monthly_cents") == 15000
+    assert rule("dues.monthly_cents") == 7500
 
 
-def test_small_dues_change_and_first_setting_need_no_confirmation(client, board):
+def test_the_first_dues_setting_needs_no_confirmation(client, board):
     client.force_login(board)
     data = {"key": "dues.monthly_cents", "value": "75", "citation": "Declaration §7.2"}
     assert client.post(reverse("community_rule_save"), data).status_code == 302
     assert rule("dues.monthly_cents") == 7500
-    data["value"] = "90"  # +20%
-    assert client.post(reverse("community_rule_save"), data).status_code == 302
-    assert rule("dues.monthly_cents") == 9000
 
 
 def test_rules_needing_attention_are_listed_first(client, board):

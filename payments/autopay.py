@@ -129,6 +129,10 @@ SOFT_DECLINES = frozenset(
 ON, PAUSED, OFF = "on", "paused", "off"
 
 
+# What the payer reads when the set-up cannot start (never the provider's name, owner 2026-12-15).
+SETUP_FAILED = "Automatic payments could not be set up right now. Please try again later."
+
+
 def _today() -> datetime.date:
     """Today, site time (one place, so tests can move the calendar)."""
     return timezone.localdate()
@@ -303,7 +307,7 @@ def _customer(account, livemode: bool) -> str:
     )
     customer_id = str(customer.get("id") or "")
     if not customer_id.startswith("cus_") or bool(customer.get("livemode")) != livemode:
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError(SETUP_FAILED)
     try:
         with transaction.atomic():
             StripeCustomer.objects.create(
@@ -336,6 +340,24 @@ def _day_text(day: int) -> str:
     return f"{day}{suffix}"
 
 
+def annual_first(annual_month: int | None) -> str:
+    """The first period an annual charge in ``annual_month`` covers: this
+    year's month when it has not passed, else next year's (this month when
+    blank)."""
+    if not annual_month:
+        return ""
+    today = _today()
+    year = today.year if annual_month >= today.month else today.year + 1
+    return f"{year:04d}-{annual_month:02d}"
+
+
+def annual_cents(annual_month: int | None) -> int:
+    """The yearly amount an annual charge in ``annual_month`` takes, as the
+    authorization names it (PR 172 review: the set-up cards show this, not
+    the year from this month)."""
+    return yearly_cents(annual_first(annual_month))
+
+
 def authorization_text(schedule: str, annual_month: int | None, method_type: str = "") -> str:
     """What the payer authorizes, in one or two sentences, for the set-up
     options, the schedule form and Stripe's page (D47): which schedule and
@@ -344,12 +366,7 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
     from community.terms import term_text
 
     if schedule == ANNUAL:
-        first = ""
-        if annual_month:
-            today = _today()
-            year = today.year if annual_month >= today.month else today.year + 1
-            first = f"{year:04d}-{annual_month:02d}"
-        amount = yearly_cents(first)
+        amount = annual_cents(annual_month)
         text = term_text(
             f"{format_cents(amount)} once a year in "
             f"{month_name(annual_month)} (on the {_day_text(_due_day())}), for the next "
@@ -479,9 +496,7 @@ def start_setup(
     try:
         customer_id = _customer(account, cfg.livemode)
     except stripe_api.StripeError as exc:
-        raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
-        ) from exc
+        raise AutopayError(SETUP_FAILED) from exc
     setup = AutopaySetup.objects.create(
         nonce=secrets.token_hex(32),
         lot=lot,
@@ -504,9 +519,7 @@ def start_setup(
         )
     except stripe_api.StripeError as exc:
         _set_setup_state(setup, SetupState.FAILED)
-        raise AutopayError(
-            "Stripe could not set up automatic payments. Please try again later."
-        ) from exc
+        raise AutopayError(SETUP_FAILED) from exc
     url = str(session.get("url") or "")
     session_id = str(session.get("id") or "")
     if (
@@ -515,7 +528,7 @@ def start_setup(
         or bool(session.get("livemode")) != cfg.livemode
     ):
         _set_setup_state(setup, SetupState.FAILED)
-        raise AutopayError("Stripe could not set up automatic payments. Please try again later.")
+        raise AutopayError(SETUP_FAILED)
     AutopaySetup.objects.unscoped("setup session").filter(pk=setup.pk).update(session_id=session_id)
     record_event(
         "payments.autopay_setup_started",

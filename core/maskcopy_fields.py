@@ -1357,6 +1357,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "title": TEXT,
         "tone": K,
     },
+    # D-LETTER-SKIP: the board's reason for not sending a year's letter.
+    "governance.LetterSkip": {"reason": TEXT},
     "governance.PresidentsLetterApproval": {"body_sha256": K, "decision": K, "note": TEXT},
     "governance.PublishedLetter": {
         "body": TEXT,
@@ -1476,7 +1478,7 @@ _LATER: dict[str, dict[str, str]] = {
     "community.CommunityProfile": {"resale_code_notices": TEXT, "resale_leaseholds": TEXT},
     "ledger.AssessmentIncreaseApproval": {"rule_citation": K},
     "ledger.AssessmentRate": {"citation": K, "source": K},
-    "ledger.AssessmentRateCancel": {"reason": TEXT},
+    "ledger.AssessmentRateCancel": {"reason": TEXT, "resolution_ref": K},
     "ledger.BankSignerEvent": {"capacity": K, "change": K, "resolution_ref": K},
     "ledger.CapitalContribution": {
         "basis": K,
