@@ -58,7 +58,8 @@ def test_nightly_at_0731_utc_and_by_hand_never_on_pull_requests_or_pushes():
     wf = _wf()
     on = wf.get("on") or wf.get(True)  # YAML 1.1 reads "on" as True
     assert set(on) == {"schedule", "workflow_dispatch"}
-    assert on["schedule"] == [{"cron": "15 5 * * *"}]  # 00:15 Eastern standard time
+    # D-WALK-NIGHTLY (owner 2026-12-15): 06:30 UTC = 1:30 AM Eastern standard time.
+    assert on["schedule"] == [{"cron": "30 6 * * *"}]
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["ref"]["default"] == "main"
     assert inputs["runner"]["default"] == "pc" and inputs["runner"]["options"] == ["pc", "github"]
@@ -90,7 +91,7 @@ def test_where_is_decided_on_githubs_runner_before_checkout_least_permissions():
 
 
 def _decide(tmp_path, *, ref="main", runner="pc", event="schedule", workflow_ref="refs/heads/main",
-            local_runner="", branch_exists=True):  # fmt: skip
+            local_runner="", branch_exists=True, hour="06"):  # fmt: skip
     """Run the "where" step's script with a stand-in git (ls-remote)."""
     import os
     import subprocess  # nosec B404 - the workflow step, run with a fake git
@@ -112,6 +113,7 @@ def _decide(tmp_path, *, ref="main", runner="pc", event="schedule", workflow_ref
         "GITHUB_OUTPUT": str(out),
         "GITHUB_SERVER_URL": "https://github.com",
         "GITHUB_REPOSITORY": "legal-copy7045/hoa-portal",
+        "NOW_UTC_HOUR": hour,
     }
     step = next(s for s in _where()["steps"] if s.get("id") == "where")
     done = subprocess.run(  # nosec B603 B607 - the workflow's own step

@@ -293,7 +293,7 @@ _RESET = {
         ReserveExcessProposal CapitalContribution CapitalContributionDecision
         CapitalContributionEntry ReturnedCheck CollectionMailingCost
         BankSignerEvent CheckSignature AssessmentIncreaseApproval AssessmentRate
-        AssessmentRateCancel SpecialAssessment SpecialAssessmentShare
+        AssessmentRateCancel AssessmentRateHold SpecialAssessment SpecialAssessmentShare
         SpecialAssessmentInstallment SpecialAssessmentCharge SpecialAssessmentLateFee
         SpecialAssessmentCancel SpecialAssessmentNotice PaymentPlan PaymentPlanInstallment
         PaymentPlanEvent InterfundLoan InterfundLoanInstallment InterfundLoanDecision

@@ -5,6 +5,9 @@
     python3 .github/scripts/nightly_walk.py mark [red|green]   # record this commit as walked, with its verdict (after the upload)
     python3 .github/scripts/nightly_walk.py skipped      # on a skipped night: red again when that walk was red
     python3 .github/scripts/nightly_walk.py artifact DIR # make DIR safe to upload; exit 1 if it is not
+    python3 .github/scripts/nightly_walk.py keep         # keep the night's results (names and statuses) on this PC
+    python3 .github/scripts/nightly_walk.py reference    # a pull request's walk: WALK_REFERENCE=last night's results
+    python3 .github/scripts/nightly_walk.py morning      # the morning list: failing pages, new since the night before
 
 `due`: skipped quietly (green) when this commit was already walked: a marker file per commit beside the
 runner's checkouts (<runner work dir>/_hoa_nightly_walk/<repository>/<sha>), as test_database.sh keeps
@@ -25,6 +28,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess  # nosec B404 - fixed git commands
@@ -174,6 +178,101 @@ def problems(dest: Path) -> list[str]:
     return found
 
 
+# D-WALK-NIGHTLY (owner 2026-12-15: "Do full walks overnight"; "then we can look at fixes each
+# morning"): the night's results, kept beside the markers so a pull request's walk on this
+# machine can be compared with last night's main (keep / reference), and the morning list.
+RESULTS = ROOT / "regression" / "out" / "walkthrough-checks.json"
+CHECK = re.compile(r"^(?P<who>[a-z_]+(?:-homeowner)? (?:desktop|phone)): (?:Homeowner Mode )?(?P<page>/\S*) (?P<words>.+)$")
+MORNING_LINES = 60
+
+
+def results_dir(markers: Path | None) -> Path | None:
+    return None if markers is None else markers.parent / f"{markers.name}-results"
+
+
+def summarize(results: list[dict], sha: str) -> dict:
+    """The night's results without any detail (names and statuses only)."""
+    counts: dict[str, int] = {}
+    for r in results:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {
+        "commit": sha[:9],
+        "date": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
+        "counts": dict(sorted(counts.items())),
+        "not_passing": sorted(
+            ({"check": r["check"], "status": r["status"]} for r in results if r["status"] != "pass"),
+            key=lambda r: r["check"],
+        ),
+    }
+
+
+def _read_results(path: Path = RESULTS) -> list[dict]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [
+        r for r in data.get("results", [])
+        if r.get("check") and not str(r["check"]).startswith("baseline: ")
+        and r.get("detail") != "not produced by this run"
+    ]  # fmt: skip
+
+
+def keep(sha: str, store: Path | None, path: Path = RESULTS) -> Path | None:
+    """Last night's results become the reference (latest.json; the one before, previous.json)."""
+    if store is None or not path.is_file():
+        return None
+    store.mkdir(parents=True, exist_ok=True)
+    latest = store / "latest.json"
+    if latest.is_file():
+        latest.replace(store / "previous.json")
+    latest.write_text(json.dumps(summarize(_read_results(path), sha), indent=1) + "\n", encoding="utf-8")
+    return latest
+
+
+def _failing(summary: dict) -> set[str]:
+    return {r["check"] for r in summary.get("not_passing", []) if r.get("status") == "fail"}
+
+
+def _by_page(checks: set[str]) -> list[str]:
+    """'/page/ words (who, who)' lines, one per page and problem; other checks as they are."""
+    grouped: dict[tuple[str, str], list[str]] = {}
+    other = []
+    for check in sorted(checks):
+        found = CHECK.match(check)
+        if found:
+            grouped.setdefault((found["page"], found["words"]), []).append(found["who"])
+        else:
+            other.append(check)
+    lines = [f"{page} {words} ({', '.join(who)})" for (page, words), who in sorted(grouped.items())]
+    return lines + other
+
+
+def morning(latest: dict, previous: dict | None) -> list[str]:
+    """The morning list: what failed last night, new since the night before first."""
+    now = _failing(latest)
+    before = _failing(previous) if previous else None
+    new = now - before if before is not None else now
+    fixed = before - now if before is not None else set()
+    pages = {m["page"] for c in now if (m := CHECK.match(c))}
+    lines = [
+        f"Morning list: whole walk of main {latest.get('commit', '?')} at {latest.get('date', '?')} UTC",
+        f"{len(now)} failing check(s) on {len(pages)} page(s); "
+        + (f"{len(new)} new since the night before, {len(fixed)} fixed." if before is not None
+           else "no earlier night to compare with."),
+    ]
+    if new and before is not None:
+        lines.append("New since the night before:")
+        lines += [f"- {line}" for line in _by_page(new)]
+    old = now - new if before is not None else now
+    if old:
+        lines.append("Still failing:" if before is not None else "Failing:")
+        lines += [f"- {line}" for line in _by_page(old)]
+    if fixed:
+        lines.append("Fixed since the night before:")
+        lines += [f"- {line}" for line in _by_page(fixed)]
+    if len(lines) > MORNING_LINES:
+        lines = lines[:MORNING_LINES] + [f"... and {len(lines) - MORNING_LINES} more lines in the report"]
+    return lines
+
+
 def _output(**values: str) -> None:
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
@@ -208,6 +307,51 @@ def main(argv: list[str]) -> int:
             with open(summary, "a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
         return 1
+    if command == "keep":
+        kept = keep(head(), results_dir(marker_dir()))
+        print(f"kept last night's results as {kept}" if kept else "nothing kept (not the owner's PC, or no results)")
+        return 0
+    if command == "reference":
+        # A pull request's walk (ci.yml) on this machine: compare with last night's main.
+        store = results_dir(marker_dir())
+        latest = store / "latest.json" if store else None
+        if latest is None or not latest.is_file():
+            print("no night walked on this machine yet: the walk is compared with regression/baselines/walk.json")
+            return 0
+        info = json.loads(latest.read_text(encoding="utf-8"))
+        print(f"compared with last night's walk of main {info.get('commit')} ({info.get('date')} UTC)")
+        env = os.environ.get("GITHUB_ENV")
+        if env:
+            with open(env, "a", encoding="utf-8") as fh:
+                fh.write(f"WALK_REFERENCE={latest}\n")
+        return 0
+    if command == "morning":
+        store = results_dir(marker_dir())
+        if store and (store / "latest.json").is_file():
+            latest = json.loads((store / "latest.json").read_text(encoding="utf-8"))
+            prev_path = store / "previous.json"
+            previous = json.loads(prev_path.read_text(encoding="utf-8")) if prev_path.is_file() else None
+        elif RESULTS.is_file():
+            latest, previous = summarize(_read_results(), head()), None
+        else:
+            print("no walk results: no morning list")
+            return 0
+        rules = privacy_guard.denylist()
+        lines = [
+            line for line in morning(latest, previous)
+            if not LEAKS.search(line) and not privacy_guard.CREDENTIALS.search(line)
+            and not any(rule.search(line) for rule in rules)
+        ]  # fmt: skip
+        print("\n".join(lines))
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write("\n## " + lines[0] + "\n\n" + "\n".join(lines[1:]) + "\n")
+        # One notice on the run (readable through the API: the check run's annotations), for the
+        # morning summary and the weekday release check.
+        body = "%0A".join(line.replace("%", "%25").replace("\r", "") for line in lines[1:])
+        print(f"::notice title={lines[0].replace(',', ' ').replace(':', ' -')}::{body}")
+        return 0
     if command == "artifact" and len(argv) == 2:
         dest = Path(argv[1])
         for rel in clean(dest):

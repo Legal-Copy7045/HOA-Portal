@@ -11,7 +11,37 @@ adds an entry here.
 The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
 
 - New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
-## 0.113.0 — 2026-12-15
+## 0.115.0 — 2026-12-15
+
+Three features in one release (owner, 2026-12-15): the budget's monthly assessment, auto-pay cost cards, and charges from before a home's owners.
+
+### Budget: monthly assessment and restatement
+
+The budget proposes the monthly assessment, one reserve contribution line, and the homeowners' amount changes only by a board resolution (owner, 2026-12-15).
+
+- New: **Monthly assessment** card at the top of the budget page: the amount in effect, changes already scheduled (cancel them there too), what an adopted budget set, and on a draft **Propose assessment amount**, the monthly amount per home the draft is modeled on (today's amount by default when it covers the costs; never below what operating costs need). It replaces the "Keep today's amount" box (D-PROPOSE-AMOUNT).
+- Change: a budget has **one reserve contribution line**, the rest of the assessment (income less operating expenses). It is never typed and moves only with the proposed amount; drafts with two lines are folded into one with the same total (migration ledger 0077). Start next year's budget turns a reserve plan contribution into a proposed amount that covers it.
+- Change: **Send for board approval** proposes the budget and the amount together: the motion names it ("and sets the monthly assessment at $67.00 per home from January 2028 (now $45.00)", or "and keeps ..."). Adopting schedules it as before.
+- Change: **the monthly amount changes only by a board resolution adopting or restating a budget**, since it changes the budget's income and reserve contribution too (owner, 2026-12-15). Community settings shows the amount and its schedule with a link to Restate budget, but no longer changes or cancels it; the first amount in setup is the only one typed there.
+- New: **Restate budget** opens every line as the draft's editor does (a year spread evenly, or month by month). Months that have begun are locked as budgeted, with each month's actual beside them, and a restatement takes effect next month or later. **Monthly assessment per home** and **Homes expected to pay** set the assessment income from the effective month (amount x homes, never typed); a new amount is charged to owners from that month; the reserve contribution is the rest, so the budget still balances. The restatement's resolution and the yearly cap apply.
+- New: the draft's Monthly assessment card has **Homes expected to pay** (every home by default); the assessment income is the amount x those homes x 12 months.
+- Change: a change typed on Community settings before this release, for a month still to come, is **held** and never applies; the board cancels it to clear it (owner chose, 2026-12-15).
+- Fix (security review): drafts keep the monthly amount they were drafted on when upgrading; adopting a draft that keeps today's amount schedules exactly that amount, never one rounded up; a held change lapses once its month begins; the audit log names the resolution with each scheduled or cancelled amount; the budget motion says the amount starts in its month or the month after adoption if later; clearing the proposed amount always means today's amount again.
+- Migration ledger 0077.
+
+### Payment screens
+
+Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-12-15).
+
+- Auto-pay set-up (monthly and annual) shows three cost cards like One-time payment: Bank account, Debit card and Credit card, each with the amount, any surcharge, the HOA's processing cost (when shown to payers), one Cheapest badge and its own Set up button; side by side on a wide screen, one above another on a phone. The radio buttons and Continue to Stripe are gone. Debit and credit both open Stripe's card page; the surcharge follows the card Stripe reports, as before.
+- One-time payment's first step: one line says where the account stands (balance due, or the credit and how much can be paid ahead), then a short amount box with one hint, the fee note and "Next: choose how to pay". The saved bank is no longer named on this step (it read as the payment method); the next step still offers it with Remove.
+- One-time payment's "Choose how to pay" cards sit side by side too (one above another on a phone), so all three options look the same; HOA costs stand out on their own line in bold; the "Save this bank for future payments" box is gone: a bank payment always remembers the bank (nothing extra on the Bank card), and the next payment offers it with Remove.
+- Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
+- Getting started: "Pay ... automatically" no longer says "(optional)".
+- Restart the server: the When choice uses the standard choice rows.
+- Fix (PR review): annual auto-pay cards show the yearly amount for the month selected, the same figure the authorization names; choosing a month whose year differs returns to the cards with that month's amounts before anything is set up.
+
+## 0.114.0 — 2026-12-15
 
 Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).
 
@@ -20,8 +50,18 @@ Four pages the owner found hard to use reworked, and Upload a statement on Recon
 - Change: What to bring: the requested items and Also bringing share one column grid (Item, Requested, Quantity, Person): one row per item with what is still needed, then one row per person; Change item opens over the row. On a phone each item is two lines, quantities right-aligned beside each name (owner's phone screenshot).
 - Change: the Annual Board Letter's facts sheet is one table across the page, grouped by section: the fact, its value to edit, Leave out, and where it came from; facts the portal cannot give (not in the imported history, not kept) are muted notes, not boxes. The signer and approval sit above it and Approve, Save and Compute again in one button row under it. A list fact no longer shows template code in its box.
 - New: **Upload a statement** on Reconcile and on Find the difference: upload the bank's statement (CSV, Excel, OFX or QFX; PDF when the AI reader is set up), check the preview and come back to the reconciliation. Statement uploads no longer need the Bank feed switch; the Bank feed page and bank connections still do.
-- Security review (0 high, 0 medium; 2 low fixed, 1 low accepted): a fact the records cannot give can still be typed (Enter it); an upload from Find the difference comes back there, a discarded one too; a PDF statement uploaded with Bank feed off is read by Gemini when its key is set, as the form says (accepted; regression/reviews/release-01130.md).
+- Security review (0 high, 0 medium; 2 low fixed, 1 low accepted): a fact the records cannot give can still be typed (Enter it); an upload from Find the difference comes back there, a discarded one too; a PDF statement uploaded with Bank feed off is read by Gemini when its key is set, as the form says (accepted; regression/reviews/release-01140.md).
 - Walk: four new layout rules from these reports (long pick-several lists are searchable; cards stacked in one column share its width; no text is cut off inside a narrow box; no side column runs far longer than the page beside it), each with its report in the reported-layouts corpus. 33 page-specific spacing rules no page used any more removed. What the new rules found on older pages is fixed: on the Bank feed page the matching lists take the wide column and the accounts and statement import sit beside them (on a phone they still come first), and the name box under the chart of accounts' Needs a number is wide enough for the name.
+
+## 0.113.0 — 2026-12-15
+
+Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).
+
+- Change: a pull request's walk covers only the pages and flows it changes (the pages of the views and templates it touches, for every role on desktop and phone; the flows that open them; every role's home page when shared styles or parts change; no walk when nothing people see changed). It stops a release only for a problem the release brings: a check that passed in last night's whole walk of main and fails now. Problems already on main go on the morning list instead (D-WALK-NIGHTLY).
+- Change: the whole walk (every role, page, state and flow, about 90 minutes) runs nightly on main on the owner's PC at 1:30 AM Eastern, no longer during the day: GitHub was starting the scheduled walk hours late, beside the day's releases. CI's weekly run on main no longer walks.
+- New: the morning list: after each night's walk, the failing checks grouped by page, new since the night before first, then still failing, then fixed, in the run's summary and as a notice the morning summary reads.
+- Expected: pull request CI back to about 40-45 minutes (from 65-95).
+
 ## 0.112.0 — 2026-12-15
 
 Close the imported history in one go (owner, 2026-12-15).

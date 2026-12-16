@@ -92,14 +92,14 @@ def check(old_cents: int | None, new_cents: int | None) -> CapCheck:
 def budget_monthly_cents(budget: Budget) -> int | None:
     """The budget's monthly {term} per home: its {term} income lines over
     the homes and twelve months, rounded up to the cent."""
-    from ledger.budget_prep import homes
+    from ledger.budget_prep import paying_homes
 
     total = sum(
         line.annual_cents
         for line in budget.lines.all()
         if line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
     )
-    count = homes()
+    count = paying_homes(budget)
     if not total or not count:
         return None
     return -(-total // (count * 12))

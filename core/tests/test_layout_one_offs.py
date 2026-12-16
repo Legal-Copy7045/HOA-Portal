@@ -23,7 +23,7 @@ CSS = (ROOT / "static" / "css" / "site.css").read_text(encoding="utf-8")
 MARKER = "/* ========== Page-specific styles =========="
 
 # The spacing and layout declarations below the marker when this guard came in (0.110). Lower it
-# when one-offs are removed; never raise it. 0.113 removed 33 in rules no page used any more and
+# when one-offs are removed; never raise it. 0.114 removed 33 in rules no page used any more and
 # laid its reworked pages out with the shared .actions-row.
 FROZEN = 1522
 

@@ -57,6 +57,23 @@ class AssessmentRate(AppendOnlyModel):
         return f"assessment rate #{self.pk}"
 
 
+class AssessmentRateHold(AppendOnlyModel):
+    """Owner 2026-12-15 (D-PROPOSE-AMOUNT): a change typed on Community
+    settings before the amount needed a board resolution, scheduled for a
+    month still to come, is held: it never applies (the amount changes only
+    by adopting or restating a budget) and the board cancels it to clear it.
+    Rows come only from migration ledger 0077."""
+
+    rate = models.OneToOneField(AssessmentRate, on_delete=models.PROTECT, related_name="hold")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"assessment rate hold #{self.pk}"
+
+
 class AssessmentRateCancel(AppendOnlyModel):
     """The board cancelled a scheduled amount before its month started."""
 
@@ -64,6 +81,11 @@ class AssessmentRateCancel(AppendOnlyModel):
         AssessmentRate, on_delete=models.PROTECT, related_name="cancellation"
     )
     reason = models.CharField(max_length=300)
+    # Owner 2026-12-15: the amount changes only by a board resolution.
+    resolution = models.ForeignKey(
+        "governance.Resolution", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    resolution_ref = models.CharField(max_length=120, blank=True)
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

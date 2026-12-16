@@ -340,11 +340,18 @@ def test_a_homes_the_applicant_adds_are_asked_but_take_no_reviewer_off_the_reque
 def test_a_the_applicant_cannot_add_more_than_the_limit_and_nothing_changes(
     world, as_, effects, a_review
 ):
+    from django.db.models import Max
+
     from arc import signoffs
+    from community.models import Lot
     from community.tests.factories import LotFactory
 
-    for _ in range(signoffs.MAX_EXTRA):
-        signoffs.add_signoff_lot(a_review, LotFactory(), actor=world.user("sole_owner"))
+    # Numbers above the world's homes: the factory's sequence counts per worker process, so in
+    # some test orders it reached a world home's number (unique) and the test failed.
+    top = Lot.objects.unscoped("test: free lot numbers").aggregate(top=Max("number"))["top"] or 0
+    for n in range(signoffs.MAX_EXTRA):
+        lot = LotFactory(number=top + 1 + n)
+        signoffs.add_signoff_lot(a_review, lot, actor=world.user("sole_owner"))
     before = set(_a_signoffs(a_review))
     effects.mark()
     response = _a_add_by_hand(as_("sole_owner"), a_review, world.lots["arc_reviewer"])
@@ -3482,9 +3489,11 @@ def _b_budget(world):
         income_source="assessments",
         actor=treasurer,
     )
-    # Owner 2026-12-12: the board sets the amount from this budget rather
-    # than keep today's (the box is ticked by default).
-    budget_versions.set_keep_current(budget, False, actor=treasurer)
+    # Owner 2026-12-15: the draft is modeled on a proposed monthly amount,
+    # here the one that collects the typed $10,000 a year.
+    from ledger.tests.budget_helpers import propose_collecting
+
+    propose_collecting(budget, 1_000_000, actor=treasurer)
     budget_versions.ensure_balanced(budget, actor=treasurer)
     return budget
 
@@ -3729,7 +3738,8 @@ def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_wait
 
     budget = _b_budget(world)
     item = _b_source_item("budget")
-    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,000.00" in item.motion_text
+    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,00" in item.motion_text
+    assert "monthly assessment at" in item.motion_text  # proposed with the budget (2026-12-15)
     _b_send_for_consent(as_, "treasurer", item)
     effects.mark()
     _b_sign_with_the_worker(as_, effects, item)

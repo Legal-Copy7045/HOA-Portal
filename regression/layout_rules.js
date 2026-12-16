@@ -493,7 +493,7 @@ function cutOff() {
     if (!i.value || i.closest('details:not([open])')) continue;
     const r = i.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0) || r.width >= 320) continue;
-    // A box already about as wide as the screen (a phone) cannot be made wider (0.113 walk).
+    // A box already about as wide as the screen (a phone) cannot be made wider (0.114 walk).
     if (r.width >= 0.75 * window.innerWidth) continue;
     if (i.scrollWidth > i.clientWidth + 4) {
       const label = (i.id && document.querySelector(`label[for="${i.id}"]`)) || null;
@@ -509,9 +509,9 @@ function cutOff() {
 // Report 2026-12-15 (Annual Board Letter): the facts sheet ran thousands of pixels down a narrow right
 // column beside a mostly empty left column. A side column more than three times as tall as the main
 // column and over 2000px (about two screens of empty page) taller is the main content: give it the
-// full width. A short main card beside a board's actions panel is not (0.113 walk: agenda items). The main column is every
+// full width. A short main card beside a board's actions panel is not (0.114 walk: agenda items). The main column is every
 // child in the first child's column (a .split-flow continues it under the side column); a column
-// stacked under it (a phone) is not beside it (0.113 walk).
+// stacked under it (a phone) is not beside it (0.114 walk).
 function lopsided() {
   const main = document.querySelector('#main') || document.body;
   const found = [];

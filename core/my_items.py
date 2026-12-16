@@ -2304,8 +2304,8 @@ def _balance_items(user, roles) -> list[Item]:
     payable = _payable_online(user)
     payers = payer_lot_ids(user, roles)
     for lot in Lot.objects.for_user(user).filter(pk__in=payers).order_by("number"):
-        since = roles.lot_since.get(lot.pk)
-        statement = owner_statement(lot.pk, since)
+        # The household's whole account (D-OWN-ERA, owner 2026-12-15).
+        statement = owner_statement(lot.pk, None)
         if statement.balance <= 0:
             continue
         oldest = amount_due(lot.pk).due_on
@@ -2322,7 +2322,7 @@ def _balance_items(user, roles) -> list[Item]:
         tone = "danger" if oldest is not None and oldest < today else "warning"
         tone = "info" if upcoming else tone
         due_on = oldest
-        if covers_balance(bank_processing(user, lot.pk, since), statement.balance):
+        if covers_balance(bank_processing(user, lot.pk, None), statement.balance):
             # 0.106.0 review BUG-003: money on its way for all of it is not overdue.
             tone, when, due_on = "info", " · a bank payment for it is processing", None
         offline = {}

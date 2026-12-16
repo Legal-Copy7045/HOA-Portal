@@ -136,7 +136,34 @@ def _budget_motion(budget) -> str:
     return (
         f"Resolved, that the board adopts the {budget} as proposed: income "
         f"{format_cents(s['income'])}, expenses {format_cents(s['expense'])}, net "
-        f"{format_cents(s['net'])}."
+        f"{format_cents(s['net'])}{_budget_assessment_words(budget)}."
+    )
+
+
+def _budget_assessment_words(budget) -> str:
+    """The proposed monthly {term} the board adopts with the budget (owner
+    2026-12-15: the budget and the change to the {term} are proposed
+    together): ", and sets the monthly assessment at $X per home from
+    January 2027 (now $Y)", or ", and keeps ... at $Y"; "" without one."""
+    from community.terms import term_text
+    from ledger import dues
+
+    if budget.status != "draft":
+        return ""
+    amount = dues.budget_amount(budget)
+    if amount <= 0:
+        return ""
+    term = term_text("{term}")
+    preview = dues.preview_for_budget(budget)
+    if preview is None:
+        return f", and keeps the monthly {term} at {format_cents(amount)} per home"
+    now = dues.current_amount()
+    was = f" (now {format_cents(now)})" if now is not None else ""
+    # Review BUG-008 (0.115): adopted after that month has begun, it starts
+    # the month after adoption (dues.budget_start).
+    return (
+        f", and sets the monthly {term} at {format_cents(amount)} per home from "
+        f"{preview['month']:%B %Y} or the month after adoption if later{was}"
     )
 
 

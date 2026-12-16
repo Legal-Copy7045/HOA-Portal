@@ -33,3 +33,7 @@
 - feature: "D35: the board moves a payment or credit to another account of the lot (Move to account; board only, reason required, reversal + copy, audited; not across lots; never a charge)"
   since: M5
   match: ["^unit:ledger/tests/test_fixmoney\\.py::test_(board_moves|only_the_board)"]
+- feature: "D-OWN-ERA (0.115, owner 2026-12-15): an owner never owes charges from before their ownership: entries dated when nobody on record owned the home go to no account (never the next owner's), older placements are moved off daily (own_era_check), the household sees its whole shared account, a transfer after the owners' death starts a new account, and the board's home page shows No owner on record"
+  since: M5
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_own_era\\.py::"]

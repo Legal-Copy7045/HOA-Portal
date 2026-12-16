@@ -1526,7 +1526,7 @@ FUNCTIONS += (
         "bank_feed.statement_import",
         "Finance",
         "Statement import: preview, commit once, audit without descriptions or account numbers",
-        # 0.113.0: the same import from Upload a statement on Reconcile, without the Bank feed switch.
+        # 0.114.0: the same import from Upload a statement on Reconcile, without the Bank feed switch.
         ("bankfeeds.yaml", "page_rework_0113.yaml"),
         _bp.who("bank_feed.statement_import"),
     ),
@@ -1752,6 +1752,7 @@ FUNCTIONS += (
         (
             "assessment_split_0101.yaml",
             "finance_049.yaml",
+            "propose_amount_0115.yaml",
         ),
         _BOOKS_WALKED,
     ),

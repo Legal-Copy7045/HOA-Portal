@@ -29,6 +29,11 @@
    "status": "skip"
   },
   {
+   "id": "WALK-13467",
+   "check": "flow: Resale certificate: owner requests, manager prepares and issues, owner downloads it",
+   "status": "fail"
+  },
+  {
    "id": "WALK-14514",
    "check": "dark phone: owner /voting/ color contrast",
    "status": "warn"

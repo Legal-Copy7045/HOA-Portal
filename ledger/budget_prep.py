@@ -104,6 +104,14 @@ def homes() -> int:
     return Lot.objects.unscoped("budget homes").count()
 
 
+def paying_homes(budget: Budget | None) -> int:
+    """The homes expected to pay the {term} (owner 2026-12-15): the budget's
+    own figure when the board set one, else every home."""
+    if budget is not None and budget.paying_homes:
+        return budget.paying_homes
+    return homes()
+
+
 def reserve_contribution() -> tuple[int | None, object]:
     """(annual contribution of the latest adopted reserve plan, snapshot)."""
     from ledger import reserve_plan
@@ -132,23 +140,34 @@ def offsets_assessment(line) -> bool:
     )
 
 
-def per_home(budget: Budget | None, *, lines=None, keep: bool | None = None) -> dict:
+def per_home(
+    budget: Budget | None,
+    *,
+    lines=None,
+    keep: bool | None = None,
+    proposed: int | None = None,
+) -> dict:
     """The monthly {term} per home this budget needs, and the amount adopting
-    it charges: the need, or today's amount when the board keeps it (a draft
-    whose box "keep today's amount" is ticked, owner 2026-12-12; ``keep``
-    overrides the budget's box)."""
+    it charges.
+
+    On a draft the reserve contribution is the rest of the {term} (owner
+    2026-12-15: one reserve contribution line), so it never sets the amount:
+    the need is operating expenses less the income that lowers the {term}.
+    The amount is the board's proposed amount (``Budget.proposed_monthly_cents``,
+    "Propose assessment amount", owner 2026-12-15; ``proposed`` overrides it),
+    never below the need; with none proposed, today's amount when the draft's
+    "keep today's amount" default applies (owner 2026-12-12; ``keep``
+    overrides it), else the need rounded up. An adopted budget's lines are
+    the amount."""
     from ledger.budget_versions import is_rest_line
 
     lines = list(budget.lines.all()) if lines is None else lines
     draft = budget is None or budget.status == "draft"
     if draft:
-        # On a draft the reserve contribution that takes the rest of the
-        # assessment (``budget_versions.sync_assessment``) follows the amount,
-        # never sets it; an adopted budget's lines are the amount.
         lines = [line for line in lines if not is_rest_line(line)]
     expense = sum(line.annual_cents for line in lines if line.kind == LineKind.EXPENSE)
     other = sum(line.annual_cents for line in lines if offsets_assessment(line))
-    count = homes()
+    count = paying_homes(budget)
     need = max(expense - other, 0)
     step, citation = rule_with_citation(ROUNDING_RULE)
     step = max(int(step or 1), 1)
@@ -158,24 +177,48 @@ def per_home(budget: Budget | None, *, lines=None, keep: bool | None = None) -> 
     from ledger.dues import current_amount
 
     current = current_amount()
+    if proposed is None and budget is not None and budget.proposed_monthly_cents is not None:
+        if draft:
+            proposed = budget.proposed_monthly_cents
+        elif (
+            count
+            and sum(
+                line.annual_cents
+                for line in lines
+                if line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
+            )
+            == budget.proposed_monthly_cents * count * 12
+        ):
+            # Adopted on the proposed amount: its lines collect exactly that
+            # (no rounding step applies to an amount the board proposed).
+            proposed = needed = budget.proposed_monthly_cents
     if keep is None:
         keep = budget is not None and draft and budget.keep_current_assessment
     # A draft with nothing to pay for yet (no need) has nothing to keep.
     can_keep = bool(current and count and need and needed < current)
-    kept = bool(keep and can_keep)
-    monthly = current if kept else needed
+    short = bool(proposed is not None and count and proposed < needed)
+    if proposed is not None and count:
+        monthly = max(proposed, needed)
+    else:
+        monthly = current if keep and can_keep else needed
+    # Today's amount kept above the need (the difference goes to the reserve).
+    kept = bool(can_keep and monthly == current)
     change = monthly - current if current is not None else None
     return {
         "expense_cents": expense,
         "other_income_cents": other,
         "need_cents": need,
         "homes": count,
+        "all_homes": homes(),
         "exact_cents": exact,
         "needed_monthly_cents": needed,
         "monthly_cents": monthly,
-        # Today's amount kept above the need (the difference goes to the reserve).
         "kept": kept,
         "can_keep": can_keep,
+        # The board's proposed amount (None: the default above), and whether
+        # it is below what the operating costs need (the need is used).
+        "proposed_cents": proposed,
+        "proposal_short": short,
         "rounding_cents": step,
         "citation": citation,
         "annual_total_cents": monthly * count * 12,
@@ -200,8 +243,8 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
       reserve-bound capital contributions), per home per month, rounded UP to
       the cent, so the running costs are always covered;
     * ``reserve_month_cents``: the rest of the amount, the reserve
-      contribution: what the board set plus, when it keeps today's amount,
-      everything above the need (and any rounding).
+      contribution: everything above the operating costs (one line, owner
+      2026-12-15).
 
     The year's figures add up the same way: ``operating_year_cents`` is the
     budget's own operating need and ``reserve_year_cents`` the rest of what
@@ -221,13 +264,6 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
 
     lines = list(budget.lines.all()) if lines is None else list(lines)
     figures = per_home(budget, lines=lines, keep=keep)
-    board_reserve = sum(
-        line.annual_cents
-        for line in lines
-        if line.kind == LineKind.EXPENSE
-        and line.role == LineRole.RESERVE_CONTRIBUTION
-        and not budget_versions.is_rest_line(line)
-    )
     capital = sum(
         line.annual_cents
         for line in lines
@@ -254,16 +290,10 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
     snapshot = reserve_plan.latest_snapshot()
     if snapshot is not None:
         plan_cents = snapshot.needed_contribution_cents
-    assessment_income = sum(
-        line.annual_cents
-        for line in lines
-        if line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
-    )
     return {
         **figures,
         "operating_expense_cents": operating,
         "operating_net_cents": operating - other,
-        "board_reserve_cents": board_reserve,
         "kept_year_cents": collected - figures["need_cents"] if figures["kept"] else 0,
         "capital_cents": capital,
         "operating_month_cents": operating_month,
@@ -278,12 +308,10 @@ def assessment_split(budget: Budget | None, *, lines=None, keep: bool | None = N
         else None,
         "reserve_short_cents": max(plan_cents - reserve_year, 0) if plan_cents is not None else 0,
         "unassigned_cents": budget_versions.summary(budget, lines)["net_total"] if lines else 0,
-        "needs_sync": bool(months)
-        and (
-            figures["kept"]
-            or (figures["can_keep"] and not getattr(budget, "keep_current_assessment", True))
-        )
-        and assessment_income != collected,
+        "needs_sync": budget is not None
+        and budget.status == "draft"
+        and bool(months)
+        and budget_versions.needs_sync(budget, lines=lines),
     }
 
 
@@ -314,6 +342,24 @@ def spending_check(budget: Budget, split: dict | None = None) -> dict | None:
             return None
         return {"year": year, "actual_cents": actual, "budgeted_cents": budgeted}
     return None
+
+
+def _reserve_proposal(plan: list[dict], figures: dict) -> int | None:
+    """A new draft's proposed monthly amount (owner 2026-12-15): when it
+    starts with a reserve contribution (the reserve plan's, or the historic
+    budget's transfer), the amount that covers the costs and that
+    contribution, if today's amount does not already; else None (today's
+    amount, or the need). The reserve contribution itself is then the rest
+    of the amount, one line (``budget_versions.sync_assessment``)."""
+    from ledger.dues import current_amount
+
+    if not any(p.get("role") and p["annual_cents"] > 0 for p in plan):
+        return None
+    amount = figures["monthly_cents"]
+    current = current_amount()
+    if not amount or (current is not None and amount <= current):
+        return None
+    return amount
 
 
 def prepare_next(
@@ -447,7 +493,8 @@ def prepare_next(
         increase = f", plus {increase_bp / 100:g}%" if increase_bp else ""
         Budget.objects.filter(pk=budget.pk).update(
             notes=f"Prepared from the FY{source.fiscal_year} budget: {BASES[basis].lower()}"
-            f"{increase}."
+            f"{increase}.",
+            proposed_monthly_cents=_reserve_proposal(plan, figures),
         )
     record_event(
         "budget.prepared",
@@ -465,6 +512,7 @@ def prepare_next(
     # the monthly amount collects and the reserve contribution the rest.
     from ledger import budget_versions
 
+    budget.refresh_from_db()  # the proposed amount was set by an update
     budget_versions.sync_assessment(budget, actor=actor, request=request)
     budget.refresh_from_db()
     return budget
@@ -751,7 +799,8 @@ def prepare_from_historic(
         increase = f", plus {increase_bp / 100:g}%" if increase_bp else ""
         Budget.objects.filter(pk=budget.pk).update(
             notes=f"Prepared from the historic FY{fiscal_year} budget (imported, unaudited)"
-            f"{increase}."
+            f"{increase}.",
+            proposed_monthly_cents=_reserve_proposal(plan, figures),
         )
     record_event(
         "budget.prepared_from_historic",
@@ -769,6 +818,7 @@ def prepare_from_historic(
     # the monthly amount collects and the reserve contribution the rest.
     from ledger import budget_versions
 
+    budget.refresh_from_db()  # the proposed amount was set by an update
     budget_versions.sync_assessment(budget, actor=actor, request=request)
     budget.refresh_from_db()
     return budget

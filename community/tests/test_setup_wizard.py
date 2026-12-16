@@ -228,9 +228,11 @@ def test_big_change_to_the_monthly_charge_asks_first(client, board):
     response = save(client, "charge", data)
     assert response.status_code == 200 and b"Please confirm" in response.content
     assert GoverningRule.objects.get(key="dues.monthly_cents").value == "4500"
+    # Owner 2026-12-15: an amount in effect changes only by a board
+    # resolution, named on Community settings; the wizard says so.
     response = save(client, "charge", {**data, "confirm": "yes"})
-    assert response.status_code == 302
-    assert GoverningRule.objects.get(key="dues.monthly_cents").value == "9000"
+    assert b"board resolution" in response.content or response.status_code == 302
+    assert GoverningRule.objects.get(key="dues.monthly_cents").value == "4500"
 
 
 def test_rule_notes_are_kept(client, board):

@@ -134,7 +134,14 @@ class LedgerEntry(ScopedAppendOnlyModel):
         return f"entry #{self.pk}"
 
     def save(self, *args, **kwargs) -> None:
-        if self._state.adding and self.account_id is None and not kwargs.get("raw"):
+        if (
+            self._state.adding
+            and self.account_id is None
+            and not kwargs.get("raw")
+            # A move to "no owner on record" (D-OWN-ERA) stays there, even
+            # when its closed month dates the copy today (0.117 review BUG-001).
+            and not getattr(self, "_no_account", False)
+        ):
             from ledger.accounts import for_new_entry
 
             self.account_id = for_new_entry(self)
@@ -207,6 +214,14 @@ class Budget(models.Model):
     # difference goes into the reserve contribution at adoption
     # (``ledger.budget_prep.assessment_split``).
     keep_current_assessment = models.BooleanField(default=True)
+    # Owner 2026-12-15, "Propose assessment amount": the monthly amount per
+    # home a draft is modeled on (blank: today's amount when it covers the
+    # costs, else the need); the reserve contribution is the rest. Adopting
+    # the draft schedules it (``ledger.dues.schedule_from_budget``).
+    proposed_monthly_cents = models.PositiveIntegerField(null=True, blank=True)
+    # Owner 2026-12-15: the homes expected to pay the {term}; the assessment
+    # income is amount x these homes x months. None: every home.
+    paying_homes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["-fiscal_year"]
