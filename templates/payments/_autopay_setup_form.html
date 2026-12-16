@@ -1,6 +1,6 @@
 {% load portal %}{# Auto-pay set-up (owner 2026-12-15): three cost cards like One-time payment's, Bank, Debit and Credit, each with its amount, the HOA's cost and one Cheapest; side by side on a wide screen, one above another on a phone. One form: each card's button sends its Stripe method (debit and credit both open the same card page; the card's own type sets the surcharge). #}<form method="post" action="{% url 'autopay_start' mp.lot.pk %}" data-testid="autopay-setup">{% csrf_token %}
   <input type="hidden" name="schedule" value="{{ mp.option }}">
-  {% if mp.option == "annual" %}{% include "payments/_autopay_month.html" %}{% endif %}
+  {% if mp.option == "annual" %}<input type="hidden" name="quoted_month" value="{{ mp.default_month }}">{% include "payments/_autopay_month.html" %}{% endif %}
   <p class="small">Choose how auto-pay pays {% if mp.option == "annual" %}each year{% else %}each month{% endif %}. You enter your bank or card details on a secure payment page; the portal never sees them.</p>
   <div class="grid grid-3 pay-cards" data-testid="autopay-cards">
     {% for o in mp.autopay_cards %}<div class="stat pay-method" data-testid="autopay-card-{{ o.method }}">

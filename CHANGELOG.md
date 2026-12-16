@@ -34,6 +34,7 @@ Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-
 - Pages payers see no longer name the payment provider: "a secure payment page", "the payment provider" (board pages still name it).
 - Getting started: "Pay ... automatically" no longer says "(optional)".
 - Restart the server: the When choice uses the standard choice rows.
+- Fix (PR review): annual auto-pay cards show the yearly amount for the month selected, the same figure the authorization names; choosing a month whose year differs returns to the cards with that month's amounts before anything is set up.
 
 ## 0.114.0 — 2026-12-15
 

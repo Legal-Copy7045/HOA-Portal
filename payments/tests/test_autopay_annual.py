@@ -698,3 +698,55 @@ def test_a_sale_ends_annual_autopay_and_the_credit_stays_with_the_seller(
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def _schedule_change_in_six_months(cents):
+    from ledger import dues
+
+    now = autopay._today().replace(day=1)
+    if dues.amount_for(now.year, now.month) != MONTHLY:
+        dues.schedule_from_rule(
+            amount_cents=MONTHLY, citation="Decl. 8.1", effective_month=now, actor=SYSTEM
+        )
+    day = _shift(now, 6)
+    dues.schedule_from_rule(
+        amount_cents=cents, citation="Board resolution 2026-9", effective_month=day, actor=SYSTEM
+    )
+    return day
+
+
+def test_annual_cards_show_the_year_for_the_month_chosen(client, aw):
+    """PR 172 review: the cards name what a charge in the selected month
+    takes (the authorization's figure), not the year from this month."""
+    _schedule_change_in_six_months(MONTHLY + 1_000)
+    late = _shift(autopay._today(), 6).month
+    _fresh(client, aw["owner"])
+    page = client.get(
+        reverse("my_account"), {"option": "annual", "home": aw["lot"].pk, "month": late}
+    ).content.decode()
+    expected = autopay.annual_cents(late)
+    assert expected != autopay.annual_cents(autopay._today().month)
+    assert f'name="quoted_month" value="{late}"' in page
+    assert f"${expected // 100:,}.{expected % 100:02d}" in page
+
+
+def test_another_month_with_another_year_goes_back_to_the_cards(client, aw):
+    _schedule_change_in_six_months(MONTHLY + 1_000)
+    now, late = autopay._today().month, _shift(autopay._today(), 6).month
+    _fresh(client, aw["owner"])
+    from payments.models import AutopaySetup
+
+    with system_access("test: count set-ups"):
+        before = AutopaySetup.objects.count()
+    response = client.post(
+        reverse("autopay_start", args=[aw["lot"].pk]),
+        {
+            "method": "card",
+            "schedule": "annual",
+            "annual_month": str(late),
+            "quoted_month": str(now),
+        },
+    )
+    assert response.status_code == 302 and f"month={late}" in response["Location"]
+    with system_access("test: count set-ups"):
+        assert AutopaySetup.objects.count() == before

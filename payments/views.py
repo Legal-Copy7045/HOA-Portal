@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from audit.services import record_event
 from community.models import Lot
 from core import policy, setup_mode
-from core.money import parse_cents
+from core.money import format_cents, parse_cents
 from documents.attachments import pdf_response
 from payments import checkout as flow
 from payments import differences, hub
@@ -517,6 +517,25 @@ def autopay_start(request, lot_id):
     lot = _autopay_lot(request, lot_id)
     if request.method != "POST":
         return redirect(hub.option_url(lot.pk, hub.MONTHLY))
+    # PR 172 review: the cards showed the amount for the month selected when
+    # the page opened. Another month with a different yearly amount goes back
+    # to the cards with that month's figures before anything is set up.
+    chosen, quoted = request.POST.get("annual_month", ""), request.POST.get("quoted_month", "")
+    if (
+        request.POST.get("schedule") == auto.ANNUAL
+        and chosen.isdigit()
+        and quoted.isdigit()
+        and chosen != quoted
+        and 1 <= int(chosen) <= 12
+        and 1 <= int(quoted) <= 12
+        and auto.annual_cents(int(chosen)) != auto.annual_cents(int(quoted))
+    ):
+        messages.info(
+            request,
+            f"A yearly payment in {auto.month_name(int(chosen))} is "
+            f"{format_cents(auto.annual_cents(int(chosen)))}: check the amounts and choose again.",
+        )
+        return redirect(hub.option_url(lot.pk, hub.ANNUAL, month=int(chosen)))
     try:
         url = auto.start_setup(
             request.user,

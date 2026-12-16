@@ -340,6 +340,24 @@ def _day_text(day: int) -> str:
     return f"{day}{suffix}"
 
 
+def annual_first(annual_month: int | None) -> str:
+    """The first period an annual charge in ``annual_month`` covers: this
+    year's month when it has not passed, else next year's (this month when
+    blank)."""
+    if not annual_month:
+        return ""
+    today = _today()
+    year = today.year if annual_month >= today.month else today.year + 1
+    return f"{year:04d}-{annual_month:02d}"
+
+
+def annual_cents(annual_month: int | None) -> int:
+    """The yearly amount an annual charge in ``annual_month`` takes, as the
+    authorization names it (PR 172 review: the set-up cards show this, not
+    the year from this month)."""
+    return yearly_cents(annual_first(annual_month))
+
+
 def authorization_text(schedule: str, annual_month: int | None, method_type: str = "") -> str:
     """What the payer authorizes, in one or two sentences, for the set-up
     options, the schedule form and Stripe's page (D47): which schedule and
@@ -348,12 +366,7 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
     from community.terms import term_text
 
     if schedule == ANNUAL:
-        first = ""
-        if annual_month:
-            today = _today()
-            year = today.year if annual_month >= today.month else today.year + 1
-            first = f"{year:04d}-{annual_month:02d}"
-        amount = yearly_cents(first)
+        amount = annual_cents(annual_month)
         text = term_text(
             f"{format_cents(amount)} once a year in "
             f"{month_name(annual_month)} (on the {_day_text(_due_day())}), for the next "
