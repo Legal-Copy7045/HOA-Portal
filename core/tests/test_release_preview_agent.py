@@ -442,7 +442,7 @@ def test_the_agent_tracks_main_while_a_preview_runs():
     """The release check, Install now's branch rule, the test-box soak and
     the update's arguments all follow main on a preview (D198)."""
     assert 'TRACK="$(update_track "$BRANCH" "$(env_value ALLOW_BRANCH)")"' in AGENT
-    assert 'g fetch --quiet --tags origin "$TRACK"' in AGENT
+    assert 'g fetch --tags origin "$TRACK"' in AGENT  # not --quiet (0.118 EXP-001)
     assert 'branch_allowed "$TRACK"' in AGENT
     assert '[ "${TRACK:-$BRANCH}" = "main" ] || UPDATE_ARGS=(--ref "${TRACK:-$BRANCH}")' in AGENT
     assert 'elif [ "$STATE" = "requested" ] && [ "$TRACK" = "main" ]' in AGENT
@@ -508,7 +508,7 @@ def test_a_failed_release_check_says_why_and_a_working_one_clears_it():
     is recorded for System status instead of freezing "Last checked"."""
     check = AGENT[AGENT.index("check() {") :]
     check = check[: check.index("\n}\n")]
-    fail = check.index('if ! g fetch --quiet --tags origin "$TRACK"; then')
+    fail = check.index('if ! fetch_out="$(g fetch --tags origin "$TRACK" 2>&1)"; then')
     assert check.index('record_check_error "Could not fetch', fail) < check.index("return 0", fail)
     assert check.index('record_check_error ""') < check.index("TARGET=")
     assert "UPDATE core_updatestatus SET check_error = :'err' WHERE id = 1;" in AGENT
