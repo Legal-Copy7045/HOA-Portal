@@ -4,7 +4,9 @@ Owner 2026-12-14: "I keep finding little UI issues, such as buttons too close to
 How do we get to a place where these UI elements don't keep reoccurring, or that I don't have to
 keep finding them and reporting them?"
 
-Three layers, in this order. A screenshot goes to the owner only after all three.
+Three layers, in this order. A screenshot goes to the owner only after all three, and only for a
+meaningful visual change, with or after the merge, never holding a release (owner 2026-12-16;
+`development.md`, "Function first, polish after").
 
 1. **Shared styles only** (`core/tests/test_layout_one_offs.py`). Button rows (`.form-actions`,
    `.actions`), forms (`.field`, `.form-grid`, `.stack`), cards, panels, lists, grids and page
@@ -16,7 +18,10 @@ Three layers, in this order. A screenshot goes to the owner only after all three
    walkthrough runs them on every page type for every role, desktop and phone, up to three
    records of each type in different states (`WALK_SAMPLES`), and on every page each
    multi-person flow lands on after every step (the states the seed alone never shows). A
-   failure fails the walk.
+   failure is a low finding (D-WALK-LOWS, 0.120.2): it fails its check and is listed (the
+   pages on the nightly walk's morning list, a pull request's flows on its run), but never stops
+   the release; the next release fixes it. A pull request's walk crawls no pages, so check your
+   own changed pages before screenshots (`WALK_CRAWL=on` with `WALK_SCOPE_BASE` crawls them).
 3. **This checklist**, read against every changed page before screenshots are taken. Note in the
    PR which items were checked; a "no" is fixed first, or raised with the owner as a question.
 

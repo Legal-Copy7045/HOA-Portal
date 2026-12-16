@@ -198,10 +198,12 @@ def test_a_scoped_walk_stops_only_on_what_the_change_brings(tmp_path):
     results = _write(tmp_path, [(OLD, "fail"), (NEW, "fail"), ("flow: ARC request", "pass")])
     night = _night(tmp_path, [OLD])
     stops = walk_baseline.gate(results, night, scoped=True)
-    assert stops == [f"new: {NEW}"]
+    assert stops == []  # a layout finding is low (D-WALK-LOWS): listed, not a stop
+    assert walk_baseline.lows(results, night) == [NEW]
     assert walk_baseline.already(results, night) == [OLD]
-    # The whole walk's gate (0.110) still stops on every layout failure.
-    assert len(walk_baseline.gate(results, night, scoped=False)) == 2
+    # The whole walk's gate stops on no layout failure (D-WALK-LOWS): it lists the new one.
+    assert walk_baseline.gate(results, night, scoped=False) == []
+    assert walk_baseline.lows(results, night) == [NEW]
 
 
 def test_a_scoped_walk_always_stops_on_a_flow_that_never_reported(tmp_path):
@@ -213,7 +215,12 @@ def test_a_scoped_walk_always_stops_on_a_flow_that_never_reported(tmp_path):
 
 def test_with_nothing_to_compare_every_failure_is_the_releases(tmp_path):
     results = _write(tmp_path, [(OLD, "fail")])
-    assert walk_baseline.gate(results, tmp_path / "none.json", scoped=True) == [f"fails: {OLD}"]
+    assert walk_baseline.gate(results, tmp_path / "none.json", scoped=True) == []
+    assert walk_baseline.lows(results, tmp_path / "none.json") == [OLD]
+    errors = _write(tmp_path, [("board desktop: /arc/ has no console or CSP errors", "fail")])
+    assert walk_baseline.gate(errors, tmp_path / "none.json", scoped=True) == [
+        "fails: board desktop: /arc/ has no console or CSP errors"
+    ]
 
 
 def test_the_reference_is_last_nights_walk_when_there_is_one(tmp_path, monkeypatch):
@@ -288,6 +295,22 @@ def test_the_morning_list_without_an_earlier_night_lists_everything():
     assert "no earlier night to compare with" in lines[1] and "Failing:" in lines
 
 
+def test_the_morning_list_line_for_retried_flows_waits_for_a_workflow_release():
+    """D-WALK-LOWS: nightly_walk.py's line for flows that passed only when retried ships with the
+    next release that changes workflow files (0.120.2 left .github/ alone so its CI ran on
+    Bruce); until then warnings stay off the morning list as before."""
+    night = {
+        "not_passing": [
+            {"check": "flow retried: Live meeting", "status": "warn"},
+            {"check": "dark phone: owner /directory/ color contrast", "status": "warn"},
+        ]
+    }
+    lines = nightly_walk.morning(night, None)
+    assert not any("dark phone" in line for line in lines)
+    roadmap = (ROOT / "docs" / "claude" / "roadmap.md").read_text()
+    assert "flow retried: " in roadmap and "nightly_walk.py" in roadmap
+
+
 def test_a_long_morning_list_is_cut():
     many = {
         "not_passing": [
@@ -351,3 +374,33 @@ def test_the_night_keeps_its_results_and_writes_the_morning_list_before_the_arti
     assert lines[0].endswith("nightly_walk.py keep") and lines[1].endswith(
         "nightly_walk.py morning"
     )
+
+
+def _scoped_stage(monkeypatch, scope):
+    from regression import run
+
+    monkeypatch.setattr(run.shutil, "which", lambda _name: "/usr/bin/node")
+    monkeypatch.setattr(run, "walk_scope_plan", lambda st: scope)
+    opened = []
+    monkeypatch.setattr(run, "_demo_site", lambda st, **kw: opened.append(kw) and None)
+    st = run.Stage.__new__(run.Stage)
+    added = []
+    st.add = lambda check, status, detail="", evidence="": added.append((check, status))
+    run.stage_walkthrough(st)
+    return added, opened
+
+
+def test_a_pull_requests_walk_crawls_no_pages_unless_asked(monkeypatch):
+    """D-WALK-LOWS (owner 2026-12-16): the page crawl is the nightly walk's only; a pull
+    request's walk runs its flows and guide checks. WALK_CRAWL=on crawls the scope's pages."""
+    monkeypatch.delenv("WALK_CRAWL", raising=False)
+    pages_only = {"pages": ["/arc/"], "flows": [], "guides": False}
+    added, opened = _scoped_stage(monkeypatch, pages_only)
+    assert added == [("walk scope: something to walk", "pass")] and not opened
+    _added, opened = _scoped_stage(monkeypatch, {**pages_only, "flows": ["arc"]})
+    assert len(opened) == 1  # the flows still walk
+    monkeypatch.setenv("WALK_CRAWL", "on")
+    _added, opened = _scoped_stage(monkeypatch, pages_only)
+    assert len(opened) == 1
+    source = (ROOT / "regression" / "run.py").read_text(encoding="utf-8")
+    assert "walk: no page crawl" in source
