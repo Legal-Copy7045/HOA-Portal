@@ -257,3 +257,20 @@ def test_every_step_that_saves_rechecks_the_skip(w):
         service._touch(letter, "state")
     letter.refresh_from_db()
     assert letter.updated_at == before
+
+
+def test_a_skip_recorded_while_the_facts_are_computed_stops_the_start(w, monkeypatch):
+    """Aikido (0.116.0): start checks the skip again under the year's lock."""
+    from governance import letter_facts
+
+    real = letter_facts.build
+
+    def build_then_skip(year):
+        sheet = real(year)
+        service.skip_year(year, reason=REASON, actor=w["other"])
+        return sheet
+
+    monkeypatch.setattr(letter_facts, "build", build_then_skip)
+    with pytest.raises(service.LetterError, match="chose not to send"):
+        service.start(FY, actor=w["pres"])
+    assert not PresidentsLetter.objects.exists()

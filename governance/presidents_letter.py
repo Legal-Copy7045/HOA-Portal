@@ -292,6 +292,14 @@ def start(fiscal_year: int, *, actor, request=None) -> PresidentsLetter:
         return existing
     sheet = letter_facts.build(fiscal_year)
     with transaction.atomic():
+        # The same lock as skip_year: a skip recorded while the facts were
+        # computed stops the start (0.116.0 review, Aikido).
+        lock(LetterSkip, fiscal_year)
+        if skip_for(fiscal_year) is not None:
+            raise LetterError(SKIPPED_MESSAGE)
+        existing = PresidentsLetter.objects.filter(fiscal_year=fiscal_year).first()
+        if existing is not None:
+            return existing
         letter = PresidentsLetter.objects.create(
             fiscal_year=fiscal_year,
             facts=sheet,
