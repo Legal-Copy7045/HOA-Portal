@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.121.0 — 2026-12-16
+
+Finance fix 1: the chart of accounts and the budget use one list, and money one fund owes the other is shown as owed, not as fund balance (owner, 2026-12-16: "I'd expect them to be the same", and "Yes, fix all of them" for the finance review).
+
+- Change: a budget line's Category list is the chart of accounts' expense accounts, by number, under their headings (5000 Operating expenses, 6000 Fees, taxes and adjustments); picking an account with no expense line yet makes one. Income lines name the account they read.
+- Change: the reserve contribution is a transfer between funds (3900), never an expense. 1960 Due from the operating fund, 2960 Due to the reserve fund, 1970 Due from the reserve fund and 2970 Due to the operating fund are standard accounts on every chart. A one-time update retires the old "RESERVE Reserve contribution" expense line (it no longer shows under Needs a number) and moves draft budgets' lines on it to the one reserve contribution line.
+- Change: when one fund holds the other's money (a reserve special assessment collected into operating, the contribution held until the annual transfer), the books show it as due to / due from in each fund. The balance sheet adds an All funds table whose totals leave those amounts out.
+- Change: the reserve is reported as its fund balance, with the cash in its own accounts beneath, on the Finance overview, the resale certificate and percent funded.
+- Change: the November sweep measures the operating fund balance: cash plus what homes owe, less bills approved but not yet paid and prepayments. It moves reserve money operating holds to the reserve, whatever the target, as far as cash allows.
+- Change: one budget versus actual from the books everywhere: each account counted once, the reserve contribution line's actual is the contribution set aside (other transfers on their own row), every income account maps to a budget source, and interest the reserve earns stays out of operating's other income.
+- Fix: accounts with a job of their own (the books' own, owner ledger, loans between funds) can no longer be merged into another account.
+
 ## 0.120.2 — 2026-12-16
 
 Releases are no longer held up by cosmetic findings (owner, 2026-12-16: "when we find a low severity issue, such as cut-off text or non-functional issues, can we let the test pass, and build the fix into a future release?").
