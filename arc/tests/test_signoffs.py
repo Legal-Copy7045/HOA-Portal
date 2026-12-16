@@ -168,6 +168,20 @@ def test_neighbor_downloads_plans_but_not_signed_forms(
     assert client.get(reverse("signoff_file", args=[row.pk, signed.pk])).status_code == 404
 
 
+def test_neighbors_never_see_township_permit_papers(client, w, django_capture_on_commit_callbacks):
+    """Aikido #15 (owner 2026-12-16): neighbors see the plans only."""
+    _send(w, django_capture_on_commit_callbacks)
+    permit = attach(
+        w["req"], pdf("permit.pdf"), actor=w["applicant"], label=f"{arc.PERMIT_LABEL}: Building"
+    )
+    with system_access("t"):
+        row = SignoffRequest.objects.get(lot=w["portal_lot"])
+    client.force_login(w["neighbor"])
+    assert client.get(reverse("signoff_file", args=[row.pk, permit.pk])).status_code == 404
+    page = client.get(reverse("signoff_detail", args=[row.pk])).content.decode()
+    assert "plans.pdf" in page and "permit.pdf" not in page
+
+
 def test_an_old_emailed_link_sends_the_owner_to_sign_in_then_their_page(client, w):
     import secrets
 
