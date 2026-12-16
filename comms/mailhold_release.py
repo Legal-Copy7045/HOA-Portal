@@ -74,6 +74,7 @@ REASONS = {
     "number_changed": "the number is no longer theirs",
     "no_device": "no device signed up for notifications now",
     "paper_refused": "the paper mailing could not be sent again",
+    "owner_changed": "the home was sold while it was held, and it is not a notice",
     "not_sent": "the channel did not send it",
     "unreadable": "the kept copy could not be opened",
     "hold_on": "the message hold was switched on again",
@@ -814,6 +815,75 @@ def _release_one(release, held, payload) -> tuple[str, str]:
     return "skipped", "gone"
 
 
+# Notices whose delivery is a legal record: a home sold while one was held
+# gets it re-addressed to its owners now (Aikido #18, owner 2026-12-16).
+READDRESSED_KINDS = ("meeting", "budget", "voting")
+
+
+def _for_owners_now(mailing, *, actor):
+    """The mailing to release: as it is when every letter's people still own
+    its home (and a statement's account is still the open one); otherwise a
+    new mailing made from it, where a notice's letter for a sold home goes to
+    its owners now, and any other letter for a sold home (a statement, a
+    letter about the seller's own account) is left out. None when nothing is
+    left to send (Aikido #18, owner 2026-12-16: re-address legal notices,
+    block statements)."""
+    from audit.services import record_event
+    from community.models import Ownership
+    from ledger.accounts import current_account_id
+
+    groups = list(mailing.groups or [])
+    with system_access("held paper: owners now"):
+        lot_ids = {g.get("lot") for g in groups if isinstance(g, dict) and g.get("lot")}
+        owners: dict[int, list[int]] = {}
+        for lot_id, person_id in (
+            Ownership.objects.active()
+            .filter(lot_id__in=lot_ids)
+            .order_by("start_date", "pk")
+            .values_list("lot_id", "person_id")
+        ):
+            owners.setdefault(lot_id, []).append(person_id)
+        kept, changed = [], False
+        for g in groups:
+            lot_id = g.get("lot") if isinstance(g, dict) else None
+            if not lot_id:
+                kept.append(g)
+                continue
+            now = owners.get(lot_id, [])
+            stale = bool(set(g.get("people") or []) - set(now)) or (
+                g.get("account") is not None and g["account"] != current_account_id(lot_id)
+            )
+            if not stale:
+                kept.append(g)
+                continue
+            changed = True
+            if mailing.kind in READDRESSED_KINDS and now:
+                kept.append({**g, "people": now})
+        if not changed:
+            return mailing
+        if not kept:
+            return None
+        fields = {
+            f.name: getattr(mailing, f.name)
+            for f in mailing._meta.concrete_fields
+            if f.name not in ("id", "groups", "homes_count", "letters_count", "created_at")
+        }
+        fields["created_by"] = actor
+        copy = type(mailing).objects.create(
+            **fields,
+            groups=kept,
+            homes_count=len({g.get("lot") for g in kept if isinstance(g, dict)}),
+            letters_count=len(kept),
+        )
+    record_event(
+        "mailing.owners_changed_on_release",
+        actor=actor,
+        target=copy,
+        metadata={"mailing_id": mailing.pk, "new_mailing_id": copy.pk},
+    )
+    return copy
+
+
 def _release_paper(release, content: dict) -> tuple[str, str]:
     """Queue the same mailing's send again through the print service (its
     own page then follows it; the service's plan reads the addresses now)."""
@@ -827,6 +897,9 @@ def _release_paper(release, content: dict) -> tuple[str, str]:
         mailing = Mailing.objects.filter(pk=content["mailing_id"]).first()
     if mailing is None:
         return "skipped", "paper_refused"
+    mailing = _for_owners_now(mailing, actor=release.decided_by)
+    if mailing is None:
+        return "skipped", "owner_changed"
     category = None
     if content.get("category_id"):
         from operations.models import ExpenseCategory
