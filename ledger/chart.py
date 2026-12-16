@@ -896,6 +896,16 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
                 "This is one of the books' own accounts: the statements read it by its number "
                 "and name, so it cannot be merged into another."
             )
+        why = role_of(source)
+        if why:
+            raise ChartError(
+                f"{source.label} is {why}: merge another account into it instead, never it "
+                "into another."
+            )
+        if target.fixed:
+            raise ChartError(
+                f"{target.label} is one of the books' own accounts: nothing is merged into it."
+            )
         if not target.active or target.merged_into_id:
             raise ChartError("Merge into an account in use: bring it back first.")
         if source.kind != target.kind:
@@ -969,14 +979,52 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
     return target
 
 
+def role_of(account: ChartAccount) -> str:
+    """Why an account has a job of its own in the books (finance review F17,
+    owner 2026-12-16), else "": one of the books' own accounts (transfers and
+    amounts between funds, the opening fund balance...), an account the owner
+    ledger posts to (Accounting setup: assessments, owner credits, the
+    surplus credited to owners...), or a loan between funds. Such an account
+    is never merged into another (an ordinary account may be merged into it)."""
+    if account.fixed:
+        return "one of the books' own accounts"
+    return _roles().get(account.pk, "")
+
+
+def _roles() -> dict[int, str]:
+    """{account id: why it has a job of its own}, read once per page."""
+    from core import request_cache
+
+    def read() -> dict[int, str]:
+        from ledger.books.models import GLCategory
+        from ledger.models import AccountingSetup
+
+        index = _index()
+        out: dict[int, str] = {}
+        reserved = GLCategory.objects.filter(key__in=funds.RESERVED_CATEGORIES)
+        for label in (c.account for c in reserved):
+            if (acc := index.get(norm(label))) is not None:
+                out[acc.pk] = "a loan between funds"
+        for label in AccountingSetup.get().accounts().values():
+            if (acc := index.get(norm(label))) is not None:
+                out[acc.pk] = "an account the owner ledger posts to (Accounting setup)"
+        return out
+
+    return request_cache.remember("chart.roles", read)
+
+
 def merge_choices(account: ChartAccount) -> list[ChartAccount]:
     """The accounts ``account`` may be merged into: active, same type, a fund
-    that fits."""
+    that fits, never one of the books' own accounts; none for an account
+    with a job of its own (``role_of``, F17)."""
+    if role_of(account):
+        return []
     return [
         a
         for a in choices(account.kind)
         if a.pk != account.pk
         and a.merged_into_id is None
+        and not a.fixed
         and (not a.fund or not account.fund or a.fund == account.fund)
     ]
 

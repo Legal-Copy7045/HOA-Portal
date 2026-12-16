@@ -204,7 +204,48 @@ def income_statement(
     }
 
 
+def income_accounts() -> dict[str, list[str]]:
+    """Each budget income source and the chart accounts its actual is read
+    from: one table for every budget-versus-actual (finance review F6, owner
+    2026-12-16). Owner credits and adjustments reduce assessments; bank
+    interest, other income, card surcharges and recovered bad debt are other
+    income."""
+    from ledger.books.models import GLCategory
+    from ledger.models import AccountingSetup, IncomeSource
+
+    gl = AccountingSetup.get().accounts()
+    cats = dict(
+        GLCategory.objects.filter(key__in=["interest_income", "other_income"]).values_list(
+            "key", "account"
+        )
+    )
+    table = {
+        IncomeSource.ASSESSMENTS: [gl.get("assessment"), gl.get("credit")],
+        IncomeSource.RESALE_FEES: [gl.get("resale_fee")],
+        IncomeSource.SPECIAL: [gl.get("special_assess")],
+        IncomeSource.CAPITAL: [gl.get("capital_contrib")],
+        IncomeSource.OTHER: [
+            gl.get("other_charge"),
+            gl.get("late_fee"),
+            gl.get("interest"),
+            gl.get("legal_cost"),
+            gl.get("card_surcharge"),
+            gl.get("bad_debt_recovered"),
+            cats.get("interest_income"),
+            cats.get("other_income"),
+        ],
+    }
+    from ledger import chart
+
+    return {
+        source: list(dict.fromkeys(chart.canonical(a) for a in accounts if a))
+        for source, accounts in table.items()
+    }
+
+
 def _budget_account(line, gl: dict) -> str | None:
+    """The one account a line is named by (its first, for an income source
+    reading several): insights' grouping key."""
     from ledger.models import IncomeSource, LineKind
 
     if line.kind == LineKind.EXPENSE and line.category_id:
@@ -214,51 +255,80 @@ def _budget_account(line, gl: dict) -> str | None:
         IncomeSource.RESALE_FEES: gl["resale_fee"],
         # A special assessment line (Balance to Zero, D115; 0.48.0 BUG-009).
         IncomeSource.SPECIAL: gl.get("special_assess"),
+        IncomeSource.CAPITAL: gl.get("capital_contrib"),
     }.get(line.income_source)
+
+
+def _line_accounts(line, income: dict) -> list[str]:
+    from ledger import chart
+    from ledger.models import LineKind
+
+    if line.kind == LineKind.EXPENSE:
+        if line.category_id:
+            return [chart.canonical(f"{line.category.code} {line.category.name}".strip())]
+        return []
+    return income.get(line.income_source, [])
+
+
+RESERVE_OTHER = "Other transfers to the reserve fund (the November sweep and others)"
 
 
 @internal("books: budget_vs_actual")
 def budget_vs_actual(
-    fiscal_year: int, through: datetime.date | None = None, basis: str | None = None
+    fiscal_year: int,
+    through: datetime.date | None = None,
+    basis: str | None = None,
+    budget=None,
 ) -> dict:
-    """Each adopted budget line against the year's actuals, monthly and to
-    date; actual figures no budget line covers are listed as unbudgeted.
-    The official basis of the year unless ``basis`` says otherwise."""
-    from ledger.models import AccountingSetup, Budget, BudgetStatus, IncomeSource, LineKind
+    """Each budget line against the year's actuals from the books, monthly
+    and to date; actual figures no budget line covers are listed as
+    unbudgeted. The one budget-versus-actual (finance review F5, owner
+    2026-12-16): every page reads this while the books are in use. The
+    official basis of the year unless ``basis`` says otherwise; the adopted
+    budget unless ``budget`` names another (a draft's own report).
+
+    Each account counts once, on the first line that reads it. The reserve
+    contribution line's actual is the contribution set aside
+    (``reserve_due.contribution_by_month``, F4); any other transfer into the
+    reserve is its own row."""
+    from ledger import reserve_due
+    from ledger.models import Budget, BudgetStatus, LineKind
 
     basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
     if through is not None:
         end = min(end, through)
     stmt = income_statement(start, end, basis=basis)
-    gl = AccountingSetup.get().accounts()
-    budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    if budget is None:
+        budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
     actual = {r["account"]: r for r in stmt["income_rows"] + stmt["expense_rows"]}
+    income = income_accounts()
     used: set[str] = set()
     rows = []
     n = len(stmt["months"])
+    transfers = list(income_statement(start, end, Fund.RESERVE, basis)["transfers"])
+    contribution = None
     if budget is not None:
         for line in budget.lines.select_related("category"):
             planned = line.monthly_cents()[:n]
-            account = _budget_account(line, gl)
-            if line.kind == LineKind.INCOME and line.income_source == IncomeSource.OTHER:
-                accounts = [gl["other_charge"], gl["late_fee"], gl["interest"], gl["legal_cost"]]
-            else:
-                accounts = [account] if account else []
             months = [0] * n
-            for a in accounts:
-                if a in actual:
-                    used.add(a)
-                    months = [x + y for x, y in zip(months, actual[a]["months"], strict=True)]
             if line.kind == LineKind.EXPENSE and (
-                # The Balance-to-Zero reserve contribution has a role and no
-                # category (0.48.0, BUG-009); older budgets name a category.
-                line.role
-                or (not any(months) and line.category and "reserve" in line.category.name.lower())
+                # The reserve contribution has a role; older budgets name a
+                # category with "reserve" in it.
+                line.role or (line.category and "reserve" in line.category.name.lower())
             ):
-                months = list(income_statement(start, end, Fund.RESERVE, basis)["transfers"])
+                if contribution is None:
+                    found = reserve_due.contribution_by_month(stmt["months"])
+                    contribution = found if found is not None else list(transfers)
+                    months = list(contribution)
+            else:
+                for a in _line_accounts(line, income):
+                    if a in actual and a not in used:
+                        used.add(a)
+                        months = [x + y for x, y in zip(months, actual[a]["months"], strict=True)]
             rows.append(
                 {
+                    "line": line,
                     "name": line.name,
                     "kind": line.kind,
                     "planned": planned,
@@ -269,11 +339,22 @@ def budget_vs_actual(
                 }
             )
     unbudgeted = [
-        {"name": r["account"], "actual_total": r["total"], "kind": kind}
+        {"name": r["account"], "actual_total": r["total"], "kind": kind, "months": r["months"]}
         for kind, key in ((LineKind.INCOME, "income_rows"), (LineKind.EXPENSE, "expense_rows"))
         for r in stmt[key]
         if r["account"] not in used
     ]
+    other = [t - c for t, c in zip(transfers, contribution or [0] * n, strict=True)]
+    if contribution is not None and any(other):
+        unbudgeted.append(
+            {
+                "name": RESERVE_OTHER,
+                "actual_total": sum(other),
+                "kind": LineKind.EXPENSE,
+                "months": other,
+                "transfer": True,
+            }
+        )
     return {
         "fiscal_year": fiscal_year,
         "basis": basis,
@@ -368,7 +449,13 @@ def annual_accounting(fiscal_year: int, basis: str | None = None) -> dict:
     basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
     op = income_statement(start, end, Fund.OPERATING, basis)
-    reserves = -op["transfers_total"]  # money moved out of operating into reserves
+    # Reserves set aside: the budget's reserve contribution (accrued less
+    # released, F4), not the sweep's surplus moved later; books from before
+    # 0.111.0 (no contribution recorded): the money moved out of operating.
+    from ledger import reserve_due
+
+    found = reserve_due.contribution_by_month(op["months"])
+    reserves = sum(found) if found is not None else -op["transfers_total"]
     net = op["income_total"] - op["expense_total"] - reserves
     return {
         "fiscal_year": fiscal_year,

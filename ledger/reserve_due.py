@@ -179,6 +179,35 @@ def owed(on: datetime.date | None = None) -> int:
     return max(0, total)
 
 
+def contribution_by_month(months: list[datetime.date]) -> list[int] | None:
+    """The budget's reserve contribution set aside in each month of
+    ``months`` (first days): accrued for that budget month, less what the
+    sweep released that month. None when no contribution was ever recorded
+    (books from before 0.111.0, or no adopted budget): the readers then fall
+    back to the transfers (finance review F4, owner 2026-12-16: the line's
+    actual is the contribution, not every transfer into the reserve)."""
+    from ledger.models import ReserveDue, ReserveDueKind
+
+    if not months:
+        return []
+    keys = {(m.year, m.month): i for i, m in enumerate(months)}
+    rows = ReserveDue.objects.filter(
+        kind__in=[ReserveDueKind.ACCRUED, ReserveDueKind.RELEASED]
+    ).values_list("kind", "month", "posted_on", "amount_cents")
+    out = [0] * len(months)
+    found = False
+    for kind, month, posted_on, cents in rows:
+        when = month if kind == ReserveDueKind.ACCRUED else posted_on
+        i = keys.get((when.year, when.month))
+        if i is None:
+            continue
+        found = True
+        out[i] += cents if kind == ReserveDueKind.ACCRUED else -cents
+    if not found and not ReserveDue.objects.filter(kind=ReserveDueKind.ACCRUED).exists():
+        return None
+    return out
+
+
 def owed_in_all(on: datetime.date | None = None) -> int:
     """Everything the operating fund owes the reserve fund on ``on`` (today),
     from the books: the budget contribution held (``owed``) plus reserve
