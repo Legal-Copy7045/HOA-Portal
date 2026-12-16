@@ -1,0 +1,20 @@
+{% load portal %}{# D-REWORK (owner 2026-12-15): the Annual Board Letter's facts sheet as one table on one column grid: a row per fact (label, value, Leave out, source), a heading row per section. A fact the records cannot give is a muted note, not a box (letter_facts.unavailable). With edit, the values are inputs in #facts-form. #}
+<form method="post" id="facts-form" action="{% url 'presidents_letter_action' letter.pk 'facts' %}">{% csrf_token %}
+  {# data-wide: stacks on phones with its own layout (table.facts-table in site.css): a fact per block, label, box, Leave out, source #}
+  <table class="facts-table" data-wide data-testid="facts-table">
+    <colgroup><col class="c-fact"><col class="c-value">{% if edit %}<col class="c-drop">{% endif %}<col class="c-source"></colgroup>
+    <thead><tr><th scope="col">Fact</th><th scope="col">Value</th>{% if edit %}<th scope="col" class="drop">Leave out</th>{% endif %}<th scope="col">Source</th></tr></thead>
+    {% for section in sheet.sections %}<tbody>
+      <tr class="section-row"><th scope="colgroup" colspan="{% if edit %}4{% else %}3{% endif %}"><h3>{{ section.title }}</h3></th></tr>
+      {% for item in section.items %}<tr data-testid="fact-row">
+        <th scope="row" class="fact">{% if edit and not item.unavailable %}<label for="v-{{ item.key }}">{{ item.label }}</label>{% else %}{{ item.label }}{% endif %}{% if item.edited %} <span class="badge">edited</span>{% endif %}</th>
+        <td class="value">{% if item.unavailable %}<span class="muted" data-testid="fact-unavailable">{{ item.value }}</span>{% if edit and item.kind != "list" %}
+          <details class="fact-enter"><summary>Enter it</summary><label for="v-{{ item.key }}" class="sr-only">{{ item.label }}</label><input id="v-{{ item.key }}" name="v-{{ item.key }}" value="" maxlength="300"{% if item.kind == "money" or item.kind == "count" or item.kind == "percent" %} class="num-input" inputmode="decimal"{% endif %}></details>{% endif %}
+          {% elif edit %}{% if item.kind == "list" %}<textarea id="v-{{ item.key }}" name="v-{{ item.key }}" rows="{{ item.value|length|add:1 }}">{% for v in item.value %}{{ v }}{% if not forloop.last %}&#10;{% endif %}{% endfor %}</textarea>{% else %}<input id="v-{{ item.key }}" name="v-{{ item.key }}" value="{{ item.value }}" maxlength="300"{% if item.kind == "money" or item.kind == "count" or item.kind == "percent" %} class="num-input" inputmode="decimal"{% endif %}>{% endif %}
+          {% elif item.kind == "list" %}<ul>{% for v in item.value %}<li>{{ v }}</li>{% endfor %}</ul>{% else %}{{ item.value }}{% endif %}</td>
+        {% if edit %}<td class="drop"><input type="checkbox" id="drop-{{ item.key }}" name="drop-{{ item.key }}" value="1"><label for="drop-{{ item.key }}" class="drop-label">Leave out<span class="sr-only"> {{ item.label }}</span></label></td>{% endif %}
+        <td class="source small muted">{% if item.note %}<span data-testid="fact-note">{{ item.note|capfirst }}</span>{% endif %}</td>
+      </tr>{% empty %}<tr><td colspan="{% if edit %}4{% else %}3{% endif %}" class="small muted">Nothing recorded.</td></tr>{% endfor %}
+    </tbody>{% endfor %}
+  </table>
+</form>

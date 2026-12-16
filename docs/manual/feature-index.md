@@ -122,7 +122,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Reports | BM → Finance → Reports | core | board, manager, auditor | [finance](finance.md#statements-reporting-basis-and-year-end) |
 | Bank accounts and funds | Finance overview | Books and month-end close | board | [finance](finance.md#bank-accounts-and-funds) |
 | Bank categories (editable) and rules | Finance overview | Books and month-end close | board edits categories and makes rules; manager codes | [finance](finance.md#chart-of-accounts) |
-| Bank feed, statement import | Finance overview → Bank feed | Bank feed | board, manager | [finance](finance.md#bank-feeds-and-statement-imports) |
+| Bank feed | Finance overview → Bank feed | Bank feed | board, manager | [finance](finance.md#bank-feeds-and-statement-imports) |
+| Statement import | Reconcile a statement or Find the difference → Upload a statement (and the Bank feed page when on) | none | board, manager | [finance](finance.md#bank-feeds-and-statement-imports) |
 | Month and year close | Finance overview → Month and year close | Books and month-end close | board | [finance](finance.md#month-and-year-close-d70-d71) |
 | Close the history (every past month and year at once) | Finance overview → Month and year close → Close the history | Books and month-end close | board | [finance](finance.md#historic-data-and-start-the-books-where-the-history-ends) |
 | Financial statements, reporting basis, year-end package, audit export, tax worksheet | Finance overview | Financial statements | board, auditor (manager reads statements) | [finance](finance.md#statements-reporting-basis-and-year-end) |

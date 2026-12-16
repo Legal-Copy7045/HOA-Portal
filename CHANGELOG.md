@@ -35,6 +35,18 @@ Payment screens: auto-pay cost cards and a tidier One-time payment (owner, 2026-
 - Getting started: "Pay ... automatically" no longer says "(optional)".
 - Restart the server: the When choice uses the standard choice rows.
 
+## 0.114.0 — 2026-12-15
+
+Four pages the owner found hard to use reworked, and Upload a statement on Reconcile (owner, 2026-12-15).
+
+- New: every long pick-several list (documents on a board agenda item, the library documents on a meeting, the people on a thread) is a search box: type part of a title or name, choose with the mouse or the arrow keys and Enter, and the choices show as chips with a remove button. Agenda documents are listed newest first with their folder and date. Without scripts the ordinary list still works (D-PICKER).
+- Change: a draft survey reads top to bottom in one column: Details, Questions (each question's Up, Down and Remove beside it, its edit panel under it, Add a question in the same card), Documents, then Open the survey last. A draft vote and election show Open voting after the documents. Adding documents is two aligned rows ("Link a library document", "Upload a file"), and the help says "when the survey opens" on a survey (D-REWORK).
+- Change: What to bring: the requested items and Also bringing share one column grid (Item, Requested, Quantity, Person): one row per item with what is still needed, then one row per person; Change item opens over the row. On a phone each item is two lines, quantities right-aligned beside each name (owner's phone screenshot).
+- Change: the Annual Board Letter's facts sheet is one table across the page, grouped by section: the fact, its value to edit, Leave out, and where it came from; facts the portal cannot give (not in the imported history, not kept) are muted notes, not boxes. The signer and approval sit above it and Approve, Save and Compute again in one button row under it. A list fact no longer shows template code in its box.
+- New: **Upload a statement** on Reconcile and on Find the difference: upload the bank's statement (CSV, Excel, OFX or QFX; PDF when the AI reader is set up), check the preview and come back to the reconciliation. Statement uploads no longer need the Bank feed switch; the Bank feed page and bank connections still do.
+- Security review (0 high, 0 medium; 2 low fixed, 1 low accepted): a fact the records cannot give can still be typed (Enter it); an upload from Find the difference comes back there, a discarded one too; a PDF statement uploaded with Bank feed off is read by Gemini when its key is set, as the form says (accepted; regression/reviews/release-01140.md).
+- Walk: four new layout rules from these reports (long pick-several lists are searchable; cards stacked in one column share its width; no text is cut off inside a narrow box; no side column runs far longer than the page beside it), each with its report in the reported-layouts corpus. 33 page-specific spacing rules no page used any more removed. What the new rules found on older pages is fixed: on the Bank feed page the matching lists take the wide column and the accounts and statement import sit beside them (on a phone they still come first), and the name box under the chart of accounts' Needs a number is wide enough for the name.
+
 ## 0.113.0 — 2026-12-15
 
 Faster releases: the whole layout walk runs overnight, and a release walks only what it changes (owner, 2026-12-15).

@@ -2625,6 +2625,7 @@ def reconcile(request):
     Accounting."""
     import datetime
 
+    from ledger.bankfeeds.views import statement_upload_context
     from ledger.books import close as books_close
     from ledger.books import funds as books_funds
     from ledger.books import journal, periods
@@ -2673,6 +2674,7 @@ def reconcile(request):
             "rows": rows,
             # D169: possible double payments in the first 60 days.
             "double_payments": _double_payment_count(request),
+            **statement_upload_context(request.user, accounts, as_of),
         },
     )
 

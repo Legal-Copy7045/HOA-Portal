@@ -68,7 +68,10 @@ class PersonChoiceField(_PersonLabels, forms.ModelChoiceField):
 
 
 class PeopleChoiceField(_PersonLabels, forms.ModelMultipleChoiceField):
-    pass
+    # The searchable picker (static/js/multi-picker.js) names what is chosen.
+    widget = forms.SelectMultiple(
+        attrs={"data-picker-noun": "person", "data-picker-nouns": "people"}
+    )
 
 
 class PersonForm(forms.Form):
