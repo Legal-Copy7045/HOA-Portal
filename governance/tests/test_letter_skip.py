@@ -244,3 +244,16 @@ def test_a_skipped_letter_page_names_no_next_step(client, w):
     page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
     assert 'data-testid="letter-status-skipped"' in page
     assert "check and approve the facts" not in page
+
+
+def test_every_step_that_saves_rechecks_the_skip(w):
+    """Aikido (0.116.0): facts, text, approval, refresh and signer edits that
+    passed the first check save only after checking the skip again."""
+    letter = service.start(FY, actor=w["pres"])
+    LetterSkip.objects.create(fiscal_year=FY, reason=REASON, decided_by=w["pres"])
+    before = letter.updated_at
+    # The first check already passed (as for a step in flight): the save refuses.
+    with pytest.raises(service.LetterError, match="chose not to send"):
+        service._touch(letter, "state")
+    letter.refresh_from_db()
+    assert letter.updated_at == before

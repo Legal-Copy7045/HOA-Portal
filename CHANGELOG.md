@@ -11,7 +11,7 @@ adds an entry here.
 The board may choose not to send a year's Annual Board Letter (owner, 2026-12-15).
 
 - New: **Not sending a letter this year?** on the Annual Board Letter page, and on a started letter's page: a board member picks the year and gives a reason (seen by the board only). The letter is the board's choice; neither the Declaration nor the Act requires it. My items and Decisions waiting for you then stop asking anyone to write, approve or sign that year's letter. A letter already started keeps its work but can't change or be signed; **Send it after all** brings it back where it was. A published letter can't be skipped. The choice is kept as a record and audited without the reason (D-LETTER-SKIP).
-- Security review (0 high, 0 medium; 2 low and 1 info fixed): a skip and a step on the letter (drafting, sending, approving, signing) now check each other under the letter's lock, so a skip that lands mid-step stops it; a skipped letter's page shows "Not sending this year" instead of a next step (regression/reviews/release-01160.md).
+- Security review (0 high, 0 medium; 2 low and 1 info fixed): a skip and a step on the letter (drafting, sending, approving, signing) (and every other edit to it) now check each other under the letter's lock, so a skip that lands mid-step stops it; a skipped letter's page shows "Not sending this year" instead of a next step (regression/reviews/release-01160.md).
 
 ## 0.115.0 — 2026-12-15
 

@@ -10,6 +10,8 @@ Release 0.116.0 (owner 2026-12-15, D-LETTER-SKIP): the board may mark a year's A
 - **BUG-002 (low):** an AI draft already running could overwrite a letter skipped meanwhile. The draft is saved only after the same check under the lock. Same test.
 - **BUG-003 (info):** a skipped letter's page still showed the stage strip's next step; it now shows "Not sending this year" and no stage strip. Test `test_a_skipped_letter_page_names_no_next_step`.
 
+- **Aikido (low, PR 175):** the facts, text, approval, Compute again and signer steps had the same race. Every save now goes through `_touch`, which takes the row lock and checks the skip again. Test `test_every_step_that_saves_rechecks_the_skip`.
+
 ## Exposure
 
 No findings: the new POSTs are board only (`letter.manage`) with CSRF; the reason is shown only on board pages, never in audit metadata, email or logs, and is masked in the test-box copy.

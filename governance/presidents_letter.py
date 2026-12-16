@@ -264,8 +264,13 @@ def unskip_year(fiscal_year: int, *, actor, request=None) -> LetterSkip:
 
 
 def _touch(letter: PresidentsLetter, *fields: str) -> None:
+    """Save a step's change. Every change goes through here: under the
+    letter's row lock with the skip checked again, so a skip recorded while
+    a step was in flight stops it (0.116.0 review, Aikido)."""
     letter.updated_at = timezone.now()
-    letter.save(update_fields=[*fields, "updated_at"])
+    with transaction.atomic():
+        _hold(letter)
+        letter.save(update_fields=[*fields, "updated_at"])
 
 
 def _count(sheet: dict) -> int:
