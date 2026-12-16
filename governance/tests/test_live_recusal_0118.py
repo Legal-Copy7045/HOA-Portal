@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from governance import live_minutes
 from governance.models import LiveMinutes
-from governance.tests.test_live_meeting_090 import _item, _post, _running
+from governance.tests.test_live_meeting_090 import _item, _post, _running, _vote_through
 from governance.tests.test_live_meeting_090 import w as w
 
 pytestmark = pytest.mark.django_db
@@ -89,3 +89,19 @@ def test_a_general_paragraph_after_a_withheld_item_stays_hidden(w):
     shown = live_minutes.text_for(m, w["board"][1], text)
     assert TITLE in shown and "General discussion" not in shown
     assert "General discussion" in live_minutes.text_for(m, w["board"][2], text)
+
+
+def test_a_closed_private_vote_shows_a_recused_member_the_title_only(w):
+    """0.118 Aikido PR comment: the Results list withholds a private item's
+    count and named votes from the member whose own matter it is."""
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0], title="Fence at 2 Alpha Way", private=True, lot=w["lots"][1])
+    _post(c[0], m, "phase", executive="1")
+    _vote_through(m, c, item, choices=("approve", None, "approve"))
+    url = reverse("meeting_live", args=[m.pk]) + "?part=1"
+    mine = c[1].get(url).content.decode()
+    assert 'data-testid="live-result-recused"' in mine and "For 2" not in mine
+    other = c[2].get(url).content.decode()
+    assert "For 2" in other and 'data-testid="live-result-recused"' not in other
+    assert "For 2" in c[0].get(url).content.decode()  # the chair
