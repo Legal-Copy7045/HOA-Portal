@@ -655,6 +655,29 @@ def test_edge_hsts_is_turned_on_for_a_year_without_subdomains_and_keeps_other_he
     assert again.status == "ok" and again.apply is None
 
 
+class HstsReadFails(FakeCloudflare):
+    def __call__(self, method, url, headers, body):
+        if method == "GET" and url.endswith("/settings/security_header"):
+            return 500, {"success": False, "errors": [{"code": 1000, "message": "server"}]}
+        return super().__call__(method, url, headers, body)
+
+
+@pytest.mark.parametrize("mode", ["--check", "--apply"])
+def test_a_failed_hsts_read_stops_the_run_instead_of_passing(mode):
+    """A read error other than a missing permission must not let --check or
+    --apply report success while the edge's HSTS is unknown (0.117 PR review)."""
+    fake = HstsReadFails()
+    with pytest.raises(cf_apply.ApiError):
+        run(fake, mode)
+    assert fake.writes() == []
+
+
+def test_a_denied_hsts_read_is_shown_as_unreadable_and_check_fails(capsys):
+    fake = FakeCloudflare(deny=["/settings/security_header"])
+    assert run(fake, "--check") != 0
+    assert "HSTS at the edge" in capsys.readouterr().out
+
+
 def test_the_policy_asks_for_edge_hsts_without_subdomains_or_preload():
     import json
     from pathlib import Path
