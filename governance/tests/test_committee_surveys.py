@@ -215,7 +215,8 @@ def test_committee_member_without_board_role_stays_on_the_homeowner_side(w, clie
     detail = client.get(detail_url)
     assert detail.status_code == 200
     assert not detail.context["nav"]["board_page"] and not detail.context["nav"]["work_sections"]
-    assert b"Survey details" in detail.content
+    # D-REWORK (0.113): the draft's details are a card of their own, edited from inside it.
+    assert b"Edit the details" in detail.content
     assert b'name="s-audience"' not in detail.content
     assert (
         client.post(

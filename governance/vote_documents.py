@@ -312,6 +312,8 @@ def for_page(target, user) -> dict:
         "vote_documents_verified": verify(record) if record is not None else None,
         "vote_documents_manage": manage,
         "vote_documents_kind": kind,
+        # The page's own words (owner 2026-12-15: a survey's page said "voting").
+        "vote_documents_opens": "the survey opens" if kind == "survey" else "voting opens",
         "vote_documents_max_mb": MAX_BYTES // (1024 * 1024),
     }
 

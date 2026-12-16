@@ -3,7 +3,7 @@
 {% block title %}Statement import · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / Statement import</div>
+  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / {% if feed_on %}<a href="{% url 'bank_feed' %}">Bank feed</a>{% else %}<a href="{% url 'reconcile' %}">Reconcile</a>{% endif %} / Statement import</div>
   <div class="page-head"><div><h1>Statement import</h1><p class="subtitle">{{ imp.get_kind_display }} for {{ imp.connection.label }}, uploaded {{ imp.uploaded_at|short_date }}. {{ imp.get_status_display }}.{% if evidence %} <a href="{% url 'bank_import_file' imp.pk %}">The file</a> is kept as evidence.{% endif %}</p></div></div>
   {% if imp.kind == "pdf" and not scan_waiting %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}
 

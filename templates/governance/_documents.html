@@ -1,15 +1,23 @@
-{% load portal %}{# D120: a vote's, election's or survey's documents. Expects the vote_documents* context (governance.vote_documents.for_page) and target_pk. #}
-{% if vote_documents or vote_documents_manage %}<section class="card" id="documents"><h2>Documents</h2>
-  {% if vote_documents_frozen %}<p class="small muted">Fixed when voting opened, {{ vote_documents_frozen.frozen_at|date:"M j, Y g:i A" }}: these are exactly the versions voters were shown, whatever changed in the library since.{% if vote_documents_verified is False %} <span class="status tone-danger">The record does not match its checksum</span>{% endif %}</p>{% endif %}
+{% load portal %}{# D120: a vote's, election's or survey's documents. Expects the vote_documents* context (governance.vote_documents.for_page) and target_pk. D-REWORK (owner 2026-12-15): one card; the two ways to add a document are rows on one grid (label, fields, button). #}
+{% if vote_documents or vote_documents_manage %}<section class="card" id="documents"><div class="card-head"><h2>Documents</h2>{% if vote_documents %}<span class="small muted">{{ vote_documents|length }} document{{ vote_documents|length|pluralize }}</span>{% endif %}</div>
+  {% if vote_documents_frozen %}<p class="small muted">Fixed when {% if vote_documents_kind == "survey" %}the survey opened{% else %}voting opened{% endif %}, {{ vote_documents_frozen.frozen_at|date:"M j, Y g:i A" }}: these are exactly the versions {% if vote_documents_kind == "survey" %}people{% else %}voters{% endif %} were shown, whatever changed in the library since.{% if vote_documents_verified is False %} <span class="status tone-danger">The record does not match its checksum</span>{% endif %}</p>{% endif %}
   {% if vote_documents %}<ul class="list">{% for d in vote_documents %}<li>
-    {% if d.url %}<a href="{{ d.url }}">{{ d.title }}</a>{% if d.version %} <span class="small muted">version {{ d.version }}</span>{% endif %} <span class="small muted">· SHA-256 <code>{{ d.sha256|slice:":12" }}…</code></span>
-    {% else %}{{ d.title }} <span class="small muted">({% if d.library %}library document: its current version is pinned when voting opens{% else %}uploaded PDF{% endif %})</span>
-      {% if vote_documents_manage %}<form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="item" value="{{ d.pk }}"><button type="submit" class="secondary small">Remove</button></form>{% endif %}{% endif %}
+    {% if d.url %}<div class="grow"><a href="{{ d.url }}">{{ d.title }}</a>{% if d.version %} <span class="small muted">version {{ d.version }}</span>{% endif %} <span class="small muted">· SHA-256 <code>{{ d.sha256|slice:":12" }}…</code></span></div>
+    {% else %}<div class="grow">{{ d.title }}<div class="small muted">{% if d.library %}Library document: its current version is fixed when {{ vote_documents_opens }}{% else %}Uploaded PDF{% endif %}</div></div>
+      {% if vote_documents_manage %}<form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="item" value="{{ d.pk }}"><button type="submit" class="secondary small" aria-label="Remove {{ d.title }}">Remove</button></form>{% endif %}{% endif %}
   </li>{% endfor %}</ul>
   {% else %}<p class="muted">No documents yet.</p>{% endif %}
   {% if vote_documents_manage %}
-    <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="library"><label for="vd-lib">Link a library document every owner can see</label><select id="vd-lib" name="document" required><option value="">Choose…</option>{% for pk, title in vote_documents_library %}<option value="{{ pk }}">{{ title }}</option>{% endfor %}</select><button type="submit" class="secondary small">Link</button></form>
-    <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" enctype="multipart/form-data" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="upload"><label for="vd-title">Or upload a PDF (up to {{ vote_documents_max_mb }} MB)</label><input id="vd-title" name="title" maxlength="200" placeholder="Title"><input type="file" name="file" accept="application/pdf" required><button type="submit" class="secondary small">Upload</button></form>
-    <p class="small muted">The announcement email lists these by title with a link to this page; files stay behind the sign-in. When voting opens the set is fixed and recorded with the vote (each file's version and checksum).</p>
+    <div class="doc-add" data-testid="doc-add">
+      <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" class="doc-add-row">{% csrf_token %}<input type="hidden" name="action" value="library">
+        <label for="vd-lib">Link a library document</label>
+        <div class="doc-add-fields actions-row"><select id="vd-lib" name="document" required><option value="">Choose a document every owner can see…</option>{% for pk, title in vote_documents_library %}<option value="{{ pk }}">{{ title }}</option>{% endfor %}</select></div>
+        <button type="submit" class="secondary">Link</button></form>
+      <form method="post" action="{% url vote_documents_kind|add:'_documents' target_pk %}" enctype="multipart/form-data" class="doc-add-row">{% csrf_token %}<input type="hidden" name="action" value="upload">
+        <label for="vd-title">Or upload a PDF (up to {{ vote_documents_max_mb }} MB)</label>
+        <div class="doc-add-fields actions-row"><input id="vd-title" name="title" maxlength="200" placeholder="Title"><input type="file" name="file" accept="application/pdf" required aria-label="PDF file"></div>
+        <button type="submit" class="secondary">Upload</button></form>
+    </div>
+    <p class="small muted">The announcement email lists these by title with a link to this page; files stay behind the sign-in. When {{ vote_documents_opens }}, the set is fixed and recorded with the {% if vote_documents_kind == "survey" %}survey{% else %}vote{% endif %} (each file's version and checksum).</p>
   {% endif %}
 </section>{% endif %}

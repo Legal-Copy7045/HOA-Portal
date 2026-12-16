@@ -58,7 +58,7 @@
     <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
       {% if m.kind == "executive" %}<p class="help" data-testid="executive-private-only">An executive session takes private items only: a public item goes on an open board meeting.</p>{% endif %}
       {{ form.as_div }}
-      {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+      {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5" data-picker-noun="document" data-placeholder="Type part of a title">{% for d in documents %}<option value="{{ d.pk }}" data-hint="{% firstof d.folder.name d.get_category_display %} · added {{ d.created_at|date:'M j, Y' }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
       <div class="form-actions"><button type="submit">Add to this meeting</button></div></form></div></details>{% endif %}
 </div></details>
 

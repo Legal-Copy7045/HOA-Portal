@@ -16,6 +16,7 @@
     </ul><p class="small muted">These two add up to the difference. Items in transit ({{ bench.in_transit|cents }}) are already counted in the reconciliation.</p>{% endif %}
   </section>
 
+  {% if bench.difference is None %}{% include "ledger/_statement_upload.html" with open=True %}{% else %}{% include "ledger/_statement_upload.html" %}{% endif %}
   {% if bench.suggestions %}<section class="card"><h2>Suggestions</h2><ul class="list">{% for s in bench.suggestions %}<li><span class="grow">{{ s.text }}</span>
     {% if s.kind == "match" and can_match %}<form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ bench.period }}"><input type="hidden" name="action" value="match"><input type="hidden" name="line" value="{{ s.line.pk }}"><input type="hidden" name="kind" value="{{ s.candidate.kind }}"><input type="hidden" name="object_id" value="{{ s.candidate.object_id }}"><button type="submit" class="small">Match</button></form>{% endif %}
     {% if s.import_id %}<a class="btn secondary small" href="{% url 'bank_import_review' s.import_id %}">Open the import</a>{% endif %}

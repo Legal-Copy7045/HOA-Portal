@@ -178,7 +178,13 @@ def _schedule(request):
 def _documents_choices(user):
     from documents.models import Document
 
-    return Document.objects.for_user(user).filter(archived=False).order_by("title")[:300]
+    # Newest first (D-PICKER): the searchable picker lists them in this order.
+    return (
+        Document.objects.for_user(user)
+        .filter(archived=False)
+        .select_related("folder")
+        .order_by("-created_at", "-pk")[:300]
+    )
 
 
 @login_required
