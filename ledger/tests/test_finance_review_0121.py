@@ -134,6 +134,26 @@ def test_the_sweep_leaves_unpaid_bills_in_operating(w, books):
     assert after["amount"] + after["credit"] == moved - 169_300
 
 
+def test_the_sweep_moves_reserve_money_held_in_operating(w, books, monkeypatch):
+    """A reserve special assessment collected into operating is the
+    reserve's: the sweep moves it whatever the target, it never counts as
+    operating surplus, and it fills the room under the target first."""
+    ye._target(w, 2_000_000, 400_000)
+    with time_machine.travel(NOV, tick=False):
+        ye._balances(books, 2_100_000, 500_000)
+        before = year_end.sweep_working(2027)
+        monkeypatch.setattr(reserve_due, "owed_in_all", lambda on=None: 300_000)
+        after = year_end.sweep_working(2027)
+    assert ["Operating → reserve: the reserve money held in operating", 300_000] in after["working"]
+    assert after["held"] == 300_000
+    # The levy counts toward the target first: the reserve still ends at the
+    # target, and operating's own surplus is smaller by the levy.
+    assert after["amount"] == before["amount"]
+    assert after["credit"] == before["credit"] - 300_000 or before["credit"] < 300_000
+    rows = dict((r[0], r[1]) for r in after["working"])
+    assert rows["Reserve, after the transfer"] == 2_000_000
+
+
 # --- F3: the reserve is its fund balance --------------------------------------------------------
 
 

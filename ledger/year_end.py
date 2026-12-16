@@ -572,7 +572,12 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
             else "No reserve target is set: the board sets one first (Reserve plan).",
         }
     reserve, reserve_rows = reserve_now()
-    room = max(0, target_row.amount_cents - reserve)
+    # Reserve money operating holds (a reserve special assessment, F1) is the
+    # reserve's already: it moves whatever the target (cash permitting) and
+    # counts toward the target before anything else does.
+    held_move = min(held_for_reserve, max(0, cash_usable + held_for_reserve))
+    held_left = held_for_reserve - held_move
+    room = max(0, target_row.amount_cents - reserve - held_for_reserve)
     # What is due moves first, up to the room under the target (0.111.0
     # review BUG-002: never kept back to hold operating's minimum); what the
     # reserve has no room for is released (owner 2026-12-15: "the target caps
@@ -585,7 +590,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # Only cash moves: what homes still owe is credited, never transferred.
     cash_above = max(0, cash_usable - due + release - floor)
     extra = min(above, room - due_move, cash_above)
-    amount = due_move + extra
+    amount = held_move + due_move + extra
     rest = above - extra
     credit = rest if rule("reserves.year_end_credit") else 0
     if due:
@@ -596,6 +601,10 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
     # 2. The reserve account.
     working.append([SECTION + "2. The reserve account", ""])
     working += reserve_rows
+    if held_for_reserve:
+        working.append(
+            ["Plus reserve money held in operating (owed to the reserve)", held_for_reserve]
+        )
 
     # 3. The board's two decisions.
     working.append([SECTION + "3. The board's decisions", ""])
@@ -605,6 +614,16 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
 
     # 4. What moves where, and why.
     working.append([SECTION + "4. What moves where", ""])
+    if held_move:
+        working.append(["Operating → reserve: the reserve money held in operating", held_move])
+    if held_left:
+        working.append(
+            [
+                "Reserve money still held in operating (not enough cash): moved by a later "
+                "transfer, or recorded as a loan between funds",
+                held_left,
+            ]
+        )
     if due_move:
         working.append(
             ["Operating → reserve: the budget's reserve contribution owed to it", due_move]
@@ -639,8 +658,10 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
 
     # 5. Both accounts after.
     working.append([SECTION + "5. After the sweep", ""])
-    working.append(["Operating fund balance, after", usable - amount - credit])
+    working.append(["Operating fund balance, after", usable - (amount - held_move) - credit])
     working.append(["Reserve, after the transfer", reserve + amount])
+    if held_left:
+        working.append(["Plus reserve money still held in operating", held_left])
 
     if amount and _account("reserve") is None:
         return {
@@ -657,6 +678,7 @@ def sweep_working(fy: int, today: datetime.date | None = None) -> dict:
         "credit": credit,
         "due": due,
         "release": release,
+        "held": held_move,
         "working": working,
         "problem": problem,
     }
