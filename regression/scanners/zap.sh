@@ -10,6 +10,9 @@ set -u
 pass="${1:?anon or board}"
 out="$GITHUB_WORKSPACE/regression/out/scan"
 report="zap-$pass.json"
+# The runner sets HOME to its own folder (/github/home), which the image's zap user cannot write; ZAP keeps its
+# plan (zap.yaml) and settings in HOME (the second by-hand run, 2026-12-17: Permission denied).
+export HOME=/home/zap
 mkdir -p /zap/wrk
 cd /zap || exit 0
 case "$pass" in

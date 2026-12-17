@@ -125,6 +125,8 @@ def test_zap_baseline_is_passive_signed_out_and_signed_in():
     assert "replacer.full_list(0)" in board and "$SCAN_COOKIE" in board
     assert "SCAN_COOKIE" not in anon
     assert "SCAN_COOKIE" not in _step("ZAP baseline (signed out)").get("env", {})
+    # The runner's HOME is not writable by the image's zap user (second by-hand run, 2026-12-17).
+    assert "export HOME=/home/zap" in script
 
 
 def test_artifact_holds_only_the_cleaned_results():
