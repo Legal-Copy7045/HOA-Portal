@@ -9,6 +9,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
 from arc import choices, permits, services
@@ -297,12 +298,15 @@ def _permits_help(permit_state) -> str:
     base = "The owner reads this in the conditional approval letter."
     if not permit_state:
         return base
-    names = ", ".join(permit_state["names"])
-    files = ", ".join(f.original_filename for f in permit_state["files"] if f.counts)
+    # The form shows help text as markup (templates/django/forms/field.html):
+    # project-type names and file names are typed by people, so escape them
+    # (full check 2026-12-17 EXP-001).
+    names = ", ".join(escape(n) for n in permit_state["names"])
+    files = ", ".join(escape(f.original_filename) for f in permit_state["files"] if f.counts)
     if permit_state["missing"]:
         text = (
             "Leave blank to ask for the permit the board's rules require: "
-            + ", ".join(permit_state["missing"])
+            + ", ".join(escape(m) for m in permit_state["missing"])
             + "."
         )
         if files:
