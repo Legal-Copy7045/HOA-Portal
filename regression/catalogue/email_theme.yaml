@@ -1,0 +1,5 @@
+# D-EMAIL-THEME (owner 2026-12-17): the modern theme of every HTML email.
+- feature: "Every HTML email uses the modern theme: a green header with the logo, the association's legal name (its short name on a phone, both from the community settings), the kind of email and the subject as the title; Label: value lines as a fact panel with amounts large; a code alone on its line set large; a short line over a list as its heading; a bullet with its own link as a tappable row; only the first button full (full width on a phone), later ones outlined; a first line that repeats the title left out; phone layout and dark mode in one style block, no scripts, web fonts or remote pictures; the plain text unchanged; the Annual Board Letter in the same layout"
+  since: "next"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_email_theme\\.py::test_", "^unit:core/tests/test_email_html\\.py::test_", "^manual:email theme in real mail programs$"]
