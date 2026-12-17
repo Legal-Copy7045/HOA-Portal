@@ -77,8 +77,25 @@ def test_scanner_steps_take_their_values_from_the_environment_not_the_template()
             assert step.get("continue-on-error") is True  # the report decides the colour
 
 
+def _command(name: str) -> str:
+    """The scanner step's command: its script in regression/scanners/ (args stay plain words)."""
+    args = _step(name)["with"]["args"]
+    script, *_ = args.split()
+    return (ROOT / script).read_text() + "\n" + args
+
+
+def test_scanner_args_are_plain_words_naming_a_script():
+    # The first by-hand run (2026-12-17) ran no scanner: the runner splits a Docker step's args on spaces and
+    # does not keep single-quoted text together, so an inline "sh -c '...'" broke.
+    for step in _scan()["steps"]:
+        if step.get("uses", "").startswith("docker://"):
+            args = step["with"]["args"]
+            assert re.fullmatch(r"regression/scanners/[a-z]+\.sh( [a-z]+)?", args), args
+            assert (ROOT / args.split()[0]).is_file()
+
+
 def test_nuclei_leaves_out_denial_of_service_and_fuzzing_and_is_rate_limited():
-    args = _step("Nuclei")["with"]["args"]
+    args = _command("Nuclei")
     assert "-etags dos,fuzz,fuzzing" in args and "-rl 50" in args
     # Aikido (PR 184): HTTP templates only, no out-of-band server, never a template update.
     assert "-pt http" in args and "-ni" in args and "-duc" in args and "-ut" not in args
@@ -99,12 +116,15 @@ def test_nuclei_templates_come_from_one_pinned_commit():
 
 
 def test_zap_baseline_is_passive_signed_out_and_signed_in():
-    anon = _step("ZAP baseline (signed out)")["with"]["args"]
-    board = _step("ZAP baseline (signed in")["with"]["args"]
-    for args in (anon, board):
-        assert "zap-baseline.py" in args and "zap-full-scan" not in args
+    assert _step("ZAP baseline (signed out)")["with"]["args"].endswith(" anon")
+    assert _step("ZAP baseline (signed in")["with"]["args"].endswith(" board")
+    script = _command("ZAP baseline (signed out)")
+    assert "zap-baseline.py" in script and "zap-full-scan" not in script
+    board = script[script.index("  board)") : script.index("  *)")]
+    anon = script[script.index("  anon)") : script.index("  board)")]
     assert "replacer.full_list(0)" in board and "$SCAN_COOKIE" in board
     assert "SCAN_COOKIE" not in anon
+    assert "SCAN_COOKIE" not in _step("ZAP baseline (signed out)").get("env", {})
 
 
 def test_artifact_holds_only_the_cleaned_results():

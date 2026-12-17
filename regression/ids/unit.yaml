@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25030
+# highest issued: UNIT-25031
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18926,3 +18926,4 @@ UNIT-25027: "regression/tests/test_weekly_scan.py::test_a_scanner_that_did_not_r
 UNIT-25028: "regression/tests/test_weekly_scan.py::test_clean_leaves_only_the_two_result_files"
 UNIT-25029: "regression/tests/test_weekly_scan.py::test_paths_are_capped_and_sorted"
 UNIT-25030: "regression/tests/test_weekly_scan.py::test_nuclei_templates_come_from_one_pinned_commit"
+UNIT-25031: "regression/tests/test_weekly_scan.py::test_scanner_args_are_plain_words_naming_a_script"
