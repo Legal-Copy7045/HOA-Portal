@@ -47,6 +47,27 @@ class ReturnedCheckError(ValueError):
     """A refusal the page shows."""
 
 
+def fee_entry_ids(end=None) -> set[int]:
+    """The ledger entries that are returned-check fees (posted on or before
+    ``end``): the journal books them to their own income account (D-FEES,
+    Accounting setup ``returned_check_fee``), not to other owner charges."""
+    rows = ReturnedCheck.objects.unscoped("returned check fees").exclude(fee=None)
+    if end is not None:
+        rows = rows.filter(fee__posted_on__lte=end)
+    return set(rows.values_list("fee_id", flat=True))
+
+
+def check_fee_entry_ids(end=None) -> set[int]:
+    """The ledger entries that are check convenience fees (D-FEES), for the
+    journal's own account ``check_fee``."""
+    from ledger.models_collect import CheckFee
+
+    rows = CheckFee.objects.unscoped("check fees")
+    if end is not None:
+        rows = rows.filter(fee__posted_on__lte=end)
+    return set(rows.values_list("fee_id", flat=True))
+
+
 def method_of(entry) -> str:
     """The method recorded on a payment ("Payment (check)" -> "check")."""
     text = entry.description or ""
@@ -104,6 +125,7 @@ def record(payment: LedgerEntry, *, actor, request=None) -> ReturnedCheck:
             if LedgerEntry.objects.unscoped("returned check").filter(reverses=payment).exists():
                 raise ReturnedCheckError("This payment is already reversed.")
             reversal = services.reverse_entry(payment, reason=REASON, actor=actor, request=request)
+            _take_back_check_fee(payment, request=request)
             charge = None
             if amount:
                 charge = services.post_charge(
@@ -263,3 +285,22 @@ def match(returned: ReturnedCheck, line_id: int, *, actor, request=None):
 
 def for_entry(user, entry_id: int):
     return ReturnedCheck.objects.for_user(user).filter(payment_id=entry_id).first()
+
+
+def _take_back_check_fee(payment: LedgerEntry, *, request=None) -> None:
+    """A check the bank returned was never a payment by check: its
+    convenience fee (D-FEES) is reversed with it (the returned-check fee, if
+    any, is charged as usual)."""
+    from ledger.models_collect import CheckFee
+
+    row = CheckFee.objects.unscoped("returned check: its fee").filter(payment=payment).first()
+    if row is None:
+        return
+    if LedgerEntry.objects.unscoped("returned check: its fee").filter(reverses=row.fee_id).exists():
+        return
+    from core.policy import SYSTEM
+    from ledger import services
+
+    services.reverse_entry(
+        row.fee, reason="The check was returned by the bank", actor=SYSTEM, request=request
+    )

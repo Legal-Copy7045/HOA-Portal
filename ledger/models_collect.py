@@ -49,6 +49,34 @@ class ReturnedCheck(ScopedAppendOnlyModel):
         return f"Returned check #{self.pk}"
 
 
+class CheckFee(ScopedAppendOnlyModel):
+    """The convenience fee charged for one payment by check (D-FEES, owner
+    2026-12-17; rule ``payments.check_fee_cents`` with its board resolution):
+    the payment and the fee entry, so the books find the fee (its own income
+    account) and a returned check takes it back."""
+
+    scope_lot_path = "payment__lot"
+    conflict_noun = "account"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        # Owners see the fee on their account, not this record.
+        return queryset.none()
+
+    payment = models.OneToOneField(
+        "ledger.LedgerEntry", on_delete=models.PROTECT, related_name="check_fee"
+    )
+    fee = models.OneToOneField("ledger.LedgerEntry", on_delete=models.PROTECT, related_name="+")
+    citation = models.CharField(max_length=200)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Check fee #{self.pk}"
+
+
 class CollectionMailingCost(ScopedAppendOnlyModel):
     """The cost of mailing one collection-case letter, charged to the
     owner's account (D155): only when the board's rule

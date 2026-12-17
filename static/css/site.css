@@ -3166,3 +3166,13 @@ table.facts-table tr.section-row h3 { margin: 0; }
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
 
+
+/* Fees and fines (D-FEES, owner 2026-12-17): one card per fee, its facts as label and value
+   pairs that sit two to a row on a wide screen and one under another on a phone. */
+.fee-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
+.fee-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; }
+.fee-head h2 { margin: 0; font-size: 1.1rem; }
+.fee-amount { margin: .4rem 0 .2rem; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.fee-list .meta-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .4rem 1.25rem; margin: .6rem 0 .4rem; }
+.fee-list .meta-list dt { font-size: .8rem; color: var(--ink-2); font-weight: 600; }
+.fee-list .meta-list dd { margin: 0; }

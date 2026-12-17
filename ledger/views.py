@@ -39,6 +39,7 @@ from ledger.models import (
 from payments.checkout import payable_lot_ids
 from payments.providers import config as payments_config
 from payments.services import (
+    check_fee_words,
     checks_accepted,
     disclosure,
     online_payments_enabled,
@@ -347,6 +348,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            # D-FEES (owner 2026-12-17): the check fee, before the owner pays by check.
+            "check_fee_words": check_fee_words(),
             "autopay_on": online and autopay_enabled(request),
         },
     )

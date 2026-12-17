@@ -232,6 +232,10 @@ MEMBER_PAGES = {
     "vendor_review_write",
     "vendor_review_mine",
     "vendor_review_suggest",
+    # Fees and fines (D-FEES, owner 2026-12-17): the association's fee
+    # schedule, the same for every home; the board's booking details are
+    # shown to finance roles only (ledger/tests/test_fees_and_fines.py).
+    "fees_and_fines",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to

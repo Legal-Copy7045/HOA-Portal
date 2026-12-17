@@ -164,6 +164,27 @@ def checks_accepted(request=None) -> bool:
     return not online_payments_enabled(request)
 
 
+CHECK_FEE_RULE = "payments.check_fee_cents"
+
+
+def check_fee() -> tuple[int, str]:
+    """The board's convenience fee for a check payment (D-FEES, owner
+    2026-12-17) and its citation: (0, "") when none is set, cited, or while
+    checks are not accepted."""
+    cents, citation = rule_with_citation(CHECK_FEE_RULE)
+    if not cents or not (citation or "").strip() or not checks_accepted():
+        return 0, ""
+    return int(cents), citation.strip()
+
+
+def check_fee_words() -> str:
+    """One sentence for owners, or "" with no fee."""
+    cents, _citation = check_fee()
+    if not cents:
+        return ""
+    return f"A {format_cents(cents)} convenience fee is added to your account for each check. "
+
+
 def fee_summary() -> str:
     """The fee rule in one line for printed statements (D43): bank and
     debit free, credit cards at the configured surcharge."""
@@ -200,7 +221,8 @@ def check_lead(online: bool | None = None) -> str:
     is the only way (owner 2026-12-08, as My account does)."""
     if online is None:
         online = online_payments_enabled()
-    return "Paying by check? " if online else "To pay, mail a check. "
+    lead = "Paying by check? " if online else "To pay, mail a check. "
+    return lead + check_fee_words()
 
 
 def check_line(

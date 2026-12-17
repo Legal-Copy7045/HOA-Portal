@@ -119,8 +119,22 @@ def answered(obj) -> bool:
     return any((getattr(obj, f) or "").strip() for f in PER_CERT_FIELDS)
 
 
+FEES_SOURCE = "item 3 from Fees and fines"
+
+
 @internal("resale certificate: prefill")
 def prefill(obj) -> tuple[dict[str, str], str]:
+    """The answers the form starts from (``_prefill``), with item 3 always
+    today's Fees and fines schedule (D-FEES, owner 2026-12-17): the fees
+    owners pay now, not what an earlier certificate said."""
+    from ledger import fee_schedule
+
+    values, source = _prefill(obj)
+    values = {**values, "other_fees": fee_schedule.certificate_text()}
+    return values, f"{source}; {FEES_SOURCE}" if source else FEES_SOURCE
+
+
+def _prefill(obj) -> tuple[dict[str, str], str]:
     """The answers the form starts from when this certificate has none
     saved: the last issued certificate's, else (the first certificate after
     D-NEEDS) the community's old standing settings. Returns the values and

@@ -451,3 +451,8 @@ urlpatterns += [
 from ledger.historic.urls import urlpatterns as _historic  # noqa: E402
 
 urlpatterns += _historic
+
+# Fees and fines (D-FEES, owner 2026-12-17): every owner charge in one schedule.
+from ledger import fee_views  # noqa: E402
+
+urlpatterns += [path("fees/", fee_views.fees_and_fines, name="fees_and_fines")]
