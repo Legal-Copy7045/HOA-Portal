@@ -1542,6 +1542,7 @@
   "_correct": {uses: 1, reason: "ledger service: corrected resale certificate (workflow step)"}
   "_duplicate_reference": {uses: 1, reason: "duplicate check"}
   "_issue": {uses: 1, reason: "ledger service"}
+  "_move_check_fee": {uses: 1, reason: "board reassigning a payment it was authorized for: that payment's own fee"}
   "_recorded_refunds": {uses: 1, reason: "recorded refunds"}
   "_refuse_own_account": {uses: 1, reason: "own matter: target account"}
   "_tell_resale_requester": {uses: 2, reason: "resale: who asked; resale: home"}
