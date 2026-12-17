@@ -674,3 +674,25 @@ def test_the_check_never_writes_and_the_next_close_keeps_older_months(w):
             request_cache._store.reset(token)
     assert len(calls) == 1
     assert closed_figures.backfill() == 0  # October's figures were kept when it closed
+
+
+def test_two_closes_at_once_take_turns_keeping_older_months(w):
+    """0.126.0 Aikido review: the backfill holds a lock while it looks for
+    months without kept figures and adds them, so two month closes at once
+    never add the same month twice."""
+    from core import locks
+    from ledger.books import closed_figures
+    from ledger.books.models import ClosedFigures
+
+    _closed_october(w)
+    taken = []
+    real = locks.lock
+
+    def spy(model, *keys, **kw):
+        taken.append((model, keys))
+        return real(model, *keys, **kw)
+
+    with mock.patch.object(locks, "lock", spy):
+        assert closed_figures.backfill() == 0
+    assert ClosedFigures.objects.count() == 1
+    assert taken == [(ClosedFigures, ("backfill",))]

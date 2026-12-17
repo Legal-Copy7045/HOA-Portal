@@ -150,19 +150,29 @@ def _figures_by_month(closes: list[PeriodClose]) -> dict[str, dict[str, dict[str
 def backfill() -> int:
     """Keep the figures of months closed before they were kept (before
     0.122.0), as the books read them now: once, at the next month close
-    (0.122.0 review BUG-004 / SEC-001: never on a page view). How many."""
+    (0.122.0 review BUG-004 / SEC-001: never on a page view). How many.
+    Two closes at once take turns, so neither adds a month the other just
+    added (0.126.0 Aikido review)."""
+    from django.db import transaction
+
+    from core.locks import lock
+
     closes = sorted(periods.own_closes().values(), key=lambda c: c.starts_on)
     if not closes or funds.books_start() is None:
         return 0
-    have = set(ClosedFigures.objects.filter(close__in=closes).values_list("close_id", flat=True))
-    missing = [c for c in closes if c.pk not in have]
-    if not missing:
-        return 0
-    now = _figures_by_month(missing)
-    for c in missing:
-        ClosedFigures.objects.create(
-            close=c, figures=now[c.period], backfilled=True, recorded_at=timezone.now()
+    with transaction.atomic():
+        lock(ClosedFigures, "backfill")
+        have = set(
+            ClosedFigures.objects.filter(close__in=closes).values_list("close_id", flat=True)
         )
+        missing = [c for c in closes if c.pk not in have]
+        if not missing:
+            return 0
+        now = _figures_by_month(missing)
+        for c in missing:
+            ClosedFigures.objects.create(
+                close=c, figures=now[c.period], backfilled=True, recorded_at=timezone.now()
+            )
     return len(missing)
 
 

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25720
+# highest issued: UNIT-25721
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19004,3 +19004,4 @@ UNIT-25717: "regression/tests/test_walk_scope.py::test_the_walks_own_tools_run_e
 UNIT-25718: "regression/tests/test_walk_scope.py::test_the_walks_own_tools_run_every_flow[regression/package-lock.json]"
 UNIT-25719: "ledger/tests/test_finance_fix2.py::test_a_different_change_of_the_same_amount_is_asked_again"
 UNIT-25720: "ledger/tests/test_finance_fix2.py::test_a_note_made_before_the_key_named_what_moved_still_stands_that_month"
+UNIT-25721: "ledger/tests/test_finance_fix2.py::test_two_closes_at_once_take_turns_keeping_older_months"

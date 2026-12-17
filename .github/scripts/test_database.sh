@@ -40,8 +40,10 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
-grep -qx 512 <<<"$(psql -U postgres -tAc "SHOW max_locks_per_transaction")"
-grep -qx off <<<"$(psql -U postgres -tAc "SHOW fsync")"
+locks="$(psql -U postgres -tAc "SHOW max_locks_per_transaction")"
+grep -qx 512 <<<"$locks"
+fsync="$(psql -U postgres -tAc "SHOW fsync")"
+grep -qx off <<<"$fsync"
 bash docker/postgres/init-roles.sh
 if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${GITHUB_ENV:-}" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
   store="$(dirname "$RUNNER_WORKSPACE")/_hoa_test_template"

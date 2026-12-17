@@ -18,7 +18,7 @@
 - feature: "Month close: an agreed note on a closed month's difference stands at later closes while the same difference stands (same accounts, same amounts; 0.126.0 Aikido review); the closed-months check writes nothing on a page view (figures of months closed before 0.122 are kept at the next close) and reads the journal once per page (0.122.0 review BUG-003, BUG-004/SEC-001)"
   since: "0.126"
   docs: docs/claude/finance.md
-  match: ["^unit:ledger/tests/test_finance_fix2\\.py::test_(an_agreed_note_on_a_closed_months_difference|the_check_never_writes|a_different_change_of_the_same_amount|a_note_made_before_the_key_named)"]
+  match: ["^unit:ledger/tests/test_finance_fix2\\.py::test_(an_agreed_note_on_a_closed_months_difference|the_check_never_writes|a_different_change_of_the_same_amount|a_note_made_before_the_key_named|two_closes_at_once_take_turns)"]
 - feature: "The outside heartbeat ping resolves its host once, refuses an internal answer and connects to the checked address with the host name for TLS, no proxy (0.122.0 review EXP-001)"
   since: "0.126"
   docs: docs/claude/operations.md
