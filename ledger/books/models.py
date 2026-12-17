@@ -281,6 +281,47 @@ class PeriodClose(AppendOnlyModel):
         return f"close {self.period}"
 
 
+class ClosedFigures(AppendOnlyModel):
+    """The trial balance of a closed month as it stood when it closed
+    (finance review F7): the month's net per fund and account, on each
+    basis, in cents. The month close compares every closed month with the
+    figures the books give now, so a change that would move a closed month
+    is found. A close from before 0.12x gets its figures the first time the
+    check runs (``backfilled``)."""
+
+    close = models.OneToOneField(PeriodClose, on_delete=models.PROTECT, related_name="figures")
+    # {basis: {"fund|account": net debit cents}}; zero nets left out.
+    figures = models.JSONField(default=dict)
+    backfilled = models.BooleanField(default=False)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"closed figures #{self.pk}"
+
+
+class GLMappingChange(AppendOnlyModel):
+    """An income or expense account in Accounting setup changed to another
+    account while months are closed (finance review F7): the new account is
+    used from ``effective_from`` (the first day after the last closed
+    month); earlier postings keep the account they had, so closed months
+    never change."""
+
+    key = models.CharField(max_length=40)
+    old_account = models.CharField(max_length=160)
+    new_account = models.CharField(max_length=160)
+    effective_from = models.DateField()
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["effective_from", "id"]
+
+    def __str__(self) -> str:
+        return f"account change #{self.pk}"
+
+
 class PeriodReopenRequest(AppendOnlyModel):
     close = models.ForeignKey(PeriodClose, on_delete=models.PROTECT, related_name="reopen_requests")
     reason = models.TextField()

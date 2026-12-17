@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.122.0 — 2026-12-17
+
+Finance fix 2: closed months never change, the statements show each fund, and refunds, the allowance and owner balances follow standard practice (owner, 2026-12-16: "fix all of them" for the finance review; F11 left as is, F12 waits for the CPA).
+
+- Change: a closed month's figures are kept when it closes, and the next close is blocked if they would read differently (F7). Changing which account an income or expense line posts to applies from the first open day; a balance sheet account can't change once a month is closed. Renaming an account in the chart is not a change.
+- Change: Financial statements show revenues, expenses and changes in fund balances with Operating fund, Reserve fund and Total columns, "Excess (deficiency) of revenues over expenses", transfers between funds and each fund's balance at the beginning and end of the period; the PDF and CSV match (F8).
+- Change: Accounting setup's groups put credits and recovered bad debt with income and bad debt with costs; 3100 is "Surplus credited to owners" (F9).
+- Change: a refund from a vendor is coded back to the expense it refunds, chosen each time (never by a rule), not booked as income; coding a line to Adjustments needs a note (F10).
+- New: an optional year-end allowance for uncollectible assessments: the close of the year's last month and the year close suggest the balances more than 90 days old, and a board member proposes the adjusting entry for another to approve (F13).
+- Fix: homes owing are counted per ownership account, not per home (F14); investments bought before the books started open as an asset in their fund (F15).
+- Migration ledger 0079.
+
 ## 0.121.0 — 2026-12-16
 
 Finance fix 1: the chart of accounts and the budget use one list, and money one fund owes the other is shown as owed, not as fund balance (owner, 2026-12-16: "I'd expect them to be the same", and "Yes, fix all of them" for the finance review).

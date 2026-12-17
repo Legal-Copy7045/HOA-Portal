@@ -330,7 +330,10 @@ def test_undeposited_payment_blocks(w):
 def test_negative_fund_blocks_and_previous_month_must_close_first(w):
     _line(w["rs"], datetime.date(2026, 10, 20), -600000, "WITHDRAWAL")
     coding.code_line(
-        BankTransaction.objects.get(description="WITHDRAWAL"), _cat("adjustments"), actor=w["board"]
+        BankTransaction.objects.get(description="WITHDRAWAL"),
+        _cat("adjustments"),
+        memo="Withdrawal under review",  # an adjustment needs a note (F10)
+        actor=w["board"],
     )
     _balance(w["op"], OCT_END, 100000)
     _balance(w["rs"], OCT_END, -100000)

@@ -397,6 +397,7 @@ CHECK_KEYS = {
     "funds",
     "stale_checks",
     "reserve_contribution",
+    "closed_unchanged",  # finance review F7
     # year
     "months",
     "budget",
@@ -404,6 +405,7 @@ CHECK_KEYS = {
     "reserve_activity",
     "vendor_1099",
     "tax_tests",
+    "allowance",  # finance review F13
 }
 
 
@@ -974,6 +976,13 @@ def _journal_check(start: datetime.date, end: datetime.date) -> Check:
     return close_check(start, end)
 
 
+def _closed_unchanged_check() -> Check:
+    """Finance review F7: every closed month is as it closed."""
+    from ledger.books import closed_figures
+
+    return closed_figures.drift_check()
+
+
 @internal("books: evaluate_month")
 def evaluate_month(key: str) -> Evaluation:
     start, end = periods.month_bounds(key)
@@ -1005,7 +1014,14 @@ def evaluate_month(key: str) -> Evaluation:
         _reserve_check(start, end),
         _reversal_check(start, end),
         _journal_check(start, end),
+        _closed_unchanged_check(),
     ]
+    if end.month == periods.year_bounds(periods.fiscal_year_of(end))[1].month:
+        # Finance review F13: the allowance is set before the year's last
+        # month closes, so its adjusting entry can be dated the year end.
+        from ledger.books import allowance
+
+        checks.append(allowance.check(periods.fiscal_year_of(end)))
     checks = [_explain(c, notes) for c in checks]
     _mark_waiting_for_setup(checks)
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)
@@ -1159,7 +1175,20 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
                     "property): Form 1120 may be needed",
                 )
             )
-    checks = [_explain(c, notes) for c in (months, sheet, reserve, budget, vendors, tax_check)]
+    from ledger.books import allowance
+
+    checks = [
+        _explain(c, notes)
+        for c in (
+            months,
+            sheet,
+            reserve,
+            budget,
+            vendors,
+            tax_check,
+            allowance.check(fiscal_year),  # finance review F13 (a reminder)
+        )
+    ]
     return Evaluation(
         PeriodKind.YEAR, key, start, end, checks, periods.standing_closes(PeriodKind.YEAR).get(key)
     )
@@ -1179,6 +1208,11 @@ def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> Period
     close = periods.close_period(
         kind=PeriodKind.MONTH, key=key, summary=ev.summary(), how=how, actor=actor, request=request
     )
+    # Finance review F7: the month's figures as they closed, for the
+    # "Closed months are unchanged" check.
+    from ledger.books import closed_figures
+
+    closed_figures.record(close)
     # Owner 2026-12-12: each closed month's statements go into Documents.
     from ledger.books import filing
 

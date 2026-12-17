@@ -1286,6 +1286,7 @@
   "annual_accounting": {uses: 1, reason: "books: annual_accounting"}
   "balance_sheet": {uses: 1, reason: "books: balance_sheet"}
   "budget_vs_actual": {uses: 1, reason: "books: budget_vs_actual"}
+  "fund_statement": {uses: 1, reason: "the statements by fund for books readers (board, manager, auditor; views check statements.view); totals only, no person"}
   "income_statement": {uses: 1, reason: "books: income_statement"}
   "statement_set": {uses: 1, reason: "books: statement_set"}
   "tax_worksheet": {uses: 1, reason: "books: tax_worksheet"}
