@@ -272,12 +272,26 @@ def _guard_closed_months(before: dict[str, str], after: dict[str, str], actor) -
     first_open = closed_figures.first_open_day()
     if first_open is None:
         return
+    from ledger.models import AccountingSetup
+
+    # The key's standard account says what it is, whatever label it now has
+    # (an unnumbered account has no first digit to go by).
+    defaults = AccountingSetup(gl_accounts="").accounts()
+
+    def _kind_of(label: str) -> str:
+        if not label:
+            return ""
+        found = chart.resolve(label)
+        return found.kind if found and found.kind else account_kind(label)
+
     for key in sorted(set(before) | set(after)):
         old, new = before.get(key, ""), after.get(key, "")
         if not old or not new or chart.canonical(old) == chart.canonical(new):
             continue
         label = term_text(GL_LABELS.get(key, key))
-        if {account_kind(old), account_kind(new)} & set(BALANCE_SHEET_KINDS):
+        if {_kind_of(old), _kind_of(new), _kind_of(defaults.get(key, ""))} & set(
+            BALANCE_SHEET_KINDS
+        ):
             raise AccountingError(
                 f"{label}: {old} is a balance sheet account and months are closed, so it "
                 "cannot change (its balance would split between two accounts and closed "

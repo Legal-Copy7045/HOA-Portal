@@ -232,7 +232,7 @@ def books_action(request):
             from ledger.books import allowance
 
             fy = request.POST.get("fiscal_year", "")
-            if not fy.isdigit():
+            if not fy.isdigit() or not 1900 <= int(fy) <= 9000:
                 raise Http404
             try:
                 entry = allowance.propose(int(fy), actor=user, request=request)

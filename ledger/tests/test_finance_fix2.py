@@ -113,6 +113,19 @@ def test_investment_bought_before_the_books_start_opens_as_an_asset():
     assert reserve[account] == 500_000
     assert sheet["funds"][Fund.RESERVE]["fund_balance"] == 600_000
     assert investments.total(Fund.RESERVE, today) == reserve[account]
+    # Aikido / 0.122 review BUG-002: renamed in the chart, the opening holding
+    # follows the account like the rest of the journal (one line, not two).
+    from ledger import chart
+
+    acct = chart.resolve(account)
+    chart.sync()
+    acct = chart.resolve(account)
+    renamed = chart.update(
+        acct, number=acct.number, name="Reserve CDs", fund=acct.fund, actor=board
+    )
+    sheet = statements.balance_sheet(today, "modified_cash")
+    reserve = dict(sheet["funds"][Fund.RESERVE]["assets_rows"])
+    assert reserve.get(renamed.label) == 500_000 and account not in reserve
 
 
 # --- F7: closed months never change ---------------------------------------------------------
@@ -256,6 +269,11 @@ def test_balance_sheet_account_cannot_change_once_a_month_is_closed(w):
     with pytest.raises(AccountingError, match="balance sheet account"):
         _save_mapping(w, "receivable = 1210 Owner receivables B")
     assert AccountingSetup.get().accounts()["receivable"] == before
+    assert not GLMappingChange.objects.exists()
+    # 0.122 review BUG-001: an unnumbered label has no first digit to go by;
+    # the key's standard account (1200) still makes it a balance sheet account.
+    with pytest.raises(AccountingError, match="balance sheet account"):
+        _save_mapping(w, "receivable = Owner balances B")
     assert not GLMappingChange.objects.exists()
 
 

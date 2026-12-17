@@ -183,8 +183,9 @@ def drift_check():
         True,
         "Every closed month's figures are as they were when it closed.",
         help="A setting changed after the month closed moved its figures (for example an "
-        "account changed in Accounting setup). Put the setting back, or record the "
-        "change as an adjusting entry in an open month.",
+        "account changed in Accounting setup). Put the setting back so the month reads "
+        "as it closed; if it can't go back, explain the difference (a second board "
+        "member agrees) and correct it with an adjusting entry in an open month.",
     )
     for d in drift():
         c = d["close"]
