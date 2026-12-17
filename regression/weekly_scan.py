@@ -8,7 +8,7 @@ against the fictional demo site, started inside the job on Bruce's walk runner.
 Nothing here reaches the test site, production or Cloudflare: the scanners talk only to the
 demo site this job starts (the same release as the test site, the demo community only), so no
 WAF skip and no Access token is needed. ZAP's baseline scan is passive (it spiders and reads
-the answers; it sends no attacks); Nuclei sends its known-weakness probes (exposed files,
+the answers; it sends no attacks); Nuclei sends its known-weakness probes from one pinned template commit, HTTP only (exposed files,
 default pages, misconfigurations, known CVEs) with denial-of-service and fuzzing templates
 left out. Both run in their own containers, pinned by digest (.github/workflows/weekly-scan.yml).
 

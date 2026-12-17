@@ -31,7 +31,9 @@ def _scan():
 
 
 def _step(name):
-    return next(s for s in _scan()["steps"] if s.get("name", "").startswith(name))
+    steps = _scan()["steps"]
+    exact = [s for s in steps if s.get("name") == name]
+    return exact[0] if exact else next(s for s in steps if s.get("name", "").startswith(name))
 
 
 # --- the workflow ------------------------------------------------------------------------------
@@ -78,8 +80,22 @@ def test_scanner_steps_take_their_values_from_the_environment_not_the_template()
 def test_nuclei_leaves_out_denial_of_service_and_fuzzing_and_is_rate_limited():
     args = _step("Nuclei")["with"]["args"]
     assert "-etags dos,fuzz,fuzzing" in args and "-rl 50" in args
+    # Aikido (PR 184): HTTP templates only, no out-of-band server, never a template update.
+    assert "-pt http" in args and "-ni" in args and "-duc" in args and "-ut" not in args
+    assert "scan-templates/http" in args
     # Code, headless and file templates need flags this run never gives.
     assert "-code" not in args and "-headless" not in args
+
+
+def test_nuclei_templates_come_from_one_pinned_commit():
+    step = _step("Nuclei templates (pinned commit)")
+    commit = step["env"]["TEMPLATES_COMMIT"]
+    assert re.fullmatch(r"[0-9a-f]{40}", commit)
+    assert 'test "$(git -C "$dir" rev-parse HEAD)" = "$TEMPLATES_COMMIT"' in step["run"]
+    upstreams = (ROOT / ".github" / "upstreams.yaml").read_text()
+    assert 'source: "github:projectdiscovery/nuclei-templates"' in upstreams
+    text = (WORKFLOWS / "weekly-scan.yml").read_text()
+    assert f"TEMPLATES_COMMIT: {commit}  # v" in text
 
 
 def test_zap_baseline_is_passive_signed_out_and_signed_in():
