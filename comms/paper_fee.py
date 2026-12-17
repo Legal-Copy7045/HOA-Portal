@@ -153,7 +153,7 @@ DOCUMENTS: tuple[DocumentType, ...] = (
         "letters",
         "Letters and certificates, one home's letters and other letters",
         True,
-        "Unclear, so official: most are notices or answers to an owner's request.",
+        "Official (owner 2026-12-17: no fee): most are notices or answers to an owner's request.",
     ),
     DocumentType(
         "board_letter",
@@ -176,8 +176,8 @@ DOCUMENTS: tuple[DocumentType, ...] = (
     ),
 )
 BY_KEY = {d.key: d for d in DOCUMENTS}
-# The types listed for the owner to decide (official until then).
-UNCLEAR = ("letters",)
+# Types awaiting the owner's decision (official until then); none since 2026-12-17.
+UNCLEAR: tuple[str, ...] = ()
 
 
 class PaperFeeError(ValueError):
