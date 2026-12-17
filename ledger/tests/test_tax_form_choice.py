@@ -217,6 +217,8 @@ def test_a_recorded_form_1120_reaches_the_exports_calendar_and_overview(w):
     assert "Files Form 1120 (the board's choice)" in flat and "for reference" in flat
     paras = " ".join(str(p[1]) for p in tax.worksheet_paragraphs(sheet))
     assert "Files Form 1120 (the board's choice)" in paras
+    assert "Form 1120-H reference worksheet (the association files Form 1120)" in paras
+    assert flat.startswith("Form 1120-H reference worksheet")
     due = govcal._tax_return(dt.date(2027, 2, 1))[0]
     assert due.title.endswith("(Form 1120)")
 

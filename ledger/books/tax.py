@@ -182,6 +182,13 @@ def form_1120h(fiscal_year: int) -> dict:
         "due": filing_due(fiscal_year),
     }
     result["choice"] = form_choice(result)
+    # Aikido PR 186: with Form 1120 recorded, every heading says these 1120-H
+    # figures are for reference only.
+    result["title"] = (
+        "Form 1120-H worksheet"
+        if result["choice"]["key"] == "1120h"
+        else "Form 1120-H reference worksheet (the association files Form 1120)"
+    )
     result["comparison"] = compare_forms(
         result,
         expense_total=stmt["expense_total"],
@@ -403,7 +410,7 @@ def _homes_row(w: dict) -> list[str]:
 def worksheet_rows(w: dict) -> list[list[str]]:
     rows = [
         [
-            "Form 1120-H worksheet",
+            w.get("title", "Form 1120-H worksheet"),
             f"Fiscal year {w['fiscal_year']}",
             "closed" if w["closed"] else "not closed",
         ],
@@ -462,7 +469,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
 
     out = [
         *pdf.letterhead(CommunityProfile.get().legal_name),
-        ("heading", f"Form 1120-H worksheet, fiscal year {w['fiscal_year']}"),
+        ("heading", f"{w.get('title', 'Form 1120-H worksheet')}, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
         ("normal", w["choice"]["text"]),
         ("small", w["caveat"]),
