@@ -434,3 +434,72 @@ def test_the_every_month_choice_is_only_for_owners_on_paper(w, client):
         reverse("my_profile"), {"section": "statement_every", "statement_every_month": "on"}
     )
     assert response.status_code == 403
+
+
+# --- 0.128.0 review fixes ----------------------------------------------------------------
+
+
+def test_a_sale_before_the_mailing_never_charges_the_buyer(w):
+    """BUG-001: the fee goes on the account the letter was printed for; a
+    sale that closes it before the mailing is recorded charges nobody."""
+    _fee()
+    mailing = paper_statements.prepare(actor=w["board"])
+    buyer = PersonFactory(display_name="Bea Buyer")
+    community.transfer_lot(w["lots"][2], new_owners=[buyer], actor=SYSTEM)
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+    assert _fees(w["lots"][2]) == []
+    assert not PaperMailFee.objects.unscoped("t").exists()
+
+
+def test_while_the_board_mails_every_paper_home_nobody_pays_for_asking(w, client):
+    """BUG-002: with statements.paper_every_home on, My profile hides the
+    choice, so a choice made earlier neither charges nor warns."""
+    _fee()
+    _rule("statements.paper_every_home", "true")
+    assert not paper_fee.choice_counts()
+    mailing = paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+    assert not PaperMailFee.objects.unscoped("t").exists()
+    _rule(paper_fee.FROM_RULE, (TODAY + datetime.timedelta(days=30)).isoformat(), RESOLUTION)
+    assert paper_fee.dashboard_notice(w["post"]) is None
+
+
+def test_a_letter_printed_before_the_first_day_is_never_charged(w):
+    """CLM-001: a letter printed before the first day said when the fee
+    starts, not that it added one, so mailing it later charges nothing."""
+    _fee(starts=TODAY + datetime.timedelta(days=1))
+    mailing = paper_statements.prepare(actor=w["board"])
+    assert mailing.letter_date == TODAY
+    # Recorded mailed on the first day: still nothing for this letter.
+    assert paper_fee.on_mailed(mailing, TODAY + datetime.timedelta(days=1)) == 0
+    assert not PaperMailFee.objects.unscoped("t").exists()
+
+
+def test_a_piece_the_service_reported_failed_or_sandbox_is_never_charged(w):
+    """BUG-003: only the pieces that went out count."""
+    from comms.models import ProviderMailing, ProviderPiece, ProviderPieceEvent
+
+    _fee()
+    mailing = paper_statements.prepare(actor=w["board"])
+    with system_access("t"):
+        row = ProviderMailing.objects.create(mailing=mailing, sent_by=w["board"])
+        pieces = []
+        for i, _group in enumerate(mailing.groups):
+            pieces.append(
+                ProviderPiece.objects.create(
+                    provider_mailing=row,
+                    group=i,
+                    lot_id=_group["lot"],
+                    mailing_class="first_class",
+                    idempotency_key=f"k{mailing.pk}-{i}",
+                    order_id=f"o{mailing.pk}-{i}",
+                )
+            )
+        ProviderPieceEvent.objects.create(piece=pieces[0], field="status", value="failed")
+        if len(pieces) > 1:
+            ProviderPieceEvent.objects.create(piece=pieces[1], field="sandbox", value="true")
+            ProviderPieceEvent.objects.create(piece=pieces[-1], field="sandbox", value="false")
+    went = paper_fee._sent_groups(mailing)
+    assert 0 not in went
+    if len(pieces) > 1:
+        assert 1 not in went and len(pieces) - 1 in went

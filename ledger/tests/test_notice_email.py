@@ -245,3 +245,16 @@ def test_every_owner_email_on_file_also_gets_the_collection_copy(
     ]
     with system_access("t"):
         assert CollectionLetter.objects.get(case=case).emailed_to == 3
+
+
+def test_the_collection_copy_never_says_the_owner_chose_email(
+    w, django_capture_on_commit_callbacks
+):
+    """0.128.0 review BUG-004: the copy now goes to every owner email on
+    file, so it says why without claiming a choice the owner never made."""
+    nologin = PersonFactory(email="nologin-words@example.test")
+    community.record_ownership(person=nologin, lot=w["lot"], start_date=ago(400), actor=SYSTEM)
+    _letter(w, django_capture_on_commit_callbacks)
+    body = next(m.body for m in mail.outbox if "nologin-words@example.test" in m.to)
+    assert "chose to receive official notices by email" not in body
+    assert "your email address is on file for this home" in body

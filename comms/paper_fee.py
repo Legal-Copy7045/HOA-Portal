@@ -39,6 +39,7 @@ import logging
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.services import record_event
@@ -257,24 +258,49 @@ def optional_for(mailing, fee: Fee | None = None) -> bool:
 # --- Who pays --------------------------------------------------------------------------
 
 
-def _asked(person_ids) -> bool:
-    """Has any of these people, on paper, asked for a statement every month?"""
-    from community.models import ContactProfile
+def choice_counts() -> bool:
+    """Does an owner's "every month" choice mean anything now? Not while the
+    board mails every paper home a statement anyway (rule
+    ``statements.paper_every_home``): then My profile hides the choice, and
+    nobody pays for it (0.128.0 review BUG-002)."""
+    from comms import paper_statements
+
+    return not paper_statements.every_paper_home()
+
+
+def _asked(person_ids, lot_id: int | None = None) -> bool:
+    """Has any of these people, on paper, asked for a statement every month?
+    With a home: only someone on its deed now (0.128.0 review BUG-001)."""
+    from community.models import ContactProfile, Ownership
     from community.services import EMAIL, delivery_choice
 
+    if not choice_counts():
+        return False
     with system_access("paper fee delivery choice"):
-        profiles = ContactProfile.objects.filter(
-            person_id__in=list(person_ids), statement_every_month=True
-        )
+        ids = list(person_ids)
+        if lot_id is not None:
+            ids = list(
+                Ownership.objects.active()
+                .filter(lot_id=lot_id, person_id__in=ids)
+                .values_list("person_id", flat=True)
+            )
+        profiles = ContactProfile.objects.filter(person_id__in=ids, statement_every_month=True)
         return any(delivery_choice(p) != EMAIL for p in profiles)
 
 
-def letter_pays(group: dict) -> bool:
+def _lot_id(group: dict) -> int | None:
+    lot = group.get("lot")
+    if lot is None:
+        return None
+    return int(getattr(lot, "pk", lot))
+
+
+def letter_pays(group: dict, *, lot_id: int | None = None) -> bool:
     """A statement carries the fee when an owner on it asked for a paper
     statement every month (owner 2026-12-17: "charged if the HO opts to
     receive a statement by mail each month, as opposed to electronically")."""
     people = [int(p) for p in group.get("people", [])]
-    return bool(people) and _asked(people)
+    return bool(people) and _asked(people, lot_id)
 
 
 # --- Words -------------------------------------------------------------------------------
@@ -296,7 +322,7 @@ def letter_words(mailing, group: dict | None = None, *, on=None) -> tuple[str, .
         groups = mailing.groups or []
         index = int(group["index"])
         group = groups[index] if 0 <= index < len(groups) else None
-    if group is not None and not letter_pays(group):
+    if group is not None and not letter_pays(group, lot_id=_lot_id(group)):
         return ()
     return box_lines(fee, on=on or getattr(mailing, "letter_date", None))
 
@@ -338,14 +364,12 @@ def owner_words(fee: Fee | None = None) -> str:
 
 def _sent_groups(mailing) -> set[int] | None:
     """Letter indexes the print-and-mail service took (None: by hand, all)."""
-    from comms.models import CombinedPart, ProviderMailing, ProviderPiece
+    from comms.models import CombinedPart, ProviderMailing
 
     with system_access("paper fee pieces"):
         row = ProviderMailing.objects.filter(mailing=mailing).first()
         if row is not None:
-            return set(
-                ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
-            )
+            return _went_out(row)
         # A part closed with its combined mailing: the envelopes it took.
         part = CombinedPart.objects.filter(part=mailing).select_related("combined").last()
         if part is None:
@@ -354,9 +378,7 @@ def _sent_groups(mailing) -> set[int] | None:
         crow = ProviderMailing.objects.filter(mailing=combined).first()
         if crow is None:
             return None
-        envelopes = set(
-            ProviderPiece.objects.filter(provider_mailing=crow).values_list("group", flat=True)
-        )
+        envelopes = _went_out(crow)
     out: set[int] = set()
     for i, envelope in enumerate(combined.groups or []):
         if i not in envelopes:
@@ -365,6 +387,30 @@ def _sent_groups(mailing) -> set[int] | None:
             if int(mailing_id) == mailing.pk:
                 out.add(int(index))
     return out
+
+
+# A piece the service never mailed (0.128.0 review BUG-003): failed or
+# cancelled, or a Sandbox Mode test letter.
+NOT_MAILED = ("failed", "canceled", "cancelled")
+
+
+def _went_out(provider_mailing) -> set[int]:
+    """Letter indexes of a service mailing's pieces that went out: never a
+    piece the service reported failed or cancelled, or a sandbox letter."""
+    from comms.models import ProviderPiece, ProviderPieceEvent
+
+    pieces = dict(
+        ProviderPiece.objects.filter(provider_mailing=provider_mailing).values_list("pk", "group")
+    )
+    dropped = set(
+        ProviderPieceEvent.objects.filter(piece_id__in=list(pieces))
+        .filter(
+            Q(field=ProviderPieceEvent.STATUS, value__in=NOT_MAILED)
+            | Q(field=ProviderPieceEvent.SANDBOX, value="true")
+        )
+        .values_list("piece_id", flat=True)
+    )
+    return {group for pk, group in pieces.items() if pk not in dropped}
 
 
 def description(doc: str, citation: str) -> str:
@@ -379,12 +425,17 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
     fee = current()
     if fee is None or not fee.in_force(mailed_on):
         return 0
+    # Only letters printed with the fee in force: each says what it added
+    # (0.128.0 review CLM-001); a letter printed before the first day said
+    # when the fee starts, so it is never charged.
+    if not fee.in_force(getattr(mailing, "letter_date", None) or mailed_on):
+        return 0
     doc = document_of(mailing)
     if not fee.applies_to(doc):
         return 0
     from comms.models import PaperMailFee
     from community.models import Lot
-    from ledger import accounts, services
+    from ledger import services
     from ledger.models import EntryKind
 
     sent = _sent_groups(mailing)
@@ -393,13 +444,13 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
     for index, group in enumerate(mailing.groups or []):
         if sent is not None and index not in sent:
             continue
-        if not letter_pays(group):
+        lot_id = _lot_id(group)
+        if lot_id is None or not letter_pays(group, lot_id=lot_id):
             continue
-        lot_id = int(group["lot"])
         with system_access("paper fee charge"):
             lot = Lot.objects.filter(pk=lot_id).first()
-            account_id = accounts.account_on(lot_id, today) if lot is not None else None
-        if lot is None or account_id is None:
+            account_id = _letter_account(mailing, group, lot_id) if lot is not None else None
+        if lot is None or account_id is None or not _open_today(lot_id, account_id, today):
             continue
         try:
             with transaction.atomic(), system_access("paper fee charge"):
@@ -446,6 +497,27 @@ def on_mailed(mailing, mailed_on: datetime.date, *, request=None) -> int:
             },
         )
     return charged
+
+
+def _letter_account(mailing, group: dict, lot_id: int) -> int | None:
+    """The account the letter was printed for (0.128.0 review BUG-001): the
+    one saved when the batch was prepared, or (an older batch) the one open
+    on the letter's date; never simply today's, so a buyer never pays for a
+    seller's choice."""
+    from ledger import accounts
+
+    if group.get("account"):
+        return int(group["account"])
+    on = getattr(mailing, "letter_date", None) or timezone.localdate()
+    return accounts.account_on(lot_id, on)
+
+
+def _open_today(lot_id: int, account_id: int, today: datetime.date) -> bool:
+    """Is the letter's account still the home's open account? A sale closed
+    between printing and mailing ends the seller's account: no fee."""
+    from ledger import accounts
+
+    return accounts.account_on(lot_id, today) == account_id
 
 
 def charged_for(mailing) -> dict:
@@ -497,6 +569,8 @@ def dashboard_notice(user) -> dict | None:
         return None
     profile = ContactProfile.objects.for_user(user).filter(person_id=roles.person_id).first()
     if profile is None or not profile.statement_every_month or delivery_choice(profile) == EMAIL:
+        return None
+    if not choice_counts():
         return None
     if reminders.dismissed(user, reminders.PAPER_FEE):
         return None

@@ -145,8 +145,8 @@ def body(kind: str, owed_cents: int) -> str:
             "a payment plan, reply through the Contact the board page on our website or write "
             "to the association at the address on the notice.",
             "",
-            "You are getting this copy because you chose to receive official notices by email "
-            "(you can change this on My profile).",
+            "You are getting this copy because your email address is on file for this home. "
+            "The letter mailed to the home is the official notice.",
             "",
             f"-- \n{settings.SITE_NAME}",
         ]

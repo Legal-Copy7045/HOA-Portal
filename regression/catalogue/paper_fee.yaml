@@ -10,7 +10,7 @@
 - feature: "Paper statement fee charged when statements are recorded mailed, only to owners on paper who asked for a statement every month; never when not sent, before the start day or after switching to email; posted by rule even on a board member's own home; a failed charge never blocks the mailing; owners see only their own charge"
   since: "0.128.0"
   docs: docs/claude/comms.md
-  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(only_owners_who_asked|asking_then_switching|a_board_member_marking|not_sent_and_mailed|a_charge_that_cannot|owners_never_see)"]
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(only_owners_who_asked|asking_then_switching|a_board_member_marking|not_sent_and_mailed|a_charge_that_cannot|owners_never_see|a_sale_before_the_mailing|while_the_board_mails_every|a_letter_printed_before|a_piece_the_service_reported)"]
 - feature: "Every charged statement says so: the email box states the fee (or when it starts); the mailing page shows the fee expected or charged"
   since: "0.128.0"
   docs: docs/claude/comms.md
