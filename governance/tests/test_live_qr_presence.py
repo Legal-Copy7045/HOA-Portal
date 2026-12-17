@@ -48,7 +48,7 @@ def test_a_qr_check_in_counts_as_present_and_toward_quorum(w):
     html = _page(c[0], m)
     li = _row(html, b[1].person.display_name)
     assert 'data-present="yes"' in li and "Not here" not in li
-    assert "Checked in by QR code" in li
+    assert ">Here<" in li  # how they came is in the log, not on screen (owner 2026-12-16)
     # Board members are in the list itself, never again in the line below.
     assert 'data-testid="live-arrivals"' not in html
 
@@ -68,7 +68,7 @@ def test_owners_who_arrive_are_listed_below_and_not_counted_for_the_board(w):
     assert live_meeting.quorum(m)["present"] == 1
     html = _page(c[0], m)
     assert 'data-testid="live-arrivals"' in html
-    assert "Also here: 1 checked in" in html
+    assert "Everyone else here (1)" in html
     assert w["owner"].person.display_name in html
 
 

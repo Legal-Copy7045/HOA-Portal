@@ -789,8 +789,16 @@ FIELDS: dict[str, dict[str, str]] = {
         "kind": K,
         "location": TEXT,
         "join_url": CLEAR,
+        "attend_mode": K,
         "agenda": TEXT,
         "status": K,
+    },
+    # Meeting places (owner 2026-12-16): may be a member's home address.
+    "governance.MeetingPlace": {
+        "name": TEXT,
+        "street": ADDRESS,
+        "town": CITY,
+        "zip_code": ZIP,
     },
     "governance.Resolution": {
         "number": K,
@@ -1333,6 +1341,16 @@ FIELDS: dict[str, dict[str, str]] = {
     "governance.ActionItem": {"text": TEXT},
     "governance.MeetingArrival": {"how": K},
     "governance.MeetingArrivalReversal": {"reason": TEXT},
+    # The attendance log (owner 2026-12-16): codes kept; the homes snapshot
+    # names street addresses, so its strings become placeholder text.
+    "governance.AttendanceEvent": {
+        "kind": K,
+        "how": K,
+        "where": K,
+        "device": K,
+        "role": K,
+        "homes": JSON_TEXT,
+    },
     "governance.MeetingQR": {"key": HASH},
     "governance.PhoneVoteDisputeResolution": {"outcome": K, "note": TEXT},
     "core.BackgroundRun": {

@@ -1,0 +1,16 @@
+{# The meeting form's fields (owner 2026-12-16): how people attend, a saved place or a new street address, and the online link; forms.js shows only the parts the chosen way needs (all show without JavaScript). #}
+{% if form.non_field_errors %}<div class="alert danger form-note" role="alert" data-testid="meeting-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+{{ form.title.as_field_group }}{{ form.kind.as_field_group }}{{ form.starts_at.as_field_group }}{{ form.ends_at.as_field_group }}
+<fieldset class="field mode-choice{% if form.attend_mode.errors %} has-error{% endif %}" data-testid="attend-mode"><legend>{{ form.attend_mode.label }}<span class="required-mark" aria-hidden="true">*</span></legend>
+  <div class="mode-cards">{% for r in form.attend_mode %}<label class="mode-card" for="{{ r.id_for_label }}">{{ r.tag }}<span><strong>{{ r.choice_label }}</strong><span class="small muted">{% cycle "Everyone meets at a place" "Everyone joins by video link" "A place and a video link" %}</span></span></label>{% endfor %}</div>
+  {{ form.attend_mode.errors }}
+</fieldset>
+<div class="mode-part" data-show-if="attend_mode=in_person|both" data-testid="meeting-where">
+  {{ form.place.as_field_group }}
+  <div class="new-place" data-show-if="place=new" data-testid="new-place">
+    <p class="help">A street address, saved for next time. A web link goes under the online meeting instead.</p>
+    {{ form.place_name.as_field_group }}{{ form.street.as_field_group }}<div class="new-place-line">{{ form.town.as_field_group }}{{ form.zip_code.as_field_group }}</div>
+  </div>
+</div>
+<div class="mode-part" data-show-if="attend_mode=online|both" data-testid="meeting-link">{{ form.join_url.as_field_group }}</div>
+{% if form.fields.agenda %}{{ form.agenda.as_field_group }}{% endif %}{% if form.fields.committee %}{{ form.committee.as_field_group }}{% endif %}{% if form.fields.send_notice %}{{ form.send_notice.as_field_group }}{% endif %}

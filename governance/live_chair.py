@@ -842,9 +842,24 @@ def extend_board(out: dict, meeting, user, request) -> dict:
     out["arrivals"] = checkin.arrivals(meeting) if checkin.applies(meeting) else []
     # Board members who arrived by QR or were added are in the Who's here
     # list itself (0.100.x); the line below it names everyone else.
-    board_ids = {a["person_id"] for a in out.get("attendance") or []}
-    out["other_arrivals"] = [r for r in out["arrivals"] if r["person_id"] not in board_ids]
     me = agenda._person(user)
+    board_ids = {a["person_id"] for a in out.get("attendance") or []}
+    # Aikido review (0.123.0): everyone present, the live page and the
+    # portal's join link included, not only QR arrivals and walk-ins.
+    rows = checkin.attendance(meeting)
+    out["other_arrivals"] = [{**r, "homes": []} for r in rows if r["person_id"] not in board_ids]
+    # Homeowner attendance (owner 2026-12-16): each person's home and the
+    # homes represented, for the board and the manager.
+    out["homes_summary"] = None
+    from governance import attendance_log
+
+    out["me_in"] = me is not None and attendance_log.is_in(meeting, me.pk)
+    if checkin.may_see_homes(user, meeting):
+        homes = {r["person_id"]: r["homes"] for r in rows}
+        for r in out["other_arrivals"]:
+            r["homes"] = homes.get(r["person_id"], [])
+        if checkin.applies(meeting):
+            out["homes_summary"] = checkin.homes_summary(meeting, rows)
     out["checkin_mode_qr"] = bool(
         out.get("running")
         and out.get("can_decide")
@@ -954,6 +969,10 @@ def extend_present(out: dict, meeting) -> dict:
             "meeting_here", args=[meeting.pk, checkin.current_code(meeting)]
         )
         out["qr"] = {"svg": checkin.qr_svg(url)}
+    out["homes"] = None
     if checkin.applies(meeting):
         out["checked_in"] = len(checkin.arrived_person_ids(meeting))
+        if not board:
+            # Owner 2026-12-16: the screen shows counts only, never names.
+            out["homes"] = checkin.homes_summary(meeting)
     return out

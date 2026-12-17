@@ -51,6 +51,7 @@ HOUSE_STYLE = {
     "governance/packets.py": "meeting packets",
     "governance/presidents_letter.py": "Annual Board Letter",
     "governance/live_minutes.py": "minutes from the live meeting",
+    "governance/attendance_log.py": "a meeting's attendance log, filed with its minutes",
     "ledger/books/audit_export.py": "audit export summary",
     "ledger/books/package.py": "treasurer handover",
     "ledger/books/statements.py": "financial statements",

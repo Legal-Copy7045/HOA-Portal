@@ -35,8 +35,9 @@ async function readQr(locator, t) {
 }
 
 // A signed-out phone opens the QR code's link, signs in (password, then the authenticator
-// app) and lands on that page. Returns the person.
-async function onPhoneFromQr(t, key, link, freshCode) {
+// app) and is checked in by that page on its own (owner 2026-12-16: no extra tap), landing
+// on `landsOn` (the live page for the board, the meeting's page for others). Returns the person.
+async function onPhoneFromQr(t, key, link, freshCode, landsOn) {
   const p = await t.stranger(key, { width: 'phone' });
   const page = p.page;
   await page.goto(t.base + link, { waitUntil: 'load' });
@@ -48,7 +49,10 @@ async function onPhoneFromQr(t, key, link, freshCode) {
     await page.fill('input[name=code]', await freshCode(p.creds.secret));
     await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('main button[type=submit]')]);
   }
-  if (new URL(page.url()).pathname !== link.split('?')[0]) fail(`after signing in, ${p.name} is not back on the check-in page`);
+  if (landsOn) {
+    await page.waitForURL((u) => u.pathname === landsOn, { timeout: 15000 }).catch(() => fail(`after signing in, ${p.name} was not checked in and taken to ${landsOn.replace(/\/\d+\//, '/{id}/')} (on ${new URL(page.url()).pathname.replace(/\d+\.[0-9a-f]+/, '{code}')})`));
+    await page.waitForLoadState('load');
+  } else if (new URL(page.url()).pathname !== link.split('?')[0]) fail(`after signing in, ${p.name} is not back on the check-in page`);
   p.note();
   return p;
 }
