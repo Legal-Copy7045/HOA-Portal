@@ -291,7 +291,7 @@ def test_a_change_that_moves_a_closed_month_blocks_the_next_close(w):
     check = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged")
     assert check.status == "fail" and check.blocking
     (item,) = check.items
-    assert item.key == f"drift:{OCT}" and old in item.title and OTHER_NEW in item.title
+    assert item.key.startswith(f"drift:{OCT}:") and old in item.title and OTHER_NEW in item.title
     assert item.amount_cents == 2500 and item.money
 
 
@@ -580,6 +580,72 @@ def test_an_agreed_note_on_a_closed_months_difference_carries_forward(w):
     # A different amount is a new difference: asked again.
     assert close._carried("closed_unchanged", item.key, item.amount_cents + 900, "2026-12") is None
     assert close._carried("closed_unchanged", item.key, item.amount_cents, NOV) is None
+
+
+def test_a_different_change_of_the_same_amount_is_asked_again(w):
+    """0.126.0 Aikido review: an agreed note carries forward only to the same
+    difference (the same funds and accounts moved by the same amounts), not
+    to another change whose largest amount happens to match."""
+    from ledger.books import close, closed_figures
+
+    _drift_october(w)
+    (d,) = closed_figures.drift()
+    item = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged").items[0]
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=item.key,
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    other = {
+        "close": d["close"],
+        "basis": d["basis"],
+        "moved": {
+            "operating" + closed_figures.KEY_SEP + "4999 Other": max(d["moved"].values(), key=abs)
+        },
+    }
+    with mock.patch.object(closed_figures, "drift", return_value=[other]):
+        check = close._explain(closed_figures.drift_check(), {}, "2026-12")
+    (changed,) = check.items
+    assert changed.amount_cents == item.amount_cents and changed.key != item.key
+    assert changed.note is None and not changed.accepted
+
+
+def test_a_note_made_before_the_key_named_what_moved_still_stands_that_month(w):
+    """Notes recorded before 0.126.0 named the month only; in their own month
+    they still explain the difference while the amount is the same."""
+    from ledger.books import close
+
+    _drift_october(w)
+
+    def drift_item():
+        check = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged")
+        (item,) = check.items
+        return item
+
+    item = drift_item()
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=f"drift:{OCT}",
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    explained = drift_item()
+    assert explained.note.pk == note.pk and explained.accepted
+    # Such a note does not carry forward: the next month asks again.
+    assert (
+        not next(c for c in close.evaluate_month("2026-12").checks if c.key == "closed_unchanged")
+        .items[0]
+        .accepted
+    )
 
 
 def test_the_check_never_writes_and_the_next_close_keeps_older_months(w):

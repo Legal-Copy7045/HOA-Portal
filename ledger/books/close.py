@@ -217,9 +217,19 @@ def _carried(check_key: str, item_key: str, amount_cents: int, period: str):
     return None
 
 
+def _month_only(item_key: str) -> str:
+    """A carried item's key as notes made before 0.126.0 named it: the month
+    without the fingerprint of what moved ("drift:2026-10")."""
+    return item_key.rsplit(":", 1)[0] if item_key.count(":") == 2 else item_key
+
+
 def _explain(check: Check, notes: dict, period: str = "") -> Check:
     for item in check.items:
         note = notes.get((check.key, item.key))
+        if note is None and check.key in CARRY_FORWARD:
+            # A note recorded this month before 0.126.0 named the month only;
+            # it still stands this month while the amount is the same.
+            note = notes.get((check.key, _month_only(item.key)))
         if note is None and period and check.key in CARRY_FORWARD and item.explainable:
             note = _carried(check.key, item.key, item.amount_cents, period)
         if note is None or not item.explainable:

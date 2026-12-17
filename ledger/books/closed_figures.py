@@ -24,6 +24,8 @@ chart (``chart.canonical``), so it never counts as a change.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 from collections import defaultdict
 
 from django.utils import timezone
@@ -215,11 +217,17 @@ def drift_check():
     )
     for d in drift():
         c = d["close"]
+        # The key names the month and every fund and account that moved and by
+        # how much, so an agreed note carries forward only to the same
+        # difference (0.126.0 Aikido review): a different change of the same
+        # largest amount is asked again.
+        identity = json.dumps([d["basis"], sorted(d["moved"].items())], sort_keys=True)
+        fingerprint = hashlib.sha256(identity.encode()).hexdigest()[:12]
         accounts = sorted({k.partition(KEY_SEP)[2] for k in d["moved"]})
         largest = max(d["moved"].values(), key=abs)
         check.items.append(
             Item(
-                f"drift:{c.period}",
+                f"drift:{c.period}:{fingerprint}",
                 f"{c.starts_on:%B %Y} changed since it closed: "
                 + ", ".join(accounts[:4])
                 + (f" and {len(accounts) - 4} more" if len(accounts) > 4 else ""),
