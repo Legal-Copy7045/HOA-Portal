@@ -16,6 +16,27 @@ The weekly full check runs to the end again, and the overdue one is logged (owne
 - Fix: the simulation's check that a resale certificate for a home in collections states its balance reads the certificate's own wording (assessments due, other charges due beside them, any account credit); it still looked for wording changed in 0.89.0. The certificate itself was right.
 - Change: a full check is due again 14 days after the last one (21 was for one night, until tonight's overdue full check was logged).
 - Full check logged on 0.121.0 (regression and walkthrough reports linked in RUNS.md and WALKTHROUGHS.md); its findings go in the next releases.
+## 0.124.0 — 2026-12-17
+
+Free security tools (owner, 2026-12-16: free only, no time added to a release).
+
+- New: zizmor checks the repository's GitHub workflows for security mistakes on every pull request (in the lint job, under a second) and in the local checks.
+- Fix (zizmor's first run): the private-terms check gets only the one secret it reads instead of every secret; the page crawl and the weekly full check install the browser package from the committed lock file; Dependabot waits 7 days after a new version is published before proposing it (security updates still come at once).
+- New: a weekly outside scan on Sundays after the night's walk: OWASP ZAP's baseline scan (signed out and signed in as a board member) and Nuclei against a throwaway copy of the portal with the demo community, on the walk's runner. Nothing touches the test site, production or Cloudflare. The run's summary lists findings by risk with page paths only; it turns red on a high or critical finding.
+- New: SECURITY.md tells people how to report a security problem privately.
+- Fix (owner 2026-12-16): the setup wizard's capital contribution help examples cite Declaration § 8.7 ($200.00, collected from each buyer at settlement to start the reserve) instead of § 8.12, which is Interest and Charges.
+
+## 0.123.0 — 2026-12-17
+
+Meeting attendance by home, the attendance log, and joining online through the portal (owner, 2026-12-16: "show and log all the people that signed in and their property", and "the link is a proxy link through our portal that has them log in").
+
+- New: the check-in and live pages show each attendee's name, the first line of their address in small text, and "X of Y homes represented"; lists keep their own scroll with a name filter. Owners see only their own status, I'm leaving and the homes count; the screen share shows counts only.
+- New: an append-only attendance log (joined and left, how, in the room or online, phone or computer, role and homes on the day; never IP addresses, browser or location), read by the board and manager as a PDF or spreadsheet beside the minutes.
+- New: meetings say In person, Online or Both and pick a saved meeting place (a street address entered once). Notices, paper notices, calendar files and pages carry the portal's "Join the online meeting" page, never the video link: it signs the person in, logs them and opens the video link in a new window (D-JOIN, replaces D49's amendment).
+- Change: having the live meeting's page open counts as present (a page quiet for 10 minutes is logged as left); presence by any route counts toward the quorum and still counts after leaving; the chair's Not present takes someone out.
+- Change: the QR code shows only on the screen share ("Check in") and checks in by itself after sign-in; the chair's page is now Attendance. "I'm in the room" shows only for a meeting with a place.
+- Fix: the walk's reimbursement flow dates its claim and check in the community's time zone (after 7 PM Eastern, today in UTC is tomorrow there and was refused); the Board agenda's query budget counts the Forms 1099 topic that comes due from December 17.
+- Migrations governance 0048 and 0049.
 
 ## 0.122.0 — 2026-12-17
 

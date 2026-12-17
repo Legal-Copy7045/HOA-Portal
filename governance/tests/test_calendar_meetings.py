@@ -180,10 +180,11 @@ def _post(client, **data):
 
 def test_a_meeting_needs_a_place_or_a_join_link(client, w):
     client.force_login(w["board"])
-    response = _post(client, agenda="1. Budget")
+    response = _post(client, agenda="1. Budget", attend_mode="in_person")
     assert response.status_code == 200
     html = response.content.decode()
-    assert "a place, a link to join online, or both" in html
+    # Owner 2026-12-16 (D-JOIN): the chosen way says what is needed.
+    assert "Choose where the meeting is, or add a new place." in html
     assert re.search(r'open id="new-meeting"', html)
     assert "1. Budget" in html  # what was typed is kept
     assert not Meeting.objects.exists()
@@ -204,20 +205,26 @@ def test_join_link_must_be_https(client, w, bad):
         )
 
 
+PLACE = {"place": "new", "street": "1 Example Road", "town": "Exampletown", "zip_code": "19000"}
+PLACE_LINE = "1 Example Road, Exampletown 19000"
+
+
 @pytest.mark.parametrize(
-    "place,join",
-    [("Clubhouse", ""), ("", JOIN), ("Clubhouse", JOIN)],
+    "mode,place,join",
+    [("in_person", PLACE_LINE, ""), ("online", "", JOIN), ("both", PLACE_LINE, JOIN)],
     ids=["place", "online", "hybrid"],
 )
-def test_meeting_where_is_mirrored_to_its_event(client, w, place, join):
+def test_meeting_where_is_mirrored_to_its_event(client, w, mode, place, join):
     client.force_login(w["board"])
-    response = _post(client, location=place, join_url=join, ends_at="2027-03-01T20:00")
+    response = _post(client, attend_mode=mode, join_url=join, ends_at="2027-03-01T20:00", **PLACE)
     m = Meeting.objects.get()
     assert response.status_code == 302 and response["Location"] == reverse(
         "meeting_detail", args=[m.pk]
     )
+    assert (m.location, m.join_url, m.attend_mode) == (place, join, mode)
     event = Event.objects.get(pk=m.calendar_event_id)
-    assert (event.location, event.join_url) == (place, join)
+    # Owner 2026-12-16 (D-JOIN): the video link never goes on the event.
+    assert (event.location, event.join_url) == (place, "")
     assert event.ends_at == m.ends_at and m.ends_at is not None
 
 
@@ -242,9 +249,12 @@ def test_join_link_on_the_page_and_in_the_notice_email(client, w):
     m = meeting(w, kind="annual", title="Annual meeting", join_url=JOIN)
     client.force_login(w["owner"])
     html = page(client, reverse("meeting_detail", args=[m.pk]))
-    assert f'href="{JOIN}" target="_blank" rel="noopener noreferrer"' in html
+    # Owner 2026-12-16 (D-JOIN): the portal's join page, never the video link.
+    join_page = reverse("meeting_join", args=[m.pk])
+    assert f'href="{join_page}"' in html and JOIN not in html
     m.refresh_from_db()
-    assert JOIN in page(client, reverse("event_detail", args=[m.calendar_event_id]))
+    event_html = page(client, reverse("event_detail", args=[m.calendar_event_id]))
+    assert join_page in event_html and JOIN not in event_html
     from community import services as community
 
     community.update_my_profile(user=w["owner"], electronic_notice_consent=True)
@@ -252,8 +262,10 @@ def test_join_link_on_the_page_and_in_the_notice_email(client, w):
     send_meeting_notice(m, actor=w["board"])
     assert mail.outbox
     for message in mail.outbox:
-        # Owner decision 2026-11-26: the notice carries the join link itself.
-        assert f"Clubhouse, or online: {JOIN}" in message.body
+        # Owner 2026-12-16 (D-JOIN, replacing 2026-11-26): the portal's join
+        # page, which asks for sign-in and logs who joins; never the link.
+        assert f"Clubhouse, or online: {gov.portal_join_url(m)}" in message.body
+        assert JOIN not in message.body
         assert reverse("meeting_detail", args=[m.pk]) in message.body
 
 

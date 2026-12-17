@@ -98,8 +98,13 @@ def test_same_database_and_browser_set_up_as_the_page_crawl():
         assert job["env"][key] == value, key
     runs = " ".join(s.get("run", "") for s in job["steps"])
     assert "bash docker/postgres/init-roles.sh" in runs
-    assert "playwright@${PLAYWRIGHT_VERSION}" in runs
-    assert "npx playwright install --with-deps chromium" in runs
+    # From the committed lock file, no install scripts (zizmor adhoc-packages, 0.124.0).
+    assert "npm ci --prefix regression --ignore-scripts" in runs
+    assert "npm install" not in runs
+    assert "npx --prefix regression playwright install --with-deps chromium" in runs
+    page_runs = " ".join(s.get("run", "") for s in pages["steps"])
+    assert "npm ci --prefix regression --ignore-scripts" in page_runs
+    assert "npm install" not in page_runs
 
 
 def test_every_stage_plus_the_walkthrough_and_the_simulation_then_the_briefs():

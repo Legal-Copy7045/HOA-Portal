@@ -106,6 +106,11 @@ jobs:
         run: ruff check . && ruff format --check .
       - name: bandit
         run: bandit -q -c pyproject.toml -r .
+      # The workflows and dependabot.yml (0.124.0, owner 2026-12-16): template injection, risky triggers, secrets
+      # handed on, unpinned actions. Offline (no GitHub calls), under a second. Accepted findings carry a
+      # "zizmor: ignore[...]" comment with the reason, beside the line.
+      - name: zizmor (workflow security)
+        run: zizmor --offline --no-progress .
 
   # Dependency audit: when requirements change, and weekly for newly published advisories.
   audit:
@@ -135,7 +140,10 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
     uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@e11ae63d5de28e6d192d437cc3e0e4a76e4b0b65  # v1.6.4
     with: {denylist: true}
-    secrets: inherit
+    # Only the one secret it reads, never every secret (zizmor secrets-inherit, 0.124.0). The called job runs in
+    # the "privacy" environment, so the environment's PRIVACY_DENYLIST is the one it gets.
+    secrets:
+      PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
 
   # Gitleaks (D57): the PR's commits; the whole history weekly and by hand. Allowances in .gitleaks.toml.
   secrets:
@@ -420,10 +428,12 @@ jobs:
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
       - name: Create database roles
         run: bash docker/postgres/init-roles.sh
+      # The Playwright package from the committed lock file (npm ci, no install scripts; zizmor adhoc-packages,
+      # 0.124.0), then its own Chromium.
       - name: Browser (Playwright and Chromium)
         run: |
-          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-          npx playwright install --with-deps chromium
+          npm ci --prefix regression --ignore-scripts --no-audit --no-fund
+          npx --prefix regression playwright install --with-deps chromium
       - name: Page crawl
         run: python regression/run.py --stage page
       - name: Summary

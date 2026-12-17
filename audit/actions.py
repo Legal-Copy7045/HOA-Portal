@@ -1746,6 +1746,26 @@ _SPECS = [
         "how",
     ),
     _spec(
+        "meeting.attendance_joined",
+        "Meeting attendance log: someone joined",
+        "meeting_id",
+        "event_id",
+        "how",
+    ),
+    _spec(
+        "meeting.attendance_left",
+        "Meeting attendance log: someone left",
+        "meeting_id",
+        "event_id",
+        "how",
+    ),
+    _spec(
+        "meeting.attendance_log_read",
+        "Meeting attendance log downloaded",
+        "meeting_id",
+        "format",
+    ),
+    _spec(
         "meeting.arrival_reversed",
         "Meeting check-in marked not present",
         "meeting_id",

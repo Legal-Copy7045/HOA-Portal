@@ -61,6 +61,65 @@ def _clean_where(location, join_url, starts_at, ends_at) -> tuple[str, str]:
     return location, join_url
 
 
+def _mode_of(location: str, join_url: str) -> str:
+    from governance.models import AttendMode
+
+    if location and join_url:
+        return AttendMode.BOTH
+    return AttendMode.ONLINE if join_url else AttendMode.IN_PERSON
+
+
+def clean_new_place(new_place: dict | None) -> dict | None:
+    """A new meeting place: a street address (street, town and ZIP all
+    given; a 5-digit or ZIP+4 code), and an optional name. Never a web
+    link (owner 2026-12-16)."""
+    import re
+
+    if not new_place:
+        return None
+    out = {
+        k: single_line(new_place.get(k) or "")[:n]
+        for k, n in (("name", 80), ("street", 120), ("town", 80), ("zip_code", 10))
+    }
+    if not any(out.values()):
+        return None
+    if not (out["street"] and out["town"] and out["zip_code"]):
+        raise GovernanceError("Give the new place's street, town and ZIP code.")
+    if not re.fullmatch(r"\d{5}(-\d{4})?", out["zip_code"]):
+        raise GovernanceError("The ZIP code is 5 digits (or ZIP+4).")
+    if any(("://" in v or v.lower().startswith("www.")) for v in out.values()):
+        raise GovernanceError("A place is a street address. Put a web link under Online.")
+    return out
+
+
+def _resolve_place(attend_mode, place, new_place, location, join_url, *, actor):
+    """The meeting's mode, saved place and one-line place text. With a mode
+    (the meeting form, owner 2026-12-16) the place and link must match it;
+    without one (older callers) the mode follows what was given."""
+    from governance.models import AttendMode, MeetingPlace
+
+    if not attend_mode:
+        return _mode_of(location, join_url), None, location
+    if attend_mode not in AttendMode.values:
+        raise GovernanceError("Choose in person, online or both.")
+    needs_place = attend_mode in (AttendMode.IN_PERSON, AttendMode.BOTH)
+    needs_link = attend_mode in (AttendMode.ONLINE, AttendMode.BOTH)
+    new_place = clean_new_place(new_place)
+    if needs_place:
+        if new_place:
+            place = MeetingPlace.objects.create(created_by=actor, **new_place)
+        if place is None:
+            raise GovernanceError("Choose where the meeting is, or add a new place.")
+        location = place.label[:200]
+    else:
+        place, location = None, ""
+    if needs_link and not join_url:
+        raise GovernanceError("Give the link to the online meeting.")
+    if not needs_link and join_url:
+        raise GovernanceError("An in-person meeting has no online link: choose Both instead.")
+    return attend_mode, place, location
+
+
 def create_meeting(
     *,
     title,
@@ -68,6 +127,9 @@ def create_meeting(
     starts_at,
     location="",
     join_url="",
+    attend_mode="",
+    place=None,
+    new_place=None,
     ends_at=None,
     agenda="",
     committee=None,
@@ -81,8 +143,22 @@ def create_meeting(
     # chair runs its check-in); no other kind has one.
     if committee is not None and kind != MeetingKind.COMMITTEE:
         raise GovernanceError("Only a committee meeting belongs to a committee.")
-    location, join_url = _clean_where(location, join_url, starts_at, ends_at)
     with transaction.atomic():
+        if attend_mode:
+            from django.core.exceptions import ValidationError
+
+            from comms.calendar_links import clean_join_url
+
+            try:
+                join_url = clean_join_url(join_url)
+            except ValidationError as exc:
+                raise GovernanceError(" ".join(exc.messages)) from exc
+            attend_mode, place, location = _resolve_place(
+                attend_mode, place, new_place, location, join_url, actor=actor
+            )
+        location, join_url = _clean_where(location, join_url, starts_at, ends_at)
+        if not attend_mode:
+            attend_mode = _mode_of(location, join_url)
         meeting = Meeting.objects.create(
             title=single_line(title)[:200],
             kind=kind,
@@ -90,6 +166,8 @@ def create_meeting(
             ends_at=ends_at,
             location=location,
             join_url=join_url,
+            attend_mode=attend_mode,
+            place=place,
             agenda=agenda,
             committee=committee,
             created_by=actor,
@@ -114,7 +192,10 @@ def _add_to_calendar(meeting: Meeting, *, actor, request=None) -> None:
         starts_at=meeting.starts_at,
         ends_at=meeting.ends_at,
         location=meeting.location,
-        join_url=meeting.join_url,
+        # Owner 2026-12-16: never the video link itself; the meeting's
+        # calendar entry and file carry the portal's join page instead
+        # (comms.calendar_links.item_for_meeting).
+        join_url="",
         description=(
             f"{meeting.get_kind_display()}. The agenda and minutes are on the meeting page."
         ),
@@ -176,14 +257,22 @@ def notice_shortfall_days(meeting: Meeting, sent_at=None) -> int | None:
     return max(0, required - given) or None
 
 
+def portal_join_url(meeting: Meeting) -> str:
+    """The portal's join page for the meeting (owner 2026-12-16): what
+    notices, calendar files and invitations link to instead of the video
+    link, so whoever joins signs in and is counted."""
+    return settings.PORTAL_BASE_URL + reverse("meeting_join", args=[meeting.pk])
+
+
 def _notice_where(meeting: Meeting) -> str:
-    """Where, for the notice email. The join link is written out in the
-    email (owner decision 2026-11-26, D49 amended): a meeting link is not a
-    portal page, and whoever joins is visible in the meeting."""
-    if meeting.location and meeting.join_url:
-        return f"{meeting.location}, or online: {meeting.join_url}"
-    if meeting.join_url:
-        return f"Online: {meeting.join_url}"
+    """Where, for the notice email. Online, the portal's join page (owner
+    2026-12-16, replacing D49 amended): the video link itself is never
+    sent; the join page asks each person to sign in and logs them."""
+    online = meeting.is_online
+    if meeting.has_place and meeting.location and online:
+        return f"{meeting.location}, or online: {portal_join_url(meeting)}"
+    if online:
+        return f"Online: {portal_join_url(meeting)}"
     return meeting.location or "see the portal"
 
 
@@ -201,7 +290,7 @@ def meeting_notice_values(meeting: Meeting) -> dict:
         "meeting_kind": meeting.get_kind_display().lower(),
         "meeting_when": f"{when:%A, %B} {when.day}, {when.year} at {when:%-I:%M %p}",
         "meeting_where": _notice_where(meeting),
-        "join_link": meeting.join_url or "",
+        "join_link": portal_join_url(meeting) if meeting.is_online else "",
         "agenda_link": settings.PORTAL_BASE_URL + reverse("meeting_detail", args=[meeting.pk]),
     }
     subject = "Notice of {meeting_kind}: {meeting_title}"

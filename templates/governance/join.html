@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static portal %}
+{% block title %}Join: {{ m.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# The portal's join page (owner 2026-12-16): invitations link here, never to the video link, so whoever joins has signed in and is counted. "Join the online meeting" opens the video link in a new window and takes this one on to the meeting. #}
+  <section class="card join-card stack" data-testid="join-card">
+    <h1>{{ m.title }}</h1>
+    <p class="join-when">{% icon "calendar" %} {{ m.starts_at|date:"l, F j" }} at <span class="nowrap">{{ m.starts_at|date:"g:i A" }}</span></p>
+    {% if m.has_place %}<p class="join-place">{% icon "pin" %} {{ m.location }}</p>{% endif %}
+    {% if cancelled %}<p class="alert warning" data-testid="join-cancelled">This meeting was canceled.</p>
+    {% elif ended %}<p class="alert info" data-testid="join-ended">This meeting has ended. The minutes go on the meeting page once the board approves them.</p>
+    {% else %}
+      {% if me_in %}<p class="alert success" data-testid="join-in">{% icon "check" %} You're checked in.</p>{% elif early %}<p class="small muted" data-testid="join-early">You're counted as attending from 30 minutes before the start.</p>{% endif %}
+      {% if m.is_online %}<form method="post" action="{% url 'meeting_join' m.pk %}" target="_blank" data-join-then="{{ meeting_url }}" data-testid="join-online-form">{% csrf_token %}<input type="hidden" name="where" value="online"><button type="submit" class="join-big" data-testid="join-online">{% icon "arrow-right" %} Join the online meeting</button></form>
+        <p class="small muted">It opens in a new window. This window goes on to the meeting page, where you can follow along.</p>{% endif %}
+      {% if m.has_place %}<form method="post" action="{% url 'meeting_join' m.pk %}" data-testid="join-room-form">{% csrf_token %}<input type="hidden" name="where" value="room"><button type="submit" class="{% if m.is_online %}secondary{% else %}join-big{% endif %}" data-testid="join-room">{% if m.is_online %}I'm in the room instead{% else %}I'm in the room{% endif %}</button></form>{% endif %}
+    {% endif %}
+    <p class="small"><a href="{{ meeting_url }}" data-testid="join-meeting-page">Go to the meeting page</a></p>
+  </section>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/join-meeting.js' %}"></script>{% endblock %}
