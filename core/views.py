@@ -1103,9 +1103,15 @@ def feature_settings(request):
             return redirect("setup_step", step="people")
         else:
             on = request.POST.get("enabled") == "on"
-            features.set_feature(key, on, actor=request.user, request=request)
+            proposal = features.set_feature(key, on, actor=request.user, request=request)
             label = features.BY_KEY[key].label
-            messages.success(request, f"{label} switched {'on' if on else 'off'}.")
+            if proposal is not None:  # review BUG-005: a second board member agrees first
+                messages.info(
+                    request,
+                    f"{label} goes on once another board member agrees (it is in their My items).",
+                )
+            else:
+                messages.success(request, f"{label} switched {'on' if on else 'off'}.")
         return redirect("feature_settings")
     # One Features page (WT-038): the Community setup step, with every
     # feature's description and the switch-off warnings. This address (and a

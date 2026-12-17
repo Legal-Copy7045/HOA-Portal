@@ -381,7 +381,7 @@ def _gemini_due(newest, now) -> bool:
 
 def ai_request_worked(now=None) -> None:
     """A real AI request worked: record it as Gemini's test when the newest
-    result is older than an hour (no extra request is made)."""
+    result is older than GEMINI_GAP (no extra request is made)."""
     from core.models import ProviderCheck
 
     now = now or timezone.now()

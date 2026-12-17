@@ -45,7 +45,6 @@ from django.db.models import Q
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
-from audit.services import record_event
 from community import assistant_mine
 from core import policy
 
@@ -171,18 +170,33 @@ LOT = re.compile(r"\b(lot|plot|home|house|unit)\s*(no\.?|number|#)?\s*\d{1,4}\b"
 LONG_NUMBER = re.compile(r"\b\d{5,}\b")
 
 
-def _register_words() -> tuple[list[str], list[str]]:
-    """(street names, full names) of the community, longest first."""
+STREET_WORDS = (
+    r"street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|way|place|pl|circle|cir|"
+    r"boulevard|blvd|terrace|ter|trail|trl|run|pike|hollow|ridge|view|farms?"
+)
+HASH_NUMBER = re.compile(r"#\s*\d+")
+SHORT_PHONE = re.compile(r"(?<!\w)\d{3}[\s.-]\d{4}(?!\w)")
+MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d{1,2})?")
+
+
+def _register_words() -> tuple[list[str], list[str], list[str]]:
+    """(street names, full names, single name words) of the community,
+    longest first: read only to remove them from text before it goes to the AI."""
     from community.models import Lot, Person
 
-    streets, names = set(), set()
+    streets, names, words = set(), set(), set()
     for address in Lot.objects.unscoped("assistant: remove addresses").values_list(
         "street_address", flat=True
     ):
         line = (address or "").strip().splitlines()
         m = re.match(r"\s*\d+[a-z]?\s+(.+)", line[0] if line else "", re.I)
         if m and len(m.group(1)) >= 3:
-            streets.add(m.group(1).strip())
+            street = m.group(1).strip()
+            streets.add(street)
+            # The street's own name without its kind ("Hillcrest" of "Hillcrest Lane").
+            first = street.split()[0]
+            if len(first) >= 3:
+                streets.add(first)
     for display, legal in Person.objects.unscoped("assistant: remove names").values_list(
         "display_name", "legal_name"
     ):
@@ -190,25 +204,46 @@ def _register_words() -> tuple[list[str], list[str]]:
             name = " ".join((name or "").split())
             if len(name.split()) >= 2:
                 names.add(name)
+            for word in re.findall(r"[A-Za-z][A-Za-z'-]+", name):
+                if len(word) >= 3 and word.lower() not in STOP and word.lower() not in COMMON:
+                    words.add(word)
     order = lambda xs: sorted(xs, key=len, reverse=True)  # noqa: E731
-    return order(streets), order(names)
+    return order(streets), order(names), order(words)
 
 
-def scrub(text: str) -> str:
-    """The question with personal details replaced by "[removed]"."""
-    text = " ".join((text or "").split())[:MAX_QUESTION]
+# Name words that are also everyday words in questions: never removed alone.
+COMMON = frozenset(
+    """fence fences pool shed deck dog dogs cat cats tree trees lane court way park
+    hill dale wood woods rose lake brook stone street road drive board lot lots house
+    home homes owner owners rule rules may will june april grant bill art""".split()  # noqa: SIM905
+)
+
+
+def scrub(text: str, register=None) -> str:
+    """Text with personal details replaced by "[removed]": emails, phone
+    numbers, house numbers with a street, "#12", lot numbers, amounts, long
+    numbers, and every name and street on the register (whole names, then
+    single first or last names)."""
+    text = " ".join((text or "").split())
     text = EMAIL.sub(REMOVED, text)
     text = PHONE.sub(REMOVED, text)
-    streets, names = _register_words()
+    text = SHORT_PHONE.sub(REMOVED, text)
+    text = MONEY.sub(REMOVED, text)
+    streets, names, words = register if register is not None else _register_words()
     for street in streets:
         text = re.sub(rf"\b\d+[a-z]?\s+{re.escape(street)}\b", REMOVED, text, flags=re.I)
+    # Any house number followed by a street-like word ("14 Elm Dr").
+    text = re.sub(
+        rf"\b\d{{1,5}}[a-z]?\s+(?:[A-Za-z]+\s+){{0,2}}(?:{STREET_WORDS})\b\.?",
+        REMOVED,
+        text,
+        flags=re.I,
+    )
     for name in names:
         text = re.sub(rf"\b{re.escape(name)}\b", REMOVED, text, flags=re.I)
-        last = name.split()[-1]
-        if len(last) >= 3:
-            text = re.sub(
-                rf"\b(mr|mrs|ms|miss|dr)\.?\s+{re.escape(last)}\b", REMOVED, text, flags=re.I
-            )
+    for word in words + [s for s in streets if " " not in s]:
+        text = re.sub(rf"\b{re.escape(word)}(?:'s)?\b", REMOVED, text, flags=re.I)
+    text = HASH_NUMBER.sub(REMOVED, text)
     text = LOT.sub(lambda m: f"{m.group(1)} {REMOVED}", text)
     return LONG_NUMBER.sub(REMOVED, text)
 
@@ -343,10 +378,12 @@ def documents() -> list[tuple[str, object]]:
 # heading or alone on its line, as recorded documents often print it).
 SECTION = re.compile(
     r"(?im)^[ \t]*(?:(?:section|sec\.)[ \t]+|§[ \t]*)(\d{1,2}(?:\.\d{1,3}){0,2})\b"
-    r"|^[ \t]*(\d{1,2}\.\d{1,3})(?:[ \t]*$|[ \t]+(?=[A-Z]))"
+    r"|^[ \t]*(\d{1,2}\.(?!\d\d\b)\d{1,3})(?:[ \t]*$|[ \t]+(?=[A-Z]))"
 )
 # "(g)" opening a line, with its words after it or on the next line.
-ITEM = re.compile(r"(?m)^[ \t]*\(([a-z]{1,2})\)(?:[ \t]+|[ \t]*$)")
+ITEM = re.compile(
+    r"(?m)^[ \t]*\((?!(?:ii|iii|iv|vi|vii|viii|ix|xi|xii)\))([a-z]{1,2})\)(?:[ \t]+|[ \t]*$)"
+)
 
 
 def split_sections(text: str) -> list[tuple[str, str]]:
@@ -394,7 +431,7 @@ def _cut(text: str) -> list[str]:
     return out
 
 
-def _document_passages(kind: str, document) -> list[dict] | None:
+def _document_passages(kind: str, document, register=None) -> list[dict] | None:
     """None when the document has no text the portal can read."""
     from community import docread
 
@@ -424,7 +461,7 @@ def _document_passages(kind: str, document) -> list[dict] | None:
                 "label": f"{name} § {number}" if number else f"{name} (opening)",
                 "url": url,
                 "text": (f"(Amends § {amends}, dated {dated.isoformat()}.) " if amends else "")
-                + text,
+                + scrub_passage(text, register),
                 "section": number or "",
                 "amends": amends,
                 "dated": dated if kind == "amendment" else None,
@@ -433,18 +470,35 @@ def _document_passages(kind: str, document) -> list[dict] | None:
     return out
 
 
-AMENDS = re.compile(r"(?:Section|Sec\.|§)\s*(\d{1,2}\.\d{1,2})(?:\s*\(([a-z]{1,2})\))?", re.I)
+def scrub_passage(text: str, register=None) -> str:
+    """A document passage with the register's names, addresses, emails and
+    phone numbers removed (signature pages, exhibits): it may go to the AI."""
+    register = register if register is not None else _register_words()
+    lines = [scrub(line, register) for line in (text or "").split("\n")]
+    return "\n".join(lines)
+
+
+AMENDS = re.compile(
+    r"(?:Section|Sec\.|§)\s*(\d{1,2}(?:\.\d{1,3}){1,2})(?:\s*\(([a-z]{1,2})\))?", re.I
+)
+AMENDED = re.compile(
+    r"(?:Section|Sec\.|§)\s*(\d{1,2}(?:\.\d{1,3}){1,2})(?:\s*\(([a-z]{1,2})\))?"
+    r"[^.]{0,80}?\b(?:is|are)\s+(?:hereby\s+)?(?:amended|deleted|replaced)"
+    r"|\bamend\w*\s+(?:\w+\s+){0,3}?(?:Section|Sec\.|§)\s*(\d{1,2}(?:\.\d{1,3}){1,2})"
+    r"(?:\s*\(([a-z]{1,2})\))?",
+    re.I,
+)
 
 
 def _amended_section(text: str) -> str:
-    """The section an amendment passage changes: the first section it names
-    together with "amend", e.g. "Section 5.1(g) of the Declaration is amended"."""
-    if not re.search(r"\bamend", text, re.I):
-        return ""
-    m = AMENDS.search(text)
+    """The section an amendment passage changes: the one named beside
+    "is amended" (or after "amend ... Section"), never the passage's own
+    leading number."""
+    m = AMENDED.search(text or "")
     if m is None:
         return ""
-    return m.group(1) + (f"({m.group(2).lower()})" if m.group(2) else "")
+    number, letter = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+    return number + (f"({letter.lower()})" if letter else "")
 
 
 def _base(section: str) -> str:
@@ -452,47 +506,62 @@ def _base(section: str) -> str:
 
 
 def with_amendments(passages: list) -> list:
-    """Add every amendment passage that changes a section found (newest
-    first), so an answer never quotes a section without what amends it."""
+    """Add the amendments of every section found (an amendment found alone
+    brings the newer ones of its section too): the newest of each section
+    first, so an answer never quotes a section without what amends it."""
     from community.models import AssistantPassage
 
     sections = {_base(p.section) for p in passages if p.section and p.kind != "amendment"}
+    sections |= {_base(p.amends) for p in passages if p.kind == "amendment" and p.amends}
     if not sections:
         return passages
     have = {p.pk for p in passages}
-    extra = [
-        p
-        for p in AssistantPassage.objects.filter(source="document", kind="amendment")
+    by_section: dict[str, list] = {}
+    for p in (
+        AssistantPassage.objects.filter(source="document", kind="amendment")
         .exclude(amends="")
         .order_by("-dated", "-position")
-        if _base(p.amends) in sections and p.pk not in have
-    ]
-    return passages + extra[:3]
+    ):
+        if _base(p.amends) in sections and p.pk not in have:
+            by_section.setdefault(_base(p.amends), []).append(p)
+    newest = [rows[0] for rows in by_section.values()]
+    rest = [p for rows in by_section.values() for p in rows[1:]]
+    return passages + newest + rest[: max(0, 3 - len(newest))]
 
 
 def _amendments_of(passage, sent: list) -> list:
-    if not passage.section or passage.kind == "amendment":
+    target = passage.amends if passage.kind == "amendment" else passage.section
+    if not target:
         return []
     found = [
         p
         for p in sent
         if p.kind == "amendment"
         and p.amends
-        and _base(p.amends) == _base(passage.section)
-        and (p.amends == _base(p.amends) or p.amends == passage.section)
+        and p is not passage
+        and _base(p.amends) == _base(target)
+        and (p.amends == _base(p.amends) or p.amends == target or "(" not in target)
+        and (
+            passage.kind != "amendment"
+            or (p.dated or datetime.date.min) > (passage.dated or datetime.date.min)
+        )
     ]
     return sorted(found, key=lambda p: p.dated or datetime.date.min, reverse=True)
 
 
 def fingerprint(settings: list[dict] | None = None) -> str:
-    from community import guides
+    from community import docread, guides
 
     h = hashlib.sha256()
     for slug in guides.SLUGS:
         guide = guides.get(slug)
         h.update(f"|{slug}:".encode() + (guide.body if guide else "").encode())
     for kind, document in documents():
-        h.update(f"|{kind}:{document.pk}:{document.current_version_id}:{document.title}".encode())
+        ok, _why = docread.readable(document)
+        h.update(
+            f"|{kind}:{document.pk}:{document.current_version_id}:{document.title}:"
+            f"{document.dated_on}:{ok}".encode()
+        )
     for p in settings if settings is not None else _setting_passages():
         h.update(f"|{p['label']}={p['text']}".encode())
     return h.hexdigest()
@@ -508,8 +577,9 @@ def ensure_library(*, force: bool = False) -> None:
     if row is not None and row.fingerprint == want and not force:
         return
     passages, unreadable = _guide_passages(), 0
+    register = _register_words()
     for kind, document in documents():
-        found = _document_passages(kind, document)
+        found = _document_passages(kind, document, register)
         if found is None:
             unreadable += 1
         else:
@@ -543,13 +613,70 @@ def ensure_library(*, force: bool = False) -> None:
 # --- Finding passages -----------------------------------------------------------------------
 
 
+# Everyday words and the words governing documents use for the same thing
+# (owner 2026-12-17: synonyms before any vector search). Added to the search,
+# never sent to the AI.
+SYNONYMS = {
+    "chicken": "poultry fowl livestock animal",
+    "chickens": "poultry fowl livestock animal",
+    "hens": "poultry fowl livestock animal",
+    "goat": "livestock animal",
+    "goats": "livestock animal",
+    "horse": "livestock animal",
+    "dog": "pet animal",
+    "dogs": "pet animal",
+    "cat": "pet animal",
+    "cats": "pet animal",
+    "boat": "vessel watercraft vehicle",
+    "rv": "recreational vehicle camper trailer",
+    "camper": "recreational vehicle trailer",
+    "trailer": "vehicle",
+    "car": "vehicle",
+    "truck": "vehicle commercial",
+    "parking": "vehicle park",
+    "shed": "structure outbuilding accessory building",
+    "garage": "structure building",
+    "deck": "structure improvement",
+    "patio": "structure improvement",
+    "pool": "swimming structure",
+    "hot": "spa",
+    "fence": "fencing wall",
+    "dues": "assessment assessments",
+    "fees": "assessment assessments charge",
+    "hoa": "association",
+    "airbnb": "rental lease leasing",
+    "rent": "lease leasing tenant",
+    "renting": "lease leasing tenant",
+    "solar": "panel panels energy",
+    "satellite": "antenna dish",
+    "trash": "garbage refuse rubbish",
+    "garbage": "refuse rubbish trash",
+    "noise": "nuisance",
+    "loud": "nuisance noise",
+    "business": "commercial trade",
+    "sign": "signs signage",
+    "flag": "flags display",
+    "paint": "color exterior",
+    "color": "exterior paint",
+    "tree": "trees landscaping",
+    "basketball": "recreational equipment",
+    "playset": "play equipment recreational",
+    "subdivide": "subdivided subdivision",
+    "split": "subdivided subdivision",
+    "vote": "votes voting",
+    "board": "directors executive",
+}
+
+
 def terms(question: str) -> list[str]:
-    """The words to search for: no stop words and no document names."""
+    """The words to search for: no stop words and no document names, then
+    the documents' own words for everyday ones (SYNONYMS)."""
     text = question.lower()
     for pattern in NAMED.values():
         text = pattern.sub(" ", text)
     words = [w for w in WORD.findall(text) if w not in STOP and len(w) > 1 and w != "removed"]
-    return list(dict.fromkeys(words))[:20]
+    extra = [x for w in words for x in SYNONYMS.get(w, "").split()]
+    return list(dict.fromkeys(words + extra))[:30]
 
 
 def allowed(user, request=None) -> dict:
@@ -566,7 +693,8 @@ def allowed(user, request=None) -> dict:
         if policy.can(user, f"guide.{s}") and (board_view or s == GUIDE_SLUG)
     ]
     settings = board_view and (policy.can(user, "guide.board") or policy.can(user, "guide.manager"))
-    return {"guides": slugs, "settings": settings}
+    approvals = settings and policy.can(user, "approval_rules.view")
+    return {"guides": slugs, "settings": settings, "approvals": approvals}
 
 
 def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
@@ -586,7 +714,10 @@ def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None)
     scope = scope or {"guides": [GUIDE_SLUG], "settings": False}
     where = Q(source="document") | Q(source="guide", kind__in=scope["guides"])
     if scope["settings"]:
-        where |= Q(source="setting")
+        setting = Q(source="setting")
+        if not scope.get("approvals"):
+            setting &= ~Q(kind="approval")  # the Approval rules page's readers only
+        where |= setting
     return list(
         AssistantPassage.objects.filter(where)
         .annotate(rank=SearchRank(vector, query))
@@ -618,10 +749,9 @@ class Answer:
 
 
 def _audience(user) -> str:
-    if policy.can(user, "guide.board"):
-        return "board"
-    if policy.can(user, "guide.manager"):
-        return "manager"
+    """Resident or board and staff: never a kind with one person in it."""
+    if policy.can(user, "guide.board") or policy.can(user, "guide.manager"):
+        return "staff"
     return "resident"
 
 
@@ -634,17 +764,25 @@ def _stem(word: str) -> str:
     return word[:5]
 
 
-def supported(summary: str, passages: list, question: str) -> bool:
-    """The support check: every number in the summary is in a cited passage,
-    and most of its words are in the passages or the question."""
+NEGATION = re.compile(
+    r"\b(not|no|never|nor|cannot|can't|won't|isn't|aren't|prohibited|forbidden)\b", re.I
+)
+
+
+def supported(summary: str, passages: list, question: str = "") -> bool:
+    """The support check, from the cited passages alone (never the question):
+    every number in the summary is in them, most of its words are, and a
+    summary that says "not" rests on a passage that does."""
     source = " ".join(p.text for p in passages).lower()
     for number in re.findall(r"\d+(?:[.,]\d+)?", summary):
         if number not in source:
             return False
+    if NEGATION.search(summary) and not NEGATION.search(source):
+        return False
     words = [w for w in WORD.findall(summary.lower()) if w not in STOP and len(w) > 2]
     if not words:
         return False
-    known = {_stem(w) for w in WORD.findall(source + " " + question.lower())}
+    known = {_stem(w) for w in WORD.findall(source)}
     hits = sum(1 for w in words if _stem(w) in known)
     return hits * 100 >= len(words) * 60
 
@@ -712,7 +850,10 @@ def _record_question(text, audience, outcome, cited) -> int | None:
 
     if int(rule("assistant.keep_days") or 0) <= 0:
         return None
+    day = timezone.localdate()
     row = AssistantQuestion.objects.create(
+        # The day only (claims review SEC-002): never the moment someone asked.
+        asked_at=timezone.make_aware(datetime.datetime(day.year, day.month, day.day)),
         audience=audience,
         text=text[:500],
         outcome=outcome,
@@ -736,9 +877,6 @@ def ask(question: str, *, actor, request=None) -> Answer:
         raise AssistantError(f"Keep the question under {MAX_QUESTION} characters.")
     if not ai_usage.usable():
         raise AssistantError("The help assistant isn't available just now. Ask the board instead.")
-    used, lim = uses(actor), limits()
-    if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
-        raise AssistantError(used_up_words(actor))
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
@@ -746,7 +884,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
     answer = Answer("not_found")
     cited: list = []
     if passages or assistant_mine.personal(clean):
-        AssistantUse.objects.create(user=actor)
+        use = _take_one(actor)  # raises AssistantError at the person's limit
         sent = [
             {"id": f"P{i + 1}", "label": p.label, "text": p.text} for i, p in enumerate(passages)
         ]
@@ -754,6 +892,8 @@ def ask(question: str, *, actor, request=None) -> Answer:
             result = ai.answer_question(clean, sent, pages_for(actor, request))
         except ai.AIError:
             answer = Answer("failed")
+            # No answer: the question doesn't count against the person.
+            AssistantUse.objects.filter(pk=use.pk).delete()
         else:
             by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
             ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
@@ -789,13 +929,26 @@ def ask(question: str, *, actor, request=None) -> Answer:
     answer.question_id = _record_question(clean, audience, answer.outcome, cited)
     if answer.mine is not None and answer.outcome == "mine":
         answer.question_id = None  # nothing to rate: the portal's own figures
-    record_event(
-        "assistant.asked",
-        actor=actor,
-        request=request,
-        metadata={"outcome": answer.outcome, "passages": len(cited)},
-    )
+    # No audit event per question (claims review SEC-002): with the asker and
+    # the moment it would name who asked a question the board reads without
+    # names. The person's count (AssistantUse) holds no text.
     return answer
+
+
+def _take_one(actor):
+    """Count one question for ``actor`` under a lock, so parallel requests
+    can't pass the limit together (review EXP-003)."""
+    from django.db import connection
+
+    from community.models import AssistantUse
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [7_310_017, actor.pk])
+        used, lim = uses(actor), limits()
+        if used["today"] >= lim["day"] or used["month"] >= lim["month"]:
+            raise AssistantError(used_up_words(actor))
+        return AssistantUse.objects.create(user=actor)
 
 
 def feedback(question_id: int, helpful: bool, *, actor, request=None) -> None:

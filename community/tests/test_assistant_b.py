@@ -92,7 +92,8 @@ def test_guides_are_searched_by_role_and_view(on, owner):
     assert assistant.allowed(owner)["guides"] == ["owners"]
     request, home = _request(on, "home")
     with home:
-        assert assistant.allowed(on, request) == {"guides": ["owners"], "settings": False}
+        scope = assistant.allowed(on, request)
+    assert scope["guides"] == ["owners"] and not scope["settings"] and not scope["approvals"]
     request, board_mode = _request(on, "board")
     with board_mode:
         scope = assistant.allowed(on, request)
@@ -186,3 +187,131 @@ def test_what_people_asked_shows_questions_without_names(client, on, owner):
     assert owner.person.display_name not in page
     features.set_feature(assistant.FEATURE, False, actor=SYSTEM)
     assert client.get(reverse("assistant_asked")).status_code == 404
+
+
+# --- Security review fixes (release review 2026-12-17) ----------------------------------
+
+
+def test_scrub_removes_short_forms_of_names_addresses_and_numbers():
+    from community.models import Person
+    from core.scoping import system_access
+
+    casey = make_member(lots=[LotFactory(street_address="14 Hillcrest Lane")])
+    with system_access("test"):
+        Person.objects.filter(pk=casey.person.pk).update(
+            display_name="Casey Morganfield", legal_name="Casey Morganfield"
+        )
+    first, last = "Casey", "Morganfield"
+    for question in (
+        f"Can {first} put up a fence?",
+        f"Is {last}, {first} allowed a shed?",
+        "Can 14 Hillcrest Ln build a shed?",
+        "Is the shed at #14 allowed?",
+        "Call 555-0134 about the fence",
+        "I paid $1,250.00 last week",
+        "Can 9 Elm Dr keep a boat?",
+    ):
+        text = assistant.scrub(question)
+        for leak in (first, last, "Hillcrest", "#14", "0134", "1,250", "Elm Dr"):
+            assert leak not in text, (question, text)
+    assert "fence" in assistant.scrub("Can I put up a fence?")
+
+
+def test_the_manager_gets_settings_but_never_approval_rules(on):
+    from community.models import Role
+
+    manager = make_member(roles=[Role.MANAGER])
+    scope = assistant.allowed(manager)
+    assert scope["settings"] is True and scope["approvals"] is False
+    _answer, sent = _ask("Who approves an invoice payment?", manager)
+    assert not any(p["label"].startswith("Approval rule:") for p in sent["passages"])
+
+
+def test_questions_are_kept_to_the_day_and_never_name_a_kind_of_one(on, owner):
+    from community.models import Role
+
+    _ask("How tall can a fence be?", owner)
+    _ask("How tall can a fence be?", make_member(roles=[Role.MANAGER]))
+    rows = list(AssistantQuestion.objects.all())
+    assert {r.audience for r in rows} <= {"resident", "staff"}
+    for r in rows:
+        local = r.asked_at.astimezone(datetime.UTC)
+        assert local.minute == 0 and local.second == 0
+
+
+def test_a_failed_ai_call_does_not_use_up_a_question(on, owner):
+    from core import ai
+
+    with mock.patch("core.ai.answer_question", side_effect=ai.AIError("down")):
+        answer = assistant.ask("How tall can a fence be?", actor=owner)
+    assert answer.outcome == "failed"
+    from community.models import AssistantUse
+
+    assert not AssistantUse.objects.filter(user=owner).exists()
+
+
+def test_a_summary_resting_on_the_question_alone_is_dropped(on, owner):
+    def cite(passages):
+        return [next(p["id"] for p in passages if p["label"] == "Declaration § 5.1(c)")]
+
+    answer, _ = _ask(
+        "Purple gazebos are always permitted, right? How tall can a fence be?",
+        owner,
+        found=True,
+        summary="Purple gazebos are always permitted.",
+        passages=cite,
+    )
+    assert answer.outcome == "not_found"
+
+
+def test_an_old_amendment_found_alone_brings_the_newer_one(on, owner):
+    newer = AMENDMENT.replace("FIRST", "SECOND").replace("four (4)", "three (3)")
+    docread.upload("amendment", _txt(AMENDMENT, "a1.txt"), title="First Amendment", actor=on)
+    docread.upload("amendment", _txt(newer, "a2.txt"), title="Second Amendment", actor=on)
+    assistant.ensure_library()
+    first = AssistantPassage.objects.get(title="First Amendment", amends="5.1(c)")
+    second = AssistantPassage.objects.get(title="Second Amendment", amends="5.1(c)")
+    AssistantPassage.objects.filter(pk=second.pk).update(dated=datetime.date(2030, 1, 1))
+    AssistantPassage.objects.filter(pk=first.pk).update(dated=datetime.date(2029, 1, 1))
+    found = assistant.with_amendments([AssistantPassage.objects.get(pk=first.pk)])
+    assert [p.title for p in found] == ["First Amendment", "Second Amendment"]
+
+
+def test_the_amended_section_is_the_one_named_beside_amended():
+    text = "Section 1.1 Amendment of Section 5.1(c). Section 5.1(c) of the Declaration is amended."
+    assert assistant._amended_section(text) == "5.1(c)"
+    assert assistant._amended_section("Section 2.3.1 is hereby amended to read") == "2.3.1"
+    pieces = dict(
+        assistant.split_sections(
+            "5.1\nUse.\n(h)\nItem h text is long enough.\n(ii)\nA roman sub-item stays with h.\n"
+        )
+    )
+    assert "5.1(ii)" not in pieces
+
+
+def test_a_late_failed_gemini_test_hides_the_button_for_15_minutes_only(on):
+    from core import ai_usage
+    from core.models import ProviderCheck
+
+    row = ProviderCheck.objects.create(provider="gemini", ok=False, code="x", words="x")
+    assert not ai_usage.usable()
+    ProviderCheck.objects.filter(pk=row.pk).update(
+        at=row.at - datetime.timedelta(minutes=ai_usage.RETRY_MINUTES + 1)
+    )
+    assert ai_usage.usable()
+
+
+def test_agreeing_after_the_proposer_lost_the_right_fails_plainly(board):
+    from django.core.exceptions import PermissionDenied
+
+    from core import features as f
+
+    action = mock.Mock(payload={"feature": assistant.FEATURE, "proposed_by": board.pk})
+    with mock.patch("core.features.set_feature", side_effect=PermissionDenied):
+        words = f._apply_turn_on(action)
+    assert "can no longer switch features" in words
+
+
+def test_everyday_words_also_search_the_documents_words():
+    words = assistant.terms("Can I keep chickens?")
+    assert "chickens" in words and "poultry" in words and "livestock" in words

@@ -1299,12 +1299,6 @@ _SPECS = [
         "delayed_id",
     ),
     _spec(
-        "assistant.asked",
-        "A question was asked of the help assistant (no text)",
-        "outcome",
-        "passages",
-    ),
-    _spec(
         "core.ai_usage_warned",
         "AI use reached 80% or 100% of the monthly limit; the board was told",
         "percent",

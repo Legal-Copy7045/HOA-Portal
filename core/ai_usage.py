@@ -24,6 +24,7 @@ calendar month in the community's time zone, as for email use
 
 from __future__ import annotations
 
+import datetime
 import logging
 
 from django.db import IntegrityError, transaction
@@ -149,7 +150,12 @@ def provider_test_failing() -> bool:
     from core.models import ProviderCheck
 
     row = ProviderCheck.objects.filter(provider="gemini").order_by("-at", "-id").first()
-    return row is not None and not row.ok
+    if row is None or row.ok:
+        return False
+    # Like a failed request, a failed test hides the assistant for
+    # RETRY_MINUTES only, so a late-evening blip doesn't last all night
+    # (review BUG-007): the next question is the retest.
+    return timezone.now() - row.at < datetime.timedelta(minutes=RETRY_MINUTES)
 
 
 def usable(now=None) -> bool:

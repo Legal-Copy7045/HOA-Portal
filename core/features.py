@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.urls import Resolver404, resolve
 
@@ -1030,7 +1031,7 @@ def _apply_turn_on(action) -> str:
     request_cache.forget("features")
     try:
         set_feature(key, True, actor=proposer, _agreed=True)
-    except PermissionError:
+    except PermissionDenied:  # NarrowedError too (review BUG-004)
         return "The board member who asked can no longer switch features."
     return ""
 
