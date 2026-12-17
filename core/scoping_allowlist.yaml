@@ -54,6 +54,7 @@
   "send_reconfirm_code": {uses: 1, reason: "phone sign-in check"}
   "send_signin_code": {uses: 1, reason: "phone sign-in"}
   "start_enrolment": {uses: 1, reason: "phone sign-in setup"}
+  "working_user_ids": {uses: 2, reason: "board warnings: whose phone codes work now (ids only)"}
 "accounts/phone_stage.py":
   "PhoneCodeStage.handle": {uses: 1, reason: "phone sign-in step"}
 "accounts/phone_views.py":

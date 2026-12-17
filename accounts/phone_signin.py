@@ -223,6 +223,49 @@ def has_phone_factor(user) -> bool:
     return method_of(user) is not None and feature_on()
 
 
+def working_user_ids(user_ids) -> set[int]:
+    """Of these logins, those that can sign in with codes by phone now, as a
+    homeowner-side second factor: the board has the feature on, Twilio Verify
+    is connected, the pre-launch hold doesn't hold their codes, the login is
+    active, has a number usable now, no staff flag and no elevated role now
+    or in the last 30 days (D164). Board and staff logins never count, so a
+    "no passkey or app" warning about them stays. A few queries, whatever
+    the number of logins."""
+    from comms import mailhold
+    from community.models import Person
+
+    ids = {pk for pk in user_ids if pk}
+    if not ids or not feature_on() or not provider().available:
+        return set()
+    now = timezone.now()
+    with system_access("phone sign-in in use"):
+        rows = (
+            PhoneSignIn.objects.unscoped("phone sign-in in use")
+            .filter(
+                user_id__in=ids,
+                user__is_active=True,
+                user__is_staff=False,
+                user__is_superuser=False,
+            )
+            .only("user_id", "number", "usable_from", "previous_number")
+        )
+        usable = {row.user_id for row in rows if row.usable_number(now)}
+        people = dict(Person.objects.filter(user_id__in=usable).values_list("pk", "user_id"))
+    if not usable:
+        return set()
+    elevated_users = {people[pk] for pk in _elevated_ids(list(people))}
+    usable -= elevated_users
+    if usable and mailhold.active():
+        usable &= set(mailhold.allowed_user_ids())
+    return usable
+
+
+def works_for(user) -> bool:
+    """One login: ``working_user_ids`` for it alone."""
+    pk = getattr(user, "pk", None)
+    return bool(pk) and pk in working_user_ids([pk])
+
+
 def count_users() -> int:
     """How many logins use phone codes: all the board ever sees."""
     return PhoneSignIn.objects.unscoped("phone sign-in count").count()
