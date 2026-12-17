@@ -18951,3 +18951,5 @@ UNIT-25200: "core/tests/test_record_chain.py::test_reading_every_table_at_once_g
 UNIT-25201: "core/tests/test_record_chain.py::test_an_hourly_seal_with_nothing_new_is_a_few_queries_for_every_table"
 UNIT-25202: "core/tests/test_record_chain.py::test_the_batched_seal_makes_the_same_chain_as_one_table_at_a_time"
 UNIT-25203: "comms/tests/test_inbox_views_090.py::test_an_inbox_file_download_is_audited_private_and_sandboxed"
+UNIT-25900: "comms/tests/test_mail_icons.py::test_email_and_paper_mail_share_one_envelope_with_their_own_badge"
+UNIT-25901: "comms/tests/test_mail_icons.py::test_the_icons_draw_in_the_text_colour"
