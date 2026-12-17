@@ -72,7 +72,7 @@ def forget(prefix: str = "") -> None:
 # (D-SPEED-NAV): the dashboard notes each visit (core.dashboard_zones.touch_visit)
 # half-way through drawing it, which dropped the money position, the features
 # and the rules the menu had already read, so the page read them all again.
-# core/tests/test_request_cache_speed.py keeps any module that remembers a value
+# core/tests/test_query_budget.py keeps any module that remembers a value
 # from reading these models.
 UNREMEMBERED_WRITES = frozenset({"core.dashboardvisit"})
 

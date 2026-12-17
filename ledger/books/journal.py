@@ -352,7 +352,7 @@ def activity_by_month(
     journal over the whole span (D-SPEED-NAV): every journal line is dated and
     each source keeps the lines dated within the span asked for, so a line
     falls in exactly the period of its date, the same as a reading per period
-    (``ledger/books/tests/test_activity_by_month.py`` checks both ways agree).
+    (``core/tests/test_board_page_speed.py`` checks both ways agree).
     Twelve readings of every source were about 450 database reads a statement."""
     import bisect
 
