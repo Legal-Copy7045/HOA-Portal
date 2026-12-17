@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24693
+# highest issued: UNIT-24694
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18894,3 +18894,4 @@ UNIT-24690: "governance/tests/test_meeting_join.py::test_im_here_asks_where_only
 UNIT-24691: "governance/tests/test_meeting_join.py::test_not_present_takes_out_someone_who_already_left"
 UNIT-24692: "governance/tests/test_meeting_join.py::test_leaving_early_counts_even_after_coming_back"
 UNIT-24693: "governance/tests/test_meeting_join.py::test_a_member_present_through_the_page_is_here_and_never_by_phone"
+UNIT-24694: "governance/tests/test_meeting_join.py::test_every_meeting_form_field_and_refusal_shows_on_the_board_agenda"

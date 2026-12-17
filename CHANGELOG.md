@@ -15,6 +15,7 @@ Meeting attendance by home, the attendance log, and joining online through the p
 - New: meetings say In person, Online or Both and pick a saved meeting place (a street address entered once). Notices, paper notices, calendar files and pages carry the portal's "Join the online meeting" page, never the video link: it signs the person in, logs them and opens the video link in a new window (D-JOIN, replaces D49's amendment).
 - Change: having the live meeting's page open counts as present (a page quiet for 10 minutes is logged as left); presence by any route counts toward the quorum and still counts after leaving; the chair's Not present takes someone out.
 - Change: the QR code shows only on the screen share ("Check in") and checks in by itself after sign-in; the chair's page is now Attendance. "I'm in the room" shows only for a meeting with a place.
+- Fix: the walk's reimbursement flow dates its claim and check in the community's time zone (after 7 PM Eastern, today in UTC is tomorrow there and was refused); the Board agenda's query budget counts the Forms 1099 topic that comes due from December 17.
 - Migrations governance 0048 and 0049.
 
 ## 0.122.0 — 2026-12-17

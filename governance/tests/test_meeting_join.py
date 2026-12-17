@@ -384,3 +384,24 @@ def test_a_member_present_through_the_page_is_here_and_never_by_phone(w):
     # The owner who joined by the link is in "Everyone else here".
     html = chair.get(reverse("meeting_live", args=[m.pk])).content.decode()
     assert "Everyone else here (1)" in html
+
+
+def test_every_meeting_form_field_and_refusal_shows_on_the_board_agenda(client, w):
+    """0.123 CI: the shared meeting fields render every field of the form they
+    are given (the Board agenda's "draft the owners' notice" tick too) and a
+    refusal from the service, never a silent 400."""
+    from governance.agenda_views import _schedule_form_class
+
+    client.force_login(w["board"][0])
+    page = client.get(reverse("board_agenda")).content.decode()
+    for name in _schedule_form_class()().fields:
+        assert f'name="{name}"' in page, name
+    past = (timezone.localtime() - datetime.timedelta(days=1)).strftime("%Y-%m-%dT19:00")
+    response = client.post(
+        reverse("board_agenda"),
+        {"action": "schedule", "title": "Board meeting", "kind": "board", "starts_at": past,
+         "attend_mode": "online", "join_url": LINK},
+    )  # fmt: skip
+    assert response.status_code == 400
+    assert 'data-testid="meeting-form-errors"' in response.content.decode()
+    assert "still ahead" in response.content.decode()

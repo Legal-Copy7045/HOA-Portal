@@ -188,7 +188,9 @@ BUDGETS = {
     (
         "board",
         "board_agenda",
-    ): 227,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +1
+    ): 228,  # 0.88.0 +4; 0.89.0: 215 in any order; 0.108.0 +1; 0.110.0 +2; 0.122 +1; 0.123 +2
+    # 0.123 +1 (board and manager): from Dec 17 the Forms 1099 topic (45 days before
+    # Jan 31) is due and the page asks once whether it was raised this cycle.
     # 0.88.0 CI (PR #108, shard 1): 187 in the whole-suite order, 186 alone. Root
     # cause (0.89.0): Keys and connections' 15-second copy ran out part way
     # through this test, so whichever page came next read it again; see
@@ -204,7 +206,7 @@ BUDGETS = {
     (
         "manager",
         "board_agenda",
-    ): 112,  # new budget in 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock)
+    ): 113,  # 0.56.0: 96; 0.88.0 +5; 0.110.0 +2 (agenda sync lock); 0.123 +1 (Forms 1099)
     ("manager", "work_orders"): 81,  # new budget in 0.56.0: 67; 0.88.0 +5
     # Go-live (D169): new budgets in 0.59.0.
     ("board", "collections"): 197,  # 0.88.0 +3; 0.89.0: 189 in any order (_fixed_start); 0.108.0 +1
