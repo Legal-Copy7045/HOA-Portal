@@ -254,7 +254,6 @@ def checks(sc, st, today, final):
 
 
 def _certificate(n) -> list[str]:
-    from core.money import format_cents
     from core.tests.pdftext import pdf_text
     from ledger import services as ledger
     from ledger.models import ResaleRequest
@@ -264,15 +263,38 @@ def _certificate(n) -> list[str]:
     if stored is None:
         return [f"resale request #{r.pk}: no stored certificate"]
     with stored.file.open("rb") as fh:
-        text = pdf_text(fh.read())
-    want = (
-        f"{format_cents(n['stated'])} unpaid" if n["stated"] > 0 else "None"
-    )  # the certificate's own wording
-    if want not in text:
+        text = " ".join(pdf_text(fh.read()).split())
+    # The certificate's own wording (0.89.0, B-6 and C-8): item 2 states the
+    # assessments currently due, other charges due (fees, fines, interest) are
+    # totalled beside it, and any other credit is named on the account statement.
+    # Together they must come to the balance stated at issue.
+    stated_total = _cents_in(text, r"selling unit owner: (\$[\d,]+\.\d\d|None)")
+    other_total = _cents_in(
+        text, r"\(not common expense or special assessments\): .*?; total (\$[\d,]+\.\d\d)"
+    )
+    credit = _cents_in(text, r"Account credit \(not a surplus fund credit\): (\$[\d,]+\.\d\d)")
+    if stated_total is None:
+        return [f"resale certificate {r.number_label} states no unpaid assessments line"]
+    shown = stated_total + (other_total or 0) - (credit or 0)
+    if shown != n["stated"]:
         return [
-            f"resale certificate {r.number_label} does not state the balance of {n['stated']} cents"
+            f"resale certificate {r.number_label} states {shown} cents due "
+            f"(assessments {stated_total}, other {other_total or 0}, credit {credit or 0}), "
+            f"not the balance of {n['stated']} cents"
         ]
     return []
+
+
+def _cents_in(text: str, pattern: str) -> int | None:
+    """The first amount the pattern captures in ``text`` as cents ("None" is 0)."""
+    import re
+
+    m = re.search(pattern, text)
+    if m is None:
+        return None
+    if m.group(1) == "None":
+        return 0
+    return int(m.group(1).replace("$", "").replace(",", "").replace(".", ""))
 
 
 def _accounts(n, on) -> list[str]:

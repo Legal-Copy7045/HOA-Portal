@@ -1118,15 +1118,27 @@ def inbox_attachment(request, pk, file_id):
         raise Http404
     from django.http import FileResponse
 
+    from audit.services import record_event
     from documents.validation import download_filename
 
+    stream = att.file.open("rb")
+    # Every file opened from the inbox is in the audit log, as other private files are.
+    record_event(
+        "inbox.attachment_downloaded",
+        request=request,
+        actor=request.user,
+        target=email,
+        metadata={"email_id": email.pk, "attachment_id": att.pk},
+    )
     response = FileResponse(
-        att.file.open("rb"),
+        stream,
         as_attachment=True,
         filename=download_filename(att.original_filename, att.content_type),
         content_type=att.content_type,
     )
+    response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
 
 

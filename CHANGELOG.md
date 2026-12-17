@@ -12,6 +12,8 @@ The weekly full check runs to the end again, and the overdue one is logged (owne
 
 - Fix: the hourly record chain seal reads every table's keys and columns in three queries instead of three per table, and skips tables with nothing new since the last seal. The same tables are sealed with the same chain; an hourly seal with nothing new drops from about 2.8 seconds to under 0.1. The 18-month simulation, which runs the hourly seal 24 times a simulated day, no longer runs out of time.
 - Fix: the weekly full check removes the walk's made-up upload files (flow-files) before it saves its results, so the results are kept; they are kept three days instead of one, and the simulation stage may run five hours. GitHub often starts the Sunday run many hours late, so the review of its results moved to Monday morning.
+- Fix: opening a file attached to an email in the association inbox is now in the audit log, like every other private file, and the file is sent private, never cached and sandboxed (2026-12-17 full check, SEC-001 medium).
+- Fix: the simulation's check that a resale certificate for a home in collections states its balance reads the certificate's own wording (assessments due, other charges due beside them, any account credit); it still looked for wording changed in 0.89.0. The certificate itself was right.
 - Change: a full check is due again 14 days after the last one (21 was for one night, until tonight's overdue full check was logged).
 - Full check logged on 0.121.0 (regression and walkthrough reports linked in RUNS.md and WALKTHROUGHS.md); its findings go in the next releases.
 
