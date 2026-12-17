@@ -1785,6 +1785,20 @@
   "email_receipt": {uses: 1, reason: "receipt"}
   "lines": {uses: 1, reason: "receipt"}
   "receipt_pdf": {uses: 1, reason: "receipt"}
+"payments/refund_requests.py":
+  "_account_credit": {uses: 1, reason: "board refund page only after payments.manage on the payment: reads the paying account's balance to cap the refund; no owner sees it"}
+  "_approved_open": {uses: 1, reason: "system poll and daily sweep, no actor: reads approved open refund requests to watch their payments at Stripe"}
+  "_open_on_account": {uses: 1, reason: "after payments.manage on the payment: sums open requests on that account so two requests cannot exceed the credit"}
+  "_record": {uses: 1, reason: "system, no actor: books a refund Stripe reports against its approved request (append-only ledger entry)"}
+  "_refuse_own": {uses: 1, reason: "own-matter check (D65) needs the payment's home and account even where the member cannot list them; returns no data"}
+  "_reversed": {uses: 1, reason: "after payments.manage on the payment: checks whether its ledger entry was reversed, a yes or no only"}
+  "board_items": {uses: 1, reason: "My items for board members with payments.manage or refund_approve: open requests' home names and amounts only"}
+  "limits": {uses: 1, reason: "after payments.manage on the payment: refunds already made and open requests, to show the most that can be refunded"}
+  "open_for_payment": {uses: 1, reason: "after payments.manage on the payment: whether that payment already has an open request"}
+  "refundable_entry_ids": {uses: 1, reason: "Home account page after payments.manage and the scoped lot: which of its rows are online payments that can be refunded"}
+  "refunded_so_far": {uses: 1, reason: "after payments.manage, or the system poll: refunds Stripe reported for one payment, to cap the next refund"}
+  "steps": {uses: 1, reason: "refund request page after payments.manage or refund_approve on the request: its own steps only"}
+  "tell_owners": {uses: 1, reason: "system, no actor, once a refund is booked: reads the home's notice emails to tell its owners; nothing is shown"}
 "payments/saved_bank.py":
   "_end": {uses: 1, reason: "saved bank end"}
   "_failed": {uses: 2, reason: "checkout state; saved bank failed"}
@@ -1810,6 +1824,7 @@
   "health": {uses: 1, reason: "payments health"}
   "poll_open_checkouts": {uses: 1, reason: "payments poll"}
   "poll_processing": {uses: 1, reason: "payments poll"}
+  "poll_recent_refunds": {uses: 1, reason: "system 15-minute poll, no actor: matches refunds and disputes Stripe lists to their payments by charge id; nothing is shown"}
   "poll_recorded": {uses: 1, reason: "payments poll"}
   "reconcile": {uses: 1, reason: "payments reconcile"}
 "payments/views.py":

@@ -89,15 +89,6 @@ def _clean(text: str, limit: int) -> str:
 # --- What a payment allows ------------------------------------------------------------------
 
 
-def _events(payment) -> list:
-    with system_access("refund request: refunds seen"):
-        return list(
-            StripeEvent.objects.filter(payment=payment, kind=EventKind.REFUND_SEEN).order_by(
-                "seen_at", "id"
-            )
-        )
-
-
 def refunded_so_far(payment) -> tuple[int, int]:
     """(total refunded at Stripe, of which surcharge) for this payment."""
     from payments.services import refund_portions
@@ -225,11 +216,6 @@ def steps(req) -> list[RefundStep]:
         return list(RefundStep.objects.filter(request=req).select_related("by", "entry"))
 
 
-def _step(req, kind):
-    with system_access("refund request: step"):
-        return RefundStep.objects.filter(request=req, kind=kind).first()
-
-
 def status(req, rows=None) -> str:
     rows = steps(req) if rows is None else rows
     kinds = [s.kind for s in rows]
@@ -263,22 +249,6 @@ def _approved_open(payment=None):
         if payment is not None:
             rows = rows.filter(payment=payment)
         return list(rows.distinct())
-
-
-def _waiting():
-    with system_access("refund request: waiting"):
-        return list(
-            RefundRequest.objects.exclude(
-                steps__kind__in=[
-                    RefundStepKind.APPROVED,
-                    RefundStepKind.REFUSED,
-                    RefundStepKind.WITHDRAWN,
-                ]
-            )
-            .exclude(steps__kind__in=REFUND_FINAL)
-            .select_related("payment", "lot", "proposed_by")
-            .distinct()
-        )
 
 
 def _audit(action, req, actor=None, request=None, **metadata):
@@ -770,17 +740,35 @@ def refundable_entry_ids(lot_id: int) -> dict[int, int]:
 def board_items(user) -> list:
     """My items: a request this board member may approve; an approved
     refund to make at Stripe (the approver's, and every board member's
-    once ``REMIND_DAYS`` have passed)."""
+    once ``REMIND_DAYS`` have passed). One query when nothing is open (every
+    board page draws My items); the steps of open ones in one more."""
     from core.my_items import Item
 
+    may_approve, may_ask = can(user, APPROVE), can(user, PROPOSE)
+    if not (may_approve or may_ask):
+        return []
+    with system_access("refund request: My items"):
+        rows = list(
+            RefundRequest.objects.exclude(steps__kind__in=REFUND_FINAL)
+            .select_related("lot")
+            .distinct()
+        )
+        if not rows:
+            return []
+        by_request: dict[int, list] = {}
+        for step in RefundStep.objects.filter(request__in=rows):
+            by_request.setdefault(step.request_id, []).append(step)
     out = []
-    if can(user, APPROVE):
-        for req in _waiting():
-            if req.proposed_by_id == user.pk or _own(user, req):
+    now = timezone.now()
+    for req in rows:
+        rows_ = by_request.get(req.pk, [])
+        state = status(req, rows_)
+        link = reverse("refund_request", args=[req.pk])
+        if state == WAITING:
+            if not may_approve or req.proposed_by_id == user.pk or _own(user, req):
                 continue
             if not can(user, APPROVE, matter=req, since=req.proposed_at):
                 continue
-            link = reverse("refund_request", args=[req.pk])
             out.append(
                 Item(
                     "Finance overview",
@@ -793,16 +781,12 @@ def board_items(user) -> list:
                     action_url=link,
                 )
             )
-    if can(user, PROPOSE):
-        now = timezone.now()
-        for req in _approved_open():
-            rows = steps(req)
-            at = approved_at(req, rows)
-            decided_by = next((s.by_id for s in rows if s.kind == RefundStepKind.APPROVED), None)
+        elif state == APPROVED and may_ask:
+            at = approved_at(req, rows_)
+            decided_by = next((s.by_id for s in rows_ if s.kind == RefundStepKind.APPROVED), None)
             late = at is not None and now - at >= datetime.timedelta(days=REMIND_DAYS)
             if not (decided_by == user.pk or late) or _own(user, req):
                 continue
-            link = reverse("refund_request", args=[req.pk])
             out.append(
                 Item(
                     "Finance overview",
