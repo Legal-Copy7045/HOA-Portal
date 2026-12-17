@@ -1406,6 +1406,46 @@ def with_moved_copies(ids) -> set[int]:
     return found
 
 
+def _move_check_fee(payment, target, numbers, reason, actor) -> LedgerEntry | None:
+    """Inside ``reassign_entry``: move a check payment's standing fee to the
+    payment's new account (a reversal and a ``moved_from`` copy, like the
+    payment). None when there is no fee to move."""
+    from ledger.models_collect import CheckFee
+
+    if payment.kind != EntryKind.PAYMENT:
+        return None
+    row = CheckFee.objects.unscoped("reassign: its check fee").filter(payment=first_of(payment))
+    row = row.first()
+    fee = live_copy(row.fee) if row is not None else None
+    if fee is None or fee.account_id == target.pk:
+        return None
+    lock(LedgerEntry, fee.pk)
+    LedgerEntry.objects.create(
+        lot_id=fee.lot_id,
+        posted_on=fee.posted_on,
+        kind=EntryKind.REVERSAL,
+        amount_cents=-fee.amount_cents,
+        reverses=fee,
+        description=f"Moved to account {target.number} with its check: #{fee.pk} ({reason})"[:200],
+        posted_by=_user(actor),
+    )
+    copy = LedgerEntry(
+        lot_id=fee.lot_id,
+        account_id=target.pk,
+        posted_on=fee.posted_on,
+        kind=fee.kind,
+        amount_cents=fee.amount_cents,
+        description=fee.description,
+        reference=fee.reference,
+        period=fee.period,
+        moved_from=fee,
+        posted_by=_user(actor),
+    )
+    copy._defer_allocation = True
+    copy.save()
+    return copy
+
+
 def entry_ids_posted_by(ids, end) -> set[int]:
     """Of the entries ``ids``, those posted on or before ``end``."""
     with system_access("entries by date"):
@@ -1665,7 +1705,13 @@ def reassign_entry(
         )
         copy._defer_allocation = True
         copy.save()
-        allocation.post_moved(entry.lot_id, [(copy, [])])
+        moved = [(copy, [])]
+        # A check payment's convenience fee (D-FEES) goes with it (Aikido
+        # PR 210): the fee stays on the account its payment is on.
+        fee_copy = _move_check_fee(entry, target, numbers, reason, actor)
+        if fee_copy is not None:
+            moved.append((fee_copy, []))
+        allocation.post_moved(entry.lot_id, moved)
         record_event(
             "ledger.entry_reassigned",
             actor=_user(actor),

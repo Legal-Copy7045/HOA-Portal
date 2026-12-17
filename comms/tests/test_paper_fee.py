@@ -611,3 +611,12 @@ def test_the_account_move_does_nothing_while_no_month_is_closed(w):
     migration = importlib.import_module("ledger.migrations.0082_paper_fee_account")
     migration.keep_closed_months(apps, None)
     assert not GLMappingChange.objects.filter(key="paper_fee").exists()
+
+
+def test_a_fee_starting_later_is_not_charged_on_the_schedule_yet(w):
+    from ledger import fee_schedule
+
+    _fee(starts=TODAY + datetime.timedelta(days=30))
+    row = next(f for f in fee_schedule.schedule() if f.key == "paper_fee")
+    assert not row.charged and row.why_not.startswith("It starts on")
+    assert "Paper statement fee" not in fee_schedule.certificate_text()

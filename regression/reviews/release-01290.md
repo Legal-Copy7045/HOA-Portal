@@ -14,3 +14,13 @@ Release 0.129.0 (owner 2026-12-17): Fees and fines (D-FEES, folded PR 191): the 
 - SEC-002 (info, fixed): the owner manual and D-FEES lists said "Since 0.126" and left out the check payment and paper statement fees; corrected.
 - BUG-005 (info, queued for the owner): a check fee posts to the payment's account, so a seller's settlement check recorded on a closed former-owner account adds a small fee there. Whether settlement checks carry the fee is the owner's call; queued in the roadmap.
 - Exposure: none. `/fees/` needs sign-in and `budget.view_owner`, shows association-wide data only, booking details need `finance.view`, setting links `community.manage_rules`; listed in `test_url_matrix.py`. The check fee is charged only for check payments a person records (never SYSTEM/imports), only with the rule, its citation and checks accepted, once per payment; own matters are refused before it; `CheckFee` is append-only with its trigger; audit events carry ids and amounts only.
+
+## Aikido (PR 210)
+
+Round 1, six mediums, all fixed in one push:
+- The paper statement fee showed as charged (and on certificate item 3) before its first day; now only from that day, with "It starts on ..." (`fee_schedule._paper_fee`).
+- Help (Paying, Switching to the portal) and My items' pay-by-check note did not name the check fee; they now add `check_fee_words()`.
+- The returned check fee, mailing costs and collection costs showed as charged without a citation, which their posting services refuse; the schedule now requires the citation too and says why not.
+- The card surcharge showed as charged while the credit card cost is zero, when checkout adds none; it now follows `surcharge_applies()`.
+- A budget prepared from a historic budget put every fee account into Other income; `budget_prep._income_source` now maps each fee's own account to its source.
+- Moving a check payment to another account (`reassign_entry`) left its fee on the old account; the fee now moves with it (`_move_check_fee`).

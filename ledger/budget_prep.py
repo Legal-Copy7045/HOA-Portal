@@ -606,12 +606,23 @@ NEW_LINE = "new"  # the board's choice: make the account an expense line
 
 
 def _income_source(account: str, setup_accounts: dict[str, str]) -> str:
-    if account == setup_accounts.get("assessment"):
-        return IncomeSource.ASSESSMENTS
-    if account == setup_accounts.get("resale_fee"):
-        return IncomeSource.RESALE_FEES
-    if account == setup_accounts.get("capital_contrib"):
-        return IncomeSource.CAPITAL
+    """The income source a historic budget row's account is: each fee with
+    its own account keeps its own source (D-FEES; Aikido PR 210), anything
+    else is Other income. Accounts compare in the chart's own spelling."""
+    from ledger import chart
+    from ledger.models import FEE_INCOME_KEYS
+
+    sources = {
+        "assessment": IncomeSource.ASSESSMENTS,
+        "resale_fee": IncomeSource.RESALE_FEES,
+        "capital_contrib": IncomeSource.CAPITAL,
+        **{keys[0]: source for source, keys in FEE_INCOME_KEYS.items()},
+    }
+    mine = chart.canonical(account) if account else account
+    for key, source in sources.items():
+        named = setup_accounts.get(key)
+        if named and (account == named or mine == chart.canonical(named)):
+            return source
     return IncomeSource.OTHER
 
 

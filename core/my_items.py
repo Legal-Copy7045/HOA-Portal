@@ -2381,7 +2381,7 @@ def offline_payment(lot) -> dict:
     in Community settings, with the payment slips; else ask the board. Never
     "takes about 3 minutes" (WD-HOME-001, WP-HOME-001)."""
     from community.models import CommunityProfile
-    from payments.services import checks_accepted
+    from payments.services import check_fee_words, checks_accepted
 
     how = reverse("my_account") + f"#how-to-pay-{lot.pk}"
     if not checks_accepted():
@@ -2398,6 +2398,8 @@ def offline_payment(lot) -> dict:
         note = "Pay by check" + (f" to {payee}" if payee else "") + f", mailed to {remit}."
     else:
         note = "Pay by check. My account says where to send it."
+    # D-FEES (Aikido PR 210): the check fee wherever owners are told to pay by check.
+    note = f"{note} {check_fee_words()}".strip()
     return {
         "label": "Pay by check",
         "url": how,

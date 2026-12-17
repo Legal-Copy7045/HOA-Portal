@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.urls import reverse
+from django.utils import timezone
 
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
@@ -39,6 +40,10 @@ ACT = "68 Pa.C.S."
 LIEN = f"Part of the association's lien on the home if unpaid ({ACT} § 5315(a))"
 NOT_OWED = "Never owed: paid with the payment it is added to"
 CHARGED, NOT_CHARGED = "charged", "not_charged"
+NO_CITATION = (
+    "Its setting has no citation yet: nothing is charged until the board records where the "
+    "governing documents or its resolution allow it."
+)
 FUND_WORDS = {"operating": "Operating fund", "reserve": "Reserve fund"}
 BUDGET_WORDS = dict(IncomeSource.choices)
 
@@ -190,14 +195,22 @@ def _interest(gl, include_fees: bool, request=None) -> Fee:
 
 def _returned_check(gl, include_fees: bool) -> Fee:
     cents, citation = _cited("collections.returned_check_fee_cents")
+    # Charged only as the posting service does: an amount with its citation
+    # (returned_checks.record refuses one without; Aikido PR 210).
+    on = bool(cents) and bool(citation)
+    why = ""
+    if not cents:
+        why = "The board has set no returned check fee."
+    elif not citation:
+        why = NO_CITATION
     return Fee(
         key="returned_check_fee",
         name="Returned check fee",
         amount=format_cents(cents) if cents else "None",
         applies="When the bank returns a check or bank payment unpaid. The payment is taken "
         "back as well.",
-        status=CHARGED if cents else NOT_CHARGED,
-        why_not="" if cents else "The board has set no returned check fee.",
+        status=CHARGED if on else NOT_CHARGED,
+        why_not=why,
         authority=_authority(citation),
         account=gl.get("returned_check_fee", ""),
         budget=_budget_words("returned_check_fee"),
@@ -207,7 +220,8 @@ def _returned_check(gl, include_fees: bool) -> Fee:
 
 
 def _mailing_costs(gl) -> Fee:
-    on, citation = _cited("collections.mailing_costs_chargeable")
+    allowed, citation = _cited("collections.mailing_costs_chargeable")
+    on = bool(allowed) and bool(citation)  # as collection_costs.allowed()
     return Fee(
         key="mailing_costs",
         name="Mailing cost of collection notices",
@@ -215,7 +229,9 @@ def _mailing_costs(gl) -> Fee:
         applies="When a delinquency notice is mailed: the mail service's price, or the "
         "postage for a notice mailed by hand.",
         status=CHARGED if on else NOT_CHARGED,
-        why_not="" if on else "The board has not allowed mailing costs to be charged.",
+        why_not=""
+        if on
+        else (NO_CITATION if allowed else "The board has not allowed mailing costs to be charged."),
         authority=_authority(citation),
         account=gl.get("legal_cost", ""),
         budget=_budget_words("legal_cost"),
@@ -224,13 +240,16 @@ def _mailing_costs(gl) -> Fee:
 
 
 def _legal_costs(gl, request=None) -> Fee:
-    on, citation = _cited("legal.costs_chargeable")
+    allowed, citation = _cited("legal.costs_chargeable")
+    on = bool(allowed) and bool(citation)  # as legal.charge_cost refuses
     feature = features.enabled("collections_legal", request)
     why = ""
     if not feature:
         why = "Legal collection is switched off (Features)."
-    elif not on:
+    elif not allowed:
         why = "The board has not allowed collection costs to be charged."
+    elif not citation:
+        why = NO_CITATION
     return Fee(
         key="legal_costs",
         name="Collection costs and attorney fees",
@@ -269,12 +288,16 @@ def _surcharge(gl, request=None) -> Fee:
     bp = payment_services.surcharge_bp()
     _value, citation = _cited(payment_services.SURCHARGE_RULE)
     feature = features.enabled("online_payments", request)
-    on = bool(bp) and feature
+    # As checkout: no surcharge while the credit card cost is set to zero
+    # (payments.services.surcharge; Aikido PR 210).
+    on = feature and payment_services.surcharge_applies()
     why = ""
     if not feature:
         why = "Online payments are switched off (Features)."
     elif not bp:
         why = "The board has set no surcharge."
+    elif not on:
+        why = "The credit card processing cost is set to zero, so no surcharge is added."
     return Fee(
         key="card_surcharge",
         name="Credit card surcharge",
@@ -333,12 +356,16 @@ def _paper_fee(gl) -> Fee:
     fee = paper_fee.current()
     _cents, citation = _cited(paper_fee.FEE_RULE)
     every_home = not paper_fee.choice_counts()
-    on = fee is not None and not every_home
+    today = timezone.localdate()
+    # Charged from its first day only, as mailing it does (Aikido PR 210).
+    on = fee is not None and not every_home and fee.in_force(today)
     why = ""
     if fee is None:
         why = "The board has set no paper statement fee, its first day and the resolution for both."
     elif every_home:
         why = "Every home gets a paper statement each month, so nobody asks for one."
+    elif not on:
+        why = f"It starts on {fee.starts:%B} {fee.starts.day}, {fee.starts.year}."
     applies = (
         "For each monthly statement mailed to an owner who asked on My profile for a paper "
         "statement every month, even when nothing is owed. A statement mailed because the "

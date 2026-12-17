@@ -534,3 +534,81 @@ def test_reversing_a_fee_from_a_closed_month_books_to_its_old_account(w):  # noq
     lines = journal_lines(waived.posted_on, waived.posted_on)
     debits = [x.account for x in lines if x.ref == f"L{waived.pk}" and x.debit]
     assert debits == [OTHER]
+
+
+# --- Aikido PR 210 ---------------------------------------------------------------------------
+
+
+def test_moving_a_check_payment_to_another_account_moves_its_fee(homes):
+    """A check payment the board moves to another account takes its fee."""
+    from community.models import Account, Person
+    from ledger.models_collect import CheckFee
+
+    board, lot = homes["board"], homes["lot"]
+    _checks_on(board)
+    buyer = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=buyer)
+    community.transfer_lot(
+        lot,
+        new_owners=[person],
+        transfer_date=timezone.localdate() - datetime.timedelta(days=20),
+        actor=board,
+    )
+    with system_access("test"):
+        seller_account, buyer_account = list(
+            Account.objects.filter(lot=lot).order_by("opened_on", "id")
+        )
+    payment = _check(lot, homes["manager"])
+    assert payment.account_id == buyer_account.pk
+    moved = ledger.reassign_entry(
+        payment, account_id=seller_account.pk, reason="Seller's check (test)", actor=board
+    )
+    with system_access("test"):
+        fee = CheckFee.objects.get(payment=payment).fee
+        assert LedgerEntry.objects.filter(reverses=fee).exists()
+        fee_copy = LedgerEntry.objects.get(moved_from=fee)
+    assert fee_copy.account_id == seller_account.pk and fee_copy.amount_cents == 200
+    assert fee_copy.pk in rc.check_fee_entry_ids()
+    rc.record(moved, actor=homes["manager"])
+    with system_access("test"):
+        assert LedgerEntry.objects.filter(reverses=fee_copy).exists()
+
+
+def test_the_schedule_charges_only_what_the_posting_paths_charge(homes):
+    """Uncited fees and a zero card cost charge nothing, and the schedule
+    and certificate item 3 say so."""
+    board = homes["board"]
+    _set("collections.returned_check_fee_cents", "3500", board, citation="")
+    returned = _row("returned_check_fee")
+    assert not returned.charged and "no citation" in returned.why_not
+    assert "Returned check fee" not in fee_schedule.certificate_text()
+    _set("collections.mailing_costs_chargeable", "true", board, citation="")
+    assert not _row("mailing_costs").charged
+    _set("payments.credit_card_surcharge_bp", "300", board)
+    _set("payments.cost_credit_bp", "0", board)
+    _set("payments.cost_credit_fixed_cents", "0", board)
+    surcharge = _row("card_surcharge")
+    assert not surcharge.charged
+
+
+def test_check_instructions_in_help_and_my_items_name_the_check_fee(homes):
+    from community import help as owner_help
+    from core.my_items import offline_payment
+
+    _checks_on(homes["board"])
+    assert "$2.00 convenience fee" in offline_payment(homes["lot"])["note"]
+    texts = [p for s in owner_help._paying() + owner_help._switching() for p in s.paras]
+    assert sum("$2.00 convenience fee" in p for p in texts) == 2
+
+
+def test_a_historic_budget_keeps_each_fee_its_own_source():
+    from ledger.budget_prep import _income_source
+    from ledger.models import AccountingSetup
+
+    gl = AccountingSetup.get().accounts()
+    assert _income_source(gl["late_fee"], gl) == IncomeSource.LATE_FEES
+    assert _income_source(gl["check_fee"], gl) == IncomeSource.CHECK_FEES
+    assert _income_source(gl["paper_fee"], gl) == IncomeSource.PAPER_FEES
+    assert _income_source(gl["assessment"], gl) == IncomeSource.ASSESSMENTS
+    assert _income_source("4990 Something else", gl) == IncomeSource.OTHER
