@@ -123,8 +123,9 @@ jobs:
       - name: Demo site on the job's network
         id: site
         run: python regression/weekly_scan.py start
-      # ZAP's baseline scan, signed out. -I: warnings do not fail the step (the report decides the colour);
-      # exit 3 means ZAP itself failed, and then no report is kept, so the result says it did not run.
+      # ZAP's baseline scan (passive), signed out, then signed in as a board member of the demo community (the
+      # session goes in each request's Cookie header through ZAP's replacer; masked in the log). The commands are in
+      # regression/scanners/ (the runner splits a Docker step's args on spaces, so no inline scripts here).
       - name: ZAP baseline (signed out)
         continue-on-error: true
         uses: docker://zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
@@ -132,12 +133,7 @@ jobs:
           SCAN_URL: ${{ steps.site.outputs.url }}
         with:
           entrypoint: bash
-          args: >-
-            -c 'out="$GITHUB_WORKSPACE/regression/out/scan"; mkdir -p /zap/wrk; cd /zap;
-            zap-baseline.py -t "$SCAN_URL" -m 3 -T 15 -I -s -J zap-anon.json; rc=$?;
-            if [ "$rc" -lt 3 ] && [ -f /zap/wrk/zap-anon.json ]; then cp /zap/wrk/zap-anon.json "$out/"; fi; exit 0'
-      # The same, signed in as a board member of the demo community (the session goes in each request's
-      # Cookie header through ZAP's replacer; masked in the log).
+          args: regression/scanners/zap.sh anon
       - name: ZAP baseline (signed in as a board member)
         continue-on-error: true
         uses: docker://zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  # 2.17.1
@@ -146,13 +142,7 @@ jobs:
           SCAN_COOKIE: ${{ steps.site.outputs.cookie }}
         with:
           entrypoint: bash
-          args: >-
-            -c 'out="$GITHUB_WORKSPACE/regression/out/scan"; mkdir -p /zap/wrk; cd /zap;
-            r="-config replacer.full_list(0)";
-            zap-baseline.py -t "$SCAN_URL/" -m 3 -T 15 -I -s -J zap-board.json
-            -z "$r.description=board $r.enabled=true $r.matchtype=REQ_HEADER $r.matchstr=Cookie $r.regex=false $r.replacement=$SCAN_COOKIE";
-            rc=$?;
-            if [ "$rc" -lt 3 ] && [ -f /zap/wrk/zap-board.json ]; then cp /zap/wrk/zap-board.json "$out/"; fi; exit 0'
+          args: regression/scanners/zap.sh board
       # Nuclei's community templates at one reviewed commit (Aikido on PR 184: never the newest templates
       # unreviewed), fetched by commit and checked; the Monday maintenance session moves the pin
       # (.github/upstreams.yaml).
@@ -167,9 +157,8 @@ jobs:
           git -C "$dir" checkout -q FETCH_HEAD
           test "$(git -C "$dir" rev-parse HEAD)" = "$TEMPLATES_COMMIT"
           rm -rf "$dir/.git"
-      # Nuclei: HTTP templates only (-pt http; no code, headless, file, DNS or network templates), no
-      # out-of-band interaction server (-ni), denial-of-service and fuzzing templates left out, info-only
-      # findings (technology detection) left out, at most 50 requests a second.
+      # Nuclei, HTTP templates only, no out-of-band server, no denial-of-service or fuzzing templates, rate limited
+      # (regression/scanners/nuclei.sh).
       - name: Nuclei
         continue-on-error: true
         uses: docker://projectdiscovery/nuclei@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb  # v3.11.1
@@ -177,12 +166,7 @@ jobs:
           SCAN_URL: ${{ steps.site.outputs.url }}
         with:
           entrypoint: sh
-          args: >-
-            -c 'out="$GITHUB_WORKSPACE/regression/out/scan";
-            nuclei -u "$SCAN_URL" -t "$GITHUB_WORKSPACE/regression/out/scan-templates/http"
-            -pt http -ni -duc -es info -etags dos,fuzz,fuzzing
-            -rl 50 -c 10 -timeout 10 -nc -silent -jsonl -o "$out/nuclei.jsonl" &&
-            touch "$out/nuclei.jsonl" || rm -f "$out/nuclei.jsonl"; exit 0'
+          args: regression/scanners/nuclei.sh
       - name: Stop the demo site
         if: always()
         run: python regression/weekly_scan.py stop

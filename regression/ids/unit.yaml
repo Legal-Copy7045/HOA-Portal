@@ -18926,6 +18926,7 @@ UNIT-25027: "regression/tests/test_weekly_scan.py::test_a_scanner_that_did_not_r
 UNIT-25028: "regression/tests/test_weekly_scan.py::test_clean_leaves_only_the_two_result_files"
 UNIT-25029: "regression/tests/test_weekly_scan.py::test_paths_are_capped_and_sorted"
 UNIT-25030: "regression/tests/test_weekly_scan.py::test_nuclei_templates_come_from_one_pinned_commit"
+UNIT-25031: "regression/tests/test_weekly_scan.py::test_scanner_args_are_plain_words_naming_a_script"
 UNIT-25200: "core/tests/test_record_chain.py::test_reading_every_table_at_once_gives_the_same_keys_and_columns"
 UNIT-25201: "core/tests/test_record_chain.py::test_an_hourly_seal_with_nothing_new_is_a_few_queries_for_every_table"
 UNIT-25202: "core/tests/test_record_chain.py::test_the_batched_seal_makes_the_same_chain_as_one_table_at_a_time"
