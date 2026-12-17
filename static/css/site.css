@@ -1697,6 +1697,46 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 .photo-add summary { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
 .photo-wait { display: inline-flex; align-items: center; min-height: 44px; }
 .vendor-review-guidelines li { overflow-wrap: anywhere; }
+/* The review form (owner 2026-12-17): full-width section headings, then three even columns
+   (a short pair such as month + year shares one), every control the column's full width, the
+   guidelines beside the review text, the photo beside its description; one column on a phone. */
+.review-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.25rem; align-items: start; }
+.review-form > .review-section-head, .review-form > .span-all, .review-form > .form-actions { grid-column: 1 / -1; }
+.review-form > .span-2 { grid-column: span 2; }
+.review-form > .review-section-head ~ .review-section-head { margin-top: .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+div.review-section-head h2 { margin-bottom: .15rem; }
+.review-form .field > :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { width: 100%; max-width: none; }
+.review-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 .75rem; }
+.review-radios { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+.review-radios legend { padding: 0; margin-bottom: .4rem; font-weight: 600; font-size: .9rem; }
+.choice-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.choice-row .choice { min-height: 44px; padding: .45rem .8rem; }
+/* The review text fills the row beside the guidelines, so neither leaves a gap. */
+.review-form > .review-text-field { align-self: stretch; display: flex; }
+.review-text-field > .field { display: flex; flex-direction: column; flex: 1; }
+.review-text-field textarea { flex: 1; min-height: 10rem; }
+.review-form > .vendor-review-guidelines { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .75rem 1rem; margin-bottom: 1rem; }
+.review-form > .vendor-review-guidelines h3 { margin-top: 0; }
+.review-form > .vendor-review-guidelines ul { margin-bottom: 0; }
+.review-form > .form-actions { margin-top: .25rem; }
+@media (max-width: 820px) {
+  .review-form { grid-template-columns: minmax(0, 1fr); }
+  .review-form > .span-2 { grid-column: auto; }
+  /* On a phone the guidelines come before the box they guide. */
+  .review-form > .review-text-field, .review-form > .review-text-field ~ * { order: 1; }
+  .review-form > .review-text-field ~ .vendor-review-guidelines { order: 0; }
+}
+/* Moderation (board): a reason and its button on one line; each trade one row. */
+.decide-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; margin: .5rem 0 0; }
+.decide-row .field { flex: 1 1 18rem; max-width: 36rem; margin: 0; }
+.decide-row .field input { width: 100%; max-width: none; }
+.decide-row > button, .decide-row > label.choice { flex: none; min-height: 44px; margin: 0; }
+.decide-row > label.choice { border: 0; padding: 0 .25rem; }
+.review-decide { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1.25rem; margin-top: .5rem; }
+.review-decide > form.inline { margin: 0; }
+.review-decide > .decide-row { flex: 1 1 24rem; margin: 0; }
+.list > li > form.decide-row { flex: 1 1 auto; min-width: 0; }
+.review-photos > li:has(.review-decide) { flex: 1 1 100%; }
 
 /* Facts sheet (owner, 2026-11-29): the three buttons sit in one .form-actions row with the
    standard gap; on a phone they stack full width, 44px tall. */
