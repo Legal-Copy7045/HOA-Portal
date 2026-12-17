@@ -1005,6 +1005,7 @@ PREFER_EMAIL_PAD = 6
 PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
 PE_TITLE = "Save the association money: get these notices by email"
+PE_FEE_TITLE = "Avoid the paper fee: get these by email"  # D-PAPERFEE
 _PE_TITLE_SIZE = 12.5
 
 
@@ -1029,11 +1030,17 @@ class PreferEmailBox:
     module_pt: float = 1.5
     cost: str = ""
     invite: str = ""
+    # D-PAPERFEE (owner 2026-12-17): on a letter that carries the board's
+    # paper fee, the short lines saying so (comms.paper_fee.box_lines), in
+    # bold under the title; () on every other letter.
+    fee: tuple = ()
 
     def __post_init__(self):
         for name in ("address", "cost", "invite"):
             if not isinstance(getattr(self, name), str):
                 raise TypeError(f"The {name} is text.")
+        if not isinstance(self.fee, tuple) or not all(isinstance(f, str) for f in self.fee):
+            raise TypeError("The fee is a tuple of lines.")
         if self.modules != ():
             QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
 
@@ -1050,9 +1057,13 @@ class PreferEmailBox:
             if self.invite
             else "No sign-in yet? Ask the association's management office for your invitation,"
         )
-        out = [
-            ("/F2", _PE_TITLE_SIZE, PE_TITLE, 15),
-            ("/F1", _PE_SMALL, cost, 13),
+        if self.fee:
+            out = [("/F2", _PE_TITLE_SIZE, PE_FEE_TITLE, 15)]
+            out += [("/F2", _PE_SMALL + 0.5, line, 12.5) for line in self.fee]
+            out.append(("/F1", _PE_SMALL, "", 4))
+        else:
+            out = [("/F2", _PE_TITLE_SIZE, PE_TITLE, 15), ("/F1", _PE_SMALL, cost, 13)]
+        out += [
             (
                 "/F1",
                 _PE_SMALL,
@@ -1183,7 +1194,9 @@ def invite_address() -> str:
     return _printed(settings.PORTAL_BASE_URL.rstrip("/") + reverse("invite_code"))
 
 
-def prefer_email_block(kind: str) -> PreferEmailBox | None:
+def prefer_email_block(kind: str, fee: tuple = ()) -> PreferEmailBox | None:
+    """``fee``: the paper fee lines of a letter that carries the board's fee
+    (D-PAPERFEE, ``comms.paper_fee``); such a letter always gets the box."""
     if not prefers_email(kind):
         return None
     from core.qr import matrix
@@ -1193,16 +1206,17 @@ def prefer_email_block(kind: str) -> PreferEmailBox | None:
         modules=matrix(prefer_email_url()),
         cost=letter_cost_words(),
         invite=invite_address(),
+        fee=tuple(fee),
     )
 
 
-def prefer_email_box(kind: str) -> list:
+def prefer_email_box(kind: str, fee: tuple = ()) -> list:
     """The box as a paragraph for ``render``, or [] for a letter that goes by
     post whatever the owner chose. The generator puts it after the letter's
     signature (owner request, 0.90.0: below the letter, not above it; a
     statement, which is not signed, after its summary); ``render`` draws it
     where it is put, whole on one page."""
-    box = prefer_email_block(kind)
+    box = prefer_email_block(kind, fee)
     return [] if box is None else [("prefer_email", box)]
 
 

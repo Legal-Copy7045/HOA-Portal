@@ -11,12 +11,13 @@
     <ul>{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
     <p>{{ notice_text.1 }}</p>
     <p>{{ notice_text.2 }}</p>
+    {% include "partials/paper_fee_warning.html" %}
     <form method="post" action="{% url 'notice_choice' %}">{% csrf_token %}
       <div class="form-actions">
         <button type="submit" name="choice" value="email">{{ yes_label }}</button>
-        <button type="submit" name="choice" value="post" class="secondary">{{ no_label }}</button>
+        <button type="submit" name="choice" value="post" class="secondary">{{ no_label }}{{ paper_fee_suffix }}</button>
       </div>
     </form>
-    <p class="small muted"><a href="{% url 'home' %}">Skip for now</a>: we'll keep sending notices, statements and letters by mail, and remind you in My items until you choose.</p>
+    <p class="small muted"><a href="{% url 'home' %}">Skip for now</a>: we'll keep sending notices, statements and letters by mail, and remind you in My items until you choose.{% if paper_fee_words %} <strong>Until you choose email, the paper fee applies.</strong>{% endif %}</p>
   </section>
 {% endblock %}

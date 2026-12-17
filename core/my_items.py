@@ -2258,14 +2258,20 @@ def _contact_items(user, roles) -> list[Item]:
     # Asked again after becoming an owner (D183, release review B7) counts too.
     unanswered = not (profile and profile.consent_changed_at and not profile.delivery_reset_at)
     if roles.owned_lot_ids and unanswered and notice_choice_due(user):
+        from comms import paper_fee
+
+        fee = paper_fee.current()
         out.append(
             Item(
                 "My home",
                 "Choose how to get notices, statements and letters",
-                "By email or by mail: meeting, budget and other notices the association "
+                # D-PAPERFEE (owner 2026-12-17): the fee is obvious before choosing.
+                f"Paper costs {fee.amount} per {paper_fee.per_noun(fee)} until you choose email"
+                if fee is not None
+                else "By email or by mail: meeting, budget and other notices the association "
                 "must send you",
                 reverse("notice_choice"),
-                "info",
+                "warning" if fee is not None else "info",
                 icon="paper-mail",
             )
         )

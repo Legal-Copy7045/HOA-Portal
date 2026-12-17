@@ -478,6 +478,7 @@ def _context(request, person, profile, forms) -> dict:
         "notice_text": notices.CONSENT_TEXT,
         "yes_label": notices.YES_LABEL,
         "no_label": notices.NO_LABEL,
+        **_paper_fee_context(),
         "post_address": home_address,
         "post_source": source,
         "old_address": old,
@@ -648,6 +649,18 @@ def prefer_email(request):
 # --- Official notices step (D44) ----------------------------------------------------------
 
 
+def _paper_fee_context() -> dict:
+    """The board's paper fee, shown before an owner chooses paper (D-PAPERFEE,
+    owner 2026-12-17: "make it obvious"): the warning and the button's price."""
+    from comms import paper_fee
+
+    fee = paper_fee.current()
+    return {
+        "paper_fee_words": paper_fee.owner_words(fee),
+        "paper_fee_suffix": paper_fee.button_suffix(fee),
+    }
+
+
 @login_required
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -674,7 +687,12 @@ def notice_choice(request):
         return render(
             request,
             "community/notice_choice_done.html",
-            {"address": address, "person": person, "next_url": after_setup_url(user, request)},
+            {
+                "address": address,
+                "person": person,
+                "next_url": after_setup_url(user, request),
+                **_paper_fee_context(),
+            },
         )
     if request.method == "GET" and answered:
         # Answered already (here or on My profile): never asked again.
@@ -708,6 +726,7 @@ def notice_choice(request):
             "notice_text": notices.CONSENT_TEXT,
             "yes_label": notices.YES_LABEL,
             "no_label": notices.NO_LABEL,
+            **_paper_fee_context(),
         },
     )
 

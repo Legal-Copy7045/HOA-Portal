@@ -1,0 +1,21 @@
+# The board's paper mail fee on optional documents (D-PAPERFEE, owner 2026-12-17). `match` runs over "<stage>:<check>".
+- feature: "Paper mail fee settings: off by default; the fee and its first day need the board resolution; a typo-sized fee is refused; only optional documents can be chosen; owners cannot set it"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(no_fee_until|the_fee_and_its_day|a_typo_sized|the_documents_rule|an_owner_cannot)"]
+- feature: "Official notices never carry the paper fee: every mailing kind classified, unclear kinds official, meeting notices never charged"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(every_mailing_kind|a_meeting_notice)"]
+- feature: "Paper fee charged when optional letters are recorded mailed, to homes where nobody chose email; never when not sent, before the start day or for documents left off; posted by rule even on a board member's own home; a failed charge never blocks the mailing; owners see only their own charge"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(marking_paper_statements|a_board_member_marking|not_sent_and_mailed|statements_left_off|a_charge_that_cannot|owners_never_see)"]
+- feature: "Paper fee made obvious: the email box on every charged letter states the fee (or when it starts); the delivery choice, My profile and My items show it before an owner chooses paper"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(each_charged_statement|before_the_start_day|the_delivery_choice|no_warning_without|my_items_names)"]
+- feature: "Newsletters: only announcements marked optional reading carry the paper fee; the box shows only while the fee is on"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_fee\\.py::test_(only_an_announcement|the_optional_box)", "^manual:paper mail fee: owners see it"]

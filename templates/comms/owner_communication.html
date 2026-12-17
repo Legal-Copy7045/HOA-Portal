@@ -11,6 +11,7 @@
   <div class="split">
     <section class="card" id="content"><h2>The notice</h2>
       <p class="small muted">Email and letter carry exactly these words. Owners who chose email notices get the email; everyone else, and anyone whose email bounces, gets the letter.</p>
+      {% if comm.options.optional %}<p class="small" data-testid="notice-optional"><span class="badge tone-warning">Optional reading</span> Marked as optional reading (a newsletter): paper copies carry the board's paper mail fee for owners who have not chosen email.</p>{% endif %}
       <div class="prose" data-testid="notice-body"><p><strong>{{ comm.subject }}</strong></p>{{ comm.body|linebreaks }}</div>
       {% if comm.facts %}<h3>Facts it states</h3><ul class="small" data-testid="notice-facts">{% for k, v in comm.facts.items %}{% if v %}<li>{{ k|capfirst }}: {{ v }}</li>{% endif %}{% endfor %}</ul>{% endif %}
       <details><summary class="small">The email as sent</summary><pre class="small" data-testid="notice-email">Subject: {{ email_subject }}

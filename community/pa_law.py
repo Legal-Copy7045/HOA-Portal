@@ -1611,6 +1611,29 @@ GUIDES["statements.paper_every_home"] = Guide(
     "Not covered by the Act. A board choice of postage against completeness.",
     "No (only homes with a balance owed): owner decision, December 2026.",
 )
+# D-PAPERFEE (owner 2026-12-17): the paper mail fee on optional documents.
+GUIDES["notices.paper_fee_cents"] = Guide(
+    BOARD,
+    f"The Act lets the association impose charges ({ACT} § 5302(a)(10)-(12)) and use its "
+    "general powers (§ 5302(a)(16)), subject to the Declaration, which neither limits nor "
+    "mentions a charge for paper copies; such fees are subordinate to a first mortgage "
+    "(Declaration § 8.5). Required notices (§ 5303(b), § 5308, Declaration § 8.8, § 8.9) "
+    "never carry it. List it on resale certificates as another fee (§ 5407(a)(3)). Have "
+    "counsel confirm before charging real owners.",
+    "$2.00: Board resolution 2027-02 adopting the paper mail fee.",
+)
+GUIDES["notices.paper_fee_from"] = Guide(
+    BOARD,
+    "Not covered by the Act. Giving owners notice before a new fee starts is good practice: "
+    "optional letters mailed before this day print when the fee starts.",
+    "March 1, 2027: Board resolution 2027-02.",
+)
+GUIDES["notices.paper_fee_documents"] = Guide(
+    BOARD,
+    f"The Act does not require periodic statements ({ACT} § 5316 only on request) or "
+    "newsletters; only those can carry the fee.",
+    "Statements and newsletters: Board resolution 2027-02.",
+)
 GUIDES["invitations.daily_cap"] = Guide(
     BOARD,
     "Not covered by the Act. A safeguard of the portal's email sending reputation.",

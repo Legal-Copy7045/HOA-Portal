@@ -171,6 +171,7 @@ def draft_mailed_announcement(
     audience: str = Audience.MEMBERS,
     urgent: bool = False,
     expires_at=None,
+    optional: bool = False,
     actor,
     request=None,
 ):
@@ -197,6 +198,9 @@ def draft_mailed_announcement(
             options={
                 "urgent": bool(urgent),
                 "expires_at": expires.isoformat() if expires else "",
+                # D-PAPERFEE: optional reading (a newsletter) may carry the
+                # board's paper fee; anything else is mailed free.
+                **({"optional": True} if optional else {}),
             },
             actor=actor,
             request=request,

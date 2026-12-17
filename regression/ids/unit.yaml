@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24654
+# highest issued: UNIT-24674
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -18855,3 +18855,23 @@ UNIT-24651: "ledger/tests/test_finance_fix2.py::test_vendor_refund_goes_back_to_
 UNIT-24652: "ledger/tests/test_finance_fix2.py::test_adjustment_needs_a_note"
 UNIT-24653: "ledger/tests/test_finance_fix2.py::test_allowance_is_suggested_and_proposed_as_an_adjusting_entry"
 UNIT-24654: "ledger/tests/test_finance_fix2.py::test_allowance_after_the_last_month_closed_is_not_proposed"
+UNIT-24655: "comms/tests/test_paper_fee.py::test_no_fee_until_the_board_sets_amount_day_and_resolution"
+UNIT-24656: "comms/tests/test_paper_fee.py::test_the_fee_and_its_day_need_the_board_resolution"
+UNIT-24657: "comms/tests/test_paper_fee.py::test_a_typo_sized_fee_is_refused"
+UNIT-24658: "comms/tests/test_paper_fee.py::test_an_owner_cannot_set_the_fee"
+UNIT-24659: "comms/tests/test_paper_fee.py::test_every_mailing_kind_is_classified_and_official_ones_never_charge"
+UNIT-24660: "comms/tests/test_paper_fee.py::test_the_documents_rule_offers_only_optional_documents"
+UNIT-24661: "comms/tests/test_paper_fee.py::test_a_meeting_notice_mailing_is_never_charged"
+UNIT-24662: "comms/tests/test_paper_fee.py::test_marking_paper_statements_mailed_charges_the_homes_that_have_not_chosen_email"
+UNIT-24663: "comms/tests/test_paper_fee.py::test_a_board_member_marking_their_own_homes_statement_still_charges_by_rule"
+UNIT-24664: "comms/tests/test_paper_fee.py::test_not_sent_and_mailed_before_the_start_day_charge_nothing"
+UNIT-24665: "comms/tests/test_paper_fee.py::test_statements_left_off_the_documents_are_never_charged"
+UNIT-24666: "comms/tests/test_paper_fee.py::test_a_charge_that_cannot_post_never_blocks_the_mailing"
+UNIT-24667: "comms/tests/test_paper_fee.py::test_owners_never_see_the_fee_records_only_the_charge"
+UNIT-24668: "comms/tests/test_paper_fee.py::test_each_charged_statement_prints_the_fee_in_the_email_box"
+UNIT-24669: "comms/tests/test_paper_fee.py::test_before_the_start_day_letters_say_when_the_fee_starts"
+UNIT-24670: "comms/tests/test_paper_fee.py::test_the_delivery_choice_shows_the_fee_on_the_paper_button"
+UNIT-24671: "comms/tests/test_paper_fee.py::test_no_warning_without_a_fee_or_for_owners_on_email"
+UNIT-24672: "comms/tests/test_paper_fee.py::test_my_items_names_the_fee_until_the_owner_chooses"
+UNIT-24673: "comms/tests/test_paper_fee.py::test_only_an_announcement_marked_optional_carries_the_fee"
+UNIT-24674: "comms/tests/test_paper_fee.py::test_the_optional_box_shows_only_while_the_fee_is_on"

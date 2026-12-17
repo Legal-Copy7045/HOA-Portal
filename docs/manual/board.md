@@ -197,6 +197,8 @@ Formal notices to owners are written once and approved once; then they go out by
 
 Every paper letter that could have come by email carries, on its first page, a box inviting the owner to choose email notices (it saves the association postage and printing; the cost per letter shows when a print-and-mail service is chosen). It only invites: nothing changes until the owner chooses email themselves.
 
+**Paper mail fee** (D-PAPERFEE, optional): the board can charge owners for paper copies of documents the association does not have to send. Setup guide → Statements and notices: **Paper mail fee per optional paper document** and **first mailing day it applies to**, each with the board resolution as the citation, and which optional documents it covers (paper statements; announcements you tick **Optional reading** when you write them, such as a newsletter). It is charged to the home's account when the letter is marked mailed (by hand, by the print-and-mail service or with a combined mailing), for each letter where no owner on it chose email. Meeting, budget, special assessment and voting notices, collection and violation letters, ARC decisions, resale certificates, invitations and welcome letters never carry it. Owners see the price before they choose paper, and every letter that carries it says so in the "get these by email" box. Letters mailed before the first day print when the fee starts. A mailing's page shows how many homes it will be or was charged to. Reverse a charge like any other owner charge.
+
 ## Paper mail (D55)
 
 **Where:** Board Mode → Association → **Paper mail** (board and manager). Recipients are owners on the deed who have not agreed to email notices, one letter per home, at their mailing address.

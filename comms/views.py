@@ -33,6 +33,15 @@ class AnnouncementForm(forms.Form):
         help_text="A board member other than you approves it first; then it is published and "
         "owners who get paper letters are mailed the same text.",
     )
+    # D-PAPERFEE (owner 2026-12-17): a mailed announcement the association
+    # does not have to send (a newsletter) may carry the board's paper fee;
+    # unticked it is treated as an official notice and never does.
+    optional_reading = forms.BooleanField(
+        label="Optional reading, such as a newsletter: the paper fee applies to mailed copies",
+        required=False,
+        help_text="Leave unticked for anything owners must be told: it is then mailed free. "
+        "Shown only while the board's paper mail fee is set.",
+    )
     # Urgent texts (streamlining): only when the "sms" feature is on and the
     # person may send them (sms.send_urgent); otherwise the fields are removed.
     send_text = forms.BooleanField(required=False)
@@ -51,6 +60,11 @@ class AnnouncementForm(forms.Form):
         super().__init__(*args, **kwargs)
         if not can_mail:
             del self.fields["also_mail"]
+        from comms import paper_fee
+
+        fee = paper_fee.current()
+        if not can_mail or fee is None or not fee.applies_to(paper_fee.NEWSLETTERS):
+            del self.fields["optional_reading"]
         self.can_text = can_text
         self.opted_in = opted_in
         if can_text:
@@ -144,7 +158,9 @@ def announcements(request):
             data = dict(form.cleaned_data)
             send_text = data.pop("send_text", False)
             text = data.pop("text_message", "")
+            optional = data.pop("optional_reading", False)
             if data.pop("also_mail", False):
+                data["optional"] = bool(optional)
                 try:
                     comm = services.draft_mailed_announcement(
                         actor=request.user, request=request, **data

@@ -29,6 +29,7 @@
     {% elif is_owner %}
       <p>You came here from a letter we mailed you. If you choose email, official notices (meeting and budget notices, and other notices the governing documents or Pennsylvania law require), your statements and other letters come to <strong>{{ user.email }}</strong> instead of by mail. It saves the association postage and printing.</p>
       <p class="small muted">This is your consent to get official notices, statements and letters by email. You can switch back to post here at any time, and a paper copy is always available on request. Some letters, such as collection notices, are always mailed as well.</p>
+      {% include "partials/paper_fee_warning.html" %}
       <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices"><input type="hidden" name="choice" value="email">
         <div class="form-actions"><button type="submit">{{ yes_label }}</button></div>
       </form>
@@ -72,6 +73,7 @@
               <ul class="small">{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
               <p class="small muted">{{ notice_text.1 }} {{ notice_text.2 }}</p></details>
             {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning" data-testid="not-chosen">{% icon "alert" %}<span>You haven't chosen yet. Until you choose email, everything comes by mail, your statements included.</span></div>{% endif %}
+            {% if not consent %}{% include "partials/paper_fee_warning.html" %}{% endif %}
             {% else %}
             <p class="small muted">Official notices go to the owners on the deed.</p>
             <p class="small">This choice covers the statement emails for the account you can see: you get them only if you choose email (household members and contacts get no paper statement); My account always has it.</p>
@@ -80,7 +82,7 @@
             <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices">
               <fieldset class="choices"><legend class="sr-only">How to get notices, statements and letters</legend>
                 <label class="choice"><input type="radio" name="choice" value="email"{% if answered and consent %} checked{% endif %} required> {{ yes_label }}</label>
-                <label class="choice"><input type="radio" name="choice" value="post"{% if answered and not consent %} checked{% endif %}> {{ no_label }}</label>
+                <label class="choice"><input type="radio" name="choice" value="post"{% if answered and not consent %} checked{% endif %}> {{ no_label }}{{ paper_fee_suffix }}</label>
               </fieldset>
               <div class="form-actions"><button type="submit">Save my choice</button></div>
             </form>

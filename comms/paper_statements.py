@@ -389,6 +389,7 @@ def batch_pdf(
     """(PDF, pages): a cover list, then one statement per letter, each on a
     new sheet (with ``duplex``, a blank back after an odd page count).
     ``only``: the letter indexes to print."""
+    from comms import paper_fee
     from comms.papermail import _letters
     from ledger.services import paper_statement_paragraphs
 
@@ -405,6 +406,7 @@ def batch_pdf(
             names=letter["owner_names"],
             address=letter["address"],
             account=letter_account(mailing, letter),
+            paper_fee=paper_fee.letter_words(mailing, letter),
             **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
@@ -466,6 +468,7 @@ def batch_pdf(
 def statement_part(mailing: Mailing, letter: dict):
     """("flow", paragraphs, margin): one home's statement, printed after its
     covering letter when a print-and-mail service sends the batch."""
+    from comms import paper_fee
     from ledger.services import paper_statement_paragraphs
 
     opening_on = _opening_on(mailing)
@@ -474,6 +477,7 @@ def statement_part(mailing: Mailing, letter: dict):
         names=letter["owner_names"],
         address=letter["address"],
         account=letter_account(mailing, letter),
+        paper_fee=paper_fee.letter_words(mailing, letter),
         **({"opening_on": opening_on} if opening_on else {}),
     )
     return ("flow", paras, _margin())
