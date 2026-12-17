@@ -57,6 +57,7 @@
         {% else %}
           <form method="post" id="register-import-form" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %}, and add {{ counts.emails }} missing email{{ counts.emails|pluralize }}{% endif %}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
             <input type="hidden" name="expect" value="{{ fingerprint }}">
+            {% if result.alone_lots %}<p class="small muted" data-testid="alone-fresh-note">The file lists your own home. You are the only board member, so you import it yourself: you confirm it's you with your passkey or app first, and it is recorded as approved alone.</p>{% endif %}
             {% if counts.emails %}<p class="small muted" data-testid="emails-fresh-note">Adding emails asks you to confirm it's you with your passkey or app first: the email decides where an invitation goes.</p>{% endif %}
             <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %} and add {{ counts.emails }} email{{ counts.emails|pluralize }}{% endif %}{% if result.choices %} (with your choices on the conflicts){% endif %}</button></div>
           </form>

@@ -197,7 +197,12 @@ def test_off_means_no_alert(w, django_capture_on_commit_callbacks):
 
 def test_task_records_why_it_failed_without_personal_data(w, django_capture_on_commit_callbacks):
     _auto(w)
-    community.set_rule(key="dues.monthly_cents", value="", citation="", actor=w["board"])
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="",
+        citation="",
+        actor=SYSTEM,  # 0.115.0: a person changes the amount only by restating a budget
+    )
     with django_capture_on_commit_callbacks(execute=True):
         assert monthly_assessments(0) == 0
     row = AssessmentPostingCheck.objects.get(period=f"{_this_month():%Y-%m}")

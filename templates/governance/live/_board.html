@@ -47,10 +47,10 @@
       </div>{% endif %}
     </section>
     {% else %}
-    <section class="card stack" data-testid="live-current"><p class="eyebrow">Now discussing</p><h2>{{ item.title }}</h2>{% if item.brought_forward %}<p class="small muted" data-testid="live-forward-note">Brought forward from the floor: not in the posted notice.</p>{% endif %}
+    <section class="card stack" data-testid="live-current"><p class="eyebrow">Now discussing</p><h2>{{ item.title }}</h2>{% if own_current %}<p class="alert info small" data-testid="live-own-item">You're recused: this is your own matter. Its details are withheld here, as in your packet.</p>{% else %}{% if item.brought_forward %}<p class="small muted" data-testid="live-forward-note">Brought forward from the floor: not in the posted notice.</p>{% endif %}
       {% if item.description %}<p class="small">{{ item.description|truncatechars:400 }}</p>{% endif %}
       {% if current_documents %}<p class="small">From the packet: {% for d in current_documents %}<a href="{% url 'document_detail' d.pk %}" target="_blank" rel="noopener">{{ d.title }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-      {% if not decision and item.needs_decision %}<p><strong>Motion:</strong> {% if item.motion_text %}{{ item.motion_text }}{% else %}<span class="muted">(being written)</span>{% endif %}</p>{% endif %}
+      {% if not decision and item.needs_decision %}<p><strong>Motion:</strong> {% if item.motion_text %}{{ item.motion_text }}{% else %}<span class="muted">(being written)</span>{% endif %}</p>{% endif %}{% endif %}
     </section>
     {% endif %}
   {% endwith %}{% endif %}
@@ -60,7 +60,7 @@
     <section class="card" data-testid="live-waiting"><p class="muted">{% if is_chair %}Choose an item in the agenda to discuss.{% else %}The chair chooses the next item.{% endif %}</p></section>
   {% endif %}
 
-  {% if results %}<section class="card stack" data-testid="live-results"><h2>Results</h2><ul class="list small">{% for r in results %}<li><span class="grow"><strong>{{ r.title }}</strong>: {{ r.outcome }}{% if r.resolution %} (Resolution {{ r.resolution }}){% endif %}. For {{ r.approvals }}, against {{ r.objections }}, abstaining {{ r.abstentions }}{% if r.not_voting %}, present and not voting {{ r.not_voting }}{% endif %}.{% if r.rows %} <span class="muted">{% for row in r.rows %}{{ row.name }}: {{ row.choice }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% if results %}<section class="card stack" data-testid="live-results"><h2>Results</h2><ul class="list small">{% for r in results %}<li><span class="grow"><strong>{{ r.title }}</strong>{% if r.recused %}: <span class="muted" data-testid="live-result-recused">you're recused: this is your own matter.</span></span></li>{% else %}: {{ r.outcome }}{% if r.resolution %} (Resolution {{ r.resolution }}){% endif %}. For {{ r.approvals }}, against {{ r.objections }}, abstaining {{ r.abstentions }}{% if r.not_voting %}, present and not voting {{ r.not_voting }}{% endif %}.{% if r.rows %} <span class="muted">{% for row in r.rows %}{{ row.name }}: {{ row.choice }}{% if not forloop.last %}; {% endif %}{% endfor %}</span>{% endif %}</span></li>{% endif %}{% endfor %}</ul></section>{% endif %}
 
   {% if is_chair and running %}
     <section class="card stack" data-testid="live-general"><form method="post" action="{% url 'meeting_live_action' m.pk 'save_general' %}" class="stack" data-autosave>{% csrf_token %}<label for="live-general">{% if general_private %}Executive session notes (board only, never in the open minutes){% else %}General minutes (owner comments, announcements, anything not under one item){% endif %}</label><textarea id="live-general" name="general" rows="3" maxlength="20000" data-testid="live-general-notes">{{ general_notes }}</textarea><p class="small muted" data-autosave-status role="status"></p><noscript><button type="submit" class="secondary small">Save</button></noscript></form></section>

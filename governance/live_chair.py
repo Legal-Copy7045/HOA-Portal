@@ -720,13 +720,16 @@ def _tell_assignee(action, meeting) -> None:
     from django.core.mail import send_mail
 
     from accounts.models import User
-    from core.email import mail_about
+    from core.email import BOARD, mail_about, mail_kind
     from core.site_name import short_name
 
     user = User.objects.filter(pk=action.assignee_id, is_active=True).first()
     if user is None or not user.email:
         return
-    with mail_about("action_item", action.pk):
+    # Role mail (D164): sent because of a board or manager role, so a member
+    # whose role the elevation guard holds gets the notice instead of the
+    # action's text, which may come from an executive session (Aikido #10).
+    with mail_kind(BOARD), mail_about("action_item", action.pk):
         send_mail(
             f"[{short_name()}] An action item for you, due {_short(action.due_on)}",
             f"From the meeting on {_day(meeting.starts_at)}: {action.text}\n\nDue "
@@ -887,9 +890,17 @@ def extend_board(out: dict, meeting, user, request) -> dict:
         else []
     )
     current = live_row.current_item if live_row is not None else None
+    # Aikido #12 (owner 2026-12-16): a member whose own matter the current
+    # item is reads its title only, as in their packet copy (D197): no
+    # description, documents, motion or notes. The chair runs it as before.
+    out["own_current"] = bool(
+        current is not None and not out.get("is_chair") and agenda.is_own_item(user, current)
+    )
     if current is not None:
         out["current_work"] = work_for(meeting, current)
-        out["current_documents"] = agenda.item_documents(current, user)
+        out["current_documents"] = (
+            [] if out["own_current"] else agenda.item_documents(current, user)
+        )
         out["may_owner_vote"] = bool(
             out.get("is_chair") and current.needs_decision and not current.private
         )

@@ -263,19 +263,21 @@ def person_ties(person) -> tuple[frozenset[int], frozenset[int]]:
     return frozenset(lots), frozenset(accounts)
 
 
-def shares_a_home(actor, person) -> bool:
+def shares_a_home(actor, person, *, override: bool = True) -> bool:
     """Whether ``actor`` shares a home with ``person`` (own matters, D65):
     the actor is today a party (owner, account contact of any kind, tenant)
     of a lot the person is on, or the person is or was on an ownership
-    account the actor is or was on the deed of (the household, D104)."""
+    account the actor is or was on the deed of (the household, D104).
+    ``override=False``: whether they share a home at all, the sole board
+    member included (a check that asks the fresh check itself later)."""
     if actor is policy.SYSTEM or actor is None or person is None:
         return False
     if not getattr(actor, "is_authenticated", False):
         return False
     lots, accounts = person_ties(person)
     shared = party_to_lots(actor, lots) or bool(accounts & deed_account_ids(actor))
-    if not shared:
-        return False
+    if not shared or not override:
+        return shared
     from core import sole_board
 
     return not sole_board.own_matter_override(actor, person, action="household")

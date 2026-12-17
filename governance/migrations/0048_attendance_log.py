@@ -11,7 +11,7 @@ from core.append_only import append_only_trigger_operations
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0053_resident_in_directory"),
-        ("governance", "0045_checkin_basis"),
+        ("governance", "0047_minutes_withheld"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

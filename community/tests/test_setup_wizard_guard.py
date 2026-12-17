@@ -261,6 +261,19 @@ def test_the_server_step_shows_the_environment(client, board, settings):
     assert "(set, ends 0142)" in page and "+15555550142" not in page
 
 
+def test_the_server_step_shows_the_portal_address(client, board, settings):
+    """0.119.0 (owner 2026-12-16, production on the apex): the address emailed links
+    use, the other hosts it still answers at, and who moves it (no script named, D117)."""
+    settings.PORTAL_BASE_URL = "https://example.org"
+    settings.ALLOWED_HOSTS = ["example.org", "prod.example.org", "testserver"]
+    page = _page(client, "server")
+    assert 'data-testid="setup-address"' in page
+    assert "Emailed links point at https://example.org." in page
+    assert "also answers at prod.example.org, testserver" in page
+    assert "guided address change" in page and "passkeys made on the old address" in page
+    assert ".sh" not in page.split('data-testid="setup-address"', 1)[1].split("</li>", 1)[0]
+
+
 def test_the_arc_step_lists_the_permit_rules(client, board):
     """0.73.0: the township permit rule per kind of project is set on ARC
     request types; the Architectural review step links to it and says so."""

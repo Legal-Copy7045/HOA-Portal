@@ -179,7 +179,9 @@ host_task_command() {
     # production stage). The update script with a checked tag; within the
     # agent's 30-minute limit, never alongside a backup or a restore.
     install_preview)
-      TASK_MINUTES=28; TASK_IDLE=1; TASK_NEEDS_PREVIEW=1
+      # Aikido #22: the agent checks the approval decision too (the portal
+      # always writes one, alone=True when no second person is needed).
+      TASK_MINUTES=28; TASK_IDLE=1; TASK_NEEDS_PREVIEW=1; TASK_NEEDS_APPROVAL=1
       TASK_CMD=(bash "$APP_DIR/infra/poc/update-portal.sh") ;;
     *)
       return 1 ;;

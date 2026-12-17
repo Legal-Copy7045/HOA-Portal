@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-42652
+# highest issued: WALK-42653
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -36346,6 +36346,7 @@ WALK-4265: "board phone: /finance/disbursements/check-printing/ has no console o
 WALK-42650: "authorized phone: /community/vendor-reviews/review/{id}/edit/ every icon draws"
 WALK-42651: "authorized desktop: hub tile \"Guide for owners and residents\" (/help/guides/owners/) matches its page heading"
 WALK-42652: "authorized phone: hub tile \"Guide for owners and residents\" (/help/guides/owners/) matches its page heading"
+WALK-42653: "walk scope: something to walk"
 WALK-4266: "board: /finance/disbursements/check-printing/ opens a page (HTTP 200, not only a redirect)"
 WALK-4267: "board desktop: /meetings/{id}/packets/{id}/zip/ has no sideways scroll"
 WALK-4268: "board desktop: /meetings/{id}/packets/{id}/zip/ nothing runs off screen or out of its box"

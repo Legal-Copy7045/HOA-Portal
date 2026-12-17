@@ -329,6 +329,9 @@ class Facts:
     gov_requirements_details: str = ""
     hazardous: str | None = None
     hazardous_details: str = ""
+    # Of the reserve fund balance, what the operating account holds for it
+    # until the annual transfer (finance review F3, owner 2026-12-16).
+    reserve_held_cents: int = 0
     leaseholds: str | None = None
     voting: str | None = None
     termination: str | None = None
@@ -482,6 +485,7 @@ def facts(
         capital=services.resale_capital_by_year(today),
         capital_typed=_text(profile.resale_capital_expenditures),
         reserve_cents=pos.reserve if plan_typed else None,
+        reserve_held_cents=pos.reserve_held_in_operating if plan_typed else 0,
         reserve_source=services.resale_source_clause(pos),
         designations=designations,
         statements_label=statements["period"]["label"] if statements else None,
@@ -725,6 +729,13 @@ def governing_documents() -> list[tuple[str, object, datetime.date | None]]:
     return out
 
 
+def _for_owners(doc) -> bool:
+    """The document is one every owner may read (never a board-only text)."""
+    from documents.models import Visibility
+
+    return doc.visibility == Visibility.OWNERS
+
+
 def _cleared(doc) -> bool:
     """B-1: the document's current file is a PDF that passed the scan."""
     from documents import services as documents
@@ -781,6 +792,23 @@ def _document_problems() -> list[str | Need]:
             # Nothing to set: the scan runs by itself (System status shows the scanner).
             problems.append(f"The {short} has not passed its malware scan yet.")
     for label, doc, _through in governing_documents():
+        if not _for_owners(doc):
+            # Aikido #9 (owner 2026-12-16: block): a certificate goes to the
+            # seller and the buyer, so a board-only text never rides along.
+            name = (
+                f"amendment \u201c{_text(doc.title)}\u201d"
+                if label == "Amendment"
+                else label.split(" (")[0]
+            )
+            problems.append(
+                Need(
+                    f"The {name} is shared with the board only. The certificate goes to the "
+                    "buyer, so move it to a folder all owners can see first.",
+                    "document",
+                    args=(doc.pk,),
+                    action="Open it",
+                )
+            )
         if label == "Amendment" and not _cleared(doc):
             problems.append(
                 Need(
@@ -986,8 +1014,9 @@ def _append_documents(data: bytes) -> bytes:
     docs = [doc for _label, doc, _through in governing_documents()]
     files = []
     for doc in docs:
-        # B-1: a file that has not passed the scan is never opened or parsed.
-        if not _cleared(doc):
+        # B-1: a file that has not passed the scan is never opened or parsed;
+        # Aikido #9: nor one only the board may read.
+        if not _cleared(doc) or not _for_owners(doc):
             continue
         version = doc.current_version
         with version.file.open("rb") as fh:

@@ -27,7 +27,9 @@ NOW = datetime.datetime(2026, 11, 18, 15, 0, tzinfo=datetime.UTC)
 # corrections, estimates and contracts waiting for a board member.
 # 0.108.0 board +1: the sole board member's banner reads which passkeys and apps
 # still exist (EXP-003, core.fresh_mfa._current_ids), once per request.
-BUDGET = {"board": 207, "manager": 95}
+# 0.116.0 board +1: My items reads whether a closed year's Annual Board Letter is
+# skipped (D-LETTER-SKIP), only when it would ask for the letter.
+BUDGET = {"board": 208, "manager": 95}
 
 
 @pytest.fixture(autouse=True)

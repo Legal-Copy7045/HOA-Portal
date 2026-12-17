@@ -1060,6 +1060,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "reference": REF,
     },
     "ledger.PeriodClose": {"kind": K, "period": K, "how": K, "summary": K},
+    # Finance review F7: a closed month's nets by fund and account; account changes.
+    "ledger.ClosedFigures": {"figures": K},
+    "ledger.GLMappingChange": {"key": K, "old_account": K, "new_account": K},
     "ledger.PeriodReopenRequest": {"reason": TEXT},
     "ledger.PeriodReopenDecision": {"note": TEXT},
     "ledger.ExceptionNote": {"period": K, "check_key": K, "item": K, "reason": TEXT},
@@ -1112,7 +1115,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "detail": TEXT,
         "resolution": TEXT,
     },
-    "payments.StripeBalanceTransaction": {"bt_id": REF, "type": K, "source_id": REF},
+    "payments.StripeBalanceTransaction": {
+        "bt_id": REF,
+        "type": K,
+        "source_id": REF,
+        "payment_intent_id": REF,
+    },
     "payments.StripePayout": {"payout_id": REF, "status": K},
     "payments.StripePayoutItem": {"bt_id": REF},
     "payments.StripeReconciliation": {"problems": K, "closed_problems": K},
@@ -1375,6 +1383,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "title": TEXT,
         "tone": K,
     },
+    # D-LETTER-SKIP: the board's reason for not sending a year's letter.
+    "governance.LetterSkip": {"reason": TEXT},
     "governance.PresidentsLetterApproval": {"body_sha256": K, "decision": K, "note": TEXT},
     "governance.PublishedLetter": {
         "body": TEXT,
@@ -1494,7 +1504,7 @@ _LATER: dict[str, dict[str, str]] = {
     "community.CommunityProfile": {"resale_code_notices": TEXT, "resale_leaseholds": TEXT},
     "ledger.AssessmentIncreaseApproval": {"rule_citation": K},
     "ledger.AssessmentRate": {"citation": K, "source": K},
-    "ledger.AssessmentRateCancel": {"reason": TEXT},
+    "ledger.AssessmentRateCancel": {"reason": TEXT, "resolution_ref": K},
     "ledger.BankSignerEvent": {"capacity": K, "change": K, "resolution_ref": K},
     "ledger.CapitalContribution": {
         "basis": K,

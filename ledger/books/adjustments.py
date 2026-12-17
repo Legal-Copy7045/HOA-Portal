@@ -79,7 +79,10 @@ def _controlled_accounts() -> set[str]:
     gl = AccountingSetup.get().accounts()
     out = {gl.get("cash", ""), gl.get("receivable", ""), gl.get("stripe_clearing", "")}
     out |= {s.gl_account for s in funds.accounts()}
-    out.add(funds.INTERFUND_ACCOUNT)  # added by the books where funds differ
+    # Added by the books where funds differ (F1: due to / due from) or by
+    # the reserve contribution and loan records.
+    out.add(funds.INTERFUND_ACCOUNT)
+    out |= set(funds.INTERFUND_BALANCE_ACCOUNTS)
     return {a for a in out if a}
 
 

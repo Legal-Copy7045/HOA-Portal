@@ -233,7 +233,9 @@ def test_what_is_due_moves_before_the_operating_minimum(w, books, contribution):
         _balances(books, 500_000, 500_000)  # $1,000 above the minimum, $2,000 due
         work = year_end.sweep_working(2027)
     assert work["amount"] == 200_000 and work["credit"] == 0
-    assert ["Operating's own money (less what is due to the reserve)", 300_000] in work["working"]
+    assert ["Operating's own fund balance (less what is due to the reserve)", 300_000] in work[
+        "working"
+    ]
 
 
 def test_the_sweep_working_reads_as_a_table_on_the_agenda(w, books, contribution):
@@ -254,3 +256,14 @@ def test_the_year_reads_start_plus_recorded_less_paid(w, books, contribution):
     with time_machine.travel(NOV, tick=False):
         d = reserve_due.year_to_date(2027)
     assert d["earlier"] + d["accrued"] - d["settled"] - d["released"] == d["owed"] == 200_000
+
+
+def test_a_plain_description_renders_as_paragraphs_not_tag_text():
+    """0.118: a description that isn't figures shows as paragraphs (the
+    filter left "<p>" as visible text since 0.111), its own markup escaped."""
+    from django.template import engines
+
+    t = engines["django"].from_string("{% load portal %}{{ d|figures }}")
+    html = t.render({"d": "Due by January 31.\n\nSee <b>this</b>."})
+    assert html.startswith("<p>Due by January 31.</p>")
+    assert "&lt;p&gt;" not in html and "&lt;b&gt;this&lt;/b&gt;" in html

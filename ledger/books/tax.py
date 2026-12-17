@@ -100,11 +100,12 @@ def form_1120h(fiscal_year: int) -> dict:
     # Charges written off (0.55.0) are not money spent: a bad debt is income
     # that never came, so it is left out of both sides of the 90% test and
     # shown on its own line for the preparer.
+    from ledger.books.closed_figures import accounts_of
     from ledger.models import AccountingSetup
 
-    bad_debt_account = AccountingSetup.get().accounts().get("bad_debt", "")
-    bad_debt = sum(r["total"] for r in expense_rows if r["account"] == bad_debt_account)
-    expense_rows = [r for r in expense_rows if r["account"] != bad_debt_account]
+    bad_debt_accounts = accounts_of("bad_debt", AccountingSetup.get().accounts())
+    bad_debt = sum(r["total"] for r in expense_rows if r["account"] in bad_debt_accounts)
+    expense_rows = [r for r in expense_rows if r["account"] not in bad_debt_accounts]
     total_spent = sum(r["total"] for r in expense_rows) + reserves
     not_property = sum(r["total"] for r in expense_rows if _matches(r["account"], excluded))
     qualifying = total_spent - not_property

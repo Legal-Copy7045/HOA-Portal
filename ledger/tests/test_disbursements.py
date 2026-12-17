@@ -507,7 +507,7 @@ def _balanced(rows):
 
 def test_journal_lines_for_each_kind_balance(w):
     gl = accounting.AccountingSetup.get().accounts()
-    assert gl["surplus_fund"] == "3100 Reserve and surplus fund"
+    assert gl["surplus_fund"] == "3100 Surplus credited to owners"
     _old, refund = _approved_refund(w)
     (check,) = disb.issue_checks(refund, first_number="900", issued_on=TODAY, actor=w["manager"])
     batch = _surplus(w, total=1000, by_check=[w["lots"][1].pk])
@@ -648,6 +648,30 @@ def test_bank_feed_suggests_clearing_by_amount_and_check_number(w):
     assert check.pk in matching.matched_for_statement(TODAY)["check"]
     disb.mark_cleared(check, on=TODAY, bank_transaction=right, actor=w["manager"])
     assert disb.check_status(check) == "cleared"
+
+
+def test_a_line_before_the_check_or_already_used_never_clears_it(w):
+    """Aikido #41."""
+    import datetime
+
+    _old, batch = _approved_refund(w)
+    (check,) = disb.issue_checks(batch, first_number="1043", issued_on=TODAY, actor=w["manager"])
+    early = _bank_line(w, -12345, "CHECK 1043", on=TODAY - datetime.timedelta(days=3))
+    with pytest.raises(disb.DisbursementError, match="before the check"):
+        disb.mark_cleared(check, on=TODAY, bank_transaction=early, actor=w["manager"])
+    line = _bank_line(w, -12345, "CHECK 1043 PAID")
+    disb.mark_cleared(check, on=TODAY, bank_transaction=line, actor=w["manager"])
+    assert disb.check_status(check) == "cleared"
+
+
+def test_printed_checks_keep_the_issue_date_rules(w):
+    """Aikido #48: the print refuses a future date as writing the checks does."""
+    import datetime
+
+    _old, batch = _approved_refund(w)
+    with pytest.raises(disb.DisbursementError, match="future"):
+        disb.checks_pdf(batch, on=TODAY + datetime.timedelta(days=30), actor=w["manager"])
+    assert disb.checks_pdf(batch, on=TODAY, actor=w["manager"])
 
 
 # --- My items and the reserve prompt -----------------------------------------------------------

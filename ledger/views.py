@@ -3,6 +3,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -157,9 +158,13 @@ def _flash(request, fn, ok):
 
 
 def _ownership_start(user, lot_id):
-    """When this owner's unbroken ownership began (also right for the
-    homeowner view, which has the previewed lot's owner scope)."""
-    return policy.roles_for(user).lot_since.get(lot_id)
+    """Where the money pages start for someone on today's account: when
+    that account began, whoever joined it later (D-OWN-ERA, owner
+    2026-12-15: the household shares one account). Only for a person on the
+    account (also the homeowner view, which has the previewed lot's scope)."""
+    if lot_id not in policy.roles_for(user).account_lot_ids:
+        return None
+    return ledger_accounts.household_since(lot_id)
 
 
 def _online_receipts(user, lot_id, since):
@@ -214,6 +219,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         # Today's ownership account only (D33-acctfix-1).
         open_charges = services.owner_open_charges(
             allocation.open_charges(lot.pk, since=since, account=CURRENT)
+            if since is not None
+            else []  # no account today: nothing is this household's (EXP-002)
         )
         accounts.append(
             {
@@ -662,6 +669,8 @@ def lot_ledger(request, pk):
             "open_charges": open_charges,
             # Former owners' accounts with money still owed either way.
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
+            # Dated when nobody owned the home on record (D-OWN-ERA).
+            "no_owner_cents": services.balance(lot.pk, account=None) if lot_accounts else 0,
             "payment_form": PaymentForm(open_charges=open_charges, accounts=lot_accounts),
             "charge_form": ChargeForm(accounts=lot_accounts),
             "credit_form": CreditForm(accounts=lot_accounts),
@@ -1290,10 +1299,11 @@ class LineForm(forms.Form):
     # value from the other list gets the type's own message.
     category = forms.CharField(label="Category", required=False, widget=forms.Select)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, actor=None, request=None, **kwargs):
         from ledger import budget_line_form
 
         super().__init__(*args, **kwargs)
+        self.actor, self.request = actor, request
         kind = (self.data.get("kind") if self.is_bound else None) or LineKind.EXPENSE
         field = self.fields["category"]
         field.widget.choices = [("", "Choose…"), *budget_line_form.category_groups(kind)]
@@ -1308,7 +1318,7 @@ class LineForm(forms.Form):
         if kind:
             try:
                 data["category"], data["income_source"] = budget_line_form.resolve(
-                    kind, data.get("category", "")
+                    kind, data.get("category", ""), actor=self.actor, request=self.request
                 )
             except services.LedgerError as exc:
                 self.add_error("category", str(exc))
@@ -1358,10 +1368,9 @@ def _budget_tiles(request) -> dict:
     next years apart and labelled, older years folded under Past budgets."""
     from ledger import budget_versions
     from ledger.books.periods import fiscal_year_of
-    from ledger.budget_prep import homes
+    from ledger.budget_prep import paying_homes
 
     current = fiscal_year_of(timezone.localdate())
-    count = homes()
     historic_years = set(_historic_budget_years(request))
 
     def tile(budget, label, year=None):
@@ -1377,7 +1386,11 @@ def _budget_tiles(request) -> dict:
             "label": label,
             "budget": budget,
             "s": s,
-            "per_home_month": -(-assessments // (count * 12)) if count and assessments else 0,
+            "per_home_month": (
+                -(-assessments // (paying_homes(budget) * 12))
+                if paying_homes(budget) and assessments
+                else 0
+            ),
             "versions": budget.versions.count(),
             # The portal budget wins; the imported history's figures for the
             # same year stay one link away.
@@ -1535,18 +1548,22 @@ def budget_detail(request, pk):
                 )
                 return redirect("agenda_item", pk=item.pk)
         else:
-            form = LineForm(request.POST)
-            if form.is_valid():
-                try:
-                    services.add_line(
-                        budget, actor=request.user, request=request, **form.cleaned_data
-                    )
-                except services.LedgerError as exc:
-                    on_category = str(exc).startswith(("Expense lines", "Income lines"))
-                    form.add_error("category" if on_category else None, str(exc))
-                else:
-                    messages.success(request, "Line added.")
-                    return redirect("budget_detail", pk=budget.pk)
+            # One transaction: an expense line made for a chosen chart account
+            # is kept only if the line is added (PR 187 review).
+            with transaction.atomic():
+                form = LineForm(request.POST, actor=request.user, request=request)
+                if form.is_valid():
+                    try:
+                        services.add_line(
+                            budget, actor=request.user, request=request, **form.cleaned_data
+                        )
+                    except services.LedgerError as exc:
+                        on_category = str(exc).startswith(("Expense lines", "Income lines"))
+                        form.add_error("category" if on_category else None, str(exc))
+                    else:
+                        messages.success(request, "Line added.")
+                        return redirect("budget_detail", pk=budget.pk)
+                transaction.set_rollback(True)
             # A refused line comes back with what was typed (forms rule).
             messages.error(request, "Check the line.")
             return render(
@@ -1607,8 +1624,12 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
     return {
         "bal": budget_versions.summary(budget, lines),
         "edit_lines": lines,
+        # Owner 2026-12-15: on a draft the reserve contribution is the rest
+        # of the assessment (one line, set by Balance to Zero), never typed.
         "line_forms": budget_line_form.rows(
-            lines, services.fiscal_months(budget.fiscal_year), line_forms
+            [x for x in lines if budget.status != "draft" or not budget_versions.is_rest_line(x)],
+            services.fiscal_months(budget.fiscal_year),
+            line_forms,
         ),
         "lines_open": bool(line_forms),
         "can_draft": policy.can(request.user, "budget.draft"),
@@ -1619,10 +1640,8 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         "restate": restate or {},
         # Over the assessment cap a restatement takes the owners' vote (owner 2026-11-30).
         "increase_votes": _increase_votes(budget),
-        "restate_amounts": [
-            (x, (restate or {}).get("amounts", {}).get(str(x.pk), "")) for x in lines
-        ],
         "restate_rows": budget_line_form.new_line_rows((restate or {}).get("rows")),
+        **_restate_editor(request, budget, restate),
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
         **_budget_dues(budget),
@@ -1632,14 +1651,62 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
     }
 
 
+def _restate_editor(request, budget, restate) -> dict:
+    """Owner 2026-12-15: restating opens the lines as the draft editor does,
+    months that have begun locked as budgeted with their actuals beside them;
+    the effective month is next month or later."""
+    if budget.status != "adopted" or not policy.can(request.user, "budget.adopt"):
+        return {}
+    import calendar
+    import datetime
+
+    from ledger import budget_line_form, budget_prep
+
+    report = services.budget_vs_actual(budget)
+    actuals = {row["line"].pk: row["actual"] for row in report["rows"]}
+    locked = budget_line_form.locked_months(budget)
+    months = services.fiscal_months(budget.fiscal_year)
+    open_months = [
+        {"value": f"{y}-{m:02d}-01", "label": f"{calendar.month_name[m]} {y}"}
+        for y, m in months[locked:]
+    ]
+    chosen = (restate or {}).get("effective_on") or (open_months[0]["value"] if open_months else "")
+    first = datetime.date(*months[locked], 1) if open_months else None
+    from ledger import dues
+
+    amount = dues.amount_for(first.year, first.month) if first else None
+    return {
+        "restate_lines": budget_line_form.restate_rows(
+            budget, (restate or {}).get("lines"), actuals
+        ),
+        "restate_open_months": open_months,
+        "restate_effective": chosen,
+        "restate_locked": locked,
+        "restate_amount": amount,
+        "restate_homes": budget_prep.paying_homes(budget),
+        "restate_all_homes": budget_prep.homes(),
+    }
+
+
 def _budget_dues(budget) -> dict:
     """D149: what adopting the draft schedules, or what this budget scheduled
     (cancelled or not), for the budget page."""
     from ledger import dues
     from ledger.models import AssessmentRate
 
+    amount, citation = dues.current_with_citation()
+    now = {
+        "current": amount,
+        "citation": citation,
+        "scheduled": [r for r in dues.scheduled() if r["applies"]],
+        "held": dues.held(),
+    }
     if budget.status == "draft":
-        return {"dues_preview": dues.preview_for_budget(budget), "dues_rates": []}
+        return {
+            "dues_preview": dues.preview_for_budget(budget),
+            "dues_rates": [],
+            "dues_now": now,
+        }
     rates = list(
         AssessmentRate.objects.filter(budget=budget)
         .select_related("cancellation")
@@ -1648,24 +1715,33 @@ def _budget_dues(budget) -> dict:
     return {
         "dues_preview": None,
         "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
+        "dues_now": now,
     }
 
 
 def _budget_split(request, budget) -> dict:
     """Owner 2026-12-12: where each home's monthly amount goes (one source,
-    ``budget_prep.assessment_split``), the board's keep-today's-amount box on
-    a draft, and the too-low-spending warning."""
+    ``budget_prep.assessment_split``), whether this person may propose the
+    amount (owner 2026-12-15) and the too-low-spending warning."""
     from ledger import budget_prep
 
     split = budget_prep.assessment_split(budget)
     draft = budget.status == "draft"
     return {
         "split": split,
-        "keep_form": draft
-        and (split["can_keep"] or not budget.keep_current_assessment)
-        and policy.can(request.user, "budget.adopt"),
+        # Owner 2026-12-15: "Propose assessment amount" (whoever drafts; the
+        # board adopts), not while the draft is with the board.
+        "can_propose": draft
+        and policy.can(request.user, "budget.draft")
+        and not _with_the_board(budget),
         "spending": budget_prep.spending_check(budget, split) if draft else None,
     }
+
+
+def _with_the_board(budget) -> bool:
+    from governance import agenda_sources
+
+    return agenda_sources.with_the_board("budget", budget.pk)
 
 
 def _budget_cap(request, budget) -> dict:

@@ -552,6 +552,10 @@ def attach_minutes(meeting, document, *, actor, request=None):
                 "document instead."
             )
         Meeting.objects.filter(pk=meeting.pk).update(minutes_document=document)
+        if meeting.kind == MeetingKind.EXECUTIVE:
+            from governance.minutes_withheld import withhold_from_recused
+
+            withhold_from_recused(meeting, document)
     record_event(
         "meeting.minutes_attached",
         actor=actor,
@@ -1509,19 +1513,17 @@ def my_ballots(vote: Vote, user) -> list[Ballot]:
     if not roles.owned_lot_ids:
         return []
     # Only ballots cast while this person has owned the lot: a buyer must not
-    # see how the seller voted (review R2-001).
-    since = dict(roles.owned_since)
+    # see how the seller voted (review R2-001), also on the sale day itself
+    # (Aikido #27: the day splits at the moment the transfer was recorded).
+    from core.scoping import owned_at
+
     with system_access("my lots' ballots"):
         rows = (
             Ballot.objects.filter(vote=vote, lot_id__in=roles.owned_lot_ids)
             .select_related("lot", "option")
             .order_by("lot__number")
         )
-        return [
-            b
-            for b in rows
-            if b.lot_id in since and timezone.localdate(b.cast_at) >= since[b.lot_id]
-        ]
+        return [b for b in rows if owned_at(roles, b.lot_id, b.cast_at)]
 
 
 # --- One ballot per home, shared by its owners (0.60.0) ---------------------------------

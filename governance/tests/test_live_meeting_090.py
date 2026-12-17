@@ -575,8 +575,43 @@ def test_approve_at_the_next_meeting_files_a_board_only_draft(w):
     # It waits in each board member's My items.
     from core import my_items
 
+    # A hard gate (Aikido #51, owner 2026-12-16): approved only once a later
+    # meeting has started; until then nobody is asked and nobody can approve.
+    titles = [i.title for i in my_items.items_for(w["board"][1])]
+    assert not any(t.startswith("Approve the minutes of") for t in titles)
+    review = reverse("live_minutes", args=[m.pk])
+    c[1].post(review, {"action": "approve", "sha": minutes.sha256})
+    assert not LiveMinutesApproval.objects.exists()
+    assert "approved at the next meeting" in c[1].get(review).content.decode()
+    from governance import services as governance
+
+    later = governance.create_meeting(
+        title="Next board meeting",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=20),
+        actor=w["board"][0],
+    )
+    owners_meeting = governance.create_meeting(
+        title="Annual owners' meeting",
+        kind="annual",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=21),
+        actor=w["board"][0],
+    )
+    past = timezone.now() - datetime.timedelta(minutes=5)
+    with system_access("t"):
+        # Review BUG-002: an owners' meeting, or a board meeting whose time
+        # merely passed, does not open the gate; a held board meeting does.
+        type(later).objects.filter(pk__in=[later.pk, owners_meeting.pk]).update(starts_at=past)
+        type(later).objects.filter(pk=owners_meeting.pk).update(status="held")
+    assert live_minutes.approval_hold(m, minutes)
+    with system_access("t"):
+        type(later).objects.filter(pk=later.pk).update(status="held")
     titles = [i.title for i in my_items.items_for(w["board"][1])]
     assert any(t.startswith("Approve the minutes of") for t in titles)
+    c[1].post(review, {"action": "approve", "sha": minutes.sha256})
+    assert LiveMinutesApproval.objects.count() == 1
 
 
 # --- Action items --------------------------------------------------------------------------------
@@ -840,3 +875,25 @@ def test_a_bylaws_amendment_named_only_in_the_motion_is_refused_too(w):
     _post(c[0], m, "owner_vote")
     assert live_meeting.open_decision(m) is None
     assert not Vote.objects.exists()
+
+
+def test_the_action_item_email_is_role_mail(w, monkeypatch):
+    """Aikido #10 (D164): the assignee's email is sent because of a board or
+    manager role, so it goes as role mail and the elevation guard can hold it
+    for a member whose role it holds."""
+    import django.core.mail
+
+    from core import email as core_email
+
+    kinds = []
+    monkeypatch.setattr(
+        django.core.mail, "send_mail", lambda *a, **k: kinds.append(core_email._kind.get())
+    )
+    b = w["board"]
+    m, c = _running(w)
+    item = _item(m, b[0])
+    _post(c[0], m, "item", item=item.pk)
+    due = (timezone.localdate() + datetime.timedelta(days=10)).isoformat()
+    _post(c[0], m, "action_add", item=item.pk, text="Call the paver", assignee=b[1].pk, due_on=due)
+    assert ActionItem.objects.filter(text="Call the paver").exists()
+    assert kinds == [core_email.BOARD]

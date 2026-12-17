@@ -78,6 +78,34 @@ def test_the_conflict_of_interest_topic_opens_an_envelope(board):  # noqa: F811
     assert envelope.slots.count() == 3  # every serving board member
 
 
+def test_the_topic_names_members_the_envelope_could_not_reach(board):  # noqa: F811
+    """Aikido #42 (owner 2026-12-16: send it and flag who is missing)."""
+    from community.models import BoardSeat, SeatType
+    from community.tests.factories import PersonFactory
+    from core.scoping import system_access
+
+    day = datetime.datetime(2027, 1, 10, 15, tzinfo=datetime.UTC)
+    with system_access("t"):
+        BoardSeat.objects.create(
+            person=PersonFactory(display_name="Nolan Nologin"),
+            seat_type=SeatType.OWNER_ELECTED,
+            term_start=datetime.date(2026, 6, 1),
+        )
+    with time_machine.travel(day, tick=False):
+        doc = documents.create_document(
+            title="Conflict-of-interest policy",
+            category="policies",
+            visibility="board",
+            file=real_pdf(),
+            actor=board[0],
+        )
+        esign.add_standing(document=doc, kind="coi", actor=board[0])
+        govcal.sync()
+    item = AgendaItem.objects.unscoped("t").get(source_key="govcal:conflict_of_interest")
+    assert "Not sent to: Nolan Nologin (no login)." in item.description
+    assert "every board member" not in item.description
+
+
 def test_without_a_policy_the_topic_says_how(board):  # noqa: F811
     with time_machine.travel(datetime.datetime(2027, 1, 10, 15, tzinfo=datetime.UTC)):
         govcal.sync()

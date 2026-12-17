@@ -1,0 +1,14 @@
+# Release 0.120.2 (owner 2026-12-16): low walk findings (how a page looks) never stop a release;
+# a failed flow is retried once alone (D-WALK-LOWS).
+- feature: "A walk check about how a page looks is a low finding: listed on the run and the morning list for the next release, never a stop; what a page or flow does still stops a release"
+  since: "0.120.2"
+  match: ["^unit:regression/tests/test_walk_baseline.py::test_(the_gate_stops_on_new|every_layout_rule|the_notice)", "^unit:regression/tests/test_walk_scope.py::test_(a_scoped|with_nothing)"]
+- feature: "A failed or unreported flow runs once more alone; passing then is listed as flaky and kept on the morning list, failing again stops the release"
+  since: "0.120.2"
+  match: ["^unit:regression/tests/test_walk_baseline.py::test_(a_flow_that_passed|failed_and_missing|a_retry_that)", "^unit:regression/tests/test_walk_scope.py::test_the_morning_list_keeps"]
+- feature: "The weekly whole-suite run on main names its failing tests (ids only) in one notice for the next release to fix"
+  since: "0.120.2"
+  match: ["^unit:regression/tests/test_weekly_tests.py::"]
+- feature: "A pull request's walk crawls no pages (the nightly whole walk does); it runs the flows and guide checks in its scope, and WALK_CRAWL=on crawls its pages for a builder"
+  since: "0.120.2"
+  match: ["^unit:regression/tests/test_walk_scope.py::test_a_pull_requests_walk_crawls_no_pages"]

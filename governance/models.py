@@ -1463,6 +1463,7 @@ from governance.models_agenda import *  # noqa: E402, F403
 # The Annual Board Letter (D128) lives in its own module; imported here so
 # Django registers its models with the governance app.
 from governance.models_letter import (  # noqa: E402, F401
+    LetterSkip,
     PresidentsLetter,
     PresidentsLetterApproval,
     PublishedLetter,
@@ -1494,6 +1495,7 @@ from governance.models_live import (  # noqa: E402, F401  # noqa: E402, F401
     MeetingCheckIn,
     MeetingQR,
     MinutesMode,
+    MinutesWithheld,
     PhoneVoteAnswer,
     PhoneVoteDisputeResolution,
 )

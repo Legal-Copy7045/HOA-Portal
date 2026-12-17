@@ -160,14 +160,16 @@ def contact_method_notices(request, pk):
         ContactMethod.objects.for_user(request.user).filter(person__user=request.user), pk=pk
     )
     on = request.POST.get("notices") == "on"
-    _flash(
+    # 0.118 review BUG-005: a phone-code login confirms it's them first
+    # (Aikido #0), then comes back here, not to a dead end.
+    return _fresh_or(
         request,
         lambda: services.set_method_notices(
             method, notices=on, actor=request.user, request=request
         ),
         "Official notices will go there too." if on else "No more official notices there.",
+        back=reverse("my_profile") + "#email",
     )
-    return redirect(reverse("my_profile") + "#email")
 
 
 def pending_changes_for_lot(user, lot):

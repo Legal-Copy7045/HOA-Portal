@@ -252,6 +252,10 @@ class StripeBalanceTransaction(AppendOnlyModel):
     bt_id = models.CharField(max_length=255, unique=True)
     type = models.CharField(max_length=40)
     source_id = models.CharField(max_length=255, blank=True)  # ch_/py_/re_/po_...
+    # The charge's payment intent (pi_...), when Stripe gave it: ties a charge
+    # the ledger never recorded to the checkout that started it, for the
+    # own-matter check on closing a difference (Aikido #44).
+    payment_intent_id = models.CharField(max_length=255, blank=True, default="")
     amount_cents = models.BigIntegerField()
     fee_cents = models.BigIntegerField(default=0)
     net_cents = models.BigIntegerField()

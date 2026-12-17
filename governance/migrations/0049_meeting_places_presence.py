@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0053_resident_in_directory"),
-        ("governance", "0046_attendance_log"),
+        ("governance", "0048_attendance_log"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -168,6 +168,20 @@ def test_neighbor_downloads_plans_but_not_signed_forms(
     assert client.get(reverse("signoff_file", args=[row.pk, signed.pk])).status_code == 404
 
 
+def test_neighbors_never_see_township_permit_papers(client, w, django_capture_on_commit_callbacks):
+    """Aikido #15 (owner 2026-12-16): neighbors see the plans only."""
+    _send(w, django_capture_on_commit_callbacks)
+    permit = attach(
+        w["req"], pdf("permit.pdf"), actor=w["applicant"], label=f"{arc.PERMIT_LABEL}: Building"
+    )
+    with system_access("t"):
+        row = SignoffRequest.objects.get(lot=w["portal_lot"])
+    client.force_login(w["neighbor"])
+    assert client.get(reverse("signoff_file", args=[row.pk, permit.pk])).status_code == 404
+    page = client.get(reverse("signoff_detail", args=[row.pk])).content.decode()
+    assert "plans.pdf" in page and "permit.pdf" not in page
+
+
 def test_an_old_emailed_link_sends_the_owner_to_sign_in_then_their_page(client, w):
     import secrets
 
@@ -381,6 +395,23 @@ def test_no_key_means_enter_by_hand(w, settings):
     form = attach(w["req"], pdf("signed.pdf"), actor=w["board"], label="Signed sign-off form")
     with pytest.raises(signoffs.SignoffError):
         signoffs.request_reading(w["req"], form.pk, actor=w["board"])
+
+
+def test_only_a_signed_form_is_ever_sent_to_be_read(w, settings):
+    """Aikido #20: a plan, photo or permit never goes to Gemini, also when a
+    reading for one was queued some other way."""
+    from arc.models import ScanReading
+
+    settings.GEMINI_API_KEY = "test-key"
+    plan = attach(w["req"], pdf("plan.pdf"), actor=w["board"], label="Site plan")
+    with pytest.raises(signoffs.SignoffError, match="signed acknowledgment form"):
+        signoffs.request_reading(w["req"], plan.pk, actor=w["board"])
+    reading = ScanReading.objects.create(
+        arc_request=w["req"], attachment_id=plan.pk, requested_by=w["board"]
+    )
+    with mock.patch("core.ai.read_signed_form") as read:
+        assert signoffs.run_reading(reading) == 0
+    read.assert_not_called()
 
 
 def test_recused_reviewer_cannot_handle_sign_offs(w):

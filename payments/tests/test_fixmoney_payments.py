@@ -302,12 +302,14 @@ def test_pay_button_amount_is_what_the_payment_page_quotes(client, w):
     item = _balance_item(spouse)
     assert item.title.startswith("$450.00 due")  # the account's whole balance
     q = flow.quote_all(spouse, w["lot"])
-    assert item.action_label == f"Pay ${q.base_cents / 100:,.2f}" == "Pay $150.00"
+    # The household shares one account (D-OWN-ERA, owner 2026-12-15): the
+    # spouse pays what the owner pays.
+    assert item.action_label == f"Pay ${q.base_cents / 100:,.2f}" == "Pay $450.00"
     assert item.action_url.endswith("?all=1")
     client.force_login(spouse)
     # The old address redirects to Make a payment on My account (2026-11-29).
     page = client.get(item.action_url, follow=True).content.decode()
-    assert "Choose how to pay $150.00" in page
+    assert "Choose how to pay $450.00" in page
     # The owner from before: every charge of the account, the same figure on both.
     owner_item = _balance_item(w["owner"])
     assert owner_item.action_label == "Pay $450.00"
@@ -315,18 +317,20 @@ def test_pay_button_amount_is_what_the_payment_page_quotes(client, w):
     assert account.pk == ledger.accounts.current_account_id(w["lot"].pk)
 
 
-def test_pay_button_opens_the_amount_page_when_nothing_is_quoted(client, w):
+def test_a_spouse_who_joined_pays_the_households_charges_from_before(client, w):
+    """Was: the spouse got a typed amount only (their own time). The household
+    shares one account (D-OWN-ERA, owner 2026-12-15): what the owner sees."""
     _clear(w)
     _charge(w, 30_000, ago(10), "Before the spouse joined")
     spouse = _spouse_joins(w, ago(5))
-    item = _balance_item(spouse)  # only charges from before the spouse's time are open
+    item = _balance_item(spouse)
     assert item.title.startswith("$300.00 due")
-    assert item.action_label == "Pay online" and item.action_url.endswith("?choose=1")
+    assert item.action_label == "Pay $300.00" and item.action_url.endswith("?all=1")
+    assert flow.quote_all(spouse, w["lot"]).base_cents == 30_000
     client.force_login(spouse)
-    response = client.get(item.action_url, follow=True)
-    assert response.status_code == 200 and b'data-testid="one-time"' in response.content
-    # None of the open charges are the spouse's to choose: a typed amount.
-    assert b'name="amount"' in response.content and b'name="charge"' not in response.content
+    page = client.get(reverse("my_account")).content.decode()
+    assert "Before the spouse joined" in page
+    assert "From before your ownership" not in page
 
 
 # --- fixres BUG-005: checkouts Stripe cannot find stop being polled -----------------------------

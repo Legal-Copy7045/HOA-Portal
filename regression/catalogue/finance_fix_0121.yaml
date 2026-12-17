@@ -1,0 +1,32 @@
+# The chart of accounts is the budget's categories; the reserve contribution is a
+# transfer between the funds; finance review fixes F1-F6, F16, F17 (owner
+# 2026-12-16: "make it part of the standard CoA", "I'd expect them to be the
+# same", "Yes, fix all of them").
+# Person-only: "finance fix 1: " in manual.yaml.
+- feature: "Due to the reserve fund (2960, operating) and Due from the operating fund (1960, reserve), and the reverse pair 2970/1970, are standard numbered accounts of the chart; the old RESERVE expense line is switched off and found as 3900 Transfers between funds, never under Needs a number or offered for merging into an expense; existing installs are fixed by a migration, drafts' lines on it become the one reserve contribution line"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_chart_budget_align_0121.py::test_due_to", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_the_old_reserve", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_the_migration", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_merge_choices_never", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_preparing_next_years", "^unit:ledger/tests/test_finance_review_0121.py::test_every_between_funds_account"]
+- feature: "A budget line's category is picked from the chart of accounts: the operating expense accounts by number under their headings (no heading, reserve expenditure or reserve contribution), income sources with the account each reads; picking an account not yet an expense line makes it one (board or manager, audited); renaming an expense line back renames its account"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_chart_budget_align_0121.py::test_the_picker", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_picking_an_account", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_an_owner_cannot", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_an_account_not_offered", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_renaming_an_expense_line_back", "^unit:ledger/tests/test_budget_line_category.py::"]
+- feature: "The balance sheet shows what one fund owes the other in each fund (Due to the reserve fund under operating liabilities, Due from the operating fund among the reserve's assets) and leaves it out of the all-funds totals"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_chart_budget_align_0121.py::test_due_to_reserve_shows", "^unit:ledger/tests/test_chart_budget_align_0121.py::test_the_statements_page"]
+- feature: "Amounts between funds (a reserve special assessment held in operating, a surplus credited out of the reserve) are due to / due from, never fund balance; a transfer from operating to the reserve pays them down with the contribution"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_finance_review_0121.py::test_a_cross_fund_pair", "^unit:ledger/tests/test_finance_review_0121.py::test_the_reserve_owing_operating", "^unit:ledger/tests/test_finance_review_0121.py::test_a_transfer_pays", "^unit:ledger/tests/test_reserve_due.py::"]
+- feature: "The November sweep measures the operating fund balance (cash plus what homes owe, less bills approved and unpaid, prepayments and credits owed to owners, and reserve money held); only cash moves to the reserve"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_finance_review_0121.py::test_the_sweep_leaves_unpaid_bills", "^unit:ledger/tests/test_year_end_resolutions.py::"]
+- feature: "The reserve is reported as its fund balance with cash beneath (what operating holds for it until the annual transfer) on the resale certificate, percent funded and the Finance overview; the cash-flow forecast and the fidelity check use cash"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_finance_review_0121.py::test_the_reserve_is_its_fund_balance", "^unit:ledger/tests/test_finance_review_0121.py::test_the_certificate_names"]
+- feature: "One budget versus actual from the books for every page; the reserve contribution's actual is the contribution set aside (other transfers into the reserve shown apart); every income account reads into one budget income source; the invoice page's spent-so-far is the books' figure"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_finance_review_0121.py::test_the_contributions_actual", "^unit:ledger/tests/test_finance_review_0121.py::test_every_page_reads", "^unit:ledger/tests/test_finance_review_0121.py::test_every_income_account"]
+- feature: "Accounts with a job of their own (the books' own accounts, the owner ledger's accounts, loans between funds) are never merged into another; nothing is merged into the books' own accounts"
+  since: "0.121.0"
+  match: ["^unit:ledger/tests/test_finance_review_0121.py::test_accounts_with_a_job"]
+- feature: "Chart of accounts, budget category picker, balance sheet and Finance overview fund cards read right on desktop and a phone (person-only)"
+  since: "0.121.0"
+  match: ["^manual:finance fix 1: "]

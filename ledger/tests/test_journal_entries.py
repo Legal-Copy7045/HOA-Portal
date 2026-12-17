@@ -217,7 +217,9 @@ def test_entries_between_funds_balance_each_fund(w):
     b = journal.balances_as_of(NOV10, "accrual")
     for fund in funds.FUNDS:
         assert sum(v for (f, _a), v in b.net.items() if f == fund) == 0
-    assert b.net[("reserve", funds.INTERFUND_ACCOUNT)] == -30000
+    # Due to / due from, never fund balance (finance review F1).
+    assert b.net[("reserve", funds.DUE_TO_OPERATING_ACCOUNT)] == -30000
+    assert b.net[("operating", funds.DUE_FROM_RESERVE_ACCOUNT)] == 30000
 
 
 def test_a_multi_line_entry_posts_as_balanced_pairs(w):

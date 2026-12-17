@@ -37,9 +37,11 @@ from ledger.models import (
 from ledger.services import LedgerError
 
 ROLES = {LineRole.RESERVE_CONTRIBUTION}
-RESERVE_NAME = "Reserve contribution (to the reserve fund)"
-# Owner 2026-12-12: the reserve contribution that takes the rest of the
-# assessment, so the budget always balances to zero (``sync_assessment``).
+# Owner 2026-12-15: a draft has one reserve contribution line, the rest of
+# the assessment, so the budget always balances to zero (``sync_assessment``).
+RESERVE_NAME = "Reserve contribution"
+# The name 0.101-0.112 gave a second line beside the board's (merged by
+# migration ledger 0077; kept for reading old versions).
 REST_NAME = "Reserve contribution (the rest of the assessment)"
 SPECIAL_NAME = "Special assessment (to balance the budget)"
 MAX_LINE_CENTS = 10**11  # one billion dollars: anything bigger is a typing slip
@@ -160,6 +162,11 @@ def fingerprint(budget: Budget) -> str:
         # The board's choice to lower the amount is part of what it adopts
         # (left out when ticked, so fingerprints taken before 0.101 still match).
         rows.append({"keep_current_assessment": False})
+    if budget.proposed_monthly_cents is not None:
+        # The proposed monthly amount is adopted with the figures (0.114).
+        rows.append({"proposed_monthly_cents": budget.proposed_monthly_cents})
+    if budget.paying_homes:
+        rows.append({"paying_homes": budget.paying_homes})
     return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
 
@@ -279,6 +286,13 @@ def save_line(
     never a role line's), and its year (spread evenly) or months."""
     require(actor, "budget.draft")
     _draft(line.budget)
+    if is_rest_line(line):
+        # Owner 2026-12-15: one reserve contribution line, the rest of the
+        # assessment: it moves with the proposed amount, never typed.
+        raise BudgetError(
+            "The reserve contribution is the rest of the assessment: propose the monthly "
+            "amount instead, and Balance to Zero sets it."
+        )
     if kind is not None and not line.role:
         if kind == LineKind.EXPENSE and category is None:
             raise BudgetError("Expense lines need an expense category.")
@@ -340,55 +354,85 @@ def _add_to(line: BudgetLine, cents: int) -> None:
 
 
 def is_rest_line(line) -> bool:
-    """The reserve contribution line ``sync_assessment`` keeps (the rest of
-    the assessment), apart from the reserve contribution the board sets."""
-    return line.role == LineRole.RESERVE_CONTRIBUTION and line.name == REST_NAME
+    """A reserve contribution line: on a draft it is the rest of the
+    assessment (owner 2026-12-15: one line, kept by ``sync_assessment``),
+    never a figure the board types."""
+    return line.role == LineRole.RESERVE_CONTRIBUTION
 
 
-def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = False) -> dict | None:
-    """Make the draft balance to zero the way the board reads it (owner
-    2026-12-12) when the "keep today's amount" choice applies: the {term}
-    income line is what the monthly amount collects (``budget_prep.per_home``:
-    today's amount when kept, else the need rounded up) times the homes and
-    twelve months, and the reserve contribution "the rest of the assessment"
-    is income less operating expenses less the reserve contribution the board
-    set, so income less expenses less the reserve contribution is zero.
-    Ticking or unticking the box only moves that reserve contribution.
-
-    It applies when today's amount is kept, or (``lowering``: the board has
-    just unticked the box) on a draft that needs less than today's amount,
-    where the amount falls to the need; otherwise (no amount
-    today, or a budget that needs more) the lines are left to Balance to
-    Zero's rules, after taking out a "rest of the assessment" line left from
-    an earlier choice. None with no homes; ``changed`` False when the lines
-    already matched. Callers check permission and the draft."""
+def _sync_plan(budget: Budget, lines: list[BudgetLine]) -> dict | None:
+    """What ``sync_assessment`` would make the draft: the monthly amount's
+    figures (``budget_prep.per_home``), the {term} income lines' target and
+    the one reserve contribution (income less operating expenses, never
+    below zero). None with no homes."""
     from ledger import budget_prep
 
-    lines = lines_of(budget)
-    rest = next((x for x in lines if is_rest_line(x)), None)
-    others = [x for x in lines if x is not rest]
+    others = [x for x in lines if not is_rest_line(x)]
     figures = budget_prep.per_home(budget, lines=others)
     if not figures["homes"]:
         return None
-    applies = figures["kept"] or (
-        lowering and figures["can_keep"] and not budget.keep_current_assessment
-    )
-    changed = False
-    if not applies:
-        if rest is not None:
-            rest.delete()
-            changed = True
-        if changed:
-            _synced_event(budget, figures, 0, actor=actor, request=request)
-        return {"changed": changed, "line": None, "figures": figures, "rest_cents": 0}
-    target = figures["annual_total_cents"]
     assess = [
         x
         for x in others
         if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
     ]
+    target = figures["annual_total_cents"]
+    income = sum(
+        x.annual_cents
+        for x in others
+        if x.kind == LineKind.INCOME and x.income_source != IncomeSource.CAPITAL
+    )
+    income += target - sum(x.annual_cents for x in assess)
+    expense = sum(x.annual_cents for x in others if x.kind == LineKind.EXPENSE)
+    return {
+        "figures": figures,
+        "others": others,
+        "assess": assess,
+        "target": target,
+        "remainder": max(income - expense, 0),
+    }
+
+
+def needs_sync(budget: Budget, lines: list[BudgetLine] | None = None) -> bool:
+    """True when the draft is not yet what its monthly amount makes it (owner
+    2026-12-12, 2026-12-15): the {term} income lines are not what the amount
+    collects, or the reserve contribution is not one line holding the rest.
+    Balance to Zero puts it right."""
+    if budget.status != BudgetStatus.DRAFT:
+        return False
+    lines = lines_of(budget) if lines is None else list(lines)
+    plan = _sync_plan(budget, lines)
+    if plan is None:
+        return False
+    reserve = [x for x in lines if is_rest_line(x)]
+    if sum(x.annual_cents for x in plan["assess"]) != plan["target"] or not plan["assess"]:
+        return True
+    if len(reserve) > 1:
+        return True
+    have = reserve[0].annual_cents if reserve else 0
+    return have != plan["remainder"] or bool(reserve and reserve[0].name != RESERVE_NAME)
+
+
+def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = False) -> dict | None:
+    """Make the draft balance to zero the way the board reads it (owner
+    2026-12-12, 2026-12-15): the {term} income is what the monthly amount
+    collects (``budget_prep.per_home``: the proposed amount, today's amount
+    when kept, else the need rounded up) times the homes and twelve months,
+    and ONE reserve contribution line is the rest: income less operating
+    expenses, so income less expenses less the reserve contribution is zero.
+    Any other reserve contribution lines are folded into it. Changing the
+    proposed amount only moves that line. None with no homes; ``changed``
+    False when the lines already matched. Callers check permission and the
+    draft. (``lowering`` is accepted for old callers; the amount decides.)"""
+    lines = lines_of(budget)
+    plan = _sync_plan(budget, lines)
+    if plan is None:
+        return None
+    figures, others, assess = plan["figures"], plan["others"], plan["assess"]
+    reserve = [x for x in lines if is_rest_line(x)]
+    changed = False
     first = assess[0] if assess else None
-    wanted_first = target - sum(x.annual_cents for x in assess[1:])
+    wanted_first = plan["target"] - sum(x.annual_cents for x in assess[1:])
     if first is None:
         first = BudgetLine(
             budget=budget,
@@ -402,27 +446,36 @@ def sync_assessment(budget: Budget, *, actor, request=None, lowering: bool = Fal
         first.annual_cents, first.month_cents = wanted_first, []
         first.save()
         changed = True
-    remainder = max(summary(budget, others)["net_total"], 0)
-    if rest is None and remainder:
-        rest = BudgetLine(
+    remainder = plan["remainder"]
+    keep = reserve[0] if reserve else None
+    for extra in reserve[1:]:
+        extra.delete()
+        changed = True
+    if keep is None and remainder:
+        keep = BudgetLine(
             budget=budget,
             kind=LineKind.EXPENSE,
-            name=REST_NAME,
+            name=RESERVE_NAME,
             role=LineRole.RESERVE_CONTRIBUTION,
             annual_cents=0,
         )
-    if rest is not None:
+    if keep is not None:
         if not remainder:
-            rest.delete()
+            keep.delete()
             changed = True
-            rest = None
-        elif rest.annual_cents != remainder or rest.month_cents or rest.pk is None:
-            rest.annual_cents, rest.month_cents = remainder, []
-            rest.save()
+            keep = None
+        elif (
+            keep.annual_cents != remainder
+            or keep.month_cents
+            or keep.pk is None
+            or keep.name != RESERVE_NAME
+        ):
+            keep.annual_cents, keep.month_cents, keep.name = remainder, [], RESERVE_NAME
+            keep.save()
             changed = True
     if changed:
         _synced_event(budget, figures, remainder, actor=actor, request=request)
-    return {"changed": changed, "line": rest or first, "figures": figures, "rest_cents": remainder}
+    return {"changed": changed, "line": keep or first, "figures": figures, "rest_cents": remainder}
 
 
 def _synced_event(budget, figures, remainder, *, actor, request) -> None:
@@ -560,6 +613,92 @@ def set_keep_current(budget: Budget, keep: bool, *, actor, request=None) -> Budg
         return budget
 
 
+_KEEP = object()
+
+
+def set_proposed_amount(
+    budget: Budget, cents: int | None, *, homes=_KEEP, actor, request=None
+) -> Budget:
+    """ "Propose assessment amount" (owner 2026-12-15): the monthly {term} per
+    home this draft is modeled on. Everything above the operating costs is
+    the reserve contribution (one line), so the draft still balances to zero;
+    sending the draft for board approval proposes this amount with it, and
+    adopting it schedules it (``dues.schedule_from_budget``). ``None`` clears
+    it (today's amount when it covers the costs, else the need). Whoever
+    drafts the budget proposes (``budget.draft``); only the board adopts. Not
+    below what the operating costs need, nor while the draft is with the
+    board. ``homes``: the homes expected to pay (owner 2026-12-15; ``None``
+    every home), left as it is when not given."""
+    from core.money import format_cents
+    from ledger import budget_prep, dues
+
+    require(actor, "budget.draft")
+    with transaction.atomic():
+        given = budget
+        budget = Budget.objects.select_for_update().get(pk=budget.pk)
+        _draft(budget)
+        homes_before = budget.paying_homes
+        if homes is not _KEEP:
+            homes = _paying_homes(homes)
+            if homes != budget.paying_homes:
+                Budget.objects.filter(pk=budget.pk).update(paying_homes=homes)
+                budget.refresh_from_db()
+        if cents is not None:
+            cents = int(cents)
+            if cents <= 0:
+                raise BudgetError("Propose an amount above $0.00, or leave it blank.")
+            if cents > dues.MAX_AMOUNT_CENTS:
+                raise BudgetError("That amount is too large: check the number.")
+            figures = budget_prep.per_home(budget, proposed=cents)
+            if figures["homes"] and cents < figures["needed_monthly_cents"]:
+                raise BudgetError(
+                    f"The operating costs need at least "
+                    f"{format_cents(figures['needed_monthly_cents'])} a month per home: propose "
+                    "that or more (everything above it is the reserve contribution)."
+                )
+        if cents is None and not budget.keep_current_assessment:
+            # Review BUG-007 (0.115): the keep box is gone from the page, so a
+            # blank proposal always means today's amount (when it covers the
+            # costs), as the page says.
+            Budget.objects.filter(pk=budget.pk).update(keep_current_assessment=True)
+            budget.refresh_from_db()
+        if budget.proposed_monthly_cents != cents or budget.paying_homes != homes_before:
+            before = budget.proposed_monthly_cents
+            Budget.objects.filter(pk=budget.pk).update(proposed_monthly_cents=cents)
+            record_event(
+                "budget.assessment_proposed",
+                actor=actor,
+                request=request,
+                target=budget,
+                metadata={
+                    "amount_cents": cents,
+                    "before_cents": before,
+                    "paying_homes": budget.paying_homes,
+                    "homes_before": homes_before,
+                },
+            )
+            budget.refresh_from_db()
+        given.proposed_monthly_cents = budget.proposed_monthly_cents
+        given.paying_homes = budget.paying_homes
+        sync_assessment(budget, actor=actor, request=request)
+        budget.refresh_from_db()
+        return budget
+
+
+def _paying_homes(homes) -> int | None:
+    """The homes expected to pay, checked: 1 to every home; every home (or
+    none given) is stored as None."""
+    from ledger import budget_prep
+
+    if homes in (None, ""):
+        return None
+    homes = int(homes)
+    every = budget_prep.homes()
+    if not 0 < homes <= every:
+        raise BudgetError(f"Homes expected to pay: 1 to {every}.")
+    return None if homes == every else homes
+
+
 def ensure_balanced(budget: Budget, *, actor, shortfall: str = "assessment", request=None):
     """Balance to Zero when the draft does not balance yet (the demo data and
     the simulation use it before adopting, 0.48.0); None when it already did."""
@@ -572,27 +711,6 @@ def ensure_balanced(budget: Budget, *, actor, shortfall: str = "assessment", req
         # Owner 2026-12-12: today's amount kept, the rest to the reserve.
         result = balance_to_zero(budget, shortfall=shortfall, actor=actor, request=request)
     return result
-
-
-def needs_sync(budget: Budget) -> bool:
-    """True when the draft's assessment line is not what the monthly amount
-    collects (owner 2026-12-12): Balance to Zero puts it right."""
-    from ledger import budget_prep
-
-    if budget.status != BudgetStatus.DRAFT:
-        return False
-    lines = lines_of(budget)
-    figures = budget_prep.per_home(budget, lines=[x for x in lines if not is_rest_line(x)])
-    if not figures["homes"]:
-        return False
-    if not figures["kept"]:
-        return False
-    collected = sum(
-        x.annual_cents
-        for x in lines
-        if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
-    )
-    return collected != figures["annual_total_cents"]
 
 
 # --- Versions -------------------------------------------------------------------------------
@@ -700,6 +818,9 @@ def restate(
     effective_on: datetime.date,
     reason: str,
     increase_vote=None,
+    monthly_cents: int | None = None,
+    line_months: dict[int, list[int]] | None = None,
+    homes=_KEEP,
     actor,
     request=None,
 ) -> BudgetVersion:
@@ -707,7 +828,21 @@ def restate(
     line ids to their new amount for the year. Months before the effective
     month keep their amounts; the change is spread evenly over the months
     from it on. New lines start in the effective month. A new append-only
-    version records the whole budget with the resolution and reason."""
+    version records the whole budget with the resolution and reason.
+
+    ``monthly_cents`` (owner 2026-12-15: the homeowners' monthly amount
+    changes only by restating the budget, since it changes the budget's
+    figures too): the new monthly {term} per home from the first month it can
+    be charged (the effective month, or next month once that has begun). The
+    {term} income from that month is what the amount collects, and the
+    reserve contribution takes up the difference so the budget still
+    balances; the amount is scheduled with the restatement's resolution.
+
+    ``line_months`` (owner 2026-12-15: restating opens the lines as the draft
+    editor does): a line's twelve months as edited. Months that have begun
+    are locked as budget (owner chose 2026-12-15, accounting practice: past
+    months keep what the board budgeted, never actuals), and so are months
+    before the effective month. ``homes``: the homes expected to pay."""
     require(actor, "budget.adopt")
     budget = Budget.objects.select_for_update().get(pk=budget.pk)
     if budget.status != BudgetStatus.ADOPTED:
@@ -720,11 +855,48 @@ def restate(
     start = _effective_index(budget, effective_on)
     from ledger import budget_prep, dues
 
+    if dues.first_of(effective_on) <= dues.this_month():
+        raise BudgetError(
+            "Months that have begun are locked as budgeted: the restatement takes effect "
+            "next month or later."
+        )
+    homes_changed = False
+    if homes is not _KEEP:
+        homes = _paying_homes(homes)
+        if homes != budget.paying_homes:
+            Budget.objects.filter(pk=budget.pk).update(paying_homes=homes)
+            budget.refresh_from_db()
+            homes_changed = True
+
     need_before = budget_prep.per_home(budget)["need_cents"]
     lines = {x.pk: x for x in lines_of(budget)}
     changed = 0
     token = BUDGET_RESTATING.set(True)
     try:
+        for line_id, months in (line_months or {}).items():
+            line = lines.get(int(line_id))
+            if line is None:
+                raise BudgetError("That line is not in this budget.")
+            if is_rest_line(line) or (
+                line.kind == LineKind.INCOME and line.income_source == IncomeSource.ASSESSMENTS
+            ):
+                raise BudgetError(
+                    "The assessment income and the reserve contribution follow the monthly "
+                    "amount: they are not typed."
+                )
+            months = [int(c) for c in months]
+            old = line.monthly_cents()
+            if len(months) != 12 or any(c < 0 for c in months):
+                raise BudgetError(f"{line.name}: enter twelve months of zero or more.")
+            if months[:start] != old[:start]:
+                raise BudgetError(
+                    f"{line.name}: months before the effective month are locked as budgeted."
+                )
+            if months == old:
+                continue
+            line.month_cents, line.annual_cents = months, sum(months)
+            line.save()
+            changed += 1
         for line_id, new_total in annual.items():
             line = lines.get(int(line_id))
             if line is None:
@@ -763,6 +935,26 @@ def restate(
                 annual_cents=sum(months),
             )
             changed += 1
+        if monthly_cents is None and homes_changed:
+            monthly_cents = dues.amount_for(effective_on.year, effective_on.month)
+        if monthly_cents is not None:
+            assess_ids = {
+                x.pk
+                for x in lines.values()
+                if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+            }
+            if any(int(k) in assess_ids for k in annual):
+                # Review BUG-106: one way to restate the assessment at a time.
+                raise BudgetError(
+                    "Give the new monthly amount or a new assessment income for the year, "
+                    "not both: the monthly amount sets the assessment income."
+                )
+            changed += _restate_amount(budget, int(monthly_cents), effective_on) + homes_changed
+        elif changed:
+            # Owner 2026-12-15: the amount changes only when the board names
+            # it; the reserve contribution is the rest, so it takes up any
+            # change in the costs from the effective month.
+            _rebalance_reserve(budget, start, None)
     finally:
         BUDGET_RESTATING.reset(token)
     if not changed:
@@ -804,12 +996,101 @@ def restate(
             resolution=resolution,
             resolution_ref=ref,
             increase_vote=increase_vote,
+            amount_cents=monthly_cents,
             actor=actor,
             request=request,
         )
     except dues.DuesError as exc:  # over the assessment cap: nothing is restated
         raise BudgetError(str(exc)) from exc
     return version
+
+
+def _restate_amount(budget: Budget, monthly_cents: int, effective_on: datetime.date) -> int:
+    """Set the {term} income from the first month the new amount is charged
+    to what it collects, and move the reserve contribution by the difference
+    (owner 2026-12-15). Returns how many lines changed."""
+    from ledger import budget_prep, dues
+    from ledger.services import fiscal_months
+
+    if not 0 < monthly_cents <= dues.MAX_AMOUNT_CENTS:
+        raise BudgetError("Enter the new monthly amount per home, above $0.00.")
+    count = budget_prep.paying_homes(budget)
+    if not count:
+        raise BudgetError("There are no homes to charge.")
+    first = dues.first_of(effective_on)
+    if first <= dues.this_month():
+        first = dues.add_months(dues.this_month(), 1)
+    keys = fiscal_months(budget.fiscal_year)
+    if (first.year, first.month) not in keys:
+        raise BudgetError(
+            "The budget's year is over for the monthly amount: it changes with next year's budget."
+        )
+    start = keys.index((first.year, first.month))
+    lines = lines_of(budget)
+    assess = [
+        x
+        for x in lines
+        if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+    ]
+    changed = 0
+    head = assess[0] if assess else None
+    if head is None:
+        head = BudgetLine(
+            budget=budget,
+            kind=LineKind.INCOME,
+            name="Assessments",
+            income_source=IncomeSource.ASSESSMENTS,
+            annual_cents=0,
+        )
+        lines.append(head)
+    for line in [head, *assess[1:]]:
+        months = line.monthly_cents()
+        tail = [monthly_cents * count if line is head else 0] * (12 - start)
+        if months[start:] != tail or line.pk is None:
+            line.month_cents = months[:start] + tail
+            line.annual_cents = sum(line.month_cents)
+            line.save()
+            changed += 1
+    return changed + _rebalance_reserve(budget, start, monthly_cents)
+
+
+def _rebalance_reserve(budget: Budget, start: int, monthly_cents: int | None) -> int:
+    """Move the reserve contribution line, from month index ``start``, by
+    what the budget is out of balance: it is the rest of the {term} (owner
+    2026-12-15). Refused when it would go below zero. Returns 1 when it
+    changed."""
+    from core.money import format_cents
+    from ledger import budget_prep, dues
+
+    lines = lines_of(budget)
+    net = summary(budget, lines)["net_total"]
+    if not net:
+        return 0
+    reserve = next((x for x in lines if is_rest_line(x)), None)
+    if reserve is None:
+        reserve = BudgetLine(
+            budget=budget,
+            kind=LineKind.EXPENSE,
+            name=RESERVE_NAME,
+            role=LineRole.RESERVE_CONTRIBUTION,
+            annual_cents=0,
+        )
+    months = reserve.monthly_cents()
+    try:
+        months = _restated_months(months, sum(months) + net, start)
+    except BudgetError:
+        months = None
+    if months is None or any(c < 0 for c in months[start:]):
+        need = budget_prep.per_home(budget)["needed_monthly_cents"]
+        amount = monthly_cents if monthly_cents is not None else dues.current_amount() or 0
+        raise BudgetError(
+            f"{format_cents(amount)} a month per home does not cover the operating "
+            f"costs (about {format_cents(need)} is needed): restate a higher monthly amount "
+            "or lower the expenses."
+        )
+    reserve.month_cents, reserve.annual_cents = months, sum(months)
+    reserve.save()
+    return 1
 
 
 def _restated_months(months: list[int], new_total: int, start: int) -> list[int]:

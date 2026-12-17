@@ -351,6 +351,32 @@ def test_tightened_it_waits_for_another_sysadmin(poc, admin, admin2, monkeypatch
     assert task.state == State.REQUESTED
 
 
+def test_a_second_request_while_one_waits_is_refused(poc, admin, monkeypatch):
+    """Aikido #60: one waiting request; no pile of approvals and board emails."""
+    _second_person(monkeypatch)
+    task, _told = _ask(admin)
+    assert task.state == State.APPROVAL
+    assert "already waiting" in release_preview.preflight_problem()
+
+
+def test_a_request_racing_a_waiting_one_is_refused_under_the_lock(poc, admin, admin2, monkeypatch):
+    """0.118 Aikido PR comment: the one-request check is made again under the
+    lock, so a request that passed it before the other was saved is refused."""
+    _second_person(monkeypatch)
+    _ask(admin)
+    real = release_preview.preflight_problem
+    calls = []
+
+    def first_passes(offer=None):
+        calls.append(1)
+        return "" if len(calls) == 1 else real(offer)
+
+    monkeypatch.setattr(release_preview, "preflight_problem", first_passes)
+    with pytest.raises(HostTaskRefused, match="already waiting"):
+        _ask(admin2)
+    assert HostTask.objects.filter(kind=Kind.INSTALL_PREVIEW).count() == 1
+
+
 def test_a_board_member_may_approve_too(poc, admin, monkeypatch):
     _second_person(monkeypatch)
     task, _ = _ask(admin)

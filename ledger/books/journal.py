@@ -18,7 +18,7 @@ from django.db.models import Sum
 
 from core.scoping import internal, system_access
 from ledger.books import funds
-from ledger.books.funds import EQUITY, INTERFUND_ACCOUNT, OPENING_EQUITY, account_kind
+from ledger.books.funds import ASSET, EQUITY, LIABILITY, OPENING_EQUITY, account_kind
 
 
 def _cents(value: int) -> str:
@@ -66,6 +66,7 @@ class CashLocator:
 
     def __init__(self):
         from ledger.bankfeeds.matching import active_matches
+        from ledger.books.models import BankAccountSetup
         from ledger.models import DepositItem, DisbursementEntry, EntryKind, LedgerEntry
 
         with system_access("books: cash locations"):
@@ -95,6 +96,12 @@ class CashLocator:
                 ).values_list("pk", "moved_from_id")
             )
         self._accounts: dict = {}
+        # The bank accounts in the books and the primary, read once per
+        # locator (each cash line asked again: about 10 s on a page that
+        # builds several statements, PR 187's walk).
+        self._in_books = set(BankAccountSetup.objects.values_list("connection_id", flat=True))
+        p = funds.primary()
+        self._primary = p.connection_id if p else None
 
     def _account(self, connection_id):
         if connection_id not in self._accounts:
@@ -103,10 +110,9 @@ class CashLocator:
 
     def connection(self, kind: str, object_id: int):
         conn = self.matched.get((kind, object_id))
-        if conn is not None and funds.setup_for(conn) is not None:
+        if conn is not None and conn in self._in_books:
             return conn
-        p = funds.primary()
-        return p.connection_id if p else None
+        return self._primary
 
     def item(self, kind: str, object_id: int) -> tuple[str, str]:
         return self._account(self.connection(kind, object_id))
@@ -148,9 +154,12 @@ def journal(start: datetime.date, end: datetime.date, basis: str = "modified_cas
 
 def with_interfund(lines: list[JLine]) -> list[JLine]:
     """Each fund balances by itself: a pair whose two sides are in different
-    funds (a surplus credit from the reserve fund to owner receivables, a
-    vendor paid from the reserve account...) gets a "due to / due from"
-    line in each fund."""
+    funds (a reserve special assessment owed by a home, whose receivable and
+    cash are in operating; a surplus credit from the reserve fund to owner
+    receivables; a vendor paid from the reserve account...) gets what one
+    fund owes the other: a "due to" liability in the fund whose side was the
+    debit, a "due from" asset in the other (finance review F1, owner
+    2026-12-16; before, both went to 3950 in fund balance)."""
     out = list(lines)
     by_pair: dict[int, list[JLine]] = defaultdict(list)
     for line in lines:
@@ -161,18 +170,20 @@ def with_interfund(lines: list[JLine]) -> list[JLine]:
         debit, credit = sorted(pair_lines, key=lambda x: x.credit)
         cents = debit.debit
         base = debit
+        owes_account, owed_account = funds.interfund_accounts(debit.fund, credit.fund)
+        two_sided = owes_account != owed_account
         out.append(
             JLine(
                 base.date,
                 base.journal,
                 base.ref,
-                INTERFUND_ACCOUNT,
+                owes_account,
                 0,
                 cents,
                 base.memo,
                 base.lot_number,
                 debit.fund,
-                EQUITY,
+                LIABILITY if two_sided else EQUITY,
                 base.pair,
             )
         )
@@ -181,13 +192,13 @@ def with_interfund(lines: list[JLine]) -> list[JLine]:
                 base.date,
                 base.journal,
                 base.ref,
-                INTERFUND_ACCOUNT,
+                owed_account,
                 cents,
                 0,
                 base.memo,
                 base.lot_number,
                 credit.fund,
-                EQUITY,
+                ASSET if two_sided else EQUITY,
                 base.pair,
             )
         )
@@ -246,7 +257,11 @@ def opening_lines() -> list[JLine]:
             LedgerEntry.objects.filter(posted_on__lte=start).aggregate(s=Sum("amount_cents"))["s"]
             or 0
         )
-    items = [*setups_cash, (gl["receivable"], funds.Fund.OPERATING, receivable)]
+    items = [
+        *setups_cash,
+        (gl["receivable"], funds.Fund.OPERATING, receivable),
+        *_opening_investments(start),
+    ]
     for account, fund, cents in items:
         if not cents:
             continue
@@ -283,6 +298,28 @@ def opening_lines() -> list[JLine]:
             )
         )
     return out
+
+
+def _opening_investments(start: datetime.date) -> list[tuple[str, str, int]]:
+    """(asset account, fund, cents) of each investment holding at the end of
+    the books' start day (finance review F15). A holding bought on or before
+    the start is in no journal (the journal runs from the day after), and
+    the opening bank balances already show the money that left: without
+    this line its later redemption would credit an asset the books never
+    had, and the balance sheet would disagree with the Finance overview."""
+    from ledger import chart, investments
+
+    items = investments.journal_items(datetime.date.min, start)
+    assets = investments.asset_accounts()
+    net: dict[tuple[str, str], int] = defaultdict(int)
+    for _day, _ref, debit, dfund, credit, cfund, cents, _memo in items:
+        # The journal shows history under each account's label now
+        # (accounting.journal_lines, chart.renames): so does the opening.
+        if debit in assets:
+            net[(chart.canonical(debit), dfund)] += cents
+        if credit in assets:
+            net[(chart.canonical(credit), cfund)] -= cents
+    return [(account, fund, cents) for (account, fund), cents in sorted(net.items()) if cents]
 
 
 @internal("books: balances_as_of")

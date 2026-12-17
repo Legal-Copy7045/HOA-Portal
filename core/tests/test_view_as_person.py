@@ -248,3 +248,26 @@ def test_on_production_preview_as_owner_is_the_one_home_view(client, board, sett
     event = AuditEvent.objects.get(action="preview.owner_started")
     assert event.metadata == {"lot_id": lot.pk}
     assert client.post(reverse("my_profile"), {"phone": "x"}).status_code == 403
+
+
+def test_losing_the_board_seat_ends_a_person_preview(client):
+    """Aikido #23: a person preview needed person.manage (the board) to start;
+    a manager who also sat on the board and lost the seat loses the preview."""
+    from community.models import BoardSeat
+    from community.tests.factories import days_ago
+    from core import preview
+
+    both = make_member(board=True, roles=[Role.MANAGER])
+    owner = make_member(lots=[LotFactory()])
+    _view_as(client, both, owner)
+    assert client.session.get(preview.PERSON_KEY)
+    with system_access("test"):
+        BoardSeat.objects.filter(person__user=both).update(
+            ended_on=days_ago(0), end_reason="resigned"
+        )
+    policy.invalidate_roles()
+    assert policy.can(both, "portal.preview_as_owner")
+    assert not policy.can(both, "person.manage")
+    page = client.get(reverse("home")).content.decode()
+    assert "Viewing as " not in page
+    assert not client.session.get(preview.PERSON_KEY)
