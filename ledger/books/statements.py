@@ -168,7 +168,8 @@ def income_statement(
     month and the total; transfers between funds shown apart."""
     basis = _basis(basis, end)
     months = _months(start, end)
-    per_month = [journal.activity(s, e, basis) for s, e in months]
+    # One reading of the journal, split by month (D-SPEED-NAV).
+    per_month = journal.activity_by_month(months, basis)
     rows: dict[str, dict] = {}
     for kind in (INCOME, EXPENSE):
         accounts: dict[str, list[int]] = defaultdict(lambda: [0] * len(months))

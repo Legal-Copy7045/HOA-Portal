@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-25721
+# highest issued: UNIT-25734
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -19005,3 +19005,16 @@ UNIT-25718: "regression/tests/test_walk_scope.py::test_the_walks_own_tools_run_e
 UNIT-25719: "ledger/tests/test_finance_fix2.py::test_a_different_change_of_the_same_amount_is_asked_again"
 UNIT-25720: "ledger/tests/test_finance_fix2.py::test_a_note_made_before_the_key_named_what_moved_still_stands_that_month"
 UNIT-25721: "ledger/tests/test_finance_fix2.py::test_two_closes_at_once_take_turns_keeping_older_months"
+UNIT-25722: "core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[president]"
+UNIT-25723: "core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[vice_president]"
+UNIT-25724: "core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[treasurer]"
+UNIT-25725: "core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[secretary]"
+UNIT-25726: "core/tests/test_board_page_speed.py::test_my_items_for_a_board_member_stays_within_its_read_budget[director]"
+UNIT-25727: "core/tests/test_board_page_speed.py::test_the_treasurers_dashboard_stays_within_its_read_budget"
+UNIT-25728: "core/tests/test_board_page_speed.py::test_the_income_statement_is_worked_out_once_for_every_waiting_invoice"
+UNIT-25729: "core/tests/test_board_page_speed.py::test_shared_budget_reading_gives_each_invoice_the_same_figures"
+UNIT-25730: "core/tests/test_board_page_speed.py::test_the_journal_split_by_month_is_the_reading_per_month[accrual]"
+UNIT-25731: "core/tests/test_board_page_speed.py::test_the_journal_split_by_month_is_the_reading_per_month[modified_cash]"
+UNIT-25732: "core/tests/test_board_page_speed.py::test_an_income_statement_is_the_same_as_one_built_month_by_month"
+UNIT-25733: "core/tests/test_query_budget.py::test_noting_a_dashboard_visit_keeps_what_the_page_remembered"
+UNIT-25734: "core/tests/test_query_budget.py::test_no_remembered_value_is_made_from_a_write_that_keeps_the_memo"

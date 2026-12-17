@@ -1265,6 +1265,7 @@
 "ledger/books/journal.py":
   "CashLocator.__init__": {uses: 1, reason: "books: cash locations"}
   "activity": {uses: 1, reason: "books: activity"}
+  "activity_by_month": {uses: 1, reason: "books: the journal read once for an income statement, split by month (community-wide books, as activity)"}
   "balances_as_of": {uses: 1, reason: "books: balances_as_of"}
   "cash_items": {uses: 1, reason: "books: cash_items"}
   "opening_lines": {uses: 1, reason: "books: opening receivables"}

@@ -19,6 +19,7 @@ not_persona:
   security_tools_01240.yaml: tooling  # 0.124.0 zizmor workflow audit, the weekly ZAP and Nuclei scan of the demo site, SECURITY.md, the capital contribution help example (help text, the same for every role)
   working_buttons.yaml: layout_or_wording  # D-WORKING: busy buttons on every sending form, the same script for every role (browser check regression/working_check.js)
   email_theme.yaml: layout_or_wording  # D-EMAIL-THEME: the look of every HTML email, the same layout for every role and kind; the wording and who gets each email are unchanged (tests in core/tests/test_email_theme.py)
+  board_page_speed.yaml: tooling  # 0.127.0 D-SPEED-NAV: board pages read less; the same items, counts and scopes for every role (read budgets and figure checks in core/tests/test_board_page_speed.py)
   aikido_logic_0118.yaml: tooling  # 0.118.0 review-fix bundle for the Aikido AI scan: each fix is tested with its own area (cross-owner, recusal and audit checks there), no new page or role flow
   owner_account_tidy_0105.yaml: layout_or_wording  # 0.105.0 My account order, Payment processing status, one Pay now, the Overdue tag: the owner's own pages; owner/other-owner access is tested with the pages (payments/tests/test_bank_status.py)
   citations_free_text_0105.yaml: layout_or_wording  # 0.105 free-text citation boxes, silent-documents answers, aligned wizard rows and dollar separators: the same for every role that can open the wizard (board only); tests in community/tests/test_free_citations_and_currency.py

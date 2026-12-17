@@ -328,6 +328,8 @@ def items_for(user) -> list[Item]:
         from operations.models import Invoice, InvoiceApproval
 
         done = InvoiceApproval.objects.filter(approver=user).values_list("invoice_id", flat=True)
+        # One page's budget and books, shared by every invoice (D-SPEED-NAV).
+        budget_memo: dict = {}
         for inv in (
             Invoice.objects.filter(state="pending_approval")
             .exclude(entered_by=user)
@@ -338,7 +340,7 @@ def items_for(user) -> list[Item]:
             # estimate, is approved from its page (with a note), not in a batch.
             from operations import spending
 
-            check = spending.approval_view(inv)
+            check = spending.approval_view(inv, budget_memo)
             detail = (
                 "Needs your approval"
                 if check["has_file"] and not check["warnings"]
@@ -1785,7 +1787,16 @@ def items_for(user) -> list[Item]:
     from core import features
 
     states = features.states()  # one query, not one per item (optimization A9)
-    return [i for i in out if features.path_enabled(i.url, states_=states)]
+    # Each address resolved once (D-SPEED-NAV): many items share a page.
+    shown: dict[str, bool] = {}
+
+    def on(url: str) -> bool:
+        path = url.split("?", 1)[0]
+        if path not in shown:
+            shown[path] = features.path_enabled(path, states_=states)
+        return shown[path]
+
+    return [i for i in out if on(i.url)]
 
 
 def _committee_sender_items(user) -> list[Item]:

@@ -2289,24 +2289,53 @@ def budget_vs_actual(budget: Budget) -> dict:
     return {"months": months, "rows": rows}
 
 
-def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoice_id=None):
+def budget_position(
+    category_id: int | None,
+    on: datetime.date,
+    *,
+    exclude_invoice_id=None,
+    exclude_invoice=None,
+    memo: dict | None = None,
+):
     """The budget for an expense category in the fiscal year of ``on``
     (0.55, invoice UX): the adopted budget's lines coded to it (their names
     and annual total) and what is spent so far that year by the same measure
     as Budget vs actual (approved and paid invoices dated in the year, so
     approved-but-unpaid count), leaving out ``exclude_invoice_id`` (the
     invoice being looked at). None when the category has no line in an
-    adopted budget for that year."""
+    adopted budget for that year.
+
+    ``exclude_invoice`` (the invoice itself, freshly read) leaves it out
+    without asking the database again. ``memo`` (a dict the caller keeps for
+    one page) shares the year's budget, the books' income statement and the
+    category totals between calls: My items checks every invoice waiting for
+    approval, and each used to work out the whole income statement again
+    (about 50 reads an invoice, D-SPEED-NAV)."""
     from operations.models import Invoice
 
     if not category_id:
         return None
+    if exclude_invoice is not None:
+        exclude_invoice_id = exclude_invoice.pk
+    memo = {} if memo is None else memo
+
+    def kept(key, make):
+        if key not in memo:
+            memo[key] = make()
+        return memo[key]
+
     first_year, first_month = fiscal_months(on.year)[0]
     fiscal_year = on.year if (on.year, on.month) >= (first_year, first_month) else on.year - 1
-    budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    budget = kept(
+        ("budget", fiscal_year),
+        lambda: Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first(),
+    )
     if budget is None:
         return {"fiscal_year": fiscal_year, "adopted": False, "lines": [], "budget_cents": 0}
-    lines = list(budget.lines.filter(kind=LineKind.EXPENSE, category_id=category_id))
+    lines = kept(
+        ("lines", budget.pk, category_id),
+        lambda: list(budget.lines.filter(kind=LineKind.EXPENSE, category_id=category_id)),
+    )
     if not lines:
         return {"fiscal_year": fiscal_year, "adopted": True, "lines": [], "budget_cents": 0}
     months = fiscal_months(fiscal_year)
@@ -2315,17 +2344,34 @@ def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoi
     end = datetime.date(
         last_year + (last_month == 12), last_month % 12 + 1, 1
     ) - datetime.timedelta(days=1)
-    spent = Invoice.objects.filter(
-        category_id=category_id,
-        state__in=["approved", "paid"],
-        invoice_date__gte=start,
-        invoice_date__lte=end,
-    )
-    if exclude_invoice_id:
-        spent = spent.exclude(pk=exclude_invoice_id)
+
+    def spent_query():
+        return Invoice.objects.filter(
+            category_id=category_id,
+            state__in=["approved", "paid"],
+            invoice_date__gte=start,
+            invoice_date__lte=end,
+        )
+
+    def excluded_cents() -> int:
+        # The invoice being looked at, when it counts in the year's spending.
+        if not exclude_invoice_id:
+            return 0
+        if exclude_invoice is not None:
+            inv = exclude_invoice
+            counts = (
+                inv.category_id == category_id
+                and inv.state in ("approved", "paid")
+                and start <= inv.invoice_date <= end
+            )
+            return inv.amount_cents if counts else 0
+        return (
+            spent_query().filter(pk=exclude_invoice_id).aggregate(s=Sum("amount_cents"))["s"] or 0
+        )
+
     from ledger.books import close
 
-    if close.books_in_use():
+    if kept("books_in_use", close.books_in_use):
         # The books' own figure (finance review F5, owner 2026-12-16), on the
         # accrual basis so bills approved and not yet paid count, as here
         # before, and spending coded from the bank (an insurance debit) too.
@@ -2333,36 +2379,30 @@ def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoi
         from ledger.books import statements
         from operations.models import ExpenseCategory
 
-        cat = ExpenseCategory.objects.filter(pk=category_id).first()
-        account = chart.canonical(f"{cat.code} {cat.name}") if cat else ""
-        stmt = statements.income_statement(start, end, basis="accrual")
+        def account_for():
+            cat = ExpenseCategory.objects.filter(pk=category_id).first()
+            return chart.canonical(f"{cat.code} {cat.name}") if cat else ""
+
+        account = kept(("account", category_id), account_for)
+        stmt = kept(
+            ("income_statement", start, end),
+            lambda: statements.income_statement(start, end, basis="accrual"),
+        )
         books = sum(r["total"] for r in stmt["expense_rows"] if r["account"] == account)
-        if exclude_invoice_id:
-            books -= (
-                Invoice.objects.filter(
-                    pk=exclude_invoice_id,
-                    category_id=category_id,
-                    state__in=["approved", "paid"],
-                    invoice_date__gte=start,
-                    invoice_date__lte=end,
-                ).aggregate(s=Sum("amount_cents"))["s"]
-                or 0
-            )
-        return {
-            "fiscal_year": fiscal_year,
-            "adopted": True,
-            "budget_id": budget.pk,
-            "lines": [line.name for line in lines],
-            "budget_cents": sum(line.annual_cents for line in lines),
-            "spent_cents": books,
-        }
+        spent_cents = books - excluded_cents()
+    else:
+        total = kept(
+            ("spent", category_id, start, end),
+            lambda: spent_query().aggregate(s=Sum("amount_cents"))["s"] or 0,
+        )
+        spent_cents = total - excluded_cents()
     return {
         "fiscal_year": fiscal_year,
         "adopted": True,
         "budget_id": budget.pk,
         "lines": [line.name for line in lines],
         "budget_cents": sum(line.annual_cents for line in lines),
-        "spent_cents": spent.aggregate(s=Sum("amount_cents"))["s"] or 0,
+        "spent_cents": spent_cents,
     }
 
 

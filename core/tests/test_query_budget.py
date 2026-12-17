@@ -409,6 +409,51 @@ def test_any_write_in_the_page_drops_what_it_remembered(community):
     assert seen["after"] == 7
 
 
+def test_noting_a_dashboard_visit_keeps_what_the_page_remembered(community):
+    """D-SPEED-NAV: the dashboard notes the visit half-way through drawing it;
+    that write is to a row no remembered value is made from, so the menu's
+    features, rules and money position are not worked out again."""
+    from core.dashboard_zones import touch_visit
+
+    calls = []
+
+    def inner(seen):
+        seen["before"] = request_cache.remember("k", lambda: calls.append(1) or len(calls))
+        touch_visit(community["owner"])
+        touch_visit(community["owner"])  # an existing row, saved again
+        seen["after"] = request_cache.remember("k", lambda: calls.append(1) or len(calls))
+
+    _r, seen = _in_request(inner=inner)
+    assert seen["before"] == seen["after"] == 1
+
+
+def test_no_remembered_value_is_made_from_a_write_that_keeps_the_memo():
+    """A model in ``UNREMEMBERED_WRITES`` is never read where a value is
+    remembered (core.request_cache): its only reader is the code that writes it."""
+    import pathlib
+
+    from django.apps import apps
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    names = {apps.get_model(label).__name__ for label in request_cache.UNREMEMBERED_WRITES}
+    readers = {
+        "DashboardVisit": {"core/dashboard_zones.py", "core/models.py", "core/keep_config.py"}
+    }
+    assert set(readers) == names, "list the allowed readers of each model here"
+    for path in root.rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
+        skipped = {"tests", "migrations", "node_modules", ".venv", "site-packages", ".git"}
+        if skipped & set(path.relative_to(root).parts):
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for name in names:
+            if name in text:
+                assert rel in readers[name], f"{rel} reads {name}"
+    zones = (root / "core/dashboard_zones.py").read_text(encoding="utf-8")
+    body = zones.split("def touch_visit", 1)[1].split("\ndef ", 1)[0]
+    assert "request_cache" not in body
+
+
 def test_each_login_has_its_own_entries(community):
     """Per-login values (the authenticator check) are keyed by the login, so
     two people never share one, even inside one request."""

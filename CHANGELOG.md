@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.127.0 — 2026-12-17
+
+Board pages draw in under a second (owner, 2026-12-17: yes to a speed-up release after the catch-up).
+
+- Change: a board member's pages took about 2.8 seconds to draw on the 44-home demo against 0.14 for owners, almost all of it in the menu's "waiting for you" counts. Invoices waiting for approval now share one reading of the year's budget and books, an income statement reads the journal once and splits it by month, the ARC reviewer check reads the reviewers once, and the dashboard's visit note no longer makes the page read its figures twice. A board member's My items drops from about 1,900 reads and 2.7 s to about 500 and 0.7 s; the treasurer's dashboard from 2.7 s to 0.9 s. The counts and items are unchanged, each person still sees only what they may see, and a count still drops the moment its step is taken (D-SPEED-NAV).
+
 ## 0.126.0 — 2026-12-17
 
 The catch-up release: polish and the low findings queued from reviews, the full check and the first weekly scan (owner, 2026-12-16: ship functionality fast, polish in a catch-up release).
