@@ -884,7 +884,36 @@ def record_payment(
         target=entry,
         metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
     )
+    if (method or "").strip().lower() == "check" and actor is not SYSTEM:
+        _charge_check_fee(entry, actor=actor, request=request)
     return entry
+
+
+def _charge_check_fee(payment: LedgerEntry, *, actor, request=None) -> None:
+    """The board's convenience fee for a check (D-FEES, owner 2026-12-17):
+    only with the rule set and cited, while checks are accepted; never for
+    payments the system records (imports). One fee per check, tied to it
+    (``CheckFee``) so the books book it to its own account and a returned
+    check takes it back."""
+    from ledger.models_collect import CheckFee
+    from payments.services import CHECK_FEE_RULE, check_fee
+
+    cents, citation = check_fee()
+    if not cents:
+        return
+    with transaction.atomic():
+        fee = post_charge(
+            lot=payment.lot,
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=cents,
+            description=f"Check payment fee ({citation})"[:200],
+            posted_on=payment.posted_on,
+            account_id=payment.account_id,
+            by_rule=CHECK_FEE_RULE,
+            actor=actor,
+            request=request,
+        )
+        CheckFee.objects.create(payment=payment, fee=fee, citation=citation[:200])
 
 
 @internal("ledger service")
@@ -1014,7 +1043,7 @@ def _approved_chargeback(chargeback, actor) -> bool:
 
 # Fees priced by a governing rule with its citation that post as other charges
 # (a fee the rule sets is not a free-form charge, D146 addendum A).
-RULE_PRICED_FEES = frozenset({"collections.returned_check_fee_cents"})
+RULE_PRICED_FEES = frozenset({"collections.returned_check_fee_cents", "payments.check_fee_cents"})
 
 
 def _priced_by_rule(key: str, amount_cents: int) -> bool:
@@ -2209,6 +2238,7 @@ FEE_ENTRY_SOURCES = {
     IncomeSource.COLLECTION_COSTS: (EntryKind.LEGAL_COST,),
     IncomeSource.RETURNED_CHECKS: (),
     IncomeSource.CARD_SURCHARGE: (),
+    IncomeSource.CHECK_FEES: (),
 }
 
 
@@ -2222,6 +2252,8 @@ def income_entries(source: str, present) -> Q:
     present = set(present)
     if source == IncomeSource.RETURNED_CHECKS:
         return Q(kind=EntryKind.OTHER_CHARGE, pk__in=returned_checks.fee_entry_ids())
+    if source == IncomeSource.CHECK_FEES:
+        return Q(kind=EntryKind.OTHER_CHARGE, pk__in=returned_checks.check_fee_entry_ids())
     if source in FEE_ENTRY_SOURCES:
         return Q(kind__in=FEE_ENTRY_SOURCES[source]) if FEE_ENTRY_SOURCES[source] else Q(pk__in=[])
     if source == IncomeSource.OTHER:
@@ -2232,6 +2264,8 @@ def income_entries(source: str, present) -> Q:
         q = Q(kind__in=sorted(kinds))
         if IncomeSource.RETURNED_CHECKS in present:
             q &= ~Q(pk__in=returned_checks.fee_entry_ids())
+        if IncomeSource.CHECK_FEES in present:
+            q &= ~Q(pk__in=returned_checks.check_fee_entry_ids())
         return q
     kinds = {
         IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],

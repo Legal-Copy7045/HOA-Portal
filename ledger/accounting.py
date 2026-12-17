@@ -83,6 +83,7 @@ GL_LABELS = {
     "legal_cost": "Collection costs and attorney fees recovered",
     # Fees and fines (D-FEES)
     "returned_check_fee": "Returned check fees",
+    "check_fee": "Check payment fees",
     # Bad-debt write-offs (0.55.0)
     "bad_debt": "Bad debt (charges written off)",
     "bad_debt_recovered": "Recovered bad debt",
@@ -120,6 +121,7 @@ GL_GROUPS = [
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
             ("returned_check_fee", "The fee for a check or bank payment returned unpaid."),
+            ("check_fee", "The optional convenience fee for paying by check."),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
             (
                 "credit",
@@ -483,6 +485,7 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
 
     # D-FEES: a returned-check fee is income of its own (and so is its reversal).
     returned_fees = returned_checks.fee_entry_ids(end)
+    check_fees = returned_checks.check_fee_entry_ids(end)
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
@@ -604,6 +607,8 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             income = gl.get(kind, gl["other_charge"])
             if kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in returned_fees:
                 income = gl["returned_check_fee"]
+            elif kind == EntryKind.OTHER_CHARGE and (e.reverses_id or e.pk) in check_fees:
+                income = gl["check_fee"]
             pair(
                 e.posted_on,
                 "Owner charges",

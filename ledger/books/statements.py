@@ -308,6 +308,7 @@ def income_accounts() -> dict[str, list[str]]:
             gl.get("legal_cost"),
             gl.get("card_surcharge"),
             gl.get("returned_check_fee"),
+            gl.get("check_fee"),
             gl.get("bad_debt_recovered"),
             cats.get("interest_income"),
             cats.get("other_income"),
@@ -615,6 +616,7 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
             "credit",
             "card_surcharge",
             "returned_check_fee",  # D-FEES: its own account from 0.126
+            "check_fee",  # D-FEES: the convenience fee for paying by check
             # Charged to members as members (D75, D80, D82): special
             # assessments, interest on their overdue balances and collection
             # costs recovered. Bank interest (a bank category) is not.

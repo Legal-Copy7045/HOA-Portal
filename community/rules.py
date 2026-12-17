@@ -1056,6 +1056,21 @@ REGISTRY: dict[str, RuleSpec] = {
                 ("no", "No"),
             ),
         ),
+        # Owner 2026-12-17 (D-FEES): an optional convenience fee for paying by
+        # check, set by board resolution, added to the account when a check
+        # is recorded; told to owners wherever they are told how to pay by check.
+        RuleSpec(
+            "payments.check_fee_cents",
+            "Convenience fee for each payment by check",
+            CENTS,
+            None,
+            "Online payments",
+            "Optional, and only while checks are accepted (above). Added to the owner's "
+            "account when a check payment is recorded, and shown wherever owners are told how "
+            "to pay by check. Blank: no fee. Needs the board resolution that sets it.",
+            citation_required=True,
+            optional=True,
+        ),
         # Disbursements (D52): money paid back to owners.
         RuleSpec(
             "disbursement.surplus_by_share_paid",

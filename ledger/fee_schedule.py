@@ -293,6 +293,38 @@ def _surcharge(gl, request=None) -> Fee:
     )
 
 
+def _check_fee(gl, request=None) -> Fee:
+    from payments import services as payment_services
+
+    cents, citation = _cited(payment_services.CHECK_FEE_RULE)
+    accepted = payment_services.checks_accepted(request)
+    on = bool(cents) and bool(citation) and accepted
+    why = ""
+    if not cents:
+        why = "The board has set no check fee."
+    elif not citation:
+        why = "The fee needs the board resolution that sets it."
+    elif not accepted:
+        why = "Checks are not accepted now."
+    return Fee(
+        key="check_fee",
+        name="Check payment fee",
+        amount=format_cents(cents) if cents else "None",
+        applies="Each time a payment by check is recorded, while the association accepts "
+        "checks. Owners are told wherever they are told how to pay by check. Taken back if "
+        "the bank returns the check.",
+        status=CHARGED if on else NOT_CHARGED,
+        why_not=why,
+        authority=_authority(citation),
+        account=gl.get("check_fee", ""),
+        budget=_budget_words("check_fee"),
+        settings=[
+            _setting(payment_services.CHECK_FEE_RULE, "Check fee"),
+            _setting(payment_services.ACCEPT_CHECKS_RULE, "Accept checks"),
+        ],
+    )
+
+
 def _capital(gl) -> Fee:
     from ledger import capital_contribution
 
@@ -364,6 +396,7 @@ def schedule(request=None, *, with_accounts: bool = True) -> list[Fee]:
         _legal_costs(gl, request),
         _resale(gl),
         _surcharge(gl, request),
+        _check_fee(gl, request),
         _capital(gl),
         _chargebacks(gl),
         _fines(),

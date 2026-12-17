@@ -256,6 +256,7 @@ class IncomeSource(models.TextChoices):
     COLLECTION_COSTS = "collection_costs", "Collection costs recovered"
     RETURNED_CHECKS = "returned_checks", "Returned check fees"
     CARD_SURCHARGE = "card_surcharge", "Credit card surcharges"
+    CHECK_FEES = "check_fees", "Check payment fees"
 
 
 class LineRole(models.TextChoices):
@@ -651,7 +652,11 @@ OWNER_FINANCE_GL = {
 # practice" for every fee): the returned-check fee is income of its own, not
 # one of the other owner charges (it was 4910 before 0.126; ledger migration
 # 0080 keeps closed months on the old account).
-FEE_GL = {"returned_check_fee": "4120 Returned check fees"}
+FEE_GL = {
+    "returned_check_fee": "4120 Returned check fees",
+    # Owner 2026-12-17: the optional convenience fee for paying by check.
+    "check_fee": "4130 Check payment fees",
+}
 # Each fee's budget income source and the Accounting setup keys its actual is
 # read from (ledger.books.statements.income_accounts). A source not listed
 # here (assessments, resale fees, special assessments, capital contributions)
@@ -662,6 +667,7 @@ FEE_INCOME_KEYS = {
     "collection_costs": ("legal_cost",),
     "returned_checks": ("returned_check_fee",),
     "card_surcharge": ("card_surcharge",),
+    "check_fees": ("check_fee",),
 }
 
 # Bad-debt write-offs (0.55.0, ledger/writeoffs.py): the expense a write-off
@@ -1643,7 +1649,7 @@ from ledger.models_capital import *  # noqa: E402, F403
 from ledger.models_chart import *  # noqa: E402, F403
 
 # Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
-from ledger.models_collect import CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
+from ledger.models_collect import CheckFee, CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
 
 # Financial controls (0.55.0): bank signers, check signatures and owners'
 # approval of an assessment increase above the cap (append-only).

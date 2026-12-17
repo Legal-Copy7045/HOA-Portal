@@ -13,3 +13,6 @@
 - feature: "Each fee may have its own budget income line, read before Other income; before the books, Other income counts every fee without its own line (interest and collection costs included); interest on fees needs its citation"
   since: "0.126.0"
   match: ["^unit:ledger/tests/test_fees_and_fines.py::test_each_fee_can_have", "^unit:ledger/tests/test_fees_and_fines.py::test_before_the_books", "^unit:ledger/tests/test_fees_and_fines.py::test_interest_on_fees"]
+- feature: "Check convenience fee (owner 2026-12-17): optional board-set fee with its resolution, charged once per check payment a person records while checks are accepted, booked to 4130 Check payment fees with its own budget line, told to owners on My account and every how-to-pay-by-check line, taken back when the bank returns the check"
+  since: "0.126.0"
+  match: ["^unit:ledger/tests/test_fees_and_fines.py::test_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_no_check_fee", "^unit:ledger/tests/test_fees_and_fines.py::test_a_returned_check_takes", "^unit:ledger/tests/test_fees_and_fines.py::test_owners_are_told_the_check_fee"]

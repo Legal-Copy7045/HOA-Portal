@@ -315,3 +315,92 @@ def test_budget_and_money_and_finance_overview_link_the_schedule(client, homes):
     client.force_login(homes["board"])
     body = client.get(reverse("finance_overview")).content.decode()
     assert reverse("fees_and_fines") in body
+
+
+# --- Check convenience fee (owner 2026-12-17) ------------------------------------------------
+
+
+def _checks_on(board, fee="200", citation=CITE):
+    _set("payments.accept_checks", "yes", board)
+    if fee is not None:
+        _set("payments.check_fee_cents", fee, board, citation=citation)
+
+
+def _check(lot, manager, ref="2001", method="check"):
+    return ledger.record_payment(
+        lot=lot,
+        amount_cents=10000,
+        received_on=timezone.localdate(),
+        method=method,
+        reference=ref,
+        actor=manager,
+    )
+
+
+def test_check_fee_is_charged_once_per_check_and_booked_to_its_own_account(homes):
+    from ledger.accounting import journal_lines
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    payment = _check(homes["lot"], homes["manager"])
+    with system_access("test"):
+        row = CheckFee.objects.get(payment=payment)
+    assert row.fee.amount_cents == 200 and row.fee.kind == EntryKind.OTHER_CHARGE
+    assert CITE in row.fee.description
+    assert row.fee.account_id == payment.account_id
+    _check(homes["lot"], homes["manager"], ref="cash-1", method="cash")
+    with system_access("test"):
+        assert CheckFee.objects.count() == 1  # cash carries no check fee
+    today = timezone.localdate()
+    lines = journal_lines(today - datetime.timedelta(days=1), today)
+    assert ("4130 Check payment fees", 200) in _credits(lines)
+    assert statements.income_accounts()[IncomeSource.CHECK_FEES] == ["4130 Check payment fees"]
+
+
+def test_no_check_fee_without_a_resolution_or_while_checks_are_not_accepted(homes):
+    from ledger.models_collect import CheckFee
+
+    with pytest.raises(Exception, match="citation"):
+        _set("payments.check_fee_cents", "200", homes["board"], citation="")
+    _set("payments.check_fee_cents", "200", homes["board"])
+    _set("payments.accept_checks", "no", homes["board"])
+    _check(homes["lot"], homes["manager"])
+    with system_access("test"):
+        assert not CheckFee.objects.exists()
+    assert not _row("check_fee").charged
+    # The system's own payments (imports) never carry it.
+    _set("payments.accept_checks", "yes", homes["board"])
+    ledger.record_payment(
+        lot=homes["lot"],
+        amount_cents=500,
+        received_on=timezone.localdate(),
+        method="check",
+        reference="imp-1",
+        actor=SYSTEM,
+    )
+    with system_access("test"):
+        assert not CheckFee.objects.exists()
+
+
+def test_a_returned_check_takes_its_check_fee_back(homes):
+    from ledger.models_collect import CheckFee
+
+    _checks_on(homes["board"])
+    payment = _check(homes["lot"], homes["manager"])
+    rc.record(payment, actor=homes["manager"])
+    with system_access("test"):
+        fee = CheckFee.objects.get(payment=payment).fee
+        assert LedgerEntry.objects.filter(reverses=fee).exists()
+
+
+def test_owners_are_told_the_check_fee_before_paying_by_check(client, homes):
+    from payments import services as payment_services
+
+    _checks_on(homes["board"])
+    assert "$2.00 convenience fee" in payment_services.check_lead(online=False)
+    client.force_login(homes["owner"])
+    body = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="check-fee"' in body and "$2.00 convenience fee" in body
+    row = _row("check_fee")
+    assert row.charged and row.amount == "$2.00" and row.account == "4130 Check payment fees"
+    assert "Check payment fee: $2.00." in fee_schedule.certificate_text()
