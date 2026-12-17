@@ -11,6 +11,7 @@ from unittest import mock
 
 import pytest
 from django.test import RequestFactory
+from django.urls import reverse
 from django.utils import timezone
 
 from arc import services as arc_services
@@ -156,3 +157,13 @@ def test_a_question_about_nothing_personal_and_unmatched_never_calls_the_ai(on, 
     with mock.patch("core.ai.answer_question") as fake:
         assistant.ask("zzzz qqqq", actor=owner)
     assert not fake.called
+
+
+def test_send_me_my_statement_offers_a_download_the_person_taps(on, owner, lot):
+    answer, _ = _ask("Send me my latest statement", owner, "statement")
+    line = answer.mine.lines[0]
+    assert line.text == "Download your statement (PDF)"
+    assert line.url == reverse("my_statement_pdf", args=[lot.pk])
+    stranger = make_member(lots=[LotFactory()])
+    other, _ = _ask("Send me my latest statement", stranger, "statement")
+    assert all(str(lot.pk) + "/" not in (x.url or "") for x in other.mine.lines)

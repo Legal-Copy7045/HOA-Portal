@@ -23,7 +23,7 @@ from django.utils import timezone
 from core import policy
 
 # What the AI may say a question is about. Anything else is "none".
-OWNER_INTENTS = ("balance", "my_arc", "my_requests", "next_meeting")
+OWNER_INTENTS = ("balance", "statement", "my_arc", "my_requests", "next_meeting")
 BOARD_INTENTS = ("arc_queue", "waiting")
 INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS)
 
@@ -149,6 +149,29 @@ def _balance(user, request) -> Mine | None:
                     f"{where}next charge: {c.description}, "
                     f"{_money(c.amount_cents)} on {_day(c.due_on)}."
                 )
+            )
+    if not out.lines:
+        out.lines.append(Line("There's no account in your name today."))
+    out.link = _link("Open My account", "my_account", request)
+    return out
+
+
+def _statement(user, request) -> Mine | None:
+    """A download button per account home: the same PDF as My account's
+    (owner 2026-12-17: the person taps it; the assistant sends nothing)."""
+    from community.models import Lot
+
+    if not policy.can(user, "ledger.view_own"):
+        return None
+    roles = _current_roles(user)
+    lots = list(Lot.objects.for_user(user).filter(pk__in=roles.account_lot_ids).order_by("number"))
+    out = Mine("statement", "Your statement")
+    for lot in lots:
+        url = _url("my_statement_pdf", lot.pk, request=request)
+        if url:
+            words = "Download your statement (PDF)"
+            out.lines.append(
+                Line(f"{words}: {lot.street_address}" if len(lots) > 1 else words, url)
             )
     if not out.lines:
         out.lines.append(Line("There's no account in your name today."))
@@ -284,6 +307,8 @@ def answer(intent: str, user, request=None) -> Mine | None:
     board = _board_view(user, request)
     if intent == "balance":
         return _balance(user, request)
+    if intent == "statement":
+        return _statement(user, request)
     if intent == "my_arc":
         return _my_arc(user, request)
     if intent == "my_requests":
