@@ -94,6 +94,7 @@ SURFACED = {
     "rules.loosen": "core.delayed.board_items",
     "setup_mode.reopen": "core.delayed.board_items",  # 0.105.0, D-SETUPREOPEN
     "books.close_history": "ledger.books.close_history.board_items",  # 0.112.0
+    "payments.refund_request": "payments.refund_requests.board_items",  # D-REFUND-REQUEST
     "approval_rules.loosen": "core.delayed.board_items",
 }
 

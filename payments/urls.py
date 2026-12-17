@@ -37,6 +37,22 @@ urlpatterns = [
         views.stripe_difference_decide,
         name="stripe_difference_decide",
     ),
+    # Refund requests (D-REFUND-REQUEST): ask, decide (POST), the Stripe steps.
+    path(
+        "finance/online-payments/<int:pk>/refund/",
+        views.refund_request_new,
+        name="refund_request_new",
+    ),
+    path(
+        "finance/online-payments/refunds/<int:pk>/",
+        views.refund_request,
+        name="refund_request",
+    ),
+    path(
+        "finance/online-payments/refunds/<int:pk>/decide/",
+        views.refund_request_decide,
+        name="refund_request_decide",
+    ),
     # Automatic payments (D46)
     path("my-account/<int:lot_id>/autopay/", views.autopay, name="autopay"),
     path("my-account/<int:lot_id>/autopay/start/", views.autopay_start, name="autopay_start"),

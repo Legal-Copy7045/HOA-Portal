@@ -1,0 +1,14 @@
+# Refund requests for online payments (owner 2026-12-17, D-REFUND-REQUEST).
+# `match` runs over "<stage>:<check>". IDs are issued by the integrator.
+- feature: "Home account → an online payment's Actions → Refund this payment: amount off the account (at most the payment left and the account's credit) and a reason; a different board member approves by the approval rule (setup mode, sole board member, one board member recorded alone); refuse, withdraw, cancel an approved one; never on one's own home; owners, the manager and the auditor neither ask nor approve and never see a request; the request's page gives the Stripe Dashboard steps for that payment (amount with the surcharge share, link, reason); a refund of exactly that amount is recorded on the account by itself within 15 minutes and the owners are emailed without naming the supplier; another amount is flagged; an approved refund not made is emailed to the board after 3 days; payments over 170 days old go by check; append-only records"
+  since: "next"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:payments/tests/test_refund_requests\\.py::test_"
+    - "^unit:payments/tests/test_payment_scenarios\\.py::test_refund_request_of_an_overpayment_books_and_reconciles$"
+- feature: "Refunds and disputes made in the Stripe Dashboard show in My items within about 15 minutes (two list calls every 15 minutes, the last two hours); the nightly check over 120 days stays the safety net"
+  since: "next"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:payments/tests/test_refund_requests\\.py::test_a_refund_made_at_stripe_without_a_request_shows_within_the_quarter_hour$"
+    - "^unit:payments/tests/test_refund_requests\\.py::test_an_older_refund_waits_for_the_daily_check$"

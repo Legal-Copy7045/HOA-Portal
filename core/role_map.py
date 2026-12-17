@@ -385,6 +385,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "payments.manage": "Close online-payment problems, refunds and disputes",
             "payments.difference_propose": "Propose closing an explained difference with Stripe",
             "payments.difference_confirm": "Confirm closing an explained difference with Stripe",
+            "payments.refund_approve": "Approve a refund of an online payment",
             "letters.manage": "Set letter wording and the resale certificate facts",
         },
     ),
@@ -552,6 +553,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "payments.manage",
         "payments.difference_propose",
         "payments.difference_confirm",
+        "payments.refund_approve",
         "payment_plan.prepare",
         "payment_plan.approve",
         "writeoff.propose",
@@ -595,6 +597,7 @@ PREVIOUS_STEP = {
     "books.journal_approve": "not the person who entered it",
     "chargeback.approve": "not the board member who proposed it",
     "payments.difference_confirm": "not the person who proposed closing it",
+    "payments.refund_approve": "not the board member who asked for the refund",
     "interfund.approve": "not the board member who proposed it",
     "system.approve_keys": "not the person who entered the change",
     "capital_project.approve": "not the person who entered it",
@@ -619,6 +622,8 @@ ALWAYS_SECOND = {
     "payments.difference_confirm": "a second board member confirms closing a difference with "
     "Stripe (alone only in initial setup mode)",
     "interfund.approve": "a second board member approves a loan between funds",
+    "payments.refund_approve": "a second board member approves refunding an online payment "
+    "(alone only by the approval rule, initial setup mode or as the board's only member)",
     "login.remove_approve": "a second board member approves removing a login (alone only in "
     "initial setup mode)",
 }

@@ -185,6 +185,8 @@ def test_the_registry_covers_every_inventory_action():
         "setup_mode.reopen",
         # D-HISTORY-CLOSE (0.112.0, owner 2026-12-15): close the history in one go.
         "books.close_history",
+        # D-REFUND-REQUEST (owner 2026-12-17): refund an online payment.
+        "payments.refund_request",
     }
 
 
@@ -420,6 +422,8 @@ OLD = {
     "setup_mode.reopen": [(OTHER, None, None, None, True)] * 3,
     # D-HISTORY-CLOSE (0.112.0): a different board member; setup mode alone.
     "books.close_history": [(OTHER, None, None, True, True)] * 3,
+    # New (D-REFUND-REQUEST): a different board member, as the other money rows.
+    "payments.refund_request": [(OTHER, None, None, True, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
     # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
     "requests.household_private": [(ONE, None, 0, True, True)] * 3,

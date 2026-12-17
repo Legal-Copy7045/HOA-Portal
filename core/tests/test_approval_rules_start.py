@@ -145,6 +145,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "live.minutes_publish",  # 0.90.0, D195
         "setup_mode.reopen",  # 0.105.0, D-SETUPREOPEN
         "books.close_history",  # 0.112.0, D-HISTORY-CLOSE
+        "payments.refund_request",  # D-REFUND-REQUEST, owner 2026-12-17
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 
