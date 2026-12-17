@@ -18855,3 +18855,4 @@ UNIT-24651: "ledger/tests/test_finance_fix2.py::test_vendor_refund_goes_back_to_
 UNIT-24652: "ledger/tests/test_finance_fix2.py::test_adjustment_needs_a_note"
 UNIT-24653: "ledger/tests/test_finance_fix2.py::test_allowance_is_suggested_and_proposed_as_an_adjusting_entry"
 UNIT-24654: "ledger/tests/test_finance_fix2.py::test_allowance_after_the_last_month_closed_is_not_proposed"
+UNIT-25500: "operations/tests/test_invoice_spending.py::test_the_spent_so_far_note_wraps_inside_the_card"

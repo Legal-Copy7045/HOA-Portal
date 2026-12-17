@@ -430,6 +430,8 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.25rem; margin: 0; }
 .kv dt { color: var(--muted); font-size: .9rem; }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
+/* Nightly walk 2026-12-17: an explanation inside a figure cell (.num keeps figures on one line) wraps on its own line instead of spilling out of the card. */
+.num .num-note { display: block; white-space: normal; }
 /* Phones: the label above its value, one column (WT-015, WT-023). */
 @media (max-width: 640px) {
   .kv { grid-template-columns: minmax(0, 1fr); gap: .1rem 0; }
