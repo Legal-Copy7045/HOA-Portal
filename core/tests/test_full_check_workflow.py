@@ -1,8 +1,8 @@
 """The weekly full check computed on GitHub (.github/workflows/full-check.yml, owner 2026-12-01):
 Sundays 04:17 UTC and by hand, GitHub's own runner, least permissions, pinned actions, the same
 database and browser set-up as CI's page crawl, every stage plus the walkthrough and the simulation,
-the reviewer briefs, one artifact full-check-<sha> kept one day after a privacy check, and a quiet
-skip when main has not changed since the newest logged full check."""
+the reviewer briefs, one artifact full-check-<sha> kept three days after a privacy check, and a
+quiet skip when main has not changed since the newest logged full check."""
 
 import importlib.util
 import re
@@ -67,6 +67,9 @@ def test_one_job_least_permissions_on_githubs_runner_with_a_generous_timeout():
     assert job["if"] == "github.ref == 'refs/heads/main'"
     # The simulation alone takes 1 to 3 hours; GitHub stops a hosted job at 360 minutes.
     assert 180 <= job["timeout-minutes"] < 360
+    # The simulation may use the job's time, leaving 20 minutes or more for briefs and upload.
+    sim_minutes = int(job["env"]["REGRESSION_SIM_TIMEOUT"]) / 60
+    assert 240 <= sim_minutes <= job["timeout-minutes"] - 20
 
 
 def test_actions_are_pinned_by_commit_like_ci():
@@ -119,13 +122,14 @@ def test_every_stage_plus_the_walkthrough_and_the_simulation_then_the_briefs():
     assert "steps.stages.outcome" in result["env"]["STAGES"] and "exit 1" in result["run"]
 
 
-def test_one_artifact_per_commit_kept_one_day_and_only_after_its_check():
+def test_one_artifact_per_commit_kept_three_days_and_only_after_its_check():
     job = _job()
     check = _step(job, "full_check.py artifact")
     upload = _step(job, "actions/upload-artifact@")
     assert upload["with"]["name"] == "full-check-${{ github.sha }}"
     assert upload["with"]["path"] == "regression/out"
-    assert upload["with"]["retention-days"] == 1
+    # GitHub starts the Sunday run hours late; the review session reads it on Monday (2026-12-17).
+    assert upload["with"]["retention-days"] == 3
     assert upload["with"]["if-no-files-found"] == "error"
     assert check["id"] == "artifact"
     assert "steps.artifact.outcome == 'success'" in upload["if"]
@@ -306,8 +310,10 @@ def test_sign_in_material_and_snapshots_are_removed_before_the_check(tmp_path):
     (out / "simulation").mkdir()
     (out / "simulation" / "month-06.dump").write_bytes(b"PGDMP")
     (out / "media" / "hoa_reg_pages").mkdir(parents=True)
+    (out / "flow-files").mkdir()
+    (out / "flow-files" / "w9-walk.pdf").write_bytes(b"%PDF-1.7")  # refused on 2026-12-13
     removed = full_check.clean(out)
-    assert set(removed) == set(full_check.SIGN_IN_FILES) | {"simulation/", "media/"}
+    assert set(removed) == set(full_check.SIGN_IN_FILES) | {"simulation/", "media/", "flow-files/"}
     assert full_check.problems(out) == []
     assert not (out / "simulation").exists()
 

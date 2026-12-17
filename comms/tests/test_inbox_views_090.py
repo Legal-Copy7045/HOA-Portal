@@ -596,3 +596,42 @@ def test_email_page_says_not_yet_sorted(client, world):
     html = client.get(reverse("inbox_email", args=[other.pk])).content.decode()
     assert 'data-testid="hold">Why it waits: Not yet sorted.<' in html
     assert "Other email" not in html.split("<main", 1)[-1]
+
+
+# --- 0.125.1 (2026-12-17 full check SEC-001): an inbox file opened is audited and sandboxed ---
+
+
+def test_an_inbox_file_download_is_audited_private_and_sandboxed(client, world):
+    from django.core.files.base import ContentFile
+
+    from audit.models import AuditEvent
+
+    email = mail()
+    with system_access("t"):
+        att = InboundAttachment(
+            email=email,
+            original_filename="invoice.pdf",
+            content_type="application/pdf",
+            size=9,
+            sha256="0" * 64,
+            scan_result="clean",
+        )
+        att.file.save("invoice.pdf", ContentFile(b"%PDF-1.4\n"), save=False)
+        att.save()
+    client.force_login(world["board"])
+    response = client.get(reverse("inbox_attachment", kwargs={"pk": email.pk, "file_id": att.pk}))
+    assert response.status_code == 200
+    assert b"".join(response.streaming_content) == b"%PDF-1.4\n"
+    assert response["Cache-Control"] == "private, no-store"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response["Content-Security-Policy"] == "default-src 'none'; sandbox"
+    with system_access("t"):
+        [event] = AuditEvent.objects.filter(action="inbox.attachment_downloaded")
+    assert event.metadata == {"email_id": email.pk, "attachment_id": att.pk}
+    assert event.actor_id == world["board"].pk
+    # An owner never reaches it, and nothing is logged for the refusal.
+    client.force_login(world["owner_a"])
+    refused = client.get(reverse("inbox_attachment", kwargs={"pk": email.pk, "file_id": att.pk}))
+    assert refused.status_code in (403, 404)
+    with system_access("t"):
+        assert AuditEvent.objects.filter(action="inbox.attachment_downloaded").count() == 1
