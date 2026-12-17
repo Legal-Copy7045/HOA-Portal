@@ -146,6 +146,7 @@ def test_the_owners_table_has_57_rows_each_mapped():
         "setup_mode.reopen",  # 0.105.0, D-SETUPREOPEN
         "books.close_history",  # 0.112.0, D-HISTORY-CLOSE
         "assistant.turn_on",  # D-ASSISTANT (2026-12-17): a second board member turns it on
+        "community.delivery_request",  # D-NOLOGIN, owner 2026-12-17
     }
     assert set(keys) | extra == set(ar.REGISTRY)
 

@@ -1,0 +1,13 @@
+# Email for owners without a login (D-NOLOGIN, owner 2026-12-17). `match` runs over "<stage>:<check>".
+- feature: "Statements, generated letters and ARC notices go by email at the email on file to an owner who chose email, login or not; without consent or an email they stay paper; the statement email to an owner without a login has no signed-in links"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_delivery_no_login\\.py::test_(email_on_file|a_consenting_owner|without_consent|the_statement_email|generated_letters|arc_notices)"]
+- feature: "Voting notices: an owner without a login who chose email gets the notice by email and that home gets no paper letter (owner 2026-12-17, Email only, no paper)"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_delivery_no_login\\.py::test_voting_notice"]
+- feature: "Board records an owner's request for email or mail (owner without a login): approval rule community.delivery_request, fresh check, never one's own household or a login, note required, confirmation email, waits in My items for another board member, append-only, owners refused"
+  since: "next"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_delivery_no_login\\.py::test_(one_board_member|switching_back|when_the_rule|refuse_needs|refused_for|email_needs|not_without|never_ones|owners_cannot|records_are|the_person_page)"]

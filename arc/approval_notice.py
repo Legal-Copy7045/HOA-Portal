@@ -326,8 +326,8 @@ def sold(req, decision) -> bool:
 
 def email_targets(person_ids) -> dict[int, list[str]]:
     """Person id -> the addresses an official notice may be emailed to
-    (D44, owner 2026-12-04 review H1): an active login with an email whose
-    owner agreed to notices by email, plus their consented notice copies;
+    (D44, owner 2026-12-04 review H1): the email on file (login or not,
+    D-NOLOGIN) of an owner who agreed to notices by email, plus their consented notice copies;
     never an address with a hard bounce (or complaint) since it was last
     cleared (review M3). Everyone else gets paper. A few queries for any
     number of people."""
@@ -346,11 +346,14 @@ def email_targets(person_ids) -> dict[int, list[str]]:
         )
         if not consent:
             return {}
-        people = list(
-            Person.objects.filter(
-                pk__in=consent, user__is_active=True, user__email__gt=""
-            ).values_list("pk", "user__email")
-        )
+        # D-NOLOGIN (owner 2026-12-17): the email on file, login or not.
+        from community.services import email_on_file
+
+        people = [
+            (p.pk, address)
+            for p in Person.objects.filter(pk__in=consent).select_related("user")
+            if (address := email_on_file(p))
+        ]
         copies: dict[int, list[str]] = {}
         for pid, value in ContactMethod.objects.filter(
             person_id__in=[p for p, _ in people], kind=ContactMethodKind.EMAIL, notices=True

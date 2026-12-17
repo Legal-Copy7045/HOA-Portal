@@ -75,7 +75,8 @@ def w():
     _profile(
         _person(chose_email), electronic_notice_consent=True, consent_changed_at=timezone.now()
     )
-    # 5: chose email but has no login -> paper (the statement email needs a login).
+    # 5: chose email but has no login -> email at the email on file (D-NOLOGIN,
+    # owner 2026-12-17: a login is the owner's choice).
     no_login_email = PersonFactory(display_name="Ed Email")
     community.record_ownership(
         person=no_login_email, lot=lots[4], start_date=days_ago(100), actor=SYSTEM
@@ -103,8 +104,9 @@ def test_who_gets_paper_and_who_gets_email(w):
 
     _rule("statements.paper_frequency", "monthly")
     lots = w["lots"]
-    assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[4].pk}
-    # The email: homes 2 and 4 (a login that chose email).
+    assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk}
+    # The email: homes 2 and 4 (a login that chose email) and 5 (chose email,
+    # no login: the email on file, D-NOLOGIN).
     from ledger.accounts import current_account_id
 
     def emailed(lot):
@@ -113,7 +115,7 @@ def test_who_gets_paper_and_who_gets_email(w):
 
             return bool(recipients(Account.objects.get(pk=current_account_id(lot.pk))))
 
-    assert [emailed(lot) for lot in lots] == [False, True, False, True, False]
+    assert [emailed(lot) for lot in lots] == [False, True, False, True, True]
     # One channel per person: no home is in both lists.
     both = {lot.pk for lot in lots if emailed(lot)} & _homes(paper_statement_groups())
     assert both == set()
@@ -166,7 +168,7 @@ def test_batch_only_homes_with_a_balance_owed(w):
     mailing = paper_statements.prepare(actor=w["manager"])
     assert mailing.kind == MailingKind.STATEMENT
     assert mailing.statement_period == f"{TODAY:%Y-%m}"
-    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[4].pk}
+    assert {g["lot"] for g in mailing.groups} == {lots[2].pk}
     assert AuditEvent.objects.filter(action="mailing.created", target_id=str(mailing.pk)).exists()
 
 
@@ -237,7 +239,7 @@ def test_batch_pdf_has_cover_list_and_each_statement(w, client):
     response = client.get(reverse("paper_mail_letters", args=[mailing.pk]))
     assert response.status_code == 200
     text = pdf_text(response.content)
-    assert text.count("Account statement as of") == 3
+    assert text.count("Account statement as of") == 2
     assert f"Statements for {TODAY:%B %Y}" in text and "do not mail it" in text
     assert "Nora Nologin" in text and "1 Example Lane" in text
     assert "How to pay" in text and "PO Box 77" in text and "To pay, mail a check." in text

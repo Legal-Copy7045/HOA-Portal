@@ -4328,17 +4328,32 @@ def statement_by_post(person, profile) -> bool:
     return not statement_by_email(person, profile)
 
 
-def statement_by_email(person, profile) -> bool:
-    """Whether someone gets the periodic statement email: an active login
-    with an address and the delivery choice email (D44 consent). Owner
-    2026-12-08 (0.88.0): "If the HO hasn't opted into email, then we should
-    mail everything, including statements": an owner who chose mail or never
-    answered gets the statement on paper, whatever was set before; 0.86.0's
-    "keep emailing until the association mails statements" and D42's
-    "email until they answer" are gone."""
+def email_on_file(person) -> str:
+    """Where email for ``person`` goes, login or not (D-NOLOGIN, owner
+    2026-12-17: "owners need to exist in the portal, whether they choose to
+    create a login is their choice"): their sign-in email while they have a
+    login (none while it is switched off), else, with no login, the email on
+    record for them (the person page's "Email on record", the register
+    import). "" when there is none.
+    The caller loads ``person.user`` (select_related) where it loops."""
     user = person.user if person.user_id else None
-    has_login = bool(user is not None and user.is_active and user.email)
-    return has_login and delivery_choice(profile) == EMAIL
+    if user is not None:
+        # A login switched off (suspended or removed) gets nothing by email,
+        # as before: that is a security step, not a delivery choice.
+        return (user.email or "").strip().lower() if user.is_active else ""
+    return (person.email or "").strip().lower()
+
+
+def statement_by_email(person, profile) -> bool:
+    """Whether someone gets the periodic statement email: the delivery
+    choice email (D44 consent) and an email on file (``email_on_file``),
+    login or not (D-NOLOGIN, owner 2026-12-17: send as little as possible by
+    post; a login is the owner's choice). Owner 2026-12-08 (0.88.0): "If the
+    HO hasn't opted into email, then we should mail everything, including
+    statements": an owner who chose mail or never answered gets the
+    statement on paper; 0.86.0's "keep emailing until the association mails
+    statements" and D42's "email until they answer" are gone."""
+    return delivery_choice(profile) == EMAIL and bool(email_on_file(person))
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:

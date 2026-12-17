@@ -126,6 +126,9 @@ variants:
   books.close_history:
     persona: "board member"
     variant: "Close every month and year of the imported history at once: switch the fresh check off (a loosening: a second board member agrees); asking then no longer asks for a passkey or app check, and a different board member must still confirm."
+  community.delivery_request:
+    persona: "board member"
+    variant: "Record an owner's request for email or mail (owner without a login): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the request then waits in another board member's My items, who approves it on the person page."
   books.opening_correction:
     persona: "board member"
     variant: "Correct an opening balance after the lock: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
