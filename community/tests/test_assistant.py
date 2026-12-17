@@ -220,8 +220,18 @@ def test_what_is_sent_has_personal_details_removed(on, owner):
 
 def test_the_ai_call_sends_no_tools_and_counts_its_tokens(on, owner, settings):
     reply = {
-        "candidates": [{"content": {"parts": [{"text": '{"found": false, "summary": "", '
-                                               '"passages": [], "next_step": "none"}'}]}}],
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": '{"found": false, "summary": "", '
+                            '"passages": [], "next_step": "none"}'
+                        }
+                    ]
+                }
+            }
+        ],
         "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 60},
     }
     sent = {}

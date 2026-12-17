@@ -491,6 +491,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # the owners' guide may ask it; answers come from that guide and the
     # adopted governing documents only.
     "assistant.ask": RESIDENTS | {BOARD, MANAGER},
+    # Release B: the questions people asked (no names), for the board.
+    "assistant.review": frozenset({BOARD}),
     "guide.board": frozenset({BOARD}),
     "guide.manager": frozenset({BOARD, MANAGER}),
     "guide.arc": frozenset({BOARD, ARC_REVIEWER}),

@@ -24,6 +24,7 @@ class AssistantPassage(models.Model):
     class Source(models.TextChoices):
         GUIDE = "guide", "Help guide"
         DOCUMENT = "document", "Governing document"
+        SETTING = "setting", "Portal setting"
 
     source = models.CharField(max_length=10, choices=Source.choices)
     # The governing document's kind (declaration, bylaws, rules, amendment),
@@ -37,6 +38,12 @@ class AssistantPassage(models.Model):
     url = models.CharField(max_length=300)  # a portal path, never outside
     text = models.TextField()
     position = models.PositiveIntegerField(default=0)
+    # Release B, amendments: the section number of a document passage
+    # ("5.1(g)"), the section an amendment passage changes ("5.1"), and the
+    # amendment's date (the newest amendment wins).
+    section = models.CharField(max_length=20, blank=True)
+    amends = models.CharField(max_length=20, blank=True)
+    dated = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["source", "position", "id"]

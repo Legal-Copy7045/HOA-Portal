@@ -87,6 +87,7 @@ class Migration(migrations.Migration):
                         choices=[
                             ("guide", "Help guide"),
                             ("document", "Governing document"),
+                            ("setting", "Portal setting"),
                         ],
                         max_length=10,
                     ),
@@ -97,6 +98,9 @@ class Migration(migrations.Migration):
                 ("url", models.CharField(max_length=300)),
                 ("text", models.TextField()),
                 ("position", models.PositiveIntegerField(default=0)),
+                ("section", models.CharField(blank=True, max_length=20)),
+                ("amends", models.CharField(blank=True, max_length=20)),
+                ("dated", models.DateField(blank=True, null=True)),
                 (
                     "document",
                     models.ForeignKey(

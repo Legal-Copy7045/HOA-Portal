@@ -41,6 +41,7 @@ import re
 from dataclasses import dataclass, field
 
 from django.db import transaction
+from django.db.models import Q
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -84,7 +85,15 @@ NEXT_STEPS = {
     "meetings": ("Open Meetings", "meetings", "meeting.view"),
     "votes": ("Open Votes", "votes", "vote.view"),
     "help": ("Open Help", "help", "help.view"),
+    "vendors": ("Open Vendor reviews", "vendor_reviews", "vendor_review.view"),
+    # Board and manager pages (release B), offered only in the board view.
+    "my_items": ("Open My items", "my_items", "assistant.ask"),
+    "arc_queue": ("Open Architectural requests", "arc_list", "arc.view_all"),
+    "invoices": ("Open Invoices", "invoices", "invoice.enter"),
+    "approval_rules": ("Open Approval rules", "approval_rules", "approval_rules.view"),
+    "inbox": ("Open the Inbox", "inbox", "inbox.view"),
 }
+BOARD_STEPS = frozenset({"arc_queue", "invoices", "approval_rules", "inbox"})
 
 STOP = frozenset(
     """a about above after again all am an and any are as at be been before being below
@@ -208,12 +217,21 @@ def scrub(text: str) -> str:
 
 
 def _guide_passages() -> list[dict]:
+    """One passage per task of every Help guide; who may read each guide is
+    decided when searching (``allowed_kinds``)."""
     from community import guides
 
-    guide = guides.get(GUIDE_SLUG)
+    out: list[dict] = []
+    for slug in guides.SLUGS:
+        out.extend(_one_guide(guides.get(slug), slug))
+    return out
+
+
+def _one_guide(guide, slug: str) -> list[dict]:
     if guide is None:
         return []
-    url = reverse("guide", args=[GUIDE_SLUG])
+    url = reverse("guide", args=[slug])
+    prefix = "Help guide" if slug == GUIDE_SLUG else guide.title
     out, chapter, task, lines = [], "", None, []
 
     def close():
@@ -223,9 +241,9 @@ def _guide_passages() -> list[dict]:
                 out.append(
                     {
                         "source": "guide",
-                        "kind": GUIDE_SLUG,
+                        "kind": slug,
                         "title": guide.title,
-                        "label": f"Help guide: {task[0]}",
+                        "label": f"{prefix}: {task[0]}",
                         "url": f"{url}#{task[1]}" if task[1] else url,
                         "text": f"{chapter}: {task[0]}\n{text}" if chapter else text,
                     }
@@ -244,6 +262,56 @@ def _guide_passages() -> list[dict]:
         elif task is not None:
             lines.append(raw)
     close()
+    return out
+
+
+def _setting_passages() -> list[dict]:
+    """Release B: the portal's current settings as passages, for the board
+    and the manager only: each governing or operational rule's value, and
+    each approval rule (who approves, from what amount, any wait)."""
+    from community import rules
+    from core import approval_rules
+
+    out: list[dict] = []
+    try:
+        rules_url = reverse("community_settings")
+    except NoReverseMatch:
+        rules_url = ""
+    for spec in rules.REGISTRY.values():
+        try:
+            shown = rules.value_display(spec, rules.rule(spec.key))
+        except Exception:  # a rule that can't be read is left out
+            log.warning("assistant setting unreadable", extra={"rule": spec.key})
+            continue
+        text = f"{spec.label}: {shown or 'not set'}."
+        if spec.help:
+            text += f" {spec.help}"
+        out.append(
+            {
+                "source": "setting",
+                "kind": "rule",
+                "title": rules.group_title(spec.group) if spec.group else "Settings",
+                "label": f"Setting: {spec.label}",
+                "url": rules_url,
+                "text": text,
+            }
+        )
+    try:
+        approvals_url = reverse("approval_rules")
+    except NoReverseMatch:
+        approvals_url = ""
+    for row in approval_rules.rows():
+        parts = [f"{s.words}: {s.shown}" for s in row.settings if s.shown not in ("", None)]
+        out.append(
+            {
+                "source": "setting",
+                "kind": "approval",
+                "title": "Approval rules",
+                "label": f"Approval rule: {row.entry.name}",
+                "url": approvals_url,
+                "text": f"{row.entry.name}. " + "; ".join(parts) + ".",
+            }
+        )
     return out
 
 
@@ -343,8 +411,10 @@ def _document_passages(kind: str, document) -> list[dict] | None:
         return None
     name = KIND_NAMES.get(kind, "Document") if kind != "amendment" else document.title
     url = reverse("document_detail", args=[document.pk])
+    dated = document.dated_on or timezone.localtime(document.created_at).date()
     out = []
     for number, text in split_sections("\n".join(pages)):
+        amends = _amended_section(text) if kind == "amendment" else ""
         out.append(
             {
                 "source": "document",
@@ -353,20 +423,78 @@ def _document_passages(kind: str, document) -> list[dict] | None:
                 "title": document.title,
                 "label": f"{name} § {number}" if number else f"{name} (opening)",
                 "url": url,
-                "text": text,
+                "text": (f"(Amends § {amends}, dated {dated.isoformat()}.) " if amends else "")
+                + text,
+                "section": number or "",
+                "amends": amends,
+                "dated": dated if kind == "amendment" else None,
             }
         )
     return out
 
 
-def fingerprint() -> str:
+AMENDS = re.compile(r"(?:Section|Sec\.|§)\s*(\d{1,2}\.\d{1,2})(?:\s*\(([a-z]{1,2})\))?", re.I)
+
+
+def _amended_section(text: str) -> str:
+    """The section an amendment passage changes: the first section it names
+    together with "amend", e.g. "Section 5.1(g) of the Declaration is amended"."""
+    if not re.search(r"\bamend", text, re.I):
+        return ""
+    m = AMENDS.search(text)
+    if m is None:
+        return ""
+    return m.group(1) + (f"({m.group(2).lower()})" if m.group(2) else "")
+
+
+def _base(section: str) -> str:
+    return section.split("(", 1)[0]
+
+
+def with_amendments(passages: list) -> list:
+    """Add every amendment passage that changes a section found (newest
+    first), so an answer never quotes a section without what amends it."""
+    from community.models import AssistantPassage
+
+    sections = {_base(p.section) for p in passages if p.section and p.kind != "amendment"}
+    if not sections:
+        return passages
+    have = {p.pk for p in passages}
+    extra = [
+        p
+        for p in AssistantPassage.objects.filter(source="document", kind="amendment")
+        .exclude(amends="")
+        .order_by("-dated", "-position")
+        if _base(p.amends) in sections and p.pk not in have
+    ]
+    return passages + extra[:3]
+
+
+def _amendments_of(passage, sent: list) -> list:
+    if not passage.section or passage.kind == "amendment":
+        return []
+    found = [
+        p
+        for p in sent
+        if p.kind == "amendment"
+        and p.amends
+        and _base(p.amends) == _base(passage.section)
+        and (p.amends == _base(p.amends) or p.amends == passage.section)
+    ]
+    return sorted(found, key=lambda p: p.dated or datetime.date.min, reverse=True)
+
+
+def fingerprint(settings: list[dict] | None = None) -> str:
     from community import guides
 
     h = hashlib.sha256()
-    guide = guides.get(GUIDE_SLUG)
-    h.update((guide.body if guide else "").encode())
+    for slug in guides.SLUGS:
+        guide = guides.get(slug)
+        h.update(f"|{slug}:".encode() + (guide.body if guide else "").encode())
     for kind, document in documents():
         h.update(f"|{kind}:{document.pk}:{document.current_version_id}:{document.title}".encode())
+    for p in settings if settings is not None else _setting_passages():
+        h.update(f"|{p['label']}={p['text']}".encode())
     return h.hexdigest()
 
 
@@ -374,7 +502,8 @@ def ensure_library(*, force: bool = False) -> None:
     """Rebuild the library when the guide or the documents changed."""
     from community.models import AssistantLibrary, AssistantPassage
 
-    want = fingerprint()
+    settings = _setting_passages()
+    want = fingerprint(settings)
     row = AssistantLibrary.objects.filter(pk=1).first()
     if row is not None and row.fingerprint == want and not force:
         return
@@ -385,6 +514,7 @@ def ensure_library(*, force: bool = False) -> None:
             unreadable += 1
         else:
             passages.extend(found)
+    passages.extend(settings)
     with transaction.atomic():
         row, _ = AssistantLibrary.objects.select_for_update().get_or_create(pk=1)
         AssistantPassage.objects.all().delete()
@@ -398,6 +528,9 @@ def ensure_library(*, force: bool = False) -> None:
                 url=p["url"][:300],
                 text=p["text"],
                 position=i,
+                section=p.get("section", "")[:20],
+                amends=p.get("amends", "")[:20],
+                dated=p.get("dated"),
             )
             for i, p in enumerate(passages)
         )
@@ -419,7 +552,24 @@ def terms(question: str) -> list[str]:
     return list(dict.fromkeys(words))[:20]
 
 
-def find(question: str, limit: int = MAX_PASSAGES) -> list:
+def allowed(user, request=None) -> dict:
+    """What this person's answers may come from (release B): the Help guides
+    they may open (only the owners' guide in a board member's homeowner
+    view), every adopted document, and the settings in the board view of the
+    board and the manager."""
+    from community import guides
+
+    board_view = assistant_mine.board_side(user, request)
+    slugs = [
+        s
+        for s in guides.SLUGS
+        if policy.can(user, f"guide.{s}") and (board_view or s == GUIDE_SLUG)
+    ]
+    settings = board_view and (policy.can(user, "guide.board") or policy.can(user, "guide.manager"))
+    return {"guides": slugs, "settings": settings}
+
+
+def find(question: str, limit: int = MAX_PASSAGES, *, scope: dict | None = None) -> list:
     """The best passages for the question, across every document and the
     guide (Postgres full-text search, English stemming, any word)."""
     from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
@@ -433,8 +583,13 @@ def find(question: str, limit: int = MAX_PASSAGES) -> list:
     vector = SearchVector("label", weight="A", config="english") + SearchVector(
         "text", weight="B", config="english"
     )
+    scope = scope or {"guides": [GUIDE_SLUG], "settings": False}
+    where = Q(source="document") | Q(source="guide", kind__in=scope["guides"])
+    if scope["settings"]:
+        where |= Q(source="setting")
     return list(
-        AssistantPassage.objects.annotate(rank=SearchRank(vector, query))
+        AssistantPassage.objects.filter(where)
+        .annotate(rank=SearchRank(vector, query))
         .filter(rank__gt=0.01)
         .order_by("-rank", "position")[:limit]
     )
@@ -502,11 +657,18 @@ def _quote(p) -> Quote:
     return Quote(p.label, text, p.url, cut)
 
 
+def pages_for(user, request=None) -> list[str]:
+    """The page keys this person could be sent to: the AI picks from these."""
+    return [k for k in sorted(NEXT_STEPS) if _next_step(k, user, request) is not None]
+
+
 def _next_step(key: str, user, request=None):
     from core import features
 
     entry = NEXT_STEPS.get(key or "")
     if entry is None:
+        return None
+    if key in BOARD_STEPS and not assistant_mine.board_side(user, request):
         return None
     label, name, permission = entry
     if not policy.can(user, permission) or not features.url_name_enabled(name, request):
@@ -580,7 +742,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
     ensure_library()
     clean = scrub(raw)
     audience = _audience(actor)
-    passages = find(clean)
+    passages = with_amendments(find(clean, scope=allowed(actor, request)))
     answer = Answer("not_found")
     cited: list = []
     if passages or assistant_mine.personal(clean):
@@ -589,13 +751,17 @@ def ask(question: str, *, actor, request=None) -> Answer:
             {"id": f"P{i + 1}", "label": p.label, "text": p.text} for i, p in enumerate(passages)
         ]
         try:
-            result = ai.answer_question(clean, sent, sorted(NEXT_STEPS))
+            result = ai.answer_question(clean, sent, pages_for(actor, request))
         except ai.AIError:
             answer = Answer("failed")
         else:
             by_id = {s["id"]: p for s, p in zip(sent, passages, strict=True)}
             ids = [i for i in result.get("passages") or [] if isinstance(i, str)]
             cited = list(dict.fromkeys(by_id[i] for i in ids if i in by_id))[:3]
+            for p in list(cited):
+                newest = _amendments_of(p, passages)
+                if newest and newest[0] not in cited:
+                    cited.append(newest[0])  # the newest amendment always shows
             summary = _sentences(str(result.get("summary") or ""))
             if (
                 result.get("found") is True
@@ -616,7 +782,7 @@ def ask(question: str, *, actor, request=None) -> Answer:
             # come from the person's own records and never go to the AI.
             intent = str(result.get("intent") or "none")
             if intent in assistant_mine.INTENTS and intent != "none":
-                mine = assistant_mine.answer(intent, actor, request)
+                mine = assistant_mine.answer(intent, actor, request, clean)
                 if mine is not None:
                     answer.outcome = "mine" if answer.outcome != "answered" else "answered"
                     answer.mine = mine

@@ -802,7 +802,7 @@ FEATURES.append(
         "answer with the exact words quoted from the Help guides and the governing documents, "
         "or are sent to Ask the board. Uses AI within the monthly AI limit; turning it on "
         "needs a second board member.",
-        {"assistant", "assistant_ask", "assistant_feedback"},
+        {"assistant", "assistant_ask", "assistant_feedback", "assistant_asked"},
         default=False,
     )
 )

@@ -213,6 +213,7 @@ urlpatterns = [
         assistant_views.assistant_feedback,
         name="assistant_feedback",
     ),
+    path("help/assistant/asked/", assistant_views.assistant_asked, name="assistant_asked"),
     path("help/getting-started/", help_views.getting_started, name="getting_started"),
     # One step per screen (owner, 2026-11-30).
     path(

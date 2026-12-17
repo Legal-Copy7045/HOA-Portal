@@ -23,14 +23,15 @@ from django.utils import timezone
 from core import policy
 
 # What the AI may say a question is about. Anything else is "none".
-OWNER_INTENTS = ("balance", "statement", "my_arc", "my_requests", "next_meeting")
+OWNER_INTENTS = ("balance", "statement", "my_arc", "my_requests", "next_meeting", "vendors")
 BOARD_INTENTS = ("arc_queue", "waiting")
 INTENTS = ("none", *OWNER_INTENTS, *BOARD_INTENTS)
 
 # A question about the person's own things: worth asking the AI what it is
 # even when no passage matched (otherwise nothing is sent at all).
 PERSONAL = re.compile(
-    r"\b(my|mine|me|i|i'm|im|we|our|ours|owe|balance|status|waiting|queue|pending|next)\b",
+    r"\b(my|mine|me|i|i'm|im|we|our|ours|owe|balance|status|waiting|queue|pending|next|"
+    r"recommend\w*|vendors?|contractors?|reviews?|rated|rating)\b",
     re.I,
 )
 MAX_LINES = 5
@@ -55,15 +56,16 @@ def personal(question: str) -> bool:
     return bool(PERSONAL.search(question or ""))
 
 
-def _board_view(user, request) -> bool:
+def board_side(user, request) -> bool:
     """The board view of a board or staff member (D116): presentation only, so
     the permission checks below still decide what is read."""
     from core import navigation
 
-    if request is None:
-        return False
     groups = policy.roles_for(user).groups
     if not navigation.has_toggle(groups):
+        # No switch: the board and staff pages they can open are theirs.
+        return any(policy.can(user, f"guide.{s}") for s in ("manager", "arc", "auditor"))
+    if request is None:
         return False
     return navigation.current_mode(request, groups) == navigation.BOARD_MODE
 
@@ -259,6 +261,58 @@ def _next_meeting(user, request, *, board: bool) -> Mine | None:
     return out
 
 
+# --- Vendor reviews (release B) ---------------------------------------------------------
+
+VENDOR_NOTE = (
+    "Ratings from residents' published reviews, not a recommendation from the association."
+)
+
+
+def _trades_named(question: str, trades) -> list:
+    """Trades whose name shares a word stem with the question ("plumber" ->
+    Plumbing): matched by the portal, so vendor names never go to the AI."""
+    words = {w[:5] for w in re.findall(r"[a-z]+", (question or "").lower()) if len(w) >= 4}
+    found = []
+    for t in trades:
+        stems = {w[:5] for w in re.findall(r"[a-z]+", t.name.lower()) if len(w) >= 4}
+        if stems & words:
+            found.append(t)
+    return found
+
+
+def _vendors(user, request, question: str) -> Mine | None:
+    from django.db.models import Max, Q
+
+    from community import vendor_reviews
+    from community.models_vendor_reviews import VendorReview
+
+    if not policy.can(user, "vendor_review.view") or not vendor_reviews.feature_on():
+        return None
+    trades = _trades_named(question, vendor_reviews.active_trades())
+    out = Mine("vendors", "What residents' reviews say")
+    qs = vendor_reviews.directory(user)
+    if trades:
+        qs = qs.filter(trade__in=trades)
+    qs = qs.annotate(
+        latest=Max("reviews__created_at", filter=Q(reviews__state=VendorReview.State.APPROVED))
+    )
+    for v in qs[:MAX_LINES]:
+        n = v.review_count or 0
+        words = f"{v.name} ({v.trade.name}): {v.average_rating or 0:.1f} of 5 from {n} review"
+        words += "s" if n != 1 else ""
+        if v.hire_again_share is not None:
+            words += f", {round(v.hire_again_share)}% would hire again"
+        if v.latest:
+            words += f", latest {v.latest:%B %Y}"
+        out.lines.append(Line(words, _url("vendor_review_vendor", v.pk, request=request)))
+    if not out.lines:
+        what = " for " + ", ".join(t.name for t in trades) if trades else ""
+        out.lines.append(Line(f"No resident has published a review{what} yet."))
+    out.lines.append(Line(VENDOR_NOTE))
+    out.link = _link("Open Vendor reviews", "vendor_reviews", request)
+    return out
+
+
 # --- Board answers ----------------------------------------------------------------------
 
 
@@ -300,15 +354,17 @@ def _waiting(user, request) -> Mine | None:
     return out
 
 
-def answer(intent: str, user, request=None) -> Mine | None:
+def answer(intent: str, user, request=None, question: str = "") -> Mine | None:
     """The portal's own answer for ``intent``, or None when it doesn't apply to
     this person here (no permission, or a board question in the homeowner
     view)."""
-    board = _board_view(user, request)
+    board = board_side(user, request)
     if intent == "balance":
         return _balance(user, request)
     if intent == "statement":
         return _statement(user, request)
+    if intent == "vendors":
+        return _vendors(user, request, question)
     if intent == "my_arc":
         return _my_arc(user, request)
     if intent == "my_requests":

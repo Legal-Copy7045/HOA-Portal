@@ -77,3 +77,32 @@ def assistant_feedback(request, pk: int):
     if request.headers.get("X-Assistant") == "1":
         return render(request, "community/assistant/thanks.html", {})
     return redirect("assistant")
+
+
+@login_required
+def assistant_asked(request):
+    """Release B: what people asked in the last ``assistant.keep_days`` days,
+    without who asked (the board), so the guides and documents can fill the
+    gaps the assistant couldn't answer."""
+    policy.require(request.user, "assistant.review")
+    from community.models import AssistantQuestion
+
+    outcome = request.GET.get("outcome", "")
+    rows = AssistantQuestion.objects.all()
+    if outcome in AssistantQuestion.Outcome.values:
+        rows = rows.filter(outcome=outcome)
+    totals = {o: 0 for o in AssistantQuestion.Outcome.values}
+    for o in AssistantQuestion.objects.values_list("outcome", flat=True):
+        totals[o] = totals.get(o, 0) + 1
+    return render(
+        request,
+        "community/assistant/asked.html",
+        _context(
+            request,
+            rows=rows[:200],
+            outcome=outcome,
+            outcomes=AssistantQuestion.Outcome.choices,
+            totals=totals,
+            unhelpful=AssistantQuestion.objects.filter(helpful=False).count(),
+        ),
+    )

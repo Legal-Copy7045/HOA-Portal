@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}What people asked · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>What people asked</h1>
+    <p class="subtitle">Questions put to the help assistant in the last {{ keep_days }} days, without who asked. Use the ones it couldn't answer to improve the guides or answer in a news post.</p></div></div>
+  <section class="card" data-testid="assistant-asked">
+    <div class="subnav-row"><nav class="subnav" aria-label="Show">
+      <a href="{% url 'assistant_asked' %}"{% if not outcome %} aria-current="page"{% endif %}>All</a>
+      {% for value, label in outcomes %}<a href="?outcome={{ value }}"{% if outcome == value %} aria-current="page"{% endif %} data-testid="asked-filter-{{ value }}">{{ label }} ({{ totals|get_item:value|default:0 }})</a>{% endfor %}
+    </nav></div>
+    {% if unhelpful %}<p class="small" data-testid="asked-unhelpful">{{ unhelpful }} answer{{ unhelpful|pluralize }} marked not helpful.</p>{% endif %}
+    {% if rows %}
+    <div class="table-wrap"><table class="stack-sm" data-testid="asked-table">
+      <thead><tr><th>Asked</th><th>By</th><th>Question</th><th>Result</th><th>From</th><th>Helpful</th></tr></thead>
+      <tbody>{% for q in rows %}<tr>
+        <td>{{ q.asked_at|date:"M j" }}</td>
+        <td>{{ q.audience|capfirst }}</td>
+        <td>{{ q.text }}</td>
+        <td>{{ q.get_outcome_display }}</td>
+        <td class="small">{{ q.sources|default:"—" }}</td>
+        <td>{% if q.helpful is True %}Yes{% elif q.helpful is False %}No{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="muted" data-testid="asked-empty">No questions yet.</p>{% endif %}
+  </section>
+{% endblock %}
