@@ -29,3 +29,11 @@
   since: "0.87.0"
   docs: regression/scenarios/README.md
   match: ["^scenarios:scenarios: walks_087::test_(anyone_without_an_elevated_role|board_and_staff_are_never_offered|an_elevated_role_ended_within|the_board_sees_why_codes|nobody_off_the_board_reads_the_note|the_switch_decides|under_the_mail_hold)"]
+- feature: "Working codes by phone are a homeowner's way in on the board's pages (owner report 2026-12-17): not listed as can't sign in yet on My items, MFA codes by phone on the person page, Signed up on Invitations and the onboarding list, not counted in the weekly haven't-signed-up nudge; only while the feature is on, Twilio is connected, a number is usable now and the hold doesn't hold the codes"
+  since: "0.128.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_not_stuck.py::test_(a_homeowner_signing_in|a_homeowner_with_no_way_in|phone_codes_count_only_while|a_first_number_still_waiting|codes_held_until_go_live|person_page_shows_phone|invitations_page_shows|onboarding_list_shows|weekly_nudge_does_not)"]
+- feature: "Board and staff logins with phone codes still need a passkey or app on those pages (D164 elevation guard), and phone codes never count as a passkey or app for fresh checks"
+  since: "0.128.0"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_phone_not_stuck.py::test_(a_board_member_with_phone_codes|a_staff_login_with_phone_codes|phone_codes_never_count_as|person_page_still_warns)"]

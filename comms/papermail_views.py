@@ -452,6 +452,9 @@ def paper_mail_detail(request, pk):
         {
             "communication": communication,
             "communication_title": owner_comms.title(communication) if communication else "",
+            # D-PAPERFEE: the board's paper fee on these letters (expected
+            # before mailing, charged after).
+            "paper_fee": _paper_fee_context(mailing, closing),
             "service": None if carried_by else _service_context(request, mailing, closing),
             "carried_by": carried_by,
             "combined": combined,
@@ -1003,3 +1006,15 @@ def postgrid_bill(request):
             "this_month": f"{today:%Y-%m}",
         },
     )
+
+
+def _paper_fee_context(mailing, closing) -> dict | None:
+    """D-PAPERFEE (owner 2026-12-17): what the board's paper fee does to this
+    mailing: the letters charged once mailed, or those that would be."""
+    from comms import paper_fee
+
+    if closing is not None:
+        charged = paper_fee.charged_for(mailing)
+        return {"charged": charged} if charged["letters"] else None
+    expected = paper_fee.expected_for(mailing)
+    return {"expected": expected} if expected else None

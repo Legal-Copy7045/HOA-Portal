@@ -34,7 +34,11 @@ def reminder_dismiss(request, key):
     if not reminders.may_dismiss(request.user):
         raise PermissionDenied
     reminders.dismiss(request.user, key, request=request)
-    if key in reminders.LAPSE:
+    if key == reminders.PAPER_FEE:
+        messages.success(
+            request, "Hidden. My profile still shows the paper fee until you choose email."
+        )
+    elif key in reminders.LAPSE:
         days = reminders.LAPSE[key].days
         messages.success(request, f"Hidden for {days} days. My items keeps a reminder.")
     else:

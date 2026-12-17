@@ -273,6 +273,7 @@ def statement_paragraphs(
     mailed: bool = False,
     account: int | None = None,
     mode: str = OWNER_STATEMENT,
+    paper_fee: tuple = (),
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -585,7 +586,9 @@ def statement_paragraphs(
     if mailed:
         # A statement printed to mail: "Prefer to get these by email?"
         # (owner 2026-12-02). Never on the emailed one.
-        paras += pdf.prefer_email_box("statement")
+        # D-PAPERFEE: a statement that carries the board's paper fee says so
+        # in the box (``paper_fee``: comms.paper_fee.letter_words).
+        paras += pdf.prefer_email_box("statement", paper_fee)
 
     # 5. Account activity.
     activity = [

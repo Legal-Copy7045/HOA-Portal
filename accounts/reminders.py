@@ -29,8 +29,11 @@ BACKUP_SIGNIN = "backup_signin"
 # Encourage stronger sign-in (owner 2026-12-07, accounts.stronger_signin): the
 # dashboard notice may be hidden for 30 days, then it returns.
 STRONGER_SIGNIN = "stronger_signin"
+# The paper mail fee's notice before it starts (owner 2026-12-17, D-PAPERFEE):
+# the dashboard warning may be dismissed; My items and My profile keep it.
+PAPER_FEE = "paper_fee"
 # The reminders a person may turn off (a fixed list; nothing else is stored).
-KEYS = frozenset({BACKUP_SIGNIN, STRONGER_SIGNIN})
+KEYS = frozenset({BACKUP_SIGNIN, STRONGER_SIGNIN, PAPER_FEE})
 # Reminders whose dismissal lapses after a while (the rest stay off until the
 # person turns them back on).
 LAPSE = {STRONGER_SIGNIN: datetime.timedelta(days=30)}

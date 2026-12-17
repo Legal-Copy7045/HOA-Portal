@@ -806,6 +806,40 @@ class MailingEvent(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class PaperMailFee(ScopedAppendOnlyModel):
+    """The board's paper mail fee charged for one letter of an optional
+    document (owner 2026-12-17, D-PAPERFEE, comms/paper_fee.py): once per
+    mailing and letter, posted when the letter was recorded mailed. The
+    charge itself is the ledger entry; reversing it is the board's, like any
+    owner charge."""
+
+    scope_lot_path = "entry__lot"
+    conflict_noun = "account"
+
+    mailing = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
+    letter = models.PositiveIntegerField()  # the letter's index in mailing.groups
+    lot_id = models.PositiveBigIntegerField()
+    entry = models.OneToOneField("ledger.LedgerEntry", on_delete=models.PROTECT, related_name="+")
+    amount_cents = models.PositiveIntegerField()
+    document = models.CharField(max_length=20)
+    citation = models.CharField(max_length=200)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["mailing", "letter"], name="paper_fee_once_per_letter")
+        ]
+
+    def __str__(self) -> str:
+        return f"Paper mail fee #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        # Owners see the charge on their account, not this record.
+        return queryset.none()
+
+
 class CombinedPart(ScopedAppendOnlyModel):
     """A prepared mailing carried in a combined mailing's envelopes (owner
     2026-12-12, D-COMBINE): one row per mailing, in envelope order. While the

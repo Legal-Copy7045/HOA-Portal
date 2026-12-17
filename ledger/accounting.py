@@ -1489,9 +1489,10 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
                 f"until {w[1]:%B} {w[1].day}, {w[1].year}: no new notice until then."
             )
         data = letters.notice_pdf(case.lot, kind)
-        # A copy by email to the owners who accepted email notice
-        # (D153); the mailed letter stays the official notice.
-        to = notice_email.recipients(case.lot_id)
+        # A copy by email to the owners who accepted email notice (D153)
+        # and, for collection letters only, to every other owner's email on
+        # file, login or not (owner 2026-12-17); the mailed letter stays official.
+        to = notice_email.collection_recipients(case.lot_id)
         CollectionLetter.objects.create(
             case=case,
             kind=kind,

@@ -1,0 +1,2 @@
+{% load portal %}{# D-PAPERFEE (owner 2026-12-17): the paper statement fee, stated where an owner asks for monthly paper statements. #}
+{% if paper_fee_words %}<div class="alert warning" role="note" data-testid="paper-fee-warning">{% icon "alert" %}<span><strong>{{ paper_fee_words }}</strong></span></div>{% endif %}

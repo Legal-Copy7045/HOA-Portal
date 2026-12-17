@@ -702,6 +702,9 @@ class ContactProfile(ScopedModel):
     # Residents who are not on the deed (household members, tenants; owner
     # 2026-12-14): never listed unless they choose to show on their home's card.
     resident_in_directory = models.BooleanField(default=False)
+    # D-PAPERFEE (owner 2026-12-17): an owner on paper asks for a paper statement
+    # every month, even with nothing owed (each one carries the paper fee).
+    statement_every_month = models.BooleanField(default=False)
     directory_show_email = models.BooleanField(default=False)
     directory_show_phone = models.BooleanField(default=False)
     # Profile photo (owner 2026-12-08, 0.88.0): the person's own picture,
