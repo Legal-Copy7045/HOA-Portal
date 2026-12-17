@@ -184,6 +184,59 @@ a.stat:hover { border-color: var(--accent-line); }
 .list.attendance > li { flex-wrap: wrap; row-gap: .15rem; }
 .list.attendance > li > .grow { flex: 1 1 8rem; overflow-wrap: normal; word-break: normal; }
 .list.attendance > li > .how { flex: 0 1 auto; text-align: right; margin-left: auto; }
+/* Attendance, how people attend and joining (0.123, owner 2026-12-16): shared by the
+   chair's Attendance page, the live page, the meeting page, the join page and the three
+   meeting forms (Calendar, Board agenda, Meetings). */
+.checkin-screen.list-only { grid-template-columns: minmax(0, 1fr); }
+/* Attendance (owner 2026-12-16): names and, small, the first line of the
+   address; the homes represented large; the list keeps its own short scroll so
+   the page never becomes a long list. Times and how are in the log only. */
+.attendance-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; }
+.attendance-head h2 { margin: 0; }
+.attendance-stats { display: flex; gap: .5rem; flex-wrap: wrap; }
+.attendance-stat { margin: 0; display: flex; align-items: baseline; gap: .35rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .35rem .65rem; }
+.attendance-stat strong { font-size: 1.5rem; line-height: 1; }
+.attendance-stat span { font-size: .85rem; color: var(--muted); }
+.attendance-filter { width: 100%; max-width: 22rem; }
+.attendance-names { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .1rem 1rem; max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
+.attendance-names > li { display: flex; flex-direction: column; padding: .3rem 0; border-bottom: 1px solid var(--line-2); min-width: 0; }
+.attendance-names > li[hidden] { display: none; }
+.attendance-name { font-weight: 600; overflow-wrap: anywhere; }
+.attendance-home { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.attendance-fix-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-top: .5rem; }
+.attendance-log-links a { margin-left: .5rem; }
+.attendance-mini .attendance-names { grid-template-columns: minmax(0, 1fr); max-height: 14rem; margin-top: .4rem; }
+.attendance-mini .attendance-filter { margin-top: .4rem; }
+.attendance-more { margin: .5rem 0 0; }
+.attendance-line { margin: 0; font-size: .9rem; }
+.attendance-line strong { font-size: 1.15rem; }
+.attendance-me-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.attendance-me-row p { margin: 0; }
+.here-where { border: 0; padding: 0; margin: 0 0 .75rem; display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.here-where legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }
+.here-where label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* Meeting form: how people attend (owner 2026-12-16), as three cards. */
+.mode-choice { border: 0; padding: 0; margin: 0; min-width: 0; }
+.mode-choice legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; }
+.mode-card { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem .9rem; cursor: pointer; background: var(--surface); }
+.mode-card input { margin-top: .2rem; flex: none; }
+.mode-card > span { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.mode-card:has(input:checked) { border-color: var(--green-700); box-shadow: 0 0 0 1px var(--green-700) inset; }
+.mode-part[hidden], .new-place[hidden] { display: none; }
+.new-place { border-left: 3px solid var(--line); padding-left: .9rem; margin: .2rem 0 .6rem; }
+.new-place-line { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; }
+@media (max-width: 560px) { .new-place-line { grid-template-columns: 1fr; } }
+
+/* The portal's join page (owner 2026-12-16): one card, one big button. */
+.join-card { max-width: 34rem; margin: 1.5rem auto; text-align: center; align-items: center; }
+.join-card h1 { margin: 0; }
+.join-card .join-when, .join-card .join-place { margin: 0; color: var(--ink-2); }
+.join-card form { width: 100%; }
+.join-big { width: 100%; min-height: 56px; font-size: 1.15rem; }
+.join-card button.secondary { width: 100%; }
+.form-grid > .mode-choice, .form-grid > .mode-part { grid-column: 1 / -1; }
+.form-grid > .mode-part > .field, .form-grid > .mode-part .new-place { max-width: 44rem; }
 .error-list .todo-icon { width: auto; min-width: 2.25rem; padding: 0 .35rem; font-weight: 700; font-size: .85rem; }
 .error-list code { overflow-wrap: anywhere; }
 .list .title { font-weight: 600; color: var(--ink); text-decoration: none; }
@@ -1017,7 +1070,7 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   table.stack-sm .cell-title { order: -1; font-weight: 600; }
   table.stack-sm .muted-sm { color: var(--muted); font-size: .85rem; }
   table.stack-sm td.num { font-weight: 600; }
-  table.stack-sm td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; font-weight: 600; margin-right: .25rem; }
+  table.stack-sm td[data-label]::before, table.stack-sm th[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; font-weight: 600; margin-right: .25rem; }
   table.stack-sm td.actions, table.stack-sm td.row-actions { flex: 1 1 100%; text-align: left; margin-top: .3rem; }
   table.stack-sm td[colspan] { flex: 1 1 100%; }
   .table-wrap:has(> table.stack-sm) { overflow-x: visible; }
@@ -1624,7 +1677,7 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 .vendor-review-guidelines ul { margin: .25rem 0 .75rem 1.1rem; padding: 0; }
 .review-text { margin: .5rem 0; overflow-wrap: anywhere; }
 .report-box summary, .vendor-suggest-list a { display: inline-flex; align-items: center; min-height: 44px; }
-.vendor-suggest-list { list-style: none; margin: .25rem 0 0; padding: 0; border: 1px solid var(--line, #d7ddd9); border-radius: var(--radius-sm); background: var(--surface, #fff); }
+.vendor-suggest-list { list-style: none; margin: .25rem 0 0; padding: 0; border: 1px solid var(--line, #d7ddd9); border-radius: var(--radius-sm); background: var(--surface); }
 .vendor-suggest-list li a { display: flex; width: 100%; padding: 0 .75rem; text-decoration: none; }
 .merge-row { flex-wrap: wrap; gap: .5rem 1rem; }
 .merge-row label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
@@ -3103,3 +3156,4 @@ table.facts-table tr.section-row h3 { margin: 0; }
 /* In the side column an account's name takes its own line above Sync now and Stop feed, never squeezed into a strip. */
 .split.bank-feed-split > aside .list > li { flex-wrap: wrap; }
 .split.bank-feed-split > aside .list > li > .grow { flex: 1 1 100%; }
+

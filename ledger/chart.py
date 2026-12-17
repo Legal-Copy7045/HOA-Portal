@@ -61,12 +61,23 @@ FUND_LABELS = dict(Fund.choices)
 # The books' own accounts: the statements and the close read them by their
 # exact label, so their number and name are fixed (a parent may be set).
 FIXED = (
-    (funds.OPENING_EQUITY, AccountKind.EQUITY),
-    (funds.TRANSFER_ACCOUNT, AccountKind.EQUITY),
-    (funds.INTERFUND_ACCOUNT, AccountKind.EQUITY),
-    (funds.PAYABLE_ACCOUNT, AccountKind.LIABILITY),
-    (funds.PREPAID_ACCOUNT, AccountKind.ASSET),
+    (funds.OPENING_EQUITY, AccountKind.EQUITY, ""),
+    (funds.TRANSFER_ACCOUNT, AccountKind.EQUITY, ""),
+    (funds.INTERFUND_ACCOUNT, AccountKind.EQUITY, ""),
+    (funds.PAYABLE_ACCOUNT, AccountKind.LIABILITY, ""),
+    (funds.PREPAID_ACCOUNT, AccountKind.ASSET, ""),
+    # The budget's reserve contribution held in operating until the money
+    # moves (D-RESERVE-DUE): operating owes it, the reserve is owed it. Part
+    # of the standard chart (owner 2026-12-16), never an expense.
+    (funds.DUE_TO_RESERVE_ACCOUNT, AccountKind.LIABILITY, Fund.OPERATING),
+    (funds.DUE_FROM_OPERATING_ACCOUNT, AccountKind.ASSET, Fund.RESERVE),
+    # What the reserve owes operating (finance review F1/F16).
+    (funds.DUE_TO_OPERATING_ACCOUNT, AccountKind.LIABILITY, Fund.RESERVE),
+    (funds.DUE_FROM_RESERVE_ACCOUNT, AccountKind.ASSET, Fund.OPERATING),
 )
+# The expense line that carried the budget's reserve contribution before
+# 0.121 (switched off by migration ledger 0078); its account is 3900's.
+LEGACY_RESERVE_LABEL = "RESERVE Reserve contribution"
 NUMBER_RE = re.compile(r"^[1-9][0-9]{0,9}(?:[.-][0-9]{1,6})?$")
 NAME_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z .&()/,'-]{0,79}$")
 _NUMBER_START = re.compile(r"^[0-9]")
@@ -129,8 +140,8 @@ def _sources() -> list[tuple[str, str, str, tuple]]:
     out: list[tuple[str, str, str, tuple]] = []
     for key, label in AccountingSetup.get().accounts().items():
         out.append((label, funds.account_kind(label), "", ("setup", key)))
-    for label, kind in FIXED:
-        out.append((label, kind, "", ("fixed", label)))
+    for label, kind, fund in FIXED:
+        out.append((label, kind, fund, ("fixed", label)))
     for s in BankAccountSetup.objects.order_by("-is_primary", "id"):
         out.append((s.gl_account, AccountKind.ASSET, s.fund, ("bank", s.pk)))
     for c in ExpenseCategory.objects.order_by("-active", "code", "id"):
@@ -236,6 +247,13 @@ def sync() -> None:
                 # has 5400 Insurance): matched to it, never a second account
                 # needing a number (D152).
                 match = None if fixed else _name_match(name, kind, fund)
+                if label == LEGACY_RESERVE_LABEL:
+                    # The reserve contribution's old expense line (before
+                    # 0.121): a transfer between the funds, never an expense
+                    # needing a number (owner 2026-12-16).
+                    match = ChartAccount.objects.filter(
+                        number=parse(funds.TRANSFER_ACCOUNT)[0]
+                    ).first()
                 account = ChartAccount.objects.create(
                     number=None,
                     name=name[:80],
@@ -388,6 +406,97 @@ def expense_category_of(account: ChartAccount):
         if norm(f"{c.code} {c.name}") in labels:
             return c
     return None
+
+
+# --- Budget lines pick from the chart (owner 2026-12-16) -------------------------------------
+#
+# "The budget gives me these categories, but they don't align with the
+# categories and sub categories in the CoA - I'd expect them to be the same."
+# A budget line's expense category is a chart account: the operating expense
+# accounts, by number, under the heading they sit under. Picking one that is
+# not yet an expense line makes it one (``expense_line_for``), so invoices and
+# budget lines keep their link (``operations.ExpenseCategory``). Reserve
+# expenditures (the reserve fund, 7000-7999) are not in the operating budget,
+# and the reserve contribution is a transfer between the funds (3900), never
+# an expense.
+
+RESERVE_RANGE = (7000, 7999)
+
+
+def _expense_lines_by_account() -> dict[int, object]:
+    """Chart account id -> its expense line, in one read."""
+    from operations.models import ExpenseCategory
+
+    index = _index()
+    out: dict[int, object] = {}
+    for c in ExpenseCategory.objects.order_by("-active", "id"):
+        account = index.get(norm(f"{c.code} {c.name}"))
+        if account is not None:
+            out.setdefault(account.pk, c)
+    return out
+
+
+def budget_expense_accounts() -> list[tuple[ChartAccount, object]]:
+    """(account, its expense line or None) for every chart account a budget
+    line may use: active, numbered, operating (or any fund) expense accounts
+    with no active account under them, outside the reserve expenditures, and
+    not switched off as an expense line; by number."""
+    accounts = [
+        a
+        for a in choices(AccountKind.EXPENSE)
+        if a.number
+        and a.merged_into_id is None
+        and a.fund != Fund.RESERVE
+        and not (RESERVE_RANGE[0] <= (_whole(a.number) or 0) <= RESERVE_RANGE[1])
+    ]
+    parents = {a.parent_id for a in accounts if a.parent_id}
+    lines = _expense_lines_by_account()
+    return [
+        (a, lines.get(a.pk))
+        for a in accounts
+        if a.pk not in parents and (lines.get(a.pk) is None or lines[a.pk].active)
+    ]
+
+
+def budget_expense_groups() -> list[tuple[str, list[tuple[ChartAccount, object]]]]:
+    """``budget_expense_accounts`` under the heading each sits under (its
+    parent's label), headings by number; accounts with no parent last."""
+    by_parent: dict[int | None, list] = defaultdict(list)
+    for a, line in budget_expense_accounts():
+        by_parent[a.parent_id].append((a, line))
+    parents = {a.pk: a for a in ChartAccount.objects.filter(pk__in=[p for p in by_parent if p])}
+    out = [
+        (parents[pk].label, by_parent[pk])
+        for pk in sorted((p for p in by_parent if p), key=lambda p: _sort_key(parents[p]))
+    ]
+    if by_parent.get(None):
+        out.append(("Other expense accounts", by_parent[None]))
+    return out
+
+
+def expense_line_for(account: ChartAccount, *, actor, request=None):
+    """The expense line of a chart account a budget line picked: the one it
+    has, else a new one (the account's number and name), audited. Only an
+    account ``budget_expense_accounts`` offers."""
+    from operations.models import ExpenseCategory
+
+    require(actor, "budget.draft")
+    offered = {a.pk: line for a, line in budget_expense_accounts()}
+    if account.pk not in offered:
+        raise ChartError("Choose an expense account from the chart of accounts.")
+    if offered[account.pk] is not None:
+        return offered[account.pk]
+    try:
+        with transaction.atomic():
+            line = ExpenseCategory.objects.create(code=account.number[:20], name=account.name[:120])
+            record_event("category.created", actor=_user(actor), request=request, target=line)
+            _audit("chart.account_changed", account, actor, request, what="expense_line")
+    except IntegrityError as exc:
+        raise ChartError(
+            f"Another expense line already has the code {account.number}: "
+            "check the chart of accounts."
+        ) from exc
+    return line
 
 
 def _name_match(name: str, kind: str, fund: str) -> ChartAccount | None:
@@ -787,6 +896,16 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
                 "This is one of the books' own accounts: the statements read it by its number "
                 "and name, so it cannot be merged into another."
             )
+        why = role_of(source)
+        if why:
+            raise ChartError(
+                f"{source.label} is {why}: merge another account into it instead, never it "
+                "into another."
+            )
+        if target.fixed:
+            raise ChartError(
+                f"{target.label} is one of the books' own accounts: nothing is merged into it."
+            )
         if not target.active or target.merged_into_id:
             raise ChartError("Merge into an account in use: bring it back first.")
         if source.kind != target.kind:
@@ -860,14 +979,52 @@ def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) ->
     return target
 
 
+def role_of(account: ChartAccount) -> str:
+    """Why an account has a job of its own in the books (finance review F17,
+    owner 2026-12-16), else "": one of the books' own accounts (transfers and
+    amounts between funds, the opening fund balance...), an account the owner
+    ledger posts to (Accounting setup: assessments, owner credits, the
+    surplus credited to owners...), or a loan between funds. Such an account
+    is never merged into another (an ordinary account may be merged into it)."""
+    if account.fixed:
+        return "one of the books' own accounts"
+    return _roles().get(account.pk, "")
+
+
+def _roles() -> dict[int, str]:
+    """{account id: why it has a job of its own}, read once per page."""
+    from core import request_cache
+
+    def read() -> dict[int, str]:
+        from ledger.books.models import GLCategory
+        from ledger.models import AccountingSetup
+
+        index = _index()
+        out: dict[int, str] = {}
+        reserved = GLCategory.objects.filter(key__in=funds.RESERVED_CATEGORIES)
+        for label in (c.account for c in reserved):
+            if (acc := index.get(norm(label))) is not None:
+                out[acc.pk] = "a loan between funds"
+        for label in AccountingSetup.get().accounts().values():
+            if (acc := index.get(norm(label))) is not None:
+                out[acc.pk] = "an account the owner ledger posts to (Accounting setup)"
+        return out
+
+    return request_cache.remember("chart.roles", read)
+
+
 def merge_choices(account: ChartAccount) -> list[ChartAccount]:
     """The accounts ``account`` may be merged into: active, same type, a fund
-    that fits."""
+    that fits, never one of the books' own accounts; none for an account
+    with a job of its own (``role_of``, F17)."""
+    if role_of(account):
+        return []
     return [
         a
         for a in choices(account.kind)
         if a.pk != account.pk
         and a.merged_into_id is None
+        and not a.fixed
         and (not a.fund or not account.fund or a.fund == account.fund)
     ]
 
@@ -990,10 +1147,14 @@ def claim(
         locks.lock(ChartAccount, 0)
         index = _index()
         found = index.get(label)
-        if found is not None:
-            return found
         number, name = parse(label)
         prev = index.get(norm(previous)) if previous else None
+        if found is not None and not (
+            # Renamed back to a name it had before: still a rename of this
+            # account, not a reuse of its past label.
+            prev is not None and found.pk == prev.pk and found.label != label
+        ):
+            return found
         if prev is not None and number and prev.number == number and not prev.fixed:
             if len(label) > 80:
                 raise ChartError("The number and name together are at most 80 characters.")

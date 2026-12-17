@@ -50,7 +50,13 @@ def _form(**kw):
         "title": "December board meeting",
         "kind": "board",
         "starts_at": _when(),
-        "location": "Clubhouse",
+        # D-JOIN (owner 2026-12-16): in person at a place added once (fictional).
+        "attend_mode": "in_person",
+        "place": "new",
+        "place_name": "Community room (demo)",
+        "street": "1 Example Lane",
+        "town": "Exampletown",
+        "zip_code": "00000",
     }
     data.update(kw)
     return data
@@ -107,7 +113,7 @@ def test_a_bad_meeting_creates_nothing(client, board):
     response = client.post(reverse("board_agenda"), {**_form(starts_at=past), "items": [a.pk]})
     assert response.status_code == 400
     assert "still ahead" in response.content.decode()
-    response = client.post(reverse("board_agenda"), {**_form(location=""), "items": [a.pk]})
+    response = client.post(reverse("board_agenda"), {**_form(street=""), "items": [a.pk]})
     assert response.status_code == 400
     assert not Meeting.objects.exists()
     with system_access("t"):

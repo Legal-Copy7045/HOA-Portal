@@ -979,6 +979,11 @@ def quorum_status(meeting: Meeting) -> dict:
         from governance.checkin import arrived_person_ids
 
         present |= arrived_person_ids(meeting)
+        # Owner 2026-12-16: presence by any route counts (the meeting page
+        # open while live, the portal's join link), even after leaving.
+        from governance import attendance_log
+
+        present |= attendance_log.present_ids(meeting)
         on = timezone.localtime(meeting.starts_at).date()
         # D175: homes with no owner on the meeting's date are not counted
         # (the same date the attendance and proxies are counted on).

@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-1021
+# highest issued: MAN-1051
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -582,3 +582,9 @@ MAN-997: "upload a statement from reconcile"
 MAN-998: "survey draft, what to bring and facts sheet read in order"
 MAN-1020: "propose amount: the budget's Monthly assessment card and a held change"
 MAN-1021: "not sending the annual board letter for a year"
+MAN-1022: "sole board member imports their own home after the check lapsed"
+MAN-1023: "finance fix 1: chart of accounts, budget categories and the reserve between funds"
+MAN-1024: "finance fix 2: statements by fund"
+MAN-1025: "finance fix 2: allowance and refunds"
+MAN-1050: "meeting attendance: names, homes and counts read well on a phone, a laptop and the projector"
+MAN-1051: "meeting attendance: the join link from a real invitation opens Zoom, Teams or Meet and counts the person"

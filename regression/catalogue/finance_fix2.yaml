@@ -1,0 +1,27 @@
+# Finance review fixes, second train (2026-12-16, findings F7, F8, F9, F10,
+# F13, F14, F15 in the finance accounting review). Person-only checks:
+# "finance fix 2: " in manual.yaml.
+- feature: "Closed months never change (F7): each month's trial balance (fund, account, both bases) is kept when it closes; the month close's blocking check \"Closed months are unchanged\" compares every closed month with the books now; renaming, renumbering or merging an account is no change"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_close_keeps", "^unit:ledger/tests/test_finance_fix2.py::test_a_change_that_moves", "^unit:ledger/tests/test_finance_fix2.py::test_renaming_an_account"]
+- feature: "Accounting setup once a month is closed (F7): an income or expense account changed applies from the first open day (earlier postings keep their account; the tax worksheet reads both); a balance sheet account cannot change"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_income_account_changed", "^unit:ledger/tests/test_finance_fix2.py::test_balance_sheet_account_cannot"]
+- feature: "Financial statements by fund (F8): revenues, expenses and changes in fund balances with Operating, Reserve and Total columns, \"Excess (deficiency) of revenues over expenses\", transfers and other changes below it, from the fund balances at the beginning to the end of the period; page, PDF and CSV"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_fund_statement", "^unit:ledger/tests/test_finance_fix2.py::test_statements_page_shows_fund_columns", "^manual:finance fix 2: statements by fund"]
+- feature: "Accounting setup wording (F9): owner credits and recovered bad debt under Money coming in, bad debt under Costs; 3100 Surplus credited to owners (renamed from Reserve and surplus fund where unchanged)"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_setup_groups", "^unit:ledger/tests/test_finance_fix2.py::test_migration_renames", "^unit:core/tests/test_walkthrough_flow.py::test_accounting_shows_a_summary"]
+- feature: "Vendor refunds go back to the expense they refund, never to income (F10): the coder picks the expense; never by a rule; an Adjustments line needs a note"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_vendor_refund", "^unit:ledger/tests/test_finance_fix2.py::test_adjustment_needs_a_note"]
+- feature: "Year-end allowance for uncollectible assessments (F13): the year close suggests balances over 90 days (a warning, never a block) and proposes the adjusting entry (Dr bad debt, Cr 1250) for a second board member"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_allowance", "^manual:finance fix 2: allowance and refunds"]
+- feature: "Owner balances on the balance sheet are netted per ownership account, never per home (F14): a seller's credit and the buyer's balance stay an asset and a liability"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_balance_sheet_keeps_seller_credit"]
+- feature: "Investments held at the books' start open as an asset in their fund (F15), so the balance sheet matches the Finance overview"
+  since: "0.122.0"
+  match: ["^unit:ledger/tests/test_finance_fix2.py::test_investment_bought_before"]

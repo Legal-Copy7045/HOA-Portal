@@ -62,7 +62,9 @@ def test_headers_match_the_vendored_standard():
 
 def test_settings_read_without_yaml_match_the_profile():
     data = yaml.safe_load((run.HERE / "profile.yaml").read_text())["full_check"]
-    assert SETTINGS.max_age_days == data["max_age_days"] == 14
+    # TEMPORARY (owner 2026-12-17): the profile allows 21 days until tonight's
+    # full check is logged; it goes back to 14 then.
+    assert SETTINGS.max_age_days == data["max_age_days"] == 21
     assert SETTINGS.every_releases == data["every_releases"] == 0  # off (owner 2026-12-01, D159)
     assert list(SETTINGS.material_paths) == data["material_paths"]
     assert list(SETTINGS.not_material) == data["not_material"]
@@ -365,7 +367,8 @@ def test_checkout_without_a_release_tag_skips_the_material_rule(repo):
 def test_checkout_weekly_and_count_through_the_files(repo):
     assert release_logs.check(repo, TODAY) == []
     (repo / "CHANGELOG.md").write_text(
-        _changelog(("0.45.0", "2026-12-13"), ("0.44.0", "2026-11-27"))
+        # 22 days after the full check: due at 14 days and at the temporary 21.
+        _changelog(("0.45.0", "2026-12-20"), ("0.44.0", "2026-11-27"))
     )
     found = release_logs.check(repo, TODAY)
     assert len(found) == 1 and "(weekly)" in found[0]
@@ -388,7 +391,8 @@ def test_checkout_shallow_clone_skips_the_material_rule(repo, monkeypatch):
     found, notes = release_logs.report(repo, TODAY)
     assert found == [] and "not checked" in notes[0]
     (repo / "CHANGELOG.md").write_text(
-        _changelog(("0.45.0", "2026-12-13"), ("0.44.0", "2026-11-27"))
+        # 22 days after the full check: due at 14 days and at the temporary 21.
+        _changelog(("0.45.0", "2026-12-20"), ("0.44.0", "2026-11-27"))
     )
     assert "(weekly)" in release_logs.check(repo, TODAY)[0]
 

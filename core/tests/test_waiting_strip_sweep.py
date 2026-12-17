@@ -17,7 +17,7 @@ from community.demo.states import PERSONAS
 from community.tests.factories import enroll_totp
 from core import navigation, policy
 from core.scoping import system_access
-from core.tests import seeded_copy
+from core.tests import clock, seeded_copy
 from core.tests.test_waiting_strip import _check
 
 pytestmark = pytest.mark.django_db
@@ -27,16 +27,24 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(scope="module")
-def seeded(django_db_setup, django_db_blocker):
+def _seeded(django_db_setup, django_db_blocker):
     # The run's one seed, copied for this module (core/tests/seeded_copy.py), rolled back
     # at its end: the same seed_demo with SEED_DEMO_ALLOWED and no vendor key.
-    with django_db_blocker.unblock(), seeded_copy.demo_module():
+    with django_db_blocker.unblock(), seeded_copy.demo_module() as began:
         from community.tests.test_demo_coverage import _persona_users
 
         with system_access("waiting strip sweep"):
             users = _persona_users()
         for user in users.values():
             enroll_totp(user)
+        yield users, began
+
+
+@pytest.fixture
+def seeded(_seeded):
+    # After midnight, each test runs on the seed's day (core/tests/clock.py).
+    users, began = _seeded
+    with clock.at(began):
         yield users
 
 

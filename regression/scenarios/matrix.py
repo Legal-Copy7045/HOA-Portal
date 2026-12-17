@@ -1634,14 +1634,19 @@ FUNCTIONS += (
         "books.pages",
         "Books",
         "Books and finance pages: board/manager/auditor as the policy says; everyone else refused",
-        ("books.yaml", "financial_controls_055.yaml", "month_end_statements.yaml"),
+        (
+            "books.yaml",
+            "financial_controls_055.yaml",
+            "month_end_statements.yaml",
+            "finance_fix2.yaml",
+        ),
         _BOOKS_WALKED,
     ),
     F(
         "books.close",
         "Books",
         "Month close: closed month refuses postings, two board members reopen; manager codes, board makes rules",
-        ("books.yaml",),
+        ("books.yaml", "finance_fix2.yaml"),
         _BOOKS_WALKED,
     ),
     F(
@@ -1662,7 +1667,7 @@ FUNCTIONS += (
         "books.chart",
         "Books",
         "Chart of accounts: board changes, manager/auditor read; general ledger CSV audited",
-        ("chart_of_accounts_054.yaml",),
+        ("chart_of_accounts_054.yaml", "finance_fix_0121.yaml"),
         _BOOKS_WALKED,
     ),
     F(
@@ -2132,7 +2137,7 @@ FUNCTIONS += (
         "board.sole_member",
         "Board",
         "D177: a sole board member completes own-matter steps alone with a fresh check, listed for the next member",
-        ("sole_board_084.yaml",),
+        ("sole_board_084.yaml", "setup_alone_0120.yaml"),
         ("president", "treasurer", "manager", "sysadmin", "auditor", "sole_owner"),
     ),
     F(

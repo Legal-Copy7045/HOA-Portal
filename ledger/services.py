@@ -2243,7 +2243,35 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
 
 @internal("ledger service")
 def budget_vs_actual(budget: Budget) -> dict:
+    """The budget against the year's actuals. While the books are in use, the
+    books' own figures (``statements.budget_vs_actual``, the one calculation,
+    finance review F5, owner 2026-12-16), whether or not a month is closed;
+    before the books start, invoices and owner charges by date."""
+    from ledger.books import close
+
     months = fiscal_months(budget.fiscal_year)
+    if close.books_in_use():
+        from ledger.books import statements
+
+        data = statements.budget_vs_actual(budget.fiscal_year, budget=budget)
+        n = len(months)
+
+        def full(values):
+            return (list(values) + [0] * n)[:n]
+
+        return {
+            "months": months,
+            "rows": [
+                {
+                    **r,
+                    "planned": full(r["planned"]),
+                    "actual": full(r["actual"]),
+                }
+                for r in data["rows"]
+            ],
+            "unbudgeted": data["unbudgeted"],
+            "from_books": True,
+        }
     rows = []
     for line in budget.lines.select_related("category"):
         planned = line.monthly_cents()
@@ -2295,6 +2323,39 @@ def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoi
     )
     if exclude_invoice_id:
         spent = spent.exclude(pk=exclude_invoice_id)
+    from ledger.books import close
+
+    if close.books_in_use():
+        # The books' own figure (finance review F5, owner 2026-12-16), on the
+        # accrual basis so bills approved and not yet paid count, as here
+        # before, and spending coded from the bank (an insurance debit) too.
+        from ledger import chart
+        from ledger.books import statements
+        from operations.models import ExpenseCategory
+
+        cat = ExpenseCategory.objects.filter(pk=category_id).first()
+        account = chart.canonical(f"{cat.code} {cat.name}") if cat else ""
+        stmt = statements.income_statement(start, end, basis="accrual")
+        books = sum(r["total"] for r in stmt["expense_rows"] if r["account"] == account)
+        if exclude_invoice_id:
+            books -= (
+                Invoice.objects.filter(
+                    pk=exclude_invoice_id,
+                    category_id=category_id,
+                    state__in=["approved", "paid"],
+                    invoice_date__gte=start,
+                    invoice_date__lte=end,
+                ).aggregate(s=Sum("amount_cents"))["s"]
+                or 0
+            )
+        return {
+            "fiscal_year": fiscal_year,
+            "adopted": True,
+            "budget_id": budget.pk,
+            "lines": [line.name for line in lines],
+            "budget_cents": sum(line.annual_cents for line in lines),
+            "spent_cents": books,
+        }
     return {
         "fiscal_year": fiscal_year,
         "adopted": True,
@@ -3416,7 +3477,8 @@ def insurance_fidelity_basis(today: datetime.date) -> tuple[int | None, int]:
     pos = money.position(today)
     known = pos.from_books or reserve_plan.starting_balance().source != "none"
     homes = Lot.objects.unscoped("insurance fidelity requirement: number of homes").count()
-    return (pos.reserve if known else None), homes * monthly_assessment_cents(today)
+    # Money in the association's custody: the reserve's own cash (F3).
+    return (pos.reserve_cash if known else None), homes * monthly_assessment_cents(today)
 
 
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------

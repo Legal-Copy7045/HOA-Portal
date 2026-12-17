@@ -114,6 +114,8 @@ def _preview_rows(result: ri.Check) -> list[dict]:
                 status, tone = "No owner yet: address added", "info"
             else:
                 status, tone = "No owner yet: left as it is", "neutral"
+        elif number in result.alone_lots and number not in result.skip:
+            status, tone = "Your home: you confirm it's you when you import", "info"
         elif number in result.skip and number in conflicted:
             status, tone = "Already has owners: a conflict to look at", "warning"
         elif number in result.skip and number in fills:
