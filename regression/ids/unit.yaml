@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-24675
+# highest issued: UNIT-24676
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -17120,7 +17120,7 @@ UNIT-8799: "ledger/tests/test_notice_email.py::test_extra_notice_address_is_incl
 UNIT-880: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[faq]"
 UNIT-8800: "ledger/tests/test_notice_email.py::test_audit_has_the_count_and_no_address"
 UNIT-8801: "ledger/tests/test_notice_email.py::test_case_page_letter_says_how_many_were_emailed"
-UNIT-8802: "ledger/tests/test_notice_email.py::test_nobody_consenting_means_paper_only"
+UNIT-8802: "ledger/tests/test_notice_email.py::test_no_owner_email_on_file_means_paper_only"
 UNIT-8803: "ledger/tests/test_notice_email.py::test_one_click_step_sends_the_copy_too"
 UNIT-8804: "ledger/tests/test_notice_email.py::test_own_home_still_refused_and_nothing_sent"
 UNIT-8805: "ledger/tests/test_notice_email.py::test_owner_cannot_generate_a_notice"
@@ -18876,3 +18876,4 @@ UNIT-24672: "comms/tests/test_paper_fee.py::test_no_dashboard_warning_for_owners
 UNIT-24673: "comms/tests/test_paper_fee.py::test_a_board_member_who_owns_a_home_sees_the_warning_without_dismiss"
 UNIT-24674: "comms/tests/test_paper_fee.py::test_an_owner_on_paper_can_ask_for_a_statement_every_month_and_pays_the_fee"
 UNIT-24675: "comms/tests/test_paper_fee.py::test_the_every_month_choice_is_only_for_owners_on_paper"
+UNIT-24676: "ledger/tests/test_notice_email.py::test_every_owner_email_on_file_also_gets_the_collection_copy"

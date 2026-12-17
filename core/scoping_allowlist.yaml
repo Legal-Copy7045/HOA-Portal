@@ -1462,6 +1462,7 @@
   "current_budget": {uses: 1, reason: "money: current budget"}
   "latest_closed_statements": {uses: 1, reason: "money: closed statements"}
 "ledger/notice_email.py":
+  "collection_recipients": {uses: 1, reason: "every owner email on file for a collection letter copy"}
   "recipients": {uses: 1, reason: "collection notice email recipients"}
   "recipients_by_lot": {uses: 1, reason: "collection notice email recipients"}
 "ledger/opening_statements.py":
