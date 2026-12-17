@@ -7,7 +7,7 @@
     <dl class="kv small" data-testid="budget-panel">
       <dt>Budget line</dt><dd>{{ check.budget.lines|join:", " }} (FY{{ check.budget.fiscal_year }})</dd>
       <dt>Budget for the year</dt><dd class="num">{{ check.budget.budget_cents|cents }}</dd>
-      <dt>Spent so far</dt><dd class="num">{{ check.budget.spent_cents|cents }} <span class="muted">(from the books: approved bills, paid or not, and spending from the bank)</span></dd>
+      <dt>Spent so far</dt><dd class="num">{{ check.budget.spent_cents|cents }} <span class="muted num-note">(from the books: approved bills, paid or not, and spending from the bank)</span></dd>
       <dt>This invoice</dt><dd class="num">{{ check.budget.this_cents|cents }}</dd>
       <dt>Left after this</dt><dd class="num">{% if check.budget.over %}<span class="badge tone-danger">Over budget by {{ check.budget.over_by_cents|cents }}</span>{% else %}{{ check.budget.left_cents|cents }}{% endif %}</dd>
     </dl>

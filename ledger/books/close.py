@@ -196,9 +196,42 @@ def waived_late_fee_lots(period: str) -> set[int]:
     }
 
 
-def _explain(check: Check, notes: dict) -> Check:
+# Checks whose agreed note stands at later closes while the amount is the
+# same (0.122.0 review BUG-003): a closed month's difference is about that
+# month, not the month being closed, so it is not asked again every month.
+CARRY_FORWARD = {"closed_unchanged"}
+
+
+def _carried(check_key: str, item_key: str, amount_cents: int, period: str):
+    """The newest accepted note from an earlier month for the same item and
+    amount, or None."""
+    for note in (
+        ExceptionNote.objects.filter(
+            check_key=check_key, item=item_key, amount_cents=amount_cents, period__lt=period
+        )
+        .order_by("-period", "-id")
+        .select_related("recorded_by")
+    ):
+        if note_accepted(note):
+            return note
+    return None
+
+
+def _month_only(item_key: str) -> str:
+    """A carried item's key as notes made before 0.126.0 named it: the month
+    without the fingerprint of what moved ("drift:2026-10")."""
+    return item_key.rsplit(":", 1)[0] if item_key.count(":") == 2 else item_key
+
+
+def _explain(check: Check, notes: dict, period: str = "") -> Check:
     for item in check.items:
         note = notes.get((check.key, item.key))
+        if note is None and check.key in CARRY_FORWARD:
+            # A note recorded this month before 0.126.0 named the month only;
+            # it still stands this month while the amount is the same.
+            note = notes.get((check.key, _month_only(item.key)))
+        if note is None and period and check.key in CARRY_FORWARD and item.explainable:
+            note = _carried(check.key, item.key, item.amount_cents, period)
         if note is None or not item.explainable:
             continue
         if item.money and note.amount_cents != item.amount_cents:
@@ -1022,7 +1055,7 @@ def evaluate_month(key: str) -> Evaluation:
         from ledger.books import allowance
 
         checks.append(allowance.check(periods.fiscal_year_of(end)))
-    checks = [_explain(c, notes) for c in checks]
+    checks = [_explain(c, notes, key) for c in checks]
     _mark_waiting_for_setup(checks)
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)
 
@@ -1223,6 +1256,7 @@ def close_month(key: str, *, actor, how=CloseHow.MANUAL, request=None) -> Period
     from ledger.books import closed_figures
 
     closed_figures.record(close)
+    closed_figures.backfill()  # months closed before 0.122.0 (BUG-004), once
     # Owner 2026-12-12: each closed month's statements go into Documents.
     from ledger.books import filing
 

@@ -327,14 +327,15 @@ restore() {
 # rules for exactly these networks and settings), stale (ours, but for other
 # networks or settings) or missing. Needs prepare.
 current_state() {
+  local rules
   if ! iptables -w -C FORWARD -j DOCKER-USER 2>/dev/null || ! hooked iptables DOCKER-USER \
     || ! iptables -w -S "$CHAIN" >/dev/null 2>&1; then
     echo missing
-  elif ! iptables -w -S "$CHAIN" | grep -qF "hoa-egress $FPR "; then
+  elif ! { rules="$(iptables -w -S "$CHAIN")" && grep -qF "hoa-egress $FPR " <<<"$rules"; }; then
     echo stale
   elif has_ip6 && ! hooked ip6tables "$(ip6_parent)"; then
     echo missing
-  elif has_ip6 && ! ip6tables -w -S "$CHAIN" 2>/dev/null | grep -qF "hoa-egress $FPR "; then
+  elif has_ip6 && ! { rules="$(ip6tables -w -S "$CHAIN" 2>/dev/null)" && grep -qF "hoa-egress $FPR " <<<"$rules"; }; then
     echo stale
   else
     echo active

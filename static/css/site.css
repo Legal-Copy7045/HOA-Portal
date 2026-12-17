@@ -483,6 +483,8 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.25rem; margin: 0; }
 .kv dt { color: var(--muted); font-size: .9rem; }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
+/* Nightly walk 2026-12-17: an explanation inside a figure cell (.num keeps figures on one line) wraps on its own line instead of spilling out of the card. */
+.num .num-note { display: block; white-space: normal; }
 /* Phones: the label above its value, one column (WT-015, WT-023). */
 @media (max-width: 640px) {
   .kv { grid-template-columns: minmax(0, 1fr); gap: .1rem 0; }
@@ -572,6 +574,13 @@ details[open]:not(.panel, .collapsible, .nav-group, .menu-details, .fold-group, 
 .wf-action .wf-label { font-size: .9rem; }
 .wf-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .wf-row input { flex: 1 1 14rem; max-width: none; }
+
+/* Shared, every form (D-WORKING, static/js/app.js): the pressed button of a form being sent shows a spinner; the
+   others are greyed out by button[disabled]; a note follows after a few seconds. */
+button.is-working::after { content: ""; display: inline-block; width: .9em; height: .9em; margin-left: .45em; vertical-align: -.1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: working-spin .8s linear infinite; }
+@keyframes working-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.is-working::after { animation: none; border-right-color: currentColor; opacity: .6; } }
+.working-note { margin: .4rem 0 0; }
 
 /* ========== Page-specific styles ==========
    Everything above is the shared design system: page frame, cards, grids, lists, buttons and

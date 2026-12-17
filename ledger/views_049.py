@@ -473,9 +473,9 @@ def budget_action(request, pk):
                 "monthly": request.POST.get("monthly_amount", ""),
                 "homes": request.POST.get("homes", ""),
                 "lines": budget_line_form.restate_typed(request.POST),
-                "rows": budget_line_form.parse_new_lines(
-                    request.POST, actor=request.user, request=request
-                )[1],
+                # Checked again for the form only: the refused restatement
+                # was rolled back, so nothing (no expense line) is made here.
+                "rows": budget_line_form.parse_new_lines(request.POST, create=False)[1],
                 "error": str(exc) or "Check the amounts.",
             }
             return render(

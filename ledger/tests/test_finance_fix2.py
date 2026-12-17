@@ -291,7 +291,7 @@ def test_a_change_that_moves_a_closed_month_blocks_the_next_close(w):
     check = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged")
     assert check.status == "fail" and check.blocking
     (item,) = check.items
-    assert item.key == f"drift:{OCT}" and old in item.title and OTHER_NEW in item.title
+    assert item.key.startswith(f"drift:{OCT}:") and old in item.title and OTHER_NEW in item.title
     assert item.amount_cents == 2500 and item.money
 
 
@@ -538,3 +538,161 @@ def test_allowance_after_the_last_month_closed_is_not_proposed(monkeypatch):
     assert not item.obj["can_propose"] and "first open month" in item.title
     with pytest.raises(allowance.AllowanceError, match="first open month"):
         allowance.propose(2025, actor=board)
+
+
+def _drift_october(w):
+    from ledger.models import AccountingSetup
+
+    _closed_october(w)
+    setup = AccountingSetup.get()
+    setup.gl_accounts = (setup.gl_accounts or "") + f"\nother_charge = {OTHER_NEW}"
+    setup.save()
+
+
+def test_an_agreed_note_on_a_closed_months_difference_carries_forward(w):
+    """0.122.0 review BUG-003: a note agreed on a closed month's difference
+    stands at later closes while the amount is unchanged; a new amount asks
+    again."""
+    from ledger.books import close
+
+    _drift_october(w)
+
+    def drift_item(month):
+        check = next(c for c in close.evaluate_month(month).checks if c.key == "closed_unchanged")
+        (item,) = check.items
+        return item
+
+    item = drift_item(NOV)
+    assert not item.accepted
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=item.key,
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    assert drift_item(NOV).accepted
+    later = drift_item("2026-12")
+    assert later.accepted and later.note.pk == note.pk
+    # A different amount is a new difference: asked again.
+    assert close._carried("closed_unchanged", item.key, item.amount_cents + 900, "2026-12") is None
+    assert close._carried("closed_unchanged", item.key, item.amount_cents, NOV) is None
+
+
+def test_a_different_change_of_the_same_amount_is_asked_again(w):
+    """0.126.0 Aikido review: an agreed note carries forward only to the same
+    difference (the same funds and accounts moved by the same amounts), not
+    to another change whose largest amount happens to match."""
+    from ledger.books import close, closed_figures
+
+    _drift_october(w)
+    (d,) = closed_figures.drift()
+    item = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged").items[0]
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=item.key,
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    other = {
+        "close": d["close"],
+        "basis": d["basis"],
+        "moved": {
+            "operating" + closed_figures.KEY_SEP + "4999 Other": max(d["moved"].values(), key=abs)
+        },
+    }
+    with mock.patch.object(closed_figures, "drift", return_value=[other]):
+        check = close._explain(closed_figures.drift_check(), {}, "2026-12")
+    (changed,) = check.items
+    assert changed.amount_cents == item.amount_cents and changed.key != item.key
+    assert changed.note is None and not changed.accepted
+
+
+def test_a_note_made_before_the_key_named_what_moved_still_stands_that_month(w):
+    """Notes recorded before 0.126.0 named the month only; in their own month
+    they still explain the difference while the amount is the same."""
+    from ledger.books import close
+
+    _drift_october(w)
+
+    def drift_item():
+        check = next(c for c in close.evaluate_month(NOV).checks if c.key == "closed_unchanged")
+        (item,) = check.items
+        return item
+
+    item = drift_item()
+    note = close.record_note(
+        period=NOV,
+        check_key="closed_unchanged",
+        item=f"drift:{OCT}",
+        reason="Gate repair moved to its own account; agreed with the treasurer",
+        amount_cents=item.amount_cents,
+        actor=w["board"],
+    )
+    if note.needs_agreement:
+        close.agree(note, actor=w["board2"])
+    explained = drift_item()
+    assert explained.note.pk == note.pk and explained.accepted
+    # Such a note does not carry forward: the next month asks again.
+    assert (
+        not next(c for c in close.evaluate_month("2026-12").checks if c.key == "closed_unchanged")
+        .items[0]
+        .accepted
+    )
+
+
+def test_the_check_never_writes_and_the_next_close_keeps_older_months(w):
+    """0.122.0 review BUG-004 / SEC-001: looking at the close page writes
+    nothing; months closed before the figures were kept get them at the next
+    close, once; the check reads the journal once per request."""
+    from core import request_cache
+    from ledger.books import close, closed_figures
+    from ledger.books.models import ClosedFigures
+
+    _closed_october(w)
+    with mock.patch.object(closed_figures, "ClosedFigures", wraps=ClosedFigures) as cf:
+        closed_figures.drift()
+        cf.objects.create.assert_not_called()
+    calls = []
+    real = closed_figures._figures_by_month
+    with mock.patch.object(
+        closed_figures, "_figures_by_month", side_effect=lambda c: calls.append(1) or real(c)
+    ):
+        token = request_cache._store.set({})  # as RequestCacheMiddleware on a page read
+        try:
+            closed_figures.drift()
+            closed_figures.drift()
+            close.evaluate_month(NOV)
+        finally:
+            request_cache._store.reset(token)
+    assert len(calls) == 1
+    assert closed_figures.backfill() == 0  # October's figures were kept when it closed
+
+
+def test_two_closes_at_once_take_turns_keeping_older_months(w):
+    """0.126.0 Aikido review: the backfill holds a lock while it looks for
+    months without kept figures and adds them, so two month closes at once
+    never add the same month twice."""
+    from core import locks
+    from ledger.books import closed_figures
+    from ledger.books.models import ClosedFigures
+
+    _closed_october(w)
+    taken = []
+    real = locks.lock
+
+    def spy(model, *keys, **kw):
+        taken.append((model, keys))
+        return real(model, *keys, **kw)
+
+    with mock.patch.object(locks, "lock", spy):
+        assert closed_figures.backfill() == 0
+    assert ClosedFigures.objects.count() == 1
+    assert taken == [(ClosedFigures, ("backfill",))]

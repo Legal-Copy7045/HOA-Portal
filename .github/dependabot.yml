@@ -39,6 +39,13 @@ updates:
       docker-all:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # Stay on Python 3.13 (core/tests/test_image_pins.py refuses any other
+      # base). A Python version move is a planned release with every library
+      # checked against the new Python, due with the Django 6.2 LTS upgrade.
+      # New digests and patch builds of 3.13-slim-bookworm still arrive.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # Infrastructure images in docker-compose.yml and docker-compose.tunnel.yml
   # (cloudflared, ClamAV, Postgres, SeaweedFS, Mailpit), pinned to a version
   # and digest (D57). Each update arrives as a pull request that CI tests:

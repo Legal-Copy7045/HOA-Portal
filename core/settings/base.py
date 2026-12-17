@@ -616,6 +616,11 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+# Static files are for this site only: no "Access-Control-Allow-Origin: *",
+# and Cross-Origin-Resource-Policy on every file (weekly scan 2026-12-17).
+from core.static_headers import add_headers as _static_file_headers  # noqa: E402
+
+WHITENOISE_ADD_HEADERS_FUNCTION = _static_file_headers
 X_FRAME_OPTIONS = "DENY"
 SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
 # The container healthcheck calls /healthz over plain HTTP from inside.

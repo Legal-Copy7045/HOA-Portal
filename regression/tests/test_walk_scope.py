@@ -74,9 +74,26 @@ def test_shared_files_walk_every_roles_home_page_only_the_nightly_walk_does_the_
 
 def test_the_walks_own_tools_walk_the_home_pages_and_the_flows_tools_every_flow():
     assert _plan("regression/layout_rules.js")["home"]
-    assert _plan("regression/walkthrough.js")["flows"] == []
     every = _plan("regression/flows/lib.js")["flows"]
     assert set(every) == set(walk_scope.flow_keys()) and len(every) >= 10
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "regression/run.py",
+        "regression/walk_baseline.py",
+        "regression/walkthrough.js",
+        "regression/walk_rules.js",
+        "regression/layout_rules.js",
+        "regression/package-lock.json",
+    ],
+)
+def test_the_walks_own_tools_run_every_flow(path):
+    """Owner 2026-12-16 ("yes"): the flow runner (run.py) and the walk's checks
+    live in the walk's tools, so a change to them runs every flow."""
+    plan = _plan(path)
+    assert plan["home"] and set(plan["flows"]) == set(walk_scope.flow_keys())
 
 
 def test_a_flows_own_files_run_that_flow():
@@ -295,10 +312,10 @@ def test_the_morning_list_without_an_earlier_night_lists_everything():
     assert "no earlier night to compare with" in lines[1] and "Failing:" in lines
 
 
-def test_the_morning_list_line_for_retried_flows_waits_for_a_workflow_release():
-    """D-WALK-LOWS: nightly_walk.py's line for flows that passed only when retried ships with the
-    next release that changes workflow files (0.120.2 left .github/ alone so its CI ran on
-    Bruce); until then warnings stay off the morning list as before."""
+def test_the_morning_list_keeps_retried_flows_but_not_other_warnings():
+    """D-WALK-LOWS: nightly_walk.py's line for flows that passed only when retried shipped with
+    0.126.0 (the first release after 0.120.2 to change workflow files); other warnings stay off
+    the morning list."""
     night = {
         "not_passing": [
             {"check": "flow retried: Live meeting", "status": "warn"},
@@ -307,8 +324,7 @@ def test_the_morning_list_line_for_retried_flows_waits_for_a_workflow_release():
     }
     lines = nightly_walk.morning(night, None)
     assert not any("dark phone" in line for line in lines)
-    roadmap = (ROOT / "docs" / "claude" / "roadmap.md").read_text()
-    assert "flow retried: " in roadmap and "nightly_walk.py" in roadmap
+    assert any("flow retried: Live meeting" in line for line in lines)
 
 
 def test_a_long_morning_list_is_cut():
