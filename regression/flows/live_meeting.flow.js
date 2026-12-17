@@ -129,6 +129,10 @@ module.exports = {
 
     await t.step('president', 'votes, closes the vote and sees the result', async () => {
       await chair.go(live);
+      if (!(await chair.page.locator('[data-testid=live-vote]').count())) {
+        const card = (await chair.page.locator('[data-testid=live-vote-card]').count()) ? await chair.text('[data-testid=live-vote-card]') : '(no vote card)';
+        fail(`the chair has no vote buttons; bar: "${(await bar(chair)).slice(0, 200)}"; card: "${card.replace(/\s+/g, ' ').slice(0, 300)}"`);
+      }
       await chair.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.submit({}, { button: 'Close the vote', expectPath: live });
       await chair.see('Vote closed');
@@ -164,6 +168,10 @@ module.exports = {
       await treasurer.go(live);
       await treasurer.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.go(live);
+      if (!(await chair.page.locator('[data-testid=live-vote]').count())) {
+        const card = (await chair.page.locator('[data-testid=live-vote-card]').count()) ? await chair.text('[data-testid=live-vote-card]') : '(no vote card)';
+        fail(`the chair has no vote buttons; bar: "${(await bar(chair)).slice(0, 200)}"; card: "${card.replace(/\s+/g, ' ').slice(0, 300)}"`);
+      }
       await chair.submit({}, { form: '[data-testid=live-vote]', button: /^For$/, expectPath: live });
       await chair.submit({}, { button: 'Close the vote', expectPath: live });
       await chair.submit({}, { button: 'End the executive session', expectPath: live });
