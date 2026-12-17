@@ -1302,6 +1302,7 @@
   "iris_rows": {uses: 1, reason: "books: iris_rows"}
   "package_files": {uses: 1, reason: "books: package_files"}
   "recipient_paragraphs": {uses: 1, reason: "books: recipient_paragraphs"}
+  "residential_test": {uses: 1, reason: "tax: counts every lot for the 85% residential test (no personal data)"}
   "vendor_1099s": {uses: 1, reason: "books: vendor_1099s"}
 "ledger/books/workbench.py":
   "build": {uses: 1, reason: "books: reconciliation workbench"}
