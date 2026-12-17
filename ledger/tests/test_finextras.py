@@ -230,7 +230,7 @@ def test_the_tax_worksheet_compares_1120_and_1120h_and_leaves_out_proceeds(clien
     assert any("Form 1120 against Form 1120-H" in " ".join(r) for r in tax.worksheet_rows(sheet))
     client.force_login(w["board"])
     page = client.get(reverse("tax_worksheet") + f"?year={fy}").content.decode()
-    assert 'data-testid="form-1120-comparison"' in page and "Ask your accountant" in page
+    assert 'data-testid="form-1120-comparison"' in page and "with your accountant" in page
     assert "Rev. Rul. 70-604" in page
 
 

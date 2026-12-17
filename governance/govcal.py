@@ -227,7 +227,7 @@ def _tax_return(today):
         Due(
             fy,
             tax.filing_due(fy),
-            f"File the FY{fy} federal tax return (Form 1120-H)",
+            f"File the FY{fy} federal tax return ({tax.chosen_form()})",
             _url("tax_worksheet"),
         )
     ]

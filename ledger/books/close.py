@@ -1175,13 +1175,15 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
         "tax_tests",
         "The association qualifies to file Form 1120-H",
         True,
-        "At least 60% of gross income is exempt-function income and at least 90% of spending "
-        "is on association property (IRC § 528).",
+        "At least 60% of gross income is exempt-function income, at least 90% of spending "
+        "is on association property and at least 85% of the lots are for residences "
+        "(IRC § 528(c); Treas. Reg. § 1.528-4).",
         help="A failed test means Form 1120 may be needed instead of Form 1120-H: ask the tax "
         "preparer, then explain with their advice.",
     )
-    if first is not None and end >= first:
-        w = tax.form_1120h(fiscal_year)
+    w = tax.form_1120h(fiscal_year) if first is not None and end >= first else None
+    # 0.125 review BUG-005: a board that records Form 1120 has nothing to explain here.
+    if w is not None and w["choice"]["key"] == "1120h":
         if not w["sixty"]["passes"]:
             tax_check.items.append(
                 Item(
@@ -1196,6 +1198,14 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
                     "ninety",
                     f"90% test fails ({w['ninety']['percent']}% on association "
                     "property): Form 1120 may be needed",
+                )
+            )
+        if not w["eighty_five"]["passes"]:
+            tax_check.items.append(
+                Item(
+                    "eighty_five",
+                    f"85% test fails ({w['eighty_five']['percent']}% of lots for "
+                    "residences): Form 1120 may be needed",
                 )
             )
     from ledger.books import allowance

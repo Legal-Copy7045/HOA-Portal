@@ -18,6 +18,15 @@ The catch-up release: polish and the low findings queued from reviews, the full 
 - Fix (0.122.0 review): an agreed note on a closed month's difference is not asked again at every later close while the amount is the same; the closed-months check writes nothing when the close page is viewed and reads the books once per page; the outside heartbeat ping resolves its host once and connects only to a checked public address.
 - Change (tooling, owner 2026-12-16): a change to the walk's own tools runs every flow; CI pulls the Postgres image through Google's free Docker Hub mirror (Docker Hub when the mirror has no copy); the weekly run posts its failing tests as one notice; flaky flows stay on the morning list; a repository variable (`PINS_ON_PC`) can send this repository's own workflow-changing pull requests to the PC while GitHub's runners are blocked; every server script passes shellcheck 0.12 (SC2337: no `| grep -q` under pipefail).
 
+## 0.125.0 — 2026-12-17
+
+The tax worksheet says which federal return the association files (owner, 2026-12-16).
+
+- New: the Tax worksheet opens with "Files Form 1120-H" and whether this year's tests allow it. The form is a setting (Settings, Books and close: "Federal tax return the association files"), Form 1120-H unless the board records Form 1120; the board's recorded choice shows its minute beside it. A warning appears only when a test fails, saying to file Form 1120 that year.
+- New: the 85% test (at least 85% of the lots are for homes, Treas. Reg. § 1.528-4(c)) beside the 60% and 90% tests, on the page, the PDF and CSV, and the year-close checks. Every lot counts as a home unless listed in "Lots not for residences".
+- Change: the Form 1120 comparison is a fold-out under the worksheet, open only in a year when a test fails.
+- New: every worksheet figure names its box or line on the 2026 Form 1120-H (Box A to D, lines 2 to 22), on the page, the PDF and CSV, with a link to the IRS's fillable form, so the figures can be copied straight onto it.
+- Security review (0 high, 0 medium; 3 low and 5 info fixed, 1 low accepted): "Lots not for residences" takes only lot numbers (a stray character could stop the worksheet loading; ranges were silently ignored), a share just under 85% no longer reads "85%", the heading names no form in a year a test fails, a board that files Form 1120 gets no Form 1120-H items at year close, and the CSV carries the form link. PR review (Aikido): a value of only commas or spaces in "Lots not for residences" is refused, and a board that records Form 1120 sees Form 1120 on the worksheet downloads, the governance calendar and the Finance overview. Accepted: an earlier year's worksheet reads today's form choice (regression/reviews/release-01250.md).
 ## 0.124.0 — 2026-12-17
 
 Free security tools (owner, 2026-12-16: free only, no time added to a release).

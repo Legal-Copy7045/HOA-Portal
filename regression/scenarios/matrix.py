@@ -1164,7 +1164,7 @@ FUNCTIONS += (
         "vendors.1099_list",
         "Vendors",
         "Year-end 1099 list and filing CSV: board and auditor (no last four for the auditor); the threshold rule",
-        ("vendor_tax_forms.yaml",),
+        ("vendor_tax_forms.yaml", "tax_form_choice_0125.yaml"),
         ALL,
     ),
     F(
@@ -2780,6 +2780,10 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     "vendors.1099_list": {
         "rule:tax.hoa_rate_bp": "the Form 1120-H tax rate on the tax worksheet, not the 1099 list",
         "rule:tax.nonqualifying_accounts": "Form 1120-H exempt-function income, not the 1099 list",
+        "rule:tax.federal_form": "the form named at the top of the tax worksheet, not the 1099 "
+        "list (unit-tested in test_tax_form_choice)",
+        "rule:tax.nonresidential_lots": "the Form 1120-H 85% test, not the 1099 list "
+        "(unit-tested in test_tax_form_choice)",
         "rule:tax.1099_misc_categories": "which expense codes count for 1099-MISC; saving it is "
         "walked in test_found_bugs_ops_vendors.py (fixed in 0.85.0)",
     },
